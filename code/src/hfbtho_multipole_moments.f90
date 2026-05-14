@@ -384,8 +384,15 @@ Contains
           j_from_rkak = .False.
        End Select
     End If
-    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
-         (icou == -4) .And. hfb336_coulgauss_icoum4_resident_is_enabled()) j_from_rkak = .True.
+	    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
+	         (icou == -4) .And. hfb336_coulgauss_icoum4_resident_is_enabled()) j_from_rkak = .True.
+	    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. &
+	         (icou == 2) .And. hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+	         hfb288_icou2_field_takeover_is_enabled() .And. hfb289_icou2_coulomb_cache_is_enabled() .And. &
+	         hfb290_icou2_zero_hartree_cache_is_enabled() .And. hfb291_icou2_device_coulomb_is_enabled() .And. &
+	         hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+	         hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+	         hfb300_icou2_final_expect_is_enabled()) j_from_rkak = .True.
 
     env_value = ''
     env_length = 0

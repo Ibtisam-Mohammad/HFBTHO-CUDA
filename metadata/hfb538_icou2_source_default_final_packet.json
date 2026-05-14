@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-538",
+  "created_utc": "2026-05-14T20:16:00Z",
+  "title": "Promote positive-Coulomb icou=2 final packets to source-default residency",
+  "classification": "accepted branch-limited source-default residency improvement",
+  "physics_basis": {
+    "problem": "The planner classified small D1S icou=2 final-expect as source-default GPU behavior, but the executable still required ambient HFB477/HFB480-HFB482 switches to avoid the full hfbdiag.qp_vu_eval final-publication boundary. Manual default runs therefore copied full QP columns even though HFB-501 through HFB-504 had validated paired and weak-pairing final packets.",
+    "method": "Make the icou=2 final metadata, paired packet, and vanishing-pairing packet gates depend only on the already default-enabled positive-Coulomb device chain. Keep the rejected small no-Coulomb compact packet gates default-off. Compute final J from rk/ak automatically for the same icou=2 device chain so final observables do not consume stale host QP vectors when the packet path skips full U/V publication.",
+    "safety": "No finite-range fields, Coulomb kernels, density formulas, Broyden update, stop policy, row policy, canonical-energy formulas, or pairing formulas are changed. The change only promotes a previously validated final-reporting payload for D1S icou=2 cases."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: removes HFB477/HFB480/HFB482 prerequisites from the icou=2 final metadata and final packet predicates while preserving them for small no-Coulomb.",
+    "code/src/hfbtho_solver.f90: allows the icou=2 weak-pairing vanishing packet to be source-default under the validated small_final_icou2_vanishing_device_chain.",
+    "code/src/hfbtho_multipole_moments.f90: makes J_computeValue use rk/ak automatically for the default-enabled D1S icou=2 device chain.",
+    "code/src/hfbtho_gpu_hfbdiag.cu: caches single-handle cuSOLVER lwork/workspace for non-batched HFBdiag packet/QP-column/metadata paths; Cr50 timing did not show a measurable win because the representative default is dominated by the stream-batched HFBdiag path.",
+    "tools/test_gogny_solver_env_policy.py: adds policy coverage for source-default icou=2 packet gates, J-from-rk/ak source authority, and single-handle HFBdiag workspace caching."
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+        "result": "106 tests passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB538B wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 68.16,
+      "maxrss_kib": 571756,
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "059440e83d88b0ef795e71292dd2d88946a5abe05723e45125e2daa2522042d0"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "pairing_class": "paired",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb538b_cr50_icoup2_source_default_packet_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb538b_cr50_icoup2_source_default_packet_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.6,
+      "wall_seconds": 8.68,
+      "maxrss_kib": 359324,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy_diff_mev": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.3,
+      "gpu_mean_util_pct": 60.2,
+      "gpu_max_util_pct": 75,
+      "gpu_memory_mib": "2566-3254",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.069,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x",
+        "D2H:broyden.beta_work_dot_packet:0.005 MiB/23x",
+        "D2H:hfbdiag.qp_vu_eval:0.000 MiB/8x"
+      ],
+      "comparison_to_hfb537_default": "Default Cr50 icou=2 D2H drops from 1.273 MiB to 0.069 MiB and H2D drops from 0.044 MiB to 0.006 MiB; the large hfbdiag.qp_vu_eval boundary is removed except zero-rounded tiny blocks."
+    },
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "pairing_class": "weak-pairing",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny --output-root audit_runs/hfb538b_ca48_icoup2_source_default_packet_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb538b_ca48_icoup2_source_default_packet_gpu_20260514/gpu-audit/ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.0,
+      "wall_seconds": 6.99,
+      "maxrss_kib": 358696,
+      "rows": "34/34",
+      "row_status": 0,
+      "energy_diff_mev": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.0,
+      "gpu_mean_util_pct": 56.3,
+      "gpu_max_util_pct": 79,
+      "gpu_memory_mib": "2566-3254",
+      "transfer_h2d_mib": 0.005,
+      "transfer_d2h_mib": 0.025,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.015 MiB/2x",
+        "D2H:broyden.beta_work_dot_packet:0.007 MiB/31x"
+      ],
+      "comparison_to_hfb504_env_gated": "Source-default weak-pairing D2H remains in the same low final-packet class without ambient HFB477-HFB490 switches."
+    },
+    {
+      "case": "ni56_d1s_n08_icou_p2",
+      "pairing_class": "weak-pairing",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ni56_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507/repeat_01/cpu-gogny --output-root audit_runs/hfb538b_ni56_icoup2_source_default_packet_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb538b_ni56_icoup2_source_default_packet_gpu_20260514/gpu-audit/ni56_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "wall_seconds": 6.37,
+      "maxrss_kib": 360452,
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff_mev": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 56.4,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2565-3254",
+      "transfer_h2d_mib": 0.005,
+      "transfer_d2h_mib": 0.023,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.015 MiB/2x",
+        "D2H:broyden.beta_work_dot_packet:0.006 MiB/26x"
+      ]
+    }
+  ],
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED|FALLBACK",
+    "result": "no matches in Cr50, Ca48, or Ni56 run.log/stderr.log"
+  },
+  "accepted_claims": [
+    "D1S icou=2 final-packet residency is now source-default for representative paired and weak-pairing even-even cases.",
+    "The previous manual default Cr50 hfbdiag.qp_vu_eval transfer boundary is removed, cutting D2H from 1.273 MiB to 0.069 MiB without row or energy drift.",
+    "Small no-Coulomb HFB477/HFB482 validation switches remain default-off; this patch does not promote the rejected no-Coulomb path."
+  ],
+  "non_claims": [
+    "Does not repair icou=-4 or small no-Coulomb row-tail blockers.",
+    "Does not claim a wall-time speedup; HFBdiag stream-batched host-submit cost remains dominant.",
+    "Does not generalize to icou=1 or negative Coulomb branches.",
+    "Does not complete HFB-108 publication readiness."
+  ],
+  "next_steps": [
+    "Return to C5/C2 strict-row blockers after committing this source-default C3 cleanup.",
+    "If further C3 work is needed, make no-host-rho/no-host-ak packet narrowing source-default only after device-J source authority is default-proven for the same icou=2 envelope."
+  ]
+}

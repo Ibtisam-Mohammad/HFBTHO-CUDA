@@ -435,9 +435,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &", hfbdiag)
         self.assertIn("(n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()", hfbdiag)
         self.assertIn("small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
-        self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain .And. &", hfbdiag)
+        self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain", hfbdiag)
         self.assertIn("(small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &", hfbdiag)
-        self.assertIn("(small_final_icoum4_device_chain .Or. hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And.", hfbdiag)
+        self.assertIn("small_final_icou2_vanishing_device_chain .Or. &", hfbdiag)
+        self.assertIn("hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And.", hfbdiag)
 
     def test_hfb497_icoum4_final_metadata_uses_existing_bulk_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -447,6 +448,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_nocoul_metadata_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
         self.assertIn("small_final_icou2_metadata_chain = &", hfbdiag)
         self.assertIn("(small_final_nocoul_metadata_chain .Or. small_final_icoum4_device_chain .Or. &", hfbdiag)
+        self.assertIn("small_final_icou2_metadata_chain) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &", hfbdiag)
         self.assertIn("hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &", hfbdiag)
 
@@ -602,7 +604,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &", hfbdiag)
         self.assertIn("hfb300_icou2_final_expect_is_enabled()", hfbdiag)
         self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", hfbdiag)
-        self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain .And. &", hfbdiag)
+        self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain", hfbdiag)
+        self.assertIn("small_final_icou2_metadata_chain = &\n\t\t\t            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain", hfbdiag)
+        self.assertIn("small_final_icoum4_device_chain .Or. small_final_icou2_packet_chain .Or. &", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &", hfbdiag)
 
@@ -615,7 +619,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &", hfbdiag)
         self.assertNotIn("(nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &\n\t\t\t                  small_final_icou2_vanishing_device_chain", hfbdiag)
         self.assertIn("small_final_icou2_vanishing_device_chain .And. &", hfbdiag)
-        self.assertIn("small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &", hfbdiag)
+        self.assertIn("small_final_icou2_metadata_chain = &\n\t\t\t            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain", hfbdiag)
         self.assertIn("small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
         self.assertIn("(.Not. small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
         self.assertIn("If(nd > 0) Then\n\t                If(small_final_canonical_vanishing_packet_chain) Then", hfbdiag)
@@ -1225,6 +1229,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB478_J_FROM_RKAK", utilities)
         multipoles = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB478_J_FROM_RKAK", multipoles)
+        self.assertIn("(icou == 2) .And. hfb286_icou2_expect_scalar_takeover_is_enabled()", multipoles)
+        self.assertIn("hfb300_icou2_final_expect_is_enabled()) j_from_rkak = .True.", multipoles)
         self.assertIn("rhoN(iosc1,iosc2) = half*rk(n12,m)", multipoles)
         self.assertIn("kappaN(iosc1,iosc2) = -ak(n12,m)", multipoles)
         self.assertIn("large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &", solver)
@@ -1342,6 +1348,48 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib", hfbdiag)
         self.assertNotIn("cudaMemcpyAsync(\n                    d_hfbdiag_info_batch_cached + ib", hfbdiag)
+
+    def test_hfbdiag_single_handle_solver_workspace_is_cached(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = hfbdiag.split("static bool ensure_hfbdiag_default_solver_workspace", 1)[1].split(
+            "static bool ensure_hfbdiag_canonical_scratch", 1
+        )[0]
+        qp_columns = hfbdiag.split("void gpu_diagonalize_brin_block_qp_columns_cached_device", 1)[1].split(
+            "void gpu_diagonalize_brin_block_final_canonical_packet_cached_device", 1
+        )[0]
+        final_packet = hfbdiag.split("void gpu_diagonalize_brin_block_final_canonical_packet_cached_device", 1)[1].split(
+            "void gpu_diagonalize_brin_block_device_metadata_cached", 1
+        )[0]
+        metadata = hfbdiag.split("void gpu_diagonalize_brin_block_device_metadata_cached", 1)[1].split(
+            "static bool ensure_hfbdiag_info_batch", 1
+        )[0]
+        batch_single_lane = hfbdiag.split("if (lane_count <= 1) {", 1)[1].split(
+            "        } else {", 1
+        )[0]
+        eigensolver = hfbdiag.split("void gpu_hfbdiag_eigensolver", 1)[1].split(
+            "void gpu_extract_vu_from_eigensystem", 1
+        )[0]
+        finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(
+            "for (int lane = 0; lane < MAX_STREAMS; ++lane)", 1
+        )[0]
+
+        self.assertIn("hfbdiag_default_lwork_cached", hfbdiag)
+        self.assertIn("hfbdiag_default_lwork_nhfb_cached", hfbdiag)
+        self.assertIn("cusolverDnDsyevd_bufferSize", helper)
+        self.assertIn("hfbdiag_default_lwork_nhfb_cached < nhfb", helper)
+        self.assertIn("d_work_size_cached < required_bytes", helper)
+        self.assertIn("hfbdiag_default_lwork_cached = 0;", finalizer)
+        self.assertIn("ensure_hfbdiag_default_solver_workspace(nhfb, &lwork", qp_columns)
+        self.assertIn("ensure_hfbdiag_default_solver_workspace(nhfb, &lwork", final_packet)
+        self.assertIn("ensure_hfbdiag_default_solver_workspace(nd, &can_lwork", final_packet)
+        self.assertIn("ensure_hfbdiag_default_solver_workspace(nhfb, &lwork", metadata)
+        self.assertIn("ensure_hfbdiag_default_solver_workspace(max_nhfb, &batch_lwork", batch_single_lane)
+        self.assertIn("ensure_hfbdiag_default_solver_workspace(nhfb, &lwork", eigensolver)
+        self.assertNotIn("cusolverDnDsyevd_bufferSize", qp_columns)
+        self.assertNotIn("cusolverDnDsyevd_bufferSize", final_packet)
+        self.assertNotIn("cusolverDnDsyevd_bufferSize", metadata)
+        self.assertNotIn("cusolverDnDsyevd_bufferSize", batch_single_lane)
+        self.assertNotIn("cusolverDnDsyevd_bufferSize", eigensolver)
 
     def test_hfbdiag_queue_all_uses_lane_events_before_info_copy(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")

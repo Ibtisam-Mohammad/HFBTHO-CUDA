@@ -58,6 +58,8 @@ static size_t d_hfbdiag_W_stream_size_cached[MAX_STREAMS] = {0};
 static size_t d_hfbdiag_work_stream_size_cached[MAX_STREAMS] = {0};
 static int hfbdiag_stream_lwork_cached[MAX_STREAMS] = {0};
 static int hfbdiag_stream_lwork_nhfb_cached[MAX_STREAMS] = {0};
+static int hfbdiag_default_lwork_cached = 0;
+static int hfbdiag_default_lwork_nhfb_cached = 0;
 static int* h_hfbdiag_qp_offsets_cached = nullptr;
 static int* h_hfbdiag_uv_offsets_cached = nullptr;
 static int* h_hfbdiag_lane_assign_cached = nullptr;
@@ -1372,6 +1374,8 @@ void gpu_hfbdiag_scratch_finalize() {
         d_hfbdiag_info_batch_cached = nullptr;
         d_hfbdiag_info_batch_size_cached = 0;
     }
+    hfbdiag_default_lwork_cached = 0;
+    hfbdiag_default_lwork_nhfb_cached = 0;
     for (int lane = 0; lane < MAX_STREAMS; ++lane) {
         if (d_hfbdiag_A_stream_cached[lane] != nullptr) {
             CHECK_CUDA(cudaFree(d_hfbdiag_A_stream_cached[lane]));
@@ -1447,6 +1451,52 @@ static bool ensure_hfbdiag_scratch(size_t nA, size_t nW) {
     }
 
     return d_hfbdiag_A_cached != nullptr && d_hfbdiag_W_cached != nullptr;
+}
+
+static bool ensure_hfbdiag_default_solver_workspace(int nhfb, int* lwork_out, const char* label) {
+    if (lwork_out == nullptr) return false;
+    *lwork_out = 0;
+    if (nhfb <= 0) return false;
+
+    const size_t nA = (size_t)nhfb * nhfb;
+    const size_t nW = (size_t)nhfb;
+    if (!ensure_hfbdiag_scratch(nA, nW)) {
+        return false;
+    }
+
+    if (hfbdiag_default_lwork_cached <= 0 ||
+        hfbdiag_default_lwork_nhfb_cached < nhfb) {
+        int lwork = 0;
+        cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
+            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
+        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+            fprintf(stderr, "CUSOLVER Error: %s bufferSize failed with status %d\n",
+                    label, solver_status);
+            return false;
+        }
+        hfbdiag_default_lwork_cached = lwork;
+        hfbdiag_default_lwork_nhfb_cached = nhfb;
+    }
+
+    const size_t required_bytes = (size_t)hfbdiag_default_lwork_cached * sizeof(double);
+    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+        if (d_work_cached != NULL) {
+            CHECK_CUDA(cudaFree(d_work_cached));
+            d_work_cached = NULL;
+            d_work_size_cached = 0;
+        }
+        cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
+        if (work_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: %s solver workspace allocation failed: %s\n",
+                    label, cudaGetErrorString(work_err));
+            return false;
+        }
+        d_work_size_cached = required_bytes;
+    }
+
+    *lwork_out = hfbdiag_default_lwork_cached;
+    return true;
 }
 
 static bool ensure_hfbdiag_canonical_scratch(size_t nA, size_t nW, size_t nEkdk) {
@@ -1608,34 +1658,12 @@ void gpu_diagonalize_brin_block_qp_columns_cached_device(
     }
 
     int lwork = 0;
-    cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
-        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-        nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
-    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-        fprintf(stderr, "CUSOLVER Error: hfbdiag cached qp-column bufferSize failed with status %d\n",
-                solver_status);
-        *info = -3;
+    if (!ensure_hfbdiag_default_solver_workspace(nhfb, &lwork, "hfbdiag cached qp-column")) {
+        *info = -4;
         return;
     }
 
-    size_t required_bytes = (size_t)lwork * sizeof(double);
-    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
-        if (d_work_cached != NULL) {
-            CHECK_CUDA(cudaFree(d_work_cached));
-            d_work_cached = NULL;
-            d_work_size_cached = 0;
-        }
-        cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
-        if (work_err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: hfbdiag cached qp-column workspace allocation failed: %s\n",
-                    cudaGetErrorString(work_err));
-            *info = -4;
-            return;
-        }
-        d_work_size_cached = required_bytes;
-    }
-
-    solver_status = cusolverDnDsyevd(
+    cusolverStatus_t solver_status = cusolverDnDsyevd(
         cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
         nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
         d_work_cached, lwork, d_info_cached);
@@ -1738,34 +1766,12 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     }
 
     int lwork = 0;
-    cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
-        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-        nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
-    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-        fprintf(stderr, "CUSOLVER Error: hfbdiag final-canonical packet bufferSize failed with status %d\n",
-                solver_status);
-        *info = -3;
+    if (!ensure_hfbdiag_default_solver_workspace(nhfb, &lwork, "hfbdiag final-canonical packet")) {
+        *info = -4;
         return;
     }
 
-    size_t required_bytes = (size_t)lwork * sizeof(double);
-    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
-        if (d_work_cached != NULL) {
-            CHECK_CUDA(cudaFree(d_work_cached));
-            d_work_cached = NULL;
-            d_work_size_cached = 0;
-        }
-        cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
-        if (work_err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: hfbdiag final-canonical packet workspace allocation failed: %s\n",
-                    cudaGetErrorString(work_err));
-            *info = -4;
-            return;
-        }
-        d_work_size_cached = required_bytes;
-    }
-
-    solver_status = cusolverDnDsyevd(
+    cusolverStatus_t solver_status = cusolverDnDsyevd(
         cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
         nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
         d_work_cached, lwork, d_info_cached);
@@ -1793,31 +1799,9 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
         }
 
         int can_lwork = 0;
-        solver_status = cusolverDnDsyevd_bufferSize(
-            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            nd, d_hfbdiag_canonical_A_cached, nd, d_hfbdiag_canonical_W_cached, &can_lwork);
-        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-            fprintf(stderr, "CUSOLVER Error: paired canonical density bufferSize failed with status %d\n",
-                    solver_status);
-            *info = -9;
+        if (!ensure_hfbdiag_default_solver_workspace(nd, &can_lwork, "paired canonical density")) {
+            *info = -10;
             return;
-        }
-
-        required_bytes = (size_t)can_lwork * sizeof(double);
-        if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
-            if (d_work_cached != NULL) {
-                CHECK_CUDA(cudaFree(d_work_cached));
-                d_work_cached = NULL;
-                d_work_size_cached = 0;
-            }
-            cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
-            if (work_err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: paired canonical density workspace allocation failed: %s\n",
-                        cudaGetErrorString(work_err));
-                *info = -10;
-                return;
-            }
-            d_work_size_cached = required_bytes;
         }
 
         solver_status = cusolverDnDsyevd(
@@ -1936,32 +1920,12 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     }
 
     int lwork = 0;
-    cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
-        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-        nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
-    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-        fprintf(stderr, "CUSOLVER Error: hfbdiag bufferSize failed with status %d\n", solver_status);
-        *info = -3;
+    if (!ensure_hfbdiag_default_solver_workspace(nhfb, &lwork, "hfbdiag metadata")) {
+        *info = -4;
         return;
     }
 
-    size_t required_bytes = (size_t)lwork * sizeof(double);
-    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
-        if (d_work_cached != NULL) {
-            CHECK_CUDA(cudaFree(d_work_cached));
-            d_work_cached = NULL;
-            d_work_size_cached = 0;
-        }
-        cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
-        if (work_err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: hfbdiag solver workspace allocation failed: %s\n", cudaGetErrorString(work_err));
-            *info = -4;
-            return;
-        }
-        d_work_size_cached = required_bytes;
-    }
-
-    solver_status = cusolverDnDsyevd(
+    cusolverStatus_t solver_status = cusolverDnDsyevd(
         cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
         nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
         d_work_cached, lwork, d_info_cached);
@@ -2099,33 +2063,14 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         }
 
         int batch_lwork = 0;
-        cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
-            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            max_nhfb, d_hfbdiag_A_cached, max_nhfb, d_hfbdiag_W_cached, &batch_lwork);
-        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-            fprintf(stderr, "CUSOLVER Error: hfbdiag batch max bufferSize failed with status %d\n", solver_status);
-            set_host_infos(nb, h_info, -3);
+        if (!ensure_hfbdiag_default_solver_workspace(max_nhfb, &batch_lwork, "hfbdiag batch max")) {
+            set_host_infos(nb, h_info, -4);
             return;
-        }
-
-        size_t required_bytes = (size_t)batch_lwork * sizeof(double);
-        if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
-            if (d_work_cached != NULL) {
-                CHECK_CUDA(cudaFree(d_work_cached));
-                d_work_cached = NULL;
-                d_work_size_cached = 0;
-            }
-            cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
-            if (work_err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: hfbdiag batch solver workspace allocation failed: %s\n", cudaGetErrorString(work_err));
-                set_host_infos(nb, h_info, -4);
-                return;
-            }
-            d_work_size_cached = required_bytes;
         }
 
         int qp_offset = 0;
         int uv_offset = 0;
+        cusolverStatus_t solver_status = CUSOLVER_STATUS_SUCCESS;
         for (int ib = 0; ib < nb; ++ib) {
             int nd = h_id[ib];
             int nhfb = 2 * nd;
@@ -2780,18 +2725,9 @@ void gpu_hfbdiag_eigensolver(
         double* d_A = &d_eigenvectors[h_matrix_offsets[i]];
         double* d_W = &d_eigenvalues[h_vector_offsets[i]];
         int lwork = 0;
-
-        CHECK_CUSOLVER(cusolverDnDsyevd_bufferSize(
-            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            nhfb, d_A, nhfb, d_W, &lwork));
-
-        size_t required_bytes = (size_t)lwork * sizeof(double);
-        if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
-            if (d_work_cached != NULL) {
-                CHECK_CUDA(cudaFree(d_work_cached));
-            }
-            CHECK_CUDA(cudaMalloc((void**)&d_work_cached, required_bytes));
-            d_work_size_cached = required_bytes;
+        if (!ensure_hfbdiag_default_solver_workspace(nhfb, &lwork, "hfbdiag eigensolver")) {
+            h_info[i] = -4;
+            continue;
         }
 
         CHECK_CUSOLVER(cusolverDnDsyevd(

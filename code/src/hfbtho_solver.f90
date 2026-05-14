@@ -4202,18 +4202,15 @@ Contains
 		            hfb476_small_nocoul_final_expect_is_enabled() .And. &
 		            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		            hfb480_small_nocoul_final_metadata_is_enabled()
-		       small_final_icou2_metadata_chain = &
-		            (small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &
-		            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
-		            hfb480_small_nocoul_final_metadata_is_enabled()
+			       small_final_icou2_metadata_chain = &
+			            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain
 		       small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		            hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		            hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		            hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 		            hfb476_small_nocoul_final_expect_is_enabled() .And. &
 		            hfb477_small_nocoul_compact_ak_packet_is_enabled()
-		       small_final_icou2_packet_chain = small_final_icou2_device_chain .And. &
-		            hfb477_small_nocoul_compact_ak_packet_is_enabled()
+			       small_final_icou2_packet_chain = small_final_icou2_device_chain
 		       large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 		       small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 		            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -4225,21 +4222,20 @@ Contains
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		       ! HFB-480 intentionally keeps the small final-canonical CPU scalar
 		       ! reductions authoritative; only the transfer payload is narrowed.
-		       small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
-		            (small_final_icoum4_device_chain .Or. &
-		            (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
-		            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
-		            hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
+			       small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
+			            (small_final_icoum4_device_chain .Or. small_final_icou2_metadata_chain .Or. &
+			            (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+			            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+			            hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
 		            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	       small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 	            hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
 	            (.Not. small_final_canonical_scalar_metadata_pass) .And. &
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	       small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
-	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-	            finite_range .And. (Trim(skyrme) == 'D1S') .And. small_final_icou2_vanishing_device_chain .And. &
-	            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
-	            (.Not. canonical_wavefunctions)
+		            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		            finite_range .And. (Trim(skyrme) == 'D1S') .And. small_final_icou2_vanishing_device_chain .And. &
+		            (.Not. canonical_wavefunctions)
 		       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 		            finite_range .And. (Trim(skyrme) == 'D1S') .And. &
@@ -4248,7 +4244,9 @@ Contains
 		            (.Not. canonical_wavefunctions)) .Or. &
 		            small_final_canonical_vanishing_packet_chain
 		       small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
-		            (small_final_icoum4_device_chain .Or. hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
+			            (small_final_icoum4_device_chain .Or. small_final_icou2_packet_chain .Or. &
+			            small_final_icou2_vanishing_device_chain .Or. &
+			            hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
 		            (.Not. canonical_wavefunctions)
 	       small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	            (.Not. small_final_canonical_vanishing_packet_chain) .And. &
@@ -4720,18 +4718,15 @@ Contains
 			                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 			                  hfb480_small_nocoul_final_metadata_is_enabled()
-			             small_final_icou2_metadata_chain = &
-			                  (small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &
-			                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
-			                  hfb480_small_nocoul_final_metadata_is_enabled()
+				             small_final_icou2_metadata_chain = &
+				                  small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain
 			             small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 			                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 			                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 			                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 			                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			                  hfb477_small_nocoul_compact_ak_packet_is_enabled()
-			             small_final_icou2_packet_chain = small_final_icou2_device_chain .And. &
-			                  hfb477_small_nocoul_compact_ak_packet_is_enabled()
+				             small_final_icou2_packet_chain = small_final_icou2_device_chain
 			             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 			             small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 			                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -4741,11 +4736,11 @@ Contains
 			                  (.Not. canonical_wavefunctions)
 			             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 			                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-			             small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
-			                  (small_final_icoum4_device_chain .Or. &
-			                  (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
-			                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
-			                  hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
+				             small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
+				                  (small_final_icoum4_device_chain .Or. small_final_icou2_metadata_chain .Or. &
+				                  (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+				                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+				                  hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
 			                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		             small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 		                  hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
@@ -4768,14 +4763,15 @@ Contains
 			                  (.Not. canonical_wavefunctions)
 		             small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		                  (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-		                  small_final_icou2_vanishing_device_chain .And. &
-		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
-		                  (.Not. canonical_wavefunctions)
+			                  (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			                  small_final_icou2_vanishing_device_chain .And. &
+			                  (.Not. canonical_wavefunctions)
 			             small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
 			                  small_final_canonical_vanishing_packet_chain) .And. &
-			                  (small_final_icoum4_device_chain .Or. hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
-			                  C_Associated(d_small_final_packet_bulk)
+				                  (small_final_icoum4_device_chain .Or. small_final_icou2_packet_chain .Or. &
+				                  small_final_icou2_vanishing_device_chain .Or. &
+				                  hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
+				                  C_Associated(d_small_final_packet_bulk)
 		             small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 		                  (.Not. small_final_canonical_vanishing_packet_chain) .And. &
 		                  ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
@@ -6228,18 +6224,15 @@ Contains
 			               hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 			               hfb480_small_nocoul_final_metadata_is_enabled()
-			          small_final_icou2_metadata_chain = &
-			               (small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &
-			               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
-			               hfb480_small_nocoul_final_metadata_is_enabled()
+				          small_final_icou2_metadata_chain = &
+				               small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain
 			          small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 			               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 			               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 			               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 			               hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			               hfb477_small_nocoul_compact_ak_packet_is_enabled()
-			          small_final_icou2_packet_chain = small_final_icou2_device_chain .And. &
-			               hfb477_small_nocoul_compact_ak_packet_is_enabled()
+				          small_final_icou2_packet_chain = small_final_icou2_device_chain
 			          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 			          small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 			               (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -6249,11 +6242,11 @@ Contains
 			               (.Not. canonical_wavefunctions)
 			          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 			               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-			          small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
-			               (small_final_icoum4_device_chain .Or. &
-			               (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
-			               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
-			               hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
+				          small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
+				               (small_final_icoum4_device_chain .Or. small_final_icou2_metadata_chain .Or. &
+				               (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+				               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+				               hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
 			               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		          small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 		               hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
@@ -6276,14 +6269,15 @@ Contains
 			               (.Not. canonical_wavefunctions)
 		          small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		               (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-		               small_final_icou2_vanishing_device_chain .And. &
-		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
-		               (.Not. canonical_wavefunctions)
+			               (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			               small_final_icou2_vanishing_device_chain .And. &
+			               (.Not. canonical_wavefunctions)
 			          small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
 			               small_final_canonical_vanishing_packet_chain) .And. &
-			               (small_final_icoum4_device_chain .Or. hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
-			               small_final_canonical_packet_bulk_ready
+				               (small_final_icoum4_device_chain .Or. small_final_icou2_packet_chain .Or. &
+				               small_final_icou2_vanishing_device_chain .Or. &
+				               hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
+				               small_final_canonical_packet_bulk_ready
 	          small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	               (.Not. small_final_canonical_vanishing_packet_chain) .And. &
 	               ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
