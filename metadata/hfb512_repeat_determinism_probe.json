@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-512",
+  "date_utc": "2026-05-14",
+  "scope": "Cr50 D1S n00=8 icou=-4 same-GPU repeat-determinism localization",
+  "source_change": {
+    "default_behavior_changed": false,
+    "env": "HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1",
+    "status": "validation-opt-in",
+    "description": "Adds a GPU-resident deterministic phase-1 Zrho producer in which one thread owns each Zrho output element and sums contributing oscillator/z terms in fixed order. The existing atomic phase-1 kernel remains the default."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 85,
+      "status": "passed",
+      "wall_seconds": 1.62,
+      "maxrss_kb": 25648
+    },
+    "build": {
+      "command": "make -C code/src gpu",
+      "status": "passed",
+      "wall_seconds": 72.18,
+      "maxrss_kb": 563788,
+      "notes": "Tracked rebuilt binary must be restored before commit."
+    }
+  },
+  "runs": [
+    {
+      "name": "phase1_deterministic_single",
+      "output_root": "audit_runs/hfb512_phase1_det_single_20260514",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1=1"
+      ],
+      "status": "solver_clean",
+      "elapsed_seconds": 18.1,
+      "energy": -441.183151,
+      "rows": 59,
+      "gpu": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063
+    },
+    {
+      "name": "phase1_deterministic_repeat",
+      "output_root": "audit_runs/hfb512_phase1_det_repeat_20260514",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1=1"
+      ],
+      "status": "solver_clean_row_rejected",
+      "repeat_rows": [42, 47],
+      "repeat_elapsed_seconds": [11.8, 13.3],
+      "repeat_energy": [-441.183151, -441.183151],
+      "matching_prefix_rows": 26,
+      "first_value_mismatch_row": 26,
+      "first_value_mismatch_column": "si",
+      "first_iteration_mismatch_row": 41,
+      "max_abs_diff": 0.07,
+      "max_abs_diff_column": "xmix",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063,
+      "conclusion": "Deterministic phase-1 Zrho ownership alone is not the same-GPU repeat repair."
+    },
+    {
+      "name": "phase1_phase2_deterministic_repeat",
+      "output_root": "audit_runs/hfb512_phase1_phase2_det_repeat_20260514",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1=1",
+        "HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2=1"
+      ],
+      "status": "solver_clean_row_rejected",
+      "repeat_rows": [54, 44],
+      "repeat_elapsed_seconds": [20.1, 15.3],
+      "repeat_energy": [-441.183151, -441.183150],
+      "matching_prefix_rows": 31,
+      "first_value_mismatch_row": 31,
+      "first_value_mismatch_column": "si",
+      "first_iteration_mismatch_row": 43,
+      "max_abs_diff": 0.07,
+      "max_abs_diff_column": "xmix",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063,
+      "conclusion": "Deterministic phase-1 plus deterministic phase-2 does not fix untraced repeats; finite-range Zrho/gamma atomic order is not the whole blocker."
+    },
+    {
+      "name": "metadata_batch_off_repeat_first",
+      "output_root": "audit_runs/hfb512_metadata_batch_off_repeat_20260514",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFBDIAG_METADATA_BATCH=0"
+      ],
+      "status": "solver_clean_repeat_exact_once",
+      "repeat_rows": [42, 42],
+      "matching_prefix_rows": 42,
+      "max_abs_diff": 0.0,
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063,
+      "conclusion": "This was not accepted as a repair because the same toggle did not reproduce repeat exactness in a second run."
+    },
+    {
+      "name": "metadata_batch_off_repeat_second",
+      "output_root": "audit_runs/hfb512_metadata_batch_off_repeat2_20260514",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFBDIAG_METADATA_BATCH=0"
+      ],
+      "status": "solver_clean_row_rejected",
+      "repeat_rows": [70, 47],
+      "repeat_elapsed_seconds": [23.2, 15.5],
+      "repeat_energy": [-441.183151, -441.183150],
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063,
+      "conclusion": "Disabling metadata batch is not a robust source repair."
+    },
+    {
+      "name": "rkak_cpu_arith_repeat",
+      "output_root": "audit_runs/hfb512_rkak_cpu_arith_repeat_20260514",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH=1"
+      ],
+      "status": "solver_clean_row_rejected",
+      "repeat_rows": [42, 38],
+      "repeat_elapsed_seconds": [12.2, 11.1],
+      "repeat_energy": [-441.183151, -441.183150],
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063,
+      "conclusion": "CPU-order arithmetic in rk/ak construction is not the repeat repair."
+    },
+    {
+      "name": "cpu_hfbdiag_control",
+      "output_root": "audit_runs/hfb512_hfbdiag_cpu_repeat_20260514",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFBDIAG_GPU=0",
+        "HFBTHO_HFBDIAG_GPU_LARGE=0",
+        "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP=0"
+      ],
+      "status": "invalid_control_path",
+      "repeat_rows": [138, 137],
+      "repeat_energy": [2066.009525, 2066.009525],
+      "h2d_mib": 50.411,
+      "d2h_mib": 5.623,
+      "conclusion": "CPU HFBdiag is not a valid repair for the guarded resident path; it changes the physics path and reintroduces large transfers."
+    }
+  ],
+  "scientific_conclusion": "The Cr50 D1S icou=-4 same-GPU repeat blocker is not solved by deterministic finite-range phase-1 Zrho, deterministic phase-2 gamma, metadata-batch disablement, or CPU-order rk/ak arithmetic. The most defensible next target is the QP/HFBdiag-to-rkak transaction and the near-floor fixed-point feedback sensitivity, not stop-policy relaxation or CPU fallback.",
+  "next_steps": [
+    "Keep HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1 default-off as validation telemetry only.",
+    "Add low-perturbation same-run fingerprints for QP eigenvalue/eigenvector-derived rk/ak columns before finite-range Gogny at iteration 1.",
+    "Classify whether repeated cuSOLVER-equivalent QP bases change rk/ak below the printed row threshold, then repair with a deterministic device-side QP canonicalization/selection policy if confirmed.",
+    "Do not promote HFB-108 until at least two current-source default resident repeats are strict-row identical and CPU/GPU final observables remain clean."
+  ]
+}

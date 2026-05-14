@@ -1,8 +1,13 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 15:40 UTC
+Last updated: 2026-05-14 18:10 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-511 adds a default-off GPU-resident Broyden scalar-reduction probe and classifies the Cr50 D1S `icou=-4` blocker as a same-GPU near-floor repeat-determinism problem that predates HFB-511. Earlier HFB-507/HFB-508/HFB-510 work keeps the guarded resident path low-transfer and methodology-clean, but HFB-108 remains blocked because strict rows are not reproducible or CPU-promotable.
+Current state: HFB-512 adds a default-off deterministic phase-1 Zrho producer
+probe and rejects finite-range phase-1/phase-2 atomic order, metadata-batch
+disablement, and CPU-order `rk/ak` arithmetic as complete Cr50 D1S `icou=-4`
+repeat repairs. Earlier HFB-507/HFB-508/HFB-510 work keeps the guarded resident
+path low-transfer and methodology-clean, but HFB-108 remains blocked because
+strict rows are not reproducible or CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +61,38 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-512 adds `HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1`, a default-off
+GPU-resident deterministic phase-1 Zrho producer. The probe assigns one thread
+to each Zrho output element and sums all contributing oscillator/z terms in
+fixed order; the existing atomic phase-1 kernel remains the default path.
+
+- Validation/build: solver env policy tests pass (`85` tests, `1.62 s`), JSON
+  policy validation passes, `git diff --check` passes, and a GPU rebuild passes
+  in `72.18 s`.
+- Phase-1 deterministic repeat
+  (`audit_runs/hfb512_phase1_det_repeat_20260514`): solver-clean but
+  row-rejected `42/47`; first printed `si` mismatch remains at row `26`.
+- Phase-1 plus HFB-342 deterministic phase-2 repeat
+  (`audit_runs/hfb512_phase1_phase2_det_repeat_20260514`): solver-clean but
+  row-rejected `54/44`; first printed `si` mismatch shifts to row `31`.
+- Metadata-batch-off is not a valid repair. One repeat was exact
+  (`42/42`, `max_abs_diff=0`) but a second repeat with the same switch split
+  `70/47`.
+- HFB-509 CPU-order `rk/ak` arithmetic is not a valid repair; the repeat split
+  `42/38` while staying low-transfer.
+- CPU HFBdiag is not a valid control path for this resident envelope; it changes
+  the physics path (`E~2066 MeV`) and reintroduces large transfers
+  (`H2D/D2H~50/5.6 MiB`).
+
+Conclusion: the current blocker is not solved by finite-range Zrho/gamma atomic
+ordering, metadata-batch selection, or `rk/ak` arithmetic order. The next source
+target is the QP/HFBdiag-to-`rk/ak` transaction: add low-perturbation
+fingerprints of QP eigenvalue/eigenvector-derived `rk/ak` columns before
+finite-range Gogny at iteration 1, then repair the confirmed deterministic
+owner. Do not promote HFB-108, relax row policy, or introduce a CPU fallback.
+
+## Previous Increment
 
 HFB-511 adds `HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS`, a default-off,
 validation-only probe for Broyden norm, beta, work, and curvature scalar
