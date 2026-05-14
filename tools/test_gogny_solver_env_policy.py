@@ -1171,6 +1171,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb484_small_nocoul_fused_metadata_is_enabled()", solver)
         self.assertIn("'hfbdiag.small_final_metadata_pair_bulk'", solver)
         self.assertIn("small_final_metadata_pair(1:small_final_canonical_bulk_metadata_count)", solver)
+        self.assertIn("Integer(ipr), Save :: small_final_metadata_pair_capacity = 0", solver)
+        self.assertIn("Type(C_PTR), Save :: d_small_final_metadata_pair = C_NULL_PTR", solver)
+        self.assertIn("small_final_metadata_pair_capacity < 2*small_final_canonical_bulk_metadata_count", solver)
+        self.assertNotIn(
+            "small_final_metadata_pair(small_final_canonical_bulk_metadata_count+1: &\n"
+            "\t                     2*small_final_canonical_bulk_metadata_count)\n"
+            "\t                Call gpu_free(d_small_final_metadata_pair)",
+            solver,
+        )
         self.assertIn("gpu_pack_small_final_metadata_pair", bridge)
         self.assertIn("cudaMemcpy(d_pair, d_pn", hfbdiag)
         self.assertIn("cudaMemcpy(d_pair + count, d_eval", hfbdiag)

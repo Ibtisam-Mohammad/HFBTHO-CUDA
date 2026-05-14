@@ -3090,6 +3090,7 @@ Contains
 	                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
 	                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
 	                    small_final_canonical_packet_idx
+    Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
     Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
@@ -3183,8 +3184,9 @@ Contains
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
-	                   d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active, &
-	                   d_small_final_packet_bulk, d_small_final_metadata_pair
+	    d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active, &
+	                   d_small_final_packet_bulk
+    Type(C_PTR), Save :: d_small_final_metadata_pair = C_NULL_PTR
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
@@ -5817,9 +5819,18 @@ Contains
 	          If(hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	               hfb484_small_nocoul_fused_metadata_is_enabled()) Then
 	             Allocate(small_final_metadata_pair(2*small_final_canonical_bulk_metadata_count))
-	             d_small_final_metadata_pair = C_NULL_PTR
-	             Call gpu_allocate_matrices(Int(2*small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
-	                  d_small_final_metadata_pair)
+	             If(C_Associated(d_small_final_metadata_pair) .And. &
+	                  small_final_metadata_pair_capacity < 2*small_final_canonical_bulk_metadata_count) Then
+	                Call gpu_free(d_small_final_metadata_pair)
+	                d_small_final_metadata_pair = C_NULL_PTR
+	                small_final_metadata_pair_capacity = 0
+	             End If
+	             If(.Not. C_Associated(d_small_final_metadata_pair)) Then
+	                Call gpu_allocate_matrices(Int(2*small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	                     d_small_final_metadata_pair)
+	                If(C_Associated(d_small_final_metadata_pair)) &
+	                     small_final_metadata_pair_capacity = 2*small_final_canonical_bulk_metadata_count
+	             End If
 	             If(C_Associated(d_small_final_metadata_pair)) Then
 	                Call gpu_pack_small_final_metadata_pair(Int(small_final_canonical_bulk_metadata_count, C_Int), &
 	                     d_qp_pn_active, d_qp_eval_active, d_small_final_metadata_pair)
@@ -5833,8 +5844,6 @@ Contains
 	                small_final_metadata_eval(1:small_final_canonical_bulk_metadata_count) = &
 	                     small_final_metadata_pair(small_final_canonical_bulk_metadata_count+1: &
 	                     2*small_final_canonical_bulk_metadata_count)
-	                Call gpu_free(d_small_final_metadata_pair)
-	                d_small_final_metadata_pair = C_NULL_PTR
 	             Else
 	                Call gpu_transfer_audit_begin(audit_t0)
 	                Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
