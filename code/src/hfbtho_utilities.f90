@@ -322,6 +322,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb477_small_nocoul_compact_ak_packet_enabled = .False.
   Logical, Save :: hfb480_small_nocoul_final_metadata_initialized = .False.
   Logical, Save :: hfb480_small_nocoul_final_metadata_enabled = .False.
+  Logical, Save :: hfb481_small_nocoul_bulk_metadata_initialized = .False.
+  Logical, Save :: hfb481_small_nocoul_bulk_metadata_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3072,6 +3074,24 @@ Contains
     Call init_hfb480_small_nocoul_final_metadata()
     hfb480_small_nocoul_final_metadata_is_enabled = hfb480_small_nocoul_final_metadata_enabled
   End Function hfb480_small_nocoul_final_metadata_is_enabled
+  !=======================================================================
+  !> Initialize HFB-481 small-D1S final metadata bulk D2H probe
+  !=======================================================================
+  Subroutine init_hfb481_small_nocoul_bulk_metadata()
+    If(hfb481_small_nocoul_bulk_metadata_initialized) Return
+
+    hfb481_small_nocoul_bulk_metadata_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA', &
+         hfb481_small_nocoul_bulk_metadata_enabled)
+    hfb481_small_nocoul_bulk_metadata_initialized = .True.
+  End Subroutine init_hfb481_small_nocoul_bulk_metadata
+  !=======================================================================
+  !> True only for the default-off HFB-481 small final metadata bulk probe
+  !=======================================================================
+  Logical Function hfb481_small_nocoul_bulk_metadata_is_enabled()
+    Call init_hfb481_small_nocoul_bulk_metadata()
+    hfb481_small_nocoul_bulk_metadata_is_enabled = hfb481_small_nocoul_bulk_metadata_enabled
+  End Function hfb481_small_nocoul_bulk_metadata_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

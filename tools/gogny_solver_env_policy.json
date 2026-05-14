@@ -170,6 +170,11 @@
       "note": "Default-off small-D1S no-Coulomb final-canonical metadata-payload probe. It is gated behind the HFB-471/472/473/476/477 chain and replaces norm-improve full QP-vector D2H with pn/eigenvalue metadata D2H while keeping CPU canonical scalar reductions authoritative."
     },
     {
+      "pattern": "^HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA$",
+      "status": "validation-opt-in",
+      "note": "Default-off small-D1S no-Coulomb final-canonical bulk metadata probe. It composes with HFB-480 and replaces many per-block pn/eigenvalue D2H calls with two bulk pn/eigenvalue copies while keeping CPU canonical scalar reductions authoritative."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

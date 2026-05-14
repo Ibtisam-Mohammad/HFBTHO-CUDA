@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 07:56 UTC
+Last updated: 2026-05-14 08:20 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata to reduce D2H call count/latency
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -185,7 +185,39 @@ stone, but it is still not publication promotion. Strict row-tail behavior
 remains rejected, wall time did not improve in the single smoke comparison, and
 the final no-mixing/report packet boundary is still host-visible.
 
-Next target: reduce or fuse the remaining metadata-payload/final-reporting
+HFB-481 keeps the HFB-480 physics contract unchanged and attacks the copy shape
+rather than the numerical owner. Under the new default-off
+`HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA=1` guard, small final-canonical
+metadata blocks are diagonalized into resident `d_qp_pn_active/d_qp_eval_active`
+storage and then published as two bulk D2H copies before the CPU canonical
+scalar/reduction pass consumes them. This removes hundreds of per-block
+metadata copies without replacing the CPU `ala/alast`/canonical ordering
+contract.
+
+- Same-build HFB-480 control
+  (`/tmp/hfb480_samebuild_control_for_hfb481_20260514`) is solver-clean and
+  sustained, `10.4 s`, `H2D/D2H=0.023/0.156 MiB`, row-rejected `53/62`, with
+  `hfbdiag.pn_eval=0.053 MiB/357x` and total audited transfer time
+  `0.063640 s`.
+- HFB-481 bulk metadata candidate
+  (`/tmp/hfb481_bulk_metadata_20260514`) is solver-clean and sustained,
+  `10.7 s`, `H2D/D2H=0.023/0.156 MiB`, row-rejected `56/62`, with
+  `hfbdiag.small_final_metadata_pn_bulk=0.026 MiB/21x` and
+  `hfbdiag.small_final_metadata_eval_bulk=0.026 MiB/21x`; total audited
+  transfer time is `0.048835 s`.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  finite-range direct/exchange/total/pairing, pairing energy, and total energy
+  match CPU at recorded precision. Canonical sum differs only by
+  `4.869e-08`.
+
+Conclusion: HFB-481 is real latency/call-count residency progress over HFB-480,
+not D2H-byte progress and not publication promotion. It proves that the
+accepted metadata boundary can be bulk-published without changing final physics
+observables, but strict row-tail behavior and the final
+`hfbdiag.final_canonical_packet`/`gamdel.brout_no_mixing` host boundary remain.
+
+Next target: reduce or fuse the remaining final-reporting
 transactions without changing CPU canonical scalar semantics. The immediate
 safe direction is a device packet that publishes exactly the CPU-required
 canonical scalars and host-visible final arrays, not a device-only replacement

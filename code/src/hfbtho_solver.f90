@@ -2974,6 +2974,7 @@ Contains
 	                                           hfb476_small_nocoul_final_expect_is_enabled, &
 	                                           hfb477_small_nocoul_compact_ak_packet_is_enabled, &
 	                                           hfb480_small_nocoul_final_metadata_is_enabled, &
+	                                           hfb481_small_nocoul_bulk_metadata_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3063,6 +3064,7 @@ Contains
 			                       large_final_canonical_metadata_only, small_final_canonical_metadata_only, &
 			                       thermal_final_canonical_qp_columns, &
 			                       large_final_canonical_scalar_metadata_pass, small_final_canonical_scalar_metadata_pass, &
+			                       small_final_canonical_bulk_metadata, small_final_canonical_bulk_metadata_ready, &
 			                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
 		                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
@@ -3076,10 +3078,10 @@ Contains
     Character(Len=64) :: block_restart_qp_gate_reason
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
-    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
-                    brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
-	                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair, &
-                    fixed_txn_input_idx, final_canonical_packet_mode
+	    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
+	                    brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
+		                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair, &
+	                    fixed_txn_input_idx, final_canonical_packet_mode, small_final_canonical_bulk_metadata_count
     Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
@@ -3164,10 +3166,11 @@ Contains
 	                             qp_packet_can_ovmax(:), qp_packet_can_numax(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
-                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
-                             qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
-                             qp_lambda_history_sums(:), &
-	                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
+	                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
+	                             qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
+	                             qp_lambda_history_sums(:), &
+		                             small_final_metadata_pn(:), small_final_metadata_eval(:), &
+		                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
@@ -3262,6 +3265,9 @@ Contains
 		    small_final_canonical_metadata_only = .False.
 		    large_final_canonical_scalar_metadata_pass = .False.
 		    small_final_canonical_scalar_metadata_pass = .False.
+		    small_final_canonical_bulk_metadata = .False.
+		    small_final_canonical_bulk_metadata_ready = .False.
+		    small_final_canonical_bulk_metadata_count = 0
 		    small_final_canonical_packet_chain = .False.
 	    small_final_canonical_compact_ak_packet_chain = .False.
 	    large_final_canonical_packet_block = .False.
@@ -3972,10 +3978,14 @@ Contains
        trace_gpu_calls = 0
        trace_metadata_calls = 0
        trace_qpcol_calls = 0
-       trace_full_calls = 0
-       trace_cpu_calls = 0
-       trace_loop_blocks = 0
-       trace_gpu_seconds = zero
+	       trace_full_calls = 0
+	       trace_cpu_calls = 0
+	       trace_loop_blocks = 0
+	       small_final_canonical_bulk_metadata_ready = .False.
+	       small_final_canonical_bulk_metadata_count = 0
+	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
+	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
+	       trace_gpu_seconds = zero
        trace_cpu_seconds = zero
        trace_loop_seconds = zero
        If(hfbdiag_trace_enabled_local) Then
@@ -4027,6 +4037,9 @@ Contains
 	       ! HFB-480 intentionally keeps the small final-canonical CPU scalar
 	       ! reductions authoritative; only the transfer payload is narrowed.
 	       small_final_canonical_scalar_metadata_pass = .False.
+	       small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
+	            hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
+	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
 	            small_final_canonical_scalar_metadata_pass .Or. &
 	            block_hfbdiag_wel_device_alambda) &
@@ -4436,6 +4449,9 @@ Contains
 		             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		             small_final_canonical_scalar_metadata_pass = .False.
+		             small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
+		                  hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
+		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 		             small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
@@ -4549,9 +4565,9 @@ Contains
                       Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
                            ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
                       Call Flush(6)
-                   End If
-                   qpmeta_diag_offset = qpmeta_diag_offset + nd
-                Else If(block_hfbdiag_wel_no_takeover_metadata .And. blocking_hfbdiag_gpu_optin .And. &
+	                   End If
+	                   qpmeta_diag_offset = qpmeta_diag_offset + nd
+	                Else If(block_hfbdiag_wel_no_takeover_metadata .And. blocking_hfbdiag_gpu_optin .And. &
                      (ib == ibiblo) .And. qpvec_live_sync_enabled) Then
                    Allocate(qp_eval(nd), qp_pn(nd))
                    qp_eval = zero
@@ -4606,11 +4622,31 @@ Contains
                       Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
                            ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
                       Call Flush(6)
-                   End If
-                   qpmeta_diag_offset = qpmeta_diag_offset + nd
-                   Deallocate(qp_eval, qp_pn)
-                Else
-                   Allocate(qp_eval(nd), qp_pn(nd))
+	                   End If
+	                   qpmeta_diag_offset = qpmeta_diag_offset + nd
+	                   Deallocate(qp_eval, qp_pn)
+	                Else If(small_final_canonical_bulk_metadata) Then
+	                   If(hfbdiag_trace_enabled_local) Then
+	                      Call system_clock(trace_diag_start, trace_count_rate)
+	                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+	                           ' ib=', ib, ' nd=', nd, ' branch=metadata_device_bulk'
+	                      Call Flush(6)
+	                   End If
+	                   Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
+	                        d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset)
+	                   If(hfbdiag_trace_enabled_local) Then
+	                      Call system_clock(trace_diag_end)
+	                      trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+	                      trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+	                      trace_gpu_calls = trace_gpu_calls + 1
+	                      trace_metadata_calls = trace_metadata_calls + 1
+	                      Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+	                           ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+	                      Call Flush(6)
+	                   End If
+	                   qpmeta_diag_offset = qpmeta_diag_offset + nd
+	                Else
+	                   Allocate(qp_eval(nd), qp_pn(nd))
                    qp_eval = zero
                    qp_pn = zero
                    If(hfbdiag_trace_enabled_local) Then
@@ -5706,12 +5742,28 @@ Contains
        If(hfbdiag_trace_enabled_local) Then
           Call system_clock(trace_loop_end)
           trace_loop_seconds = Real(trace_loop_end - trace_loop_start, pr) / Real(trace_count_rate, pr)
-          Write(*,'(a,8(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] diag_done', ' iter=', iiter, ' it=', it, &
-               ' inner=', inner(it), ' blocks=', trace_loop_blocks, ' gpu_calls=', trace_gpu_calls, ' metadata=', trace_metadata_calls, &
-               ' qp_columns=', trace_qpcol_calls, ' full=', trace_full_calls, ' gpu_seconds=', trace_gpu_seconds, ' cpu_seconds=', trace_cpu_seconds, &
-               ' elapsed_seconds=', trace_loop_seconds
-          Call Flush(6)
-       End If
+	          Write(*,'(a,8(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] diag_done', ' iter=', iiter, ' it=', it, &
+	               ' inner=', inner(it), ' blocks=', trace_loop_blocks, ' gpu_calls=', trace_gpu_calls, ' metadata=', trace_metadata_calls, &
+	               ' qp_columns=', trace_qpcol_calls, ' full=', trace_full_calls, ' gpu_seconds=', trace_gpu_seconds, ' cpu_seconds=', trace_cpu_seconds, &
+	               ' elapsed_seconds=', trace_loop_seconds
+	          Call Flush(6)
+	       End If
+	       If(small_final_canonical_bulk_metadata .And. qpmeta_diag_offset > 0) Then
+	          small_final_canonical_bulk_metadata_count = qpmeta_diag_offset
+	          Allocate(small_final_metadata_pn(small_final_canonical_bulk_metadata_count), &
+	               small_final_metadata_eval(small_final_canonical_bulk_metadata_count))
+	          Call gpu_transfer_audit_begin(audit_t0)
+	          Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	               d_qp_pn_active, small_final_metadata_pn)
+	          Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_pn_bulk', 'D2H', &
+	               Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	          Call gpu_transfer_audit_begin(audit_t0)
+	          Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	               d_qp_eval_active, small_final_metadata_eval)
+	          Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_eval_bulk', 'D2H', &
+	               Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	          small_final_canonical_bulk_metadata_ready = .True.
+	       End If
 #endif
        qpvec_diag_uv_offset = 0
        qpmeta_diag_offset = 0
@@ -5764,6 +5816,9 @@ Contains
 		          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		          small_final_canonical_scalar_metadata_pass = .False.
+		          small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
+		               hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
+		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		          large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 		          small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
@@ -5814,7 +5869,19 @@ Contains
 	               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
 	               ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
 	               ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))))
-          !------------------------------------------------------------------
+	          If(small_final_canonical_metadata_only .And. small_final_canonical_bulk_metadata_ready) Then
+	             If(qpmeta_block_offset + nd <= small_final_canonical_bulk_metadata_count) Then
+	                allevvk(ib)%arr(1:nd) = small_final_metadata_pn(qpmeta_block_offset+1:qpmeta_block_offset+nd)
+	                allevvk(ib)%arr(nd+1:nhfb) = small_final_metadata_eval(qpmeta_block_offset+1:qpmeta_block_offset+nd)
+	             Else
+	                ierror_flag = ierror_flag + 1
+	                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
+	                     'STOP: HFB481 small final metadata bulk bounds at it/ib/offset/nd=', &
+	                     it, ib, qpmeta_block_offset, nd
+	                Return
+	             End If
+	          End If
+	          !------------------------------------------------------------------
           !                          BLOCKING
           ! Specific blocking:
           !   keyblo == 0 still (not set in handle_blocking), set blocking config here

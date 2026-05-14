@@ -879,6 +879,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("qp_metadata_only_block = large_final_canonical_metadata_only .Or.", solver)
         self.assertIn("If(large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only) Then", solver)
         self.assertIn("HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA", solver + utilities + json.dumps(self.policy))
+        self.assertIn("HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA", solver + utilities + json.dumps(self.policy))
+        self.assertIn("hfbdiag.small_final_metadata_pn_bulk", solver)
         self.assertIn("[HFB450_FINAL_CANONICAL_METADATA]", solver)
         self.assertIn("If (((icanon == 0) .Or. large_final_canonical_qp_columns .Or. &", solver)
         self.assertIn("small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) .And. &", solver)
