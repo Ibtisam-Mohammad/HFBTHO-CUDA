@@ -10525,7 +10525,9 @@ Contains
                                  gpu_state_seed_ws_fields_from_gauss, &
                                  gpu_state_seed_pack_geometry_ho_from_nodes
     Use HFBTHO_utilities, Only : set_gogny_large_gpu_field_runtime_active, &
-                                 densit_gpu_large_is_enabled, expect_skip_iter_j_is_enabled
+                                 densit_gpu_large_is_enabled, expect_skip_iter_j_is_enabled, &
+                                 thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, &
+                                 thermal_device_alambda_is_enabled
     Use HFBTHO_multipole_moments, Only : numberCons
     Use UNEDF, Only : finite_range, use_TMR_pairing
 #if(USE_GPU==1)
@@ -10543,8 +10545,8 @@ Contains
     Integer(ipr) :: iw,ih,il,ihl,it,ita
     Real(pr) :: zb(ngh),rrb(ngl),rb(ngl),rav,rao,vpws,vls,fac,facb,zz,rr,r,ctet,s,u,w,f,rc,c,beta00, &
                 b1_ws,b2_ws,b3_ws,b4_ws,pleg1,pleg2,pleg3,pleg4,zcm
-    Logical :: seed_ws_fields_on_device
-    Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device
+    Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
+    Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
 
     !----------------------------------------------------------------------------
     ! Re-initializing all again since scratch calculation
@@ -10729,12 +10731,21 @@ Contains
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    seed_pack_geometry_thermal_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
+         switch_on_temperature .And. (n00 <= 12) .And. thermal_hfbdiag_gpu_is_enabled() .And. &
+         thermal_device_ft_is_enabled() .And. thermal_device_alambda_is_enabled() .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device
-    If(seed_ws_fields_on_device) Then
+    seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device
+    If(seed_pack_geometry_ho_on_device) Then
        If(iLST == 0) Then
           Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
                bz, bp, xh, wh, xl, wl, nz, nr, nl, Main_State%d_nz, Main_State%d_nr, Main_State%d_nl)
        End If
+    End If
+    If(seed_ws_fields_on_device) Then
        Call gpu_state_seed_ws_fields_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, xl, &
             amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
             Int(npr(1), C_Int), Int(npr(2), C_Int), r0v, av, vso, rso, aso)

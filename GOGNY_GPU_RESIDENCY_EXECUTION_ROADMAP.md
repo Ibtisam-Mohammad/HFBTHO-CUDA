@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 04:50 UTC
+Last updated: 2026-05-14 05:05 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-466 compact vanishing final canonical packet validated after `d01f42b`
+Current state: HFB-467 thermal D1S no-Coulomb HO pack-geometry seed validated after `4a2a4bb`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,36 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-467 separates exact HO pack-geometry seeding from scratch Woods-Saxon field
+seeding and enables the geometry seed for the default guarded finite-temperature
+D1S no-Coulomb slice. This removes the previous first resident
+`gpu_state_ensure_pack_geometry()` full-matrix uploads (`QHLA/FI2D/FI1Z/FI1R`)
+without changing the validated thermal field/pack ownership: the initial
+thermal `gamdel_iter=0` still uses the existing CPU-owned fallback, and the
+resident device field/pack path starts from iteration 1.
+
+Validation:
+
+- Build passed in `1:01.87` with known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`.
+- Cr50 D1S no-Coulomb T=1.5 audit stayed solver-clean and final-energy exact
+  (`-538.912328`, diff `0`, rows `31/31`, row-status `1`, sustained GPU).
+  H2D dropped `8.152 -> 0.083 MiB`; full `state.pack_geometry.*` uploads were
+  replaced by `state.pack_geometry_ho_nodes_seed = 0.001 MiB`.
+- Cr50 D1S `icou=2` control stayed strict-row clean (`26/26`, row status `0`,
+  energy diff `0`, sustained GPU), confirming the existing promoted WS-field
+  seed path was not disturbed.
+
+Remaining thermal transfers are now final/reporting boundaries
+(`hfbdiag.full_eigenvectors/eigenvalues`, canonical projection) plus the one
+iteration-0 `gamdel.brin_cpu_mix` handoff. HFB-467 is a residency/transfer
+improvement for the default guarded thermal slice; it is not a broad thermal
+publication promotion because the row-status behavior is unchanged and broader
+temperature/constraint/blocking coverage is still gated.
+
+## Previous Increment
 
 HFB-466 extends the HFB-465 report-only packet contract to final vanishing-
 pairing canonical blocks in the already-promoted large D1S no-Coulomb
@@ -1567,6 +1597,10 @@ Immediate next milestone:
   boundaries. Default no-env Cr50 T=1.5 and Ca48 T=0.5 are strict-row clean,
   Cr50 T=3.0 preserves the accepted `29/30` row-status boundary, and all three
   default checks stay at `D2H=0.000 MiB`.
+- [x] HFB-467: seed finite-temperature D1S no-Coulomb pack geometry from compact
+  HO nodes instead of uploading full `QHLA/FI2D/FI1Z/FI1R` matrices. Cr50 T=1.5
+  remains solver-clean/final-energy exact with unchanged row-status behavior,
+  while H2D drops from the rebuilt pre-patch `8.152 MiB` to `0.083 MiB`.
 - [x] HFB-435: avoid H2D uploads for identically zero external-field mesh
   arrays by zeroing device buffers when host `Vexternal` arrays are zero.
   Default Cr50 T=1.5 and Ca48 weak-pairing T=0.5 remain strict-row clean with

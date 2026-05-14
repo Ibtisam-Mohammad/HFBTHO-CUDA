@@ -497,6 +497,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature", solver)
         self.assertIn("thermal_hfbdiag_densit_gpu_active .And. &", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active)", solver)
+        self.assertIn("seed_pack_geometry_thermal_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0)", solver)
+        self.assertIn("seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device", solver)
+        self.assertIn("If(seed_pack_geometry_ho_on_device) Then", solver)
+        self.assertIn("If(seed_ws_fields_on_device) Then", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}
         self.assertIn("promoted-thermal-d1s-limited", statuses)
         trace_statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT_TRACE")}

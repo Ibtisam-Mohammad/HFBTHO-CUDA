@@ -1,0 +1,135 @@
+{
+  "id": "HFB-467",
+  "title": "Seed finite-temperature D1S no-Coulomb pack geometry from compact HO nodes",
+  "date_utc": "2026-05-14",
+  "classification": "finite-temperature setup-transfer residency cleanup",
+  "summary": {
+    "implemented": [
+      "Split exact HO pack-geometry seeding from scratch Woods-Saxon field seeding in start().",
+      "Enabled the compact HO node seed for the guarded finite-temperature D1S no-Coulomb resident slice.",
+      "Kept thermal scratch Woods-Saxon field seeding disabled; the validated thermal iter-0 CPU fallback and iter>=1 device field/pack ownership are unchanged.",
+      "Added a policy regression that preserves the separate thermal geometry and WS-field seeding guards."
+    ],
+    "physics_argument": "QHLA/FI2D/FI1Z/FI1R are deterministic harmonic-oscillator basis geometry arrays generated from Gauss nodes, oscillator lengths, and basis quantum numbers. Seeding them on device from the same compact inputs is algebraically equivalent to uploading the full host matrices and does not alter thermal occupations, ALambda, finite-range fields, Broyden feedback, stopping, or final observable reductions.",
+    "not_claimed": [
+      "No broad finite-temperature publication promotion.",
+      "No change to the Cr50 T=1.5 row-status behavior in the current broad reference comparison.",
+      "No scratch thermal WS-field takeover at iter=0.",
+      "No repair of the HFB-108 Coulomb-Gaussian small-path blocker."
+    ]
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "1:01.87",
+    "maxrss_kb": 521872,
+    "executable_sha256": "43bbb18796db7873f625595ab40b602799ca1547ef61231d5b080374abb5e357",
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.63",
+      "maxrss_kb": 21908,
+      "note": "pytest is not installed in this environment, so unittest was used."
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.84",
+      "maxrss_kb": 22144
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.68",
+      "maxrss_kb": 22144
+    }
+  ],
+  "pre_patch_baseline": {
+    "case": "cr50_d1s_n08_temp_t15",
+    "output_root": "/tmp/hfb467_built_thermal_probe_20260514",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 5.8,
+    "wall": "0:08.00",
+    "rows": "31/31",
+    "row_status": "1",
+    "energy": -538.912328,
+    "transfer_h2d_mib": 8.152,
+    "transfer_d2h_mib": 0.715,
+    "dominant_h2d": [
+      "state.pack_geometry.qhla",
+      "state.pack_geometry.fi2d",
+      "state.pack_geometry.fi1z",
+      "state.pack_geometry.fi1r"
+    ]
+  },
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "profile": "gpu-audit",
+      "output_root": "/tmp/hfb467_seeded_thermal_probe_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "wall": "0:08.02",
+      "rows": "31/31",
+      "row_status": "1",
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 66.2,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib": "2817-3074",
+      "transfer_h2d_mib": 0.083,
+      "transfer_d2h_mib": 0.715,
+      "transfer_time_sec": 0.025064,
+      "pack_geometry_seed_label": "state.pack_geometry_ho_nodes_seed",
+      "pack_geometry_seed_mib": 0.001,
+      "interpretation": "The full thermal pack-geometry matrix uploads are eliminated with unchanged final energy and unchanged row-status behavior for this current broad-reference comparison."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "gpu-audit control",
+      "output_root": "/tmp/hfb467_icou2_control_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.4,
+      "wall": "0:07.65",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 58.5,
+      "gpu_max_util_pct": 79,
+      "gpu_mem_mib": "2860-3224",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 2.529,
+      "interpretation": "Regression control for the existing zero-temperature icou=2 promoted geometry/WS-field seed path."
+    }
+  ],
+  "marker_scan": {
+    "commands": [
+      "rg -n \"CUDA error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" /tmp/hfb467_seeded_thermal_probe_20260514 || true",
+      "rg -n \"CUDA error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" /tmp/hfb467_icou2_control_20260514 || true"
+    ],
+    "result": "clean"
+  },
+  "performance_conclusion": "Cr50 D1S no-Coulomb T=1.5 H2D drops from 8.152 MiB to 0.083 MiB by replacing four full host-matrix uploads with one compact HO-node seed. Hot resident iterations after iteration 0 show no transfer until final/reporting boundaries.",
+  "next_recommended_target": "Remove the remaining guarded thermal iteration-0 gamdel.brin_cpu_mix handoff only after proving a correct thermal scratch WS-field/local-pack feedback owner; otherwise return to the HFB-108 Coulomb-Gaussian small-path correctness blocker."
+}
