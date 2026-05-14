@@ -2,7 +2,7 @@
 
 Last updated: 2026-05-14 02:30 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-458 working tree after `83581cb`
+Current commit: HFB-459 working tree after `4c7e988`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2337,8 +2337,35 @@ over all HFB-458 roots are clean. The remaining dominant final D2H is
 `hfbdiag.qp_vu_eval` (`4.282 MiB` Zr100, `4.369 MiB` Sn120), which now defines
 the next final-publication residency target.
 
+HFB-459 adds a constrained paired final-canonical packet path. For large D1S
+no-Coulomb final canonical passes with nonzero pairing, no blocking, no
+temperature, no projection, no WEL/restart, and no negative-Coulomb ownership,
+HFBdiag now publishes a device-built density matrix plus final qp
+`pn/eval/vkmax/numax` metadata instead of D2H-copying full positive-energy
+U/V columns. `Canonical()` can reuse packet-owned `vkmax/numax` instead of
+reading host U/V, while `ek/dk` still uses the HFB-458 device-`brin`
+projection. A first attempt proved the transfer reduction but crashed because
+packet-only `vkmax/numax` were temporary; the repaired source stores those
+per-block packet vectors in persistent `allhfb` slots across the diagonalize
+and reduction phases. Validation: Cr50 `icou=2` remains clean at `26/26`,
+energy diff `0`, and correctly does not exercise the large-basis packet gate.
+Zr100 remains clean at `46/46`, energy diff `-1.0e-6`, elapsed `203.1 s`,
+sustained GPU, H2D/D2H `2.157/2.290 MiB`; `hfbdiag.qp_vu_eval` is eliminated
+and replaced by `hfbdiag.final_canonical_packet` (`2.236 MiB/76x`) plus
+`canonical.ekdk_projection` (`0.054 MiB/76x`). Sn120 remains clean at `94/94`,
+energy diff `-2.0e-6`, elapsed `369.7 s`, sustained GPU, H2D/D2H
+`1.115/3.352 MiB`; the packet covers one paired final branch
+(`1.140 MiB/37x`) while the safe gate leaves the other final branch on
+`hfbdiag.qp_vu_eval` (`2.185 MiB/37x`). Fatal/CUDA/cuSOLVER/NaN/SIGSEGV scans
+over the accepted HFB-459 roots are clean. This is real final-publication D2H
+reduction, not full final canonical/reporting residency: the CPU still
+diagonalizes canonical density matrices and the packet currently excludes
+vanishing-pairing, blocking, finite-temperature, projection, WEL/restart, and
+negative-Coulomb branches.
+
 Remaining work is full device publication of the final canonical/reporting
-consumer if the last final D2H must be eliminated, classifying the small
+consumer if the last final D2H must be eliminated, extending or replacing the
+packet for vanishing-pairing/fallback final branches, classifying the small
 `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50 T=3.0
 `29/30` row boundary is an acceptable strict policy match or still needs
 producer-level repair, repairing the zero-temperature small no-Coulomb

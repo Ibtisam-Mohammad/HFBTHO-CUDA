@@ -2981,7 +2981,7 @@ Contains
 	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist, &
 	                                 d_qp_tuple_erN_persist, d_qp_tuple_erP_persist, d_qp_tuple_drN_persist, d_qp_tuple_drP_persist
     Use HFBTHO_Lipkin, Only : ala2
-    Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,Canonical
+    Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,vkmax,numax,Canonical
     Use HFBTHO, Only : Main_State, Bind_Globals, RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
                        allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro,basis_HFODD,nbx,pwi, &
                        nhhdim,nb,si,sumnz,inner,entropy,ala,iparenti,blomax,debug_solver,kindhfb, &
@@ -3048,11 +3048,12 @@ Contains
                                block_device_alambda_tuple_active, &
 	                           block_hfbdiag_wel_row1b_consumer_trace, &
                        block_selected_scalar_alambda_ready, &
-                       block_selected_scalar_device_source_valid, &
-                       block_selected_column_bridge_active, &
-                       large_final_canonical_qp_columns, large_final_canonical_metadata_only, &
-                       large_final_canonical_scalar_metadata_pass, &
-                       fixed_txn_input_trace_active
+	                       block_selected_scalar_device_source_valid, &
+	                       block_selected_column_bridge_active, &
+	                       large_final_canonical_qp_columns, large_final_canonical_metadata_only, &
+	                       large_final_canonical_scalar_metadata_pass, &
+	                       large_final_canonical_packet_block, &
+	                       fixed_txn_input_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -3140,7 +3141,8 @@ Contains
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
     Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:)
-    Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
+    Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:), &
+                             qp_packet_rho(:,:), qp_packet_vkmax(:), qp_packet_numax(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
                              qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
@@ -3237,6 +3239,7 @@ Contains
     large_final_canonical_qp_columns = .False.
     large_final_canonical_metadata_only = .False.
     large_final_canonical_scalar_metadata_pass = .False.
+    large_final_canonical_packet_block = .False.
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
@@ -4358,11 +4361,13 @@ Contains
                 qpmeta_diag_offset = qpmeta_diag_offset + nd
              End If
           End If
-          If(use_device_hfb_build .And. (.Not. qpvec_column_shadow_enabled)) Then
-             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
-             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
-                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-             qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
+	          If(use_device_hfb_build .And. (.Not. qpvec_column_shadow_enabled)) Then
+	             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+	             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
+	                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+	             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+	                  (iparenti(it) == 0) .And. (Abs(ept(it)) >= 0.0001_pr) .And. (.Not. switch_on_temperature)
+	             qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                   ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
                   (numberCons == 0) .And. &
@@ -4413,7 +4418,7 @@ Contains
 	                      Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
 	                           d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
                       End If
-                   If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+	                If(ier == 0 .And. (.Not. large_final_canonical_packet_block) .And. gogny_qp_producer_trace_active .And. &
                         (ib <= gogny_qp_producer_trace_block_count())) Then
 	                      Call gogny_qp_producer_trace_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
 	                           nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
@@ -4558,10 +4563,19 @@ Contains
 	                Cycle
 	             End If
 
-             If (((icanon == 0) .Or. large_final_canonical_qp_columns) .And. .Not. qpvec_shadow_enabled) Then
-                Allocate(qp_eval(nd), qp_cols(nhfb, nd))
-                qp_eval = zero
-                qp_cols = zero
+	             If (((icanon == 0) .Or. large_final_canonical_qp_columns) .And. .Not. qpvec_shadow_enabled) Then
+	                If(large_final_canonical_packet_block) Then
+	                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), &
+	                        qp_packet_vkmax(nd), qp_packet_numax(nd))
+	                   qp_pn = zero
+	                   qp_packet_rho = zero
+	                   qp_packet_vkmax = zero
+	                   qp_packet_numax = zero
+	                Else
+	                   Allocate(qp_eval(nd), qp_cols(nhfb, nd))
+	                End If
+	                qp_eval = zero
+	                qp_cols = zero
                 ier = 0
                 If(hfbdiag_trace_enabled_local) Then
                    Call system_clock(trace_diag_start, trace_count_rate)
@@ -4598,13 +4612,16 @@ Contains
                       Call Flush(6)
                    End If
                 End If
-                If (qpvec_live_sync_enabled) Then
-                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
-                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
-                   If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
-                Else
-                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
-                End If
+	                If(large_final_canonical_packet_block) Then
+	                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+	                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier)
+	                Else If (qpvec_live_sync_enabled) Then
+	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
+	                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+	                   If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
+	                Else
+	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
+	                End If
                 If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
                      (ib <= gogny_qp_producer_trace_block_count())) Then
                    Call gogny_qp_producer_trace_report('device_qp_columns', iiter, it, inner(it), ib, nd, allibro(ib), &
@@ -4612,12 +4629,14 @@ Contains
                         .False., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
                         h_vu=qp_cols, h_eval=qp_eval, d_brin=Main_State%d_brin)
                 End If
-                block_qp_norm_bridge_active = (ier == 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
-                     block_hfbdiag_wel_device_density_shadow_is_enabled() .And. &
+	                block_qp_norm_bridge_active = (ier == 0) .And. (.Not. large_final_canonical_packet_block) .And. &
+	                     block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
+	                     block_hfbdiag_wel_device_density_shadow_is_enabled() .And. &
                      (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                      (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
                      (it == 2) .And. (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
-                block_proton_hfbqp_trace_block = (ier == 0) .And. block_hfbdiag_wel_device_proton_hfbqp .And. &
+	                block_proton_hfbqp_trace_block = (ier == 0) .And. (.Not. large_final_canonical_packet_block) .And. &
+	                     block_hfbdiag_wel_device_proton_hfbqp .And. &
                      (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
                      (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
                 If(block_proton_hfbqp_trace_block) Then
@@ -4750,11 +4769,23 @@ Contains
                         ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
                    Call Flush(6)
                 End If
-                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
-                allevvk(ib)%arr(1:nhfb) = zero
-                allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
-                allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
-                If(block_selected_hfbqp_trace_active .And. ier == 0) Then
+	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
+	                allevvk(ib)%arr(1:nhfb) = zero
+	                If(large_final_canonical_packet_block) Then
+	                   allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
+	                   allhfb(ib)%arr(nd+1:nhfb,1) = qp_packet_vkmax(1:nd)
+	                   If(nd == 1) Then
+	                      allhfb(ib)%arr(nhfb,nhfb) = qp_packet_numax(1)
+	                   Else
+	                      allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
+	                   End If
+	                   allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
+	                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+	                Else
+	                   allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
+	                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+	                End If
+	                If(block_selected_hfbqp_trace_active .And. ier == 0 .And. (.Not. large_final_canonical_packet_block)) Then
                    block_hfbqp_kmax = Min(nd, 6)
                    Do k=1,block_hfbqp_kmax
                       block_hfbqp_u_sum = Sum(allhfb(ib)%arr(1:nd,nd+k))
@@ -4783,7 +4814,7 @@ Contains
                       Call Flush(6)
                    End Do
                 End If
-                If(block_hfbdiag_wel_qp_bridge_trace .And. &
+	                If(block_hfbdiag_wel_qp_bridge_trace .And. (.Not. large_final_canonical_packet_block) .And. &
                      (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                      (read_wel_broyden_trace_in_range(iiter) .Or. iiter <= 2)) Then
                    Write(*,'(a,7(a,i0,1x),13(a,l1,1x),a)') '[BLOCK_QP_BRIDGE_CONSUMER]', &
@@ -4825,7 +4856,8 @@ Contains
                    Call Flush(6)
                 End If
 
-                block_hfb_shadow_active = block_hfbdiag_wel_trace_active .And. read_wel_feedback_trace_active .And. &
+	                block_hfb_shadow_active = (.Not. large_final_canonical_packet_block) .And. &
+	                     block_hfbdiag_wel_trace_active .And. read_wel_feedback_trace_active .And. &
                      (icanon == 0) .And. (ib == ibiblo) .And. (ier == 0)
                 If(block_hfb_shadow_active) Then
                    If(Allocated(hfbmat)) Deallocate(hfbmat)
@@ -4913,8 +4945,12 @@ Contains
                    End If
                 End If
 
-                Deallocate(qp_eval, qp_cols)
-                Cycle
+	                If(large_final_canonical_packet_block) Then
+	                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_vkmax, qp_packet_numax)
+	                Else
+	                   Deallocate(qp_eval, qp_cols)
+	                End If
+	                Cycle
              End If
 
              Allocate(eigenv(nhfb)); eigenv(1:nhfb)=0.0_pr
@@ -5546,10 +5582,12 @@ Contains
                (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_target_matches(iiter, it, ib)) .And. &
                (.Not. metadata_shadow_block)
           If(thermal_metadata_only_block) cpu_rkak_reference_needed = .False.
-          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
-          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
-               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-	          qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
+	          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+	          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
+	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+	          large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+	               (iparenti(it) == 0) .And. (Abs(ept(it)) >= 0.0001_pr) .And. (.Not. switch_on_temperature)
+		          qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
 	               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
 	               (numberCons == 0) .And. &
@@ -6350,9 +6388,9 @@ Contains
           Do k=1,nd
              ndk=k+nd
              ! referent spectra
-             If(qp_metadata_only_block) Then
-                pn=allevvk(ib)%arr(k)
-             Else
+	             If(qp_metadata_only_block .Or. large_final_canonical_packet_block) Then
+	                pn=allevvk(ib)%arr(k)
+	             Else
                 pn=zero
                 Do i=1,nd
                    hla=allhfb(ib)%arr(i+nd,ndk)**2; pn=pn+hla
@@ -6396,14 +6434,16 @@ Contains
              If(.Not.norm_to_improve) Then
                 EqpPo(i_eqp)=eqpe              ! Eqp_k
                 If(lpr_pwi) KqpPo(kl+1)=i_eqp  ! below pwi otherwise zero
-                If(lpr_pwi) KpwiPo(kl+1)=i_uv  ! below pwi otherwise zero
-                ! Attention: The q.p. spinors are filled out even if Eqp > Ecut
-                !            In other words, UqpPo and VqpPO (to be assigned to
-                !            RVqpN and RUqpN contain *all* spinors irrespective
-                !            cut-off.
-                If(qp_metadata_only_block) Then
-                   i_uv=i_uv+nd
-                Else
+	                If(lpr_pwi) KpwiPo(kl+1)=i_uv  ! below pwi otherwise zero
+	                ! Attention: The q.p. spinors are filled out even if Eqp > Ecut
+	                !            In other words, UqpPo and VqpPO (to be assigned to
+	                !            RVqpN and RUqpN contain *all* spinors irrespective
+	                !            cut-off.
+	                If(large_final_canonical_packet_block) Then
+	                   i_uv=i_uv+nd
+	                Else If(qp_metadata_only_block) Then
+	                   i_uv=i_uv+nd
+	                Else
                    Do n2=1,nd
                       nd2=n2+nd; i_uv=i_uv+1
                       If(IEEE_IS_NAN(allhfb(ib)%arr(n2,ndk)) .Or. IEEE_IS_NAN(allhfb(ib)%arr(nd2,ndk))) Then
@@ -6444,8 +6484,16 @@ Contains
                 If((eqpe <= emin) .And. (pn > 0.0001_pr)) Then  !to avoid unocc at magic numbers
                    emin=eqpe; alnorm=pn                        !min qpe and its occupation
                 End If
-                erhfb(kl)=enb; drhfb(kl)=ekb; uk(kl,it)=pn     !ref.s.p. energies, deltas, occupancies
-                sumnz(it)=sumnz(it)+two*pn+two*(one-two*pn)*fT !internal normalization
+	                erhfb(kl)=enb; drhfb(kl)=ekb; uk(kl,it)=pn     !ref.s.p. energies, deltas, occupancies
+	                If(large_final_canonical_packet_block) Then
+	                   vkmax(kl,it)=allhfb(ib)%arr(nd+k,1)
+	                   If(nd == 1) Then
+	                      numax(kl,it)=i0+Max(1_ipr,Min(nd,Int(Nint(allhfb(ib)%arr(nhfb,nhfb)),ipr)))
+	                   Else
+	                      numax(kl,it)=i0+Max(1_ipr,Min(nd,Int(Nint(allhfb(ib)%arr(nd+k,2)),ipr)))
+	                   End If
+	                End If
+	                sumnz(it)=sumnz(it)+two*pn+two*(one-two*pn)*fT !internal normalization
                 qp_reduction_sum_pn = qp_reduction_sum_pn + pn
                 If((eqpe <= qp_reduction_emin) .And. (pn > 0.0001_pr)) Then
                    qp_reduction_emin = eqpe
@@ -6540,46 +6588,61 @@ Contains
 	                     'erhfb=', erhfb(blok1k2d(it))
 	                Call Flush(6)
 	             End If
-	             If(cpu_rkak_reference_needed) Then
-	                eqpe=0.0_pr; hfbcan=0.0_pr
-                Do n2=1,nd
-                   Do n1=n2,nd
-                      s1=zero
-                      s2=zero
-                      If(k1 <= k2) Then
-                         Do k=k1,k2
-                            ! temperature
-                            fac1 = one; fac2 = zero
-                            If(switch_on_temperature) Then
-                               ii=KqpPo(k); fac1=one-f_T(ii); fac2=f_T(ii)
-                            End If
-                            nd1=KpwiPo(k)+n1; nd2=KpwiPo(k)+n2
-                            s1=s1+VqpPo(nd1)*fac1*VqpPo(nd2)+UqpPo(nd1)*fac2*UqpPo(nd2)
-                            s2=s2+UqpPo(nd1)*fac1*VqpPo(nd2)+VqpPo(nd1)*fac2*UqpPo(nd2) &
-                                 +VqpPo(nd2)*fac1*UqpPo(nd1)+UqpPo(nd2)*fac2*VqpPo(nd1)
-                         End Do
-                         s1=two*s1
-                         s2=half*s2 ! two:due to m-projection, half:due to symmetrization
-                         ! blocking
-                         If(ibiblo == ib) Then
-                            If(blok1k2d(it) == 0) Then
-                               ierror_flag=ierror_flag+1
-                               ierror_info(ierror_flag)=' STOP: No blocking candidate found (1)!!!'
-                               Return
-                            End If
-                            i=blok1k2d(it); id1=KpwiPo(i)+n1; id2=KpwiPo(i)+n2
-                            s1=s1-VqpPo(id1)*VqpPo(id2)+UqpPo(id1)*UqpPo(id2)
-                            s2=s2-half*(UqpPo(id1)*VqpPo(id2)+VqpPo(id1)*UqpPo(id2))
-                         End If
-                      End If
-                      n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
-                      rk(n12,m)= s1; rk(n21,m)= s1   !  V V'
-                      ak(n12,m)=-s2; ak(n21,m)=-s2   !- U V', ak=half*(pairing density)
-                      ! Store the density matrix \rho for the canonical pass.
-                      hfbcan(n1,n2)=s1; allhfb(ib)%arr(n1,n2)=s1
-                   End Do !n1
-                End Do !n2
-                Call rkak_golden_handle('cpu_ref', iiter, it, ib, nd, kaib, kdib, blok1k2d(it), rk(:,m), ak(:,m))
+		             If(cpu_rkak_reference_needed) Then
+		                eqpe=0.0_pr; hfbcan=0.0_pr
+	                If(large_final_canonical_packet_block) Then
+	                   Do n2=1,nd
+	                      Do n1=n2,nd
+	                         s1=allhfb(ib)%arr(n1,n2)
+	                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+	                         rk(n12,m)=s1; rk(n21,m)=s1
+	                         ! Final paired canonical packets are publication-only:
+	                         ! pairing tensor host rebuild remains full-column-owned.
+	                         ak(n12,m)=zero; ak(n21,m)=zero
+	                         hfbcan(n1,n2)=s1
+	                         hfbcan(n2,n1)=s1
+	                      End Do
+	                   End Do
+	                Else
+	                   Do n2=1,nd
+	                      Do n1=n2,nd
+	                         s1=zero
+	                         s2=zero
+	                         If(k1 <= k2) Then
+	                            Do k=k1,k2
+	                               ! temperature
+	                               fac1 = one; fac2 = zero
+	                               If(switch_on_temperature) Then
+	                                  ii=KqpPo(k); fac1=one-f_T(ii); fac2=f_T(ii)
+	                               End If
+	                               nd1=KpwiPo(k)+n1; nd2=KpwiPo(k)+n2
+	                               s1=s1+VqpPo(nd1)*fac1*VqpPo(nd2)+UqpPo(nd1)*fac2*UqpPo(nd2)
+	                               s2=s2+UqpPo(nd1)*fac1*VqpPo(nd2)+VqpPo(nd1)*fac2*UqpPo(nd2) &
+	                                    +VqpPo(nd2)*fac1*UqpPo(nd1)+UqpPo(nd2)*fac2*VqpPo(nd1)
+	                            End Do
+	                            s1=two*s1
+	                            s2=half*s2 ! two:due to m-projection, half:due to symmetrization
+	                            ! blocking
+	                            If(ibiblo == ib) Then
+	                               If(blok1k2d(it) == 0) Then
+	                                  ierror_flag=ierror_flag+1
+	                                  ierror_info(ierror_flag)=' STOP: No blocking candidate found (1)!!!'
+	                                  Return
+	                               End If
+	                               i=blok1k2d(it); id1=KpwiPo(i)+n1; id2=KpwiPo(i)+n2
+	                               s1=s1-VqpPo(id1)*VqpPo(id2)+UqpPo(id1)*UqpPo(id2)
+	                               s2=s2-half*(UqpPo(id1)*VqpPo(id2)+VqpPo(id1)*UqpPo(id2))
+	                            End If
+	                         End If
+	                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+	                         rk(n12,m)= s1; rk(n21,m)= s1   !  V V'
+	                         ak(n12,m)=-s2; ak(n21,m)=-s2   !- U V', ak=half*(pairing density)
+	                         ! Store the density matrix \rho for the canonical pass.
+	                         hfbcan(n1,n2)=s1; allhfb(ib)%arr(n1,n2)=s1
+	                      End Do !n1
+	                   End Do !n2
+	                End If
+	                Call rkak_golden_handle('cpu_ref', iiter, it, ib, nd, kaib, kdib, blok1k2d(it), rk(:,m), ak(:,m))
                 If (rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block) Then
                    shadow_ready = .True.
                    shadow_nd = nd
@@ -6641,8 +6704,9 @@ Contains
              !------------------------------------------------------------------
              ! Canonical basis
              !------------------------------------------------------------------
-             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
-                Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro)
+	             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
+	                Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+	                     skip_qp_max_from_host=large_final_canonical_packet_block)
                 If(ierror_flag /= 0) Return
              End If
              lcanon(ib,it)=lc

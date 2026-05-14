@@ -1,0 +1,177 @@
+{
+  "id": "HFB-459",
+  "title": "Publish paired final canonical packet instead of full QP columns",
+  "date_utc": "2026-05-14",
+  "classification": "final canonical/reporting GPU residency and D2H reduction",
+  "summary": {
+    "implemented": [
+      "Added a cached CUDA final-canonical packet path for large paired D1S no-Coulomb final canonical passes.",
+      "The packet publishes rho, pn, qp eigenvalues, vkmax, and numax from the GPU instead of D2H-copying full positive-energy U/V columns.",
+      "Canonical() accepts an optional skip_qp_max_from_host flag so packet-owned vkmax/numax can be reused without stale host U/V access.",
+      "The repaired implementation stores packet vkmax/numax in persistent allhfb slots between the diagonalization and reduction phases."
+    ],
+    "safe_scope": [
+      "large D1S no-Coulomb",
+      "even-even, zero-temperature",
+      "nonzero pairing",
+      "no projection/PNP/AMP",
+      "no blocking",
+      "no WEL/restart",
+      "no negative-Coulomb CPU-owned branch"
+    ],
+    "not_claimed": [
+      "full final canonical/reporting residency",
+      "blocking residency",
+      "finite-temperature residency",
+      "vanishing-pairing final branch residency",
+      "projection or WEL/restart residency"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Added k_pack_final_canonical_packet_block.",
+        "Added gpu_diagonalize_brin_block_final_canonical_packet_cached_device.",
+        "Reused the cached hfbdiag packet allocation for the final canonical packet."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Added C interfaces for the cached final-canonical packet solver.",
+        "Added gpu_diagonalize_brin_block_final_canonical_packet with audited D2H label hfbdiag.final_canonical_packet."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": [
+        "Added the large_final_canonical_packet_block gate.",
+        "Integrated packet publication in the GPU HFBdiag final-canonical branch.",
+        "Consumed packet rho/pn/eval/vkmax/numax in the CPU canonical reduction without requiring full host U/V columns."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_canonical.f90",
+      "details": [
+        "Added optional skip_qp_max_from_host to avoid reading host U/V when the solver already published packet-owned maximal-overlap metadata."
+      ]
+    }
+  ],
+  "rejected_intermediate_attempt": {
+    "root": "/tmp/hfb459_final_canonical_packet_zr100_20260514T",
+    "case": "zr100_n20_gogny_nocoul",
+    "result": "Rejected",
+    "reason": "The first packet implementation reduced D2H to 1.118 MiB but crashed with SIGSEGV/status -11 after 35/46 rows because packet vkmax/numax were deallocated before the later reduction/canonical phase consumed them.",
+    "evidence": {
+      "status": -11,
+      "solver_status": "ended_marker_missing",
+      "rows": "35/46",
+      "energy": "nan",
+      "d2h_mib": 1.118,
+      "top_transfer": "D2H:hfbdiag.final_canonical_packet:1.1MiB/38x"
+    }
+  },
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p2 --profile stable-core --output-root /tmp/hfb459_final_canonical_packet_cr50_20260514T --sample-interval 1 --timeout-sec 900",
+      "output_root": "/tmp/hfb459_final_canonical_packet_cr50_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "energy_diff": 0.0,
+      "elapsed_sec": 5.8,
+      "wall_time": "0:07.66",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.044,
+      "d2h_mib": 2.529,
+      "interpretation": "Small n00=8 control remains clean and correctly does not activate the large-basis packet gate."
+    },
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root /tmp/hfb459_final_canonical_packet_zr100_fix_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb459_final_canonical_packet_zr100_fix_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "elapsed_sec": 203.1,
+      "wall_time": "3:09.90",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 94.8,
+      "gpu_mean_util_pct": 86.3,
+      "gpu_max_mem_mib": 5002,
+      "h2d_mib": 2.157,
+      "d2h_mib": 2.290,
+      "transfer_time_sec": 0.063242,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:2.236MiB/76x",
+        "H2D:canonical.hfbcan_projection:2.127MiB/76x",
+        "D2H:canonical.ekdk_projection:0.054MiB/76x"
+      ],
+      "baseline_comparison": "HFB-458 Zr100 D2H was 4.336 MiB with hfbdiag.qp_vu_eval 4.282 MiB/76x; HFB-459 removes hfbdiag.qp_vu_eval for this case and reduces total D2H to 2.290 MiB."
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root /tmp/hfb459_final_canonical_packet_sn120_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb459_final_canonical_packet_sn120_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -0.000002,
+      "elapsed_sec": 369.7,
+      "wall_time": "5:44.21",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.115,
+      "d2h_mib": 3.352,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:2.185MiB/37x",
+        "D2H:hfbdiag.final_canonical_packet:1.140MiB/37x",
+        "H2D:canonical.hfbcan_projection:1.086MiB/37x",
+        "D2H:canonical.ekdk_projection:0.027MiB/37x"
+      ],
+      "baseline_comparison": "HFB-458 Sn120 D2H was 4.397 MiB with hfbdiag.qp_vu_eval 4.369 MiB/74x; HFB-459 packet covers one safe paired final branch and leaves the other branch on qp_vu_eval, reducing total D2H to 3.352 MiB."
+    }
+  ],
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "result": "66 passed",
+      "elapsed": "0:00.68",
+      "maxrss_kb": 22312
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_default_path_regression.py",
+      "result": "9 passed",
+      "elapsed": "0:00.59",
+      "maxrss_kb": 22656
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_planner_profiles.py",
+      "result": "9 passed",
+      "elapsed": "0:00.64",
+      "maxrss_kb": 22656
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "passed",
+    "elapsed": "0:58.91",
+    "maxrss_kb": 506628,
+    "notes": "Only known CUDA unused-variable warnings were observed."
+  },
+  "marker_scan": {
+    "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:|SIGSEGV|Segmentation\" /tmp/hfb459_final_canonical_packet_cr50_20260514T /tmp/hfb459_final_canonical_packet_zr100_fix_20260514T /tmp/hfb459_final_canonical_packet_sn120_20260514T -S || true",
+    "result": "clean"
+  },
+  "performance_conclusion": "HFB-459 is real final-publication D2H progress. Zr100 removes the remaining hfbdiag.qp_vu_eval boundary for the safe paired final path and reduces total D2H from HFB-458's 4.336 MiB to 2.290 MiB. Sn120 partially reduces the boundary because one final branch remains outside the packet gate, reducing total D2H from 4.397 MiB to 3.352 MiB.",
+  "next_recommended_target": "Either extend the final packet to the currently excluded vanishing-pairing/fallback final branch, or move the CPU canonical density diagonalization/output publication itself to a coherent device-owned transaction so canonical.hfbcan_projection and remaining hfbdiag.qp_vu_eval can both be eliminated without weakening strict physics gates."
+}

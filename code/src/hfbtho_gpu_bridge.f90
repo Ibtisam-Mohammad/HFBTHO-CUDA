@@ -560,20 +560,35 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_eigenvectors, d_vu_cols
         End Subroutine gpu_pack_vu_columns_from_block
 
-        Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, info, &
-             d_Vqp, d_Uqp, uv_offset) Bind(C, Name="gpu_diagonalize_brin_block_qp_columns_cached_device")
-            Use Iso_C_Binding
-            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, uv_offset
-            Real(C_Double), Value :: al
-            Type(C_Ptr), Value :: d_brin, d_Vqp, d_Uqp
-            Integer(C_Int), Intent(Out) :: info
-        End Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c
+	        Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, info, &
+	             d_Vqp, d_Uqp, uv_offset) Bind(C, Name="gpu_diagonalize_brin_block_qp_columns_cached_device")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, uv_offset
+	            Real(C_Double), Value :: al
+	            Type(C_Ptr), Value :: d_brin, d_Vqp, d_Uqp
+	            Integer(C_Int), Intent(Out) :: info
+	        End Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c
 
-        Function gpu_hfbdiag_qp_vu_columns_cached_device() Result(d_ptr) &
-             Bind(C, Name="gpu_hfbdiag_qp_vu_columns_cached_device")
-            Use Iso_C_Binding
-            Type(C_Ptr) :: d_ptr
-        End Function gpu_hfbdiag_qp_vu_columns_cached_device
+	        Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, info) &
+	             Bind(C, Name="gpu_diagonalize_brin_block_final_canonical_packet_cached_device")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp
+	            Real(C_Double), Value :: al
+	            Type(C_Ptr), Value :: d_brin
+	            Integer(C_Int), Intent(Out) :: info
+	        End Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c
+
+	        Function gpu_hfbdiag_qp_vu_columns_cached_device() Result(d_ptr) &
+	             Bind(C, Name="gpu_hfbdiag_qp_vu_columns_cached_device")
+	            Use Iso_C_Binding
+	            Type(C_Ptr) :: d_ptr
+	        End Function gpu_hfbdiag_qp_vu_columns_cached_device
+
+	        Function gpu_hfbdiag_final_canonical_packet_cached_device() Result(d_ptr) &
+	             Bind(C, Name="gpu_hfbdiag_final_canonical_packet_cached_device")
+	            Use Iso_C_Binding
+	            Type(C_Ptr) :: d_ptr
+	        End Function gpu_hfbdiag_final_canonical_packet_cached_device
 
         Subroutine gpu_compute_pn_from_block(nd, d_eigenvectors, d_pn) Bind(C, Name="gpu_compute_pn_from_block")
             Use Iso_C_Binding
@@ -1073,7 +1088,7 @@ Contains
     ! High-Level Bridge: Build one HFB block, diagonalize, and pull back only
     ! the positive-energy qp columns and eigenvalues needed by hfbdiag(it,0).
     ! ------------------------------------------------------------------
-    Subroutine gpu_diagonalize_brin_block_qp_columns(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_qp_cols, h_qp_eval, info, d_Vqp, d_Uqp, uv_offset)
+	    Subroutine gpu_diagonalize_brin_block_qp_columns(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_qp_cols, h_qp_eval, info, d_Vqp, d_Uqp, uv_offset)
       Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
       Implicit None
       Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
@@ -1122,11 +1137,60 @@ Contains
       Call gpu_get_matrix_d2h(Int(vu_eval_size, C_Int), 1_C_Int, d_VUcols, h_vu_eval_flat)
       Call gpu_transfer_audit_end('hfbdiag.qp_vu_eval', 'D2H', Int(vu_eval_size, i8) * 8_i8, audit_t0)
       h_qp_cols(1:nd,1:nd) = Reshape(h_vu_eval_flat(1:nd*nd), (/ nd, nd /))
-      h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_vu_eval_flat(nd*nd+1:2*nd*nd), (/ nd, nd /))
-      h_qp_eval(1:nd) = h_vu_eval_flat(2*nd*nd+1:2*nd*nd+nd)
-    End Subroutine gpu_diagonalize_brin_block_qp_columns
+	      h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_vu_eval_flat(nd*nd+1:2*nd*nd), (/ nd, nd /))
+	      h_qp_eval(1:nd) = h_vu_eval_flat(2*nd*nd+1:2*nd*nd+nd)
+	    End Subroutine gpu_diagonalize_brin_block_qp_columns
 
-    ! ------------------------------------------------------------------
+	    ! ------------------------------------------------------------------
+	    ! High-Level Bridge: final paired canonical path.  Publish the density
+	    ! matrix and small qp metadata needed by CPU canonical output without
+	    ! returning full positive-energy U/V columns.
+	    ! ------------------------------------------------------------------
+	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
+	         h_rho, h_pn, h_qp_eval, h_vkmax, h_numax, info)
+	      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+	      Implicit None
+	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
+	      Real(8), Intent(In) :: al
+	      Type(C_Ptr), Intent(In) :: d_brin
+	      Real(8), Intent(Out) :: h_rho(nd,nd), h_pn(nd), h_qp_eval(nd), h_vkmax(nd), h_numax(nd)
+	      Integer, Intent(Out) :: info
+
+	      Type(C_Ptr) :: d_packet
+	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info
+	      Integer :: audit_t0, rho_size, packet_size
+	      Real(C_Double), Allocatable, Save :: h_packet_flat(:)
+
+	      c_nd = Int(nd, C_Int)
+	      c_ibro_start = Int(ibro_start, C_Int)
+	      c_nhhph = Int(nhhph, C_Int)
+	      c_nhhpp = Int(nhhpp, C_Int)
+
+	      Call gpu_diagonalize_brin_block_final_canonical_packet_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
+	           Real(al, C_Double), d_brin, c_info)
+	      info = Int(c_info)
+
+	      If (info /= 0) Return
+
+	      rho_size = nd*nd
+	      packet_size = rho_size + 4*nd
+	      If(Allocated(h_packet_flat)) Then
+	         If(Size(h_packet_flat) < packet_size) Deallocate(h_packet_flat)
+	      End If
+	      If(.Not. Allocated(h_packet_flat)) Allocate(h_packet_flat(packet_size))
+	      d_packet = gpu_hfbdiag_final_canonical_packet_cached_device()
+	      Call gpu_transfer_audit_begin(audit_t0)
+	      Call gpu_get_matrix_d2h(Int(packet_size, C_Int), 1_C_Int, d_packet, h_packet_flat)
+	      Call gpu_transfer_audit_end('hfbdiag.final_canonical_packet', 'D2H', Int(packet_size, i8) * 8_i8, audit_t0)
+
+	      h_rho(1:nd,1:nd) = Reshape(h_packet_flat(1:rho_size), (/ nd, nd /))
+	      h_pn(1:nd) = h_packet_flat(rho_size+1:rho_size+nd)
+	      h_qp_eval(1:nd) = h_packet_flat(rho_size+nd+1:rho_size+2*nd)
+	      h_vkmax(1:nd) = h_packet_flat(rho_size+2*nd+1:rho_size+3*nd)
+	      h_numax(1:nd) = h_packet_flat(rho_size+3*nd+1:rho_size+4*nd)
+	    End Subroutine gpu_diagonalize_brin_block_final_canonical_packet
+
+	    ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one HFB block, diagonalize, and pull back only
     ! the qp energies and even-even occupation probabilities needed by the
     ! steady iterative metadata path.

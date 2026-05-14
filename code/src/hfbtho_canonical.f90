@@ -146,7 +146,7 @@ Contains
   !=======================================================================
   !> This routines determines the canonical basis by diagonalization of the density matrix.
   !=======================================================================
-  Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib)
+  Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib,skip_qp_max_from_host)
     Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiN,KpwiP,KqpN,KqpP,ept,switch_on_temperature, &
                        blocanon,nhhdim,brin,pwiblo,eqpmin,blomax,bloall,bloblo,blo123,blok1k2,bloqpdif, &
                        alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti, &
@@ -159,6 +159,7 @@ Contains
 
     Integer(ipr), Intent(In) :: it,icanon,k2,k1,nd,i0,ib,ibiblo,ibroib
     Integer(ipr), Intent(Inout) :: lc,m
+    Logical, Intent(In), Optional :: skip_qp_max_from_host
 
     Integer(ipr) :: i,k,kk,n1,n2,nd1,ier
     Integer(ipr) :: nhhph,nhhpp,ibro,il,iu,NUMFOU
@@ -168,6 +169,7 @@ Contains
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: canonical_gpu_projection_ready
+    Logical :: skip_qp_max
 #if(USE_ESSL==0)
     Integer(ipr), Allocatable :: ISUPPZ(:)
     Real(pr), Allocatable :: eigenv(:),eigenf(:,:)
@@ -199,6 +201,8 @@ Contains
     ABSTOL=2.0_pr*DLAMCH('S')
     m=0
     canonical_gpu_projection_ready = .False.
+    skip_qp_max = .False.
+    If(Present(skip_qp_max_from_host)) skip_qp_max = skip_qp_max_from_host
 
     !------------------------------------------------------
     ! Vanishing pairing => just taking the HF states
@@ -340,18 +344,20 @@ Contains
        !------------------------------------------------------
        ! Find maximal HO components of all qp states
        !------------------------------------------------------
-       Do k=k1,k2
-          s1=zero
-          Do n1=1,nd
-             nd1=nd+n1
-             s2=Max(s1,Abs(VqpPo(KpwiPo(k)+n1)),Abs(UqpPo(KpwiPo(k)+n1)))
-             If(s2 > s1) Then
-                s1=s2
-                vkmax(k,it)=s1    ! maximal overlap
-                numax(k,it)=n1+i0 ! its number in k[k1,k2] numbering
-             End If
+       If(.Not. skip_qp_max) Then
+          Do k=k1,k2
+             s1=zero
+             Do n1=1,nd
+                nd1=nd+n1
+                s2=Max(s1,Abs(VqpPo(KpwiPo(k)+n1)),Abs(UqpPo(KpwiPo(k)+n1)))
+                If(s2 > s1) Then
+                   s1=s2
+                   vkmax(k,it)=s1    ! maximal overlap
+                   numax(k,it)=n1+i0 ! its number in k[k1,k2] numbering
+                End If
+             End Do
           End Do
-       End Do
+       End If
        !------------------------------------------------------
        ! Searching for possible blocking candidates
        !------------------------------------------------------

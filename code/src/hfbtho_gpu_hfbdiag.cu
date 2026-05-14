@@ -659,6 +659,62 @@ __global__ void k_pack_vu_columns_eval_block(
     }
 }
 
+__global__ void k_pack_final_canonical_packet_block(
+    int nd,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_packet
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int rho_size = nd * nd;
+    int total_size = rho_size + 4 * nd;
+    if (idx >= total_size) return;
+
+    int nhfb = 2 * nd;
+    if (idx < rho_size) {
+        int row = idx % nd;
+        int col = idx / nd;
+        double rho = 0.0;
+        for (int k = 0; k < nd; ++k) {
+            int qp_col = nd + k;
+            double v_row = d_eigenvectors[(nd + row) + qp_col * nhfb];
+            double v_col = d_eigenvectors[(nd + col) + qp_col * nhfb];
+            rho += v_row * v_col;
+        }
+        d_packet[idx] = 2.0 * rho;
+        return;
+    }
+
+    int meta = idx - rho_size;
+    int k = meta % nd;
+    int group = meta / nd;
+    int qp_col = nd + k;
+    if (group == 0) {
+        double pn = 0.0;
+        for (int n = 0; n < nd; ++n) {
+            double v = d_eigenvectors[(nd + n) + qp_col * nhfb];
+            pn += v * v;
+        }
+        d_packet[rho_size + k] = pn;
+    } else if (group == 1) {
+        d_packet[rho_size + nd + k] = d_eigenvalues[nd + k];
+    } else if (group == 2) {
+        double best = 0.0;
+        int best_n = 0;
+        for (int n = 0; n < nd; ++n) {
+            double u = fabs(d_eigenvectors[n + qp_col * nhfb]);
+            double v = fabs(d_eigenvectors[(nd + n) + qp_col * nhfb]);
+            double val = fmax(u, v);
+            if (val > best) {
+                best = val;
+                best_n = n;
+            }
+        }
+        d_packet[rho_size + 2 * nd + k] = best;
+        d_packet[rho_size + 3 * nd + k] = (double)(best_n + 1);
+    }
+}
+
 __global__ void k_compute_pn_block(
     int nd,
     const double* d_eigenvectors,
@@ -973,6 +1029,10 @@ double* gpu_hfbdiag_qp_vu_columns_cached_device() {
     return d_hfbdiag_qp_vu_cols_cached;
 }
 
+double* gpu_hfbdiag_final_canonical_packet_cached_device() {
+    return d_hfbdiag_qp_vu_cols_cached;
+}
+
 double* gpu_hfbdiag_eigenvalues_cached_device() {
     return d_hfbdiag_W_cached;
 }
@@ -1077,11 +1137,11 @@ void gpu_diagonalize_brin_block_qp_columns_cached_device(
         return;
     }
 
-    if (d_Vqp != nullptr && d_Uqp != nullptr && uv_offset >= 0) {
-        int uv_size = nd * nd;
-        blocks = (uv_size + threads - 1) / threads;
-        if (blocks < 1) blocks = 1;
-        k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
+	    if (d_Vqp != nullptr && d_Uqp != nullptr && uv_offset >= 0) {
+	        int uv_size = nd * nd;
+	        blocks = (uv_size + threads - 1) / threads;
+	        if (blocks < 1) blocks = 1;
+	        k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
         launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: hfbdiag cached qp-column V/U store launch failed: %s\n",
@@ -1089,10 +1149,111 @@ void gpu_diagonalize_brin_block_qp_columns_cached_device(
             *info = -8;
             return;
         }
+	    }
+	}
+
+void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
+    int nd,
+    int ibro_start,
+    int nhhph,
+    int nhhpp,
+    double al,
+    double* d_brin,
+    int* info
+) {
+    if (cusolverH == NULL) {
+        gpu_solver_init();
+    }
+
+    *info = 0;
+    int nhfb = 2 * nd;
+    if (nd <= 0 || nhfb <= 0) return;
+
+    size_t packet_size = (size_t)nd * (size_t)nd + (size_t)4 * (size_t)nd;
+    if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
+        !ensure_hfbdiag_qp_vu_cols(packet_size)) {
+        *info = -4;
+        return;
+    }
+
+    int threads = 256;
+    int blocks = (nhfb * nhfb + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+    cudaError_t launch_err = cudaGetLastError();
+    if (launch_err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: hfbdiag final-canonical packet build launch failed: %s\n",
+                cudaGetErrorString(launch_err));
+        *info = -6;
+        return;
+    }
+
+    if (d_info_cached == NULL) {
+        cudaError_t info_err = cudaMalloc((void**)&d_info_cached, sizeof(int));
+        if (info_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag final-canonical packet info allocation failed: %s\n",
+                    cudaGetErrorString(info_err));
+            *info = -2;
+            return;
+        }
+    }
+
+    int lwork = 0;
+    cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
+        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+        nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
+    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+        fprintf(stderr, "CUSOLVER Error: hfbdiag final-canonical packet bufferSize failed with status %d\n",
+                solver_status);
+        *info = -3;
+        return;
+    }
+
+    size_t required_bytes = (size_t)lwork * sizeof(double);
+    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+        if (d_work_cached != NULL) {
+            CHECK_CUDA(cudaFree(d_work_cached));
+            d_work_cached = NULL;
+            d_work_size_cached = 0;
+        }
+        cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
+        if (work_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag final-canonical packet workspace allocation failed: %s\n",
+                    cudaGetErrorString(work_err));
+            *info = -4;
+            return;
+        }
+        d_work_size_cached = required_bytes;
+    }
+
+    solver_status = cusolverDnDsyevd(
+        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+        nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
+        d_work_cached, lwork, d_info_cached);
+    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+        fprintf(stderr, "CUSOLVER Error: hfbdiag final-canonical packet Dsyevd failed with status %d\n",
+                solver_status);
+        *info = -5;
+        return;
+    }
+
+    CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
+    if (*info != 0) return;
+
+    blocks = ((int)packet_size + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+    k_pack_final_canonical_packet_block<<<blocks, threads>>>(
+        nd, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_hfbdiag_qp_vu_cols_cached);
+    launch_err = cudaGetLastError();
+    if (launch_err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: hfbdiag final-canonical packet pack launch failed: %s\n",
+                cudaGetErrorString(launch_err));
+        *info = -7;
+        return;
     }
 }
 
-void gpu_diagonalize_brin_block_device_metadata_cached(
+	void gpu_diagonalize_brin_block_device_metadata_cached(
     int nd,
     int ibro_start,
     int nhhph,
