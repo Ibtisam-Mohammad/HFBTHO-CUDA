@@ -386,6 +386,7 @@ Module HFBTHO_utilities
   Integer(ipr), Parameter, Public :: densit_host_mirror_ro_only = 2_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_ro_dro = 3_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local = 4_ipr
+  Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local_no_tau = 5_ipr
   Integer(ipr), Save :: densit_host_mirror_mode = densit_host_mirror_full
 
 Contains

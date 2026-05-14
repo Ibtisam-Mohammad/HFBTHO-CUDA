@@ -787,10 +787,15 @@ Contains
              Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, dro)
              Call gpu_transfer_audit_end('densit.dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
           Else
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_get_matrix_d2h(c_nghl, 2, d_tau_persist, tau)
-             Call gpu_transfer_audit_end('densit.tau', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-             If(host_mirror_mode == densit_host_mirror_d1s_local) Then
+             If(host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
+                tau = zero
+             Else
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(c_nghl, 2, d_tau_persist, tau)
+                Call gpu_transfer_audit_end('densit.tau', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             End If
+             If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &
+                  host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
                 dro = zero
              Else
                 Call gpu_transfer_audit_begin(audit_t0)
@@ -803,7 +808,8 @@ Contains
              Call gpu_transfer_audit_begin(audit_t0)
              Call gpu_get_matrix_d2h(c_nghl, 2, d_aka_persist, aka)
              Call gpu_transfer_audit_end('densit.aka', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-             If(host_mirror_mode == densit_host_mirror_d1s_local) Then
+             If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &
+                  host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
                 nablar = zero
                 nablaz = zero
                 szfi = zero

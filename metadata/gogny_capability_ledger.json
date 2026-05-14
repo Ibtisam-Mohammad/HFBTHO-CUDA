@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-521",
-  "updated_utc": "2026-05-14T17:47:00Z",
+  "latest_issue": "HFB-550",
+  "updated_utc": "2026-05-14T21:58:15Z",
+  "latest_hfb550_evidence": {
+    "metadata": "metadata/hfb550_icoum4_device_kinetic_no_tau.json",
+    "classification": "HFB-550 removes the hot-loop D1S icou=-4 tau mirror after moving non-final row kinetic-energy reporting to resident device reductions.",
+    "summary": "HFB-550 adds a separate densit_host_mirror_d1s_local_no_tau mode for the compact broad-default D1S icou=-4 envelope. Non-final calls skip densit.tau D2H, and the solver computes EKIN_N/EKIN_P from resident device ro/tau through gpu_expect_basic_reductions before row output. Final/reporting calls still retain the tau-containing compact mirror. This repairs the HFB-548 rejection mode where final observables were clean but row kinetic/total energy was wrong without host tau. Policy/planner tests pass 107 tests; git diff --check passes; GPU rebuild passes in 69.29 s with executable sha256 d6e572cacc56f19723149afd355ad6fa360384f7e9c819d49928490d037859f1. Cr50 D1S icou=-4 is solver-clean at 45/45 rows, near-threshold tail only, final observable max diff 1.0e-6, sustained GPU, wall 14.33 s, and H2D/D2H 3.292/3.451 MiB; densit.tau is reduced to one final/reporting copy of 0.024 MiB. The promoted Cr50 D1S icou=2 control remains strict-row and final-observable clean at H2D/D2H 0.024/0.029 MiB. This is real D2H residency progress, not HFB-108 publication completion: ro/dj/aka mirrors and repeated compact field H2D remain because CPU local-field authority is still active."
+  },
   "latest_hfb521_evidence": {
     "metadata": "metadata/hfb521_small_nocoul_min_packet_planner.json",
     "classification": "HFB-521 adds accepted no-ak/no-rho final packet narrowing to the small-D1S no-Coulomb preflight-blocked resident audit chain.",

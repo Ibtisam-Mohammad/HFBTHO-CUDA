@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-550",
+  "created_utc": "2026-05-14T21:58:15Z",
+  "title": "Use resident device kinetic energy to remove hot-loop tau mirror for D1S icou=-4",
+  "classification": "accepted D2H residency reduction with row-output kinetic ownership moved to device",
+  "physics_basis": {
+    "problem": "HFB-548 showed that removing tau from the compact D1S icou=-4 host mirror reduces D2H, but corrupts row-output kinetic and total energy because row reporting still consumed host tau. Final-only tau retention kept final observables clean, proving the missing owner was the non-final row kinetic-energy path, not final physics.",
+    "method": "Keep the CPU local-field loop as strict-row authority, but add a compact D1S no-tau mirror mode for non-final calls and compute EKIN_N/EKIN_P from resident device ro/tau with gpu_expect_basic_reductions before row output. Final/reporting calls still use the tau-containing compact mirror.",
+    "safety": "The gate is limited to the existing safe zero-temperature D1S Coulomb-Gaussian icou=-4 envelope and excludes final calls. No finite-range field formula, Broyden arithmetic, stop policy, Coulomb formula, final observable formula, or icou=2 path is changed.",
+    "non_claim": "This is not full density or field residency. Hot-loop ro, dj, and aka mirrors remain because the current CPU local-field authority still consumes them, and HFB312 full field takeover remains row-unsafe."
+  },
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90: adds densit_host_mirror_d1s_local_no_tau as a separate compact mirror policy.",
+    "code/src/hfbtho_densit_gpu.f90: skips densit.tau D2H and zeros host tau only under the new no-tau compact mirror mode while retaining ro, dj, and aka publication.",
+    "code/src/hfbtho_solver.f90: selects the no-tau mirror only for non-final D1S icou=-4 compact-density calls and overrides EKIN_N/EKIN_P from resident device expectation reductions before row reporting.",
+    "tools/test_gogny_solver_env_policy.py: checks the no-tau mirror gate, device kinetic override, and tau-zeroing policy."
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+        "result": "107 tests passed",
+        "wall_seconds": 1.889
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB550_ICOUM4_DEVICE_KINETIC_NO_TAU wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 69.29,
+      "maxrss_kib": 570048,
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "d6e572cacc56f19723149afd355ad6fa360384f7e9c819d49928490d037859f1",
+      "base_commit": "fff69e8ed2dd6a7e89b50b6f642906459b9dd169"
+    },
+    "cpu_build_sanity": {
+      "command": "/usr/bin/time -f 'BUILD_HFB550_CPU_CLEAN_SANITY wall=%e maxrss=%M' bash -lc 'make -C code/src clean >/tmp/hfb550_cpu_clean.log && make -C code/src all'",
+      "result": "failed before HFB-550-specific source at existing unconditional HFBTHO_GPU_State import in hfbtho_gogny.f90",
+      "wall_seconds": 14.52,
+      "maxrss_kib": 263776,
+      "interpretation": "pre-existing CPU-only build limitation on this branch; tracked hfbtho_cpu was restored before commit"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "C5 negative Coulomb-Gaussian broad-default representative",
+      "command": "/usr/bin/time -f 'HFB550_ICOUM4_DEVICE_KINETIC_NO_TAU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb550_cr50_icoum4_device_kinetic_no_tau_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb550_cr50_icoum4_device_kinetic_no_tau_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.3,
+      "wall_seconds": 14.33,
+      "maxrss_kib": 367892,
+      "energy_mev": -441.183150,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "row_tail_check": "current and reference row-tail energies agree at printed precision; HFB-548 wrong -1326 MeV row-energy failure is removed",
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.7,
+      "gpu_mean_util_pct": 63.5,
+      "gpu_max_util_pct": 77,
+      "gpu_memory_mib": "2548-3335",
+      "transfer_h2d_mib": 3.292,
+      "transfer_d2h_mib": 3.451,
+      "transfer_time_sec": 0.048247,
+      "top_transfers": [
+        "H2D:state.field_arrays_d1s_compact:3.223 MiB/44x",
+        "D2H:densit.ro:1.099 MiB/45x",
+        "D2H:densit.dj:1.099 MiB/45x",
+        "D2H:densit.aka:1.099 MiB/45x",
+        "D2H:densit.tau:0.024 MiB/1x"
+      ],
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:10.780 s/44x",
+        "hfb314_hfbdiag_solve_device:9.239 s/677x",
+        "hfb314_hfbdiag_driver_wall:7.665 s/44x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "purpose": "promoted source-default icou=2 control",
+      "command": "/usr/bin/time -f 'HFB550_ICOUP2_DEVICE_KINETIC_CONTROL wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb550_cr50_icoup2_device_kinetic_control_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb550_cr50_icoup2_device_kinetic_control_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.9,
+      "wall_seconds": 9.06,
+      "maxrss_kib": 361912,
+      "energy_mev": -441.141157,
+      "rows": "26/26",
+      "row_status": 0,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=7.390e-11",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 57.6,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2548-3237",
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.029
+    }
+  ],
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED",
+    "result": "no matches in accepted HFB550 run directories"
+  },
+  "accepted_claims": [
+    "The hot-loop D1S icou=-4 tau mirror is removed without corrupting row kinetic or total energies.",
+    "Cr50 D1S icou=-4 total D2H is reduced from HFB-549 4.526 MiB to 3.451 MiB while preserving 45/45 rows and final observables.",
+    "The promoted icou=2 control remains unchanged at H2D/D2H 0.024/0.029 MiB."
+  ],
+  "remaining_blockers": [
+    "Hot-loop ro, dj, and aka D2H mirrors remain for CPU local-field authority.",
+    "The repeated state.field_arrays_d1s_compact H2D remains because HFB312 field takeover is not row-safe.",
+    "The final gamdel.brout_no_mixing D2H remains.",
+    "HFB-108 remains blocked until row-safe field/density ownership is generalized and repeated validation is complete."
+  ],
+  "next_steps": [
+    "Target the remaining ro/dj/aka mirrors only through a row-safe local-field owner, not by zeroing host mirrors.",
+    "Reopen HFB312 field arithmetic/order with selected-array parity against the CPU-authoritative field loop.",
+    "After a row-safe field owner exists, rerun Cr50 and Pb208 icou=-4 two-repeat promotion gates before broadening to icou=-5,-3,-2,-1."
+  ]
+}

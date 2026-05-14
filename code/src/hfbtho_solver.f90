@@ -23311,6 +23311,7 @@ Contains
                                  set_densit_host_mirror_mode, &
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, &
                                  densit_host_mirror_ro_dro, densit_host_mirror_d1s_local, &
+                                 densit_host_mirror_d1s_local_no_tau, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
                                  gogny_large_final_expect_is_enabled, gogny_large_mirror_none_unstable_is_enabled, &
@@ -23407,6 +23408,7 @@ Contains
     Logical :: icou2_final_expect_active
     Logical :: coulg_expect_takeover_active
     Logical :: coulg_d1s_local_density_mirror_active
+    Logical :: coulg_d1s_no_tau_kinetic_active
     Logical :: large_gogny_final_expect_active
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: thermal_hfbdiag_densit_gpu_active
@@ -23673,6 +23675,7 @@ Contains
                                  (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
                                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
+    coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active .And. (.Not. lpr)
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
@@ -23760,7 +23763,13 @@ Contains
     Else If(coulg_d1s_local_density_mirror_active) Then
        ! HFB-544: keep CPU local fields as the row authority, but mirror only
        ! the D1S local density components those fields need in the hot loop.
-       Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
+       ! HFB-550: non-final row energy gets kinetic energy from resident device
+       ! tau, so the hot-loop host tau mirror can be skipped.
+       If(coulg_d1s_no_tau_kinetic_active) Then
+          Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
+       Else
+          Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
+       End If
     Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
@@ -24240,6 +24249,21 @@ Contains
        End If
     End Do !ihli
     End If
+#ifdef USE_GPU
+    If(coulg_d1s_no_tau_kinetic_active) Then
+       Block
+          Use Iso_C_Binding, Only : C_Int, C_Double
+          Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist
+          Use HFBTHO_GPU, Only : gpu_expect_basic_reductions
+
+          Call gpu_expect_basic_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_wdcor_persist, &
+               d_fh_persist, d_fl_persist, Real(hb0n, C_Double), Real(hb0p, C_Double), &
+               Real(facECM, C_Double), expect_basic_gpu)
+       End Block
+       EKIN_N = expect_basic_gpu(9)
+       EKIN_P = expect_basic_gpu(10)
+    End If
+#endif
     If(expect_trace_enabled) Then
        Call system_clock(expect_t2,expect_rate,expect_countmax)
        Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] coord_integral_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)

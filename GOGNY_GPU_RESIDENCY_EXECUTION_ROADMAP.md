@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 21:39 UTC
+Last updated: 2026-05-14 21:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -13,12 +13,14 @@ observables. HFB-547 extends the compact local-density mirror to final/reporting
 `expect` calls, eliminating the one-shot final full-density mirror while keeping
 the same strict-row and final-observable result. HFB-549 then seeds compact
 D1S `vhbn/vhbp` once instead of uploading those effective-mass field arrays
-every iteration. The Cr50 `icou=-4` run remains
-solver-clean at `45/45` rows with final observables clean, while transfer drops
-from HFB-540 `H2D/D2H=19.930/13.044 MiB` to HFB-547
-`4.342/4.526 MiB`, then HFB-549 `3.292/4.526 MiB`. HFB-108 remains
-blocked because CPU field authority remains and full field residency is not yet
-row-safe.
+every iteration. HFB-550 moves non-final row kinetic-energy reporting for this
+same envelope to resident device `ro/tau`, allowing the hot-loop `tau` mirror
+to be removed without reproducing the HFB-548 bad row-energy failure. The Cr50
+`icou=-4` run remains solver-clean at `45/45` rows with final observables
+clean, while transfer drops from HFB-540 `H2D/D2H=19.930/13.044 MiB` to
+HFB-549 `3.292/4.526 MiB`, then HFB-550 `3.292/3.451 MiB`. HFB-108 remains
+blocked because CPU field authority still requires `ro/dj/aka` mirrors and
+full field residency is not yet row-safe.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -72,6 +74,38 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-550 removes the hot-loop `tau` D2H mirror from the compact broad-default
+D1S `icou=-4` envelope by making non-final row kinetic-energy reporting use
+resident device `ro/tau` through `gpu_expect_basic_reductions`. Final/reporting
+calls still retain the tau-containing compact mirror. This directly repairs the
+HFB-548 rejection mode: final-only tau retention was physically clean, but row
+energy was wrong unless `EKIN_N/EKIN_P` were owned by a device reduction.
+
+- Build: GPU rebuild passed in `69.29 s`; executable SHA256
+  `d6e572cacc56f19723149afd355ad6fa360384f7e9c819d49928490d037859f1`.
+- Governance checks: `git diff --check` passed;
+  `PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles`
+  passed `107` tests.
+- Broad-default Cr50 D1S `icou=-4`
+  (`audit_runs/hfb550_cr50_icoum4_device_kinetic_no_tau_gpu_20260514`):
+  solver-clean, `45/45` rows, `overall_max_abs_diff_vs_cpu=1.000e-06`,
+  sustained GPU, `14.33 s` wall, `H2D/D2H=3.292/3.451 MiB`.
+  The row-tail kinetic/total-energy output now matches the CPU row file at
+  printed precision, unlike the rejected HFB-548 no-tau path. `densit.tau` is
+  reduced to a single final/reporting copy (`0.024 MiB/1x`).
+- Promoted Cr50 D1S `icou=2` control
+  (`audit_runs/hfb550_cr50_icoup2_device_kinetic_control_gpu_20260514`):
+  solver-clean, `26/26` rows, `overall_max_abs_diff_vs_cpu=7.390e-11`,
+  sustained GPU, `9.06 s` wall, `H2D/D2H=0.024/0.029 MiB`.
+
+Conclusion: HFB-550 is real D2H residency progress and a valid repair of the
+HFB-548 row-output kinetic blocker. It still does not transfer local-field
+authority to the GPU; the remaining hot-loop D2H mirrors are `ro/dj/aka`, and
+the repeated compact field H2D remains tied to the CPU-authoritative local-field
+loop.
+
+## Previous Increment
 
 HFB-549 reduces the compact D1S `icou=-4` local-field upload by treating
 `vhbn/vhbp` as seed-once effective-mass fields in this guarded zero-temperature
