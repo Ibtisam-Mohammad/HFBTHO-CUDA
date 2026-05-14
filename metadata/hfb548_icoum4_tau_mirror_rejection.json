@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-548",
+  "created_utc": "2026-05-14T21:48:00Z",
+  "title": "Reject D1S icou=-4 tau mirror removal without row-energy ownership",
+  "classification": "rejected mirror shortcut; no source change retained",
+  "physics_basis": {
+    "hypothesis": "The remaining compact D1S icou=-4 density mirrors are ro/tau/dj/aka. Because tau may not drive the CPU-authoritative local-field trajectory in this envelope, removing hot-loop tau D2H might reduce transfer without changing convergence.",
+    "result": "Tau cannot be removed from the current CPU-visible row/expect path. Removing tau for all compact D1S mirrors makes the final kinetic/total energy wrong. Removing tau only in non-final calls restores final observables but leaves per-iteration row energy wrong, because the row-energy print still consumes host tau when HFB-311 expect takeover is not promoted.",
+    "decision": "Do not promote a no-tau compact D1S mirror. Tau D2H can only be removed after the row-energy/kinetic reporting path is device-owned and strict row-output comparison remains clean."
+  },
+  "validation": {
+    "static_tests": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+        "result": "107 tests passed",
+        "wall_seconds": 1.765
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB548_ICOUM4_HOT_NO_TAU_MIRROR wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 71.23,
+      "maxrss_kib": 569700,
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "69a52ea3ace931f9d691f66f8c9da1cf4581e5127d86ad4a46840f0d585725fe",
+      "base_commit": "0581b048780de3aa9983c8082c587a9f5d8a7a6d"
+    }
+  },
+  "rejected_probes": [
+    {
+      "name": "all compact D1S tau mirrors removed",
+      "run_dir": "audit_runs/hfb548_cr50_icoum4_no_tau_mirror_probe_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "rows": "45/45",
+      "current_energy_mev": -1326.737239,
+      "reference_energy_mev": -441.183151,
+      "energy_diff_mev": -885.554088,
+      "transfer_h2d_mib": 4.342,
+      "transfer_d2h_mib": 3.427,
+      "failure_signature": "Final kinetic energy is not published to host; total energy is catastrophically wrong.",
+      "decision": "Rejected."
+    },
+    {
+      "name": "hot-loop-only tau mirror removed, final tau retained",
+      "run_dir": "audit_runs/hfb548_cr50_icoum4_hot_no_tau_mirror_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "rows": "45/45",
+      "final_observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "current_energy_mev": -441.183150,
+      "reference_energy_mev": -441.183151,
+      "transfer_h2d_mib": 4.342,
+      "transfer_d2h_mib": 3.451,
+      "top_transfers": [
+        "H2D:state.field_arrays_d1s_compact:4.297 MiB/44x",
+        "D2H:densit.ro:1.099 MiB/45x",
+        "D2H:densit.dj:1.099 MiB/45x",
+        "D2H:densit.aka:1.099 MiB/45x",
+        "D2H:densit.tau:0.024 MiB/1x"
+      ],
+      "failure_signature": "The final observables are clean, but current_rows_physics.txt reports the non-final row energy around -1326.737 MeV because the row-output path still consumes host tau.",
+      "decision": "Rejected for publication behavior despite transfer reduction."
+    }
+  ],
+  "control": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "run_dir": "audit_runs/hfb548_cr50_icoup2_hot_no_tau_control_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+    "rows": "26/26",
+    "observable_compare": "overall_max_abs_diff_vs_cpu=7.390e-11",
+    "transfer_h2d_mib": 0.024,
+    "transfer_d2h_mib": 0.029,
+    "gpu_shape": "sustained"
+  },
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED",
+    "result": "no matches in accepted-control and rejected-probe run directories"
+  },
+  "next_steps": [
+    "Keep tau in the compact D1S icou=-4 mirror until row-energy/kinetic expect output is device-owned under a non-rejected Coulomb-Gaussian expect path.",
+    "Do not retry tau removal by final-only patching; the row-output strictness failure is independent of final observable cleanliness.",
+    "Continue with HFB312 row-safe field authority or a stricter device-owned row-energy/expect transaction before removing ro/tau/dj/aka mirrors."
+  ]
+}

@@ -105,6 +105,14 @@ is not a field-residency repair. The remaining repeated D2H is dominated by
 `ro/tau/dj/aka` host mirrors feeding the CPU local-field owner; those require
 HFB312 row-safe field authority before removal.
 
+Rejected follow-up: HFB-548 tests whether `tau` can be removed from the compact
+D1S `icou=-4` mirror. The all-`tau` removal gives the wrong final kinetic/total
+energy (`-1326.737239 MeV`). The hot-loop-only removal keeps final observables
+clean and reduces D2H to `3.451 MiB`, but the per-iteration row-energy output
+is still wrong because row reporting consumes host `tau`. Therefore `tau`
+remains a real row-output/kinetic-energy owner until a non-rejected
+Coulomb-Gaussian device-expect path owns row energy.
+
 ## Previous Increment
 
 HFB-546 separates the D1S `icou=-4` final-canonical metadata-only gate from the
