@@ -1,0 +1,153 @@
+{
+  "id": "HFB-470",
+  "title": "Use positive-QP final HFBdiag bridge for guarded small D1S canonical output",
+  "date_utc": "2026-05-14",
+  "classification": "small even-even zero-temperature final/reporting D2H reduction",
+  "summary": {
+    "implemented": [
+      "Added a small_final_canonical_qp_columns predicate for n00<=12, even-even, zero-temperature, D1S, finite-range final canonical HFBdiag calls.",
+      "Routed those guarded small final-canonical calls through the existing gpu_diagonalize_brin_block_qp_columns() bridge.",
+      "Kept the large-D1S final canonical packet predicate unchanged so promoted large report-only packet behavior is not broadened.",
+      "Kept thermal final-canonical behavior on the HFB-469 thermal_final_canonical_qp_columns predicate."
+    ],
+    "physics_argument": "The final CPU canonical/rk-ak reconstruction consumes only the positive-energy quasiparticle U/V columns and positive quasiparticle eigenvalues. The negative-energy half of the HFB eigenvector matrix is not used by the canonical density, pairing tensor, final canonical energies, or displayed QP metadata. Returning only positive-QP columns preserves the same CPU formulas while removing unnecessary final/reporting D2H.",
+    "not_claimed": [
+      "No HFB-108 promotion.",
+      "No change to Coulomb-Gaussian row-tail correctness.",
+      "No broadening for blocking, constraints, projection/AMP/PNP, WEL/restart, finite temperature, negative CPU-owned Coulomb modes, or large report-packet semantics.",
+      "No timing-speedup claim; measured progress is transfer/residency reduction."
+    ]
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "1:10.99",
+    "maxrss_kb": 527620,
+    "executable_sha256": "9fcef1a216dddbef8caf20d11104d29d79ab2a39c1a9eef507b0de527e0c341e",
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.98",
+      "maxrss_kb": 19384
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.88",
+      "maxrss_kb": 22016
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.71",
+      "maxrss_kb": 21760
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass"
+    }
+  ],
+  "pre_patch_baseline": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "output_root": "/tmp/hfb470_cr50_icou2_current_20260514",
+    "status": 0,
+    "rows": "26/26",
+    "row_status": "0",
+    "energy_diff": 0.0,
+    "transfer_h2d_mib": 0.044,
+    "transfer_d2h_mib": 2.607,
+    "top_transfer_1": "D2H:hfbdiag.full_eigenvectors:2.5MiB/561x",
+    "top_transfer_2": "D2H:hfbdiag.full_eigenvalues:0.1MiB/561x"
+  },
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "output_root": "/tmp/hfb470_cr50_icou2_small_qpcol_20260514",
+      "reference_root": "audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "wall": "0:08.15",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 62.8,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2962-3373",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 1.307,
+      "top_transfer": "D2H:hfbdiag.qp_vu_eval:1.301 MiB/561x",
+      "interpretation": "Strict-row promoted small icou=2 control remains final-energy exact while final HFBdiag D2H drops by about half by removing the unused negative-energy eigenvector half."
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit smoke",
+      "output_root": "/tmp/hfb470_cr50_nocoul_small_qpcol_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.3,
+      "wall": "0:14.71",
+      "rows": "63/0",
+      "row_status": "no_reference",
+      "energy": -542.724908,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 24.764,
+      "transfer_d2h_mib": 17.866,
+      "top_final_hfbdiag_transfer": "D2H:hfbdiag.qp_vu_eval:0.907 MiB/391x",
+      "interpretation": "Small no-Coulomb smoke confirms the final HFBdiag label switches to qp_vu_eval. Large state.field_arrays and densit.* transfers are the known unpromoted no-Coulomb CPU-boundary path and are not addressed by HFB-470."
+    },
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "mode": "gpu-large-device-expect-audit",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb470_zr100_stable_core_20260514",
+      "reference_root": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 192.9,
+      "wall": "3:15.59",
+      "rows": "46/46",
+      "row_status": "0",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 98.9,
+      "gpu_active10_pct": 95.8,
+      "gpu_mean_util_pct": 90.4,
+      "gpu_max_util_pct": 100,
+      "gpu_mem_mib": "2734-4982",
+      "transfer_h2d_mib": 0.030,
+      "transfer_d2h_mib": 0.244,
+      "top_transfer": "D2H:hfbdiag.final_canonical_packet:0.243 MiB/76x",
+      "interpretation": "Promoted large-D1S packet path remains strict-row clean and unchanged; HFB-470 does not broaden large packet semantics."
+    }
+  ],
+  "discarded_validation": {
+    "case": "zr100_n20_gogny_nocoul",
+    "output_root": "/tmp/hfb470_zr100_large_regression_20260514",
+    "reason": "Manual run --mode gpu-audit bypassed the stable-core planner profile, had no reference comparison, and exercised fallback-heavy transfers. It is not used as promoted-path evidence."
+  },
+  "marker_scan": {
+    "command": "rg -n \"CUDA error|CUSOLVER Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" selected HFB-470 roots || true",
+    "result": "clean"
+  },
+  "performance_conclusion": "For the promoted small Cr50 icou=2 case, final/reporting D2H drops from 2.607 MiB to 1.307 MiB with no row or energy change. This is real small-path final HFBdiag residency progress, but HFB-108 remains blocked by the separate Coulomb-Gaussian/no-Coulomb fixed-point CPU-boundary and row-tail issues.",
+  "next_recommended_target": "Return to HFB-108/no-Coulomb small-path ownership: remove state.field_arrays and repeated densit.* CPU mirrors only after repairing the force-field/density ownership boundary without changing finite-range physics."
+}

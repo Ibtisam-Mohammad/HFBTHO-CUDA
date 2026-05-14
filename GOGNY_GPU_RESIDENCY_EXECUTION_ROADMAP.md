@@ -2,7 +2,7 @@
 
 Last updated: 2026-05-14 05:12 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-469 thermal final HFBdiag positive-QP column bridge validated after `dd94b11`
+Current state: HFB-470 small final HFBdiag positive-QP column bridge validated
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,37 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-470 extends the positive-QP final HFBdiag bridge to the guarded small,
+even-even, zero-temperature D1S final-canonical path (`n00<=12`). The final CPU
+canonical/rk-ak reconstruction consumes positive-energy U/V columns and
+positive quasiparticle eigenvalues; it does not consume the negative-energy
+half of the HFB eigenvector matrix. The large-D1S packet predicates are left
+unchanged, so previously promoted report-only packet behavior is not broadened.
+
+Validation:
+
+- Build passed in `1:10.99` with known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`; `git diff --check` passed.
+- Cr50 D1S `icou=2` stayed strict-row clean and final-energy exact
+  (`26/26`, row-status `0`, energy diff `0`, sustained GPU). D2H dropped
+  `2.607 -> 1.307 MiB`; `hfbdiag.full_eigenvectors/full_eigenvalues` were
+  replaced by `hfbdiag.qp_vu_eval`.
+- Cr50 D1S no-Coulomb small-path smoke stayed solver-clean and sustained; its
+  final HFBdiag label also switches to `hfbdiag.qp_vu_eval`. The large
+  `state.field_arrays` and repeated `densit.*` transfers remain the known
+  unpromoted no-Coulomb CPU-boundary issue and are not repaired by HFB-470.
+- Zr100 stable-core promoted large-D1S regression stayed strict-row clean
+  (`46/46`, row-status `0`, energy diff `-1.0e-6`, sustained GPU) with the
+  existing `hfbdiag.final_canonical_packet` path unchanged (`D2H 0.244 MiB`).
+
+HFB-470 is a real small-path final/reporting residency cleanup. It does not
+repair the HFB-108 row-tail/CPU-boundary blocker; the next high-value target is
+still the small no-Coulomb/Coulomb-Gaussian ownership transaction that produces
+`state.field_arrays` H2D and repeated `densit.*` D2H.
+
+## Previous Increment
 
 HFB-469 reduces the guarded finite-temperature final/reporting HFBdiag D2H
 boundary. Thermal final-canonical passes still use the CPU finite-temperature
