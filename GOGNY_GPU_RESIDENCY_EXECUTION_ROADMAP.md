@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 03:05 UTC
+Last updated: 2026-05-14 03:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-453 working tree after `b3e4815`
+Current commit: HFB-454 working tree after `5892762`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1317,7 +1317,7 @@ Immediate next milestone:
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
 | M12 | Final observables/reporting | Partial | 60% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
-| M13 | Performance and burst reduction | Partial | 70% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M13 | Performance and burst reduction | Partial | 71% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
 | M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -1615,6 +1615,14 @@ Immediate next milestone:
   Sn120 remains strict-row clean at `94/94`, energy diff `-2.0e-6`, H2D/D2H
   `0.030/7.650 MiB`, sustained GPU. This removes allocation/free churn from the
   final publication path; it is not a D2H-byte reduction.
+- [x] HFB-454: fuse final positive-QP eigenvalues into the packed U/V
+  publication buffer. The final publication path now emits one
+  `hfbdiag.qp_vu_eval` D2H per final block instead of separate
+  `hfbdiag.qp_vu_columns` and `hfbdiag.qp_eigenvalues` calls. Zr100 remains
+  strict-row clean at `46/46`, energy diff `-1.0e-6`, H2D/D2H
+  `0.030/7.519 MiB`, sustained GPU; Sn120 remains strict-row clean at `94/94`,
+  energy diff `-2.0e-6`, H2D/D2H `0.030/7.650 MiB`, sustained GPU. This is a
+  transfer-call/burst cleanup, not a D2H-byte reduction.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2213,6 +2221,17 @@ diff `-1.0e-6`, elapsed `205.9 s`, H2D/D2H `0.030/7.519 MiB`, sustained GPU;
 Sn120 remains clean at `94/94`, energy diff `-2.0e-6`, elapsed `375.0 s`,
 H2D/D2H `0.030/7.650 MiB`, sustained GPU. Fatal/CUDA/cuSOLVER/NaN marker scans
 over both roots are clean.
+
+HFB-454 fuses the final positive-QP eigenvalue publication into the same packed
+buffer as the U/V columns. The C-side pack kernel now writes U columns, V
+columns, and the positive-energy eigenvalue tail into one cached device buffer,
+and the Fortran bridge performs one audited `hfbdiag.qp_vu_eval` D2H per final
+block. This removes the separate `hfbdiag.qp_eigenvalues` D2H call while
+preserving the host `h_qp_cols` and `h_qp_eval` layout. Validation: Zr100
+remains clean at `46/46`, energy diff `-1.0e-6`, elapsed `205.5 s`, H2D/D2H
+`0.030/7.519 MiB`, sustained GPU; Sn120 remains clean at `94/94`, energy diff
+`-2.0e-6`, elapsed `376.1 s`, H2D/D2H `0.030/7.650 MiB`, sustained GPU.
+Fatal/CUDA/cuSOLVER/NaN marker scans over both roots are clean.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

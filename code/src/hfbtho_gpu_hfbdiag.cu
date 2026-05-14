@@ -638,6 +638,27 @@ __global__ void k_pack_vu_columns_block(
     d_vu_cols[uv_size + idx] = d_eigenvectors[(nd + n) + col * nhfb];
 }
 
+__global__ void k_pack_vu_columns_eval_block(
+    int nd,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_vu_eval
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int uv_size = nd * nd;
+    if (idx < uv_size) {
+        int nhfb = 2 * nd;
+        int k = idx / nd;
+        int n = idx - k * nd;
+        int col = nd + k;
+        d_vu_eval[idx] = d_eigenvectors[n + col * nhfb];
+        d_vu_eval[uv_size + idx] = d_eigenvectors[(nd + n) + col * nhfb];
+    }
+    if (idx < nd) {
+        d_vu_eval[2 * uv_size + idx] = d_eigenvalues[nd + idx];
+    }
+}
+
 __global__ void k_compute_pn_block(
     int nd,
     const double* d_eigenvectors,
@@ -977,7 +998,7 @@ void gpu_diagonalize_brin_block_qp_columns_cached_device(
     if (nd <= 0 || nhfb <= 0) return;
 
     if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
-        !ensure_hfbdiag_qp_vu_cols((size_t)2 * (size_t)nd * (size_t)nd)) {
+        !ensure_hfbdiag_qp_vu_cols((size_t)2 * (size_t)nd * (size_t)nd + (size_t)nd)) {
         *info = -4;
         return;
     }
@@ -1046,8 +1067,8 @@ void gpu_diagonalize_brin_block_qp_columns_cached_device(
     CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
     if (*info != 0) return;
 
-    k_pack_vu_columns_block<<<((nd * nd) + 255) / 256, 256>>>(
-        nd, d_hfbdiag_A_cached, d_hfbdiag_qp_vu_cols_cached);
+    k_pack_vu_columns_eval_block<<<((nd * nd) + 255) / 256, 256>>>(
+        nd, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_hfbdiag_qp_vu_cols_cached);
     launch_err = cudaGetLastError();
     if (launch_err != cudaSuccess) {
         fprintf(stderr, "CUDA Error: hfbdiag cached qp-column pack launch failed: %s\n",

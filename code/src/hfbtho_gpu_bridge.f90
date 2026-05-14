@@ -568,12 +568,6 @@ Module HFBTHO_GPU
             Type(C_Ptr) :: d_ptr
         End Function gpu_hfbdiag_qp_vu_columns_cached_device
 
-        Function gpu_hfbdiag_eigenvalues_cached_device() Result(d_ptr) &
-             Bind(C, Name="gpu_hfbdiag_eigenvalues_cached_device")
-            Use Iso_C_Binding
-            Type(C_Ptr) :: d_ptr
-        End Function gpu_hfbdiag_eigenvalues_cached_device
-
         Subroutine gpu_compute_pn_from_block(nd, d_eigenvectors, d_pn) Bind(C, Name="gpu_compute_pn_from_block")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nd
@@ -1019,10 +1013,10 @@ Contains
       Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
       Integer, Intent(In), Optional :: uv_offset
 
-      Type(C_Ptr) :: d_W, d_VUcols, d_Vqp_arg, d_Uqp_arg
+      Type(C_Ptr) :: d_VUcols, d_Vqp_arg, d_Uqp_arg
       Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
       Integer :: audit_t0
-      Real(C_Double), Allocatable :: h_vu_flat(:)
+      Real(C_Double), Allocatable :: h_vu_eval_flat(:)
 
       c_nd = Int(nd, C_Int)
       c_ibro_start = Int(ibro_start, C_Int)
@@ -1046,19 +1040,16 @@ Contains
          Return
       End If
 
-      Allocate(h_vu_flat(2*nd*nd))
+      Allocate(h_vu_eval_flat(2*nd*nd + nd))
       d_VUcols = gpu_hfbdiag_qp_vu_columns_cached_device()
-      d_W = gpu_hfbdiag_eigenvalues_cached_device()
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_matrix_d2h(Int(2*nd*nd, C_Int), 1_C_Int, d_VUcols, h_vu_flat)
-      Call gpu_transfer_audit_end('hfbdiag.qp_vu_columns', 'D2H', Int(2*nd*nd, i8) * 8_i8, audit_t0)
-      h_qp_cols(1:nd,1:nd) = Reshape(h_vu_flat(1:nd*nd), (/ nd, nd /))
-      h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_vu_flat(nd*nd+1:2*nd*nd), (/ nd, nd /))
-      Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_vector_segment_d2h(c_nd, c_nd, d_W, h_qp_eval)
-      Call gpu_transfer_audit_end('hfbdiag.qp_eigenvalues', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+      Call gpu_get_matrix_d2h(Int(2*nd*nd + nd, C_Int), 1_C_Int, d_VUcols, h_vu_eval_flat)
+      Call gpu_transfer_audit_end('hfbdiag.qp_vu_eval', 'D2H', Int(2*nd*nd + nd, i8) * 8_i8, audit_t0)
+      h_qp_cols(1:nd,1:nd) = Reshape(h_vu_eval_flat(1:nd*nd), (/ nd, nd /))
+      h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_vu_eval_flat(nd*nd+1:2*nd*nd), (/ nd, nd /))
+      h_qp_eval(1:nd) = h_vu_eval_flat(2*nd*nd+1:2*nd*nd+nd)
 
-      Deallocate(h_vu_flat)
+      Deallocate(h_vu_eval_flat)
     End Subroutine gpu_diagonalize_brin_block_qp_columns
 
     ! ------------------------------------------------------------------

@@ -1,0 +1,114 @@
+{
+  "id": "HFB-454",
+  "title": "Fuse final positive-QP U/V and eigenvalue publication",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "5892762aae05233f356fd0173726f040d8e37874",
+  "summary": [
+    "The final positive-QP publication packet now contains U columns, V columns, and the positive-energy eigenvalue tail in one cached device buffer.",
+    "The Fortran bridge now performs one audited hfbdiag.qp_vu_eval D2H transfer per final block instead of separate hfbdiag.qp_vu_columns and hfbdiag.qp_eigenvalues transfers.",
+    "This preserves h_qp_cols and h_qp_eval host layout and reduces final publication transfer-call count without changing the final D2H byte boundary materially."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Added k_pack_vu_columns_eval_block to pack U columns, V columns, and d_eigenvalues(nd:2*nd-1) into one device buffer.",
+        "Extended the cached final QP publication buffer capacity from 2*nd*nd to 2*nd*nd + nd doubles.",
+        "Changed gpu_diagonalize_brin_block_qp_columns_cached_device to call the fused pack kernel."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Removed the separate cached eigenvalue device-pointer readback from gpu_diagonalize_brin_block_qp_columns.",
+        "Changed the wrapper to D2H 2*nd*nd + nd doubles under hfbdiag.qp_vu_eval, then unpack h_qp_cols and h_qp_eval from the single host buffer."
+      ]
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": [
+        "Updated structural guards to require hfbdiag.qp_vu_eval, the fused CUDA pack kernel, and no separate hfbdiag.qp_eigenvalues D2H in the QP-column publication wrapper."
+      ]
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": [
+        "Recorded HFB-454 validation and updated M13 progress."
+      ]
+    }
+  ],
+  "validation": {
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "66 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "make USE_GPU=1 hfbtho_gpu -B",
+        "workdir": "code/src",
+        "result": "passed in 0:59.58 with known CUDA unused-variable warnings"
+      }
+    ],
+    "runs": [
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "output_root": "audit_runs/hfb454_fused_qp_vu_eval_zr100_20260514T",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 205.5,
+        "wall_clock_time": "3:10.06",
+        "energy": -1096.280225,
+        "energy_diff": -9.99999883788e-07,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.8,
+        "gpu_max_mem_mib": 5000,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.519,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_vu_eval:4.3MiB/76x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.pn_eval:1.1MiB/1520x"
+        ]
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "output_root": "audit_runs/hfb454_fused_qp_vu_eval_sn120_20260514T",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 376.1,
+        "wall_clock_time": "5:48.24",
+        "energy": -1385.166935,
+        "energy_diff": -1.99999999495e-06,
+        "rows": "94/94",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 98.2,
+        "gpu_max_mem_mib": 5004,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.650,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_vu_eval:4.4MiB/74x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.pn_eval:1.1MiB/1480x"
+        ]
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb454_fused_qp_vu_eval_zr100_20260514T audit_runs/hfb454_fused_qp_vu_eval_sn120_20260514T -S || true",
+      "result": "no matches"
+    }
+  },
+  "performance_conclusion": "This is final-publication transfer-call and burst cleanup. It removes one tiny D2H call per final block but the D2H byte boundary remains dominated by hfbdiag.qp_vu_eval, gamdel.brin_final_canonical, and hfbdiag.pn_eval.",
+  "next_recommended_target": "The remaining high-value byte boundary is still gamdel.brin_final_canonical, which requires a coherent device-owned final canonical/reporting transaction. Otherwise return to the small no-Coulomb and Coulomb-Gaussian strict-row producer blockers."
+}
