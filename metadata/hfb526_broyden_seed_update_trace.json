@@ -1,0 +1,128 @@
+{
+  "id": "HFB-526",
+  "title": "Trace selected Broyden seed/update provenance for Cr50 D1S icou=-4",
+  "date_utc": "2026-05-14T18:55:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "commit_base": "dd067bab799eba6cea9daf0c04818da9edaa01fc",
+  "status": "localization_only_not_promotion",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "tools/gogny_solver_env_policy.json",
+    "tools/test_gogny_solver_env_policy.py"
+  ],
+  "trace_gate": "HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE",
+  "trace_scope": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "functional": "D1S",
+    "icou": -4,
+    "iterations": [35, 36, 37, 38],
+    "selected_points": "HFB-494 selected lanes plus optional HFB-526 extra index",
+    "extra_index": 1659,
+    "records": [
+      "pre-Broyden brout/brin/residual",
+      "post-Broyden brin and update_delta",
+      "fields_device/brin_ready/transfer flags",
+      "si/siold/epsi/xmix/broyden_label"
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "passed",
+        "tests": 90
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB526 wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 69.15,
+      "maxrss_kb": 566160,
+      "notes": "CUDA unused-variable warnings only"
+    },
+    "cpu_trace": {
+      "output_root": "audit_runs/hfb526_cr50_icoum4_broyden_seed_cpu_35_38_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.1,
+      "wall_sec": 7.26,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "hfb526_records": 72
+    },
+    "gpu_trace": {
+      "output_root": "audit_runs/hfb526_cr50_icoum4_broyden_seed_gpu_35_38_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.8,
+      "wall_sec": 12.79,
+      "energy": -441.183151,
+      "energy_diff_vs_cpu": 0.0,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.023,
+      "hfb526_records": 72
+    },
+    "serial_reduction_control": {
+      "output_root": "audit_runs/hfb526_cr50_icoum4_broyden_seed_gpu_serial_35_38_20260514",
+      "env": "HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1",
+      "result": "did_not_fix_tail",
+      "wall_sec": 13.67,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.040,
+      "max_pre_broyden_residual_delta": 2.6031727884401334e-9,
+      "max_pre_broyden_residual_delta_at": {
+        "iteration": 38,
+        "index": 1
+      }
+    }
+  },
+  "findings": {
+    "direct_pre_broyden_common_points": 36,
+    "direct_post_broyden_common_points": 36,
+    "default_gpu_max_pre_brout_delta": {
+      "abs": 1.3792131881018577e-9,
+      "iteration": 36,
+      "index": 1,
+      "delta_gpu_minus_cpu": -1.3792131881018577e-9
+    },
+    "default_gpu_max_pre_brin_delta": {
+      "abs": 2.2541186694979842e-9,
+      "iteration": 38,
+      "index": 1,
+      "delta_gpu_minus_cpu": -2.2541186694979842e-9
+    },
+    "default_gpu_max_pre_residual_delta": {
+      "abs": 2.8554651976264722e-9,
+      "iteration": 38,
+      "index": 1,
+      "delta_gpu_minus_cpu": 2.8554651976264722e-9
+    },
+    "forced_dynamic_index_1659_iter38": {
+      "pre_brout_delta_gpu_minus_cpu": -6.328235713226604e-10,
+      "pre_brin_delta_gpu_minus_cpu": -5.738307606861781e-10,
+      "pre_residual_delta_gpu_minus_cpu": -5.899281063648232e-11,
+      "post_brin_delta_gpu_minus_cpu": -4.830624789065041e-11,
+      "post_update_delta_delta_gpu_minus_cpu": 5.255245127955277e-10
+    },
+    "interpretation": "The selected CPU/GPU split is already present in the pre-Broyden residual/seed stream. Post-Broyden seed values follow the existing split; HFB-525 already excluded local-pack brin consumption/handoff. The next production owner is the GPU Broyden transaction, not gamdel_gogny, final observables, or local-pack brin publication."
+  },
+  "next_actions": [
+    "Fix GPU Broyden history initialization so iter == 1 resets history like CPU broyden_min.",
+    "Audit default-off CPU-numerics Broyden bridge copies so hidden D2H/H2D cannot be mistaken for residency.",
+    "Move Broyden beta/work/gamma arithmetic toward an explicitly device-owned implementation after history reset is validated.",
+    "Do not promote HFB-108 until the normal guarded path is strict-row clean without CPU Broyden substitution."
+  ]
+}

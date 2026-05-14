@@ -409,6 +409,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_get_vector_points_d2h", solver)
         self.assertIn("HFBTHO_HFB525_BRIN_PROVENANCE_TRACE(_START|_END|_EXTRA_IDX)?", policy)
 
+    def test_hfb526_broyden_seed_update_trace_is_selected_point_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE", solver)
+        self.assertIn("HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_START", solver)
+        self.assertIn("HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_END", solver)
+        self.assertIn("HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_EXTRA_IDX", solver)
+        self.assertIn("hfb526_broyden_seed_update_trace_device", solver)
+        self.assertIn("hfb526_broyden_seed_update_trace_host", solver)
+        self.assertIn("[HFB526_BROYDEN_SEED_UPDATE]", solver)
+        self.assertIn("device_pre_broyden_seed", solver)
+        self.assertIn("device_post_broyden_seed", solver)
+        self.assertIn("host_pre_broyden_seed", solver)
+        self.assertIn("host_post_broyden_seed", solver)
+        self.assertIn("update_delta=", solver)
+        self.assertIn("gpu_get_vector_points_d2h", solver)
+        self.assertIn("HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE(_START|_END|_EXTRA_IDX)?", policy)
+
     def test_hfb495_icoum4_final_packet_uses_existing_compact_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]

@@ -257,6 +257,20 @@ Module HFBTHO_solver
   Character(Len=16), Save :: hfb525_brin_provenance_pre_owner(hfb525_brin_provenance_capacity) = ''
   Real(pr), Save :: hfb525_brin_provenance_post_brin(hfb525_brin_provenance_capacity) = 0.0_pr
   Real(pr), Save :: hfb525_brin_provenance_pre_brin(hfb525_brin_provenance_capacity) = 0.0_pr
+  Integer(ipr), Parameter :: hfb526_broyden_seed_capacity = 512
+  Logical, Save :: hfb526_broyden_seed_initialized = .False.
+  Logical, Save :: hfb526_broyden_seed_enabled = .False.
+  Integer(ipr), Save :: hfb526_broyden_seed_start = 35
+  Integer(ipr), Save :: hfb526_broyden_seed_end = 38
+  Logical, Save :: hfb526_broyden_seed_extra_initialized = .False.
+  Integer(ipr), Save :: hfb526_broyden_seed_extra_value = 0
+  Integer(ipr), Save :: hfb526_broyden_seed_count = 0
+  Integer(ipr), Save :: hfb526_broyden_seed_iter(hfb526_broyden_seed_capacity) = 0
+  Integer(ipr), Save :: hfb526_broyden_seed_idx(hfb526_broyden_seed_capacity) = 0
+  Character(Len=16), Save :: hfb526_broyden_seed_source(hfb526_broyden_seed_capacity) = ''
+  Real(pr), Save :: hfb526_broyden_seed_pre_brout(hfb526_broyden_seed_capacity) = 0.0_pr
+  Real(pr), Save :: hfb526_broyden_seed_pre_brin(hfb526_broyden_seed_capacity) = 0.0_pr
+  Real(pr), Save :: hfb526_broyden_seed_pre_residual(hfb526_broyden_seed_capacity) = 0.0_pr
 
 Contains
   !=======================================================================
@@ -16639,6 +16653,17 @@ Contains
              End Block
           End If
 
+          If(hfb526_broyden_seed_update_trace_in_range(iiter)) Then
+             If(neck_constraints) Then
+                Call hfb526_broyden_seed_update_trace_device(iiter, 'device_pre_broyden_seed', &
+                     nhhdim4+lambdaMax+2, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
+             Else
+                Call hfb526_broyden_seed_update_trace_device(iiter, 'device_pre_broyden_seed', &
+                     nhhdim4+lambdaMax, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
+             End If
+          End If
           If(neck_constraints) Then
              Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
           Else
@@ -16697,6 +16722,17 @@ Contains
           If(Allocated(broyden_shadow_vout)) Deallocate(broyden_shadow_vout)
           If(Allocated(broyden_shadow_vin)) Deallocate(broyden_shadow_vin)
           Call gpu_state_mark_brin_ready()
+          If(hfb526_broyden_seed_update_trace_in_range(iiter)) Then
+             If(neck_constraints) Then
+                Call hfb526_broyden_seed_update_trace_device(iiter, 'device_post_broyden_seed', &
+                     nhhdim4+lambdaMax+2, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
+             Else
+                Call hfb526_broyden_seed_update_trace_device(iiter, 'device_post_broyden_seed', &
+                     nhhdim4+lambdaMax, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
+             End If
+          End If
           If(hfb350_trace_active .And. hfb350_broyden_size > 0) &
                Call hfb350_brin_seed_trace_device(iiter, 'device_post_broyden_brin_seed', &
                hfb350_broyden_size, .True., .False., .True.)
@@ -16745,6 +16781,17 @@ Contains
                    hfb371_max_brin_pre = brin(hfb371_max_idx)
                 End If
              End If
+             If(hfb526_broyden_seed_update_trace_in_range(iiter)) Then
+                If(neck_constraints) Then
+                   Call hfb526_broyden_seed_update_trace_host(iiter, 'host_pre_broyden_seed', &
+                        nhhdim4+lambdaMax+2, brout, brin, gogny_fields_device_authoritative, &
+                        gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
+                Else
+                   Call hfb526_broyden_seed_update_trace_host(iiter, 'host_pre_broyden_seed', &
+                        nhhdim4+lambdaMax, brout, brin, gogny_fields_device_authoritative, &
+                        gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
+                End If
+             End If
              If(neck_constraints) Then
                 Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
                      nhhdim4+lambdaMax+2, brout, brin)
@@ -16765,6 +16812,19 @@ Contains
                      brout, brin, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
                 Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+             End If
+             If(hfb526_broyden_seed_update_trace_in_range(iiter)) Then
+                If(neck_constraints) Then
+                   Call hfb526_broyden_seed_update_trace_host(iiter, 'host_post_broyden_seed', &
+                        nhhdim4+lambdaMax+2, brin_vals=brin, fields_device=gogny_fields_device_authoritative, &
+                        brin_ready=gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix=brout_d2h_for_cpu_mix, &
+                        brin_h2d_after_cpu_mix=brin_h2d_after_cpu_mix, gpu_broyden_owner=.False.)
+                Else
+                   Call hfb526_broyden_seed_update_trace_host(iiter, 'host_post_broyden_seed', &
+                        nhhdim4+lambdaMax, brin_vals=brin, fields_device=gogny_fields_device_authoritative, &
+                        brin_ready=gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix=brout_d2h_for_cpu_mix, &
+                        brin_h2d_after_cpu_mix=brin_h2d_after_cpu_mix, gpu_broyden_owner=.False.)
+                End If
              End If
              If(hfb354_trace_active) Then
                 Call hfb354_capture_host_points(brin, hfb354_points, hfb354_point_count, hfb354_brin_post)
@@ -20424,6 +20484,71 @@ Contains
 			    hfb525_brin_provenance_extra_idx = hfb525_brin_provenance_extra_value
 			  End Function hfb525_brin_provenance_extra_idx
 			  !=======================================================================
+			  Logical Function hfb526_broyden_seed_update_trace_enabled()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length
+			    Character(Len=32) :: env_value
+
+			    If(.Not. hfb526_broyden_seed_initialized) Then
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) Then
+			          env_value = Adjustl(env_value)
+			          hfb526_broyden_seed_enabled = env_value(1:1) == '1' .Or. &
+			               env_value(1:1) == 'T' .Or. env_value(1:1) == 't' .Or. &
+			               env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+			       End If
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_START', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) &
+			            Read(env_value(1:env_length), *, Err=95260) hfb526_broyden_seed_start
+95260			       Continue
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_END', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) &
+			            Read(env_value(1:env_length), *, Err=95261) hfb526_broyden_seed_end
+95261			       Continue
+			       If(hfb526_broyden_seed_end < hfb526_broyden_seed_start) &
+			            hfb526_broyden_seed_end = hfb526_broyden_seed_start
+			       hfb526_broyden_seed_initialized = .True.
+			    End If
+			    hfb526_broyden_seed_update_trace_enabled = hfb526_broyden_seed_enabled
+			  End Function hfb526_broyden_seed_update_trace_enabled
+			  !=======================================================================
+			  Logical Function hfb526_broyden_seed_update_trace_in_range(iteration)
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr), Intent(In) :: iteration
+
+			    hfb526_broyden_seed_update_trace_in_range = hfb526_broyden_seed_update_trace_enabled() .And. &
+			         iteration >= hfb526_broyden_seed_start .And. iteration <= hfb526_broyden_seed_end
+			  End Function hfb526_broyden_seed_update_trace_in_range
+			  !=======================================================================
+			  Integer(ipr) Function hfb526_broyden_seed_update_extra_idx()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length, read_status
+			    Character(Len=32) :: env_value
+
+			    If(.Not. hfb526_broyden_seed_extra_initialized) Then
+			       hfb526_broyden_seed_extra_value = 0
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_EXTRA_IDX', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) Then
+			          Read(env_value(1:env_length), *, Iostat=read_status) hfb526_broyden_seed_extra_value
+			          If(read_status /= 0) hfb526_broyden_seed_extra_value = 0
+			       End If
+			       If(hfb526_broyden_seed_extra_value < 1) hfb526_broyden_seed_extra_value = 0
+			       hfb526_broyden_seed_extra_initialized = .True.
+			    End If
+			    hfb526_broyden_seed_update_extra_idx = hfb526_broyden_seed_extra_value
+			  End Function hfb526_broyden_seed_update_extra_idx
+			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    Use HFBTHO_utilities, Only: ipr
 
@@ -20503,6 +20628,19 @@ Contains
 				          End If
 				       End If
 				    End If
+				    If(hfb526_broyden_seed_update_trace_enabled()) Then
+				       candidate = hfb526_broyden_seed_update_extra_idx()
+				       If(candidate >= 1 .And. candidate <= n .And. point_count < Size(points)) Then
+				          duplicate = .False.
+				          Do q = 1, point_count
+				             If(points(q) == candidate) duplicate = .True.
+				          End Do
+				          If(.Not. duplicate) Then
+				             point_count = point_count + 1
+				             points(point_count) = candidate
+				          End If
+				       End If
+				    End If
 				  End Subroutine hfb494_broyden_stage_points
 			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points_trace_host(iteration, stage, n, brout_vals, brin_vals, &
@@ -20518,7 +20656,8 @@ Contains
 			    Integer(ipr) :: points(16), point_count, p, idx, nlocal
 
 			    If((.Not. hfb494_broyden_stage_points_trace_enabled()) .And. &
-			         (.Not. hfb525_brin_provenance_trace_enabled())) Return
+			         (.Not. hfb525_brin_provenance_trace_enabled()) .And. &
+			         (.Not. hfb526_broyden_seed_update_trace_enabled())) Return
 			    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
 			    If(nlocal <= 0) Return
 			    Call hfb494_broyden_stage_points(nlocal, points, point_count, residual_max_idx)
@@ -20552,7 +20691,8 @@ Contains
 #endif
 
 			    If((.Not. hfb494_broyden_stage_points_trace_enabled()) .And. &
-			         (.Not. hfb525_brin_provenance_trace_enabled())) Return
+			         (.Not. hfb525_brin_provenance_trace_enabled()) .And. &
+			         (.Not. hfb526_broyden_seed_update_trace_enabled())) Return
 			    If(n <= 0) Return
 			    Call hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    If(point_count <= 0) Return
@@ -20869,6 +21009,176 @@ Contains
 				    End Do
 				  End Subroutine hfb525_brin_provenance_trace_point
 				  !=======================================================================
+				  Subroutine hfb526_broyden_seed_update_trace_host(iteration, stage, n, brout_vals, brin_vals, &
+				       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
+				    Use HFBTHO_utilities, Only: pr, ipr, zero
+
+				    Integer(ipr), Intent(In) :: iteration, n
+				    Character(Len=*), Intent(In) :: stage
+				    Real(pr), Intent(In), Optional :: brout_vals(:)
+				    Real(pr), Intent(In) :: brin_vals(:)
+				    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+				    Logical, Intent(In) :: gpu_broyden_owner
+
+				    Integer(ipr) :: points(16), point_count, p, idx, nlocal
+				    Real(pr) :: brout_value
+				    Logical :: brout_valid
+
+				    If(.Not. hfb526_broyden_seed_update_trace_in_range(iteration)) Return
+				    nlocal = Min(n, Size(brin_vals))
+				    If(Present(brout_vals)) nlocal = Min(nlocal, Size(brout_vals))
+				    If(nlocal <= 0) Return
+				    Call hfb494_broyden_stage_points(nlocal, points, point_count)
+				    brout_valid = Present(brout_vals)
+				    Do p = 1, point_count
+				       idx = points(p)
+				       brout_value = zero
+				       If(brout_valid) brout_value = brout_vals(idx)
+				       Call hfb526_broyden_seed_update_trace_point(iteration, stage, 'cpu', nlocal, idx, &
+				            brout_value, brin_vals(idx), brout_valid, .True., fields_device, brin_ready, &
+				            brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
+				    End Do
+				  End Subroutine hfb526_broyden_seed_update_trace_host
+				  !=======================================================================
+				  Subroutine hfb526_broyden_seed_update_trace_device(iteration, stage, n, fields_device, brin_ready, &
+				       brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
+				    Use HFBTHO_utilities, Only: pr, ipr, zero
+#if(USE_GPU==1)
+				    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
+				    Use HFBTHO, Only : Main_State
+				    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+				    Integer(ipr), Intent(In) :: iteration, n
+				    Character(Len=*), Intent(In) :: stage
+				    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+				    Logical, Intent(In) :: gpu_broyden_owner
+
+				    Integer(ipr) :: points(16), point_count, p, idx
+				    Logical :: brout_valid, brin_valid
+#if(USE_GPU==1)
+				    Integer(C_Int) :: point_offsets0(16)
+				    Real(pr) :: brout_points(16), brin_points(16)
+#else
+				    Real(pr) :: brout_points(16), brin_points(16)
+#endif
+
+				    If(.Not. hfb526_broyden_seed_update_trace_in_range(iteration)) Return
+				    If(n <= 0) Return
+				    Call hfb494_broyden_stage_points(n, points, point_count)
+				    If(point_count <= 0) Return
+
+				    brout_valid = .False.
+				    brin_valid = .False.
+				    brout_points = zero
+				    brin_points = zero
+#if(USE_GPU==1)
+				    point_offsets0 = 0_C_Int
+				    Do p = 1, point_count
+				       point_offsets0(p) = Int(points(p) - 1, C_Int)
+				    End Do
+				    If(C_Associated(Main_State%d_brout)) Then
+				       Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
+				            Main_State%d_brout, brout_points)
+				       brout_valid = .True.
+				    End If
+				    If(C_Associated(Main_State%d_brin) .And. brin_ready) Then
+				       Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
+				            Main_State%d_brin, brin_points)
+				       brin_valid = .True.
+				    End If
+#endif
+				    If(Index(stage, 'post_broyden') > 0) brout_valid = .False.
+				    Do p = 1, point_count
+				       idx = points(p)
+				       Call hfb526_broyden_seed_update_trace_point(iteration, stage, 'gpu', n, idx, &
+				            brout_points(p), brin_points(p), brout_valid, brin_valid, fields_device, brin_ready, &
+				            brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
+				    End Do
+				  End Subroutine hfb526_broyden_seed_update_trace_device
+				  !=======================================================================
+				  Subroutine hfb526_broyden_seed_update_trace_point(iteration, stage, source, n, idx, brout_val, &
+				       brin_val, brout_valid, brin_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, &
+				       brin_h2d_after_cpu_mix, gpu_broyden_owner)
+				    Use HFBTHO_utilities, Only: pr, ipr, zero
+				    Use HFBTHO, Only: lout, lfile, si, siold, epsi, xmix, bbroyden
+
+				    Integer(ipr), Intent(In) :: iteration, n, idx
+				    Character(Len=*), Intent(In) :: stage, source
+				    Real(pr), Intent(In) :: brout_val, brin_val
+				    Logical, Intent(In) :: brout_valid, brin_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix
+				    Logical, Intent(In) :: brin_h2d_after_cpu_mix, gpu_broyden_owner
+
+				    Integer(ipr) :: slot, iw
+				    Logical :: pre_stage, post_stage, found
+				    Real(pr) :: residual, pre_brout, pre_brin, pre_residual, update_delta
+
+				    If(.Not. hfb526_broyden_seed_update_trace_in_range(iteration)) Return
+				    If(idx <= 0 .Or. idx > n) Return
+				    pre_stage = Index(stage, 'pre_broyden') > 0
+				    post_stage = Index(stage, 'post_broyden') > 0
+				    If((.Not. pre_stage) .And. (.Not. post_stage)) Return
+				    If(.Not. brin_valid) Return
+
+				    residual = zero
+				    If(brout_valid) residual = brout_val - brin_val
+				    If(pre_stage) Then
+				       slot = 0
+				       Do iw = 1, hfb526_broyden_seed_count
+				          If(hfb526_broyden_seed_iter(iw) == iteration .And. &
+				               hfb526_broyden_seed_idx(iw) == idx .And. &
+				               Trim(hfb526_broyden_seed_source(iw)) == Trim(source)) Then
+				             slot = iw
+				             Exit
+				          End If
+				       End Do
+				       If(slot == 0) Then
+				          If(hfb526_broyden_seed_count >= hfb526_broyden_seed_capacity) Return
+				          hfb526_broyden_seed_count = hfb526_broyden_seed_count + 1
+				          slot = hfb526_broyden_seed_count
+				       End If
+				       hfb526_broyden_seed_iter(slot) = iteration
+				       hfb526_broyden_seed_idx(slot) = idx
+				       hfb526_broyden_seed_source(slot) = source
+				       hfb526_broyden_seed_pre_brout(slot) = brout_val
+				       hfb526_broyden_seed_pre_brin(slot) = brin_val
+				       hfb526_broyden_seed_pre_residual(slot) = residual
+				    End If
+
+				    found = .False.
+				    pre_brout = zero
+				    pre_brin = zero
+				    pre_residual = zero
+				    Do slot = 1, hfb526_broyden_seed_count
+				       If(hfb526_broyden_seed_iter(slot) == iteration .And. &
+				            hfb526_broyden_seed_idx(slot) == idx .And. &
+				            Trim(hfb526_broyden_seed_source(slot)) == Trim(source)) Then
+				          found = .True.
+				          pre_brout = hfb526_broyden_seed_pre_brout(slot)
+				          pre_brin = hfb526_broyden_seed_pre_brin(slot)
+				          pre_residual = hfb526_broyden_seed_pre_residual(slot)
+				          Exit
+				       End If
+				    End Do
+				    update_delta = zero
+				    If(found) update_delta = brin_val - pre_brin
+
+				    Do iw=lout,lfile
+				       Write(iw,'(a,1x,a,i0,1x,2(a,a,1x),2(a,i0,1x),4(a,l1,1x),8(a,es24.16,1x),5(a,l1,1x),4(a,es24.16,1x),2(a,a,1x))') &
+				            '[HFB526_BROYDEN_SEED_UPDATE]', 'iter=', iteration, 'stage=', Trim(stage), &
+				            'source=', Trim(source), 'n=', n, 'idx=', idx, 'pre_valid=', found, &
+				            'brout_valid=', brout_valid, 'brin_valid=', brin_valid, &
+				            'gpu_broyden_owner=', gpu_broyden_owner, 'pre_brout=', pre_brout, &
+				            'pre_brin=', pre_brin, 'pre_residual=', pre_residual, 'brout=', brout_val, &
+				            'brin=', brin_val, 'residual=', residual, 'update_delta=', update_delta, &
+				            'abs_update_delta=', Abs(update_delta), 'fields_device=', fields_device, &
+				            'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
+				            'brin_h2d=', brin_h2d_after_cpu_mix, 'post_stage=', post_stage, &
+				            'si=', si, 'siold=', siold, 'epsi=', epsi, 'xmix=', xmix, &
+				            'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE'
+				    End Do
+				  End Subroutine hfb526_broyden_seed_update_trace_point
+				  !=======================================================================
 				  Subroutine hfb494_broyden_stage_point_report(iteration, stage, source, n, idx, brout_val, brin_val, &
 			       point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 			    Use HFBTHO_utilities, Only: pr, ipr, zero
@@ -20887,6 +21197,9 @@ Contains
 
 			    Call hfb525_brin_provenance_trace_point(iteration, stage, source, n, idx, brin_val, &
 			         point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, &
+			         Trim(source) == 'gpu')
+			    Call hfb526_broyden_seed_update_trace_point(iteration, stage, source, n, idx, brout_val, brin_val, &
+			         point_valid, point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, &
 			         Trim(source) == 'gpu')
 			    If(.Not. hfb494_broyden_stage_points_enabled) Return
 			    lane = 'constraint'
