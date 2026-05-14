@@ -2,7 +2,7 @@
 
 Last updated: 2026-05-14 11:25 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,40 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-489 hardens the HFB-488 no-host-`ak` packet path so it cannot silently
+reintroduce per-iteration device-J scalar D2H. The HFB-488 helper now rejects
+requests unless both `HFBTHO_HFB479_J_DEVICE_RKAK=1` and
+`HFBTHO_EXPECT_SKIP_ITER_J=1` are active. This is a source guard, not a new
+physics approximation: final/reporting `Jx2` is still computed, while non-final
+row reporting skips J as intended by the existing all-basis final-preserving
+switch.
+
+- Same-build skip-J HFB-487 control
+  (`/tmp/hfb489_skipj_control_20260514`): solver-clean, sustained GPU, elapsed
+  `12.6 s`, `H2D/D2H=0.023/0.063 MiB`, row-diff status still `1`, with
+  `hfbdiag.small_final_packet_bulk=0.062 MiB/2x` and
+  `multipole.jx_from_rkak=1x`.
+- HFB-489 candidate
+  (`/tmp/hfb489_skipj_hfb488_20260514`): solver-clean, sustained GPU, elapsed
+  `10.8 s`, `H2D/D2H=0.023/0.043 MiB`, row-rejected `56/62`, with
+  `hfbdiag.small_final_packet_bulk=0.042 MiB/2x` and
+  `multipole.jx_from_rkak=1x`.
+- Negative guard check
+  (`/tmp/hfb489_no_skip_reject_20260514`): HFB-488 requested without
+  `HFBTHO_EXPECT_SKIP_ITER_J=1` is rejected by the source guard and shows the
+  avoided pattern: `multipole.jx_from_rkak=67x`, `0.099480 s`, total D2H
+  `0.067 MiB`.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  `Jx2_rho/kappa`, finite-range direct/exchange/total/pairing, pairing energy,
+  and total energy match CPU at recorded precision.
+
+Conclusion: HFB-489 is accepted as guard hardening plus real final/reporting
+transfer cleanup. It removes an easy-to-miss performance trap in the HFB-488
+composition. It is not strict-row repair and not HFB-108 publication evidence.
+
+## Previous Increment
 
 HFB-488 removes the host-`ak` half of the guarded small-D1S final packet
 publication. The packet switches from mode 7 (`rho + ak + 9 metadata vectors`)

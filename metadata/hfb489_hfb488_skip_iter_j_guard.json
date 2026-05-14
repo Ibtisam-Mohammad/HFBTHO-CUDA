@@ -1,0 +1,119 @@
+{
+  "id": "HFB-489",
+  "date_utc": "2026-05-14",
+  "title": "Fail-close HFB-488 unless iterative J is skipped",
+  "classification": "default-off guard hardening and transfer/performance progress; not publication promotion",
+  "scope": {
+    "force": "D1S",
+    "case": "Cr50 n00=8 no-Coulomb",
+    "physics_envelope": "even-even, zero-temperature, unconstrained, nonblocking, no projection, no WEL/restart",
+    "guard_hardened": "HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1",
+    "required_runtime_companions": [
+      "HFBTHO_HFB479_J_DEVICE_RKAK=1",
+      "HFBTHO_EXPECT_SKIP_ITER_J=1"
+    ],
+    "reason": "The no-host-ak final packet only proves final reporting residency when J is device-owned and non-final J reporting is not reintroducing one scalar D2H per iteration."
+  },
+  "implementation": {
+    "summary": "The HFB-488 helper now fail-closes unless HFBTHO_EXPECT_SKIP_ITER_J=1 is active in addition to HFB-479 device-J. This prevents a misleading no-host-ak final packet run from still paying per-iteration device-J scalar D2H traffic.",
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "fresh_cpu_reference": {
+    "run": "/tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 6.1,
+    "energy": -542.724908,
+    "rows": 62
+  },
+  "same_build_skipj_control": {
+    "run": "/tmp/hfb489_skipj_control_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "enabled_chain": "HFB-471/472/473/476/477/478/479/480/481/482/483/484/487 plus HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 12.6,
+    "energy_diff_vs_cpu": -1.0e-6,
+    "rows": "62/62",
+    "rows_physics_diff_status": "1",
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 92.3,
+    "gpu_mean_util_pct": 69.0,
+    "gpu_max_mem_mib": 2755,
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.063,
+    "transfer_time_sec": 0.013655,
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x",
+    "device_j_publication": "D2H:multipole.jx_from_rkak:1x"
+  },
+  "accepted_candidate": {
+    "run": "/tmp/hfb489_skipj_hfb488_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "enabled_chain": "HFB-471/472/473/476/477/478/479/480/481/482/483/484/487/488 plus HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 10.8,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "56/62",
+    "rows_physics_diff_status": "1",
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 90.0,
+    "gpu_mean_util_pct": 68.9,
+    "gpu_max_mem_mib": 2755,
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.043,
+    "transfer_time_sec": 0.017710,
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.042 MiB/2x",
+    "device_j_publication": "D2H:multipole.jx_from_rkak:1x"
+  },
+  "negative_guard_check": {
+    "run": "/tmp/hfb489_no_skip_reject_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "requested": "HFB-488 requested without HFBTHO_EXPECT_SKIP_ITER_J",
+    "result": "HFB-488 rejected by source guard",
+    "marker": "[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED]",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 13.8,
+    "rows": "67/62",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.067,
+    "transfer_time_sec": 0.111706,
+    "reintroduced_iterative_j": "D2H:multipole.jx_from_rkak:67x, 0.099480 s",
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x"
+  },
+  "observable_compare": {
+    "tool": "python3 tools/compare_thoout_observables.py --run cpu=/tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run control=/tmp/hfb489_skipj_control_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat --run hfb489=/tmp/hfb489_skipj_hfb488_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-6,
+    "lambda_ala": "clean",
+    "lambda_alast": "clean",
+    "jx2_rho_kappa": "clean",
+    "finite_range_components": "clean",
+    "pairing_energy": "clean",
+    "total_energy": "clean"
+  },
+  "marker_scan": {
+    "command": "rg -n \"HFB479_J_DEVICE_RKAK_FALLBACK|HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED|CUDA|cuda|NaN|STOP|fatal|illegal|error\" /tmp/hfb489_skipj_control_20260514/gpu-audit/cr50_d1s_n08_nocoul/run.log /tmp/hfb489_skipj_control_20260514/gpu-audit/cr50_d1s_n08_nocoul/stderr.log /tmp/hfb489_skipj_hfb488_20260514/gpu-audit/cr50_d1s_n08_nocoul/run.log /tmp/hfb489_skipj_hfb488_20260514/gpu-audit/cr50_d1s_n08_nocoul/stderr.log",
+    "result": "no matches for control or accepted candidate"
+  },
+  "validation": [
+    "make -C code/src gpu",
+    "python3 tools/test_gogny_solver_env_policy.py",
+    "git diff --check",
+    "python3 tools/gpu_serial_run.py --name hfb489-skipj-control -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root /tmp/hfb485_cpu_ref_20260514/cpu-gogny --output-root /tmp/hfb489_skipj_control_20260514 with the HFB-471/472/473/476/477/478/479/480/481/482/483/484/487 chain and HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "python3 tools/gpu_serial_run.py --name hfb489-skipj-hfb488 -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root /tmp/hfb485_cpu_ref_20260514/cpu-gogny --output-root /tmp/hfb489_skipj_hfb488_20260514 with the HFB-471/472/473/476/477/478/479/480/481/482/483/484/487/488 chain and HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "python3 tools/gpu_serial_run.py --name hfb489-no-skip-reject -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root /tmp/hfb485_cpu_ref_20260514/cpu-gogny --output-root /tmp/hfb489_no_skip_reject_20260514 with HFB-488 requested but HFBTHO_EXPECT_SKIP_ITER_J omitted",
+    "python3 tools/compare_thoout_observables.py for CPU, HFB-489 control, and HFB-489 candidate",
+    "python3 tools/gogny_truth_set.py compare --baseline-summary /tmp/hfb489_skipj_control_20260514/suite_summary.tsv --candidate-summary /tmp/hfb489_skipj_hfb488_20260514/suite_summary.tsv"
+  ],
+  "accepted_claims": [
+    "HFB-488 now fails closed unless iterative J reporting is skipped, preventing accidental per-iteration J scalar D2H in the no-host-ak packet path.",
+    "With the hardened composition, final packet D2H drops from 0.062 MiB to 0.042 MiB and total D2H drops from 0.063 MiB to 0.043 MiB against the same-build skip-J control.",
+    "The no-skip negative guard run proves the source guard rejects HFB-488 and exposes the avoided transfer pattern: multipole.jx_from_rkak 67x and 0.099480 s.",
+    "Final CPU-observable agreement is preserved for lambdas, Jx2, finite-range components, pairing, and total energy at recorded precision."
+  ],
+  "non_claims": [
+    "Does not repair strict row-tail behavior; row diff status remains 1 and the accepted candidate is 56/62.",
+    "Does not promote small D1S no-Coulomb or HFB-108.",
+    "Does not cover Coulomb, finite-temperature, blocking, WEL/restart, constraints, projection, fission, or non-D1S force families.",
+    "Does not claim broad speedup because total runtime is still dominated by known row-tail sensitivity."
+  ],
+  "next_step": "Return to the fixed-point row-tail transaction; final/reporting transfers are now small enough that further one-shot trimming is lower value than strict-row and capability blockers."
+}

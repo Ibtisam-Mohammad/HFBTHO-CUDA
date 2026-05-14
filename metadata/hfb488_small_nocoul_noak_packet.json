@@ -8,7 +8,7 @@
     "case": "Cr50 n00=8 no-Coulomb",
     "physics_envelope": "even-even, zero-temperature, unconstrained, nonblocking, no projection, no WEL/restart",
     "guard": "HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1",
-    "fail_closed_requirement": "The HFB-488 helper rejects the request unless HFBTHO_HFB479_J_DEVICE_RKAK=1 is also requested.",
+    "fail_closed_requirement": "The HFB-488 helper rejects the request unless HFBTHO_HFB479_J_DEVICE_RKAK=1 is also requested. HFB-489 supersedes the current-source guard by also requiring HFBTHO_EXPECT_SKIP_ITER_J=1.",
     "required_chain": [
       "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
       "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",

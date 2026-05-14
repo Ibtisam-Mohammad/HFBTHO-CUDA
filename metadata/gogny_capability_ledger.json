@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-488",
-  "updated_utc": "2026-05-14T11:17:00Z",
+  "latest_issue": "HFB-489",
+  "updated_utc": "2026-05-14T11:25:00Z",
+  "latest_hfb489_evidence": {
+    "metadata": "metadata/hfb489_hfb488_skip_iter_j_guard.json",
+    "classification": "HFB-489 fail-closes the HFB-488 no-host-ak final packet path unless non-final J reporting is skipped.",
+    "summary": "HFB-489 changes code/src/hfbtho_utilities.f90 so HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET now requires both HFBTHO_HFB479_J_DEVICE_RKAK=1 and HFBTHO_EXPECT_SKIP_ITER_J=1. This prevents a misleading no-host-ak final packet run from still paying per-iteration device-J scalar D2H. A same-build HFB-487 skip-J control is solver-clean, sustained, row-diff status 1, elapsed 12.6 s, and reports H2D/D2H 0.023/0.063 MiB with hfbdiag.small_final_packet_bulk 0.062 MiB/2x and multipole.jx_from_rkak 1x. The HFB-489 candidate is solver-clean, sustained, row-rejected 56/62, elapsed 10.8 s, final-observable clean with overall max diff 1.0e-6, and reports H2D/D2H 0.023/0.043 MiB with hfbdiag.small_final_packet_bulk 0.042 MiB/2x and multipole.jx_from_rkak 1x. A negative guard run without HFBTHO_EXPECT_SKIP_ITER_J shows the HFB-488 rejection marker and the avoided pattern: multipole.jx_from_rkak 67x, 0.099480 s, total D2H 0.067 MiB. This is real guard/performance progress for final reporting, not strict-row repair or HFB-108 promotion."
+  },
   "latest_hfb488_evidence": {
     "metadata": "metadata/hfb488_small_nocoul_noak_packet.json",
     "classification": "HFB-488 removes host-ak publication from the guarded small-D1S no-Coulomb final packet when resident device-J is active.",

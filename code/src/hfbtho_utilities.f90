@@ -3180,7 +3180,7 @@ Contains
   Subroutine init_hfb488_small_nocoul_noak_packet()
     Character(Len=32) :: value, j_value
     Integer :: env_length, env_status, j_length, j_status
-    Logical :: requested, j_device_rkak
+    Logical :: requested, j_device_rkak, iter_j_skipped
 
     If(hfb488_small_nocoul_noak_packet_initialized) Return
     value = ''
@@ -3191,12 +3191,14 @@ Contains
     j_status = 0
     requested = .False.
     j_device_rkak = .False.
+    iter_j_skipped = .False.
 
     hfb488_small_nocoul_noak_packet_enabled = .False.
     Call Get_Environment_Variable('HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET', &
          value, Length=env_length, Status=env_status)
     requested = env_status == 0 .And. env_length > 0
     If(requested) Then
+       iter_j_skipped = expect_skip_iter_j_is_enabled()
        Call Get_Environment_Variable('HFBTHO_HFB479_J_DEVICE_RKAK', j_value, Length=j_length, Status=j_status)
        If(j_status == 0 .And. j_length > 0) Then
           Select Case(Trim(AdjustL(j_value)))
@@ -3207,13 +3209,14 @@ Contains
           End Select
        End If
     End If
-    If(requested .And. j_device_rkak) Then
+    If(requested .And. j_device_rkak .And. iter_j_skipped) Then
        hfb488_small_nocoul_noak_packet_enabled = .True.
     Else If(requested) Then
        Write(*,'(a)') '[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED] ' // &
             'HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET was requested but is ignored.'
        Write(*,'(a)') '[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED] ' // &
-            'Enable HFBTHO_HFB479_J_DEVICE_RKAK=1 first; otherwise final <J^2> can fall back to host ak.'
+            'Enable HFBTHO_HFB479_J_DEVICE_RKAK=1 and HFBTHO_EXPECT_SKIP_ITER_J=1 first; ' // &
+            'otherwise final <J^2> can fall back to host ak or iterative J reductions keep D2H traffic.'
        Call Flush(6)
     End If
     hfb488_small_nocoul_noak_packet_initialized = .True.

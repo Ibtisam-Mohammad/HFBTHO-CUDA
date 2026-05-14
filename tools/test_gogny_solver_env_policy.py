@@ -1215,6 +1215,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
         self.assertIn("HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET", utilities)
         self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", utilities)
+        self.assertIn("HFBTHO_EXPECT_SKIP_ITER_J=1", utilities)
+        self.assertIn("expect_skip_iter_j_is_enabled()", utilities)
         self.assertIn("[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED]", utilities)
         self.assertIn("hfb488_small_nocoul_noak_packet_is_enabled", solver)
         self.assertIn("small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &", solver)
