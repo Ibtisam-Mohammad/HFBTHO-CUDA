@@ -151,8 +151,13 @@
     },
     {
       "pattern": "^HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET$",
-      "status": "rejected-no-go",
-      "note": "Rejected HFB-477 compact small-D1S no-Coulomb final packet. It reduces some final qpvuv D2H but does not publish host quasiparticle vectors consumed by J_computeValue, so angular-momentum observables are wrong; requests are fail-closed and ignored."
+      "status": "validation-opt-in",
+      "note": "Default-off compound compact small-D1S no-Coulomb final packet. Requests are honored only with HFBTHO_HFB478_J_FROM_RKAK=1 so J_computeValue uses rk/ak instead of stale host quasiparticle vectors; otherwise HFB-477 fail-closes."
+    },
+    {
+      "pattern": "^HFBTHO_HFB478_J_FROM_RKAK$",
+      "status": "validation-opt-in",
+      "note": "Default-off diagnostic that lets J_computeValue reconstruct its rho/kappa contractions from host rk/ak instead of host quasiparticle vectors; prerequisite for removing final qpvuv reporting traffic."
     },
     {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",

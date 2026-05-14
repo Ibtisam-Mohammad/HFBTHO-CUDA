@@ -3005,22 +3005,42 @@ Contains
   !> Initialize rejected HFB-477 compact small-D1S final rho/ak/canonical packet
   !=======================================================================
   Subroutine init_hfb477_small_nocoul_compact_ak_packet()
-    Character(Len=32) :: value
-    Integer :: env_length, env_status
+    Character(Len=32) :: value, j_value
+    Integer :: env_length, env_status, j_length, j_status
+    Logical :: requested, j_from_rkak
 
     If(hfb477_small_nocoul_compact_ak_packet_initialized) Return
     value = ''
+    j_value = ''
     env_length = 0
+    j_length = 0
     env_status = 0
+    j_status = 0
+    requested = .False.
+    j_from_rkak = .False.
 
     hfb477_small_nocoul_compact_ak_packet_enabled = .False.
     Call Get_Environment_Variable('HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET', &
          value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
+    requested = env_status == 0 .And. env_length > 0
+    If(requested) Then
+       Call Get_Environment_Variable('HFBTHO_HFB478_J_FROM_RKAK', j_value, Length=j_length, Status=j_status)
+       If(j_status == 0 .And. j_length > 0) Then
+          Select Case(Trim(AdjustL(j_value)))
+          Case('1','true','TRUE','True','yes','YES','Yes','on','ON','On')
+             j_from_rkak = .True.
+          Case Default
+             j_from_rkak = .False.
+          End Select
+       End If
+    End If
+    If(requested .And. j_from_rkak) Then
+       hfb477_small_nocoul_compact_ak_packet_enabled = .True.
+    Else If(requested) Then
        Write(*,'(a)') '[HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET_REJECTED] ' // &
             'HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET was requested but is ignored.'
        Write(*,'(a)') '[HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET_REJECTED] ' // &
-            'Compact final rho/ak packets do not publish the host quasiparticle vectors used by J_computeValue.'
+            'Enable HFBTHO_HFB478_J_FROM_RKAK=1 first; otherwise J_computeValue still consumes host quasiparticle vectors.'
        Call Flush(6)
     End If
     hfb477_small_nocoul_compact_ak_packet_initialized = .True.

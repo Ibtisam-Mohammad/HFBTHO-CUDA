@@ -3,7 +3,8 @@
   "title": "Reject small no-Coulomb compact final rho/ak/canonical packet",
   "date_utc": "2026-05-14",
   "switch": "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET",
-  "status": "rejected-no-go",
+  "status": "rejected_without_hfb478_superseded_by_compound_gate",
+  "superseded_by": "metadata/hfb478_j_from_rkak_compact_packet.json",
   "scope": "small n00<=12 even-even zero-temperature finite-range D1S no-Coulomb, composed after the HFB-471/472/473/476 default-off chain",
   "hypothesis": "Replace part of final hfbdiag.qp_vu_eval D2H with a compact packet containing rho, ak, and canonical report scalars while preserving final observables.",
   "source_findings": [
@@ -82,6 +83,6 @@
       "[HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET_REJECTED] Compact final rho/ak packets do not publish the host quasiparticle vectors used by J_computeValue."
     ]
   },
-  "decision": "HFB-477 is rejected and fail-closed. A compact final density/ak packet is not a valid publication path while final angular-momentum reporting depends on host quasiparticle vectors.",
+  "decision": "HFB-477 by itself is rejected and fail-closed. It is only eligible as a compound default-off path when HFBTHO_HFB478_J_FROM_RKAK=1 moves final angular-momentum reporting from host quasiparticle vectors to rk/ak.",
   "next_recommended_target": "Move J_computeValue to a density/pairing-matrix consumer or provide an equivalent device/host angular-momentum packet; only then can final qpvuv publication be removed without breaking <Jx^2>."
 }

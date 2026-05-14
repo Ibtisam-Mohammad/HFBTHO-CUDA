@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 07:15 UTC
+Last updated: 2026-05-14 07:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror under a default-off guard; HFB-475 and HFB-477 are rejected/fail-closed
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting and reopens HFB-477 only as a compound default-off packet
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -91,12 +91,15 @@ promotion because strict row-tail behavior still differs and the remaining
 dominant final-reporting owner is `hfbdiag.qp_vu_eval`.
 
 HFB-477 then tested a narrower compact final packet carrying `rho`, `ak`, and
-canonical report scalars. This is rejected and fail-closed, not promoted.
+canonical report scalars. HFB-477 alone remains fail-closed, but HFB-478 adds
+the missing physics consumer: `J_computeValue()` can now reconstruct its
+`rho/kappa` contractions from `rk/ak` instead of host quasiparticle vectors
+under `HFBTHO_HFB478_J_FROM_RKAK=1`.
 
 - Early HFB-477 candidates reduced pre-crash D2H to `0.112 MiB` but segfaulted
   in final `hfbdiag/resu`; the concrete lifetime bug was the later
   reduction/reporting pass dereferencing a deallocated packet temporary.
-- A fixed-lifetime candidate ran solver-clean and reduced
+- A fixed-lifetime HFB-477-only candidate ran solver-clean and reduced
   `hfbdiag.qp_vu_eval` from `0.907 MiB/391x` to `0.828 MiB/365x`, but added
   `hfbdiag.final_canonical_packet=0.062 MiB/26x` and produced wrong final
   angular-momentum observables: `overall_max_abs_diff_vs_cpu=1.604e+01`,
@@ -106,16 +109,23 @@ canonical report scalars. This is rejected and fail-closed, not promoted.
   A compact density/ak packet is therefore not an acceptable replacement for
   final qpvuv publication unless that angular-momentum consumer is also moved
   to a density/pairing-matrix or device-resident transaction.
-- HFB-477 guard validation (`/tmp/hfb477_failclosed_guard_20260514`) now logs
-  rejection markers, ignores the switch, preserves HFB-476 transfer behavior
-  (`H2D/D2H=0.004/0.947 MiB`), and matches CPU final observables with
-  `overall_max_abs_diff_vs_cpu=5.154e-08`.
+- HFB-478 rk/ak-only probe (`/tmp/hfb478_j_from_rkak_20260514`) is
+  solver-clean and restores `Jx2_rho/kappa` to CPU printed precision with
+  `overall_max_abs_diff_vs_cpu=1.0e-6`.
+- HFB-477 without HFB-478 still logs rejection markers and preserves HFB-476
+  behavior (`/tmp/hfb477_alone_failclosed_after_hfb478_20260514`,
+  `H2D/D2H=0.004/0.947 MiB`).
+- The compound HFB-477/HFB-478 candidate
+  (`/tmp/hfb477_hfb478_compact_j_rkak_20260514`) is solver-clean,
+  `Jx2_rho/kappa` and finite-range components are CPU-clean at printed
+  precision (`overall_max_abs_diff_vs_cpu=1.0e-6`), and D2H improves from
+  HFB-476 `0.947 MiB` to `0.931 MiB`. The remaining qpvuv owner is still
+  dominant: `0.828 MiB/365x`, plus compact packet `0.062 MiB/26x`.
 
-Next target: do not add another report-only qpvuv shortcut. The coherent
-remaining owner is final angular-momentum reporting: either port
-`J_computeValue()` to consume resident density/pairing matrices, or publish a
-small dedicated angular-momentum packet with CPU-equivalent semantics before
-removing final `hfbdiag.qp_vu_eval`.
+Next target: move the validated rk/ak angular-momentum reporting from host
+diagnostic to a GPU-resident angular-momentum packet or direct device
+reduction, then remove the remaining final `hfbdiag.qp_vu_eval` publications
+instead of only reducing 26 block reads.
 
 ## Previous Increment
 

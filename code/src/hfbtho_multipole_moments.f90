@@ -347,41 +347,80 @@ Contains
   !=====================================================
   Subroutine J_computeValue()
     Use HFBTHO, Only : nb,id,ia,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
-                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP
+                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx
 
-    Integer(ipr) :: n1,n2,iosc1,iosc2,it,ib,nd,n_qp,im,k
+    Integer(ipr) :: n1,n2,iosc1,iosc2,it,ib,nd,n_qp,im,k,m,n12
+    Integer :: env_length, env_status
     Real(pr) :: trace_jx_aux, trace_aux_aux
     Real(pr), Allocatable:: rhoN(:,:),rhoP(:,:),kappaN(:,:),kappaP(:,:),aux(:,:)
+    Character(Len=32) :: env_value
+    Logical :: j_from_rkak
 
     Call ensure_jx_tot_cache()
 
     Allocate(rhoN(nt,nt),rhoP(nt,nt),kappaN(nt,nt),kappaP(nt,nt),aux(nt,nt))
     rhoN=zero; rhoP=zero; kappaN=zero; kappaP=zero
 
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    j_from_rkak = .False.
+    Call Get_Environment_Variable('HFBTHO_HFB478_J_FROM_RKAK', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(Trim(AdjustL(env_value)))
+       Case('1','true','TRUE','True','yes','YES','Yes','on','ON','On')
+          j_from_rkak = .True.
+       Case Default
+          j_from_rkak = .False.
+       End Select
+    End If
+
     ! --------------------------------------------
     ! Calculate total density matrix of the system
     ! --------------------------------------------
-    Do it=1,2
-       Do ib=1,nb
-          nd=id(ib); n_qp=kd(ib,it); im=ia(ib)
-          Do n2=1,nd
-             iosc2=im+n2
-             Do n1=1,nd
-                iosc1=im+n1
-                ! Sum over qps in the block
-                Do k=1,n_qp
+    If(j_from_rkak) Then
+       Do it=1,2
+          Do ib=1,nb
+             nd=id(ib); im=ia(ib); m=ib+(it-1)*nbx
+             Do n2=1,nd
+                iosc2=im+n2
+                Do n1=1,nd
+                   iosc1=im+n1
+                   n12=n1+(n2-1)*nd
                    If(it == 1) Then ! neutrons
-                      rhoN(iosc1,iosc2)  = rhoN(iosc1,iosc2)   + RVqpN(KpwiN(ka(ib,it)+k)+n1)*RVqpN(KpwiN(ka(ib,it)+k)+n2)
-                      kappaN(iosc1,iosc2)= kappaN(iosc1,iosc2) + RVqpN(KpwiN(ka(ib,it)+k)+n1)*RUqpN(KpwiN(ka(ib,it)+k)+n2)
+                      rhoN(iosc1,iosc2) = half*rk(n12,m)
+                      kappaN(iosc1,iosc2) = -ak(n12,m)
                    Else If(it == 2) Then ! protons
-                      rhoP(iosc1,iosc2)  = rhoP(iosc1,iosc2)   + RVqpP(KpwiP(ka(ib,it)+k)+n1)*RVqpP(KpwiP(ka(ib,it)+k)+n2)
-                      kappaP(iosc1,iosc2)= kappaP(iosc1,iosc2) + RVqpP(KpwiP(ka(ib,it)+k)+n1)*RUqpP(KpwiP(ka(ib,it)+k)+n2)
+                      rhoP(iosc1,iosc2) = half*rk(n12,m)
+                      kappaP(iosc1,iosc2) = -ak(n12,m)
                    End If
-                End Do ! k
-             End Do ! n1
-          End Do ! n2
-       End Do ! ib
-    End Do ! it
+                End Do ! n1
+             End Do ! n2
+          End Do ! ib
+       End Do ! it
+    Else
+       Do it=1,2
+          Do ib=1,nb
+             nd=id(ib); n_qp=kd(ib,it); im=ia(ib)
+             Do n2=1,nd
+                iosc2=im+n2
+                Do n1=1,nd
+                   iosc1=im+n1
+                   ! Sum over qps in the block
+                   Do k=1,n_qp
+                      If(it == 1) Then ! neutrons
+                         rhoN(iosc1,iosc2)  = rhoN(iosc1,iosc2)   + RVqpN(KpwiN(ka(ib,it)+k)+n1)*RVqpN(KpwiN(ka(ib,it)+k)+n2)
+                         kappaN(iosc1,iosc2)= kappaN(iosc1,iosc2) + RVqpN(KpwiN(ka(ib,it)+k)+n1)*RUqpN(KpwiN(ka(ib,it)+k)+n2)
+                      Else If(it == 2) Then ! protons
+                         rhoP(iosc1,iosc2)  = rhoP(iosc1,iosc2)   + RVqpP(KpwiP(ka(ib,it)+k)+n1)*RVqpP(KpwiP(ka(ib,it)+k)+n2)
+                         kappaP(iosc1,iosc2)= kappaP(iosc1,iosc2) + RVqpP(KpwiP(ka(ib,it)+k)+n1)*RUqpP(KpwiP(ka(ib,it)+k)+n2)
+                      End If
+                   End Do ! k
+                End Do ! n1
+             End Do ! n2
+          End Do ! ib
+       End Do ! it
+    End If
 
     ! ----------------------------------------------------
     ! Calculate angular momentum Jx with respect to center

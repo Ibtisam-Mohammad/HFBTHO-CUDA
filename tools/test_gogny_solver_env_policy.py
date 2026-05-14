@@ -510,7 +510,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT")}
         self.assertIn("validation-opt-in", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET")}
-        self.assertIn("rejected-no-go", statuses)
+        self.assertIn("validation-opt-in", statuses)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB478_J_FROM_RKAK")}
+        self.assertIn("validation-opt-in", statuses)
         self.assertIn("small_nocoul_final_expect_active = basis == 1 .And. (n00 <= 12) .And. lpr", solver)
         self.assertIn("hfb476_small_nocoul_final_expect_is_enabled() .And. &", solver)
         self.assertIn("small_nocoul_expect_mirror_none_active = small_nocoul_expect_mirror_none_active .Or. small_nocoul_final_expect_active", solver)
@@ -852,7 +854,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb476_small_nocoul_final_expect_is_enabled() .And. &", solver)
         self.assertIn("hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &", solver)
         self.assertIn("[HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET_REJECTED]", utilities)
-        self.assertIn("J_computeValue", utilities)
+        self.assertIn("HFBTHO_HFB478_J_FROM_RKAK", utilities)
+        multipoles = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB478_J_FROM_RKAK", multipoles)
+        self.assertIn("rhoN(iosc1,iosc2) = half*rk(n12,m)", multipoles)
+        self.assertIn("kappaN(iosc1,iosc2) = -ak(n12,m)", multipoles)
         self.assertIn("large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &", solver)
         self.assertIn("small_final_canonical_packet_chain", solver)
         self.assertIn("small_final_canonical_compact_ak_packet_chain", solver)
