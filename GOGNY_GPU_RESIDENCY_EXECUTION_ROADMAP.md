@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 01:35 UTC
+Last updated: 2026-05-14 02:05 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-456 working tree after `a47e0dc`
+Current commit: HFB-457 working tree after `cd9852a`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1636,6 +1636,17 @@ Immediate next milestone:
   that enabling full `qpvec_device_sync` for `icanon /= 0` also removed the
   transfer but corrupted final observable energy, so full final QP residency
   still needs a coherent publication/state protocol.
+- [x] HFB-457: cache final QP publication host staging. The final
+  `gpu_diagonalize_brin_block_qp_columns` bridge now reuses a saved
+  `h_vu_eval_flat` host staging buffer sized by `vu_eval_size`, preserving the
+  packed `hfbdiag.qp_vu_eval` D2H contract while removing per-block host
+  allocation/free churn. Zr100 remains strict-row clean at `46/46`, energy diff
+  `-1.0e-6`, H2D/D2H `0.030/6.436 MiB`, sustained GPU; Sn120 remains
+  strict-row clean at `94/94`, energy diff `-2.0e-6`, H2D/D2H
+  `0.030/6.568 MiB`, sustained GPU. A reduced final-canonical packet attempt
+  lowered Zr100 D2H to `4.390 MiB` but crashed with `SIGSEGV` in
+  `Canonical`, so it is rejected until the hidden final reporting host-state
+  contract is fully mapped.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2273,6 +2284,23 @@ fast policy/default/planner tests all pass, and fatal/CUDA/cuSOLVER/NaN marker
 scans over both roots are clean. Single-run wall times are neutral within noise;
 the value is removing avoidable CPU final-boundary churn while preserving
 physics.
+
+HFB-457 is another narrow final canonical/reporting cleanup. The final
+positive-QP publication bridge now keeps `h_vu_eval_flat` as a saved staging
+buffer and resizes it only when a larger block requires it, instead of
+allocating and deallocating the same final-publication packet for every block.
+This preserves the audited `hfbdiag.qp_vu_eval` payload and the CPU
+canonical/reporting boundary; it is not a D2H-byte reduction or a new residency
+claim. Validation: Zr100 remains clean at `46/46`, energy diff `-1.0e-6`,
+elapsed `203.9 s`, H2D/D2H `0.030/6.436 MiB`, sustained GPU; Sn120 remains
+clean at `94/94`, energy diff `-2.0e-6`, elapsed `371.2 s`, H2D/D2H
+`0.030/6.568 MiB`, sustained GPU. Fatal/CUDA/cuSOLVER/NaN/SIGSEGV marker scans
+over both roots are clean. The successful evidence roots are under `/tmp`
+because `/mnt/i` was full during validation. A tested reduced final-canonical
+packet lowered Zr100 D2H to `4.390 MiB`, but it produced status `-11`, missing
+end marker, `35/46` rows, `nan` energy, and a `SIGSEGV` in
+`__hfbtho_canonical_MOD_canonical`; that path is rejected until the final
+reporting host-state contract is fully mapped.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

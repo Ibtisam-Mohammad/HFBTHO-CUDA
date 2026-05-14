@@ -1,0 +1,148 @@
+{
+  "id": "HFB-457",
+  "title": "Cache final QP publication host staging buffer",
+  "created_utc": "2026-05-14T02:05:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "cd9852a HFB-456 cache canonical block fields",
+  "classification": "final canonical/reporting performance cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Reuse a saved h_vu_eval_flat host staging buffer in gpu_diagonalize_brin_block_qp_columns instead of allocating and deallocating it for every final QP publication block."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Update the source-policy assertion for the packed hfbdiag.qp_vu_eval final publication bridge to check the cached-size path."
+    }
+  ],
+  "physics_ownership": {
+    "changed": false,
+    "notes": [
+      "The final hfbdiag.qp_vu_eval D2H publication remains intentionally present for CPU final canonical/reporting consumers.",
+      "The final gamdel.brin_final_canonical D2H reporting boundary remains intentionally present.",
+      "No full-residency or new publication-scope claim is made by this change."
+    ]
+  },
+  "performance_expectation": {
+    "d2h_bytes_reduced": false,
+    "expected_effect": "Remove 74 to 76 large-case allocate/deallocate cycles at the final QP publication boundary; wall-time effect is expected to be neutral to small favorable and run-noise limited."
+  },
+  "validated_commands": [
+    {
+      "name": "forced GPU build",
+      "command": "/usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+      "cwd": "code/src",
+      "status": 0,
+      "elapsed": "0:59.30",
+      "maxrss_kb": 626624,
+      "notes": "Known CUDA unused-variable warnings only."
+    },
+    {
+      "name": "solver env policy",
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "status": 0,
+      "elapsed": "0:00.81",
+      "maxrss_kb": 22192,
+      "result": "66 passed"
+    },
+    {
+      "name": "default path regression",
+      "command": "/usr/bin/time -f 'default elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_default_path_regression.py",
+      "status": 0,
+      "elapsed": "0:00.73",
+      "maxrss_kb": 22656,
+      "result": "9 passed"
+    },
+    {
+      "name": "planner profiles",
+      "command": "/usr/bin/time -f 'planner elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_planner_profiles.py",
+      "status": 0,
+      "elapsed": "0:00.58",
+      "maxrss_kb": 22400,
+      "result": "9 passed"
+    }
+  ],
+  "large_validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb457_final_qp_host_staging_cache_zr100_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "46/46",
+      "row_status": 0,
+      "elapsed_sec": 203.9,
+      "wall_time": "3:09.33",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "gpu_activity": {
+        "classification": "sustained",
+        "active10_pct": 96.8,
+        "mean_util_pct": 90.5,
+        "max_mem_mib": 5015
+      },
+      "transfer_summary_mib": {
+        "h2d": 0.030,
+        "d2h": 6.436
+      },
+      "transfer_time_sec": 1.945264,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:4.3MiB/76x",
+        "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+        "H2D:hfbdiag.Kpwi:0.0MiB/2x"
+      ],
+      "audited_transfers": [
+        "D2H hfbdiag.qp_vu_eval 76 4.282 MiB 0.010s",
+        "D2H gamdel.brin_final_canonical 1 2.154 MiB 1.844s"
+      ]
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb457_final_qp_host_staging_cache_sn120_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "row_status": 0,
+      "elapsed_sec": 371.2,
+      "wall_time": "5:44.52",
+      "energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -0.000002,
+      "gpu_activity": {
+        "classification": "sustained",
+        "active10_pct": 98.2,
+        "mean_util_pct": 94.4,
+        "max_mem_mib": 5015
+      },
+      "transfer_summary_mib": {
+        "h2d": 0.030,
+        "d2h": 6.568
+      },
+      "transfer_time_sec": 2.012245,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:4.4MiB/74x",
+        "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+        "H2D:hfbdiag.Kpwi:0.0MiB/2x"
+      ],
+      "audited_transfers": [
+        "D2H hfbdiag.qp_vu_eval 74 4.369 MiB 0.006s",
+        "D2H gamdel.brin_final_canonical 1 2.198 MiB 1.915s"
+      ]
+    }
+  ],
+  "fatal_marker_scan": {
+    "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:|SIGSEGV|Segmentation\" /tmp/hfb457_final_qp_host_staging_cache_zr100_20260514T /tmp/hfb457_final_qp_host_staging_cache_sn120_20260514T -S || true",
+    "result": "clean"
+  },
+  "rejected_hypothesis": {
+    "name": "Reduced final-canonical packet D2H",
+    "status": "rejected",
+    "observed_effect": "Reduced total Zr100 D2H from 6.436 MiB to 4.390 MiB, leaving hfbdiag.final_canonical_packet at 2.236 MiB and gamdel.brin_final_canonical at 2.154 MiB.",
+    "failure": "Run crashed with status -11, no end marker, rows 35/46, energy nan, and a SIGSEGV backtrace in __hfbtho_canonical_MOD_canonical from hfbdiag/resu.",
+    "conclusion": "Do not reintroduce a rho/pn/eval-only final packet until the hidden final reporting host-state contract is fully mapped."
+  },
+  "storage_note": "/mnt/i was full during validation, so successful large evidence roots are under /tmp rather than audit_runs/.",
+  "next_recommended_target": "Map the complete final canonical/reporting host-state contract before attempting to reduce the remaining hfbdiag.qp_vu_eval or gamdel.brin_final_canonical D2H boundaries."
+}
