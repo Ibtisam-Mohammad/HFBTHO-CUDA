@@ -270,10 +270,11 @@ static void release_hfbdiag_lane_done_event_cache() {
 static int hfbdiag_batch_stream_count() {
     if (!hfbdiag_batch_streams_env_initialized) {
         const char* env = getenv("HFBTHO_HFBDIAG_BATCH_STREAMS");
-        // The HFB blocks are independent.  Eight streams reduce the small-D1S
-        // HFBdiag submit/solve tail while explicit campaign envs can still pin
-        // older promoted paths to their validated stream count.
-        int requested = 8;
+        // The HFB blocks are independent.  Twelve streams reduce the small-D1S
+        // HFBdiag submit/solve tail on the RTX 3060 audit host, while explicit
+        // campaign envs can still pin older promoted paths to their validated
+        // stream count.
+        int requested = 12;
         if (env != nullptr && env[0] != '\0') {
             requested = atoi(env);
         }

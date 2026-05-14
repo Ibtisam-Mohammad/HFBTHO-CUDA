@@ -1314,6 +1314,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("calloc((size_t)nb, sizeof(cudaEvent_t))", hfbdiag)
         self.assertNotIn("cleanup_hfbdiag_queue_timing_events", hfbdiag)
 
+    def test_hfbdiag_default_stream_count_is_twelve_with_env_override(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        stream_count = hfbdiag.split("static int hfbdiag_batch_stream_count()", 1)[1].split(
+            "static bool hfbdiag_batch_queue_all_enabled()", 1
+        )[0]
+        self.assertIn("const char* env = getenv(\"HFBTHO_HFBDIAG_BATCH_STREAMS\")", stream_count)
+        self.assertIn("int requested = 12;", stream_count)
+        self.assertIn("requested = atoi(env);", stream_count)
+
     def test_hfbdiag_cusolver_devinfo_is_not_prezeroed_per_block(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("cudaMemset(d_hfbdiag_info_batch_cached", hfbdiag)
