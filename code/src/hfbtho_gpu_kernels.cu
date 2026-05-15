@@ -3824,6 +3824,8 @@ static int hfb566_broyden_final_stream_sync_initialized = 0;
 static int hfb566_broyden_final_stream_sync_enabled = 1;
 static int hfb567_broyden_defer_si_packet_initialized = 0;
 static int hfb567_broyden_defer_si_packet_enabled = 1;
+static int hfb574_broyden_final_sync_initialized = 0;
+static int hfb574_broyden_final_sync_enabled = 0;
 
 static double* h_cpu_num_df = NULL;
 static double* h_cpu_num_dv = NULL;
@@ -4310,6 +4312,20 @@ static int hfb567_broyden_defer_si_packet_is_enabled() {
     return hfb567_broyden_defer_si_packet_enabled;
 }
 
+static int hfb574_broyden_final_sync_is_enabled() {
+    if (!hfb574_broyden_final_sync_initialized) {
+        const char* env = getenv("HFBTHO_HFB574_BROYDEN_FINAL_SYNC");
+        hfb574_broyden_final_sync_enabled = 0;
+        if (env != NULL && env[0] != '\0') {
+            char c = env[0];
+            hfb574_broyden_final_sync_enabled =
+                !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+        }
+        hfb574_broyden_final_sync_initialized = 1;
+    }
+    return hfb574_broyden_final_sync_enabled;
+}
+
 static int hfb567_fortran_broyden_diagnostic_env_is_active() {
     return hfb567_env_name_is_truthy("HFBTHO_HFB354_BROYDEN_ENTRY_TRACE") ||
            hfb567_env_name_is_truthy("HFBTHO_HFB355_DECISION_TRACE") ||
@@ -4320,6 +4336,15 @@ static int hfb567_fortran_broyden_diagnostic_env_is_active() {
 
 static void broyden_final_sync(const char* stage) {
     cudaError_t err;
+    if (!hfb574_broyden_final_sync_is_enabled()) {
+        err = cudaPeekAtLastError();
+        if (err != cudaSuccess) {
+            printf("[GPU_ERROR] gpu_broyden_update: queued work reported launch error stage=%s cuda_status=%d\n",
+                   stage, (int)err);
+            fflush(stdout);
+        }
+        return;
+    }
     if (hfb566_broyden_final_stream_sync_is_enabled()) {
         err = cudaStreamSynchronize(0);
     } else {

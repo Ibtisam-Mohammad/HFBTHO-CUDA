@@ -500,6 +500,11 @@
       "note": "Default-off GPU-resident parallel batched-reduction probe for Broyden beta/work/curvature; active vectors stay on device and only audited small scalar/matrix results return to the host."
     },
     {
+      "pattern": "^HFBTHO_HFB574_BROYDEN_FINAL_SYNC$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-in compatibility switch to restore the historical end-of-gpu_broyden_update stream/device synchronization; default production relies on stream ordering and explicit D2H synchronization at real host-read boundaries."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."

@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-574",
+  "created_utc": "2026-05-15T02:52:00Z",
+  "title": "Default GPU Broyden final boundary to stream-ordered async return",
+  "classification": "accepted source-level residency cleanup; no standalone speedup claim",
+  "summary": "gpu_broyden_update no longer performs an unconditional stream/device synchronization at every return boundary. The default path now relies on CUDA default-stream ordering after host-visible si and the mix decision have already been published. HFBTHO_HFB574_BROYDEN_FINAL_SYNC=1 restores the historical end-of-Broyden synchronization for compatibility/debug comparisons.",
+  "physics_position": [
+    "No residual, beta/work dot, beta inversion, gamma accumulation, curvature branch, field, density, Coulomb, stopping, row-policy, or final-observable formula is changed.",
+    "The Broyden seed vector remains resident on device. Subsequent GPU work is ordered by the default stream; any path that actually reads device brin on the host still synchronizes through its explicit D2H copy.",
+    "This does not resolve the HFB-108 full-HFB312 strict-row blocker and must not be treated as publication promotion evidence."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Add source-default async final Broyden boundary with opt-in compatibility switch HFBTHO_HFB574_BROYDEN_FINAL_SYNC. When disabled, broyden_final_sync only peeks for queued launch errors and returns without synchronizing."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "change": "Register HFBTHO_HFB574_BROYDEN_FINAL_SYNC as a production/runner-mode compatibility switch."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Assert default-off final sync, env policy coverage, and non-clearing cudaPeekAtLastError wiring."
+    }
+  ],
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB574_POLICY_TEST2 wall=%e maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "result": "passed",
+        "tests": 107,
+        "wall_seconds": 1.72,
+        "maxrss_kib": 25604
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB574_BUILD2 wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 75.23,
+      "maxrss_kib": 583564,
+      "known_warning": "hfbtho_gpu_kernels.cu(1653): warning #177-D: variable iz_abdc was declared but never referenced",
+      "executable_sha256": "96f630e74355745786dc10a79257210c458a4d097419359644ec8f6682509e52"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "purpose": "fast strict-control smoke on final binary",
+      "command": "/usr/bin/time -f 'HFB574_FINAL_P2_ASYNC wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb574-final-p2-async -- env HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb574_final_cr50_p2_async_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "run_dir": "audit_runs/hfb574_final_cr50_p2_async_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.4,
+      "wall_seconds": 7.56,
+      "maxrss_kib": 360148,
+      "energy_diff_mev": 0.0,
+      "final_observable_max_abs_diff": 7.389644e-11,
+      "rows": "26/26",
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 58.3,
+      "gpu_active_pct": 100.0,
+      "gpu_mem_min_max_mib": "2502/3190",
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.029,
+      "transfer_time_sec": 0.034390
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "guarded source-default HFB558/HFB556 hybrid path",
+      "command": "/usr/bin/time -f 'HFB574_FINAL_M4_HYBRID_ASYNC wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb574-final-m4-hybrid-async -- env HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb574_final_cr50_m4_hybrid_async_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "run_dir": "audit_runs/hfb574_final_cr50_m4_hybrid_async_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.3,
+      "wall_seconds": 17.59,
+      "maxrss_kib": 369788,
+      "energy_diff_mev": 0.0,
+      "final_observable_max_abs_diff": 9.999999e-07,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 63.6,
+      "gpu_active_pct": 100.0,
+      "gpu_mem_min_max_mib": "2535/3330",
+      "transfer_h2d_mib": 1.699,
+      "transfer_d2h_mib": 1.791,
+      "transfer_time_sec": 0.044801,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "full-HFB312/no-tail discriminator",
+      "command": "/usr/bin/time -f 'HFB574_FINAL_M4_FULL312_ASYNC wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb574-final-m4-full312-async -- env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=0 HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb574_final_cr50_m4_full312_async_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "run_dir": "audit_runs/hfb574_final_cr50_m4_full312_async_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.9,
+      "wall_seconds": 16.08,
+      "maxrss_kib": 366604,
+      "energy_diff_mev": 0.0,
+      "final_observable_max_abs_diff": 9.999999e-07,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 65.6,
+      "gpu_active_pct": 100.0,
+      "gpu_mem_min_max_mib": "2510/3298",
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.082,
+      "transfer_time_sec": 0.040044,
+      "top_transfer_remaining": "D2H broyden.beta_work_dot_packet 39x 0.009 MiB"
+    }
+  ],
+  "comparison_probe": {
+    "command": "same full-HFB312 discriminator with HFBTHO_HFB574_BROYDEN_FINAL_SYNC=1",
+    "run_dir": "audit_runs/hfb574_cr50_m4_full312_syncopt_broyden_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "result": "same physics class, rows 42/45, H2D/D2H 0.023/0.082 MiB, wall 14.61s in that single run",
+    "interpretation": "Small-run timing is noisy and does not support a standalone speedup claim. The accepted point is residency/scheduling cleanup, not measured acceleration."
+  },
+  "conclusion": [
+    "The default GPU Broyden boundary no longer forces a host synchronization that is not required for correctness in stream-ordered resident execution.",
+    "Fast strict-control and guarded hybrid icou=-4 runs remain solver-clean and row-compatible with their established classes.",
+    "Full-HFB312 remains blocked at 42/45, so the next real correctness target remains deterministic fixed-point source authority around local pack, residual, Broyden beta/work, and HFBdiag feedback."
+  ],
+  "next_steps": [
+    "Target the remaining Broyden beta/work host packet and small beta inversion only if arithmetic/order can be preserved or bounded.",
+    "Prioritize HFBdiag host-submit/kernel batching because it remains the largest measured profile owner in the validated runs.",
+    "Keep full-HFB312 publication blocked until strict rows pass without the HFB556 CPU-tail restoration."
+  ]
+}

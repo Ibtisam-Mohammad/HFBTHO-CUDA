@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 02:36 UTC
+Last updated: 2026-05-15 02:52 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-573 repairs the generic
+Latest validation increment: HFB-574 changes the default GPU Broyden final
+boundary from unconditional host synchronization to stream-ordered async return.
+This is a source-level residency/scheduling cleanup, not a physics shortcut:
+`si` and the Broyden/linear branch decision are already host-published before
+return, subsequent resident GPU work is ordered on the default stream, and
+actual host reads still synchronize through their explicit D2H copies.
+`HFBTHO_HFB574_BROYDEN_FINAL_SYNC=1` restores the historical sync for
+compatibility/debug comparisons. Final-binary validation: Cr50 D1S `icou=2`
+is exact at `26/26` rows with `H2D/D2H=0.024/0.029 MiB`; guarded Cr50 D1S
+`icou=-4` hybrid remains `45/45` near-tail with `1.699/1.791 MiB`; full-HFB312
+no-tail remains blocked at `42/45` with `0.023/0.082 MiB`. Single-run timing
+does not justify a standalone speedup claim; the next measured performance
+owner is still HFBdiag host-submit/solve, and the next correctness owner is
+still deterministic full-HFB312 fixed-point source authority.
+
+Previous validation increment: HFB-573 repairs the generic
 `HFBTHO_GOGNY_FIELD_SHADOW` diagnostic for mirror-none full-HFB312 runs. The
 old shadow compared GPU fields built from current resident device density
 against CPU fields built from stale host density, so the apparent O(10^2)
