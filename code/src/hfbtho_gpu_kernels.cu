@@ -988,6 +988,12 @@ void gpu_copy_matrix_h2d_async(int rows, int cols, double* h_ptr, double* d_ptr)
                rows, cols, size, (void*)h_ptr, (void*)d_ptr);
         return;
     }
+    // Audit runs need the surrounding Fortran timer to measure the copy,
+    // while production runs keep the stream-ordered async enqueue.
+    if (gpu_kernel_transfer_audit_enabled_c()) {
+        CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice));
+        return;
+    }
     CHECK_CUDA(cudaMemcpyAsync(d_ptr, h_ptr, size, cudaMemcpyHostToDevice, 0));
 }
 

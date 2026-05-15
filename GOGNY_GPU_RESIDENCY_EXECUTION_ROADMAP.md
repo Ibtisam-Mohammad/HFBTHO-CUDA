@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 12:55 UTC
+Last updated: 2026-05-15 12:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-639 keeps the fused Broyden curvature path
+Latest validation increment: HFB-640 makes the generic
+`gpu_copy_matrix_h2d_async` helper audit-aware: when
+`HFBTHO_GPU_TRANSFER_AUDIT=1`, it uses an ordered synchronous `cudaMemcpy` so
+the surrounding Fortran transfer timer measures the packed H2D copy; production
+non-audit runs still use `cudaMemcpyAsync` on the default stream. This is
+evidence-quality and transfer-mechanics work, not a physics-owner change.
+Validation stayed clean after rebuild (`0:52.95`, max RSS `590076 KB`, known
+`iz_abdc` warning only). The policy unittest suite passed `132` tests. Fresh
+Cr50 D1S `icou=-4` audited validation remains exact (`45/45`, energy
+`-441.183151`, final-observable diff `0`, sustained GPU,
+`H2D/D2H=1.042/1.064 MiB`, transfer time `0.045514 s`, wrapper wall
+`0:13.11`), and the repeated no-pair field packet is now explicitly measured
+as `state.field_arrays_d1s_compact_no_pair_bulk=20x/0.977 MiB/0.001 s`.
+Cr50 D1S `icou=2` remains exact (`26/26`, energy `-441.141157`,
+final-observable diff `0`, sustained GPU, `H2D/D2H=0.025/0.029 MiB`). A
+non-audit Cr50 D1S `icou=-4` production check also remains exact (`45/45`)
+with sustained GPU. Fresh HFB-640 marker scans are clean. The HFB-108 blocker
+remains the pre-iteration-32 `densit.ro_dj_bulk` D2H plus
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D boundary.
+
+Previous validation increment: HFB-639 keeps the fused Broyden curvature path
 source-default but routes its `broyden.gamma_vector` H2D through an ordered
 copy helper. Audited runs still use the synchronous audited copy so transfer
 timing remains honest; normal non-audit production runs enqueue the gamma

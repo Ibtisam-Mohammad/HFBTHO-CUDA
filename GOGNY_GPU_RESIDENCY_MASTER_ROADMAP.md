@@ -332,6 +332,7 @@ publication claim.
 - [x] HFB-637: make accepted finite-range `gamdel.brin_cpu_mix` startup H2D staging page-locked with allocatable fallback.
 - [x] HFB-638: make generic GPU expectation scalar-result D2H staging page-locked with malloc fallback.
 - [x] HFB-639: make production fused Broyden gamma-vector H2D ordered-async when transfer auditing is off, and reject fused-off/min31-tail shortcuts.
+- [x] HFB-640: make generic async H2D copies ordered under transfer audit while preserving production async field-packet behavior.
 - [ ] Correlate fixed-point/Broyden feedback traces with the current HFB-626 finding to decide whether the remaining active-feedback owner is incoming brin seed, ALambda feedback, or residual-history save.
 - [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.

@@ -1650,6 +1650,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Subroutine gpu_copy_matrix_h2d_async", bridge)
         self.assertIn("Subroutine gpu_default_stream_synchronize", bridge)
         self.assertIn("void gpu_copy_matrix_h2d_async", kernels)
+        self.assertIn("gpu_kernel_transfer_audit_enabled_c()", kernels)
+        self.assertIn("cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice)", kernels)
         self.assertIn("cudaMemcpyAsync", kernels)
         self.assertIn("void gpu_default_stream_synchronize", kernels)
         self.assertIn("cudaStreamSynchronize(0)", kernels)

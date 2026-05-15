@@ -1,0 +1,106 @@
+{
+  "id": "HFB-640",
+  "title": "Keep production async field-packet H2D but make audit timing ordered",
+  "date_utc": "2026-05-15",
+  "summary": "The generic gpu_copy_matrix_h2d_async helper now uses synchronous cudaMemcpy only when HFBTHO_GPU_TRANSFER_AUDIT is enabled, so Fortran transfer timers around packed field uploads measure the actual copy. Production non-audit runs still enqueue cudaMemcpyAsync on the default stream and preserve stream ordering.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added an audit-mode ordered-copy branch inside gpu_copy_matrix_h2d_async; normal production path remains cudaMemcpyAsync."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended the HFB-592 async field-packet structural test to require the audit-aware ordered branch."
+    }
+  ],
+  "physics_scope": {
+    "changed_physics": false,
+    "reason": "This is transfer-mechanics/evidence-quality only. Density, local fields, HFBdiag, Broyden arithmetic, rows, and final observables are not changed."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "132 tests passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "passed",
+      "elapsed_wall": "0:52.95",
+      "max_rss_kb": 590076,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1891): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb640_ordered_async_audit_icoum4_20260515",
+        "reference_root": "audit_runs/hfb639_async_gamma_icoum4_20260515/gpu-audit",
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "gpu_shape": "sustained",
+        "wrapper_wall": "0:13.11",
+        "max_rss_kb": 371636,
+        "transfer_h2d_mib": 1.042,
+        "transfer_d2h_mib": 1.064,
+        "transfer_time_sec": 0.045514,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.0MiB/20x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ],
+        "field_packet_timing": {
+          "label": "state.field_arrays_d1s_compact_no_pair_bulk",
+          "count": 20,
+          "mib": 0.977,
+          "seconds": 0.001
+        }
+      },
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb640_ordered_async_audit_icou2_20260515",
+        "reference_root": "audit_runs/hfb639_async_gamma_icou2_20260515/gpu-audit",
+        "solver_status": "ended_without_errors",
+        "rows": "26/26",
+        "energy": -441.141157,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "gpu_shape": "sustained",
+        "wrapper_wall": "0:06.79",
+        "max_rss_kb": 364336,
+        "transfer_h2d_mib": 0.025,
+        "transfer_d2h_mib": 0.029,
+        "transfer_time_sec": 0.036890
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb640_ordered_async_default_icoum4_20260515",
+        "reference_root": "audit_runs/hfb639_async_gamma_icoum4_20260515/gpu-audit",
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "gpu_shape": "sustained",
+        "wrapper_wall": "0:13.41",
+        "max_rss_kb": 372296,
+        "note": "Transfer audit is intentionally off in gpu-default, so transfer MiB/time columns are zero."
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -n \"GPU_FATAL|CUDA Error|STOP:|Traceback|NaN|nan|ERROR\" audit_runs/hfb640_ordered_async_audit_icoum4_20260515 audit_runs/hfb640_ordered_async_audit_icou2_20260515 audit_runs/hfb640_ordered_async_default_icoum4_20260515 || true",
+      "result": "no matches"
+    }
+  },
+  "impact": {
+    "production_performance": "unchanged by design; non-audit copies remain asynchronous",
+    "audit_quality": "packed D1S field H2D timing is no longer allowed to return before the copy completes under HFBTHO_GPU_TRANSFER_AUDIT",
+    "remaining_blocker": "HFB-108 still requires repairing the pre-iteration-32 densit.ro_dj_bulk / state.field_arrays_d1s_compact_no_pair_bulk CPU-authoritative fixed-point boundary."
+  }
+}
