@@ -3931,6 +3931,8 @@ static int hfb574_broyden_final_sync_initialized = 0;
 static int hfb574_broyden_final_sync_enabled = 0;
 static int hfb575_broyden_fused_curv_initialized = 0;
 static int hfb575_broyden_fused_curv_enabled = 1;
+static int hfb608_broyden_serial_device_norm_initialized = 0;
+static int hfb608_broyden_serial_device_norm_enabled = 1;
 
 static double* h_cpu_num_df = NULL;
 static double* h_cpu_num_dv = NULL;
@@ -4282,6 +4284,30 @@ __global__ void k_broyden_serial_work_vector(const double* df, const double* vou
     }
 }
 
+__global__ void k_broyden_serial_normalize(double* df_col, double* dv_col, int n) {
+    if (blockIdx.x != 0) return;
+    if (df_col == NULL || dv_col == NULL || n <= 0) return;
+
+    __shared__ double normi_shared;
+    if (threadIdx.x == 0) {
+        double sum = 0.0;
+        for (int k = 0; k < n; ++k) {
+            double value = df_col[k];
+            sum += value * value;
+        }
+        double norm = sqrt(sum);
+        normi_shared = (norm > 1.0e-14) ? (1.0 / norm) : 0.0;
+    }
+    __syncthreads();
+
+    double normi = normi_shared;
+    if (normi == 0.0) return;
+    for (int k = threadIdx.x; k < n; k += blockDim.x) {
+        df_col[k] *= normi;
+        dv_col[k] *= normi;
+    }
+}
+
 __global__ void k_broyden_parallel_dot(const double* x, const double* y, int n,
                                        double* result) {
     extern __shared__ double partial[];
@@ -4478,6 +4504,20 @@ static int hfb575_broyden_fused_curv_is_enabled() {
         hfb575_broyden_fused_curv_initialized = 1;
     }
     return hfb575_broyden_fused_curv_enabled;
+}
+
+static int hfb608_broyden_serial_device_norm_is_enabled() {
+    if (!hfb608_broyden_serial_device_norm_initialized) {
+        const char* env = getenv("HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM");
+        hfb608_broyden_serial_device_norm_enabled = 1;
+        if (env != NULL && env[0] != '\0') {
+            char c = env[0];
+            hfb608_broyden_serial_device_norm_enabled =
+                !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+        }
+        hfb608_broyden_serial_device_norm_initialized = 1;
+    }
+    return hfb608_broyden_serial_device_norm_enabled;
 }
 
 static int hfb567_fortran_broyden_diagnostic_env_is_active() {
@@ -4945,6 +4985,21 @@ static int broyden_serial_work_vector_host(int n, int iter_used, const double* d
                                     "hfb511.broyden_serial_work_vector");
     if (err != cudaSuccess) {
         printf("[HFB511_BROYDEN_SERIAL_REDUCTION] status=copy_failed label=work_vector cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
+    return 1;
+}
+
+static int broyden_serial_normalize_device(int n, double* d_df_col,
+                                           double* d_dv_col) {
+    if (n <= 0 || d_df_col == NULL || d_dv_col == NULL) return 0;
+
+    k_broyden_serial_normalize<<<1, 256>>>(d_df_col, d_dv_col, n);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[HFB608_BROYDEN_SERIAL_DEVICE_NORM] status=launch_failed cuda_status=%d\n",
                (int)err);
         fflush(stdout);
         return 0;
@@ -6426,6 +6481,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int residual_max_pair_required =
         summary_trace || hfb605_max_history_trace || hfb356_broyden_latch_enabled_for_iter(iter) ||
         hfb567_fortran_broyden_diagnostic_env_is_active();
+    int broyden_norm_host_required =
+        point_trace || summary_trace || index_trace || hfb348_point_trace ||
+        hfb348_history_trace || hfb373_fixed_trace || hfb383_history_point_trace ||
+        hfb384_history_lineage_trace || hfb388_slot_lineage_trace ||
+        hfb605_max_history_trace || hfb356_broyden_latch_enabled_for_iter(iter) ||
+        hfb385_gamma_trace || hfb386_beta_trace || hfb387_df_pair_trace ||
+        trace_history || hfb567_fortran_broyden_diagnostic_env_is_active();
     int defer_si_packet = hfb567_broyden_defer_si_packet_is_enabled() &&
                           (!residual_max_host_required);
     int si_packet_pending = 0;
@@ -6782,20 +6844,33 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         }
         if (!used_cpu_norm) {
             int used_serial_norm = 0;
-            if (hfb511_serial_reductions) {
+            if (hfb511_serial_reductions &&
+                hfb608_broyden_serial_device_norm_is_enabled() &&
+                !broyden_norm_host_required) {
+                used_serial_norm = broyden_serial_normalize_device(n, d_df_col, d_dv_col);
+            }
+            if (!used_serial_norm && hfb511_serial_reductions) {
                 double norm_sq = 0.0;
                 used_serial_norm = broyden_serial_dot_host(n, d_df_col, d_df_col, &norm_sq,
                                                            "hfb511.broyden_serial_norm");
-                if (used_serial_norm) norm_df = sqrt(norm_sq);
+                if (used_serial_norm) {
+                    norm_df = sqrt(norm_sq);
+                    if (norm_df > 1e-14) {
+                        double normi = 1.0 / norm_df;
+                        normi_print = normi;
+                        cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
+                        cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+                    }
+                }
             }
             if (!used_serial_norm) {
                 cstat = cublasDnrm2(cublasH, n, d_df_col, 1, &norm_df);
-            }
-            if (norm_df > 1e-14) {
-                double normi = 1.0 / norm_df;
-                normi_print = normi;
-                cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
-                cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+                if (norm_df > 1e-14) {
+                    double normi = 1.0 / norm_df;
+                    normi_print = normi;
+                    cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
+                    cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+                }
             }
         }
         if (point_trace) {

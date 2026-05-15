@@ -510,6 +510,11 @@
       "note": "HFB-607 source-default GPU-resident CPU-order Broyden reductions for norm/beta/work/curvature; set to 0 for regression isolation. Active vectors stay on device and only small scalar/matrix/work packets return to host."
     },
     {
+      "pattern": "^HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-608 source-default production optimization for HFB607 CPU-order Broyden normalization; computes the serial df norm and df/dv scaling in one device kernel when no diagnostic requires host norm publication, with opt-out for regression isolation."
+    },
+    {
       "pattern": "^HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS$",
       "status": "validation-opt-in",
       "note": "Default-off GPU-resident parallel batched-reduction probe for Broyden beta/work/curvature; active vectors stay on device and only audited small scalar/matrix results return to the host."

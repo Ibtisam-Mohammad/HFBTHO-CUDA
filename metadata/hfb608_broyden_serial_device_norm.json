@@ -1,0 +1,163 @@
+{
+  "id": "HFB-608",
+  "date_utc": "2026-05-15",
+  "title": "Default production Broyden CPU-order device normalization",
+  "status": "accepted_sync_residency_cleanup_not_hfb108_promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Adds HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM default-on production path. When HFB607 CPU-order Broyden reductions are active and no diagnostic requires host norm publication, df/dv normalization is performed by one device kernel: thread 0 computes the df norm in CPU order and the block scales df/dv in parallel."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM as production-or-runner-mode with opt-out semantics for regression isolation."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extends policy/source tests to cover the HFB608 device-normalization kernel, default switch, and policy status."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Records HFB608 validation and explicitly states that HFB108 remains blocked."
+    }
+  ],
+  "physics_assessment": {
+    "methodology": "The active Broyden residual and history vectors remain resident on device. The norm summation order is intentionally serial and index-ordered to preserve the HFB607 CPU-order reduction method. Only the normalization scale/application is moved behind the same device boundary when host normi is not a required diagnostic observable.",
+    "not_a_shortcut": "No nucleus-specific branch, fallback, row tolerance relaxation, or force-specific physics substitution was added.",
+    "remaining_blocker": "Cr50 D1S icou=-4 still fails strict row promotion under the full publication gate, and repeated density/field boundary transfers remain."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "pass",
+        "tests": 127,
+        "seconds": 1.579
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "status": "pass"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "pass",
+      "wall_seconds": 51.0,
+      "max_rss_kb": 579368,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1756): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "name": "hfb608_device_norm_final_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 10.0,
+        "wall_seconds": 11.48,
+        "max_rss_kb": 392548,
+        "energy": -441.183151,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "gpu": "sustained",
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "transfer_evidence": {
+          "removed_label": "D2H hfb511.broyden_serial_norm",
+          "remaining_top_labels": [
+            "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+            "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+            "D2H hfb511.broyden_serial_beta_matrix 39x 0.015 MiB"
+          ]
+        }
+      },
+      {
+        "name": "hfb608_device_norm_source_optout_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM": "0"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 9.1,
+        "wall_seconds": 11.66,
+        "energy": -441.183151,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "gpu": "sustained",
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "transfer_evidence": {
+          "retained_label": "D2H hfb511.broyden_serial_norm 39x"
+        }
+      },
+      {
+        "name": "hfb608_final_cr50_icou_p2_gpu_audit_20260515",
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 5.5,
+        "wall_seconds": 7.54,
+        "energy": -441.141157,
+        "rows": "26/0",
+        "row_status": "no_reference",
+        "gpu": "sustained",
+        "h2d_mib": 0.025,
+        "d2h_mib": 0.034,
+        "note": "Independent promoted-shape Coulomb-substitution smoke control; current workspace did not have the archived CPU reference root locally, but the row count and energy match the established icou=2 envelope recorded in the roadmap/catalog."
+      }
+    ],
+    "rejected_or_non_promotion_probes": [
+      {
+        "name": "hfb608_tail13_after_hfb607_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK": "1",
+          "HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START": "13",
+          "HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START": "13"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "energy": -441.18315,
+        "rows": "38/45",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 0.065,
+        "d2h_mib": 0.093,
+        "conclusion": "Low-transfer early-tail takeover remains non-promotable."
+      },
+      {
+        "name": "hfb608_tail34_after_hfb607_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK": "1",
+          "HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START": "34",
+          "HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START": "34"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "energy": -441.18315,
+        "rows": "43/45",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 1.115,
+        "d2h_mib": 1.12,
+        "conclusion": "HFB607 does not repair the previous start-34 D1S tail boundary enough for promotion."
+      }
+    ]
+  },
+  "next_steps": [
+    "Do not promote unsafe HFB580/HFB581 earlier D1S tail starts; they remain strict-row rejected.",
+    "Continue source-authority work on the brin/ALambda feedback transaction and density/field CPU boundary.",
+    "If Broyden latency remains important, target beta/work packet batching or GPU-side small solve semantics; do not replace CPU-order numerics with parallel reductions without a row-stable proof."
+  ]
+}

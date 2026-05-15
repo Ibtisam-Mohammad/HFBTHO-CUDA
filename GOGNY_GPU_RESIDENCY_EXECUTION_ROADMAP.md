@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 07:55 UTC
+Last updated: 2026-05-15 08:08 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-607 promotes GPU-resident CPU-order Broyden
+Latest validation increment: HFB-608 removes the production Broyden
+normalization host sync under the HFB607 CPU-order reduction path. The new
+default-on `HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM` path computes the
+`df(:,ipos)'*df(:,ipos)` norm in CPU order on the device, then scales `df/dv`
+in a single block-parallel device kernel when no trace requires host publication
+of `normi`; diagnostics and trace modes keep the old host-visible scalar path.
+This is a synchronization/call-surface cleanup, not a local-field or tail-policy
+promotion. Rebuilt validation passes in `51.00 s` with max RSS `579368 KB` and
+only the known `iz_abdc` warning. Cr50 D1S `icou=-4` source-default audit remains
+solver-clean with energy `-441.183151`, sustained GPU, wall `11.48 s`, max RSS
+`392548 KB`, `H2D/D2H=1.213/1.217 MiB`, and the same HFB607 row envelope
+`42/45 near_threshold_tail`; `D2H:hfb511.broyden_serial_norm` is absent, while
+the opt-out control retains that `39x` scalar D2H label. Cr50 D1S `icou=2`
+remains solver-clean with energy `-441.141157`, `26` rows, sustained GPU,
+wall `7.54 s`, and `H2D/D2H=0.025/0.034 MiB`. Explicit unsafe early-tail probes
+after HFB607 still reject: start-13 is `38/45` with `H2D/D2H=0.065/0.093 MiB`,
+and start-34 is `43/45` with `1.115/1.120 MiB`. Interpretation: HFB608 is real
+Broyden sync/residency cleanup, but HFB108 remains blocked by strict row/tail
+source authority and the repeated density/field boundary.
+
+Previous validation increment: HFB-607 promotes GPU-resident CPU-order Broyden
 reductions to source default through
 `HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT`, with
 `HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=0` or the HFB607 opt-out available
