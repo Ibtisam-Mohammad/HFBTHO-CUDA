@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 02:56 UTC
+Last updated: 2026-05-15 03:04 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-575 fuses the production GPU Broyden curvature
+Latest validation increment: HFB-576 raises the default HFBdiag queue-all stream
+count from 12 to 24 while retaining the `HFBTHO_HFBDIAG_BATCH_STREAMS`
+override. Fresh-binary probes show 24 streams are the best tested point for the
+Cr50 D1S `icou=-4` full-HFB312 discriminator on the RTX 3060 audit host:
+default12 gave `hfb314_iter_total_wall=10.782 s`,
+`hfb314_hfbdiag_driver_wall=7.716 s`, and
+`hfb314_hfbdiag_host_submit=5.755531 s`; default24 gives
+`9.610 s`, `6.666 s`, and `5.085471 s` respectively. Stream32 regressed versus
+24. Physics status is unchanged: Cr50 D1S `icou=-4` full-HFB312 remains
+solver-clean and final-observable-identical to default12 but still blocked at
+`42/45` near-threshold rows with `H2D/D2H=0.025/0.082 MiB`; Cr50 D1S `icou=2`
+remains exact at `26/26` with `H2D/D2H=0.025/0.029 MiB`. This is real HFBdiag
+host-submit/driver scheduling progress, not a publication promotion.
+
+Previous validation increment: HFB-575 fuses the production GPU Broyden curvature
 history application. After the existing CPU-matching small beta inverse and
 host gamma construction, default GPU Broyden now uploads the tiny gamma vector
 and applies all active history-column corrections with one ordered device

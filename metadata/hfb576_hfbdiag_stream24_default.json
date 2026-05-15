@@ -1,0 +1,151 @@
+{
+  "id": "HFB-576",
+  "title": "Promote HFBdiag queue-all default to 24 streams",
+  "date_utc": "2026-05-15",
+  "summary": "The default GPU HFBdiag queue-all stream count is raised from 12 to 24. The existing HFBTHO_HFBDIAG_BATCH_STREAMS override remains available for campaign pinning. Fresh-binary probes show the 24-stream default reduces the dominant HFBdiag host-submit/driver time for the Cr50 D1S icou=-4 full-HFB312 discriminator without changing final observables or the known 42/45 row-tail class.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "change": "Changed hfbdiag_batch_stream_count default from 12 to 24 while retaining HFBTHO_HFBDIAG_BATCH_STREAMS override and MAX_STREAMS clamping."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated the source-policy assertion to require the 24-stream default and preserve env override coverage."
+    }
+  ],
+  "fresh_build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "pass",
+    "elapsed_wall": "1:14.31",
+    "max_rss_kb": 582712,
+    "executable_sha256": "6c25ab26fe5f5954729ddc39e0629c8e18bfda584d8fae8aa7fe1f7d641c0c25",
+    "known_warning": "hfbtho_gpu_kernels.cu(1653): warning #177-D variable iz_abdc was declared but never referenced"
+  },
+  "pre_change_fresh_probes": [
+    {
+      "case": "cr50_d1s_n08_icou_m4_full312",
+      "setting": "source default 12 streams",
+      "run_dir": "audit_runs/hfb576_cr50_m4_full312_default_fresh_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.7,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "hfb314_iter_total_wall_sec": 10.782,
+      "hfb314_hfbdiag_driver_wall_sec": 7.716,
+      "hfb314_hfbdiag_host_submit_sec": 5.755531,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.082,
+      "gpu_max_mem_mib": 3308
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4_full312",
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=16",
+      "run_dir": "audit_runs/hfb576_cr50_m4_full312_stream16_fresh_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.7,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "hfb314_iter_total_wall_sec": 9.775,
+      "hfb314_hfbdiag_driver_wall_sec": 6.774,
+      "hfb314_hfbdiag_host_submit_sec": 5.241183,
+      "gpu_max_mem_mib": 3507
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4_full312",
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=24",
+      "run_dir": "audit_runs/hfb576_cr50_m4_full312_stream24_fresh_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "hfb314_iter_total_wall_sec": 9.536,
+      "hfb314_hfbdiag_driver_wall_sec": 6.670,
+      "hfb314_hfbdiag_host_submit_sec": 5.084123,
+      "gpu_max_mem_mib": 3527
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4_full312",
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=32",
+      "run_dir": "audit_runs/hfb576_cr50_m4_full312_stream32_fresh_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.7,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "hfb314_iter_total_wall_sec": 9.741,
+      "hfb314_hfbdiag_driver_wall_sec": 6.892,
+      "hfb314_hfbdiag_host_submit_sec": 5.253022,
+      "gpu_max_mem_mib": 3494
+    }
+  ],
+  "post_change_default_validation": [
+    {
+      "case": "cr50_d1s_n08_icou_m4_full312",
+      "run_dir": "audit_runs/hfb576_cr50_m4_full312_default24_final_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.6,
+      "wall_sec": 11.69,
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 61.4,
+      "gpu_max_mem_mib": 3490,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.082,
+      "hfb314_iter_total_wall_sec": 9.610,
+      "hfb314_hfbdiag_driver_wall_sec": 6.666,
+      "hfb314_hfbdiag_host_submit_sec": 5.085471,
+      "observable_compare_vs_default12": "overall max absolute difference is 0.0 for all parsed final observables"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "run_dir": "audit_runs/hfb576_cr50_p2_default24_final_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.9,
+      "wall_sec": 9.93,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.389644e-11,
+      "rows": "26/26",
+      "row_status": "exact_rows=26",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 61.2,
+      "gpu_max_mem_mib": 3382,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "observable_compare_vs_default12": "overall max absolute difference is 0.0 for all parsed final observables"
+    }
+  ],
+  "rejected_evidence": [
+    {
+      "run_dir": "audit_runs/hfb576_cr50_m4_full312_stream8_probe_20260515",
+      "reason": "Rejected for HFB-576 decision-making because it was run after restoring the tracked executable and before rebuilding current source; it is stale-binary evidence."
+    }
+  ],
+  "static_validation": [
+    {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "pass",
+      "tests": 107,
+      "elapsed_sec": 1.454
+    },
+    {
+      "command": "git diff --check",
+      "status": "pass"
+    }
+  ],
+  "interpretation": {
+    "performance": "The post-change default24 full-HFB312 run reduces hfb314_hfbdiag_driver_wall from 7.716 s to 6.666 s and hfb314_hfbdiag_host_submit from 5.755531 s to 5.085471 s versus the fresh default12 baseline. The total HFB314 iteration wall drops from 10.782 s to 9.610 s on the same Cr50 icou=-4 discriminator.",
+    "correctness": "The default24 Cr50 icou=-4 run remains solver-clean, final-observable-identical to default12, and in the same known 42/45 near-threshold tail class. The p2 promoted case remains exact at 26/26 rows.",
+    "residency": "No new CPU-owned physics boundary or fallback is introduced. Transfers remain 0.025/0.082 MiB for full-HFB312 and 0.025/0.029 MiB for p2."
+  },
+  "next_steps": [
+    "Do not claim publication promotion from HFB-576; full-HFB312 correctness remains blocked at 42/45.",
+    "Use 24 as the new default HFBdiag stream count while keeping HFBTHO_HFBDIAG_BATCH_STREAMS for campaign-specific overrides.",
+    "The remaining large performance owner is still cuSOLVER HFBdiag solve/submit, and the remaining correctness owner is still deterministic full-HFB312 fixed-point/local-pack/brout sensitivity."
+  ]
+}
