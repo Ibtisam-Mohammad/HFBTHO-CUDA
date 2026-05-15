@@ -244,6 +244,7 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_large_gpu_field_unstable_ok = .False.
   Logical, Save :: gogny_large_gpu_field_promoted_ok = .False.
   Logical, Save :: gogny_large_gpu_field_runtime_active = .False.
+  Logical, Save :: gogny_small_nocoul_compact_field_runtime_active = .False.
   Logical, Save :: gogny_large_mirror_none_initialized = .False.
   Logical, Save :: gogny_large_mirror_none_enabled = .False.
   Logical, Save :: gogny_large_mirror_none_promoted_ok = .False.
@@ -1794,6 +1795,20 @@ Contains
   Logical Function gogny_large_gpu_field_runtime_is_active()
     gogny_large_gpu_field_runtime_is_active = gogny_large_gpu_field_runtime_active
   End Function gogny_large_gpu_field_runtime_is_active
+  !=======================================================================
+  !> Record whether the current small-D1S no-Coulomb compact-field owner is active
+  !=======================================================================
+  Subroutine set_gogny_small_nocoul_compact_field_runtime_active(active)
+    Logical, Intent(In) :: active
+
+    gogny_small_nocoul_compact_field_runtime_active = active
+  End Subroutine set_gogny_small_nocoul_compact_field_runtime_active
+  !=======================================================================
+  !> True if the current finite-range Gogny launch should use compact-owner numerics
+  !=======================================================================
+  Logical Function gogny_small_nocoul_compact_field_runtime_is_active()
+    gogny_small_nocoul_compact_field_runtime_is_active = gogny_small_nocoul_compact_field_runtime_active
+  End Function gogny_small_nocoul_compact_field_runtime_is_active
   !=======================================================================
   !> Initialize optional large Gogny local-field shadow comparison
   !=======================================================================

@@ -13672,6 +13672,7 @@ Contains
                        NB, ID, ia, allibro, ns, QHLA_opt, nhhdim, DO_FITT, iLST, PNP_is_on, AMP_is_on, &
                        collective_inertia, fission_fragments, kindhfb
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
+                                 set_gogny_small_nocoul_compact_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_in_range, &
                                  gogny_large_gpu_field_shadow_report, read_wel_broyden_trace_in_range, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -13762,6 +13763,7 @@ Contains
 
     If(debug_solver >= 1) Call get_CPU_time('field',0)
     Call set_gogny_large_gpu_field_runtime_active(.False.)
+    Call set_gogny_small_nocoul_compact_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
     field_shadow_density_sync_active = .False.
     hfb287_icou2_field_shadow_active = .False.
@@ -14318,6 +14320,8 @@ Contains
              End Do
              hfb662_small_nocoul_compact_field_reported = .True.
           End If
+          If(hfb662_small_nocoul_compact_field_active) &
+             Call set_gogny_small_nocoul_compact_field_runtime_active(.True.)
        End Block
        If(.Not. do_large_gogny_field_shadow) Then
           ! Skip CPU loop

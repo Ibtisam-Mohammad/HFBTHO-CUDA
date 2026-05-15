@@ -318,7 +318,8 @@ Contains
          read_wel_feedback_trace_marker, read_wel_full_device_loop_is_enabled, read_wel_broyden_trace_in_range, &
          block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
          block_hfbdiag_wel_device_residual_broyden_is_enabled, &
-         hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
+         hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
+         gogny_small_nocoul_compact_field_runtime_is_active
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
                        ro,tau,dro,dj,aka
@@ -933,7 +934,10 @@ Contains
             ! [FIX] Use explicit variable for C_Long_Long value passing
             Block
               Integer(C_Long_Long) :: vr_idx_val
+              Integer(C_Int) :: deterministic_gogny_override
               vr_idx_val = Int(NumVr + 1, C_Long_Long) * Int(n_g_all, C_Long_Long)
+              deterministic_gogny_override = Merge(1_C_Int, 0_C_Int, &
+                   gogny_small_nocoul_compact_field_runtime_is_active())
               
               Call hfb328_report_phase2_traversal_census(Int(iiter, ipr), &
                    Int(n_rlx_cutoff, ipr), Int(n_g_all, ipr))
@@ -954,7 +958,7 @@ Contains
                                            Main_State%d_ns, Main_State%d_allibro, &
                                            vr_idx_val, &
                                            icou, e2charg, V_g_coul, &
-                                           W_g, B_g, H_g, M_g)
+                                           W_g, B_g, H_g, M_g, deterministic_gogny_override)
               If(hfb314_timing_profile_is_enabled()) Then
                  Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
                  If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_kernel_enqueue_wall', iiter, &
