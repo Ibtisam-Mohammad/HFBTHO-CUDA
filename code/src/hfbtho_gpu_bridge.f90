@@ -233,12 +233,12 @@ Module HFBTHO_GPU
         End Subroutine gpu_zero_densities
 
         Subroutine gpu_zero_gogny_fields(n_fields, n_zrho, d_work_zrho, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
-             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_exc_count) Bind(C, Name="gpu_zero_gogny_fields")
+             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir) Bind(C, Name="gpu_zero_gogny_fields")
             Use Iso_C_Binding
             Integer(C_Int), Value :: n_fields, n_zrho
             Type(C_Ptr), Value :: d_work_zrho
             Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
-            Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_exc_count
+            Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
         End Subroutine gpu_zero_gogny_fields
 
         Subroutine gpu_zero_integers(size, d_ptr) Bind(C, Name="gpu_zero_integers")

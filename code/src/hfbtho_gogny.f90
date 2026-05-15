@@ -165,7 +165,6 @@ Module HFBTHO_Gogny
   Type(C_Ptr), Public, Save :: d_coulf_g_dir = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_coulf_g_exc = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_coulf_d_dir = C_Null_Ptr
-  Type(C_Ptr), Public, Save :: d_exc_count = C_Null_Ptr
   ! GPU Device Global Pointers (for Static Gogny Data)
   Type(C_Ptr), Public, Save :: d_VzGogny = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_VrGogny = C_Null_Ptr
@@ -242,7 +241,6 @@ Contains
     If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
     If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
     If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
-    If(C_Associated(d_exc_count)) Call gpu_free(d_exc_count)
     ! d_V_g_coul free removed
 
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_dir)
@@ -252,9 +250,8 @@ Contains
     ! GPU Allocation for Gamma/Delta fields
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_d_dir)
-    Call gpu_allocate_integers(Int(ndx**2 * 2*nbx, C_Int), d_exc_count)
     If(gogny_residency_trace_is_enabled()) Then
-       gpu_mem_bytes = Int(ndx, i8) * Int(ndx, i8) * Int(2*nbx, i8) * (6_i8 * 8_i8 + 4_i8)
+       gpu_mem_bytes = Int(ndx, i8) * Int(ndx, i8) * Int(2*nbx, i8) * 6_i8 * 8_i8
        gpu_mem_mib = Real(gpu_mem_bytes, Kind=pr) / (1024.0_pr * 1024.0_pr)
        Write(*,'(a,1x,a,a,2(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
             'owner=', 'finite_range_fields', 'ndx=', Int(ndx, i8), 'nbx=', Int(nbx, i8), &
@@ -901,7 +898,7 @@ Contains
 
     
          Call gpu_zero_gogny_fields(n_rows * n_cols, zrho_sz, Main_State%d_work_zrho, &
-              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_exc_count)
+              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir)
          If(gpu_stage_trace_enabled) Then
             Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
             Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_zero', Int(gpu_stage_ierr, ipr))
@@ -6129,7 +6126,6 @@ Contains
        d_coulf_g_dir = C_NULL_PTR
        d_coulf_g_exc = C_NULL_PTR
        d_coulf_d_dir = C_NULL_PTR
-       d_exc_count = C_NULL_PTR
        d_VzGogny = C_NULL_PTR
        d_VrGogny = C_NULL_PTR
        d_ib_zrls = C_NULL_PTR

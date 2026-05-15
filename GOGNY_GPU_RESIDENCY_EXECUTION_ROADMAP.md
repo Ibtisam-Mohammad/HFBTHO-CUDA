@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 04:35 UTC
+Last updated: 2026-05-15 04:46 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,16 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-586 removes the duplicate intra-call
+Latest validation increment: HFB-587 removes the unused device-side
+`d_exc_count` debug counter from Gogny finite-range allocation/reset state and
+from the fused `gpu_zero_gogny_fields()` kernel ABI. The removed state was only
+allocated, reset, and zero-written after the older HFB-417 host debug readback
+was removed; it is not a physics input or observable. Cr50 default `icou=-4`
+remains exact at `45/45`, sustained, and `H2D/D2H=1.683/1.791 MiB`; Pb208
+full-chain remains exact at `39/39`, sustained, and `1.448/1.366 MiB`. This
+trims dead device allocation/kernel write work, not the audited transfer floor.
+
+Previous validation increment: HFB-586 removes the duplicate intra-call
 `id/ia` and `nz/nr/nl/ns` uploads that remained inside
 `gpu_copy_gogny_constants()` after HFB-585 made duplicate callers idempotent.
 The first upload block already owns those arrays with association checks; the
@@ -3654,6 +3663,8 @@ Immediate next milestone:
   lane-completion events before the required `devInfo` D2H copy.
 - [x] HFB-417: remove dead `gamdel_gogny()` debug counter state and the
   unconditional unused integer D2H copy after the GPU Gogny kernel.
+- [x] HFB-587: remove the remaining unused device-side `d_exc_count` allocation
+  and zero-kernel write from the Gogny finite-range field zero path.
 - [x] HFB-418: close the resident local-pack Lipkin-Nogami p-h term gap under
   existing source guards.
 - [x] HFB-419: trim finite-temperature fallback brout seed upload to packed HFB

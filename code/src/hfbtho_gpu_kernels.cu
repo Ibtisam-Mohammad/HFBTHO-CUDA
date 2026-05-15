@@ -1462,7 +1462,7 @@ __global__ void k_zero_gogny_fields(int n_fields, int n_zrho,
                                     double* d_gamma_g_dir,
                                     double* d_gamma_g_exc, double* d_delta_g_dir,
                                     double* d_coulf_g_dir, double* d_coulf_g_exc,
-                                    double* d_coulf_d_dir, int* d_exc_count) {
+                                    double* d_coulf_d_dir) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx < n_fields) {
         d_gamma_g_dir[idx] = 0.0;
@@ -1471,7 +1471,6 @@ __global__ void k_zero_gogny_fields(int n_fields, int n_zrho,
         d_coulf_g_dir[idx] = 0.0;
         d_coulf_g_exc[idx] = 0.0;
         d_coulf_d_dir[idx] = 0.0;
-        d_exc_count[idx] = 0;
     }
     if (idx < n_zrho) {
         d_work_zrho[idx] = 0.0;
@@ -1482,12 +1481,11 @@ void gpu_zero_gogny_fields(int n_fields, int n_zrho, double* d_work_zrho,
                            double* d_gamma_g_dir,
                            double* d_gamma_g_exc, double* d_delta_g_dir,
                            double* d_coulf_g_dir, double* d_coulf_g_exc,
-                           double* d_coulf_d_dir, int* d_exc_count) {
+                           double* d_coulf_d_dir) {
     if ((n_fields <= 0 && n_zrho <= 0) || d_work_zrho == NULL ||
         d_gamma_g_dir == NULL || d_gamma_g_exc == NULL ||
         d_delta_g_dir == NULL || d_coulf_g_dir == NULL ||
-        d_coulf_g_exc == NULL || d_coulf_d_dir == NULL ||
-        d_exc_count == NULL) {
+        d_coulf_g_exc == NULL || d_coulf_d_dir == NULL) {
         return;
     }
     int n = MAX(n_fields, n_zrho);
@@ -1496,8 +1494,7 @@ void gpu_zero_gogny_fields(int n_fields, int n_zrho, double* d_work_zrho,
     k_zero_gogny_fields<<<blocks, threads>>>(n_fields, n_zrho, d_work_zrho,
                                              d_gamma_g_dir, d_gamma_g_exc,
                                              d_delta_g_dir, d_coulf_g_dir,
-                                             d_coulf_g_exc, d_coulf_d_dir,
-                                             d_exc_count);
+                                             d_coulf_g_exc, d_coulf_d_dir);
     CHECK_CUDA(cudaGetLastError());
 }
 

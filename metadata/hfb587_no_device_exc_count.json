@@ -1,0 +1,107 @@
+{
+  "id": "HFB-587",
+  "title": "Remove unused device-side Gogny excitation debug counter",
+  "date_utc": "2026-05-15",
+  "status": "accepted-source-level-residency-performance-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gogny.f90 removes the persistent d_exc_count device pointer from finite-range field allocation and reset state.",
+    "code/src/hfbtho_gpu_bridge.f90 removes d_exc_count from the gpu_zero_gogny_fields() Fortran/C ABI.",
+    "code/src/hfbtho_gpu_kernels.cu removes the unused integer write from the fused Gogny field/Zrho zero kernel.",
+    "tools/test_gogny_solver_env_policy.py adds a structural guard that keeps the production zero path free of d_exc_count."
+  ],
+  "physics_scope": {
+    "functional": "all Gogny finite-range GPU paths that allocate and zero resident finite-range fields",
+    "methodology": "Remove a dead device debug counter that was not a physics input, not a CPU observable, and not consumed by any finite-range field kernel after the earlier HFB-417 debug readback removal.",
+    "why_safe": "The removed array was only allocated, reset, passed to gpu_zero_gogny_fields(), and written with zero. It did not enter density, finite-range field, Coulomb, pairing, Broyden, HFBdiag, stop, or observable arithmetic.",
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not change the fixed-point method or row-tail CPU-authority boundary.",
+      "This does not remove densit.ro_dj_bulk or state.field_arrays_d1s_compact_no_pair_bulk."
+    ]
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 115 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -j2",
+      "result": "passed",
+      "wall_time_sec": 47.16,
+      "max_rss_kb": 583912,
+      "known_warning": "hfbtho_gpu_kernels.cu(1650): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runtime_validation": {
+    "cr50_default_path": {
+      "run_dir": "audit_runs/hfb587_cr50_default_no_device_exc_count_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb586_cr50_default_single_copy_constants_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.8,
+      "wall_time_sec": 14.35,
+      "max_rss_kb": 394920,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.7,
+      "gpu_mean_util_pct": 58.2,
+      "gpu_max_util_pct": 74,
+      "gpu_memory_mib": "2480-3455",
+      "h2d_mib": 1.683,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ]
+    },
+    "pb208_fullchain_opt_in": {
+      "run_dir": "audit_runs/hfb587_pb208_fullchain_no_device_exc_count_retry2_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb586_pb208_single_copy_constants_fullchain_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.4,
+      "wall_time_sec": 20.09,
+      "max_rss_kb": 488292,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "2.046363e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 72.5,
+      "gpu_max_util_pct": 99,
+      "gpu_memory_mib": "2480-4505",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ]
+    },
+    "rejected_pre_cleanup_pb208_attempt": {
+      "run_dir": "audit_runs/hfb587_pb208_fullchain_no_device_exc_count_20260515/gpu-audit/pb208_coul_exact",
+      "status": "not_promoted",
+      "reason": "A pre-cleanup Pb208 attempt crashed after convergence while the /mnt/i workspace was full. After generated audit cleanup restored 36 GiB free space, the same Pb208 validation path passed exactly. The failed attempt is retained as non-promoted evidence only."
+    }
+  },
+  "scientific_interpretation": [
+    "HFB587 removes dead device-side diagnostic state left behind after the older host debug readback was removed.",
+    "Strict row and final-observable parity are preserved on the Cr50 default path and the larger Pb208 full-chain validation path.",
+    "Audited H2D/D2H totals are intentionally unchanged because the removed work was a device allocation/kernel write, not a host-device transfer packet.",
+    "The dominant residency blocker remains CPU-owned row-tail density and compact field authority."
+  ],
+  "next_steps": [
+    "Keep HFB587 as low-risk common finite-range cleanup.",
+    "Continue C5/C13 work by attacking densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk with strict-row controls.",
+    "Avoid nucleus-specific tail cutoffs or hidden fallback paths; Cr50 D1S icou=-4 remains the row-sensitivity discriminator."
+  ]
+}

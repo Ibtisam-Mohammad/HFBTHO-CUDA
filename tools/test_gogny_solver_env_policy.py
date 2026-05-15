@@ -1307,6 +1307,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertEqual(gogny.count("Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)"), 1)
         self.assertEqual(gogny.count("Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)"), 1)
 
+    def test_hfb587_gpu_gogny_zero_path_has_no_device_debug_exc_count(self) -> None:
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertNotIn("d_exc_count", gogny)
+        self.assertNotIn("d_exc_count", bridge.split("Subroutine gpu_zero_gogny_fields", 1)[1].split(
+            "End Subroutine gpu_zero_gogny_fields", 1
+        )[0])
+        self.assertNotIn("d_exc_count", kernels.split("void gpu_zero_gogny_fields(", 1)[1].split(
+            "void gpu_zero_integers(", 1
+        )[0])
+        self.assertIn("* 6_i8 * 8_i8", gogny)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

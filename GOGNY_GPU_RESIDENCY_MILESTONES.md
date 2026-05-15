@@ -175,6 +175,12 @@ remains exact at `45/45` with sustained GPU and `H2D/D2H=1.683/1.791 MiB`;
 Pb208 full-chain remains exact at `39/39` with `1.448/1.366 MiB`.
 This is real C3/C5/C13 residency progress, but HFB-108 remains blocked by
 C2/C5 strict-row source authority.
+HFB-587 removes the unused device-side `d_exc_count` debug counter from the
+Gogny finite-range field allocation/reset path and from the fused
+`gpu_zero_gogny_fields()` kernel ABI. Cr50 default `icou=-4` remains exact at
+`45/45` with `H2D/D2H=1.683/1.791 MiB`; Pb208 full-chain remains exact at
+`39/39` with `1.448/1.366 MiB`. This trims dead device allocation/kernel write
+work; it intentionally does not change the audited transfer floor.
 
 ## Source Of Truth
 
