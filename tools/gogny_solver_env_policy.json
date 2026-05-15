@@ -525,6 +525,11 @@
       "note": "HFB-610 source-default production optimization for HFB607 CPU-order Broyden curvature; computes the serial CPU-order curvature decision on device and returns it in the deferred si/mix packet when no diagnostic requires host curvature publication."
     },
     {
+      "pattern": "^HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-611 source-default production optimization for the HFB609 packet; runs independent beta/work dot products concurrently while preserving serial CPU-order summation inside each dot product."
+    },
+    {
       "pattern": "^HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS$",
       "status": "validation-opt-in",
       "note": "Default-off GPU-resident parallel batched-reduction probe for Broyden beta/work/curvature; active vectors stay on device and only audited small scalar/matrix results return to the host."

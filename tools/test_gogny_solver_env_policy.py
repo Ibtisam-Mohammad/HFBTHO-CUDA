@@ -698,6 +698,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_broyden_serial_beta_matrix", kernels)
         self.assertIn("k_broyden_serial_work_vector", kernels)
         self.assertIn("k_broyden_serial_beta_work_packet", kernels)
+        self.assertIn("k_broyden_serial_beta_work_packet_parallel_dots", kernels)
         self.assertIn("k_broyden_serial_curvature_mix_decision_packet", kernels)
         self.assertIn("k_broyden_serial_normalize", kernels)
         self.assertIn("broyden_serial_beta_matrix_host(n, m, iter_used", kernels)
@@ -715,6 +716,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM", kernels)
         self.assertIn("HFBTHO_HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET", kernels)
         self.assertIn("HFBTHO_HFB610_BROYDEN_SERIAL_CURVATURE_DEFERRED_PACKET", kernels)
+        self.assertIn("HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS", kernels)
         self.assertIn("read_wel_broyden_trace_env_bool_default", kernels)
         self.assertIn('getenv("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS")', kernels)
         self.assertIn('read_wel_broyden_trace_env_true("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS")', kernels)
@@ -744,6 +746,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             for entry in self.matching_policy_entries("HFBTHO_HFB610_BROYDEN_SERIAL_CURVATURE_DEFERRED_PACKET")
         }
         self.assertIn("production-or-runner-mode", curvature_policy_statuses)
+
+        parallel_dot_policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS")
+        }
+        self.assertIn("production-or-runner-mode", parallel_dot_policy_statuses)
 
     def test_hfb529_broyden_parallel_reductions_probe_is_gpu_resident(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

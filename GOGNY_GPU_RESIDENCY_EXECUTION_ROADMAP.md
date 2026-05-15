@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 08:18 UTC
+Last updated: 2026-05-15 08:23 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-609/HFB-610 continue the HFB607 CPU-order
+Latest validation increment: HFB-611 makes the HFB609 fused beta/work packet
+faster without changing the CPU-order Broyden method. The default-on
+`HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS` path runs independent
+beta/work dot products concurrently on the GPU, while each dot product still
+sums over vector index `k=1..n` in the original serial order. Rebuilt validation
+passes in `51.05 s` with max RSS `579636 KB` and only the known `iz_abdc`
+warning. Cr50 D1S `icou=-4` remains solver-clean with exact final energy diff
+`0`, sustained GPU, wall `12.19 s`, max RSS `394504 KB`, `H2D/D2H=1.213/1.217
+MiB`, and the same non-promoted `42/45 near_threshold_tail` row envelope. The
+HFB609 packet audit time drops from the opt-out `1.821344 s` to `1.408220 s`
+for the same `39x/0.017 MiB` packet, while the old separate Broyden packet
+labels remain absent. Cr50 D1S `icou=2` remains solver-clean with energy
+`-441.141157`, `26` rows, sustained GPU, wall `6.77 s`, and
+`H2D/D2H=0.025/0.034 MiB`; its HFB609 packet audit time is `0.709057 s`.
+No CUDA/cuSOLVER/fatal/NaN/SIGSEGV markers appear in the HFB611 run logs.
+Interpretation: HFB611 is real Broyden packet-wait performance progress, not
+HFB108 promotion; the dominant blocked work remains the strict row/tail
+source-authority problem and the repeated density/field boundary.
+
+Previous validation increment: HFB-609/HFB-610 continue the HFB607 CPU-order
 Broyden cleanup by reducing small host synchronization boundaries without
 changing the mathematical reduction order. HFB609 adds default-on
 `HFBTHO_HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET`: beta and work dot products are

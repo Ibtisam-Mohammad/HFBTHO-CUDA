@@ -1,0 +1,133 @@
+{
+  "id": "HFB-611",
+  "date_utc": "2026-05-15",
+  "title": "Parallelize independent CPU-order Broyden packet dot products",
+  "status": "accepted_packet_wait_performance_cleanup_not_hfb108_promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Adds HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS. The HFB609 beta/work packet now launches one independent GPU task per dot product, while each task performs the inner k-loop serially in CPU order."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS as production-or-runner-mode with opt-out semantics."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds source and policy coverage for the HFB611 kernel and environment switch."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Records HFB611 validation and leaves HFB108 blocked."
+    }
+  ],
+  "physics_assessment": {
+    "methodology": "Each beta/work dot product retains serial CPU-order summation over the vector index. Only the independent dot products are scheduled concurrently. This preserves the HFB607 numerical method while reducing the HFB609 packet wait.",
+    "not_a_shortcut": "No parallel reduction inside a dot product, row tolerance change, nucleus-specific branch, fallback promotion, or finite-range physics substitution was introduced.",
+    "remaining_blocker": "Cr50 D1S icou=-4 still has the same 42/45 near-threshold row-tail envelope; repeated D2H densit.ro_dj_bulk and compact D1S field H2D remain the dominant transfer boundary."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "pass",
+        "tests": 127,
+        "seconds": 1.492
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "status": "pass"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "pass",
+      "wall_seconds": 51.05,
+      "max_rss_kb": 579636,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1756): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "name": "hfb611_parallel_dots_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 9.4,
+        "wall_seconds": 12.19,
+        "max_rss_kb": 394504,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "gpu": "sustained",
+        "active10_percent": 83.3,
+        "max_gpu_memory_mb": 3689,
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "packet_label": "D2H hfb609.broyden_serial_beta_work_packet 39x 0.017 MiB",
+        "packet_seconds": 1.408220,
+        "top_transfer": "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "fatal_marker_scan": "clean over run.log, stderr.log, and hfbtho.out"
+      },
+      {
+        "name": "hfb611_parallel_dots_optout_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS": "0"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 9.0,
+        "wall_seconds": 11.81,
+        "energy": -441.183151,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "packet_label": "D2H hfb609.broyden_serial_beta_work_packet 39x 0.017 MiB",
+        "packet_seconds": 1.821344,
+        "control_evidence": "Opt-out restores the single-thread HFB609 packet producer and the higher packet wait."
+      },
+      {
+        "name": "hfb611_final_cr50_icou_p2_gpu_audit_20260515",
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 5.2,
+        "wall_seconds": 6.77,
+        "max_rss_kb": 357244,
+        "energy": -441.141157,
+        "rows": "26/0",
+        "row_status": "no_reference",
+        "gpu": "sustained",
+        "active10_percent": 90.0,
+        "max_gpu_memory_mb": 3586,
+        "h2d_mib": 0.025,
+        "d2h_mib": 0.034,
+        "packet_label": "D2H hfb609.broyden_serial_beta_work_packet 23x 0.010 MiB",
+        "packet_seconds": 0.709057,
+        "note": "Independent Coulomb-substitution smoke control; no local archived CPU reference was available in this workspace, but solver/energy/row shape match the established icou=2 envelope."
+      }
+    ],
+    "measured_effect": {
+      "cr50_icou_m4_packet_seconds_default": 1.408220,
+      "cr50_icou_m4_packet_seconds_optout": 1.821344,
+      "relative_packet_wait_reduction": 0.2268
+    }
+  },
+  "next_steps": [
+    "Do not claim HFB108 promotion from HFB611.",
+    "Return to the dominant density/field boundary: D2H densit.ro_dj_bulk and H2D state.field_arrays_d1s_compact_no_pair_bulk.",
+    "For correctness, continue tracing the brin/ALambda source-authority split before promoting any earlier D1S tail residency."
+  ]
+}
