@@ -212,7 +212,7 @@
     {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
-      "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."
+      "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; starts only at the residual-tail mirror-none boundary and does not claim early-iteration promotion."
     },
     {
       "pattern": "^HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR$",
@@ -307,7 +307,7 @@
     {
       "pattern": "^HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2$",
       "status": "validation-opt-in",
-      "note": "Default-off GPU-resident deterministic phase2 producer probe that replaces phase2 atomic accumulation with CPU-order per-pair summation for row-tail localization; not promotion evidence by itself."
+      "note": "Default-off GPU-resident deterministic phase2 producer probe that replaces phase2 atomic accumulation with CPU-order per-pair summation for row-tail localization; automatically active inside the explicit HFB-662 small-D1S no-Coulomb compact-field owner."
     },
     {
       "pattern": "^HFBTHO_HFB343_ZRHO_POINT_TRACE(_ITER|_ITA|_ITC)?$",
@@ -317,7 +317,7 @@
     {
       "pattern": "^HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1$",
       "status": "validation-opt-in",
-      "note": "Default-off GPU-resident deterministic phase1 Zrho producer probe that replaces phase1 atomic accumulation with one-owner fixed-order summation for same-GPU repeat-determinism localization; not promotion evidence by itself."
+      "note": "Default-off GPU-resident deterministic phase1 Zrho producer probe that replaces phase1 atomic accumulation with one-owner fixed-order summation for same-GPU repeat-determinism localization; automatically active inside the explicit HFB-662 small-D1S no-Coulomb compact-field owner."
     },
     {
       "pattern": "^HFBTHO_HFB553_DETERMINISTIC_DENSIT$",

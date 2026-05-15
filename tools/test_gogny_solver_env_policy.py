@@ -138,6 +138,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2", kernels)
         self.assertIn("hfb342_phase2_deterministic_enabled", kernels)
+        self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", kernels)
         self.assertIn("k_phase2_gamma_deterministic", kernels)
         self.assertIn("k_phase2_gamma<<<", kernels)
 
@@ -156,6 +157,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
         self.assertIn("HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1", kernels)
         self.assertIn("hfb512_phase1_deterministic_enabled", kernels)
+        self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", kernels)
         self.assertIn("k_phase1_zrho_deterministic_owner", kernels)
         self.assertIn("k_phase1_zrho<<<", kernels)
         self.assertIn("validation-opt-in", statuses)
@@ -453,6 +455,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", utilities)
         self.assertIn("hfb662_small_nocoul_compact_field_enabled = .False.", utilities)
         self.assertIn("hfb662_small_nocoul_compact_field_is_enabled()", solver)
+        self.assertIn(
+            "hfb471_small_nocoul_field_takeover_active = hfb581_d1s_tail_mirror_none_active(iiter) .And. &",
+            solver,
+        )
+        self.assertIn("early fixed-point iterations", solver)
         self.assertIn(
             "hfb662_small_nocoul_compact_field_active = hfb471_small_nocoul_field_takeover_active .And. &",
             solver,
@@ -1272,8 +1279,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device .Or. &", solver)
         self.assertIn("seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_small_nocoul_on_device", solver)
         self.assertIn("seed_ws_thermal_on_device = seed_pack_geometry_thermal_on_device", solver)
-        self.assertIn("seed_ws_small_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0)", solver)
-        self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. (.Not. coulomb_gaussian)", solver)
+        self.assertIn("seed_ws_small_nocoul_on_device = .False.", solver)
+        self.assertIn("tail-only field-owner probe", solver)
         self.assertIn("hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &", solver)
         self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. &", solver)
         self.assertIn("hfb473_small_nocoul_expect_mirror_none_is_enabled()", solver)

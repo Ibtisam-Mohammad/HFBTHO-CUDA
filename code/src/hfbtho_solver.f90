@@ -12033,12 +12033,9 @@ Contains
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
-    seed_ws_small_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
-         (n00 <= 12) .And. hfb471_small_nocoul_field_takeover_is_enabled() .And. (.Not. coulomb_gaussian) .And. &
-         (.Not. switch_on_temperature) .And. &
-         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
-         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
-         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    ! HFB471 is a tail-only field-owner probe; early fixed-point iterations
+    ! remain CPU-owned because small-D1S no-Coulomb is row-sensitive there.
+    seed_ws_small_nocoul_on_device = .False.
     seed_pack_geometry_thermal_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
          switch_on_temperature .And. (n00 <= 12) .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          thermal_device_ft_is_enabled() .And. thermal_device_alambda_is_enabled() .And. &
@@ -13926,7 +13923,8 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
-    hfb471_small_nocoul_field_takeover_active = (n00 <= 12) .And. finite_range .And. &
+    hfb471_small_nocoul_field_takeover_active = hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+         (n00 <= 12) .And. finite_range .And. &
          hfb471_small_nocoul_field_takeover_is_enabled() .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &

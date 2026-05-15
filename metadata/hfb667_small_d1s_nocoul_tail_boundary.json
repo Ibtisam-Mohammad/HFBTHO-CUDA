@@ -1,0 +1,59 @@
+{
+  "id": "HFB-667",
+  "date_utc": "2026-05-15",
+  "scope": "Cr50 D1S n00=8 no-Coulomb small-Gogny field ownership",
+  "status": "validated-tail-only-boundary",
+  "source_changes": [
+    "HFB471 small-D1S no-Coulomb field takeover no longer seeds Woods-Saxon/local fields as device-owned during start().",
+    "HFB471 field takeover is gated by hfb581_d1s_tail_mirror_none_active(iiter), so it starts only after the residual-tail boundary is reached.",
+    "HFB662 compact no-pair small-D1S field owner remains dependent on HFB471 plus mirror-none density ownership.",
+    "HFB662 compact field opt-in also enables deterministic Gogny phase1/phase2 kernels to avoid atomics-driven row-tail variability in that compact owner."
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "141 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "pass",
+      "elapsed": "1:33.50",
+      "maxrss_kb": 603396,
+      "known_warning": "hfbtho_gpu_kernels.cu(1973): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    "cr50_tail_only_hfb471_hfb662": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb665-cr50-nocoul-hfb471-tail-only -- env HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --output-root audit_runs/hfb665_cr50_nocoul_hfb471_tail_only_20260515 --timeout-sec 300 --sample-interval 0.25",
+      "run_dir": "audit_runs/hfb665_cr50_nocoul_hfb471_tail_only_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "rows": "60/62",
+      "row_status": "near_threshold_tail",
+      "energy": -542.724908,
+      "h2d_mib": 0.805,
+      "d2h_mib": 1.593,
+      "gpu_shape": "sustained",
+      "residency_observation": "gamdel_iter=0 uses cpu_field_h2d; iterations 1-31 retain cpu_field_h2d field source; iteration 32 switches to device_field with HFB581/HFB662 active."
+    },
+    "rejected_cpu_broyden_override": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --env HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD=1 --env HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START=1 --env HFBTHO_GOGNY_GPU_BROYDEN=0 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --output-root audit_runs/hfb665_cr50_early_device_field_cpu_broyden_override_20260515 --timeout-sec 300 --sample-interval 0.25",
+      "run_dir": "audit_runs/hfb665_cr50_early_device_field_cpu_broyden_override_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "rows": "78/62",
+      "h2d_mib": 3.972,
+      "d2h_mib": 4.819,
+      "reason": "Forcing CPU Broyden while keeping the device path active adds brout/brin round-trips and worsens strict row-tail behavior; it is not a viable early-residency workaround."
+    }
+  },
+  "physics_conclusion": [
+    "Early small-D1S no-Coulomb field ownership is still not publication-promotable because the self-consistent Broyden trajectory is row-tail sensitive before the residual-tail boundary.",
+    "The safe source-authority boundary is currently residual-tail activation, not initial seed or iteration 1.",
+    "Full pre-tail residency still requires a strict-equivalent early fixed-point feedback path; otherwise removing density D2H/field H2D changes convergence rows."
+  ],
+  "next_steps": [
+    "Localize why CPU-field-H2D plus GPU Broyden is strict-safe enough while early device-field feedback is not.",
+    "Compare device_field and cpu_field_h2d packed brout immediately before Broyden around iterations 28-31 using existing Broyden/fixed-point traces.",
+    "Only promote pre-tail device field ownership after strict rows match the CPU baseline across Cr50 D1S no-Coulomb and broader small-D1S cases."
+  ]
+}
