@@ -268,6 +268,10 @@ SUMMARY_FIELDS = (
 NEAR_THRESHOLD_ROW_STATUS = "near_threshold_tail"
 NEAR_THRESHOLD_ROW_SI_MAX = 1.0e-7
 NEAR_THRESHOLD_ROW_PAYLOAD_TOL = 5.0e-6
+STALE_DEFAULT_EXE_REASON = (
+    "default executable is clean in git; rebuild code/src/hfbtho_gpu before "
+    "recording GPU evidence, or pass --allow-stale-exe for an explicit legacy-binary probe"
+)
 NEAR_THRESHOLD_ROW_DELTA_MAX = 25
 
 
@@ -305,6 +309,48 @@ def git_metadata() -> dict[str, str]:
         "git_commit": git_value(["rev-parse", "HEAD"], "unknown"),
         "git_dirty": dirty,
     }
+
+
+def same_path(lhs: Path, rhs: Path) -> bool:
+    try:
+        return lhs.resolve() == rhs.resolve()
+    except OSError:
+        return lhs.absolute() == rhs.absolute()
+
+
+def classify_executable_freshness(exe: Path, default_exe: Path, git_status_text: str) -> tuple[bool, str]:
+    """Classify whether a validation executable is fresh enough for evidence.
+
+    The repository protocol restores the tracked binary before commits.  A
+    trustworthy post-source-change GPU executable is therefore dirty relative to
+    git after a local rebuild.  A clean tracked default executable is likely a
+    restored/stale binary and must not be used for performance or correctness
+    evidence unless the caller explicitly opts into that legacy probe.
+    """
+    if not same_path(exe, default_exe):
+        return True, "external_executable"
+    if git_status_text.strip():
+        return True, "default_executable_dirty_or_untracked"
+    return False, STALE_DEFAULT_EXE_REASON
+
+
+def assert_executable_fresh_for_evidence(exe: Path, allow_stale_exe: bool) -> None:
+    if allow_stale_exe:
+        return
+    if not same_path(exe, DEFAULT_EXE):
+        return
+    try:
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain", "--", str(DEFAULT_EXE.relative_to(ROOT))],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return
+    ok, reason = classify_executable_freshness(exe, DEFAULT_EXE, status)
+    if not ok:
+        raise SystemExit(reason)
 
 
 def file_sha256(path: Path) -> str:
@@ -1796,11 +1842,13 @@ def run_case(
     fallback_expected: bool = False,
     fallback_reason: str = "",
     planner_source: str = "",
+    allow_stale_exe: bool = False,
 ) -> dict[str, str]:
     if not case.namelist.exists():
         raise FileNotFoundError(f"missing namelist for {case.name}: {case.namelist}")
     if not exe.exists():
         raise FileNotFoundError(f"missing executable: {exe}")
+    assert_executable_fresh_for_evidence(exe, allow_stale_exe)
 
     run_dir = output_root / mode / case.name
     if run_dir.exists() and not keep_existing:
@@ -1971,6 +2019,7 @@ def command_run(args: argparse.Namespace) -> int:
                         fallback_expected=False,
                         fallback_reason="",
                         planner_source="explicit_mode",
+                        allow_stale_exe=bool(getattr(args, "allow_stale_exe", False)),
                     )
                 except Exception as exc:  # Keep one bad setup from hiding the rest.
                     print(f"[truth-set-error] {case.name} {mode}: {exc}", file=sys.stderr, flush=True)
@@ -2117,6 +2166,7 @@ def command_campaign(args: argparse.Namespace) -> int:
                     fallback_expected=plan.fallback_expected,
                     fallback_reason=plan.fallback_reason,
                     planner_source=plan.planner_source,
+                    allow_stale_exe=bool(getattr(args, "allow_stale_exe", False)),
                 )
             except Exception as exc:
                 print(f"[truth-set-error] {plan.case.name} {plan.mode}: {exc}", file=sys.stderr, flush=True)
@@ -2950,6 +3000,14 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--reference-root", type=Path, help="Optional root containing reference outputs.")
     run_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
     run_parser.add_argument(
+        "--allow-stale-exe",
+        action="store_true",
+        help=(
+            "Allow the clean tracked default executable to run. "
+            "Use only for explicit legacy-binary probes; performance evidence should rebuild first."
+        ),
+    )
+    run_parser.add_argument(
         "--env",
         action="append",
         default=None,
@@ -2993,6 +3051,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     campaign_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
+    campaign_parser.add_argument(
+        "--allow-stale-exe",
+        action="store_true",
+        help=(
+            "Allow the clean tracked default executable to run. "
+            "Use only for explicit legacy-binary probes; performance evidence should rebuild first."
+        ),
+    )
     campaign_parser.add_argument(
         "--repeat",
         type=int,

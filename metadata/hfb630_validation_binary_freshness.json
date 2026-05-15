@@ -1,0 +1,49 @@
+{
+  "issue": "HFB-630 validation executable freshness guard",
+  "date_utc": "2026-05-15",
+  "classification": "validation-integrity and performance-evidence guard",
+  "problem": {
+    "observed_failure_mode": "After the tracked code/src/hfbtho_gpu binary was restored for a clean commit, direct truth-set runs could still execute it and produce stale GPU evidence.",
+    "stale_binary_symptom": "Cr50 D1S icou=-4 reported rows=42/45 and H2D/D2H=0.000/0.000 MiB from the restored binary.",
+    "rebuilt_binary_result": "The same source after make -B -C code/src all USE_GPU=1 -j2 restored rows=45/45 and H2D/D2H=1.042/1.064 MiB."
+  },
+  "source_change": {
+    "file": "tools/gogny_truth_set.py",
+    "behavior": "The truth-set runner now rejects the repository default executable when it is clean in git, unless --allow-stale-exe is explicitly supplied.",
+    "rationale": "In this branch workflow, a trustworthy rebuilt default executable is dirty until we restore code/src/hfbtho_gpu before committing. A clean tracked default executable is therefore not valid performance or correctness evidence."
+  },
+  "tests": {
+    "unit_added": "tools/test_gogny_validation_hygiene.py::test_default_executable_freshness_rejects_clean_tracked_binary",
+    "expected_guard": "external executables still run; dirty rebuilt default executable still runs; clean tracked default executable is blocked for evidence.",
+    "manual_guard_check": "After git restore -- code/src/hfbtho_gpu, a Cr50 truth-set launch stopped before execution with: default executable is clean in git; rebuild code/src/hfbtho_gpu before recording GPU evidence."
+  },
+  "runtime_evidence": [
+    {
+      "name": "stale default sanity",
+      "run_dir": "audit_runs/hfb630_default_audit_sanity_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "not valid promotion evidence",
+      "result": "rows=42/45, H2D=0.000 MiB, D2H=0.000 MiB",
+      "interpretation": "Restored tracked binary, not rebuilt source."
+    },
+    {
+      "name": "rebuilt default sanity",
+      "run_dir": "audit_runs/hfb630_default_audit_rebuilt_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "valid rebuilt-source evidence",
+      "result": "rows=45/45, H2D=1.042 MiB, D2H=1.064 MiB, elapsed=11.0s, sustained GPU"
+    },
+    {
+      "name": "rebuilt HFB559 opt-in under HFB594 default",
+      "run_dir": "audit_runs/hfb630_hfb559_current_optin_rebuilt_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "correct but no transfer improvement",
+      "result": "rows=45/45, H2D=1.042 MiB, D2H=1.064 MiB"
+    },
+    {
+      "name": "rebuilt compact final packet with HFB594 disabled",
+      "run_dir": "audit_runs/hfb630_hfb559_compact_without_hfb594_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "rejected as default performance path",
+      "result": "rows=45/45, H2D=1.024 MiB, D2H=1.091 MiB",
+      "interpretation": "Saves small final-packet D2H but reintroduces gamdel.brout_no_mixing D2H, making net residency worse than HFB594."
+    }
+  ],
+  "next_physics_performance_target": "The dominant valid rebuilt-source transfer floor remains the CPU-authoritative D1S Coulomb-Gaussian field boundary: D2H densit.ro_dj_bulk and H2D state.field_arrays_d1s_compact_no_pair_bulk, both 20 calls."
+}

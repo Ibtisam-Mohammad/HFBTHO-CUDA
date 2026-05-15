@@ -889,6 +889,9 @@ Constraints, fission, projection, THO:
 ## Update Protocol
 
 - Add detailed evidence to `metadata/hfbNNN_*.json`; keep this tracker concise.
+- HFB-630: `tools/gogny_truth_set.py` now blocks clean tracked
+  `code/src/hfbtho_gpu` evidence runs unless `--allow-stale-exe` is explicit;
+  rebuild before validating and restore the binary before committing.
 - Update audit counts only from `tools/gogny_publication_readiness_audit.py`.
 - Update capability status only when checked evidence or source support changes.
 - Keep rejected probes default-off and policy-labeled.

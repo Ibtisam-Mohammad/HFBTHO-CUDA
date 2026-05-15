@@ -447,6 +447,28 @@ class ValidationHygieneTests(unittest.TestCase):
             env_text = (output_root / "gpu-audit" / "fake_env" / "env.txt").read_text(encoding="utf-8")
             self.assertIn("HFBTHO_GOGNY_GPU_BROYDEN=0", env_text)
 
+    def test_default_executable_freshness_rejects_clean_tracked_binary(self) -> None:
+        default_exe = Path("/repo/code/src/hfbtho_gpu")
+        ok, reason = gogny_truth_set.classify_executable_freshness(default_exe, default_exe, "")
+        self.assertFalse(ok)
+        self.assertIn("rebuild code/src/hfbtho_gpu", reason)
+
+        ok, reason = gogny_truth_set.classify_executable_freshness(
+            default_exe,
+            default_exe,
+            " M code/src/hfbtho_gpu\n",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reason, "default_executable_dirty_or_untracked")
+
+        ok, reason = gogny_truth_set.classify_executable_freshness(
+            Path("/tmp/hfbtho_gpu"),
+            default_exe,
+            "",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reason, "external_executable")
+
     def test_parse_env_overrides_rejects_malformed_value(self) -> None:
         with self.assertRaises(ValueError):
             gogny_truth_set.parse_env_overrides(["HFBTHO_GOGNY_GPU_BROYDEN"])
