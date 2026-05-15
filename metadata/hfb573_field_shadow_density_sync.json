@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-573",
+  "title": "Make Gogny field shadow use resident density inputs and restore device fields",
+  "updated_utc": "2026-05-15T02:36:00Z",
+  "base_commit": "0363a26542cbad229a5006fe8ee4b02bc6e789cf",
+  "classification": "diagnostic correctness for full HFB312 residency blocker; no production behavior change",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 now mirrors resident device densities into host only inside HFBTHO_GOGNY_FIELD_SHADOW before running the CPU shadow field loop.",
+    "The diagnostic restores the saved host density mirrors after reporting so mirror-none production state is not contaminated.",
+    "The diagnostic restores GPU-produced field arrays after the comparison for non-WEL field shadow runs, making the trace side-effect-free for the ongoing full-device trajectory.",
+    "tools/test_gogny_solver_env_policy.py adds static coverage for the field-shadow density sync and field restoration contract."
+  ],
+  "physics_findings": {
+    "invalidated_prior_shadow": "The old generic HFBTHO_GOGNY_FIELD_SHADOW path compared GPU fields built from current resident device density against CPU fields built from stale host density in mirror-none full-HFB312 runs. The huge iter-12 central-field differences were a diagnostic artifact.",
+    "corrected_shadow_result": "With resident densities mirrored for the CPU shadow loop, Cr50 D1S icou=-4 full-HFB312 iter-12 field parity is roundoff-level: max |vn_gpu-vn_cpu| = 2.842171e-14, max |vp_gpu-vp_cpu| = 2.842171e-14, max |vsn_gpu-vsn_cpu| = 3.552714e-15, max |vsp_gpu-vsp_cpu| = 1.776357e-15, and the remaining D1S no-pair field arrays match exactly.",
+    "blocker_classification": "The full-HFB312 Cr50 strict-row blocker is not a gross D1S local-field formula error. It is fixed-point amplification of near-machine-roundoff CPU/GPU arithmetic differences in the full-device field trajectory, or a downstream transaction sensitivity after field construction.",
+    "tail_cutoff_recheck": "Retesting the later HFB556 tail cutoff at 13 with the current source remains row-rejected at 42/45, despite lower transfer than cutoff 12. The accepted cutoff 12 boundary should not be moved later."
+  },
+  "validation": [
+    {
+      "name": "git diff --check",
+      "status": "passed"
+    },
+    {
+      "name": "python -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 107,
+      "elapsed_sec": 1.583
+    },
+    {
+      "name": "incremental GPU build after density-sync patch",
+      "status": "passed",
+      "command": "make -C code/src all USE_GPU=1",
+      "wall_sec": 36.27,
+      "maxrss_kb": 582128
+    },
+    {
+      "name": "incremental GPU build after side-effect-free field restore patch",
+      "status": "passed",
+      "command": "make -C code/src all USE_GPU=1",
+      "wall_sec": 58.75,
+      "maxrss_kb": 582356
+    },
+    {
+      "name": "Cr50 full-HFB312 production probe before source change",
+      "run_dir": "audit_runs/hfb573_cr50_full312_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-rejected",
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "final_observable_diff": 2.917886e-09,
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.122,
+      "gpu_shape": "sustained"
+    },
+    {
+      "name": "Cr50 full-HFB312 with CPU Broyden discriminator",
+      "run_dir": "audit_runs/hfb573_cr50_full312_cpubroyden_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-rejected",
+      "rows": "42/45",
+      "decision": "CPU Broyden does not repair the full-HFB312 strict-row blocker."
+    },
+    {
+      "name": "Cr50 field shadow before density-sync repair",
+      "run_dir": "audit_runs/hfb573_cr50_field_shadow12_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "diagnostic rejected",
+      "detail": "Reported max central-field differences O(10^2) because CPU shadow used stale host density. This run is not valid physics evidence."
+    },
+    {
+      "name": "Cr50 field shadow after density-sync repair and before field restore",
+      "run_dir": "audit_runs/hfb573_cr50_field_shadow12_synced_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "valid field-parity evidence but trajectory-perturbing",
+      "field_max_abs": {
+        "vn": 2.842171e-14,
+        "vp": 2.842171e-14,
+        "vsn": 3.552714e-15,
+        "vsp": 1.776357e-15
+      }
+    },
+    {
+      "name": "Cr50 side-effect-free field shadow after field restore",
+      "run_dir": "audit_runs/hfb573_cr50_field_shadow12_restore_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "valid side-effect-free diagnostic",
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "field_max_abs": {
+        "vn": 2.842171e-14,
+        "vp": 2.842171e-14,
+        "vsn": 3.552714e-15,
+        "vsp": 1.776357e-15
+      },
+      "h2d_mib": 0.078,
+      "d2h_mib": 0.122
+    },
+    {
+      "name": "Cr50 tail cutoff 13 recheck",
+      "run_dir": "audit_runs/hfb573_cr50_tail13_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "rejected",
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 1.445,
+      "d2h_mib": 1.539
+    }
+  ],
+  "next_actions": [
+    "Do not spend more time on gross D1S local-field formula repairs for this blocker without new evidence; the corrected shadow shows field parity to roundoff.",
+    "Localize the downstream amplification by tracing same-input local pack/brout residuals after field construction and before Broyden on the side-effect-free full-HFB312 path.",
+    "Keep cutoff 12 as the accepted default hybrid boundary; cutoff 13 remains non-promotable."
+  ]
+}

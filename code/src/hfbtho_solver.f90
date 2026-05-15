@@ -13448,6 +13448,7 @@ Contains
     Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
     Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
     Logical :: large_gogny_gpu_field_active, block_wel_device_field_active, do_large_gogny_field_shadow
+    Logical :: field_shadow_density_sync_active
     Logical :: thermal_gogny_gpu_field_active
     Logical :: hfb287_icou2_field_shadow_active, hfb288_icou2_field_takeover_active
     Logical :: hfb289_icou2_coulomb_cache_active
@@ -13472,6 +13473,7 @@ Contains
     If(debug_solver >= 1) Call get_CPU_time('field',0)
     Call set_gogny_large_gpu_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
+    field_shadow_density_sync_active = .False.
     hfb287_icou2_field_shadow_active = .False.
     hfb288_icou2_field_takeover_active = .False.
     hfb289_icou2_coulomb_cache_active = .False.
@@ -13676,6 +13678,7 @@ Contains
          iiter == gogny_large_gpu_field_shadow_target_iteration()
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
          hfb287_icou2_field_shadow_active
+    field_shadow_density_sync_active = do_large_gogny_field_shadow
     If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active .Or. hfb287_icou2_field_shadow_active .Or. &
@@ -13866,7 +13869,7 @@ Contains
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, gpu_field_shadow(:,20))
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, gpu_field_shadow(:,21))
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, gpu_field_shadow(:,22))
-             If(block_wel_field_parity_trace) Then
+             If(field_shadow_density_sync_active) Then
                 If(Allocated(trace_ro_save)) Deallocate(trace_ro_save, trace_tau_save, trace_dro_save, trace_dj_save, &
                      trace_aka_save, trace_nablar_save, trace_nablaz_save, trace_szfi_save, trace_sfiz_save, &
                      trace_srfi_save, trace_sfir_save)
@@ -14571,6 +14574,32 @@ Contains
           vSFIZp = gpu_field_shadow(:,20)
           vSRFIp = gpu_field_shadow(:,21)
           vSFIRp = gpu_field_shadow(:,22)
+       End If
+       If(.Not. block_wel_field_parity_trace) Then
+          vn = gpu_field_shadow(:, 1)
+          vp = gpu_field_shadow(:, 2)
+          dvn = gpu_field_shadow(:, 3)
+          dvp = gpu_field_shadow(:, 4)
+          vrn = gpu_field_shadow(:, 5)
+          vrp = gpu_field_shadow(:, 6)
+          vzn = gpu_field_shadow(:, 7)
+          vzp = gpu_field_shadow(:, 8)
+          vdn = gpu_field_shadow(:, 9)
+          vdp = gpu_field_shadow(:,10)
+          vsn = gpu_field_shadow(:,11)
+          vsp = gpu_field_shadow(:,12)
+          vhbn = gpu_field_shadow(:,13)
+          vhbp = gpu_field_shadow(:,14)
+          vSZFIn = gpu_field_shadow(:,15)
+          vSFIZn = gpu_field_shadow(:,16)
+          vSRFIn = gpu_field_shadow(:,17)
+          vSFIRn = gpu_field_shadow(:,18)
+          vSZFIp = gpu_field_shadow(:,19)
+          vSFIZp = gpu_field_shadow(:,20)
+          vSRFIp = gpu_field_shadow(:,21)
+          vSFIRp = gpu_field_shadow(:,22)
+       End If
+       If(Allocated(trace_ro_save)) Then
           ro = trace_ro_save
           tau = trace_tau_save
           dro = trace_dro_save

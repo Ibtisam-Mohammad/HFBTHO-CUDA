@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 02:21 UTC
+Last updated: 2026-05-15 02:36 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,16 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-572 defers duplicate GPU `alast` last-bound
-scalar D2H syncs during normalization-improvement passes. Cr50 D1S `icou=-4`
-stays exact at `45/45` rows and Pb208 stays exact at `39/39` rows. The
-accepted guard reduces `hfbdiag.alast_last_bound_metadata` calls from `6` to
-`2` for Cr50 and from `114` to `54` for Pb208 in the promoted final-packet
-environment. A more aggressive all-iteration lazy path was explicitly rejected
-because it changed strict row `ln` output. This is synchronization cleanup, not
-HFB312 field-source ownership; the remaining dominant hot-loop boundary is
-still `densit.ro_dj_bulk` D2H plus compact no-pair field H2D in the CPU-tail
-field source.
+Latest validation increment: HFB-573 repairs the generic
+`HFBTHO_GOGNY_FIELD_SHADOW` diagnostic for mirror-none full-HFB312 runs. The
+old shadow compared GPU fields built from current resident device density
+against CPU fields built from stale host density, so the apparent O(10^2)
+field disagreement was diagnostic contamination. The corrected side-effect-free
+shadow mirrors resident densities only inside the diagnostic, restores host
+mirrors, and restores GPU-produced fields for the ongoing trajectory. Cr50 D1S
+`icou=-4` full-HFB312 field parity at iteration 12 is now roundoff-level
+(`max|vn|=max|vp|=2.842171e-14`, `max|vsn|=3.552714e-15`,
+`max|vsp|=1.776357e-15`). Full-HFB312 still remains row-rejected at `42/45`
+with only `0.005/0.122 MiB` H2D/D2H, and moving the accepted CPU-tail cutoff
+from 12 to 13 remains rejected at `42/45`. The blocker is therefore not a gross
+D1S local-field formula error; it is fixed-point amplification of roundoff-level
+field/transaction differences or a downstream local-pack/brout sensitivity.
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
 
