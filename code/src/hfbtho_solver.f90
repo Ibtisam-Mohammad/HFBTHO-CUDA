@@ -3060,6 +3060,7 @@ Contains
 	                                           hfb488_small_nocoul_noak_packet_is_enabled, &
 	                                           hfb490_small_nocoul_norho_packet_is_enabled, &
 	                                           hfb523_icoum4_min_final_packet_is_enabled, &
+	                                           hfb615_icoum4_min_packet_default_is_enabled, &
 	                                           hfb559_icoum4_compact_final_packet_is_enabled, &
 	                                           hfb560_icoum4_full_final_packet_is_enabled, &
 	                                           hfb594_icoum4_final_packet_default_is_enabled, &
@@ -3179,6 +3180,7 @@ Contains
 					                       small_final_icoum4_full_packet_chain, &
 					                       small_final_icoum4_full_packet_bulk_chain, &
 					                       small_final_icoum4_vanishing_packet_bulk_chain, &
+					                       small_final_icoum4_min_packet_default_chain, &
 					                       small_final_icoum4_final_packet_default_chain, &
 					                       small_final_icoum4_metadata_chain, &
 			                       large_final_canonical_packet_block, &
@@ -3420,6 +3422,7 @@ Contains
 		    small_final_icoum4_full_packet_chain = .False.
 		    small_final_icoum4_full_packet_bulk_chain = .False.
 		    small_final_icoum4_vanishing_packet_bulk_chain = .False.
+		    small_final_icoum4_min_packet_default_chain = .False.
 		    small_final_icoum4_metadata_chain = .False.
 		    small_final_icoum4_device_chain = .False.
 	    large_final_canonical_packet_block = .False.
@@ -4156,6 +4159,7 @@ Contains
 	       small_final_canonical_packet_bulk_size = 0
 	       small_final_canonical_packet_diag_offset = 0
 	       small_final_canonical_vanishing_packet_chain = .False.
+	       small_final_icoum4_min_packet_default_chain = .False.
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
 	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
 	       If(Allocated(small_final_metadata_pair)) Deallocate(small_final_metadata_pair)
@@ -4224,15 +4228,19 @@ Contains
 		            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
 		       small_final_icoum4_final_packet_default_chain = small_final_icoum4_compact_default_chain .And. &
 		            hfb594_icoum4_final_packet_default_is_enabled()
+		       small_final_icoum4_min_packet_default_chain = small_final_icoum4_final_packet_default_chain .And. &
+		            hfb615_icoum4_min_packet_default_is_enabled()
 		       small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
 		            (hfb560_icoum4_full_final_packet_is_enabled() .Or. &
 		            small_final_icoum4_final_packet_default_chain)
 		       small_final_icoum4_full_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 		            (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
-		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr)
+		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+		            (.Not. small_final_icoum4_min_packet_default_chain)
 		       small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 		            (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
-		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr)
+		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
+		            (.Not. small_final_icoum4_min_packet_default_chain)
 		       small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 		            (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 		       small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -4285,6 +4293,7 @@ Contains
 		            (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
 		            small_final_icoum4_full_packet_bulk_chain .Or. &
 		            small_final_icoum4_vanishing_packet_bulk_chain .Or. &
+		            small_final_icoum4_min_packet_default_chain .Or. &
 		            (small_final_icoum4_compact_default_chain .And. &
 		            hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain) .And. &
 		            (.Not. canonical_wavefunctions)) .Or. &
@@ -4293,6 +4302,7 @@ Contains
 			            (small_final_icoum4_device_chain .Or. &
 			            small_final_icoum4_full_packet_bulk_chain .Or. &
 			            small_final_icoum4_vanishing_packet_bulk_chain .Or. &
+			            small_final_icoum4_min_packet_default_chain .Or. &
 			            (small_final_icoum4_compact_default_chain .And. &
 			            hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 			            small_final_icou2_vanishing_device_chain .Or. &
@@ -4305,11 +4315,13 @@ Contains
 	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	            hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
 	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	            small_final_icoum4_min_packet_default_chain .Or. &
 	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	            C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	       small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 	            (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
 	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	            small_final_icoum4_min_packet_default_chain .Or. &
 	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	            C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	       If(small_final_canonical_packet_bulk) Then
@@ -4777,15 +4789,19 @@ Contains
 			                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
 			             small_final_icoum4_final_packet_default_chain = small_final_icoum4_compact_default_chain .And. &
 			                  hfb594_icoum4_final_packet_default_is_enabled()
+			             small_final_icoum4_min_packet_default_chain = small_final_icoum4_final_packet_default_chain .And. &
+			                  hfb615_icoum4_min_packet_default_is_enabled()
 			             small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
 			                  (hfb560_icoum4_full_final_packet_is_enabled() .Or. &
 			                  small_final_icoum4_final_packet_default_chain)
 			             small_final_icoum4_full_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 			                  (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
-			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr)
+			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+			                  (.Not. small_final_icoum4_min_packet_default_chain)
 			             small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 			                  (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
-			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr)
+			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
+			                  (.Not. small_final_icoum4_min_packet_default_chain)
 			             small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			                  (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 			             small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -4852,10 +4868,12 @@ Contains
 			             small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
 			                  small_final_icoum4_full_packet_bulk_chain .Or. &
 			                  small_final_icoum4_vanishing_packet_bulk_chain .Or. &
+			                  small_final_icoum4_min_packet_default_chain .Or. &
 			                  small_final_canonical_vanishing_packet_chain) .And. &
 				                  (small_final_icoum4_device_chain .Or. &
 				                  small_final_icoum4_full_packet_bulk_chain .Or. &
 				                  small_final_icoum4_vanishing_packet_bulk_chain .Or. &
+				                  small_final_icoum4_min_packet_default_chain .Or. &
 				                  (small_final_icoum4_compact_default_chain .And. &
 				                  hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 				                  small_final_icou2_vanishing_device_chain .Or. &
@@ -4868,16 +4886,20 @@ Contains
 		                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 		                  hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
 		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+		                  small_final_icoum4_min_packet_default_chain .Or. &
 		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
-		             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-		                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
-		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
-		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
-		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
-		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
-		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
-		                  small_final_canonical_vanishing_packet_chain
+			             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+			                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+			                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+			                  small_final_icoum4_min_packet_default_chain .Or. &
+			                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+			                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
+                         If(small_final_canonical_packet_no_ak .Or. small_final_canonical_packet_no_rho) &
+                              small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. (nd >= 3)
+			             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
+			                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
+			                  small_final_canonical_vanishing_packet_chain
 		             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 		                  (Abs(ept(it)) < 0.0001_pr)
 	             large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
@@ -6320,15 +6342,19 @@ Contains
 			               (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
 			          small_final_icoum4_final_packet_default_chain = small_final_icoum4_compact_default_chain .And. &
 			               hfb594_icoum4_final_packet_default_is_enabled()
+			          small_final_icoum4_min_packet_default_chain = small_final_icoum4_final_packet_default_chain .And. &
+			               hfb615_icoum4_min_packet_default_is_enabled()
 			          small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
 			               (hfb560_icoum4_full_final_packet_is_enabled() .Or. &
 			               small_final_icoum4_final_packet_default_chain)
 			          small_final_icoum4_full_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 			               (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
-			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr)
+			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+			               (.Not. small_final_icoum4_min_packet_default_chain)
 			          small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 			               (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
-			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr)
+			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
+			               (.Not. small_final_icoum4_min_packet_default_chain)
 			          small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			               (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 			          small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -6395,10 +6421,12 @@ Contains
 			          small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
 			               small_final_icoum4_full_packet_bulk_chain .Or. &
 			               small_final_icoum4_vanishing_packet_bulk_chain .Or. &
+			               small_final_icoum4_min_packet_default_chain .Or. &
 			               small_final_canonical_vanishing_packet_chain) .And. &
 				               (small_final_icoum4_device_chain .Or. &
 				               small_final_icoum4_full_packet_bulk_chain .Or. &
 				               small_final_icoum4_vanishing_packet_bulk_chain .Or. &
+				               small_final_icoum4_min_packet_default_chain .Or. &
 				               (small_final_icoum4_compact_default_chain .And. &
 				               hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 				               small_final_icou2_vanishing_device_chain .Or. &
@@ -6411,16 +6439,20 @@ Contains
 	               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	               hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
 	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	               small_final_icoum4_min_packet_default_chain .Or. &
 	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 	               (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
 	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	               small_final_icoum4_min_packet_default_chain .Or. &
 	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
-		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
-		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
-		               small_final_canonical_vanishing_packet_chain
+                  If(small_final_canonical_packet_no_ak .Or. small_final_canonical_packet_no_rho) &
+                       small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. (nd >= 3)
+			          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
+			               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
+			               small_final_canonical_vanishing_packet_chain
 		          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 		               (Abs(ept(it)) < 0.0001_pr)
 	          large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &

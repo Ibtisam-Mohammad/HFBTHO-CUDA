@@ -155,6 +155,11 @@
       "note": "HFB-594 source-default D1S icou=-4 final-reporting full/bulk packet chain; preserves the HFB-558 hybrid fixed-point boundary and does not promote full HFB312 residency."
     },
     {
+      "pattern": "^HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT$",
+      "status": "unsafe-probe",
+      "note": "Rejected default-off HFB-615 probe: no-host-rho/no-host-ak final packet reduces final D2H but corrupts Cr50 canonical reporting, so it must not be promoted."
+    },
+    {
       "pattern": "^HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D$",
       "status": "validation-opt-in",
       "note": "HFB-568 D1S icou=-4 final no-mixing brout-to-brin device handoff probe; requires the validated HFB-560/561/562 final-packet chain so final canonical reporting does not depend on a refreshed host brin mirror."

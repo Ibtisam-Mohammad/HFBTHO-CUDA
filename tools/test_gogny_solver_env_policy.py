@@ -2485,6 +2485,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb615_icoum4_min_packet_default_is_rejected_hfb594_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT")
+        }
+
+        self.assertIn("HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT", utilities)
+        self.assertIn("Call load_rkak_golden_logical_env('HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT'", utilities)
+        self.assertIn("hfb615_icoum4_min_packet_default_is_enabled", solver)
+        self.assertIn("small_final_icoum4_min_packet_default_chain = small_final_icoum4_final_packet_default_chain .And. &", solver)
+        self.assertIn("hfb615_icoum4_min_packet_default_is_enabled()", solver)
+        self.assertIn("(.Not. small_final_icoum4_min_packet_default_chain)", solver)
+        self.assertIn("small_final_icoum4_min_packet_default_chain .Or. &", solver)
+        self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
+        self.assertIn(
+            "small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. (nd >= 3)",
+            solver,
+        )
+        self.assertIn("unsafe-probe", policy_statuses)
+
 
 if __name__ == "__main__":
     unittest.main()

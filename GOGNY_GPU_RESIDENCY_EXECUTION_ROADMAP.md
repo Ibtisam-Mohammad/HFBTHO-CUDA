@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 08:36 UTC
+Last updated: 2026-05-15 09:15 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-612 corrects the default Broyden method after
+Latest validation increment: HFB-615 rejects the no-host-rho/no-host-ak
+final-packet narrowing as a general D1S `icou=-4` default strategy. The first
+Cr50 probe exposed a real CUDA shape bug: compact/no-rho final packets were
+allocated only for `nd >= 3` blocks but the producer/consumer still attempted
+the smaller terminal block, causing an invalid CUDA argument and `44/45` rows.
+The source now applies the same `nd >= 3` guard in the producer and final decode
+paths. After the guard, Cr50 is solver-clean at `45/45`, energy diff `0`,
+sustained GPU, and final-packet D2H drops to `0.022 MiB`, but the final
+observable gate fails badly because `Sum canonical e_v*V^2_k` changes from
+`-537.439363` to `828.809663` (`final_observable_diff=1.366249e+03`). Pb208
+passes exactly with final-packet D2H `0.062 MiB`, but this is insufficient for
+publication promotion because the method is not capability-complete across the
+guarded HFB-594 envelope. The switch
+`HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT` is therefore classified as
+unsafe/rejected, default behavior remains unchanged, and the next real target
+stays the repeated `densit.ro_dj_bulk`/compact-field fixed-point boundary or a
+canonical-report packet that preserves original host-observable semantics.
+
+Previous validation increment: HFB-612 corrects the default Broyden method after
 the HFB607/HFB611 CPU-order path proved non-promotable as a source default. The
 CPU-order kernels and packets remain available through
 `HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=1` or explicit

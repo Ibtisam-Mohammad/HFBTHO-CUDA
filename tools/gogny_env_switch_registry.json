@@ -220,6 +220,11 @@
       "owner": "profile_extra_env",
       "note": "Guarded HFB-336 icou=-4 final-reporting packet narrowing; requires resident device J and skipped iterative J before host rho/ak publication can be elided."
     },
+    "HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT": {
+      "status": "rejected-no-go",
+      "owner": "manual_validation_env",
+      "note": "Rejected HFB-615 no-host-rho/no-host-ak final-reporting packet narrowing probe; Cr50 canonical sum reporting fails despite clean energy/rows."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",

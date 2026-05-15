@@ -415,6 +415,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb336_coulgauss_icoum4_resident_enabled = .False.
   Logical, Save :: hfb523_icoum4_min_final_packet_initialized = .False.
   Logical, Save :: hfb523_icoum4_min_final_packet_enabled = .False.
+  Logical, Save :: hfb615_icoum4_min_packet_default_initialized = .False.
+  Logical, Save :: hfb615_icoum4_min_packet_default_enabled = .False.
   Logical, Save :: hfb314_timing_profile_initialized = .False.
   Logical, Save :: hfb314_timing_profile_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -4296,6 +4298,24 @@ Contains
     Call init_hfb523_icoum4_min_final_packet()
     hfb523_icoum4_min_final_packet_is_enabled = hfb523_icoum4_min_final_packet_enabled
   End Function hfb523_icoum4_min_final_packet_is_enabled
+  !=======================================================================
+  !> Initialize HFB-615 compact-default icou=-4 minimal final packet probe
+  !=======================================================================
+  Subroutine init_hfb615_icoum4_min_packet_default()
+    If(hfb615_icoum4_min_packet_default_initialized) Return
+
+    hfb615_icoum4_min_packet_default_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT', &
+         hfb615_icoum4_min_packet_default_enabled)
+    hfb615_icoum4_min_packet_default_initialized = .True.
+  End Subroutine init_hfb615_icoum4_min_packet_default
+  !=======================================================================
+  !> True for opt-in no-rho/no-ak final packet on the HFB-594 default envelope
+  !=======================================================================
+  Logical Function hfb615_icoum4_min_packet_default_is_enabled()
+    Call init_hfb615_icoum4_min_packet_default()
+    hfb615_icoum4_min_packet_default_is_enabled = hfb615_icoum4_min_packet_default_enabled
+  End Function hfb615_icoum4_min_packet_default_is_enabled
   !=======================================================================
   !> Initialize HFB-314 Gogny timing profile telemetry switch
   !=======================================================================

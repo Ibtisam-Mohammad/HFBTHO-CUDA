@@ -770,6 +770,29 @@ HFB-614 transfer/residency update:
   one-time seed only. The CPU-authoritative D1S field boundary still dominates
   the residency blocker.
 
+HFB-615 final-packet rejection update:
+
+- [x] Added the default-off `HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT` probe to
+  test whether the source-default HFB-594 D1S `icou=-4` final packet could drop
+  host `rho/ak` publication.
+- [x] Fixed the probe's real CUDA shape bug: compact/no-rho final packets were
+  allocated only for `nd >= 3`, so the producer and final decoder now enforce
+  the same `nd >= 3` guard before using the bulk packet.
+- [x] Revalidated Cr50 after the guard: solver clean, rows `45/45`, energy diff
+  `0`, sustained GPU, final-packet D2H `0.022 MiB`, but final observables fail
+  because `Sum canonical e_v*V^2_k` changes from `-537.439363` to `828.809663`
+  (`final_observable_diff=1.366249e+03`).
+- [x] Revalidated Pb208: solver clean, exact rows `39/39`, energy diff `0`,
+  final observable diff `9.094947e-13`, sustained GPU, final-packet D2H
+  `0.062 MiB`.
+- [x] Classified HFB-615 as unsafe/rejected, not a validation candidate:
+  Pb208 passing does not justify promoting a method that corrupts Cr50 canonical
+  reporting inside the same guarded even-even D1S `icou=-4` envelope.
+- [ ] Next real performance target remains the repeated hot-loop
+  `densit.ro_dj_bulk` D2H plus
+  `state.field_arrays_d1s_compact_no_pair_bulk` H2D CPU-field boundary, or a
+  new final-canonical packet that preserves original host-observable semantics.
+
 ## Expected Next Milestones
 
 | Order | Milestone | Success condition | Expected impact if solved |

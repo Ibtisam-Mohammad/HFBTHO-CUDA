@@ -1,0 +1,113 @@
+{
+  "issue": "HFB-615",
+  "title": "Reject D1S icou=-4 no-host-rho/no-host-ak final packet default probe",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "a743d3ad96b19d0dc203bf01698b16f960d11851",
+  "switch": "HFBTHO_HFB615_ICOUM4_MIN_PACKET_DEFAULT",
+  "classification": "rejected-no-go",
+  "code_result": {
+    "default_behavior": "unchanged",
+    "guard_added": "compact/no-rho final packet bulk producer and consumer now require nd >= 3, matching the existing allocator shape guard",
+    "policy_status": "unsafe-probe",
+    "registry_status": "rejected-no-go"
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src all USE_GPU=1 -j2",
+    "elapsed_sec": 35.94,
+    "max_rss_kb": 587316,
+    "exit_status": 0
+  },
+  "static_validation": {
+    "unit_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "tests": 130,
+      "status": "passed",
+      "elapsed_sec": 1.628
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "output_root": "audit_runs/hfb615_min_final_packet_cr50_20260515",
+      "switch_enabled": true,
+      "status": -6,
+      "solver_status": "fatal_marker_seen",
+      "elapsed_sec": 14.2,
+      "wall_time_sec": 16.04,
+      "max_rss_kb": 421852,
+      "rows": "44/45",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.170,
+      "d2h_mib": 1.146,
+      "failure": "CUDA invalid argument after compact/no-rho final packet tried to process an unallocated nd < 3 block"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "output_root": "audit_runs/hfb615_min_final_packet_cr50_fix_20260515",
+      "switch_enabled": true,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.7,
+      "wall_time_sec": 11.41,
+      "max_rss_kb": 373288,
+      "energy_diff": 0,
+      "final_observable_diff": 1366.249,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.4,
+      "gpu_mean_util_pct": 70.0,
+      "gpu_max_util_pct": 86,
+      "gpu_mem_delta_mib": 975,
+      "h2d_mib": 1.189,
+      "d2h_mib": 1.157,
+      "small_final_packet_d2h_mib": 0.022,
+      "dominant_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ],
+      "failure": "Only Sum canonical e_v*V^2_k is corrupted: reference -537.439363, HFB-615 828.809663"
+    },
+    {
+      "case": "pb208_coul_exact",
+      "output_root": "audit_runs/hfb615_min_final_packet_pb208_fix_20260515",
+      "switch_enabled": true,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.0,
+      "wall_time_sec": 18.65,
+      "max_rss_kb": 491088,
+      "energy_diff": 0,
+      "final_observable_diff": 9.094947e-13,
+      "rows": "39/39",
+      "rows_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 86.7,
+      "gpu_mean_util_pct": 76.2,
+      "gpu_max_util_pct": 99,
+      "gpu_mem_delta_mib": 2026,
+      "h2d_mib": 1.326,
+      "d2h_mib": 1.098,
+      "small_final_packet_d2h_mib": 0.062,
+      "dominant_transfers": [
+        "D2H densit.ro_dj_bulk 21x 1.025 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 21x 1.025 MiB",
+        "H2D gamdel.brin_cpu_mix 1x 0.212 MiB"
+      ]
+    }
+  ],
+  "physics_interpretation": [
+    "The no-host-rho/no-host-ak packet can reduce final-reporting D2H, but it removes the host density/canonical information needed to reproduce the original final canonical report for Cr50.",
+    "Pb208 passing is not enough for a general HFB-594 default promotion; the method is not capability-complete across the guarded even-even D1S icou=-4 envelope.",
+    "The dominant full-residency blocker is unchanged: repeated hot-loop D2H densit.ro_dj_bulk followed by H2D state.field_arrays_d1s_compact_no_pair_bulk, which reflects CPU field authority."
+  ],
+  "next_action": "Do not promote no-rho/no-ak final packet narrowing. Resume work on the fixed-point field transaction owner or a canonical-report packet that preserves the original host-observable semantics."
+}
