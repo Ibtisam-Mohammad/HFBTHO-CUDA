@@ -1,0 +1,123 @@
+{
+  "id": "HFB-624",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "purpose": "Reduce Gogny force-cache synchronization by packetizing finite-range force constants while preserving existing device kernel pointer semantics.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Replace separate Wg/Bg/Hg/Mg/V_coul device allocations and H2D uploads with one contiguous force-constant packet and pointer aliases for existing kernels."
+    }
+  ],
+  "physics_assumption": "The packet layout only changes storage and transfer granularity. Device kernels still receive the same Wg, Bg, Hg, Mg, and optional V_coul pointer values, now as offsets into one contiguous allocation.",
+  "build": {
+    "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+    "status": 0,
+    "wall_time_sec": 54.27,
+    "max_rss_kb": 591400,
+    "known_warnings": [
+      "hfbtho_gpu_kernels.cu(1772): iz_abdc declared but never referenced"
+    ]
+  },
+  "accepted_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "run_dir": "audit_runs/hfb624_force_fullpacket_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": 0,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "solver_elapsed_sec": 10.1,
+      "wrapper_wall_sec": 11.86,
+      "max_rss_kb": 373020,
+      "transfer_h2d_mib": 1.042,
+      "transfer_d2h_mib": 1.064,
+      "force_transfer_labels_after": [
+        "H2D:gogny.force.constants 1x"
+      ],
+      "removed_force_transfer_labels": [
+        "H2D:gogny.force.Wg",
+        "H2D:gogny.force.Bg",
+        "H2D:gogny.force.Hg",
+        "H2D:gogny.force.Mg",
+        "H2D:gogny.force.V_coul"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "run_dir": "audit_runs/hfb624_force_fullpacket_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "reference_root": "audit_runs/hfb608_final_cr50_icou_p2_gpu_audit_20260515/gpu-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "gpu_shape": "sustained",
+      "solver_elapsed_sec": 5.3,
+      "wrapper_wall_sec": 7.93,
+      "max_rss_kb": 361544,
+      "transfer_h2d_mib": 0.031,
+      "transfer_d2h_mib": 0.029,
+      "force_transfer_labels_after": [
+        "H2D:gogny.force.constants 1x"
+      ]
+    }
+  ],
+  "smoke_runs": [
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run_dir": "audit_runs/hfb624_force_fullpacket_nocoul_rebuilt_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "reference_root": "",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "59/0",
+      "row_status": "no_reference",
+      "energy": -542.724908,
+      "gpu_shape": "sustained",
+      "solver_elapsed_sec": 11.3,
+      "wrapper_wall_sec": 12.42,
+      "max_rss_kb": 360756,
+      "transfer_h2d_mib": 23.693,
+      "transfer_d2h_mib": 16.808,
+      "force_transfer_labels_after": [
+        "H2D:gogny.force.constants 1x"
+      ],
+      "purpose": "Exercise the n_coul=0 optional V_coul pointer layout in the rebuilt patched binary."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV\" audit_runs/hfb624_force_fullpacket_cr50_20260515 audit_runs/hfb624_force_fullpacket_icou2_20260515 -g '*.*'",
+    "accepted_reference_run_matches": 0,
+    "note": "The no-reference no-Coulomb smoke contains expected summary.tsv energy_diff=nan text due missing reference output; it is not a solver NaN."
+  },
+  "rejected_probe": {
+    "name": "Broyden fused-curvature default-off retune",
+    "control_run_dir": "audit_runs/hfb624_default_broyden_warm_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "probe_run_dir": "audit_runs/hfb624_fused_off_broyden_warm_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "control": {
+      "rows": "45/45",
+      "solver_elapsed_sec": 10.7,
+      "wrapper_wall_sec": 12.62,
+      "transfer_h2d_mib": 1.042,
+      "transfer_d2h_mib": 1.064
+    },
+    "probe": {
+      "rows": "45/45",
+      "solver_elapsed_sec": 10.7,
+      "wrapper_wall_sec": 13.62,
+      "transfer_h2d_mib": 1.040,
+      "transfer_d2h_mib": 1.064
+    },
+    "decision": "Do not promote. The explicit gamma-vector H2D label disappears, but the warm timing is not better and the path likely trades the audited copy for more cuBLAS host-scalar launch overhead."
+  },
+  "remaining_hot_blockers": [
+    "D2H densit.ro_dj_bulk remains 20x/0.977 MiB on Cr50 D1S icou=-4 before the validated iteration-32 tail boundary.",
+    "H2D state.field_arrays_d1s_compact_no_pair_bulk remains 20x/0.977 MiB on Cr50 D1S icou=-4 before the validated iteration-32 tail boundary.",
+    "Broyden beta/work and gamma synchronization remain small but CPU-factorization-owned; changing numerical factorization is not yet publication-safe."
+  ]
+}

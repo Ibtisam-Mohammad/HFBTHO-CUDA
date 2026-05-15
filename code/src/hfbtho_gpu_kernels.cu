@@ -2716,11 +2716,13 @@ __global__ void k_phase2_gamma_deterministic(
     }
 }
 
+static double* d_gogny_force_constants_cached = NULL;
 static double* d_gogny_Wg_cached = NULL;
 static double* d_gogny_Bg_cached = NULL;
 static double* d_gogny_Hg_cached = NULL;
 static double* d_gogny_Mg_cached = NULL;
 static double* d_gogny_V_coul_cached = NULL;
+static double* h_gogny_force_constants_cached = NULL;
 static double* h_gogny_Wg_cached = NULL;
 static double* h_gogny_Bg_cached = NULL;
 static double* h_gogny_Hg_cached = NULL;
@@ -3024,21 +3026,15 @@ static void hfb314_gogny_profile_report(const char* label, int iteration, int pa
 }
 
 static void free_gogny_force_cache() {
-    if (d_gogny_Wg_cached != NULL) cudaFree(d_gogny_Wg_cached);
-    if (d_gogny_Bg_cached != NULL) cudaFree(d_gogny_Bg_cached);
-    if (d_gogny_Hg_cached != NULL) cudaFree(d_gogny_Hg_cached);
-    if (d_gogny_Mg_cached != NULL) cudaFree(d_gogny_Mg_cached);
-    if (d_gogny_V_coul_cached != NULL) cudaFree(d_gogny_V_coul_cached);
-    if (h_gogny_Wg_cached != NULL) free(h_gogny_Wg_cached);
-    if (h_gogny_Bg_cached != NULL) free(h_gogny_Bg_cached);
-    if (h_gogny_Hg_cached != NULL) free(h_gogny_Hg_cached);
-    if (h_gogny_Mg_cached != NULL) free(h_gogny_Mg_cached);
-    if (h_gogny_V_coul_cached != NULL) free(h_gogny_V_coul_cached);
+    if (d_gogny_force_constants_cached != NULL) cudaFree(d_gogny_force_constants_cached);
+    if (h_gogny_force_constants_cached != NULL) free(h_gogny_force_constants_cached);
+    d_gogny_force_constants_cached = NULL;
     d_gogny_Wg_cached = NULL;
     d_gogny_Bg_cached = NULL;
     d_gogny_Hg_cached = NULL;
     d_gogny_Mg_cached = NULL;
     d_gogny_V_coul_cached = NULL;
+    h_gogny_force_constants_cached = NULL;
     h_gogny_Wg_cached = NULL;
     h_gogny_Bg_cached = NULL;
     h_gogny_Hg_cached = NULL;
@@ -3378,113 +3374,77 @@ static int ensure_gogny_force_cache(
     const double* h_V_g_coul
 ) {
     if (n_g <= 0 || n_g_all <= 0 || h_Wg == NULL || h_Bg == NULL || h_Hg == NULL || h_Mg == NULL) return 0;
+    if (n_coul > 0 && h_V_g_coul == NULL) return 0;
 
     if (gogny_force_count_cached != n_g ||
+        gogny_coulomb_count_cached != n_coul ||
+        d_gogny_force_constants_cached == NULL ||
         d_gogny_Wg_cached == NULL || d_gogny_Bg_cached == NULL ||
         d_gogny_Hg_cached == NULL || d_gogny_Mg_cached == NULL ||
+        (n_coul > 0 && d_gogny_V_coul_cached == NULL) ||
+        h_gogny_force_constants_cached == NULL ||
         h_gogny_Wg_cached == NULL || h_gogny_Bg_cached == NULL ||
-        h_gogny_Hg_cached == NULL || h_gogny_Mg_cached == NULL) {
+        h_gogny_Hg_cached == NULL || h_gogny_Mg_cached == NULL ||
+        (n_coul > 0 && h_gogny_V_coul_cached == NULL)) {
         free_gogny_force_cache();
         size_t force_bytes = (size_t)n_g * sizeof(double);
-        if (cudaMalloc(&d_gogny_Wg_cached, force_bytes) != cudaSuccess ||
-            cudaMalloc(&d_gogny_Bg_cached, force_bytes) != cudaSuccess ||
-            cudaMalloc(&d_gogny_Hg_cached, force_bytes) != cudaSuccess ||
-            cudaMalloc(&d_gogny_Mg_cached, force_bytes) != cudaSuccess) {
+        size_t coul_bytes = (size_t)n_coul * sizeof(double);
+        size_t force_packet_bytes = 4 * force_bytes + coul_bytes;
+        if (cudaMalloc(&d_gogny_force_constants_cached, force_packet_bytes) != cudaSuccess) {
             printf("[GPU_ERROR] gogny force-constant cache allocation failed n_g=%d\n", n_g);
             free_gogny_force_cache();
             return 0;
         }
-        h_gogny_Wg_cached = (double*)malloc(force_bytes);
-        h_gogny_Bg_cached = (double*)malloc(force_bytes);
-        h_gogny_Hg_cached = (double*)malloc(force_bytes);
-        h_gogny_Mg_cached = (double*)malloc(force_bytes);
-        if (h_gogny_Wg_cached == NULL || h_gogny_Bg_cached == NULL ||
-            h_gogny_Hg_cached == NULL || h_gogny_Mg_cached == NULL) {
+        h_gogny_force_constants_cached = (double*)malloc(force_packet_bytes);
+        if (h_gogny_force_constants_cached == NULL) {
             printf("[GPU_ERROR] gogny host force-constant mirror allocation failed n_g=%d\n", n_g);
             free_gogny_force_cache();
             return 0;
         }
-        memset(h_gogny_Wg_cached, 0, force_bytes);
-        memset(h_gogny_Bg_cached, 0, force_bytes);
-        memset(h_gogny_Hg_cached, 0, force_bytes);
-        memset(h_gogny_Mg_cached, 0, force_bytes);
+        d_gogny_Wg_cached = d_gogny_force_constants_cached;
+        d_gogny_Bg_cached = d_gogny_force_constants_cached + n_g;
+        d_gogny_Hg_cached = d_gogny_force_constants_cached + 2 * n_g;
+        d_gogny_Mg_cached = d_gogny_force_constants_cached + 3 * n_g;
+        d_gogny_V_coul_cached = (n_coul > 0) ? d_gogny_force_constants_cached + 4 * n_g : NULL;
+        h_gogny_Wg_cached = h_gogny_force_constants_cached;
+        h_gogny_Bg_cached = h_gogny_force_constants_cached + n_g;
+        h_gogny_Hg_cached = h_gogny_force_constants_cached + 2 * n_g;
+        h_gogny_Mg_cached = h_gogny_force_constants_cached + 3 * n_g;
+        h_gogny_V_coul_cached = (n_coul > 0) ? h_gogny_force_constants_cached + 4 * n_g : NULL;
+        memset(h_gogny_force_constants_cached, 0, force_packet_bytes);
         gogny_force_count_cached = n_g;
+        gogny_coulomb_count_cached = n_coul;
         gogny_force_values_cached = 0;
+        gogny_coulomb_values_cached = 0;
     }
 
     size_t force_bytes = (size_t)n_g * sizeof(double);
-    if (!gogny_force_values_cached || memcmp(h_gogny_Wg_cached, h_Wg, force_bytes) != 0) {
-        if (gpu_kernel_audited_memcpy(d_gogny_Wg_cached, h_Wg, force_bytes,
-                                      cudaMemcpyHostToDevice, "H2D", "gogny.force.Wg") != cudaSuccess) {
-            printf("[GPU_ERROR] gogny Wg force-constant cache copy failed n_g=%d\n", n_g);
-            return 0;
-        }
+    size_t coul_bytes = (size_t)n_coul * sizeof(double);
+    size_t force_packet_bytes = 4 * force_bytes + coul_bytes;
+    if (!gogny_force_values_cached ||
+        (n_coul > 0 && !gogny_coulomb_values_cached) ||
+        memcmp(h_gogny_Wg_cached, h_Wg, force_bytes) != 0 ||
+        memcmp(h_gogny_Bg_cached, h_Bg, force_bytes) != 0 ||
+        memcmp(h_gogny_Hg_cached, h_Hg, force_bytes) != 0 ||
+        memcmp(h_gogny_Mg_cached, h_Mg, force_bytes) != 0 ||
+        (n_coul > 0 && memcmp(h_gogny_V_coul_cached, h_V_g_coul, coul_bytes) != 0)) {
         memcpy(h_gogny_Wg_cached, h_Wg, force_bytes);
-    }
-    if (!gogny_force_values_cached || memcmp(h_gogny_Bg_cached, h_Bg, force_bytes) != 0) {
-        if (gpu_kernel_audited_memcpy(d_gogny_Bg_cached, h_Bg, force_bytes,
-                                      cudaMemcpyHostToDevice, "H2D", "gogny.force.Bg") != cudaSuccess) {
-            printf("[GPU_ERROR] gogny Bg force-constant cache copy failed n_g=%d\n", n_g);
-            return 0;
-        }
         memcpy(h_gogny_Bg_cached, h_Bg, force_bytes);
-    }
-    if (!gogny_force_values_cached || memcmp(h_gogny_Hg_cached, h_Hg, force_bytes) != 0) {
-        if (gpu_kernel_audited_memcpy(d_gogny_Hg_cached, h_Hg, force_bytes,
-                                      cudaMemcpyHostToDevice, "H2D", "gogny.force.Hg") != cudaSuccess) {
-            printf("[GPU_ERROR] gogny Hg force-constant cache copy failed n_g=%d\n", n_g);
-            return 0;
-        }
         memcpy(h_gogny_Hg_cached, h_Hg, force_bytes);
-    }
-    if (!gogny_force_values_cached || memcmp(h_gogny_Mg_cached, h_Mg, force_bytes) != 0) {
-        if (gpu_kernel_audited_memcpy(d_gogny_Mg_cached, h_Mg, force_bytes,
-                                      cudaMemcpyHostToDevice, "H2D", "gogny.force.Mg") != cudaSuccess) {
-            printf("[GPU_ERROR] gogny Mg force-constant cache copy failed n_g=%d\n", n_g);
+        memcpy(h_gogny_Mg_cached, h_Mg, force_bytes);
+        if (n_coul > 0) memcpy(h_gogny_V_coul_cached, h_V_g_coul, coul_bytes);
+        if (gpu_kernel_audited_memcpy(d_gogny_force_constants_cached,
+                                      h_gogny_force_constants_cached,
+                                      force_packet_bytes, cudaMemcpyHostToDevice,
+                                      "H2D", "gogny.force.constants") != cudaSuccess) {
+            printf("[GPU_ERROR] gogny force-constant packet copy failed n_g=%d\n", n_g);
+            gogny_force_values_cached = 0;
+            gogny_coulomb_values_cached = 0;
             return 0;
         }
-        memcpy(h_gogny_Mg_cached, h_Mg, force_bytes);
     }
     gogny_force_values_cached = 1;
-
-    if (n_coul > 0) {
-        if (h_V_g_coul == NULL) return 0;
-        if (gogny_coulomb_count_cached != n_coul || d_gogny_V_coul_cached == NULL ||
-            h_gogny_V_coul_cached == NULL) {
-            if (d_gogny_V_coul_cached != NULL) cudaFree(d_gogny_V_coul_cached);
-            if (h_gogny_V_coul_cached != NULL) free(h_gogny_V_coul_cached);
-            d_gogny_V_coul_cached = NULL;
-            h_gogny_V_coul_cached = NULL;
-            size_t coul_bytes = (size_t)n_coul * sizeof(double);
-            if (cudaMalloc(&d_gogny_V_coul_cached, coul_bytes) != cudaSuccess) {
-                printf("[GPU_ERROR] gogny Coulomb cache allocation failed n_coul=%d\n", n_coul);
-                gogny_coulomb_count_cached = 0;
-                return 0;
-            }
-            h_gogny_V_coul_cached = (double*)malloc(coul_bytes);
-            if (h_gogny_V_coul_cached == NULL) {
-                printf("[GPU_ERROR] gogny host Coulomb mirror allocation failed n_coul=%d\n", n_coul);
-                if (d_gogny_V_coul_cached != NULL) cudaFree(d_gogny_V_coul_cached);
-                d_gogny_V_coul_cached = NULL;
-                gogny_coulomb_count_cached = 0;
-                gogny_coulomb_values_cached = 0;
-                return 0;
-            }
-            memset(h_gogny_V_coul_cached, 0, coul_bytes);
-            gogny_coulomb_count_cached = n_coul;
-            gogny_coulomb_values_cached = 0;
-        }
-        size_t coul_bytes = (size_t)n_coul * sizeof(double);
-        if (!gogny_coulomb_values_cached || memcmp(h_gogny_V_coul_cached, h_V_g_coul, coul_bytes) != 0) {
-            if (gpu_kernel_audited_memcpy(d_gogny_V_coul_cached, h_V_g_coul, coul_bytes,
-                                          cudaMemcpyHostToDevice, "H2D", "gogny.force.V_coul") != cudaSuccess) {
-                printf("[GPU_ERROR] gogny Coulomb cache copy failed n_coul=%d\n", n_coul);
-                return 0;
-            }
-            memcpy(h_gogny_V_coul_cached, h_V_g_coul, coul_bytes);
-        }
-        gogny_coulomb_values_cached = 1;
-    }
+    gogny_coulomb_values_cached = 1;
     return 1;
 }
 

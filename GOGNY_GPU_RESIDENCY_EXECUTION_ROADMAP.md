@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 10:31 UTC
+Last updated: 2026-05-15 10:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-623 fixes the default-off fixed-point input
+Latest validation increment: HFB-624 packetizes the Gogny finite-range force
+constant cache on device. The CUDA cache now allocates one contiguous
+`Wg/Bg/Hg/Mg/V_coul` packet, aliases the existing kernel pointers into that
+packet, and updates it with one audited `H2D:gogny.force.constants` transfer
+when force constants change. This removes the previous separate one-shot
+`gogny.force.Wg`, `gogny.force.Bg`, `gogny.force.Hg`, `gogny.force.Mg`, and
+`gogny.force.V_coul` cache uploads without changing kernel arithmetic or force
+values. Fresh validation after rebuild: Cr50 D1S `icou=-4` remains exact
+against HFB-619 (`45/45` rows, energy diff `0`, final-observable diff `0`,
+sustained GPU, `H2D/D2H=1.042/1.064 MiB`, solver elapsed `10.1 s`);
+Cr50 D1S `icou=2` remains exact against the HFB-608 GPU reference (`26/26`
+rows, energy `-441.141157`, sustained GPU, `H2D/D2H=0.031/0.029 MiB`, solver
+elapsed `5.3 s`). A rebuilt no-reference Cr50 D1S no-Coulomb smoke also
+exercises the `n_coul=0` layout without solver errors (`59` rows, energy
+`-542.724908`, sustained GPU). Marker scans over the two accepted reference
+runs found no CUDA/GPU/fatal or NaN signatures. HFB-624 also rejects changing
+the Broyden fused-curvature
+default: `HFBTHO_HFB575_BROYDEN_FUSED_CURV=0` removes the explicit tiny
+`broyden.gamma_vector` label, but the warm Cr50 D1S `icou=-4` comparison is
+wall-time neutral to worse (`10.7 s` solver elapsed for both; wrapper wall
+`13.62 s` non-fused versus `12.62 s` fused), so source default remains fused.
+
+Previous validation increment: HFB-623 fixes the default-off fixed-point input
 trace to report the actual device `brout` and selected-lane device residual in
 addition to the HFB-621 device `brin`. This does not change production physics:
 the rebuilt no-trace Cr50 D1S `icou=-4` control remains exact (`45/45` rows,
