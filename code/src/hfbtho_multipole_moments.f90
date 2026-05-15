@@ -347,7 +347,7 @@ Contains
   !=====================================================
   Subroutine J_computeValue()
     Use HFBTHO, Only : nb,id,ia,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
-                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx,Main_State,icou,skyrme, &
+                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,ept,nbx,Main_State,icou,skyrme, &
                        n00,switch_on_temperature,wel_file_read_attempted,nkblo_INI,DO_FITT, &
                        collective_inertia,fission_fragments
     Use UNEDF, Only : finite_range,coulomb_gaussian
@@ -418,6 +418,7 @@ Contains
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (Abs(ept(3)) >= 0.0001_pr) .And. &
          hfb680_thermal_final_packet_is_enabled()) j_from_rkak = .True.
 
     env_value = ''

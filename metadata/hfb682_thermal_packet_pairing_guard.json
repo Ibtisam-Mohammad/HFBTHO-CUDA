@@ -1,0 +1,77 @@
+{
+  "id": "HFB-682",
+  "title": "Guard finite-temperature final packet away from weak-pairing branches",
+  "status": "validation-opt-in-guarded",
+  "date_utc": "2026-05-15",
+  "problem": "The HFB-681 repaired finite-temperature final packet was safe for Cr50 T=1.5, but broader testing showed that applying the compact paired packet to Ca48 T=0.5 weak-pairing corrupts canonical reporting while leaving total energy unchanged.",
+  "source_change": {
+    "hfbdiag_packet_guard": "Require Abs(ept(it)) >= 1e-4 for thermal_final_canonical_compact_ak_packet_chain in both final-canonical hfbdiag passes.",
+    "j_reporting_guard": "Require Abs(ept(3)) >= 1e-4 before HFBTHO_HFB680_THERMAL_FINAL_PACKET routes final J_computeValue through rk/ak.",
+    "default_behavior": "Unchanged; HFBTHO_HFB680_THERMAL_FINAL_PACKET remains default-off validation-only."
+  },
+  "pre_guard_failure": {
+    "case": "ca48_d1s_n08_temp_t05_weakpair",
+    "root": "audit_runs/hfb682_ca48_t05_thermal_packet_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "energy": -495.609384,
+    "rows": "34/0",
+    "transfer_h2d_mib": 0.044,
+    "transfer_d2h_mib": 1.047,
+    "comparison_to_default": {
+      "default_root": "audit_runs/hfb682_ca48_t05_default_guard_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "sum_canonical_ev2_diff": 716.1,
+      "final_j2_diff": 0.0,
+      "total_energy_diff": 0.0
+    },
+    "classification": "Rejected: compact paired packet is not valid for this weak-pairing/collapsed final-report branch."
+  },
+  "post_guard_validation": {
+    "ca48_weakpair_optin_fallback": {
+      "root": "audit_runs/hfb682_ca48_t05_thermal_packet_finalguard_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "energy": -495.609384,
+      "rows": "34/0",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 1.078,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 459x 1.064 MiB",
+        "H2D canonical.hfbcan_projection 34x 0.038 MiB",
+        "D2H broyden.beta_work_dot_packet 31x 0.007 MiB"
+      ],
+      "comparison_to_default": "overall_max_abs_diff_vs_default=0.000e+00"
+    },
+    "cr50_high_temperature_paired_optin": {
+      "root": "audit_runs/hfb682_cr50_t30_thermal_packet_finalguard_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "energy": -515.114182,
+      "rows": "29/0",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.188,
+      "default_transfer_h2d_mib": 0.044,
+      "default_transfer_d2h_mib": 0.209,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 59x 0.119 MiB",
+        "D2H hfbdiag.final_canonical_packet 26x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 26x 0.006 MiB"
+      ],
+      "comparison_to_default": "overall_max_abs_diff_vs_default=1.200e-05",
+      "remaining_issue": "Only final angular-momentum printed lines differ at 1e-5 scale; do not promote this branch yet."
+    }
+  },
+  "build_and_checks": [
+    "make -C code/src gpu passed in 1:13.95 with maxrss_kb=601704; known iz_abdc warning only",
+    "No CUDA/cuSOLVER/NaN/fatal/STOP markers found in the post-guard Ca48 and Cr50 audit logs",
+    "Ca48 weak-pairing opt-in now falls back to the safe full-column path and exactly matches the default GPU output",
+    "Cr50 high-temperature paired opt-in preserves energy/components and reduces transfer, but remains validation-only due final J printed diff"
+  ],
+  "next_steps": [
+    "Do not make HFBTHO_HFB680_THERMAL_FINAL_PACKET source-default.",
+    "If continuing this packet family, either reproduce legacy final-J summation exactly for high-temperature paired branches or keep the packet scoped to cases whose final-J lines are strict-clean.",
+    "Continue true finite-temperature residency work on the remaining CPU-coupled thermal feedback owners rather than treating final-report packet reduction as full residency."
+  ]
+}

@@ -974,7 +974,12 @@ Finite temperature:
   canonical projection while publishing zero-temperature packet `rho/ak` for
   final `J`, restoring the baseline final `<Jx^2>` lines under opt-in. Default
   behavior remains the pre-edit full-column path until broader
-  finite-temperature reference-root evidence is collected.
+  finite-temperature reference-root evidence is collected. HFB-682 broadens
+  the check to Cr50 T=3.0 and Ca48 T=0.5 weak-pairing: the paired Cr50 branch
+  reduces transfer under opt-in but still has a tiny printed final-`J`
+  difference, while the weak-pairing/collapsed branch is explicitly guarded
+  back to the safe full-column path because the compact paired packet corrupts
+  canonical reporting there.
 
 Blocking:
 

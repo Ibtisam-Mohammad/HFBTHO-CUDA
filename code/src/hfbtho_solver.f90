@@ -5049,7 +5049,8 @@ Contains
 			                  (.Not. canonical_wavefunctions)
 		             thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
 		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
-		                  (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		                  (nd >= 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 		                  (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
 		             small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -6644,7 +6645,8 @@ Contains
 			               (.Not. canonical_wavefunctions)
 		          thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
 		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
-		               (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		               (nd >= 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+		               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 		               (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
 		          small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
