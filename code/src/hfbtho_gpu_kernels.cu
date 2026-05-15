@@ -55,6 +55,15 @@ static cudaError_t gpu_kernel_audited_memcpy(void* dst, const void* src, size_t 
     return err;
 }
 
+static cudaError_t gpu_kernel_h2d_ordered_memcpy(void* dst, const void* src, size_t nbytes,
+                                                 const char* label) {
+    if (gpu_kernel_transfer_audit_enabled_c()) {
+        return gpu_kernel_audited_memcpy(dst, src, nbytes, cudaMemcpyHostToDevice,
+                                         "H2D", label);
+    }
+    return cudaMemcpyAsync(dst, src, nbytes, cudaMemcpyHostToDevice, 0);
+}
+
 extern "C" {
 // Global Handle & Workspace Caching
 cusolverDnHandle_t cusolverH = NULL;
@@ -7719,10 +7728,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         }
     }
     if (use_fused_curv_history) {
-        cudaError_t gamma_copy_status = gpu_kernel_audited_memcpy(
+        cudaError_t gamma_copy_status = gpu_kernel_h2d_ordered_memcpy(
             d_work_broyden, h_broyden_dot_packet,
-            (size_t)iter_used * sizeof(double), cudaMemcpyHostToDevice,
-            "H2D", "broyden.gamma_vector");
+            (size_t)iter_used * sizeof(double), "broyden.gamma_vector");
         if (gamma_copy_status == cudaSuccess) {
             int threads = 256;
             int blocks = (n + threads - 1) / threads;

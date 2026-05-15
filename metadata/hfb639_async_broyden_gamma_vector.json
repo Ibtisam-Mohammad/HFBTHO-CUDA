@@ -1,0 +1,120 @@
+{
+  "id": "HFB-639",
+  "date_utc": "2026-05-15",
+  "title": "Use ordered async production copy for fused Broyden gamma vector",
+  "classification": "source-level Broyden host-stall reduction with rejected tail-shortcut probes",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added gpu_kernel_h2d_ordered_memcpy. When HFBTHO_GPU_TRANSFER_AUDIT is enabled it preserves the existing synchronous audited H2D copy; otherwise it enqueues cudaMemcpyAsync on the default stream. The fused Broyden curvature gamma-vector packet now uses this helper before k_broyden_apply_curvature_history."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added structural coverage that the fused Broyden gamma-vector path uses the ordered async helper and retains the broyden.gamma_vector audit label."
+    }
+  ],
+  "physics_scope": {
+    "changed": "Copy scheduling for the host-computed Broyden gamma vector in non-audit production runs.",
+    "unchanged": [
+      "Modified Broyden beta/work construction and host DSYTRF/DSYTRI solve",
+      "fused curvature history formula",
+      "default stream ordering between gamma-vector copy and curvature kernel",
+      "residual max, mix decision, rows, energies, and final observables"
+    ],
+    "audit_policy": "Audited runs intentionally keep synchronous cudaMemcpy through gpu_kernel_audited_memcpy so measured transfer timing remains truthful."
+  },
+  "validation": [
+    {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 132,
+      "wall_seconds": 1.75,
+      "max_rss_kb": 28604
+    },
+    {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_seconds": 53.38,
+      "max_rss_kb": 590208,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1887): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb639_async_gamma_icoum4_20260515",
+      "reference_root": "audit_runs/hfb638_pinned_expect_scalar_cr50_20260515/gpu-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds_case": 10.1,
+      "wall_seconds_tool": 13.38,
+      "max_rss_kb": 373392,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": 0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_percent": 100.0,
+      "gpu_mean_util_percent": 69.2,
+      "gpu_max_memory_mib": 3427,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_time_seconds": 0.047043,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 20x/0.977 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb639_async_gamma_icou2_20260515",
+      "reference_root": "audit_runs/hfb638_pinned_expect_scalar_icou2_20260515/gpu-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds_case": 5.4,
+      "wall_seconds_tool": 7.19,
+      "max_rss_kb": 366500,
+      "energy": -441.141157,
+      "rows": "26/26",
+      "row_status": 0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_percent": 100.0,
+      "gpu_mean_util_percent": 62.6,
+      "gpu_max_memory_mib": 3335,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "transfer_time_seconds": 0.039216
+    }
+  ],
+  "rejected_hypotheses": [
+    {
+      "hypothesis": "Disable HFB-575 fused Broyden curvature by default to remove the tiny repeated broyden.gamma_vector H2D packet.",
+      "run_dir": "audit_runs/hfb639_fused_curv_off_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "Rejected for default promotion. The run is physics-exact at 45/45 and removes the gamma-vector H2D label, but wrapper wall time is worse than the fresh default control and it does not address the dominant density/field boundary."
+    },
+    {
+      "hypothesis": "Fused-curvature-off might make MIN_ITER=31 mirror-none tail takeover row-safe.",
+      "run_dir": "audit_runs/hfb639_min31_fused_off_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "Rejected. The run remains near-threshold-tail rejected at 49/45, with energy/final-observable shift of about 1e-6 despite reducing density/field packet count to 19."
+    },
+    {
+      "hypothesis": "HFB580 field-only start31 can remove field H2D while preserving the CPU density mirror and strict rows.",
+      "run_dir": "audit_runs/hfb639_hfb580_start31_field_only_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "Rejected. The run is solver-clean but row-rejected at 49/45 and increases D2H because the residual-tail default was disabled for isolation."
+    },
+    {
+      "hypothesis": "HFB580 field-only start32 without residual mirror-none takeover may be a safe standalone default.",
+      "run_dir": "audit_runs/hfb639_hfb580_start32_field_only_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "Not promoted. Rows remain exact, but disabling the existing residual-tail default increases density/field transfers to 23 packets, so it is not a net performance/residency improvement over the current source default."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA Error|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb639_async_gamma_icoum4_20260515 audit_runs/hfb639_async_gamma_icou2_20260515 audit_runs/hfb639_fused_curv_off_probe_20260515 audit_runs/hfb639_min31_fused_off_probe_20260515 audit_runs/hfb639_hfb580_start31_field_only_20260515 audit_runs/hfb639_hfb580_start32_field_only_20260515 -g '*.*'",
+    "status": "passed_no_matches"
+  },
+  "remaining_blocker": "HFB-108 remains blocked by the pre-iteration-32 D1S icou=-4 CPU field-authority boundary: repeated densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D. Fresh HFB-639 probes strengthen the conclusion that lowering tail start or disabling fused Broyden is not the repair; the next repair must target coherent fixed-point/source-authority ownership."
+}

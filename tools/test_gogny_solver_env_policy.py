@@ -834,6 +834,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb575_broyden_fused_curv_is_enabled", kernels)
         self.assertIn("hfb575_broyden_fused_curv_enabled = 1;", kernels)
         self.assertIn("k_broyden_apply_curvature_history", kernels)
+        self.assertIn("gpu_kernel_h2d_ordered_memcpy", kernels)
+        self.assertIn("return cudaMemcpyAsync(dst, src, nbytes, cudaMemcpyHostToDevice, 0);", kernels)
         self.assertIn('"broyden.gamma_vector"', kernels)
         self.assertIn("residual_max_pair_required", kernels)
         self.assertIn("int fetch_brin_pair", kernels)
