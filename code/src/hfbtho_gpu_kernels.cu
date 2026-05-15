@@ -74,8 +74,13 @@ static size_t seed_h_capacity_cached = 0, seed_l_capacity_cached = 0, seed_ntx_c
 static size_t seed_h_values_cached = 0, seed_l_values_cached = 0;
 static bool seed_x_values_ready = false, seed_w_values_ready = false;
 static long long seed_geometry_last_copy_bytes = 0;
+static int* d_qp_structure_pair_packet = NULL;
+static int* h_qp_structure_pair_packet = NULL;
+static int qp_structure_pair_capacity = 0;
 static void free_seed_geometry_cache();
+static void free_qp_structure_pair_cache();
 static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx);
+static bool ensure_qp_structure_pair_cache(int n);
 static bool upload_seed_geometry_x_values(int ngh, int ngl, const double* h_xh, const double* h_xl);
 static bool upload_seed_geometry_w_values(int ngh, int ngl, const double* h_wh, const double* h_wl);
 void gpu_hfbdiag_scratch_finalize();
@@ -119,6 +124,7 @@ void gpu_solver_finalize() {
         d_info_cached = NULL;
     }
     free_seed_geometry_cache();
+    free_qp_structure_pair_cache();
 }
 
 // ----------------------------------------------------------------------
@@ -182,6 +188,83 @@ void gpu_copy_integers_h2d(int size, int* h_ptr, int* d_ptr) {
                 size, h_ptr, d_ptr, cudaGetErrorString(err));
     }
     // CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, sz, cudaMemcpyHostToDevice));
+}
+
+static void free_qp_structure_pair_cache() {
+    if (d_qp_structure_pair_packet != NULL) {
+        cudaFree(d_qp_structure_pair_packet);
+        d_qp_structure_pair_packet = NULL;
+    }
+    if (h_qp_structure_pair_packet != NULL) {
+        free(h_qp_structure_pair_packet);
+        h_qp_structure_pair_packet = NULL;
+    }
+    qp_structure_pair_capacity = 0;
+}
+
+static bool ensure_qp_structure_pair_cache(int n) {
+    if (n <= 0) return false;
+    if (qp_structure_pair_capacity >= n &&
+        d_qp_structure_pair_packet != NULL &&
+        h_qp_structure_pair_packet != NULL) {
+        return true;
+    }
+
+    free_qp_structure_pair_cache();
+    h_qp_structure_pair_packet = (int*)malloc((size_t)2 * (size_t)n * sizeof(int));
+    if (h_qp_structure_pair_packet == NULL) return false;
+
+    cudaError_t err = cudaMalloc((void**)&d_qp_structure_pair_packet,
+                                 (size_t)2 * (size_t)n * sizeof(int));
+    if (err != cudaSuccess) {
+        printf("[GPU_ALLOC_ERROR] qp_structure_pair_packet n=%d bytes=%zu err=%s\n",
+               n, (size_t)2 * (size_t)n * sizeof(int), cudaGetErrorString(err));
+        free_qp_structure_pair_cache();
+        return false;
+    }
+
+    qp_structure_pair_capacity = n;
+    return true;
+}
+
+__global__ void k_unpack_qp_structure_pair(
+        int n, const int* d_packet, int* d_kpwi, int* d_kqp) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= n) return;
+    d_kpwi[idx] = d_packet[idx];
+    d_kqp[idx] = d_packet[n + idx];
+}
+
+int gpu_copy_qp_structure_pair_h2d(
+        int n, const int* h_kpwi, const int* h_kqp, int* d_kpwi, int* d_kqp) {
+    if (n <= 0) return 1;
+    if (h_kpwi == NULL || h_kqp == NULL || d_kpwi == NULL || d_kqp == NULL) return 0;
+    if (!ensure_qp_structure_pair_cache(n)) return 0;
+
+    memcpy(h_qp_structure_pair_packet, h_kpwi, (size_t)n * sizeof(int));
+    memcpy(h_qp_structure_pair_packet + n, h_kqp, (size_t)n * sizeof(int));
+
+    cudaError_t copy_err = gpu_kernel_audited_memcpy(
+        d_qp_structure_pair_packet, h_qp_structure_pair_packet,
+        (size_t)2 * (size_t)n * sizeof(int), cudaMemcpyHostToDevice,
+        "H2D", "qp.K_struct_pair");
+    if (copy_err != cudaSuccess) {
+        printf("[GPU_ERROR] gpu_copy_qp_structure_pair_h2d copy failed n=%d err=%s\n",
+               n, cudaGetErrorString(copy_err));
+        return 0;
+    }
+
+    int threads = 256;
+    int blocks = (n + threads - 1) / threads;
+    k_unpack_qp_structure_pair<<<blocks, threads>>>(
+        n, d_qp_structure_pair_packet, d_kpwi, d_kqp);
+    cudaError_t launch_err = cudaGetLastError();
+    if (launch_err != cudaSuccess) {
+        printf("[GPU_ERROR] gpu_copy_qp_structure_pair_h2d unpack failed n=%d err=%s\n",
+               n, cudaGetErrorString(launch_err));
+        return 0;
+    }
+    return 1;
 }
 
 void gpu_get_matrix_d2h(int rows, int cols, double* d_ptr, double* h_ptr) {

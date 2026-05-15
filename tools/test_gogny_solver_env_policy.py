@@ -1602,6 +1602,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)", state)
         self.assertIn("Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)", state)
 
+    def test_hfb627_qp_structure_pair_upload_keeps_fallback(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("gpu_copy_qp_structure_pair_h2d", bridge)
+        self.assertIn("gpu_copy_qp_structure_pair_h2d", state)
+        self.assertIn("k_unpack_qp_structure_pair", kernels)
+        self.assertIn('"H2D", "qp.K_struct_pair"', kernels)
+        self.assertIn("free_qp_structure_pair_cache()", kernels)
+        self.assertIn("struct_pair_status == 0_C_INT", state)
+        self.assertIn("Trim(label_base)//'.Kpwi'", state)
+        self.assertIn("Trim(label_base)//'.Kqp'", state)
+
     def test_hfb592_d1s_compact_field_packets_enqueue_async_h2d_safely(self) -> None:
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")

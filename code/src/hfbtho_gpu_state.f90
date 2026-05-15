@@ -11,6 +11,7 @@ Module HFBTHO_GPU_State
        gpu_allocate_pinned_double, gpu_free_pinned_double, &
        gpu_copy_matrix_h2d_async, gpu_default_stream_synchronize, &
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
+       gpu_copy_qp_structure_pair_h2d, &
        gpu_seed_vhb_constants, &
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
@@ -662,6 +663,7 @@ Contains
 
     Integer(C_INT) :: c_kl, c_nsums
     Integer(ipr) :: audit_t0
+    Integer(C_INT) :: struct_pair_status
     Type(C_PTR) :: d_pn, d_eval, d_er, d_dr, d_uk, d_sums
     Character(Len=64) :: label_base
 
@@ -822,6 +824,7 @@ Contains
     Integer(C_INT) :: c_nuv, c_nqp, c_stage
     Integer(ipr) :: n_uv, n_qp, n_stage
     Integer(ipr) :: audit_t0
+    Integer(C_INT) :: struct_pair_status
     Type(C_PTR) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
     Character(Len=64) :: label_base
     Logical :: keep_structure, upload_structure, thermal_stage_sync
@@ -886,13 +889,16 @@ Contains
     End If
 
     If (upload_structure) Then
-      Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
-      Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+      struct_pair_status = gpu_copy_qp_structure_pair_h2d(c_nqp, h_Kpwi, h_Kqp, d_Kpwi, d_Kqp)
+      If (struct_pair_status == 0_C_INT) Then
+        Call gpu_transfer_audit_begin(audit_t0)
+        Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
+        Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
 
-      Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
-      Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+        Call gpu_transfer_audit_begin(audit_t0)
+        Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
+        Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+      End If
     End If
 
     If (.Not. thermal_stage_sync) Then
@@ -924,6 +930,7 @@ Contains
 
     Integer(C_INT) :: c_nuv, c_nqp, c_nstruct
     Integer(ipr) :: audit_t0
+    Integer(C_INT) :: struct_pair_status
     Type(C_PTR) :: d_Kpwi, d_Kqp, d_fT
     Character(Len=64) :: label_base
     Logical :: do_ensure, keep_structure, upload_structure, upload_temperature, keep_scalar_metadata
@@ -962,13 +969,16 @@ Contains
     End If
 
     If (upload_structure .And. c_nstruct > 0_C_INT) Then
-      Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_copy_integers_h2d(c_nstruct, h_Kpwi, d_Kpwi)
-      Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
+      struct_pair_status = gpu_copy_qp_structure_pair_h2d(c_nstruct, h_Kpwi, h_Kqp, d_Kpwi, d_Kqp)
+      If (struct_pair_status == 0_C_INT) Then
+        Call gpu_transfer_audit_begin(audit_t0)
+        Call gpu_copy_integers_h2d(c_nstruct, h_Kpwi, d_Kpwi)
+        Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
 
-      Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_copy_integers_h2d(c_nstruct, h_Kqp, d_Kqp)
-      Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
+        Call gpu_transfer_audit_begin(audit_t0)
+        Call gpu_copy_integers_h2d(c_nstruct, h_Kqp, d_Kqp)
+        Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
+      End If
     End If
 
     If (upload_temperature) Then

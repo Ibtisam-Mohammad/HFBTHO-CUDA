@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 10:53 UTC
+Last updated: 2026-05-15 11:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-625 broadens the HFB-613 resident local-field
+Latest validation increment: HFB-627 packetizes QP structure metadata uploads.
+The previous separate `hfbdiag.Kpwi` and `hfbdiag.Kqp` H2D uploads now use one
+audited `qp.K_struct_pair` packet followed by a device scatter back into the
+existing Kpwi/Kqp buffers. This is a physics-neutral launch cleanup: HFBdiag,
+rk/ak, density, Gogny local-pack, residual, Broyden, row, and final-observable
+contracts are unchanged, and the old separate-copy path remains as a fallback.
+Fresh validation after rebuild (`0:54.16`, max RSS `590636 KB`, known
+`iz_abdc` warning only): Cr50 D1S `icou=2` remains exact (`26/26`, energy
+`-441.141157`, sustained GPU, `H2D/D2H=0.025/0.029 MiB`), and Cr50 D1S
+`icou=-4` remains exact (`45/45`, energy `-441.183151`, sustained GPU,
+`H2D/D2H=1.042/1.064 MiB`). The transfer summaries show
+`qp.K_struct_pair 2x/0.003 MiB` and no `hfbdiag.Kpwi` or `hfbdiag.Kqp` labels.
+Marker scans are clean and the env-policy unittest suite passed `132` tests.
+HFB-626 rejected two tempting promotions before HFB-627: iteration-31
+field-only takeover remains row-rejected even though field-shadow deltas are
+roundoff-size, and the older HFB336 `icou=-4` Woods-Saxon startup seed remains
+row-rejected. The dominant HFB-108 blocker is still the pre-iteration-32
+`densit.ro_dj_bulk` / `state.field_arrays_d1s_compact_no_pair_bulk` boundary.
+
+Previous validation increment: HFB-625 broadens the HFB-613 resident local-field
 scalar cache by normalizing unused lambda slots for every CUDA local-field
 scalar packet, not just the compact no-pair D1S path. The CUDA field kernels do
 not consume scalar slots `18/19` (`ala(1:2)`), so changing lambda feedback no

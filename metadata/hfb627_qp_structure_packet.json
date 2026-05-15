@@ -1,0 +1,87 @@
+{
+  "id": "HFB-627",
+  "title": "Packetize QP structure metadata uploads",
+  "classification": "accepted_narrow_residency_performance_cleanup",
+  "summary": "Kpwi/Kqp quasiparticle structure metadata uploads now use one packed H2D packet plus a device scatter, with a fail-closed fallback to the old separate copies. This removes the two separate hfbdiag.Kpwi and hfbdiag.Kqp transfer labels from representative D1S runs without changing HFBdiag, density, Gogny field, local-pack, residual, Broyden, row, or final-observable physics.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added a cached integer pair packet, one audited H2D copy labelled qp.K_struct_pair, and a scatter kernel that restores the existing separate device Kpwi/Kqp buffers."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Exposed gpu_copy_qp_structure_pair_h2d to Fortran."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "summary": "Routes both full QP sync and metadata-only QP sync through the packed structure upload, while falling back to the previous separate Kpwi/Kqp copies on failure."
+    }
+  ],
+  "physics_contract": {
+    "changed": false,
+    "reason": "The packed transfer only transports integer indices already copied in the previous implementation. The destination device arrays and all downstream rk/ak, density, HFBdiag, and Broyden consumers are unchanged."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:54.16",
+      "max_rss_kb": 590636,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 132,
+      "wall_time": "0:01.44",
+      "max_rss_kb": 28480
+    },
+    "cr50_d1s_icou2": {
+      "run": "audit_runs/hfb627_qp_struct_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "status": "solver_clean",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "transfer_change": "hfbdiag.Kpwi/hfbdiag.Kqp are replaced by qp.K_struct_pair 2x/0.003 MiB"
+    },
+    "cr50_d1s_icoum4": {
+      "run": "audit_runs/hfb627_qp_struct_packet_icoum4_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver_clean",
+      "rows": "45/45",
+      "row_status": "0",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_change": "hfbdiag.Kpwi/hfbdiag.Kqp are replaced by qp.K_struct_pair 2x/0.003 MiB"
+    },
+    "marker_scan": {
+      "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV\" audit_runs/hfb627_qp_struct_packet_icou2_20260515 audit_runs/hfb627_qp_struct_packet_icoum4_20260515 -g '*.*'",
+      "status": "clean_no_matches"
+    }
+  },
+  "related_rejected_probes": [
+    {
+      "name": "hfb626_tail31_field_only_probe",
+      "run": "audit_runs/hfb626_tail31_field_only_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "rejected",
+      "reason": "Starting D1S device-field takeover at iteration 31 gives 49/45 near-threshold-tail rows and energy -441.183150 even though the run is solver-clean."
+    },
+    {
+      "name": "hfb626_field_shadow_iter31",
+      "run": "audit_runs/hfb626_field_shadow_iter31_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "diagnostic",
+      "finding": "At the first unsafe field-only takeover iteration, compact D1S local fields match CPU to roundoff: max deltas are vn 2.84e-14, vp 4.26e-14, vsn/vsp 3.55e-15, vhbn/vhbp 0. This rejects a gross local-field algebra bug as the tail31 source."
+    },
+    {
+      "name": "hfb626_icoum4_ws_seed_probe",
+      "run": "audit_runs/hfb626_icoum4_ws_seed_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "rejected",
+      "reason": "The older HFB336 icou=-4 Woods-Saxon startup seed path remains row-nonpromotable in the current chain: 64/45 near-threshold-tail rows."
+    }
+  ],
+  "remaining_blocker": "The Cr50 D1S icou=-4 publication blocker remains the validated pre-iteration-32 CPU field-authority boundary: repeated densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D. HFB626 evidence says iteration-31 field algebra is roundoff-close, so the next correctness work should focus on fixed-point/Broyden feedback sensitivity rather than local-field formula repair."
+}

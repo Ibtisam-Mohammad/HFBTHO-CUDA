@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 07:32 UTC
+Last updated: 2026-05-15 11:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -115,6 +115,22 @@ the six packed fields agree with CPU to roundoff at the start-13 takeover, so
 the failure is not a pack-field value bug. The current repair target is a
 complete fixed-point feedback transaction, not piecemeal field-source swaps.
 
+HFB-626 rechecks the current rebuilt tail31 boundary. A one-sided field-only
+takeover at iteration `31` is still rejected (`49/45` rows), and the
+iteration-31 field shadow shows compact D1S fields match CPU to roundoff
+(`vn <= 2.84e-14`, `vp <= 4.26e-14`, spin/kinetic fields at or below
+`3.55e-15`). The older HFB336 `icou=-4` Woods-Saxon startup seed probe is also
+still row-rejected (`64/45`). These results keep the active repair target on
+fixed-point/Broyden feedback sensitivity and CPU field-authority boundaries,
+not on local-field algebra or startup seed promotion.
+
+HFB-627 is a narrow accepted performance/residency cleanup: QP structure
+metadata (`Kpwi/Kqp`) now uploads as one packed `qp.K_struct_pair` H2D packet
+and scatters back into the existing device arrays. Cr50 D1S `icou=2` remains
+`26/26`; Cr50 D1S `icou=-4` remains `45/45`; marker scans are clean. This
+reduces metadata copy launches but does not change the dominant C5 blocker:
+`densit.ro_dj_bulk` D2H plus `state.field_arrays_d1s_compact_no_pair_bulk` H2D.
+
 HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
 feedback without adding another source path. At iterations `23-24`, default
 and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
@@ -222,7 +238,7 @@ publication claim.
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked density, residual map, lambda trajectory, and final state reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint vectors and collective/projection observables are resident or explicitly one-shot. |
 | M11 | Final observables, canonical basis, reporting | Partial | 55% | Hot-loop observables are device-produced; remaining host output is one-shot and non-feedback. |
-| M12 | Performance, burst reduction, kernel overhead | Partial | 62% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
+| M12 | Performance, burst reduction, kernel overhead | Partial | 63% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
 | M13 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -242,8 +258,10 @@ publication claim.
 - [x] HFB-394: move HFB-350 brin-seed handoff tracing to the selected-point gather path.
 - [x] HFB-395: add combined active-feedback pre-Broyden snapshot telemetry for selected lanes plus the dynamic max-residual lane without full-vector D2H.
 - [x] HFB-600: extend Gogny local-field shadow to an iteration range and rule out compact D1S `icou=-4` local-field algebra as the current tail13 blocker.
-- [ ] Correlate HFB-395 with HFB-349/HFB-350 to decide whether the remaining active-feedback owner is post-Gogny brout production, incoming brin seed, or Broyden-history residual save.
-- [ ] Add expectation/lambda/host-mirror feedback range tracing over the HFB-600 unsafe window before changing field kernels again.
+- [x] HFB-626: reject rebuilt tail31 field-only takeover and HFB336 startup seed promotion; field shadow keeps local D1S field algebra off the active repair list.
+- [x] HFB-627: packetize QP structure metadata uploads without changing rows, energies, or final observables.
+- [ ] Correlate fixed-point/Broyden feedback traces with the current HFB-626 finding to decide whether the remaining active-feedback owner is incoming brin seed, ALambda feedback, or residual-history save.
+- [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.

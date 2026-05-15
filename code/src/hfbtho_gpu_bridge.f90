@@ -66,6 +66,15 @@ Module HFBTHO_GPU
             Integer(C_Int), Intent(In) :: h_data(*)
             Type(C_Ptr), Value :: d_data
         End Subroutine gpu_copy_integers_h2d
+
+        Function gpu_copy_qp_structure_pair_h2d(size, h_kpwi, h_kqp, d_kpwi, d_kqp) Result(status) &
+             Bind(C, Name="gpu_copy_qp_structure_pair_h2d")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Integer(C_Int), Intent(In) :: h_kpwi(*), h_kqp(*)
+            Type(C_Ptr), Value :: d_kpwi, d_kqp
+            Integer(C_Int) :: status
+        End Function gpu_copy_qp_structure_pair_h2d
         
         Subroutine gpu_copy_integers_d2h(size, d_data, h_data) Bind(C, Name="gpu_copy_integers_d2h")
             Use Iso_C_Binding
