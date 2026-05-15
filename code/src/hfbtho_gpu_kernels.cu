@@ -173,6 +173,28 @@ void gpu_get_matrix_d2h(int rows, int cols, double* d_ptr, double* h_ptr) {
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr, size, cudaMemcpyDeviceToHost));
 }
 
+__global__ void k_pack_density_ro_dj_bulk(int nghl, const double* d_ro, const double* d_dj, double* d_packet) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int two_cols = 2 * nghl;
+    int total = 2 * two_cols;
+    if (idx >= total) return;
+
+    if (idx < two_cols) {
+        d_packet[idx] = d_ro[idx];
+    } else {
+        d_packet[idx] = d_dj[idx - two_cols];
+    }
+}
+
+void gpu_pack_density_ro_dj_bulk(int nghl, double* d_ro, double* d_dj, double* d_packet) {
+    int total = 4 * nghl;
+    if (total <= 0) return;
+    int threads = 256;
+    int blocks = (total + threads - 1) / threads;
+    k_pack_density_ro_dj_bulk<<<blocks, threads>>>(nghl, d_ro, d_dj, d_packet);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_ptr) {
     size_t size = (size_t)nvals * sizeof(double);
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));

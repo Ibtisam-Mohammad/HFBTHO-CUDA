@@ -150,6 +150,11 @@
       "note": "HFB-562 bulk D1S icou=-4 vanishing-pairing mode-1 final packet publication; requires the validated HFB-560 full final packet path."
     },
     {
+      "pattern": "^HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR$",
+      "status": "validation-opt-in",
+      "note": "HFB-563 default-off fused D1S local-no-tau density mirror; preserves CPU local-field authority while packing ro and dj into one D2H transfer."
+    },
+    {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
       "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."

@@ -31,6 +31,7 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_sfiz_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_srfi_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_sfir_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_d1s_ro_dj_mirror_persist = C_NULL_PTR
 
   ! Persistent device pointers for packing inputs
   Type(C_PTR), Save, Public :: d_QHLA_persist = C_NULL_PTR
@@ -308,6 +309,7 @@ Contains
     Call gpu_allocate_matrices(nghl, 2_4, d_sfiz_persist)
     Call gpu_allocate_matrices(nghl, 2_4, d_srfi_persist)
     Call gpu_allocate_matrices(nghl, 2_4, d_sfir_persist)
+    Call gpu_allocate_matrices(nghl, 4_4, d_d1s_ro_dj_mirror_persist)
     
     ! Allocate skyrme fields
     Call gpu_allocate_matrices(nghl, 1_4, d_vn_persist)
@@ -1527,6 +1529,7 @@ Contains
     Call gpu_free(d_sfiz_persist)
     Call gpu_free(d_srfi_persist)
     Call gpu_free(d_sfir_persist)
+    Call gpu_free(d_d1s_ro_dj_mirror_persist)
     
     Call gpu_free(d_vn_persist)
     Call gpu_free(d_vp_persist)
@@ -1585,6 +1588,7 @@ Contains
     d_sfiz_persist = C_NULL_PTR
     d_srfi_persist = C_NULL_PTR
     d_sfir_persist = C_NULL_PTR
+    d_d1s_ro_dj_mirror_persist = C_NULL_PTR
     d_vn_persist = C_NULL_PTR
     d_vp_persist = C_NULL_PTR
     d_dvn_persist = C_NULL_PTR

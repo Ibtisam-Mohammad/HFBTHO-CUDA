@@ -26,6 +26,8 @@ Module HFBTHO_Densit_GPU
   Logical, Save :: gogny_densit_trace_enabled = .False.
   Integer(ipr), Save :: gogny_densit_trace_start = 1_ipr
   Integer(ipr), Save :: gogny_densit_trace_end = Huge(0_ipr)
+  Real(pr), Allocatable, Save :: d1s_ro_dj_bulk_mirror_host(:)
+  Integer(ipr), Save :: d1s_ro_dj_bulk_mirror_nghl = 0_ipr
 
 Contains
 
@@ -64,6 +66,7 @@ Contains
     Integer(ipr) :: gogny_density_trace_ihli, trace_n_states_common
     Logical :: hfb101_densit_input_trace, gogny_densit_point_trace, trace_qp_ready_before
     Logical :: d1s_local_pairing_inactive
+    Logical :: d1s_ro_dj_bulk_mirror_active
     Logical :: densit_pair_launch
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
@@ -780,11 +783,30 @@ Contains
        d1s_local_pairing_inactive = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
             host_mirror_mode == densit_host_mirror_d1s_local_no_tau) .And. &
             (CpV0(0) == zero) .And. (CpV0(1) == zero)
+       d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
+            hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        If(host_mirror_mode /= densit_host_mirror_none) Then
           ! 6. Retrieve the host mirror needed by the active CPU path.
-          Call gpu_transfer_audit_begin(audit_t0)
-          Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, ro)
-          Call gpu_transfer_audit_end('densit.ro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          If(d1s_ro_dj_bulk_mirror_active) Then
+             If((.Not. Allocated(d1s_ro_dj_bulk_mirror_host)) .Or. &
+                  d1s_ro_dj_bulk_mirror_nghl /= nghl) Then
+                If(Allocated(d1s_ro_dj_bulk_mirror_host)) Deallocate(d1s_ro_dj_bulk_mirror_host)
+                Allocate(d1s_ro_dj_bulk_mirror_host(4*nghl))
+                d1s_ro_dj_bulk_mirror_nghl = nghl
+             End If
+             Call gpu_pack_density_ro_dj_bulk(c_nghl, d_ro_persist, d_dj_persist, d_d1s_ro_dj_mirror_persist)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 4, d_d1s_ro_dj_mirror_persist, d1s_ro_dj_bulk_mirror_host)
+             Call gpu_transfer_audit_end('densit.ro_dj_bulk', 'D2H', Int(c_nghl, i8) * 4_i8 * 8_i8, audit_t0)
+             ro(:,1) = d1s_ro_dj_bulk_mirror_host(1:nghl)
+             ro(:,2) = d1s_ro_dj_bulk_mirror_host(nghl+1:2*nghl)
+             dj(:,1) = d1s_ro_dj_bulk_mirror_host(2*nghl+1:3*nghl)
+             dj(:,2) = d1s_ro_dj_bulk_mirror_host(3*nghl+1:4*nghl)
+          Else
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, ro)
+             Call gpu_transfer_audit_end('densit.ro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          End If
        End If
        If(host_mirror_mode /= densit_host_mirror_none .And. host_mirror_mode /= densit_host_mirror_ro_only) Then
           If(host_mirror_mode == densit_host_mirror_ro_dro) Then
@@ -807,9 +829,11 @@ Contains
                 Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, dro)
                 Call gpu_transfer_audit_end('densit.dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
              End If
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_get_matrix_d2h(c_nghl, 2, d_dj_persist, dj)
-             Call gpu_transfer_audit_end('densit.dj', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             If(.Not. d1s_ro_dj_bulk_mirror_active) Then
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(c_nghl, 2, d_dj_persist, dj)
+                Call gpu_transfer_audit_end('densit.dj', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             End If
              If(d1s_local_pairing_inactive) Then
                 aka = zero
              Else If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &

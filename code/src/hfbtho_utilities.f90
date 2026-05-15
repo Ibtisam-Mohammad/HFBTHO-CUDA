@@ -380,6 +380,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb561_icoum4_full_packet_bulk_enabled = .False.
   Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_initialized = .False.
   Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_enabled = .False.
+  Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_initialized = .False.
+  Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3718,6 +3720,28 @@ Contains
     Call init_hfb562_icoum4_vanishing_packet_bulk()
     hfb562_icoum4_vanishing_packet_bulk_is_enabled = hfb562_icoum4_vanishing_packet_bulk_enabled
   End Function hfb562_icoum4_vanishing_packet_bulk_is_enabled
+  !=======================================================================
+  !> Initialize HFB-563 fused D1S local ro/dj mirror.
+  !>
+  !> This preserves CPU local-field authority in the accepted HFB-558/HFB-556
+  !> tail while reducing the density mirror from two D2H launches to one packed
+  !> D2H packet. It is intentionally default-off until broad truth-set audited.
+  !=======================================================================
+  Subroutine init_hfb563_d1s_ro_dj_bulk_mirror()
+    If(hfb563_d1s_ro_dj_bulk_mirror_initialized) Return
+
+    hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR', &
+         hfb563_d1s_ro_dj_bulk_mirror_enabled)
+    hfb563_d1s_ro_dj_bulk_mirror_initialized = .True.
+  End Subroutine init_hfb563_d1s_ro_dj_bulk_mirror
+  !=======================================================================
+  !> True when D1S local-no-tau host mirrors may pack ro/dj in one D2H.
+  !=======================================================================
+  Logical Function hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
+    Call init_hfb563_d1s_ro_dj_bulk_mirror()
+    hfb563_d1s_ro_dj_bulk_mirror_is_enabled = hfb563_d1s_ro_dj_bulk_mirror_enabled
+  End Function hfb563_d1s_ro_dj_bulk_mirror_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

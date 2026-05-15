@@ -1,0 +1,91 @@
+{
+  "ticket": "HFB-563",
+  "title": "Fuse accepted D1S local ro/dj host mirror into one D2H packet",
+  "status": "validated-default-off",
+  "date_utc": "2026-05-15",
+  "physics_position": {
+    "authority": "CPU local-field construction remains authoritative in the HFB-558/HFB-556 Coulomb-Gaussian tail.",
+    "change": "The GPU packs resident ro(:,1:2) and dj(:,1:2) into one device packet before a single host mirror D2H.",
+    "non_change": "No density value, spin-current value, field formula, Broyden state, or final canonical observable is redefined."
+  },
+  "gate": {
+    "env": "HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR",
+    "default": "off",
+    "scope": "densit_host_mirror_d1s_local_no_tau only",
+    "companion_stack": [
+      "HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1",
+      "HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1",
+      "HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1",
+      "HFBTHO_HFB479_J_DEVICE_RKAK=1",
+      "HFBTHO_EXPECT_SKIP_ITER_J=1"
+    ]
+  },
+  "implementation": {
+    "cuda_kernel": "gpu_pack_density_ro_dj_bulk",
+    "device_buffer": "d_d1s_ro_dj_mirror_persist",
+    "audit_label": "densit.ro_dj_bulk",
+    "replaces": [
+      "densit.ro",
+      "densit.dj"
+    ],
+    "bytes": "unchanged relative to separate ro+dj copies",
+    "call_count_effect": "accepted D1S local-no-tau mirror drops from two D2H calls per density mirror to one D2H call"
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB563_BUILD wall=%e maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu -j2",
+      "result": "pass",
+      "wall_sec": 45.21,
+      "maxrss_kb": 579556
+    },
+    "unit_policy": {
+      "commands": [
+        "python -m unittest tools.test_gogny_solver_env_policy -q",
+        "PYTHONPATH=tools python -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_default_path_regression -q",
+        "git diff --check"
+      ],
+      "result": "pass",
+      "notes": "pytest is not installed in this environment; unittest entrypoints were used."
+    },
+    "cr50_d1s_n08_icou_m4": {
+      "command": "python tools/gpu_serial_run.py --name hfb563-cr50-ro-dj-bulk-ref -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb562_combo_cr50_icoum4_final_packet_bulk_20260515/gpu-audit --output-root audit_runs/hfb563_cr50_ro_dj_bulk_ref_20260515 --sample-interval 1",
+      "result": "pass",
+      "wall_sec": 12.87,
+      "solver_elapsed_sec": 10.3,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "45/45 exact",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 1.699,
+      "transfer_d2h_mib": 1.788,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.7MiB/34x",
+        "H2D:state.field_arrays_d1s_compact_no_pair:1.6MiB/33x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_hfb562=0.000e+00"
+    },
+    "pb208_coul_exact": {
+      "command": "python tools/gpu_serial_run.py --name hfb563-pb208-ro-dj-bulk -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb562_combo_pb208_icoum4_final_packet_bulk_20260515/gpu-audit --output-root audit_runs/hfb563_pb208_ro_dj_bulk_20260515 --sample-interval 1",
+      "result": "pass",
+      "wall_sec": 18.53,
+      "solver_elapsed_sec": 18.7,
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.501110e-12,
+      "rows": "39/39 exact",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 1.642,
+      "transfer_d2h_mib": 1.823,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.4MiB/28x",
+        "H2D:state.field_arrays_d1s_compact_no_pair:1.3MiB/27x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.2MiB/2x"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_hfb562=2.501e-12"
+    }
+  },
+  "next": [
+    "Promote HFB-563 only after a broader D1S icou=-4 matrix confirms no hidden variant depends on separate ro/dj copy timing.",
+    "Continue from this exact CPU-field-authority boundary toward the real blocker: replacing the accepted-tail CPU local-field producer rather than merely packing its inputs."
+  ]
+}

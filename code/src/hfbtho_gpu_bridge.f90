@@ -59,6 +59,13 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_matrix_d2h
 
+        Subroutine gpu_pack_density_ro_dj_bulk(nghl, d_ro, d_dj, d_packet) &
+             Bind(C, Name="gpu_pack_density_ro_dj_bulk")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_ro, d_dj, d_packet
+        End Subroutine gpu_pack_density_ro_dj_bulk
+
         Subroutine gpu_get_vector_segment_d2h(offset, nvals, d_data, h_data) Bind(C, Name="gpu_get_vector_segment_d2h")
             Use Iso_C_Binding
             Integer(C_Int), Value :: offset, nvals

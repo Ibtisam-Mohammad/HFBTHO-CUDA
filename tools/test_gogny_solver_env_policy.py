@@ -263,6 +263,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("allhfb(ib)%arr(n1,n2)", solver)
         self.assertIn("HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK", policy)
 
+    def test_hfb563_d1s_ro_dj_bulk_mirror_is_default_off_and_packed(self) -> None:
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR", utilities)
+        self.assertIn("hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.", utilities)
+        self.assertIn("host_mirror_mode == densit_host_mirror_d1s_local_no_tau", densit_gpu)
+        self.assertIn("hfb563_d1s_ro_dj_bulk_mirror_is_enabled()", densit_gpu)
+        self.assertIn("gpu_pack_density_ro_dj_bulk", gpu_bridge)
+        self.assertIn("k_pack_density_ro_dj_bulk", kernels)
+        self.assertIn("densit.ro_dj_bulk", densit_gpu)
+        self.assertIn("HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR", policy)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
