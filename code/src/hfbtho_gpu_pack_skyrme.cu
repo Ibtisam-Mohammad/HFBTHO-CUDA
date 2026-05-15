@@ -19,6 +19,36 @@ __device__ int find_ib(int local_idx, int* d_allibro, int nbx) {
     return ans;
 }
 
+__device__ __forceinline__ double rn_add(double a, double b) {
+    return __dadd_rn(a, b);
+}
+
+__device__ __forceinline__ double rn_sub(double a, double b) {
+    return __dadd_rn(a, -b);
+}
+
+__device__ __forceinline__ double rn_mul(double a, double b) {
+    return __dmul_rn(a, b);
+}
+
+__device__ __forceinline__ double rn_muli(double a, int b) {
+    return rn_mul(a, static_cast<double>(b));
+}
+
+__device__ __forceinline__ double rn_sum3(double a, double b, double c) {
+    return rn_add(rn_add(a, b), c);
+}
+
+__device__ __forceinline__ double rn_sum4(double a, double b, double c, double d) {
+    return rn_add(rn_add(rn_add(a, b), c), d);
+}
+
+__device__ __forceinline__ double rn_sum7(
+    double a, double b, double c, double d, double e, double f, double g
+) {
+    return rn_add(rn_add(rn_add(rn_add(rn_add(rn_add(a, b), c), d), e), f), g);
+}
+
 __global__ void k_pack_skyrme(
     int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
     int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
@@ -193,6 +223,209 @@ __global__ void k_pack_skyrme(
     d_brout[i1] = sum_i1;
     d_brout[i2] = sum_i2;
     d_brout[i3] = sum_i3;
+}
+
+__global__ void k_pack_skyrme_cpu_order(
+    int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
+    int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
+    int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+    double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
+    double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+    double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+    double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+    double* d_vhbn, double* d_vhbp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+    double* d_rk, double* d_brout
+) {
+    constexpr int MAX_CPU_ORDER_ND = 256;
+    int ib = blockIdx.x + 1; // Fortran block index
+    if (ib > nbx || threadIdx.x != 0) return;
+
+    int nd = d_id[ib - 1];
+    if (nd <= 0 || nd > MAX_CPU_ORDER_ND) return;
+
+    int im = d_ia[ib - 1];
+    int ibx = ib + nbx;
+    int laplus = (parity_flag != 0) ? (ib + 1) / 2 : ib;
+    double xlap = (double)laplus;
+    double xlam = xlap - 1.0;
+    double xlap2 = xlap * xlap;
+    double xlam2 = xlam * xlam;
+
+    double OMPFIU[MAX_CPU_ORDER_ND];
+    double OMPFID[MAX_CPU_ORDER_ND];
+    double OMPFIUR[MAX_CPU_ORDER_ND];
+    double OMPFIDR[MAX_CPU_ORDER_ND];
+    double OMPFIUZ[MAX_CPU_ORDER_ND];
+    double OMPFIDZ[MAX_CPU_ORDER_ND];
+    double OMPFIUD2N[MAX_CPU_ORDER_ND];
+    double OMPFIDD2N[MAX_CPU_ORDER_ND];
+
+    int base_fortran = d_allibro[ib - 1];
+
+    for (int local_i = 0; local_i < nd * (nd + 1) / 2; ++local_i) {
+        int i0 = base_fortran + local_i;
+        int i1 = i0 + nhhdim;
+        int i2 = i0 + 2 * nhhdim;
+        int i3 = i0 + 3 * nhhdim;
+        if (i3 < brout_size) {
+            d_brout[i0] = 0.0;
+            d_brout[i1] = 0.0;
+            d_brout[i2] = 0.0;
+            d_brout[i3] = 0.0;
+        }
+    }
+
+    for (int ihil = 1; ihil <= nghl; ++ihil) {
+        double y = d_y[ihil - 1];
+        double y2 = y * y;
+        double xlamy = xlam * y;
+        double xlapy = xlap * y;
+        double xlamy2 = xlam2 * y2;
+        double xlapy2 = xlap2 * y2;
+        double xlampy = xlamy + xlapy;
+
+        for (int N1 = 1; N1 <= nd; ++N1) {
+            int ja = im + N1;
+            int nsa = d_ns[ja - 1];
+            int ssu = (nsa > 0) ? nsa : 0;
+            int ssd = (nsa < 0) ? -nsa : 0;
+            double qhla = d_QHLA[(ihil - 1) * qhla_stride + ja - 1];
+            double fi1r = d_FI1R[(ihil - 1) * qhla_stride + ja - 1];
+            double fi1z = d_FI1Z[(ihil - 1) * qhla_stride + ja - 1];
+            double fi2d = d_FI2D[(ihil - 1) * qhla_stride + ja - 1];
+
+            OMPFIU[N1 - 1] = rn_muli(qhla, ssu);
+            OMPFIUR[N1 - 1] = rn_muli(fi1r, ssu);
+            OMPFIUZ[N1 - 1] = rn_muli(fi1z, ssu);
+            OMPFIUD2N[N1 - 1] = rn_muli(rn_sub(fi2d, rn_mul(xlamy2, qhla)), ssu);
+            OMPFID[N1 - 1] = rn_muli(qhla, ssd);
+            OMPFIDR[N1 - 1] = rn_muli(fi1r, ssd);
+            OMPFIDZ[N1 - 1] = rn_muli(fi1z, ssd);
+            OMPFIDD2N[N1 - 1] = rn_muli(rn_sub(fi2d, rn_mul(xlapy2, qhla)), ssd);
+        }
+
+        double vnhl = d_vn[ihil - 1];
+        double vrnhl = d_vrn[ihil - 1];
+        double vznhl = d_vzn[ihil - 1];
+        double vdnhl = d_vdn[ihil - 1];
+        double vsnhl = d_vsn[ihil - 1];
+        double vhbnhl = d_vhbn[ihil - 1];
+        double vSRFInhl = d_vSRFIn[ihil - 1];
+        double vSFIRnhl = d_vSFIRn[ihil - 1];
+        double vSFIZnhl = d_vSFIZn[ihil - 1];
+        double vSZFInhl = d_vSZFIn[ihil - 1];
+        double vphl = d_vp[ihil - 1];
+        double vrphl = d_vrp[ihil - 1];
+        double vzphl = d_vzp[ihil - 1];
+        double vdphl = d_vdp[ihil - 1];
+        double vsphl = d_vsp[ihil - 1];
+        double vhbphl = d_vhbp[ihil - 1];
+        double vSRFIphl = d_vSRFIp[ihil - 1];
+        double vSFIRphl = d_vSFIRp[ihil - 1];
+        double vSFIZphl = d_vSFIZp[ihil - 1];
+        double vSZFIphl = d_vSZFIp[ihil - 1];
+        double dvnhl = d_dvn[ihil - 1];
+        double dvphl = d_dvp[ihil - 1];
+
+        int i_fortran = d_allibro[ib - 1];
+        for (int N1 = 1; N1 <= nd; ++N1) {
+            int ja = im + N1;
+            int nsa = d_ns[ja - 1];
+            double FIUN1 = OMPFIU[N1 - 1];
+            double FIDN1 = OMPFID[N1 - 1];
+            double FIURN1 = OMPFIUR[N1 - 1];
+            double FIDRN1 = OMPFIDR[N1 - 1];
+            double FIUZN1 = OMPFIUZ[N1 - 1];
+            double FIDZN1 = OMPFIDZ[N1 - 1];
+            double FIUD2N1 = OMPFIUD2N[N1 - 1];
+            double FIDD2N1 = OMPFIDD2N[N1 - 1];
+
+            for (int N2 = 1; N2 <= N1; ++N2) {
+                ++i_fortran;
+                int i0 = i_fortran - 1;
+                int i1 = i0 + nhhdim;
+                int i2 = i0 + 2 * nhhdim;
+                int i3 = i0 + 3 * nhhdim;
+                if (i3 >= brout_size) continue;
+
+                int nsb = d_ns[N2 + im - 1];
+                int nsab = nsa + nsb;
+                if (nsab != 0) {
+                    double vh, hbh, vdh, SNABLARh, SNABLAZh, vsh, SFIZh;
+                    if (nsb > 0) {
+                        double FIUN2 = OMPFIU[N2 - 1];
+                        double FIURN2 = OMPFIUR[N2 - 1];
+                        double FIUD2N2 = OMPFIUD2N[N2 - 1];
+                        double FIUZN2 = OMPFIUZ[N2 - 1];
+                        vh = rn_mul(FIUN1, FIUN2);
+                        hbh = rn_sum3(rn_mul(vh, xlamy2), rn_mul(FIURN1, FIURN2), rn_mul(FIUZN1, FIUZN2));
+                        vdh = rn_sum4(hbh, hbh, rn_mul(FIUN1, FIUD2N2), rn_mul(FIUN2, FIUD2N1));
+                        SNABLARh = rn_add(rn_mul(FIURN1, FIUN2), rn_mul(FIURN2, FIUN1));
+                        SNABLAZh = rn_add(rn_mul(FIUZN1, FIUN2), rn_mul(FIUZN2, FIUN1));
+                        vsh = rn_mul(SNABLARh, xlamy);
+                        SFIZh = rn_mul(rn_add(vh, vh), xlamy);
+                    } else {
+                        double FIDN2 = OMPFID[N2 - 1];
+                        double FIDRN2 = OMPFIDR[N2 - 1];
+                        double FIDZN2 = OMPFIDZ[N2 - 1];
+                        double FIDD2N2 = OMPFIDD2N[N2 - 1];
+                        vh = rn_mul(FIDN1, FIDN2);
+                        hbh = rn_sum3(rn_mul(vh, xlapy2), rn_mul(FIDRN1, FIDRN2), rn_mul(FIDZN1, FIDZN2));
+                        vdh = rn_sum4(hbh, hbh, rn_mul(FIDN1, FIDD2N2), rn_mul(FIDN2, FIDD2N1));
+                        SNABLARh = rn_add(rn_mul(FIDRN1, FIDN2), rn_mul(FIDRN2, FIDN1));
+                        SNABLAZh = rn_add(rn_mul(FIDZN1, FIDN2), rn_mul(FIDZN2, FIDN1));
+                        vsh = -rn_mul(SNABLARh, xlapy);
+                        SFIZh = -rn_mul(rn_add(vh, vh), xlapy);
+                    }
+                    d_brout[i0] = rn_add(d_brout[i0], rn_sum7(rn_mul(vSFIZnhl, SFIZh), rn_mul(vh, vnhl), rn_mul(SNABLARh, vrnhl), rn_mul(SNABLAZh, vznhl), rn_mul(vdh, vdnhl), rn_mul(vsh, vsnhl), rn_mul(hbh, vhbnhl)));
+                    d_brout[i1] = rn_add(d_brout[i1], rn_sum7(rn_mul(vSFIZphl, SFIZh), rn_mul(vh, vphl), rn_mul(SNABLARh, vrphl), rn_mul(SNABLAZh, vzphl), rn_mul(vdh, vdphl), rn_mul(vsh, vsphl), rn_mul(hbh, vhbphl)));
+                    d_brout[i2] = rn_add(d_brout[i2], rn_mul(vh, dvnhl));
+                    d_brout[i3] = rn_add(d_brout[i3], rn_mul(vh, dvphl));
+                } else {
+                    double vsh, SRFIh, SFIRh, SZFIh;
+                    if (nsb > 0) {
+                        double FIUN2 = OMPFIU[N2 - 1];
+                        double FIURN2 = OMPFIUR[N2 - 1];
+                        double FIUZN2 = OMPFIUZ[N2 - 1];
+                        double FITW3 = -rn_mul(FIDZN1, FIUN2);
+                        double FITW4 = rn_mul(FIUZN2, FIDN1);
+                        vsh = rn_sub(rn_add(rn_add(-rn_mul(FIDRN1, FIUZN2), rn_mul(FIURN2, FIDZN1)), rn_mul(FITW3, xlamy)), rn_mul(FITW4, xlapy));
+                        SRFIh = rn_add(-rn_mul(FIDRN1, FIUN2), rn_mul(FIURN2, FIDN1));
+                        SFIRh = rn_mul(rn_mul(FIDN1, FIUN2), xlampy);
+                        SZFIh = rn_add(FITW3, FITW4);
+                    } else {
+                        double FIDN2 = OMPFID[N2 - 1];
+                        double FIDRN2 = OMPFIDR[N2 - 1];
+                        double FIDZN2 = OMPFIDZ[N2 - 1];
+                        double FITW3 = -rn_mul(FIDZN2, FIUN1);
+                        double FITW4 = rn_mul(FIUZN1, FIDN2);
+                        vsh = rn_add(rn_sub(rn_sub(rn_mul(FIURN1, FIDZN2), rn_mul(FIDRN2, FIUZN1)), rn_mul(FITW4, xlapy)), rn_mul(FITW3, xlamy));
+                        SRFIh = rn_sub(rn_mul(FIURN1, FIDN2), rn_mul(FIDRN2, FIUN1));
+                        SFIRh = rn_mul(rn_mul(FIUN1, FIDN2), xlampy);
+                        SZFIh = rn_add(FITW3, FITW4);
+                    }
+                    d_brout[i0] = rn_add(d_brout[i0], rn_sum4(rn_mul(vsh, vsnhl), rn_mul(vSRFInhl, SRFIh), rn_mul(vSFIRnhl, SFIRh), rn_mul(vSZFInhl, SZFIh)));
+                    d_brout[i1] = rn_add(d_brout[i1], rn_sum4(rn_mul(vsh, vsphl), rn_mul(vSRFIphl, SRFIh), rn_mul(vSFIRphl, SFIRh), rn_mul(vSZFIphl, SZFIh)));
+                }
+
+                if (kindhfb < 0 && ihil == 1 && d_rk != nullptr && rk_stride > 0) {
+                    double un = 0.0;
+                    double up = 0.0;
+                    if (N1 == N2) {
+                        un = -ala2n;
+                        up = -ala2p;
+                    }
+                    int n12_idx = (N1 - 1) + (N2 - 1) * nd;
+                    long long rk_n = n12_idx + (ib - 1) * (long long)rk_stride;
+                    long long rk_p = n12_idx + (ibx - 1) * (long long)rk_stride;
+                    d_brout[i0] = rn_add(d_brout[i0], rn_mul(2.0, rn_add(rn_mul(ala2n, d_rk[rk_n]), un)));
+                    d_brout[i1] = rn_add(d_brout[i1], rn_mul(2.0, rn_add(rn_mul(ala2p, d_rk[rk_p]), up)));
+                }
+            }
+        }
+    }
 }
 
 __global__ void k_trace_pack_skyrme_input(
@@ -441,6 +674,35 @@ extern "C" {
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
             printf("[GPU_ERROR] k_pack_skyrme launch failed: %s\n", cudaGetErrorString(err));
+        }
+    }
+
+    void gpu_launch_pack_skyrme_cpu_order(
+        int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
+        int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
+        double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+        double* d_rk, double* d_brout
+    ) {
+        k_pack_skyrme_cpu_order<<<nbx, 1>>>(
+            nghl, nbx, nhhdim, brout_size, qhla_stride,
+            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
+            d_id, d_ia, d_ns, d_allibro, d_y,
+            d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
+            d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
+            d_rk, d_brout
+        );
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            printf("[GPU_ERROR] k_pack_skyrme_cpu_order launch failed: %s\n", cudaGetErrorString(err));
         }
     }
 

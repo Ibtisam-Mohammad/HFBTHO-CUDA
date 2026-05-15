@@ -1,0 +1,128 @@
+{
+  "id": "HFB-643",
+  "title": "Classify D1S tail CPU-order GPU local pack probe",
+  "date_utc": "2026-05-15",
+  "classification": "rejected_validation_probe",
+  "summary": "A default-off Cr50 D1S icou=-4 min-31 discriminator kept HFB581 resident density/field ownership and replaced the normal one-thread-per-packed-lane local pack with a one-thread-per-block GPU kernel whose loops follow the original CPU local-pack topology. The probe preserved the low-transfer envelope but did not restore strict rows. Adding explicit round-to-nearest device add/multiply also failed and slightly worsened the tail row count.",
+  "physics_interpretation": {
+    "accepted_evidence_from_hfb642": "Device-computed compact no-pair fields copied back to host and packed by the original CPU local-pack loop reached 45/45 rows, so compact field values and GPU Broyden ownership are not the primary blocker.",
+    "hfb643_result": "Moving the CPU loop topology onto the GPU did not reproduce CPU local-pack trajectory semantics. The row tail remains sensitive at the near-converged fixed-point floor.",
+    "rejected_hypotheses": [
+      "The min-31 blocker is caused only by the one-thread-per-element GPU pack traversal order.",
+      "Explicit RN device add/multiply inside a CPU-order GPU pack is sufficient to match the original CPU local-pack trajectory."
+    ],
+    "remaining_hypothesis": "The publishable repair still needs either a demonstrably CPU-equivalent resident local-pack producer or a different row-safe fixed-point transaction owner. The current evidence points to host-local-pack arithmetic/source exactness, not density D2H, compact field D2H, or Broyden handoff alone."
+  },
+  "source_changes": [
+    "Added HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK as a default-off validation-opt-in guard.",
+    "Added gpu_launch_pack_skyrme_cpu_order and k_pack_skyrme_cpu_order for guarded D1S icou=-4 tail probes.",
+    "The validation kernel executes one CUDA block per HFB block and one thread per block, then loops ihil, N1, and N2 in CPU order.",
+    "The validation kernel uses __dadd_rn and __dmul_rn helpers on the CPU-order path to reject a simple FMA/reassociation explanation."
+  ],
+  "validation": {
+    "build_before_rn": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:58.58",
+      "max_rss_kb": 590944,
+      "notes": "Known hfbtho_gpu_kernels.cu iz_abdc warning only."
+    },
+    "build_after_rn": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:55.90",
+      "max_rss_kb": 591056,
+      "notes": "Known hfbtho_gpu_kernels.cu iz_abdc warning only."
+    },
+    "build_after_production_kernel_correction": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:58.52",
+      "max_rss_kb": 591168,
+      "notes": "Corrected an unintended RN edit in the normal production k_pack_skyrme path; known hfbtho_gpu_kernels.cu iz_abdc warning only."
+    },
+    "policy_unittest_initial": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 135,
+      "wall_time": "0:03.19",
+      "max_rss_kb": 29064
+    },
+    "source_default_control": {
+      "run_dir": "audit_runs/hfb643_source_default_control_corrected_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 10.5,
+      "wall_time_wrapper": "0:11.76",
+      "max_rss_kb": 399780,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.076 MiB/2x"
+      ]
+    },
+    "cpu_order_pack_probe": {
+      "run_dir": "audit_runs/hfb643_cpu_order_pack_min31_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "env": [
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-6",
+        "HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK=1"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 18.4,
+      "wall_time_wrapper": "0:21.82",
+      "max_rss_kb": 399976,
+      "energy": -441.183150,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "49/45",
+      "row_status": "near_threshold_tail:first_mismatch=39,row_delta=4,tail_si=2e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.017,
+      "markers": "HFB643_D1S_TAIL_CPU_ORDER_PACK active on iterations 31-47."
+    },
+    "cpu_order_rn_pack_probe": {
+      "run_dir": "audit_runs/hfb643_cpu_order_rn_pack_min31_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "env": [
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-6",
+        "HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK=1"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 20.5,
+      "wall_time_wrapper": "0:21.77",
+      "max_rss_kb": 401160,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.927838e-9,
+      "rows": "50/45",
+      "row_status": "near_threshold_tail:first_mismatch=40,row_delta=5,tail_si=2e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.017,
+      "markers": "HFB643_D1S_TAIL_CPU_ORDER_PACK active on iterations 31-48."
+    }
+  },
+  "promotion_decision": {
+    "promote": false,
+    "reason": "The validation path preserves residency/transfer behavior but is not strict-row clean. It must remain default-off and must not be used as HFB-108 publication evidence."
+  },
+  "next_actions": [
+    "Do not add more min-31 field-copy workarounds; HFB642 already proved host local-pack arithmetic is the row-safe authority.",
+    "If continuing this line, build a selected-lane host-vs-device local-pack trace that compares CPU host-pack and HFB643 device-pack outputs for identical fields, geometry, and rk at iteration 31.",
+    "For immediate promotable performance work, target accepted-path transfer mechanics that do not change the fixed-point trajectory, or defer the min-31 removal until an exactly equivalent resident local-pack producer is demonstrated."
+  ]
+}

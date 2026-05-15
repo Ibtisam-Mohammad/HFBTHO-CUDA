@@ -14993,6 +14993,7 @@ Contains
                                  hfb581_d1s_tail_mirror_none_active, hfb582_d1s_final_mirror_none_is_enabled, &
                                  hfb584_d1s_tail_final_brin_d2d_is_enabled, &
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
+                                 hfb643_d1s_tail_cpu_order_pack_is_enabled, &
                                  hfb594_icoum4_final_packet_default_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
@@ -15613,7 +15614,7 @@ Contains
        Use Iso_C_Binding
        Use HFBTHO_GPU_State
        Use HFBTHO, Only: Main_State
-       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_trace_pack_skyrme_input, &
+       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_launch_pack_skyrme_cpu_order, gpu_trace_pack_skyrme_input, &
             gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
             gpu_launch_field_skyrme, gpu_launch_field_skyrme_d1s_no_pair_compact, gpu_free
        
@@ -15634,6 +15635,7 @@ Contains
        Real(C_Double) :: field_scalars(32)
        Integer(ipr) :: hfb505_points(10), hfb505_point_count, hfb505_p, hfb505_idx, hfb505_lane0, hfb505_iw
        Real(pr) :: hfb505_local_reconstructed
+       Logical :: hfb643_d1s_tail_cpu_order_pack_active
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
        c_nhhdim = Int(nhhdim, C_Int)
@@ -15644,6 +15646,7 @@ Contains
        c_rk_stride = Int(Size(rk, 1), C_Int)
        c_ala2n = Real(ala2(1), C_Double)
        c_ala2p = Real(ala2(2), C_Double)
+       hfb643_d1s_tail_cpu_order_pack_active = .False.
        pack_trace_target_idx = 1_C_Int
        If(block_broyden_pair_point_trace_requested) &
             pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
@@ -16161,18 +16164,42 @@ Contains
             gogny_fields_device_authoritative, gpu_state_brin_is_ready())
        
        If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
-       ! gpu_launch_pack_skyrme owns every local packed lane directly on this path.
-       Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
-             Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
-             c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
-             d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
-             d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
-             d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
-             d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
-             d_vhbn_persist, d_vhbp_persist, &
-             d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
-             d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
-             Main_State%d_rk, Main_State%d_brout)
+       hfb643_d1s_tail_cpu_order_pack_active = finite_range .And. compact_d1s_no_pair_field_sync_active .And. &
+            hfb643_d1s_tail_cpu_order_pack_is_enabled() .And. &
+            hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+            hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+            gogny_large_gpu_field_runtime_is_active() .And. (.Not. block_residual_broyden_requested)
+       If(hfb643_d1s_tail_cpu_order_pack_active) Then
+          Call gpu_launch_pack_skyrme_cpu_order(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+               Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+               c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+               d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+               d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+               d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+               d_vhbn_persist, d_vhbp_persist, &
+               d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+               d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+               Main_State%d_rk, Main_State%d_brout)
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,a)') '[HFB643_D1S_TAIL_CPU_ORDER_PACK]', &
+                  'iter=', iiter, 'source=device_cpu_order_local_pack'
+             Flush(iw)
+          End Do
+       Else
+          ! gpu_launch_pack_skyrme owns every local packed lane directly on this path.
+          Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+               Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+               c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+               d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+               d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+               d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+               d_vhbn_persist, d_vhbp_persist, &
+               d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+               d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+               Main_State%d_rk, Main_State%d_brout)
+       End If
        If(WoodsSaxon .And. finite_range) gogny_fields_device_authoritative = .True.
        If(hfb314_timing_profile_is_enabled()) Then
           Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)

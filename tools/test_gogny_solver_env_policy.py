@@ -1422,6 +1422,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("goto 7779", solver)
         self.assertIn("[HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK]", solver)
 
+    def test_hfb643_d1s_cpu_order_pack_probe_is_default_off_and_device_resident(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK", policy)
+        self.assertIn("hfb643_d1s_tail_cpu_order_pack_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK", utilities)
+        self.assertIn("hfb643_d1s_tail_cpu_order_pack_is_enabled", solver)
+        self.assertIn("hfb643_d1s_tail_cpu_order_pack_active", solver)
+        self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter)", solver)
+        self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
+        self.assertIn("gogny_large_gpu_field_runtime_is_active()", solver)
+        self.assertIn("Call gpu_launch_pack_skyrme_cpu_order", solver)
+        self.assertIn("[HFB643_D1S_TAIL_CPU_ORDER_PACK]", solver)
+        self.assertIn('Bind(C, Name="gpu_launch_pack_skyrme_cpu_order")', bridge)
+        self.assertIn("__global__ void k_pack_skyrme_cpu_order", pack)
+        self.assertIn("__dadd_rn", pack)
+        self.assertIn("__dmul_rn", pack)
+        self.assertIn("k_pack_skyrme_cpu_order<<<nbx, 1>>>", pack)
+        self.assertIn("for (int ihil = 1; ihil <= nghl; ++ihil)", pack)
+        self.assertIn("for (int N1 = 1; N1 <= nd; ++N1)", pack)
+        self.assertIn("for (int N2 = 1; N2 <= N1; ++N2)", pack)
+
     def test_hfb613_gpu_field_scalar_packet_is_cached(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

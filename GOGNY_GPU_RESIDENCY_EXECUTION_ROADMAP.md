@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 13:30 UTC
+Last updated: 2026-05-15 13:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,31 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-642 adds a default-off D1S `icou=-4`
+Latest validation increment: HFB-643 adds and rejects a default-off resident
+D1S `icou=-4` min-31 local-pack discriminator. It keeps HFB581 resident
+density/field ownership and replaces the normal one-thread-per-packed-lane GPU
+local pack with a one-thread-per-HFB-block kernel that loops `ihil`, `N1`, and
+`N2` in the original CPU order. Rebuilds passed (`0:58.58` before the RN
+variant, `0:55.90` after, and `0:58.52` after correcting an unintended
+production-kernel RN edit; max RSS about `591 MB`, known `iz_abdc` warning
+only). The corrected source-default control remains publication-clean for Cr50
+(`45/45`, energy `-441.183151`, sustained GPU, `H2D/D2H=1.042/1.064 MiB`,
+wall `10.5 s`). The CPU-order resident probe keeps the desired low-transfer
+min-31 envelope (`H2D/D2H=0.994/1.017 MiB`) but remains row-rejected
+(`49/45`, near-threshold tail, wall `18.4 s`). The explicit round-to-nearest
+device arithmetic variant also remains rejected and slightly worsens row count
+(`50/45`, final-observable diff `7.927838e-09`, wall `20.5 s`). Therefore
+HFB-643 is not promotable and must remain default-off. Together with HFB-642,
+this narrows the HFB-108 blocker: device compact fields plus GPU Broyden are
+acceptable when the original CPU host local-pack loop owns the pack, but moving
+that pack to GPU with CPU loop topology and RN arithmetic is still not enough.
+The next useful min-31 step is a selected-lane CPU-host-pack versus HFB643
+device-pack trace using identical fields/geometry/`rk`, not another density or
+Broyden handoff probe. For immediate promotable speedups, stay on
+accepted-path transfer mechanics until an exactly equivalent resident local-pack
+producer is demonstrated.
+
+Previous validation increment: HFB-642 adds a default-off D1S `icou=-4`
 host-pack discriminator for the Cr50 min-31 tail boundary. The corrected probe
 lets HFB581 compute compact no-pair fields on device, copies only
 `vn/vp/vsn/vsp/vhbn/vhbp` back to host, uses the original CPU local-pack loop,

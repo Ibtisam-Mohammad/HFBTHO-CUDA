@@ -401,6 +401,8 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: hfb581_d1s_tail_mirror_none_start = 35_ipr
   Logical, Save :: hfb642_d1s_tail_device_field_host_pack_initialized = .False.
   Logical, Save :: hfb642_d1s_tail_device_field_host_pack_enabled = .False.
+  Logical, Save :: hfb643_d1s_tail_cpu_order_pack_initialized = .False.
+  Logical, Save :: hfb643_d1s_tail_cpu_order_pack_enabled = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_initialized = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_enabled = .False.
   Logical, Save :: hfb584_d1s_tail_final_brin_d2d_initialized = .False.
@@ -4029,6 +4031,26 @@ Contains
     Call init_hfb642_d1s_tail_device_field_host_pack()
     hfb642_d1s_tail_device_field_host_pack_is_enabled = hfb642_d1s_tail_device_field_host_pack_enabled
   End Function hfb642_d1s_tail_device_field_host_pack_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-643 device CPU-order local-pack diagnostic path.
+  !>
+  !> This default-off probe keeps the HFB-581 D1S tail fields resident and
+  !> replaces the generic one-thread-per-element pack with a device kernel whose
+  !> loop topology follows the original CPU local-pack loop.
+  !=======================================================================
+  Subroutine init_hfb643_d1s_tail_cpu_order_pack()
+    If(hfb643_d1s_tail_cpu_order_pack_initialized) Return
+
+    hfb643_d1s_tail_cpu_order_pack_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK', &
+         hfb643_d1s_tail_cpu_order_pack_enabled)
+    hfb643_d1s_tail_cpu_order_pack_initialized = .True.
+  End Subroutine init_hfb643_d1s_tail_cpu_order_pack
+  !=======================================================================
+  Logical Function hfb643_d1s_tail_cpu_order_pack_is_enabled()
+    Call init_hfb643_d1s_tail_cpu_order_pack()
+    hfb643_d1s_tail_cpu_order_pack_is_enabled = hfb643_d1s_tail_cpu_order_pack_enabled
+  End Function hfb643_d1s_tail_cpu_order_pack_is_enabled
   !=======================================================================
   !> Initialize HFB-582 D1S final/reporting mirror-none probe.
   !>
