@@ -122,6 +122,7 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertIn("resident GPU audit chain", plan.note)
         self.assertEqual(tuple(plan.extra_env), gogny_truth_set.SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV)
         self.assertEqual(env["HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER"], "1")
+        self.assertEqual(env["HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD"], "1")
         self.assertEqual(env["HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA"], "1")
         self.assertEqual(env["HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET"], "1")
         self.assertEqual(env["HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET"], "1")

@@ -421,12 +421,31 @@ These are planning targets after correctness, not guarantees.
 | Path | Current reality | Plausible target |
 |---|---|---|
 | Large even-even D1S no-Coulomb | Real sustained speedup on promoted large cases. | 3x to 4x class if HFBdiag orchestration, phase2 kernels, and one-shot boundaries improve. |
-| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-660 shows the ro-only/device-spin packet can cut D2H to `0.836 MiB` without HFB-659's extra tail, but it still inherits the default `60/62` versus CPU `62` mismatch. HFB-661 rejects pre-Broyden stream ordering as that mismatch. HFB-662 cleans the rejected HFB-471 field-owner launch path and demonstrates a low-transfer mirror-none floor (`0.008/0.082 MiB`), but remains `70/62`. | 1.2x to 2x class after the ro-only/device-spin or full fixed-point owner becomes trajectory-equivalent enough to promote. |
+| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-660 shows the ro-only/device-spin packet can cut D2H to `0.836 MiB` without HFB-659's extra tail, but it still inherits the default `60/62` versus CPU `62` mismatch. HFB-661 rejects pre-Broyden stream ordering as that mismatch. HFB-662 cleans the rejected HFB-471 field-owner launch path and demonstrates a low-transfer mirror-none floor (`0.008/0.082 MiB`), but remains `70/62`. HFB-663 composes HFB-662 into the central preflight-blocked resident-audit profile and removes per-iteration HFB662 marker flushes; the updated profile is solver-clean and sustained at H2D/D2H `0.026/0.041 MiB`, but still `70/62` against CPU. | 1.2x to 2x class after the full fixed-point owner becomes trajectory-equivalent enough to promote. |
 | Small D1S `icou=2` | Promoted branch-limited; speed is case-dependent. | Modest speedup; broader evidence matters more than tiny-case timing. |
 | Coulomb-Gaussian branches | Pb208 branch-local evidence is useful; Cr50 `icou=-4` blocks promotion. | 1.1x to 2x class after field, expect, residual, and Broyden ownership are coherent. |
 | Finite temperature | Correctness slices exist, but thermal loop remains CPU-coupled. | 1.5x to 3x class for larger thermal cases after occupations and entropy/free energy are resident. |
 | Blocking | Safe path remains fallback. | Modest for specific blocking; larger gains possible for automatic candidate scans if device-parallel. |
 | Constraints/projection/THO | Mostly fallback or final/auxiliary host work. | Case-dependent; separate hot-loop work from final-reporting work. |
+
+## Latest Increment: HFB-663
+
+HFB-663 is a small but real source-level cleanup for the small-D1S no-Coulomb
+resident audit path. The central stable-core preflight-blocked profile now
+includes `HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1`, so all future
+small no-Coulomb resident audits use the compact no-pair field owner whenever
+the already guarded HFB-471 field-takeover chain is requested.
+
+The solver-side HFB662 marker is now one-time per run rather than one print and
+flush per active field iteration. Fresh validation after rebuild:
+`cr50_d1s_n08_nocoul` stable-core is solver-clean, sustained GPU, H2D/D2H
+`0.026/0.041 MiB`, marker count `1`, and still row-rejected against the CPU
+anchor at `70/62` with the first xmix value mismatch at row 29.
+
+This changes the default audit composition and removes hot-loop logging noise,
+but it does not change the publication blocker. The next physics target remains
+coherent density/field/residual/Broyden source authority around the row-29
+fixed-point split.
 
 ## Evidence Required For Any Claim
 

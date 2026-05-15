@@ -13751,6 +13751,7 @@ Contains
     Logical :: hfb659_field_tur_capture_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
+    Logical, Save :: hfb662_small_nocoul_compact_field_reported = .False.
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
     Real(pr), Allocatable :: trace_ro_save(:,:), trace_tau_save(:,:), trace_dro_save(:,:), trace_dj_save(:,:)
     Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
@@ -13777,6 +13778,7 @@ Contains
     hfb312_d1s_compact_no_pair_field_active = .False.
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
+    If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
     hfb659_field_tur_capture_active = .False.
     hfb659_field_tur_ready = .False.
     thermal_gogny_gpu_field_active = .False.
@@ -14308,12 +14310,14 @@ Contains
                 Flush(iw)
              End Do
           End If
-          If(hfb662_small_nocoul_compact_field_active) Then
+          If(hfb662_small_nocoul_compact_field_active .And. &
+               (.Not. hfb662_small_nocoul_compact_field_reported)) Then
              Do iw=lout,lfile
                 Write(iw,'(a,1x,a,i0,1x,a)') '[HFB662_SMALL_NOCOUL_COMPACT_FIELD]', &
                      'iter=', iiter, 'source=small_nocoul_compact_no_pair_device_field'
                 Flush(iw)
              End Do
+             hfb662_small_nocoul_compact_field_reported = .True.
           End If
        End Block
        If(.Not. do_large_gogny_field_shadow) Then

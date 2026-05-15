@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-662",
-  "updated_utc": "2026-05-15T17:58:00Z",
+  "latest_issue": "HFB-663",
+  "updated_utc": "2026-05-15T18:10:00Z",
+  "latest_hfb663_evidence": {
+    "metadata": "metadata/hfb663_small_nocoul_compact_profile.json",
+    "classification": "HFB-663 composes the HFB-662 compact no-pair field owner into the central small-D1S no-Coulomb resident-audit profile and narrows its activation marker to one print per run. This is performance/residency cleanup only, not HFB-108 promotion.",
+    "summary": "HFB-663 changes SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV so stable-core preflight-blocked small no-Coulomb audits now emit HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1 together with the existing HFB-471/472/473/476 resident audit chain. The solver marker [HFB662_SMALL_NOCOUL_COMPACT_FIELD] now prints once per run instead of once per active field iteration, preserving provenance without hot-loop log/flush noise. Planner/policy tests pass 152 tests and git diff --check passes. A normal GPU rebuild after the source edit passes in 0:53.42 with max RSS 602132 KB; an earlier forced make -B pass exposed an existing module dependency ordering race but was not a source compile failure. The updated stable-core Cr50 D1S no-Coulomb audit is solver-clean, sustained GPU, H2D/D2H 0.026/0.041 MiB, and marker count 1 in both hfbtho.out and thoout.dat. It remains preflight-blocked: explicit CPU comparison is still 70/62 rows, first xmix value mismatch row 29, and convergence after iteration 68 versus CPU iteration 60. HFB-108 remains blocked by fixed-point feedback/source authority, not field-packet copy traffic."
+  },
   "latest_hfb662_evidence": {
     "metadata": "metadata/hfb662_small_nocoul_compact_field_probe.json",
     "classification": "HFB-662 adds a default-off compact no-pair device-field refinement for the HFB-471 small-D1S no-Coulomb field-owner probe; it is validation-only and not publication-promotable.",

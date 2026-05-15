@@ -5975,6 +5975,31 @@ upstream density/field boundary, not final QP-column reporting.
 
 ## Prior Source/Evidence Update: HFB-614
 
+## Source/Evidence Update: HFB-663
+
+HFB-663 makes the small-D1S no-Coulomb central resident-audit profile use the
+HFB-662 compact no-pair field owner by default inside the already guarded
+HFB-471 field-takeover chain:
+`SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV` now includes
+`HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1`.
+
+The solver marker `[HFB662_SMALL_NOCOUL_COMPACT_FIELD]` now emits once per run
+instead of once per active field iteration. This keeps source provenance visible
+without adding repeated hot-loop output and flush overhead to timing evidence.
+
+Validation:
+
+- `PYTHONPATH=tools python -m unittest tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py`: 152 tests pass.
+- `git diff --check`: pass.
+- GPU rebuild after the source edit: pass in `0:53.42`, max RSS `602132 KB`.
+- `cr50_d1s_n08_nocoul` stable-core profile:
+  solver-clean, sustained GPU, H2D/D2H `0.026/0.041 MiB`, marker count `1`,
+  and row-rejected against the CPU anchor at `70/62` with first xmix value
+  mismatch at row 29.
+
+This is not HFB-108 promotion. It is a cleaner and lower-noise resident audit
+baseline for the remaining fixed-point feedback work.
+
 HFB-614 removes the remaining one-time compact D1S `vhbn/vhbp` H2D seed when
 those kinetic-field arrays are constant. The implementation checks constancy at
 runtime and uses a small device fill from the scalar `hb0n/hb0p` values; the old

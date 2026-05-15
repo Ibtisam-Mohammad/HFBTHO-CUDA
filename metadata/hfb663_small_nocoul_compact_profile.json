@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-663",
+  "classification": "Small-D1S no-Coulomb resident-audit profile cleanup and compact field composition; performance/residency progress only, not HFB-108 promotion.",
+  "source_changes": [
+    "tools/gogny_truth_set.py adds HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1 to SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV so central stable-core small no-Coulomb audits use the compact no-pair field owner whenever the guarded HFB-471 field-takeover chain is requested.",
+    "tools/test_gogny_planner_profiles.py asserts that the stable-core small no-Coulomb preflight-blocked plan emits HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1.",
+    "code/src/hfbtho_solver.f90 narrows the HFB662 activation marker from every active field iteration to a one-time per-run marker, avoiding hot-loop log/flush overhead while preserving provenance."
+  ],
+  "physics_status": {
+    "case": "cr50_d1s_n08_nocoul",
+    "functional": "D1S",
+    "scope": "even-even zero-temperature small-basis no-Coulomb Cr50 validation path",
+    "publication_promotable": false,
+    "reason_not_promotable": "The resident audit path still differs from the CPU fixed-point trajectory: CPU reaches 62 printed rows and convergence after iteration 60, while the resident audit path prints 70 rows and converges after iteration 68. First xmix value mismatch remains row 29 and first mix/iteration mismatch row remains 61.",
+    "row_comparison": "metadata/hfb663_stable_core_compact_field_once_vs_cpu_rows.json"
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": 0,
+      "elapsed_wall": "0:53.42",
+      "max_rss_kb": 602132,
+      "note": "A preceding forced make -B pass exposed an existing module dependency ordering race after hfbtho_solver.mod was temporarily unavailable; the normal rebuild completed and linked from the edited source."
+    },
+    "tests": [
+      {
+        "command": "PYTHONPATH=tools python -m unittest tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py",
+        "status": 0,
+        "tests": 152
+      },
+      {
+        "command": "git diff --check",
+        "status": 0
+      }
+    ],
+    "runs": [
+      {
+        "name": "hfb663_ro_only_compact_composition_probe",
+        "command": "python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb663_compact_field_ro_only_probe_20260515 --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.25 --env HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 --env HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1 --env HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 14.2,
+        "wall_time": "0:16.29",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.8,
+        "gpu_mean_util_pct": 74.2,
+        "gpu_max_util_pct": 85,
+        "gpu_mem_mib": "2709..3536",
+        "h2d_mib": 0.008,
+        "d2h_mib": 0.839,
+        "rows": "70/62",
+        "row_status": "near_threshold_tail",
+        "final_energy": -542.724908,
+        "final_observable_diff": 9.999999e-7,
+        "top_transfers": [
+          "D2H:densit.ro:0.757MiB/31x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.062MiB/2x",
+          "D2H:broyden.beta_work_dot_packet:0.017MiB/67x"
+        ],
+        "evidence_root": "audit_runs/hfb663_compact_field_ro_only_probe_20260515"
+      },
+      {
+        "name": "hfb663_stable_core_compact_field_once_marker",
+        "command": "python tools/gogny_truth_set.py campaign --profile stable-core --case cr50_d1s_n08_nocoul --output-root audit_runs/hfb663_stable_core_compact_field_once_marker_20260515 --timeout-sec 240 --sample-interval 0.25",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 15.6,
+        "wall_time": "0:15.76",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.5,
+        "gpu_mean_util_pct": 69.8,
+        "gpu_max_util_pct": 85,
+        "gpu_mem_mib": "2747..3579",
+        "h2d_mib": 0.026,
+        "d2h_mib": 0.041,
+        "rows": "70/0 in skipped campaign summary; 70/62 against CPU anchor in explicit row comparison",
+        "row_status": "preflight-blocked/no_reference in campaign summary; near_threshold_tail against CPU anchor",
+        "final_energy": -542.724908,
+        "marker_count": {
+          "hfbtho.out": 1,
+          "thoout.dat": 1
+        },
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.022MiB/2x",
+          "H2D:multipole.jx_cache.packet:0.018MiB/1x",
+          "D2H:broyden.beta_work_dot_packet:0.017MiB/67x"
+        ],
+        "evidence_root": "audit_runs/hfb663_stable_core_compact_field_once_marker_20260515"
+      }
+    ]
+  },
+  "next_blocker": "The remaining publication blocker is not another field-packet copy. The first CPU/GPU fixed-point split remains the Broyden/xmix feedback path at row 29, with later row-tail divergence. Next work should localize and repair the deterministic source authority of residual/mix feedback while keeping density, local-field, finite-range, and Broyden inputs in one coherent device-owned transaction."
+}
