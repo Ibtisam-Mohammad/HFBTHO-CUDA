@@ -13694,6 +13694,7 @@ Contains
                                  hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb581_d1s_tail_mirror_none_active, &
                                  hfb670_small_nocoul_residual_tail_active, &
+                                 hfb670_small_nocoul_residual_tail_is_enabled, &
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  hfb662_small_nocoul_compact_field_is_enabled, &
                                  force_cpu_densit_is_enabled, &
@@ -13749,6 +13750,7 @@ Contains
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
+    Logical :: hfb671_field_tur_capture_default_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Logical, Save :: hfb662_small_nocoul_compact_field_reported = .False.
@@ -13782,6 +13784,7 @@ Contains
     hfb670_small_nocoul_residual_tail_now = .False.
     If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
     hfb659_field_tur_capture_active = .False.
+    hfb671_field_tur_capture_default_active = .False.
     hfb659_field_tur_ready = .False.
     thermal_gogny_gpu_field_active = .False.
     block_wel_field_parity_trace = .False.
@@ -13893,9 +13896,12 @@ Contains
     vhbp = ZERO; vp = ZERO; vrp = ZERO; vzp = ZERO; vdp = ZERO; vsp = ZERO; dvp = ZERO;
     vSZFIn = ZERO; vSFIZn = ZERO; vSRFIn = ZERO; vSFIRn = ZERO;
     vSZFIp = ZERO; vSFIZp = ZERO; vSRFIp = ZERO; vSFIRp = ZERO;
+    hfb671_field_tur_capture_default_active = hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+         hfb662_small_nocoul_compact_field_is_enabled() .And. &
+         hfb670_small_nocoul_residual_tail_is_enabled()
     hfb659_field_tur_capture_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (n00 <= 12) .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
-         hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+         (hfb659_d1s_ro_only_spin_device_is_enabled() .Or. hfb671_field_tur_capture_default_active) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
@@ -24905,6 +24911,7 @@ Contains
 	                                 hfb594_icoum4_final_packet_default_is_enabled, &
 	                                 hfb581_d1s_tail_mirror_none_active, &
 	                                 hfb670_small_nocoul_residual_tail_active, &
+	                                 hfb670_small_nocoul_residual_tail_is_enabled, &
 	                                 hfb582_d1s_final_mirror_none_is_enabled, &
 	                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
 	                                 hfb659_d1s_ro_only_spin_device_is_enabled, &
@@ -24986,6 +24993,8 @@ Contains
     Logical :: coulg_d1s_local_density_mirror_active, d1s_nocoul_local_density_mirror_active
     Logical :: coulg_d1s_no_tau_kinetic_active, d1s_nocoul_no_tau_kinetic_active
     Logical :: hfb659_ro_only_spin_device_active
+    Logical :: hfb659_ro_only_spin_device_requested
+    Logical :: hfb671_small_nocoul_ro_only_spin_default_active
     Logical :: large_gogny_final_expect_active
     Logical :: large_d1s_nocoul_expect_source_default
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
@@ -25300,6 +25309,14 @@ Contains
                                  (.Not. force_cpu_densit_is_enabled())
     coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active
     d1s_nocoul_no_tau_kinetic_active = d1s_nocoul_local_density_mirror_active
+    hfb671_small_nocoul_ro_only_spin_default_active = &
+                                 d1s_nocoul_no_tau_kinetic_active .And. (.Not. lpr) .And. (n00 <= 12) .And. &
+                                 hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+                                 hfb662_small_nocoul_compact_field_is_enabled() .And. &
+                                 hfb670_small_nocoul_residual_tail_is_enabled() .And. &
+                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled()
+    hfb659_ro_only_spin_device_requested = hfb659_d1s_ro_only_spin_device_is_enabled() .Or. &
+                                 hfb671_small_nocoul_ro_only_spin_default_active
     coulg_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
                                  coulg_expect_takeover_active .And. hfb312_coulgauss_field_is_enabled() .And. &
                                  (.Not. hfb556_coulgauss_field_tail_cpu_active(iiter)) .And. &
@@ -25328,7 +25345,7 @@ Contains
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. &
                                  (basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
-                                 hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+                                 hfb659_ro_only_spin_device_requested .And. &
                                  hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
                                  gogny_fields_device_authoritative .And. (.Not. pairing_regularization) .And. &
                                  (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
@@ -25441,7 +25458,7 @@ Contains
           ! local density contract as the accepted D1S tail, while final
           ! reporting remains on the conservative ro/dj mirror until promoted.
           Call set_densit_host_mirror_mode(densit_host_mirror_none)
-       Else If(d1s_nocoul_no_tau_kinetic_active .And. hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+       Else If(d1s_nocoul_no_tau_kinetic_active .And. hfb659_ro_only_spin_device_requested .And. &
             hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
             (n00 <= 12) .And. (.Not. lpr)) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)
@@ -25465,7 +25482,7 @@ Contains
     Else
        Call set_densit_host_mirror_mode(densit_host_mirror_full)
     End If
-    hfb659_ro_only_spin_device_active = hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+    hfb659_ro_only_spin_device_active = hfb659_ro_only_spin_device_requested .And. &
          hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
          d1s_nocoul_no_tau_kinetic_active .And. (.Not. lpr) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &

@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-671",
+  "date_utc": "2026-05-15",
+  "purpose": "Promote the HFB-659 ro-only/spin-device density mirror as a source-default behavior only inside the validated HFB471/HFB662/HFB670 small D1S no-Coulomb ownership profile.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "kept HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE as an explicit opt-in path",
+      "added a source-default HFB671 request when HFB471 field takeover, HFB662 compact field, HFB670 residual-tail, and HFB653 spin-device unpack are all enabled",
+      "used the same HFB671 request for expect takeover, density mirror mode selection, local-EDF repair, and field-side HFB659 tUr capture",
+      "left icou=-4 and non-no-Coulomb paths outside the HFB671 source-default predicate"
+    ],
+    "physics_boundary": "HFB671 is not a global HFB659 default. It is scoped to the existing small even-even D1S no-Coulomb GPU ownership profile and depends on the HFB670 residual-tail stabilization evidence."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "143 tests OK",
+      "elapsed_sec": 2.593
+    },
+    "whitespace": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:20.34",
+      "maxrss_kb": 603180,
+      "known_warning": "hfbtho_gpu_kernels.cu(1973): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": [
+    {
+      "label": "explicit_hfb659_on_hfb670_control",
+      "output_root": "audit_runs/hfb671_cr50_nocoul_ro_only_spin_hfb670_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:14.96",
+      "command_maxrss_kb": 365752,
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.3,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.289987e-08,
+      "rows": "61/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "Validated target behavior for the source-default path."
+    },
+    {
+      "label": "incomplete_source_default_rejected",
+      "output_root": "audit_runs/hfb671_cr50_nocoul_ro_only_spin_default_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:19.78",
+      "command_maxrss_kb": 363516,
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.4,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "final_observable_diff": 9.999999e-07,
+      "rows": "70/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.814,
+      "decision": "Rejected intermediate source-default wiring: expect/density used the HFB671 request, but field-side tUr capture still required the explicit HFB659 env, perturbing row behavior."
+    },
+    {
+      "label": "fixed_source_default",
+      "output_root": "audit_runs/hfb671_cr50_nocoul_ro_only_spin_default_fixed_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:14.54",
+      "command_maxrss_kb": 365764,
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.2,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.289987e-08,
+      "rows": "61/62",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=30,row_delta=1,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_samples": 44,
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.5,
+      "gpu_mean_util_pct": 72.1,
+      "gpu_max_util_pct": 88,
+      "gpu_min_mem_mib": 3086,
+      "gpu_max_mem_mib": 3916,
+      "gpu_mem_delta_mib": 830,
+      "gpu_burst_count": 2,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.052435,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "Promotable scoped default: D2H drops from HFB670 1.544 MiB to 0.812 MiB while preserving HFB670 row/energy/final-observable behavior."
+    },
+    {
+      "label": "icoum4_leak_guard",
+      "output_root": "audit_runs/hfb671_cr50_icoum4_boundary_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "command_elapsed": "0:19.80",
+      "command_maxrss_kb": 373264,
+      "env": [
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.2,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.0MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "No icou=-4 leak observed; boundary remains equivalent to the HFB670 icou=-4 smoke."
+    }
+  ],
+  "next_target": "The remaining no-Coulomb D2H is now ro-only, not ro+dj. Further reduction requires eliminating the pre-tail host ro mirror by making all remaining pre-tail scalar/diagnostic consumers device-owned, or proving an earlier mirror-none boundary without fixed-point row drift."
+}
