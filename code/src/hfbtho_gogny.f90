@@ -6343,21 +6343,6 @@ Contains
         End Block
      End If
     
-    ! Copy Block info (id, ia)
-    If (Associated(id)) Then
-       Block
-         Integer(C_Int) :: sz
-         sz = Int(nbx, C_Int)
-         If(C_Associated(Main_State%d_id)) Call gpu_free(Main_State%d_id)
-         Call gpu_allocate_integers(sz, Main_State%d_id)
-         Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)
-         
-         If(C_Associated(Main_State%d_ia)) Call gpu_free(Main_State%d_ia)
-         Call gpu_allocate_integers(sz, Main_State%d_ia)
-         Call gpu_copy_integers_h2d(sz, ia, Main_State%d_ia)
-      End Block
-    End If
-    
     ! Copy Pair mappings (nzz, nrr...)
     If (Associated(nzz)) Then
        Block
@@ -6397,43 +6382,6 @@ Contains
          Call gpu_allocate_integers(sz, Main_State%d_noo)
          Call gpu_copy_integers_h2d(sz, noo, Main_State%d_noo)
       End Block
-    End If
-    
-    If (Associated(nz)) Then
-       Block
-         Integer(C_Int) :: sz
-         sz = Int(Size(nz,1), C_Int)
-         If(C_Associated(Main_State%d_nz)) Call gpu_free(Main_State%d_nz)
-         Call gpu_allocate_integers(sz, Main_State%d_nz)
-         Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)
-         sz = Int(Size(nr,1), C_Int)
-         If(C_Associated(Main_State%d_nr)) Call gpu_free(Main_State%d_nr)
-         Call gpu_allocate_integers(sz, Main_State%d_nr)
-         Call gpu_copy_integers_h2d(sz, nr, Main_State%d_nr)
-         sz = Int(Size(nl,1), C_Int)
-         If(C_Associated(Main_State%d_nl)) Call gpu_free(Main_State%d_nl)
-         Call gpu_allocate_integers(sz, Main_State%d_nl)
-         Call gpu_copy_integers_h2d(sz, nl, Main_State%d_nl)
-         If(Associated(ns)) Then
-             sz = Int(Size(ns,1), C_Int)
-             If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
-             Call gpu_allocate_integers(sz, Main_State%d_ns)
-             Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
-         Else
-             Write(*,*) "WARNING: ns NOT Associated!"; Call Flush(6)
-         End If
-         
-          ! Write(*,*) "Copying allibro..."; Call Flush(6)
-          ! If (Associated(allibro)) Then
-          !     sz = Int(Size(allibro,1), C_Int)
-          !     If(C_Associated(Main_State%d_allibro)) Call gpu_free(Main_State%d_allibro)
-          !     Call gpu_allocate_integers(sz, Main_State%d_allibro)
-          !     Call gpu_copy_integers_h2d(sz, allibro, Main_State%d_allibro)
-          !     Write(*,*) "[GPU] SP Constants and Allibro copied."
-          ! Else
-          !     Write(*,*) "WARNING: allibro NOT Allocated on Host!"
-          ! End If
-       End Block
     End If
 
      nzx_on_gpu = nzx

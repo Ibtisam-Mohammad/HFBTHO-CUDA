@@ -169,6 +169,10 @@ and `H2D/D2H=1.683/1.791 MiB`; the full-chain validation path remains exact on
 Cr50 at `45/45`, `1.213/1.211 MiB`, and Pb208 at `39/39`, `1.448/1.366 MiB`.
 This is infrastructure cleanup, not HFB-108 promotion; the hot-loop transfer
 floor is still owned by CPU field authority.
+HFB-586 removes the remaining duplicate intra-call uploads of `id/ia` and
+`nz/nr/nl/ns` inside `gpu_copy_gogny_constants()`. Cr50 default `icou=-4`
+remains exact at `45/45` with sustained GPU and `H2D/D2H=1.683/1.791 MiB`;
+Pb208 full-chain remains exact at `39/39` with `1.448/1.366 MiB`.
 This is real C3/C5/C13 residency progress, but HFB-108 remains blocked by
 C2/C5 strict-row source authority.
 

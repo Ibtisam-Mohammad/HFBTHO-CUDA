@@ -1,0 +1,99 @@
+{
+  "id": "HFB-586",
+  "title": "Remove duplicate intra-call Gogny constant uploads",
+  "date_utc": "2026-05-15",
+  "status": "accepted-source-level-residency-performance-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gogny.f90 removes the second id/ia upload block inside gpu_copy_gogny_constants().",
+    "code/src/hfbtho_gogny.f90 removes the second nz/nr/nl/ns upload block inside gpu_copy_gogny_constants().",
+    "tools/test_gogny_solver_env_policy.py checks representative nz and id uploads occur once in the source routine."
+  ],
+  "physics_scope": {
+    "functional": "all Gogny finite-range GPU paths using gpu_copy_gogny_constants()",
+    "methodology": "Remove redundant host-to-device setup copies that wrote the same immutable basis metadata a second time during one constants reseed.",
+    "why_safe": "The first block already uploads nz/nr/nl/ns/id/ia/allibro with association checks. The removed blocks only freed and recopied the same host arrays before any physics kernel consumed them.",
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not change density, field, finite-range, Broyden, stop, or observable arithmetic.",
+      "This does not remove the remaining hot-loop ro/dj density mirror or compact field upload."
+    ]
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 114 tests in 1.262s OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -j2",
+      "result": "passed",
+      "wall_time_sec": 39.31,
+      "max_rss_kb": 583584
+    }
+  },
+  "runtime_validation": {
+    "cr50_default_path": {
+      "run_dir": "audit_runs/hfb586_cr50_default_single_copy_constants_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb585_cr50_default_gogny_constants_cache_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.3,
+      "wall_time_sec": 13.78,
+      "max_rss_kb": 371056,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 58.7,
+      "gpu_max_util_pct": 76,
+      "gpu_memory_mib": "2480-3455",
+      "h2d_mib": 1.683,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ]
+    },
+    "pb208_fullchain_opt_in": {
+      "run_dir": "audit_runs/hfb586_pb208_single_copy_constants_fullchain_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb585_pb208_gogny_constants_cache_fullchain_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.7,
+      "wall_time_sec": 20.08,
+      "max_rss_kb": 488256,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "3.183231e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 73.0,
+      "gpu_max_util_pct": 98,
+      "gpu_memory_mib": "2480-4505",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ]
+    }
+  },
+  "scientific_interpretation": [
+    "HFB586 is a narrow static setup cleanup: it reduces unnecessary device metadata churn without changing the fixed-point trajectory.",
+    "Strict row and final-observable parity are preserved on the Cr50 default path and the larger Pb208 full-chain validation path.",
+    "Audited hot-loop transfer totals are unchanged, as expected, because the removed traffic was static setup metadata rather than the dominant repeated CPU field-authority packets."
+  ],
+  "next_steps": [
+    "Keep HFB585/HFB586 as common infrastructure.",
+    "The main residency blocker remains row-safe removal of densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk.",
+    "Do not introduce nucleus-specific earlier tail starts; Cr50 remains the discriminator for unsafe early field ownership."
+  ]
+}

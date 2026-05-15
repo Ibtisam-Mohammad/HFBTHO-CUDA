@@ -1304,6 +1304,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gogny_gpu_constants_copied_revision == gogny_gpu_constants_host_revision", gogny)
         self.assertIn("gogny_gpu_constants_nzx == nzx", gogny)
         self.assertIn("gogny_gpu_constants_copied_revision = gogny_gpu_constants_host_revision", gogny)
+        self.assertEqual(gogny.count("Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)"), 1)
+        self.assertEqual(gogny.count("Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)"), 1)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
