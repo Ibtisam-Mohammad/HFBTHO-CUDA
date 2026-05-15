@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 06:59 UTC
+Last updated: 2026-05-15 07:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -115,6 +115,14 @@ the six packed fields agree with CPU to roundoff at the start-13 takeover, so
 the failure is not a pack-field value bug. The current repair target is a
 complete fixed-point feedback transaction, not piecemeal field-source swaps.
 
+HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
+feedback without adding another source path. At iterations `23-24`, default
+and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
+`31-35`, the same feedback has grown to `1e-09` to `1e-08` scale and the inner
+ALambda trace counts differ. This makes scalar feedback part of the coupled
+fixed-point trajectory split, but not an isolated repair target unless it is
+joined to brout/brin residual provenance in one transaction-level trace.
+
 Performance/residency update:
 
 HFB-390 makes the Gogny force-constant cache genuinely resident. The previous
@@ -164,15 +172,13 @@ localization progress, not a row repair.
 
 Immediate next issue:
 
-The next issue should trace the complete expectation/lambda/host-mirror
-feedback transaction across the accepted default and unsafe low-transfer tails,
-then connect that trace to the existing HFB-395/HFB-349/HFB-350 pre-Broyden
-evidence. The goal is to locate whether the brout-dominated pre-Broyden delta
-comes from expectation/chemical-potential feedback, a host mirror consumed
-during nominal residency, the incoming brin seed, or the previous
-Broyden-history residual save. It must not relax rows, force CPU residuals,
-copy full residual vectors to host, replace cuBLAS `Idamax`, or promote
-DSYTRF-only factorization as a publication fix.
+The next issue should join ALambda/Sumnz scalar feedback with the existing
+HFB-395/HFB-349/HFB-350 brout/brin residual provenance in one compact
+transaction-level trace. The goal is to locate whether the first actionable
+owner is scalar feedback, a host mirror consumed during nominal residency, the
+incoming brin seed, or the previous Broyden-history residual save. It must not
+relax rows, force CPU residuals, copy full residual vectors to host, replace
+cuBLAS `Idamax`, or promote DSYTRF-only factorization as a publication fix.
 
 ## Milestone Board
 

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 06:59 UTC
+Last updated: 2026-05-15 07:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-601 adds a focused HFB580 pack-field shadow
+Latest validation increment: HFB-602 uses the existing
+`HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE` to compare the accepted Cr50 D1S
+`icou=-4` default path with the unsafe low-transfer tail13 mirror-none path.
+No new source path is introduced. A forced GPU build passes in `51.42 s`
+with max RSS `581336 KB` and only the known `iz_abdc` warning. Default
+scalar-value traces over iterations `23-24` and `31-35` remain exact at
+`45/45` rows with sustained GPU and `H2D/D2H=1.213/1.211 MiB`. The unsafe
+tail13 traces remain the expected low-transfer rejection at `41/45` rows with
+`H2D/D2H=0.065/0.087 MiB`. At iterations `23-24`, matched scalar records show
+only microscopic feedback differences: max `|delta Sumnz|=2.6432189770e-12`,
+max `|delta ala/alast|=1.2221335055e-12`, and max
+`|delta si|=2.0214940832e-12`. By iterations `31-35`, the same scalar
+feedback has joined the amplified fixed-point split: max
+`|delta Sumnz|=2.0764005626e-08`, max `|delta ala/alast|=7.5333179694e-09`,
+and max `|delta si|=8.1733952939e-09`, with different inner ALambda trace
+counts. This supports the current repair direction: join scalar feedback with
+brout/brin residual provenance and repair the complete fixed-point transaction,
+not the local field algebra or HFB580 pack-field values in isolation.
+
+Previous validation increment: HFB-601 adds a focused HFB580 pack-field shadow
 inside the existing range-capable Gogny field-shadow harness. The source
 default is unchanged. Static policy tests pass `125` tests, `git diff --check`
 passes, and the forced GPU build passes in `51.58 s` with only the known

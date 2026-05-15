@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-601",
-  "updated_utc": "2026-05-15T06:59:33Z",
+  "latest_issue": "HFB-602",
+  "updated_utc": "2026-05-15T07:31:00Z",
+  "latest_hfb602_evidence": {
+    "metadata": "metadata/hfb602_qp_scalar_feedback_trace.json",
+    "classification": "HFB-602 uses the existing QP scalar value trace to classify ALambda/Sumnz feedback growth in the Cr50 D1S icou=-4 tail13 full-residency blocker.",
+    "summary": "HFB-602 introduces no new source path. A forced GPU build passes in 51.42 s with max RSS 581336 KB and the known iz_abdc warning. Default Cr50 scalar-value traces over iterations 23-24 and 31-35 remain exact at 45/45 rows with sustained GPU and H2D/D2H 1.213/1.211 MiB. The unsafe tail13 mirror-none/device-field traces remain the expected low-transfer row rejection at 41/45 with H2D/D2H 0.065/0.087 MiB. Comparing GOGNY_QP_SCALAR_VALUE_TRACE records shows microscopic feedback differences at iterations 23-24, with max |delta Sumnz| 2.6432189770e-12, max |delta ala/alast| 1.2221335055e-12, and max |delta si| 2.0214940832e-12. By iterations 31-35 those become max |delta Sumnz| 2.0764005626e-08, max |delta ala/alast| 7.5333179694e-09, and max |delta si| 8.1733952939e-09, with different scalar trace counts from diverged inner ALambda iterations. This classifies scalar feedback as part of the amplified fixed-point trajectory, not an isolated local-field/HFB580 pack-field repair."
+  },
   "latest_hfb601_evidence": {
     "metadata": "metadata/hfb601_hfb580_field_refresh_shadow_rejection.json",
     "classification": "HFB-601 adds a focused HFB580 pack-field shadow and rejects early D1S icou=-4 field-refresh-only takeover as a strict-row performance default.",

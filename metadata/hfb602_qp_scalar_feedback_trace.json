@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-602",
+  "title": "Classify D1S icou=-4 scalar feedback growth with existing QP trace",
+  "timestamp_utc": "2026-05-15T07:31:00Z",
+  "classification": "diagnostic trajectory-source evidence for D1S icou=-4 full-residency blocker; not HFB-108 promotion",
+  "summary": "HFB-602 uses the existing default-off GOGNY_QP_SCALAR_VALUE_TRACE to compare the accepted Cr50 D1S icou=-4 default path against the unsafe low-transfer tail13 mirror-none path. No new source path is introduced. The iteration 23-24 window confirms that ALambda/Sumnz/ala/alast differences are present while still microscopic, matching the HFB-601 fixed-point observation that the split first grows from near-roundoff scale. The iteration 31-35 window shows the scalar feedback has become a macroscopic near-floor trajectory split, with Sumnz, ala/alast, and si deltas at 1e-09 to 1e-08 scale. This means the scalar feedback follows and participates in the amplified trajectory, but the evidence does not support a local-field algebra repair or an HFB580 field-refresh promotion.",
+  "source_changes": [],
+  "validation": [
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "PASS",
+      "wall_time_sec": 51.42,
+      "max_rss_kb": 581336,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(1756) iz_abdc declared but never referenced"
+      ]
+    },
+    {
+      "name": "cr50_default_scalar_value_trace_23_24",
+      "command": "python3 tools/gpu_serial_run.py --name hfb602-default-scalar-value-23-24 -- env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=23 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=24 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb602_default_scalar_value_trace_23_24_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.0,
+      "wall_time_sec": 11.88,
+      "max_rss_kb": 373940,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 68.4,
+      "gpu_max_util_pct": 86,
+      "gpu_mem_mib": {
+        "min": 2715,
+        "max": 3719
+      },
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.211
+      }
+    },
+    {
+      "name": "cr50_tail13_scalar_value_trace_23_24",
+      "command": "python3 tools/gpu_serial_run.py --name hfb602-tail13-scalar-value-23-24 -- env HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13 HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START=13 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD=1 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START=13 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=23 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=24 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb602_tail13_scalar_value_trace_23_24_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "EXPECTED_REJECTION",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.0,
+      "wall_time_sec": 11.52,
+      "max_rss_kb": 371444,
+      "rows": "41/45",
+      "energy": -441.183150,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 68.4,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": {
+        "min": 2715,
+        "max": 3690
+      },
+      "transfers_mib": {
+        "h2d": 0.065,
+        "d2h": 0.087
+      }
+    },
+    {
+      "name": "scalar_value_trace_23_24_comparison",
+      "result": "PASS",
+      "observation": "Matched GOGNY_QP_SCALAR_VALUE_TRACE records show microscopic differences: max |delta Sumnz| = 2.6432189770e-12, max |delta ala/alast| = 1.2221335055e-12, and max |delta si| = 2.0214940832e-12."
+    },
+    {
+      "name": "cr50_default_scalar_value_trace_31_35",
+      "command": "python3 tools/gpu_serial_run.py --name hfb602-default-scalar-value-31-35 -- env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=31 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=35 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb602_default_scalar_value_trace_31_35_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.8,
+      "wall_time_sec": 12.40,
+      "max_rss_kb": 373816,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 69.3,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": {
+        "min": 2715,
+        "max": 3690
+      },
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.211
+      }
+    },
+    {
+      "name": "cr50_tail13_scalar_value_trace_31_35",
+      "command": "python3 tools/gpu_serial_run.py --name hfb602-tail13-scalar-value-31-35 -- env HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13 HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START=13 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD=1 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START=13 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=31 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=35 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb602_tail13_scalar_value_trace_31_35_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "EXPECTED_REJECTION",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.8,
+      "wall_time_sec": 10.72,
+      "max_rss_kb": 371896,
+      "rows": "41/45",
+      "energy": -441.183150,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 68.8,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": {
+        "min": 2715,
+        "max": 3690
+      },
+      "transfers_mib": {
+        "h2d": 0.065,
+        "d2h": 0.087
+      }
+    },
+    {
+      "name": "scalar_value_trace_31_35_comparison",
+      "result": "PASS",
+      "observation": "Matched GOGNY_QP_SCALAR_VALUE_TRACE records show the accumulated late-tail split: max |delta Sumnz| = 2.0764005626e-08, max |delta ala/alast| = 7.5333179694e-09, and max |delta si| = 8.1733952939e-09. The tail run also takes more scalar trace records than default in this window, showing inner ALambda iteration counts have already diverged."
+    }
+  ],
+  "scientific_conclusion": [
+    "The scalar feedback is clean at the start of the unsafe tail to about 1e-12, then becomes part of the 1e-09 to 1e-08 near-floor fixed-point split by iterations 31-35.",
+    "This evidence is consistent with roundoff-scale source-authority perturbations being amplified by the coupled HFBdiag/ALambda/density/field/Broyden fixed-point transaction.",
+    "The next source-level repair should not be another local-field or HFB580-only patch. It should either make the full feedback transaction device-authoritative, including scalar feedback and stopping/mixing state, or keep the low-transfer tail explicitly unpromoted."
+  ],
+  "next_steps": [
+    "Add a compact transaction-level trace that joins ALambda scalar feedback with brout/brin residual snapshots at the same iteration and selected points.",
+    "Use that joined trace to decide whether the first actionable owner is QP scalar feedback, incoming brin seed, or Broyden history residual save.",
+    "Only after that owner is repaired should earlier HFB580 field refresh or mirror-none density ownership be retried as a default performance path."
+  ]
+}
