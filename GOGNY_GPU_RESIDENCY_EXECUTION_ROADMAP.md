@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 10:01 UTC
+Last updated: 2026-05-15 10:16 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-620 retunes the HFBdiag queue-all default from
+Latest validation increment: HFB-621 repairs the default-off fixed-point input
+trace so device-owned HFBdiag input is no longer misreported from a stale host
+`brin` mirror. The new `device_brin_valid`/`device_brin_idx` fields are emitted
+at `iter_entry`, `brin_pre_hfbdiag`, and `hfbdiag_input` only when
+`HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1`. A fresh trace over Cr50 D1S
+`icou=-4`, iterations `30-31`, confirms that the actual HFBdiag input is the
+resident device value (`idx=1`, iteration 30:
+`device_brin_idx=-5.4372605106723718E+01`) while the old `brin_idx`
+field remains the stale host mirror (`-4.0292781133968333E+01`). This source
+repair does not change production physics: the no-trace validation remains
+solver-clean with exact `45/45` rows, energy diff `0`, final-observable diff
+`0`, sustained GPU, and `H2D/D2H=1.042/1.064 MiB`. The corrected trace sharpens
+the next blocker: for `idx=1`, CPU/GPU are aligned before Broyden at iteration
+30 to about `6e-12`, then split after the Broyden update
+(`CPU=-5.4372605142032910E+01`, `GPU=-5.4372605110933250E+01`,
+delta `3.11e-08`). The next source target is therefore GPU Broyden
+history/curvature contribution repair, not local Gogny field algebra.
+
+Previous validation increment: HFB-620 retunes the HFBdiag queue-all default from
 `24` to `16` streams for the current small-D1S default path, while preserving
 the `HFBTHO_HFBDIAG_BATCH_STREAMS` override for campaign-pinned profiles. A
 fresh current-binary Cr50 D1S `icou=-4` stream sweep keeps exact `45/45` rows,

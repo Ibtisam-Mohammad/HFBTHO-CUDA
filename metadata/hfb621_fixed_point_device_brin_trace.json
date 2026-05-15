@@ -1,0 +1,103 @@
+{
+  "id": "HFB-621",
+  "title": "Repair fixed-point input trace to report device-owned brin",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "classification": "source-level divergence-localization repair; not HFB-108 publication promotion",
+  "summary": "The default-off GOGNY_FIXED_POINT_INPUT trace was reporting the stale host brin mirror even when the HFBdiag input was device-owned. HFB-621 adds device_brin_valid and device_brin_idx to the iter_entry, brin_pre_hfbdiag, and hfbdiag_input trace records so fixed-point producer analysis uses the actual resident input.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Import gpu_get_vector_segment_d2h in iter() and sample the resident d_brin lane in the fixed-point input trace when gpu_state_brin_is_ready() and Main_State%d_brin is associated."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Extend the hfbdiag_input trace inside hfbdiag() with the same device_brin_valid/device_brin_idx fields."
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+    "status": "pass",
+    "wall_sec": 72.73,
+    "max_rss_kb": 588140,
+    "executable_sha256": "c58c5ed85eabd0e88ebeef75fec07cf94de8d780c15debafe30bd90b34ccf86d",
+    "known_warning": "hfbtho_gpu_kernels.cu(1772): variable iz_abdc was declared but never referenced"
+  },
+  "pre_patch_trace_observation": {
+    "run_dir": "audit_runs/hfb621_gpu_default_seed_input_30_32_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "problem": "GOGNY_FIXED_POINT_INPUT reported brin_idx=-4.0292781133968333E+01 at iterations 30-32 while HFB350 and GOGNY_FIXED_POINT_SEED showed the resident device brin near -5.43726051E+01. The host value was stale and misleading for divergence analysis."
+  },
+  "post_patch_trace_validation": {
+    "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb621-gpu-input-device-brin-trace -- env HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START=30 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END=31 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=30 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=31 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1 HFBTHO_HFB350_BRIN_SEED_TRACE=1 HFBTHO_HFB350_BRIN_SEED_TRACE_START=30 HFBTHO_HFB350_BRIN_SEED_TRACE_END=31 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb621_cpu_seed_input_30_32_20260515/cpu-gogny --output-root audit_runs/hfb621_gpu_input_device_brin_trace_20260515 --timeout-sec 600 --sample-interval 0.5",
+    "run_dir": "audit_runs/hfb621_gpu_input_device_brin_trace_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "solver_elapsed_sec": 12.4,
+    "wall_sec": 17.53,
+    "max_rss_kb": 374220,
+    "energy": -441.183151,
+    "energy_diff": 0,
+    "rows": "45/45",
+    "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=0",
+    "gpu": "sustained",
+    "h2d_mib": 1.042,
+    "d2h_mib": 1.064,
+    "validated_records": [
+      {
+        "iter": 30,
+        "stage": "iter_entry/brin_pre_hfbdiag/hfbdiag_input",
+        "host_brin_idx": "-4.0292781133968333E+01",
+        "device_brin_valid": true,
+        "device_brin_idx": "-5.4372605106723718E+01",
+        "interpretation": "device_brin_idx matches the HFB350 iter_pre_hfbdiag_brin device value; host_brin_idx is only a stale mirror."
+      },
+      {
+        "iter": 31,
+        "stage": "iter_entry/brin_pre_hfbdiag/hfbdiag_input",
+        "host_brin_idx": "-4.0292781133968333E+01",
+        "device_brin_valid": true,
+        "device_brin_idx": "-5.4372605110933250E+01",
+        "interpretation": "the trace now exposes the actual device-owned seed feeding HFBdiag."
+      }
+    ],
+    "fatal_marker_scan": "clean"
+  },
+  "default_no_trace_validation": {
+    "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb621-cr50-default-notrace-validation -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit --output-root audit_runs/hfb621_cr50_default_notrace_validation_20260515 --timeout-sec 600 --sample-interval 0.5",
+    "run_dir": "audit_runs/hfb621_cr50_default_notrace_validation_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "solver_elapsed_sec": 12.0,
+    "wall_sec": 17.04,
+    "max_rss_kb": 375076,
+    "energy": -441.183151,
+    "energy_diff": 0,
+    "final_observable_diff": 0,
+    "rows": "45/45",
+    "row_status": 0,
+    "gpu": "sustained",
+    "h2d_mib": 1.042,
+    "d2h_mib": 1.064,
+    "top_transfers": [
+      "D2H:densit.ro_dj_bulk:1.0MiB/20x",
+      "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+      "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+    ],
+    "fatal_marker_scan": "clean"
+  },
+  "new_physics_localization": {
+    "finding": "With the repaired trace, the iteration-31 brin split can be tied to the previous iteration's Broyden update, not to a stale input mirror.",
+    "idx1_cpu_gpu_comparison": {
+      "iter30_pre_hfbdiag_brin_cpu": -54.372605106717685,
+      "iter30_pre_hfbdiag_brin_gpu": -54.372605106723718,
+      "iter30_pre_hfbdiag_delta_gpu_minus_cpu": -6.033e-12,
+      "iter30_post_broyden_brin_cpu": -54.37260514203291,
+      "iter30_post_broyden_brin_gpu": -54.37260511093325,
+      "iter30_post_broyden_delta_gpu_minus_cpu": 3.109966e-8,
+      "iter30_cpu_update_delta": -3.5315224522491917e-8,
+      "iter30_gpu_update_delta": -4.20953227830978e-9
+    },
+    "next_source_target": "Trace and repair the GPU Broyden history/curvature contribution that turns a nearly matched pre-Broyden residual into a different post-Broyden brin seed. Do not spend more effort on local Gogny field algebra for this blocker."
+  },
+  "residency_status": "No transfer is removed by HFB-621. The dominant safe-path transfers remain D2H densit.ro_dj_bulk 20x/0.977 MiB and H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB. HFB-621 is required source instrumentation for the next residency fix."
+}

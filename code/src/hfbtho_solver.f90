@@ -1477,7 +1477,8 @@ Contains
 #if(USE_GPU==1)
     Use HFBTHO_GPU, Only : gpu_debug_last_error, gpu_broyden_last_residual, &
                            gpu_broyden_last_residual_pair, gpu_broyden_latch_report, &
-                           gpu_broyden_latch_config, gpu_matrix_global_stats_d2h
+                           gpu_broyden_latch_config, gpu_matrix_global_stats_d2h, &
+                           gpu_get_vector_segment_d2h
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
                                  gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
@@ -2226,12 +2227,23 @@ Contains
 	          Block
 	             Integer(ipr) :: txn_i, txn_max_idx
 	             Real(pr) :: txn_sum, txn_l2, txn_wsum, txn_max_abs, txn_max_value
+	             Real(pr) :: txn_device_brin(1)
+	             Logical :: txn_device_brin_valid
 	             txn_sum = zero
 	             txn_l2 = zero
 	             txn_wsum = zero
 	             txn_max_abs = -one
 	             txn_max_idx = 1
 	             txn_max_value = zero
+	             txn_device_brin = zero
+	             txn_device_brin_valid = .False.
+#if(USE_GPU==1)
+	             If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+	                Call gpu_get_vector_segment_d2h(Int(fixed_txn_trace_idx - 1, C_Int), 1_C_Int, &
+	                     Main_State%d_brin, txn_device_brin)
+	                txn_device_brin_valid = .True.
+	             End If
+#endif
 	             Do txn_i = 1, fixed_txn_res_n
 	                txn_sum = txn_sum + brin(txn_i)
 	                txn_l2 = txn_l2 + brin(txn_i) * brin(txn_i)
@@ -2243,7 +2255,7 @@ Contains
 	                End If
 	             End Do
 	             txn_l2 = Sqrt(txn_l2)
-	             Write(*,'(a,1x,a,1x,8(a,i0,1x),9(a,l1,1x),15(a,es24.16,1x),4(a,a,1x))') &
+	             Write(*,'(a,1x,a,1x,8(a,i0,1x),10(a,l1,1x),16(a,es24.16,1x),4(a,a,1x))') &
 	                  '[GOGNY_FIXED_POINT_INPUT]', 'stage=iter_entry', &
 	                  'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
 	                  'inner_n=', inner(1), 'inner_p=', inner(2), 'keyblo_n=', keyblo(1), &
@@ -2253,8 +2265,10 @@ Contains
 	                  'fields_device=', gogny_fields_device_authoritative, 'qp_n_ready=', gpu_state_qp_is_ready(1), &
 	                  'qp_p_ready=', gpu_state_qp_is_ready(2), 'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
 	                  'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
+	                  'device_brin_valid=', txn_device_brin_valid, &
 	                  'brin_idx=', brin(fixed_txn_trace_idx), 'brout_idx=', brout(fixed_txn_trace_idx), &
 	                  'residual_idx=', brout(fixed_txn_trace_idx)-brin(fixed_txn_trace_idx), &
+	                  'device_brin_idx=', txn_device_brin(1), &
 	                  'brin_sum=', txn_sum, 'brin_l2=', txn_l2, 'brin_wsum=', txn_wsum, &
 	                  'brin_max_abs=', txn_max_abs, 'brin_max_value=', txn_max_value, &
 	                  'si=', si, 'siold=', siold, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
@@ -2349,12 +2363,23 @@ Contains
 	          Block
 	             Integer(ipr) :: txn_i, txn_max_idx
 	             Real(pr) :: txn_sum, txn_l2, txn_wsum, txn_max_abs, txn_max_value
+	             Real(pr) :: txn_device_brin(1)
+	             Logical :: txn_device_brin_valid
 	             txn_sum = zero
 	             txn_l2 = zero
 	             txn_wsum = zero
 	             txn_max_abs = -one
 	             txn_max_idx = 1
 	             txn_max_value = zero
+	             txn_device_brin = zero
+	             txn_device_brin_valid = .False.
+#if(USE_GPU==1)
+	             If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+	                Call gpu_get_vector_segment_d2h(Int(fixed_txn_trace_idx - 1, C_Int), 1_C_Int, &
+	                     Main_State%d_brin, txn_device_brin)
+	                txn_device_brin_valid = .True.
+	             End If
+#endif
 	             Do txn_i = 1, fixed_txn_res_n
 	                txn_sum = txn_sum + brin(txn_i)
 	                txn_l2 = txn_l2 + brin(txn_i) * brin(txn_i)
@@ -2366,7 +2391,7 @@ Contains
 	                End If
 	             End Do
 	             txn_l2 = Sqrt(txn_l2)
-	             Write(*,'(a,1x,a,1x,8(a,i0,1x),9(a,l1,1x),15(a,es24.16,1x),4(a,a,1x))') &
+	             Write(*,'(a,1x,a,1x,8(a,i0,1x),10(a,l1,1x),16(a,es24.16,1x),4(a,a,1x))') &
 	                  '[GOGNY_FIXED_POINT_INPUT]', 'stage=brin_pre_hfbdiag', &
 	                  'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
 	                  'inner_n=', inner(1), 'inner_p=', inner(2), 'keyblo_n=', keyblo(1), &
@@ -2376,8 +2401,10 @@ Contains
 	                  'fields_device=', gogny_fields_device_authoritative, 'qp_n_ready=', gpu_state_qp_is_ready(1), &
 	                  'qp_p_ready=', gpu_state_qp_is_ready(2), 'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
 	                  'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
+	                  'device_brin_valid=', txn_device_brin_valid, &
 	                  'brin_idx=', brin(fixed_txn_trace_idx), 'brout_idx=', brout(fixed_txn_trace_idx), &
 	                  'residual_idx=', brout(fixed_txn_trace_idx)-brin(fixed_txn_trace_idx), &
+	                  'device_brin_idx=', txn_device_brin(1), &
 	                  'brin_sum=', txn_sum, 'brin_l2=', txn_l2, 'brin_wsum=', txn_wsum, &
 	                  'brin_max_abs=', txn_max_abs, 'brin_max_value=', txn_max_value, &
 	                  'si=', si, 'siold=', siold, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
@@ -4239,21 +4266,36 @@ Contains
             (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
             (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
        If(fixed_txn_input_trace_active) Then
-          fixed_txn_input_idx = Min(fixed_point_txn_input_trace_index(), Max(1, Size(brin)))
-          Write(*,'(a,1x,a,1x,9(a,i0,1x),7(a,l1,1x),9(a,es24.16,1x),2(a,a,1x))') &
-               '[GOGNY_FIXED_POINT_INPUT]', 'stage=hfbdiag_input', &
-               'iter=', iiter, 'it=', it, 'inner=', inner(it), 'idx=', fixed_txn_input_idx, &
-               'keyblo=', keyblo(it), 'selected=', blo123d(it), 'blok_idx=', blok1k2d(it), &
-               'icanon=', icanon, 'kl=', kl, 'brin_ready=', gpu_state_brin_is_ready(), &
-               'rkak_ready=', gpu_state_rkak_is_ready(), 'qp_ready=', gpu_state_qp_is_ready(it), &
-               'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), 'use_device_hfb_build=', use_device_hfb_build, &
-               'device_loop=', read_wel_full_device_loop_active, 'blocking=', Any(nkblo_INI /= 0), &
-               'brin_idx=', brin(fixed_txn_input_idx), 'al=', al, 'al_ref=', al_ref_hfb, &
-               'ala=', ala(it), 'alast=', alast(it), 'sumnz=', sumnz(it), 'si=', si, &
-               'sitest=', sitest, 'tz=', tz(it), &
-               'brin_owner=', Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), &
-               'sync_marker=', 'hfbdiag_input'
-          Call Flush(6)
+          Block
+             Real(pr) :: fixed_txn_device_brin(1)
+             Logical :: fixed_txn_device_brin_valid
+             fixed_txn_input_idx = Min(fixed_point_txn_input_trace_index(), Max(1, Size(brin)))
+             fixed_txn_device_brin = zero
+             fixed_txn_device_brin_valid = .False.
+#if(USE_GPU==1)
+             If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+                Call gpu_get_vector_segment_d2h(Int(fixed_txn_input_idx - 1, C_Int), 1_C_Int, &
+                     Main_State%d_brin, fixed_txn_device_brin)
+                fixed_txn_device_brin_valid = .True.
+             End If
+#endif
+             Write(*,'(a,1x,a,1x,9(a,i0,1x),8(a,l1,1x),10(a,es24.16,1x),2(a,a,1x))') &
+                  '[GOGNY_FIXED_POINT_INPUT]', 'stage=hfbdiag_input', &
+                  'iter=', iiter, 'it=', it, 'inner=', inner(it), 'idx=', fixed_txn_input_idx, &
+                  'keyblo=', keyblo(it), 'selected=', blo123d(it), 'blok_idx=', blok1k2d(it), &
+                  'icanon=', icanon, 'kl=', kl, 'brin_ready=', gpu_state_brin_is_ready(), &
+                  'rkak_ready=', gpu_state_rkak_is_ready(), 'qp_ready=', gpu_state_qp_is_ready(it), &
+                  'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), 'use_device_hfb_build=', use_device_hfb_build, &
+                  'device_loop=', read_wel_full_device_loop_active, 'blocking=', Any(nkblo_INI /= 0), &
+                  'device_brin_valid=', fixed_txn_device_brin_valid, &
+                  'brin_idx=', brin(fixed_txn_input_idx), 'device_brin_idx=', fixed_txn_device_brin(1), &
+                  'al=', al, 'al_ref=', al_ref_hfb, &
+                  'ala=', ala(it), 'alast=', alast(it), 'sumnz=', sumnz(it), 'si=', si, &
+                  'sitest=', sitest, 'tz=', tz(it), &
+                  'brin_owner=', Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), &
+                  'sync_marker=', 'hfbdiag_input'
+             Call Flush(6)
+          End Block
        End If
 	       small_final_icou2_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
 	            hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
