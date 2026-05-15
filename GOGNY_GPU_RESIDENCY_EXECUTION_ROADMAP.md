@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 07:32 UTC
+Last updated: 2026-05-15 07:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,31 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-604 guards the rejected early D1S `icou=-4`
+Latest validation increment: HFB-605 adds a default-off
+`HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE` on both CPU and GPU Broyden paths,
+joining the dynamic residual-max lane to `entry_residual`,
+`history_previous`, `history_pre_norm`, `history_post_norm`, and `save_next`.
+It also repairs the `cpu-gogny` reference path by blocking HFB312/HFB581
+Coulomb-Gaussian device-field activation when `force_cpu_densit_is_enabled()`
+is true; before this guard, `cpu-gogny` could hit `[GPU_FATAL] Field persist
+pointers not allocated!` because the default HFB556 tail boundary made
+HFB312 enabled even with `HFBTHO_GOGNY_GPU=0`. Static policy tests pass `127`
+tests, `git diff --check` passes, and the forced GPU build passes in
+`51.80 s` with max RSS `579732 KB` and only the known `iz_abdc` warning. The
+repaired CPU Cr50 D1S `icou=-4` HFB605 trace completes with `45` rows,
+energy `-441.183151`, zero audited transfers, and wall `6.89 s`. The matching
+GPU trace against that CPU reference completes at `45/45` rows with
+`near_threshold_tail`, energy diff `0`, final observable diff `9.999999e-07`,
+sustained GPU, wall `10.95 s`, and `H2D/D2H=1.213/1.211 MiB`. HFB605
+falsifies the Broyden-history-first hypothesis: CPU and GPU already differ at
+iteration `31` `entry_residual` before history update/save (`idx=1` in both,
+but CPU `si=5.1256336064e-08` and GPU `si=2.4316676672e-08`). By iteration
+`33`, the residual-max lane has split (`CPU idx=1`, `GPU idx=328`). The next
+repair target is therefore upstream brout/brin producer ownership before
+Broyden entry, not Broyden history update/save or another local-field algebra
+edit.
+
+Previous validation increment: HFB-604 guards the rejected early D1S `icou=-4`
 tail takeover probes behind an explicit unsafe override. `HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK`
 defaults false. Without that override, explicit HFB580/HFB581 starts below
 `35` are clamped to `35`, HFB596 residual-gated early activation is disabled

@@ -4047,6 +4047,10 @@ static int hfb388_broyden_slot_lineage_end = 38;
 static int hfb388_broyden_slot_lineage_slot = 2;
 static double* d_hfb388_broyden_slot_stats = NULL;
 static int* d_hfb388_broyden_slot_idx = NULL;
+static int hfb605_broyden_max_history_initialized = 0;
+static int hfb605_broyden_max_history_enabled = 0;
+static int hfb605_broyden_max_history_start = 31;
+static int hfb605_broyden_max_history_end = 35;
 
 __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
                                            double* stats, int* idx_out) {
@@ -5553,6 +5557,50 @@ static void hfb388_broyden_slot_lineage_print(int iter, const char* stage,
     fflush(stdout);
 }
 
+static void hfb605_broyden_max_history_init() {
+    if (hfb605_broyden_max_history_initialized) return;
+    hfb605_broyden_max_history_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE");
+    hfb605_broyden_max_history_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE_START", 31);
+    hfb605_broyden_max_history_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE_END", 35);
+    if (hfb605_broyden_max_history_end < hfb605_broyden_max_history_start) {
+        hfb605_broyden_max_history_end = hfb605_broyden_max_history_start;
+    }
+    hfb605_broyden_max_history_initialized = 1;
+}
+
+static int hfb605_broyden_max_history_enabled_for_iter(int iter, int n) {
+    hfb605_broyden_max_history_init();
+    return hfb605_broyden_max_history_enabled && n > 0 &&
+           iter >= hfb605_broyden_max_history_start &&
+           iter <= hfb605_broyden_max_history_end;
+}
+
+static void hfb605_broyden_max_history_print(int iter, const char* stage,
+                                             int n, int m, int iter_used,
+                                             int ipos, int inext, int slot0,
+                                             int source_iter, int idx0,
+                                             double si, double normi,
+                                             double brout_pre,
+                                             double brin_pre,
+                                             double residual,
+                                             double vin_current,
+                                             double df_value,
+                                             double dv_value) {
+    if (!hfb605_broyden_max_history_enabled) return;
+    if (idx0 < 0 || idx0 >= n) return;
+    int ipos_print = (ipos >= 0) ? ipos + 1 : ipos;
+    int inext_print = (inext >= 0) ? inext + 1 : inext;
+    int slot_print = (slot0 >= 0) ? slot0 + 1 : slot0;
+    printf("[HFB605_BROYDEN_MAX_HISTORY] stage=%s iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d slot=%d source_iter=%d idx=%d source=gpu si=% .16e normi=% .16e brout_pre=% .16e brin_pre=% .16e residual=% .16e residual_check=% .16e vin_current=% .16e df=% .16e dv=% .16e trace_gate=HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE\n",
+           stage, iter, n, m, iter_used, ipos_print, inext_print, slot_print,
+           source_iter, idx0 + 1, si, normi, brout_pre, brin_pre, residual,
+           brout_pre - brin_pre, vin_current, df_value, dv_value);
+    fflush(stdout);
+}
+
 static void hfb373_broyden_fixed_record(int iter, int n, const char* stage,
                                         int idx0, int iter_used, int ipos, int inext,
                                         double si, double normi, double curvature,
@@ -6355,14 +6403,15 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int hfb387_df_pair_col = hfb387_broyden_df_pair_trace_col_index();
     int hfb388_slot_lineage_trace = hfb388_broyden_slot_lineage_enabled_for_iter(iter);
     int hfb388_slot = hfb388_broyden_slot_lineage_slot_index();
+    int hfb605_max_history_trace = hfb605_broyden_max_history_enabled_for_iter(iter, n);
     int residual_max_host_required =
         point_trace || summary_trace || index_trace || hfb348_point_trace ||
         hfb348_history_trace || hfb373_fixed_trace || hfb383_history_point_trace ||
         hfb384_history_lineage_trace || hfb388_slot_lineage_trace ||
-        hfb356_broyden_latch_enabled_for_iter(iter) || trace_history ||
+        hfb605_max_history_trace || hfb356_broyden_latch_enabled_for_iter(iter) || trace_history ||
         hfb567_fortran_broyden_diagnostic_env_is_active();
     int residual_max_pair_required =
-        summary_trace || hfb356_broyden_latch_enabled_for_iter(iter) ||
+        summary_trace || hfb605_max_history_trace || hfb356_broyden_latch_enabled_for_iter(iter) ||
         hfb567_fortran_broyden_diagnostic_env_is_active();
     int defer_si_packet = hfb567_broyden_defer_si_packet_is_enabled() &&
                           (!residual_max_host_required);
@@ -6445,6 +6494,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                     hfb373_fixed_brout_pre, hfb373_fixed_brin_pre,
                                     hfb373_fixed_residual, hfb373_fixed_brin_pre,
                                     0.0, 0.0, 0.0);
+    }
+    if (hfb605_max_history_trace && max_idx >= 1 && max_idx <= n) {
+        int hfb605_idx0 = max_idx - 1;
+        hfb605_broyden_max_history_print(iter, "entry_residual", n, m, -1,
+                                         -1, -1, -1, -1, hfb605_idx0, *si,
+                                         normi_print,
+                                         hfb101_broyden_last_brout_pre,
+                                         hfb101_broyden_last_brin_pre,
+                                         hfb101_broyden_last_residual,
+                                         hfb101_broyden_last_brin_pre,
+                                         0.0, 0.0);
     }
     if (trace_history) {
         read_wel_broyden_history_scalar_gpu(iter, "entry", n, m, -1, -1, -1, *si, normi_print, curvature_print, '-');
@@ -6581,6 +6641,21 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                               ipos, inext, ipos, source_iter,
                                               *si, normi_print, d_vin);
         }
+        if (hfb605_max_history_trace && max_idx >= 1 && max_idx <= n) {
+            int hfb605_idx0 = max_idx - 1;
+            int source_iter = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[ipos] : -1;
+            hfb605_broyden_max_history_print(iter, "history_previous", n, m,
+                                             iter_used, ipos, inext, ipos,
+                                             source_iter, hfb605_idx0, *si,
+                                             normi_print,
+                                             hfb101_broyden_last_brout_pre,
+                                             hfb101_broyden_last_brin_pre,
+                                             hfb101_broyden_last_residual,
+                                             hfb101_broyden_device_value(d_vin, hfb605_idx0),
+                                             hfb101_broyden_device_value(d_df_col, hfb605_idx0),
+                                             hfb101_broyden_device_value(d_dv_col, hfb605_idx0));
+        }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_previous", n, m, iter_used, ipos, inext,
                                              max_idx, *si, normi_print, curvature_print, '-',
@@ -6626,6 +6701,21 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                               iter_used, ipos, inext, ipos,
                                               source_iter, *si, normi_print,
                                               d_dv_col);
+        }
+        if (hfb605_max_history_trace && max_idx >= 1 && max_idx <= n) {
+            int hfb605_idx0 = max_idx - 1;
+            int source_iter = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[ipos] : -1;
+            hfb605_broyden_max_history_print(iter, "history_pre_norm", n, m,
+                                             iter_used, ipos, inext, ipos,
+                                             source_iter, hfb605_idx0, *si,
+                                             normi_print,
+                                             hfb101_broyden_last_brout_pre,
+                                             hfb101_broyden_last_brin_pre,
+                                             hfb101_broyden_last_residual,
+                                             hfb101_broyden_device_value(d_vin, hfb605_idx0),
+                                             hfb101_broyden_device_value(d_df_col, hfb605_idx0),
+                                             hfb101_broyden_device_value(d_dv_col, hfb605_idx0));
         }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_pre_norm", n, m, iter_used, ipos, inext,
@@ -6725,6 +6815,21 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                               iter_used, ipos, inext, ipos,
                                               source_iter, *si, normi_print,
                                               d_dv_col);
+        }
+        if (hfb605_max_history_trace && max_idx >= 1 && max_idx <= n) {
+            int hfb605_idx0 = max_idx - 1;
+            int source_iter = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[ipos] : -1;
+            hfb605_broyden_max_history_print(iter, "history_post_norm", n, m,
+                                             iter_used, ipos, inext, ipos,
+                                             source_iter, hfb605_idx0, *si,
+                                             normi_print,
+                                             hfb101_broyden_last_brout_pre,
+                                             hfb101_broyden_last_brin_pre,
+                                             hfb101_broyden_last_residual,
+                                             hfb101_broyden_device_value(d_vin, hfb605_idx0),
+                                             hfb101_broyden_device_value(d_df_col, hfb605_idx0),
+                                             hfb101_broyden_device_value(d_dv_col, hfb605_idx0));
         }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_post_norm", n, m, iter_used, ipos, inext,
@@ -7139,6 +7244,20 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     cstat = cublasDcopy(cublasH, n, d_vin, 1, d_dv_next, 1);
     if (h_broyden_history_source_iter != NULL) {
         h_broyden_history_source_iter[inext] = iter;
+    }
+    if (hfb605_max_history_trace && max_idx >= 1 && max_idx <= n) {
+        int hfb605_idx0 = max_idx - 1;
+        int source_iter = (h_broyden_history_source_iter != NULL) ?
+            h_broyden_history_source_iter[inext] : -1;
+        hfb605_broyden_max_history_print(iter, "save_next", n, m, iter_used,
+                                         ipos, inext, inext, source_iter,
+                                         hfb605_idx0, *si, normi_print,
+                                         hfb101_broyden_last_brout_pre,
+                                         hfb101_broyden_last_brin_pre,
+                                         hfb101_broyden_last_residual,
+                                         hfb101_broyden_device_value(d_vin, hfb605_idx0),
+                                         hfb101_broyden_device_value(d_df_next, hfb605_idx0),
+                                         hfb101_broyden_device_value(d_dv_next, hfb605_idx0));
     }
     if (hfb388_slot_lineage_trace && hfb388_slot == inext + 1) {
         int source_iter = (h_broyden_history_source_iter != NULL) ?

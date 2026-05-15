@@ -212,6 +212,10 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb388_cpu_slot_lineage_start = 37
   Integer(ipr), Save :: hfb388_cpu_slot_lineage_end = 38
   Integer(ipr), Save :: hfb388_cpu_slot_lineage_slot = 2
+  Logical, Save :: hfb605_cpu_max_history_initialized = .False.
+  Logical, Save :: hfb605_cpu_max_history_enabled = .False.
+  Integer(ipr), Save :: hfb605_cpu_max_history_start = 31
+  Integer(ipr), Save :: hfb605_cpu_max_history_end = 35
   Logical, Save :: hfb389_cpu_residual_producer_initialized = .False.
   Logical, Save :: hfb389_cpu_residual_producer_enabled = .False.
   Integer(ipr), Save :: hfb389_cpu_residual_producer_start = 37
@@ -13434,6 +13438,7 @@ Contains
                                  hfb312_coulgauss_field_is_enabled, &
                                  hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb581_d1s_tail_mirror_none_active, &
+                                 force_cpu_densit_is_enabled, &
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
                                  thermal_hfbdiag_gpu_is_enabled
@@ -13692,6 +13697,7 @@ Contains
     hfb312_coulgauss_field_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. hfb312_coulgauss_field_is_enabled() .And. &
          (.Not. hfb556_coulgauss_field_tail_cpu_active(iiter)) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
          (Maxval(Abs(vDHartree)) == zero) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
@@ -13701,6 +13707,7 @@ Contains
          (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
          hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
          (Maxval(Abs(vDHartree)) == zero) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
@@ -19290,6 +19297,7 @@ Contains
 		    Integer(ipr) :: hfb386_beta_history
 		    Integer(ipr) :: hfb387_df_row, hfb387_df_col
 		    Integer(ipr) :: hfb388_slot
+		    Integer(ipr) :: hfb605_source_iter
 		    Integer(ipr), Allocatable, Save :: iwork(:), history_source_iter(:)
 		    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
 		    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
@@ -19305,6 +19313,7 @@ Contains
 		    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace, hfb383_history_trace
 		    Logical :: hfb384_lineage_trace, hfb385_gamma_trace, hfb386_beta_trace, hfb387_df_pair_trace
 		    Logical :: hfb388_slot_lineage_trace
+		    Logical :: hfb605_max_history_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -19338,6 +19347,7 @@ Contains
 		    hfb387_df_col = hfb387_broyden_df_pair_trace_col_index()
 		    hfb388_slot_lineage_trace = hfb388_broyden_slot_lineage_active(iter)
 		    hfb388_slot = hfb388_broyden_slot_lineage_slot_index()
+		    hfb605_max_history_trace = hfb605_broyden_max_history_active(iter, N)
 		    hfb373_fixed_residual = 0.0_pr
 	    hfb373_fixed_brin_pre = 0.0_pr
 	    hfb373_fixed_brout_pre = 0.0_pr
@@ -19349,6 +19359,10 @@ Contains
 	            si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, hfb373_fixed_residual, &
 	            hfb373_fixed_brin_pre, 0.0_pr, 0.0_pr, 0.0_pr)
 	    End If
+	    If(hfb605_max_history_trace .And. latch_max_idx > 0) &
+	         Call hfb605_broyden_max_history_report(iter, 'entry_residual', N, M, -1, -1, -1, -1, -1, &
+	         latch_max_idx, si, normi, latch_brout_pre, latch_brin_pre, latch_residual, &
+	         vin(latch_max_idx), 0.0_pr, 0.0_pr)
 	    If(hfb348_trace) Call hfb348_broyden_point_trace_cpu(iter, 'entry_residual', N, M, -1, -1, -1, &
 	         si, normi, curvature, '-', vout, vin)
     If(trace_history) Then
@@ -19409,6 +19423,12 @@ Contains
 	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
 	               Allocated(history_source_iter)), si, normi, vin)
 	       End If
+	       If(hfb605_max_history_trace .And. latch_max_idx > 0) Then
+	          hfb605_source_iter = Merge(history_source_iter(ipos), -1_ipr, Allocated(history_source_iter))
+	          Call hfb605_broyden_max_history_report(iter, 'history_previous', N, M, iter_used, ipos, inext, &
+	               ipos, hfb605_source_iter, latch_max_idx, si, normi, latch_brout_pre, latch_brin_pre, &
+	               latch_residual, vin(latch_max_idx), df(latch_max_idx,ipos), dv(latch_max_idx,ipos))
+	       End If
 	       df(:,ipos)=vout(:)-df(:,ipos); dv(:,ipos)=vin(:)-dv(:,ipos)
 	       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_pre_norm', N, M, iter_used, ipos, inext, &
 	            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
@@ -19423,6 +19443,12 @@ Contains
 	          Call hfb388_broyden_slot_lineage_report(iter, 'history_pre_norm', 'dv_slot_pre_norm', N, M, &
 	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
 	               Allocated(history_source_iter)), si, normi, dv(1:N,ipos))
+	       End If
+	       If(hfb605_max_history_trace .And. latch_max_idx > 0) Then
+	          hfb605_source_iter = Merge(history_source_iter(ipos), -1_ipr, Allocated(history_source_iter))
+	          Call hfb605_broyden_max_history_report(iter, 'history_pre_norm', N, M, iter_used, ipos, inext, &
+	               ipos, hfb605_source_iter, latch_max_idx, si, normi, latch_brout_pre, latch_brin_pre, &
+	               latch_residual, vin(latch_max_idx), df(latch_max_idx,ipos), dv(latch_max_idx,ipos))
 	       End If
        If(trace_history) Then
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'df_ipos_pre_norm', df(1:N,ipos))
@@ -19444,6 +19470,12 @@ Contains
 	          Call hfb388_broyden_slot_lineage_report(iter, 'history_post_norm', 'dv_slot_post_norm', N, M, &
 	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
 	               Allocated(history_source_iter)), si, normi, dv(1:N,ipos))
+	       End If
+	       If(hfb605_max_history_trace .And. latch_max_idx > 0) Then
+	          hfb605_source_iter = Merge(history_source_iter(ipos), -1_ipr, Allocated(history_source_iter))
+	          Call hfb605_broyden_max_history_report(iter, 'history_post_norm', N, M, iter_used, ipos, inext, &
+	               ipos, hfb605_source_iter, latch_max_idx, si, normi, latch_brout_pre, latch_brin_pre, &
+	               latch_residual, vin(latch_max_idx), df(latch_max_idx,ipos), dv(latch_max_idx,ipos))
 	       End If
        If(trace_history) Then
           Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'history_update', &
@@ -19561,6 +19593,12 @@ Contains
 	    Call DCOPY(N,vout,1,df(1,inext),1)
 	    Call DCOPY(N,vin,1,dv(1,inext),1)
 	    If(Allocated(history_source_iter)) history_source_iter(inext) = iter
+	    If(hfb605_max_history_trace .And. latch_max_idx > 0) Then
+	       hfb605_source_iter = Merge(history_source_iter(inext), -1_ipr, Allocated(history_source_iter))
+	       Call hfb605_broyden_max_history_report(iter, 'save_next', N, M, iter_used, ipos, inext, &
+	            inext, hfb605_source_iter, latch_max_idx, si, normi, latch_brout_pre, latch_brin_pre, &
+	            latch_residual, vin(latch_max_idx), df(latch_max_idx,inext), dv(latch_max_idx,inext))
+	    End If
 	    If(hfb388_slot_lineage_trace .And. inext == hfb388_slot) Then
 	       Call hfb388_broyden_slot_lineage_report(iter, 'save_next', 'df_slot_saved', N, M, &
 	            iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
@@ -20473,6 +20511,81 @@ Contains
 		            'trace_gate=', 'HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE'
 		    End Do
 		  End Subroutine hfb388_broyden_slot_lineage_report
+		  !=======================================================================
+		  !> Default-off HFB-605 dynamic residual-max Broyden history trace.
+		  !>
+		  !> This joins the current residual maximum lane to the Broyden
+		  !> history slot being read, normalized, and saved.  It is intended to
+		  !> distinguish residual-producer errors from history update/save
+		  !> ownership errors without broad vector transfers.
+		  !=======================================================================
+		  Subroutine hfb605_broyden_max_history_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb605_cpu_max_history_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb605_cpu_max_history_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=96050) hfb605_cpu_max_history_start
+96050 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=96051) hfb605_cpu_max_history_end
+96051 Continue
+		    If(hfb605_cpu_max_history_end < hfb605_cpu_max_history_start) &
+		         hfb605_cpu_max_history_end = hfb605_cpu_max_history_start
+		    hfb605_cpu_max_history_initialized = .True.
+		  End Subroutine hfb605_broyden_max_history_init
+		  !=======================================================================
+		  Logical Function hfb605_broyden_max_history_active(iteration, n)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration, n
+
+		    Call hfb605_broyden_max_history_init()
+		    hfb605_broyden_max_history_active = hfb605_cpu_max_history_enabled .And. n > 0 .And. &
+		         iteration >= hfb605_cpu_max_history_start .And. iteration <= hfb605_cpu_max_history_end
+		  End Function hfb605_broyden_max_history_active
+		  !=======================================================================
+		  Subroutine hfb605_broyden_max_history_report(iteration, stage, n, m, iter_used, ipos, inext, &
+		       slot_idx, source_iter, idx, si, normi, brout_pre, brin_pre, residual, vin_current, df_value, dv_value)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext, slot_idx, source_iter, idx
+		    Character(Len=*), Intent(In) :: stage
+		    Real(pr), Intent(In) :: si, normi, brout_pre, brin_pre, residual, vin_current, df_value, dv_value
+		    Integer(ipr) :: iw
+
+		    If(.Not. hfb605_cpu_max_history_enabled) Return
+		    If(idx < 1 .Or. idx > n) Return
+
+		    Do iw=lout,lfile
+		       Write(iw,'(a,1x,a,a,1x,9(a,i0,1x),a,a,1x,9(a,es24.16,1x),a,a)') &
+		            '[HFB605_BROYDEN_MAX_HISTORY]', 'stage=', Trim(stage), &
+		            'iter=', iteration, 'n=', n, 'm=', m, 'iter_used=', iter_used, &
+		            'ipos=', ipos, 'inext=', inext, 'slot=', slot_idx, &
+		            'source_iter=', source_iter, 'idx=', idx, 'source=', 'cpu', &
+		            'si=', si, 'normi=', normi, 'brout_pre=', brout_pre, &
+		            'brin_pre=', brin_pre, 'residual=', residual, &
+		            'residual_check=', brout_pre - brin_pre, 'vin_current=', vin_current, &
+		            'df=', df_value, 'dv=', dv_value, &
+		            'trace_gate=', 'HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE'
+		    End Do
+		  End Subroutine hfb605_broyden_max_history_report
 		  !=======================================================================
 		  !> Default-off HFB-389 brout/brin/residual producer trace.
 		  !>

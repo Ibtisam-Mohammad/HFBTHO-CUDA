@@ -206,6 +206,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb311_coulgauss_expect_enabled = hfb311_coulgauss_expect_enabled .Or. &", utilities)
         self.assertIn("hfb312_coulgauss_field_enabled = hfb312_coulgauss_field_enabled .Or. &", utilities)
         self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
+        self.assertIn("(.Not. force_cpu_densit_is_enabled())", solver)
         self.assertIn("coulg_full_device_density_active", solver)
         self.assertIn("hfb312_coulgauss_field_active", solver)
         self.assertIn("HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START", policy)
@@ -514,6 +515,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("free_broyden_feedback_snapshot_cache", kernels)
         self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE", policy)
         self.assertIn("1661", solver)
+
+    def test_hfb605_broyden_max_history_trace_is_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE", solver)
+        self.assertIn("HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE", kernels)
+        self.assertIn("[HFB605_BROYDEN_MAX_HISTORY]", solver)
+        self.assertIn("[HFB605_BROYDEN_MAX_HISTORY]", kernels)
+        self.assertIn("hfb605_broyden_max_history_active", solver)
+        self.assertIn("hfb605_broyden_max_history_enabled_for_iter", kernels)
+        self.assertIn("hfb605_max_history_trace", kernels)
+        self.assertIn("residual_max_pair_required", kernels)
+        self.assertIn("^HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE(_START|_END)?$", policy)
+        self.assertIn('"status": "audit-telemetry"', policy)
+        self.assertIn("not promotion evidence", policy)
 
     def test_hfb491_broyden_stage_trace_is_compact_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

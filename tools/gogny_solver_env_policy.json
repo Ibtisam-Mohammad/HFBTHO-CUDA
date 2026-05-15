@@ -375,6 +375,11 @@
       "note": "Default-off compact CPU/GPU Broyden history-slot lineage telemetry; records selected slot save/update vector fingerprints without broad vector transfers and is not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off scalar CPU/GPU Broyden telemetry joining the dynamic residual-max lane to history update/save stages; localizes trajectory divergence without broad vector transfers and is not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact CPU/GPU Broyden residual-producer telemetry; records brout, brin, and residual fingerprints immediately before Broyden without broad vector transfers and is not promotion evidence."

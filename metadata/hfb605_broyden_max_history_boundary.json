@@ -1,0 +1,107 @@
+{
+  "id": "HFB-605",
+  "title": "Dynamic residual-max Broyden history boundary trace and cpu-gogny guard repair",
+  "date_utc": "2026-05-15",
+  "case": "cr50_d1s_n08_icou_m4",
+  "physics_scope": "D1S finite-range even-even zero-temperature Coulomb-Gaussian icou=-4",
+  "source_changes": {
+    "audit_trace": [
+      "Added default-off HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE on CPU and GPU Broyden paths.",
+      "The trace joins each iteration's dynamic residual-max lane to entry_residual, history_previous, history_pre_norm, history_post_norm, and save_next stages.",
+      "The trace is scalar telemetry only and does not change production behavior unless explicitly enabled."
+    ],
+    "cpu_reference_guard": [
+      "Blocked HFB312/HFB581 Coulomb-Gaussian device-field activation when force_cpu_densit_is_enabled() is true.",
+      "This restores cpu-gogny reference runs after the source-default D1S tail boundary made HFB312 enabled through hfb556_coulgauss_tail_cpu_is_enabled()."
+    ]
+  },
+  "validation": {
+    "static": {
+      "policy_tests": "python3 -m unittest tools.test_gogny_solver_env_policy -q -> 127 tests OK",
+      "diff_check": "git diff --check -> clean"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "pass",
+      "wall_sec": 51.80,
+      "max_rss_kb": 579732,
+      "warning": "Known hfbtho_gpu_kernels.cu(1756) iz_abdc unused warning only."
+    },
+    "invalid_pre_guard_cpu_attempt": {
+      "run_dir": "audit_runs/hfb605_cpu_max_history_31_35_20260515/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "result": "ended_marker_missing after GPU_FATAL Field persist pointers not allocated",
+      "interpretation": "This exposed a real cpu-gogny reference guard regression, not a HFB605 trace failure."
+    },
+    "cpu_reference_after_guard": {
+      "run_dir": "audit_runs/hfb605_cpu_max_history_31_35_guarded_20260515/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "45/no_reference",
+      "energy": -441.183151,
+      "wall_sec": 6.89,
+      "max_rss_kb": 326128,
+      "transfers": "H2D=0.000 MiB, D2H=0.000 MiB",
+      "gpu_shape": "bursty profile artifact from executable/device initialization; no audited transfers"
+    },
+    "gpu_trace_against_repaired_cpu": {
+      "run_dir": "audit_runs/hfb605_default_max_history_31_35_guarded_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=0",
+      "energy_diff": 0,
+      "final_observable_diff": "9.999999e-07",
+      "wall_sec": 10.95,
+      "max_rss_kb": 375240,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.4,
+      "gpu_mean_util_pct": 71.3,
+      "gpu_max_util_pct": 85,
+      "gpu_memory_mib": "2709-3684",
+      "transfers": "H2D=1.213 MiB, D2H=1.211 MiB",
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+      ]
+    }
+  },
+  "trace_findings": {
+    "record_counts": {
+      "cpu": 25,
+      "gpu": 25,
+      "common_iter_stage_records": 25
+    },
+    "first_hfb605_difference": {
+      "iteration": 31,
+      "stage": "entry_residual",
+      "meaning": "The incoming Broyden residual already differs before history_previous/history_pre_norm/history_post_norm/save_next.",
+      "cpu": {
+        "idx": 1,
+        "si": 5.1256336064398056e-08,
+        "brout_pre": -54.372605090776574,
+        "brin_pre": -54.37260514203291,
+        "residual": 5.1256336064398056e-08
+      },
+      "gpu": {
+        "idx": 1,
+        "si": 2.4316676672242465e-08,
+        "brout_pre": -54.372605086616574,
+        "brin_pre": -54.37260511093325,
+        "residual": 2.4316676672242465e-08
+      }
+    },
+    "entry_residual_summary": [
+      "iter 31: CPU idx=1 si=5.126e-08; GPU idx=1 si=2.432e-08",
+      "iter 32: CPU idx=1 si=6.600e-08; GPU idx=1 si=2.035e-08",
+      "iter 33: CPU idx=1 si=4.961e-08; GPU idx=328 si=1.046e-08",
+      "iter 34: CPU idx=1 si=2.833e-08; GPU idx=6 si=5.296e-09",
+      "iter 35: CPU idx=1661 si=2.810e-09; GPU idx=536 si=2.848e-09"
+    ]
+  },
+  "scientific_interpretation": {
+    "rejected_hypothesis": "Broyden history update/save is the first owner of the Cr50 D1S icou=-4 trajectory split in the HFB603 iteration 31-35 window.",
+    "supported_hypothesis": "The split is already present in the brout/brin residual producer feeding Broyden by iteration 31; the next owner is upstream of Broyden history update, likely the coupled brin seed/fixed-point feedback transaction or CPU-field-authoritative tail handoff.",
+    "publication_status": "Not publication-promotable. This is localization and CPU-reference guard repair, not full HFB312 field residency or HFB-108 promotion.",
+    "next_step": "Use existing HFB349/HFB350/HFB395/HFB526-style producer traces at iteration 31, or add one compact joined producer trace, to split brout_pre versus brin_pre ownership before Broyden entry without broad vector D2H."
+  }
+}
