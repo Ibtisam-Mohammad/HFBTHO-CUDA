@@ -1,0 +1,103 @@
+{
+  "id": "HFB-565",
+  "title": "Promote D1S ro/dj bulk mirror to source default",
+  "date_utc": "2026-05-15",
+  "decision": "accepted",
+  "scope": {
+    "env": "HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR",
+    "new_default": true,
+    "opt_out": "Set HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR=0 to restore the previous two-copy ro/dj mirror path.",
+    "physics_authority": "CPU local-field construction remains authoritative in the HFB-558/HFB-556 Coulomb-Gaussian tail.",
+    "copy_change": "Resident device ro(:,1:2) and dj(:,1:2) are packed into one D2H packet labelled densit.ro_dj_bulk instead of separate ro and dj mirrors."
+  },
+  "rationale": [
+    "HFB-563 had already validated the packed ro/dj mirror as physics-neutral for Cr50 and Pb208 against the HFB-562 baseline.",
+    "HFB-564 made the matching no-pair field upload bulk path source-default on the H2D side.",
+    "Promoting HFB-563 removes avoidable accepted-tail transfer launch overhead without claiming HFB-312 full field residency."
+  ],
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 now initializes hfb563_d1s_ro_dj_bulk_mirror_enabled to .True.",
+    "tools/gogny_solver_env_policy.json reclassifies HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR as production-or-runner-mode.",
+    "tools/test_gogny_solver_env_policy.py guards the default-on policy and packed mirror wiring.",
+    "GOGNY_GPU_RESIDENCY_MILESTONES.md records HFB-565 as a source-default copy-mechanics promotion."
+  ],
+  "validation": [
+    {
+      "name": "build",
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu -j2",
+      "status": "pass",
+      "wall_sec": 44.00,
+      "maxrss_kb": 579296
+    },
+    {
+      "name": "environment policy tests",
+      "command": "python -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "pass",
+      "tests": 104,
+      "wall_sec": 1.50,
+      "maxrss_kb": 27056
+    },
+    {
+      "name": "validation/default-path tests",
+      "command": "PYTHONPATH=tools python -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_default_path_regression -q",
+      "status": "pass",
+      "tests": 34,
+      "wall_sec": 6.93,
+      "maxrss_kb": 22912
+    },
+    {
+      "name": "json and whitespace checks",
+      "command": "python -m json.tool tools/gogny_solver_env_policy.json >/dev/null && git diff --check",
+      "status": "pass"
+    },
+    {
+      "name": "Cr50 D1S icou=-4 default audit",
+      "command": "python tools/gpu_serial_run.py --name hfb565-cr50-ro-dj-default -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit --output-root audit_runs/hfb565_cr50_ro_dj_default_20260515 --sample-interval 1",
+      "status": "pass",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "wall_sec": 10.34,
+      "solver_elapsed_sec": 10.5,
+      "h2d_mib": 1.699,
+      "d2h_mib": 1.788,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.7MiB/34x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.6MiB/33x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "run_dir": "audit_runs/hfb565_cr50_ro_dj_default_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+    },
+    {
+      "name": "Pb208 D1S icou=-4 default audit",
+      "command": "python tools/gpu_serial_run.py --name hfb565-pb208-ro-dj-default -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb564_pb208_field_bulk_default_20260515/gpu-audit --output-root audit_runs/hfb565_pb208_ro_dj_default_20260515 --sample-interval 1",
+      "status": "pass",
+      "solver_status": "ended_without_errors",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "wall_sec": 18.12,
+      "solver_elapsed_sec": 18.5,
+      "h2d_mib": 1.642,
+      "d2h_mib": 1.823,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.4MiB/28x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.3MiB/27x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.2MiB/2x"
+      ],
+      "run_dir": "audit_runs/hfb565_pb208_ro_dj_default_20260515/gpu-audit/pb208_coul_exact"
+    }
+  ],
+  "non_claims": [
+    "This is not HFB-312 full field residency.",
+    "This does not change the fixed-point row trajectory or solve the HFB-108 publication blocker.",
+    "The remaining accepted-tail bytes are the CPU field-authority boundary itself."
+  ],
+  "next_steps": [
+    "Use the low-transfer HFB311/HFB312 probe to continue fixed-point/source authority repair.",
+    "Do not spend further C5 effort on ro/dj packet mechanics unless a new default-path regression appears."
+  ]
+}

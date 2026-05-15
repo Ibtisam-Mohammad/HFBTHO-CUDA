@@ -151,8 +151,8 @@
     },
     {
       "pattern": "^HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR$",
-      "status": "validation-opt-in",
-      "note": "HFB-563 default-off fused D1S local-no-tau density mirror; preserves CPU local-field authority while packing ro and dj into one D2H transfer."
+      "status": "production-or-runner-mode",
+      "note": "HFB-563 source-default fused D1S local-no-tau density mirror; preserves CPU local-field authority while packing ro and dj into one D2H transfer, with env opt-out for regression isolation."
     },
     {
       "pattern": "^HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK$",

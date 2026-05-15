@@ -126,8 +126,10 @@ then make the guarded D1S `icou=-4` final-canonical packet complete enough for
 paired and vanishing-pairing final observables, with Cr50 and Pb208 matching
 the HFB558/HFB560 baselines while reducing final-packet publication to two bulk
 D2H calls. HFB-563 fuses the accepted tail `ro/dj` density mirror into one
-packed D2H packet under default-off validation, preserving CPU field authority
-and matching HFB562 at Cr50 `45/45` and Pb208 `39/39`. HFB-564 makes the same
+packed D2H packet while preserving CPU field authority, and matches HFB562 at
+Cr50 `45/45` and Pb208 `39/39`. HFB-565 promotes that HFB-563 copy-mechanics
+path to source-default after the Cr50/Pb208 evidence; the env switch is now an
+opt-out regression isolator, not a publication opt-in. HFB-564 makes the same
 copy-mechanics cleanup source-default on the opposite side of that boundary:
 the CPU-authoritative no-pair local fields `vn/vp/vsn/vsp` are copied as one
 H2D packet and unpacked on device instead of four H2D calls; Cr50 remains
@@ -242,6 +244,9 @@ HFB-554 checklist:
   `densit.tau` absent from transfer summaries.
 - [x] Validate the HFB311+HFB312 low-transfer diagnostic probe: `H2D/D2H`
   improves to `0.045/0.203 MiB`, but strict rows remain rejected at `41/45`.
+- [x] Promote the physics-neutral HFB-563 `ro/dj` bulk mirror to source-default
+  after Cr50/Pb208 evidence; this reduces accepted-tail transfer launch count
+  without changing CPU field authority.
 - [ ] Next source target remains row-safe HFB312 field/source authority; do not
   spend more work on superficial HFBdiag host polling or density/Gogny atomic
   ordering without new trace evidence.

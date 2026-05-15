@@ -3727,12 +3727,13 @@ Contains
   !>
   !> This preserves CPU local-field authority in the accepted HFB-558/HFB-556
   !> tail while reducing the density mirror from two D2H launches to one packed
-  !> D2H packet. It is intentionally default-off until broad truth-set audited.
+  !> D2H packet. The switch is source-default after Cr50/Pb208 validation; setting
+  !> the env to false restores the previous two-copy mirror path.
   !=======================================================================
   Subroutine init_hfb563_d1s_ro_dj_bulk_mirror()
     If(hfb563_d1s_ro_dj_bulk_mirror_initialized) Return
 
-    hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.
+    hfb563_d1s_ro_dj_bulk_mirror_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR', &
          hfb563_d1s_ro_dj_bulk_mirror_enabled)
     hfb563_d1s_ro_dj_bulk_mirror_initialized = .True.
