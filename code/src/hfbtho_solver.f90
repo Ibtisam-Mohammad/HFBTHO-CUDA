@@ -11784,7 +11784,8 @@ Contains
                                  thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, &
                                  thermal_device_alambda_is_enabled, &
                                  hfb336_coulgauss_icoum4_resident_is_enabled, &
-                                 hfb471_small_nocoul_field_takeover_is_enabled
+                                 hfb471_small_nocoul_field_takeover_is_enabled, &
+                                 force_cpu_densit_is_enabled
     Use HFBTHO_multipole_moments, Only : numberCons
     Use UNEDF, Only : finite_range, use_TMR_pairing, coulomb_gaussian
 #if(USE_GPU==1)
@@ -11805,6 +11806,7 @@ Contains
     Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
     Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
     Logical :: seed_ws_icoum4_on_device, seed_pack_geometry_icoum4_on_device
+    Logical :: seed_pack_geometry_small_nocoul_on_device
     Logical :: seed_ws_thermal_on_device, seed_ws_small_nocoul_on_device
 
     !----------------------------------------------------------------------------
@@ -12002,6 +12004,11 @@ Contains
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    seed_pack_geometry_small_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
+         (n00 <= 12) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. force_cpu_densit_is_enabled())
     seed_ws_icoum4_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &
          hfb336_coulgauss_icoum4_resident_is_enabled() .And. (.Not. switch_on_temperature) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -12016,7 +12023,7 @@ Contains
     seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device .Or. &
          seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device
     seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device .Or. &
-         seed_pack_geometry_icoum4_on_device
+         seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_small_nocoul_on_device
     If(seed_pack_geometry_ho_on_device) Then
        If(iLST == 0) Then
           Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &

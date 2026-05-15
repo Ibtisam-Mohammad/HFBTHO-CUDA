@@ -1,0 +1,127 @@
+{
+  "issue": "HFB-652",
+  "title": "Seed small D1S no-Coulomb pack geometry from compact HO nodes",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "c41784af369b180197ba01a6beec67df674ccffa",
+  "classification": "source-level transfer/residency cleanup inside the small even-even D1S no-Coulomb CPU-field fallback",
+  "physics_envelope": {
+    "functional": "D1S",
+    "n_shells": "n00 <= 12",
+    "coulomb": "icou = 0, no Coulomb Gaussian",
+    "temperature": "zero temperature only",
+    "ownership_contract": "Geometry-only device seed. CPU finite-range/local field fallback and known row-tail behavior remain unchanged.",
+    "excluded": [
+      "constraints",
+      "blocking",
+      "WEL/restart",
+      "projection-like runtime",
+      "pairing regularization",
+      "TMR pairing",
+      "force-CPU densit override",
+      "finite-temperature and odd-A variants",
+      "large n00 > 12 no-Coulomb path",
+      "negative/alternative Coulomb branches"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Adds a guarded seed_pack_geometry_small_nocoul_on_device predicate for small D1S no-Coulomb and folds it into the existing compact HO-node geometry seeding path."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Adds structural assertions for the small no-Coulomb geometry seed guard, including the force-CPU densit exclusion and the combined geometry seed expression."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "change": "Records HFB-652 validation, transfer reduction, and the remaining HFB-108 blocker."
+    }
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "OK",
+      "tests": 137,
+      "wall": "0:02.44",
+      "max_rss_kb": 29328
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "OK",
+      "wall": "1:18.85",
+      "max_rss_kb": 596248,
+      "warnings": "Known CUDA unused-variable warning for hfbtho_gpu_kernels.cu(1893) iz_abdc only."
+    },
+    "cr50_small_nocoul_reference_run": {
+      "root": "audit_runs/hfb652_cr50_small_nocoul_geometry_seed_directref_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/hfbtho.out",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0,
+      "final_observable_diff": "9.999999e-07",
+      "current_rows": 56,
+      "reference_rows": 62,
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=6,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.2,
+      "gpu_mean_util_pct": 64.2,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_min_max_mib": "2427/3247",
+      "h2d_mib": 1.562,
+      "d2h_mib": 2.525,
+      "solver_elapsed_sec": 11.2,
+      "wrapper_wall": "0:13.66",
+      "max_rss_kb": 367044,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.6MiB/32x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.5MiB/31x",
+        "D2H:hfbdiag.qp_vu_eval:0.9MiB/391x"
+      ]
+    },
+    "cr50_small_nocoul_smoke_without_reference": {
+      "root": "audit_runs/hfb652_cr50_small_nocoul_geometry_seed_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "current_rows": 56,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.562,
+      "d2h_mib": 2.525,
+      "solver_elapsed_sec": 11.9,
+      "wrapper_wall": "0:15.95",
+      "max_rss_kb": 363508
+    }
+  },
+  "transfer_comparison": {
+    "hfb651_small_plain_h2d_mib": 9.63,
+    "hfb651_small_plain_d2h_mib": 2.525,
+    "hfb652_small_h2d_mib": 1.562,
+    "hfb652_small_d2h_mib": 2.525,
+    "h2d_reduction_percent": 83.78,
+    "total_transfer_reduction_percent": 66.38,
+    "removed_boundaries": [
+      "H2D state.pack_geometry.qhla one-shot full upload",
+      "H2D state.pack_geometry.fi2d one-shot full upload",
+      "H2D state.pack_geometry.fi1z one-shot full upload",
+      "H2D state.pack_geometry.fi1r one-shot full upload"
+    ],
+    "remaining_boundaries": [
+      "D2H densit.ro_dj_bulk",
+      "H2D state.field_arrays_d1s_compact_no_pair_bulk",
+      "D2H hfbdiag.qp_vu_eval",
+      "one final/report brin/brout packet pair"
+    ]
+  },
+  "negative_checks": {
+    "fatal_scan": "No CUDA error, CUSOLVER Error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, fatal, ERROR STOP, STOP:, or SIGSEGV markers were found in the HFB-652 run roots.",
+    "publication_gate": "HFB-108 remains blocked. The strict-row status remains near_threshold_tail at 56/62 rows, and this patch only changes startup geometry transfer ownership."
+  },
+  "decision": "Accept as real default-path transfer/residency progress for the small D1S no-Coulomb fallback. Do not promote as full residency or publication correctness; the next physics blocker remains the CPU-field/fixed-point transaction around densit.ro_dj_bulk, compact field upload, and qp_vu_eval boundaries."
+}

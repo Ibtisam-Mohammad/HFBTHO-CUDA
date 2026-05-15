@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 15:16 UTC
+Last updated: 2026-05-15 15:33 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-651 makes the already branch-limited large
+Latest validation increment: HFB-652 removes the one-time full pack-geometry
+upload from the small even-even D1S no-Coulomb source-default fallback by
+seeding the device geometry from compact HO nodes under the same guarded
+physics envelope: `n00<=12`, D1S, `icou=0`, no Coulomb Gaussian, zero
+temperature, no constraints/blocking/WEL/projection-like runtime, no pairing
+regularization/TMR, and no forced CPU densit override. This is deliberately
+geometry-only: CPU finite-range/local fields remain authoritative. Policy tests
+pass (`137` tests, wall `0:02.44`, max RSS `29328 KB`) and the clean GPU
+rebuild passes (`1:18.85`, max RSS `596248 KB`, known `iz_abdc` warning only).
+The Cr50 D1S no-Coulomb direct-reference audit remains solver-clean and
+CPU-energy matched at printed precision (`-542.724908`, `delta_energy=0`,
+final-observable diff `9.999999e-07`), with sustained GPU use. H2D drops from
+HFB-651 `9.630 MiB` to `1.562 MiB` (`83.78%` H2D reduction; `66.38%` total
+transfer reduction) by eliminating the `state.pack_geometry.qhla`,
+`state.pack_geometry.fi2d`, `state.pack_geometry.fi1z`, and
+`state.pack_geometry.fi1r` full uploads. The run still reports the known
+`near_threshold_tail` strict-row state (`56/62`, first mismatch row `30`), so
+HFB-108 remains blocked. Remaining small no-Coulomb boundaries are
+`densit.ro_dj_bulk` D2H, `state.field_arrays_d1s_compact_no_pair_bulk` H2D,
+`hfbdiag.qp_vu_eval` D2H, and final/report brin/brout packet traffic.
+
+Previous validation increment: HFB-651 makes the already branch-limited large
 even-even D1S no-Coulomb resident path source-default inside the same physics
 envelope used by the promoted planner path: `n00>12`, D1S, `icou=0`, no
 Coulomb Gaussian, zero temperature, no constraints/blocking/WEL/projection-like
