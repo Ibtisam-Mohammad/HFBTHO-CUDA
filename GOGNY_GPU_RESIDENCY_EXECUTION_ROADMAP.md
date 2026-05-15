@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 12:04 UTC
+Last updated: 2026-05-15 12:11 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-632 fuses the device-J sparse metadata and
+Latest validation increment: HFB-633 changes the production GPU Broyden
+beta/work/gamma packet host staging from pageable `malloc` to `cudaHostAlloc`
+with a malloc fallback. This is a transfer-mechanics cleanup only: the CPU
+small-beta inverse, gamma construction, Broyden arithmetic, residual max
+publication, rows, energies, and final observables are unchanged. Fresh
+validation after rebuild (`0:53.23`, max RSS `590424 KB`, known `iz_abdc`
+warning only): Cr50 D1S `icou=-4` remains exact against HFB-632 (`45/45`,
+energy `-441.183151`, sustained GPU, `H2D/D2H=1.042/1.064 MiB`, wrapper wall
+`0:13.29`), and Cr50 D1S `icou=2` remains exact (`26/26`, energy
+`-441.141157`, sustained GPU, `H2D/D2H=0.025/0.029 MiB`, wrapper wall
+`0:08.18`). Marker scans are clean and the env-policy unittest suite passed
+`132` tests. This does not remove Broyden CPU authority; full Broyden residency
+still requires a row-safe device beta inverse/gamma construction path.
+
+Previous validation increment: HFB-632 fuses the device-J sparse metadata and
 value cache into one aligned packet. HFB-628 had already combined integer
 row/column/id/ia metadata; HFB-632 removes the remaining separate
 `multipole.jx_cache.val` H2D copy by packing row, column, id, ia, and Jx values

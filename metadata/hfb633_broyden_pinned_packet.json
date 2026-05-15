@@ -1,0 +1,88 @@
+{
+  "id": "HFB-633",
+  "title": "Use pinned host staging for the production Broyden beta/work/gamma packet",
+  "date_utc": "2026-05-15",
+  "classification": "accepted_narrow_transfer_mechanics_cleanup",
+  "summary": "The production GPU Broyden packet host buffer is now allocated with cudaHostAlloc when possible, with a malloc fallback. The same staged buffer receives the beta/work D2H packet and later supplies the gamma_vector H2D packet for fused curvature application.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added allocate_broyden_dot_packet() and release_broyden_dot_packet(). The shared h_broyden_dot_packet now uses page-locked host memory when CUDA host allocation succeeds and falls back to malloc otherwise."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended Broyden transfer policy coverage to require the pinned packet allocation and release helpers."
+    }
+  ],
+  "physics_contract": {
+    "changed": false,
+    "reason": "No Broyden arithmetic, beta inversion, gamma construction, residual max, field, density, row, or final-observable formula changed. Only the host staging allocation used by existing cudaMemcpy calls changed."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 132,
+      "wall_time": "0:02.38",
+      "max_rss_kb": 22668
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:53.23",
+      "max_rss_kb": 590424,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "cr50_d1s_icoum4": {
+      "run": "audit_runs/hfb633_broyden_pinned_packet_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver_clean",
+      "rows": "45/45",
+      "row_status": "0",
+      "energy": -441.183151,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "solver_elapsed_sec": 10.0,
+      "wall_time": "0:13.29",
+      "max_rss_kb": 371696,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_time_sec": 0.038053,
+      "broyden_beta_work_packet": "42x/0.010 MiB/0.008712 s",
+      "broyden_gamma_vector": "43x/0.002 MiB/0.003932 s"
+    },
+    "cr50_d1s_icou2": {
+      "run": "audit_runs/hfb633_broyden_pinned_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "status": "solver_clean",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "solver_elapsed_sec": 6.1,
+      "wall_time": "0:08.18",
+      "max_rss_kb": 364408,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "transfer_time_sec": 0.038245,
+      "broyden_beta_work_packet": "23x/0.005 MiB/0.004685 s",
+      "broyden_gamma_vector": "24x/0.001 MiB/0.002527 s"
+    },
+    "marker_scan": {
+      "status": "clean_no_matches",
+      "patterns": "CUDA Error|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "runs": [
+        "audit_runs/hfb633_broyden_pinned_packet_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb633_broyden_pinned_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2"
+      ]
+    }
+  },
+  "interpretation": {
+    "performance": "This is a transfer-staging and CPU/GPU synchronization hygiene cleanup, not a transfer-byte reduction. Representative wall time is row-clean and non-regressing within run noise; the dominant performance owner remains HFBdiag plus the CPU field-authority boundary.",
+    "residency": "Broyden beta/work and gamma packets still cross the CPU boundary because the small beta inverse and gamma construction remain CPU-authoritative. Full Broyden residency would require a row-safe device-side beta inverse/gamma path."
+  },
+  "remaining_blocker": "For D1S icou=-4, the dominant HFB-108 blocker remains the repeated densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D boundary before iteration 32."
+}

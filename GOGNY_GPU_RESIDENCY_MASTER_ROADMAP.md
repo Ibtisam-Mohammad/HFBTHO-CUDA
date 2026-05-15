@@ -146,6 +146,12 @@ scans are clean. The duplicate HFB-631 spin-orbit subfield takeover experiment
 is not kept in source because it repeats the HFB-570 rejection: lower H2D but
 row-nonpromotable `43/45` behavior.
 
+HFB-633 is a narrow Broyden transfer-mechanics cleanup. The shared production
+Broyden beta/work D2H and gamma H2D host packet now uses page-locked host
+memory when available, with a malloc fallback. Cr50 D1S `icou=2` remains
+`26/26`, Cr50 D1S `icou=-4` remains `45/45`, and marker scans are clean. This
+does not change Broyden CPU authority or the dominant field-boundary blocker.
+
 HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
 feedback without adding another source path. At iterations `23-24`, default
 and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
@@ -277,6 +283,7 @@ publication claim.
 - [x] HFB-627: packetize QP structure metadata uploads without changing rows, energies, or final observables.
 - [x] HFB-628: packetize device-J integer cache uploads and reject strict-FMA/parallel-Broyden promotion hypotheses.
 - [x] HFB-632: fuse device-J integer/value cache into one aligned packet and remove duplicate row-rejected spin-orbit split source.
+- [x] HFB-633: make the production Broyden beta/work/gamma host packet page-locked with malloc fallback.
 - [ ] Correlate fixed-point/Broyden feedback traces with the current HFB-626 finding to decide whether the remaining active-feedback owner is incoming brin seed, ALambda feedback, or residual-history save.
 - [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
