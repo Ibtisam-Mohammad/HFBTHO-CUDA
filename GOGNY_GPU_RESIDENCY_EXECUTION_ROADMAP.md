@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-578 makes the queued HFBdiag worker streams
+Latest validation increment: HFB-579 caches the HFBdiag queue-all host lane
+plan when the block topology (`h_id`), lane count, and balance policy are
+unchanged. This removes repeated host-side schedule construction after the
+first fixed-topology HFBdiag call and adds a direct `plan_cache_hit` marker to
+GPU launch-gap/HFBdiag traces; `HFBTHO_HFB579_HFBDIAG_PLAN_CACHE=0` restores
+legacy per-call planning. Physics ownership is unchanged: the same HFB block
+matrices, cuSOLVER solves, QP metadata, Gogny fields, densities, Broyden path,
+and stop policy are used. Validation keeps Cr50 D1S `icou=2` exact at `26/26`
+with `H2D/D2H=0.025/0.029 MiB`; full-HFB312 Cr50 D1S `icou=-4` remains the
+known near-threshold row-tail blocker at `42/45` with identical final
+observable status and `H2D/D2H=0.025/0.125 MiB`; Pb208 `icou=-4` promoted
+envelope remains exact at `39/39` with `H2D/D2H=1.643/1.610 MiB`. Cache hits
+are confirmed after one initial miss (`577/578` on Cr50 full-HFB312 and
+`181/182` on Pb208), but timing is end-to-end neutral; only
+`hfb314_hfbdiag_other_wall` drops slightly. Treat this as a safe scheduler
+cleanup, not a broad speedup claim or publication promotion.
+
+Previous validation increment: HFB-578 makes the queued HFBdiag worker streams
 nonblocking by default and replaces the old implicit legacy-default-stream
 ordering with an explicit default-stream input-ready event. Each worker stream
 waits on that event before reading resident `brin`, and the existing lane-done

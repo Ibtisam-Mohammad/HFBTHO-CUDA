@@ -63,6 +63,7 @@ static int hfbdiag_default_lwork_nhfb_cached = 0;
 static int* h_hfbdiag_qp_offsets_cached = nullptr;
 static int* h_hfbdiag_uv_offsets_cached = nullptr;
 static int* h_hfbdiag_lane_assign_cached = nullptr;
+static int* h_hfbdiag_lane_plan_id_cached = nullptr;
 static bool* h_hfbdiag_block_assigned_cached = nullptr;
 static cudaEvent_t* h_hfbdiag_queue_build_start_events_cached = nullptr;
 static cudaEvent_t* h_hfbdiag_queue_build_end_events_cached = nullptr;
@@ -76,6 +77,7 @@ static bool* h_hfbdiag_queue_event_ready_cached = nullptr;
 static size_t h_hfbdiag_qp_offsets_size_cached = 0;
 static size_t h_hfbdiag_uv_offsets_size_cached = 0;
 static size_t h_hfbdiag_lane_assign_size_cached = 0;
+static size_t h_hfbdiag_lane_plan_id_size_cached = 0;
 static size_t h_hfbdiag_block_assigned_size_cached = 0;
 static size_t h_hfbdiag_queue_event_capacity_cached = 0;
 static bool hfbdiag_trace_env_initialized = false;
@@ -92,6 +94,13 @@ static bool hfbdiag_batch_queue_balance_env_initialized = false;
 static bool hfbdiag_batch_queue_balance_cached = false;
 static bool hfb578_hfbdiag_nonblocking_streams_env_initialized = false;
 static bool hfb578_hfbdiag_nonblocking_streams_cached = true;
+static bool hfb579_hfbdiag_plan_cache_env_initialized = false;
+static bool hfb579_hfbdiag_plan_cache_cached = true;
+static bool hfb579_lane_plan_ready_cached = false;
+static int hfb579_lane_plan_nb_cached = 0;
+static int hfb579_lane_plan_lane_count_cached = 0;
+static int hfb579_lane_plan_queue_balance_cached = -1;
+static int hfb579_lane_plan_max_nhfb_cached[MAX_STREAMS] = {0};
 
 static bool hfbdiag_trace_runtime_enabled() {
     if (!hfbdiag_trace_env_initialized) {
@@ -336,6 +345,21 @@ static bool hfb578_hfbdiag_nonblocking_streams_enabled() {
     return hfb578_hfbdiag_nonblocking_streams_cached;
 }
 
+static bool hfb579_hfbdiag_plan_cache_enabled() {
+    if (!hfb579_hfbdiag_plan_cache_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB579_HFBDIAG_PLAN_CACHE");
+        hfb579_hfbdiag_plan_cache_cached = true;
+        if (env != nullptr && env[0] != '\0') {
+            char c = env[0];
+            if (c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N') {
+                hfb579_hfbdiag_plan_cache_cached = false;
+            }
+        }
+        hfb579_hfbdiag_plan_cache_env_initialized = true;
+    }
+    return hfb579_hfbdiag_plan_cache_cached;
+}
+
 static bool ensure_hfbdiag_default_ready_event() {
     if (h_hfbdiag_default_ready_event_cached != nullptr) return true;
     cudaError_t err = cudaEventCreateWithFlags(&h_hfbdiag_default_ready_event_cached,
@@ -389,6 +413,70 @@ static bool ensure_hfbdiag_host_bool_scratch(bool** ptr, size_t* capacity, size_
     *ptr = resized;
     *capacity = n;
     return true;
+}
+
+static void invalidate_hfbdiag_lane_plan_cache() {
+    hfb579_lane_plan_ready_cached = false;
+    hfb579_lane_plan_nb_cached = 0;
+    hfb579_lane_plan_lane_count_cached = 0;
+    hfb579_lane_plan_queue_balance_cached = -1;
+    for (int lane = 0; lane < MAX_STREAMS; ++lane) {
+        hfb579_lane_plan_max_nhfb_cached[lane] = 0;
+    }
+}
+
+static bool hfbdiag_lane_plan_cache_matches(
+    int nb,
+    int lane_count,
+    bool queue_balance,
+    const int* h_id
+) {
+    if (!hfb579_hfbdiag_plan_cache_enabled()) return false;
+    if (!hfb579_lane_plan_ready_cached) return false;
+    if (h_id == nullptr || h_hfbdiag_lane_assign_cached == nullptr ||
+        h_hfbdiag_lane_plan_id_cached == nullptr) return false;
+    if (nb != hfb579_lane_plan_nb_cached ||
+        lane_count != hfb579_lane_plan_lane_count_cached ||
+        (queue_balance ? 1 : 0) != hfb579_lane_plan_queue_balance_cached) return false;
+    if ((size_t)nb > h_hfbdiag_lane_assign_size_cached ||
+        (size_t)nb > h_hfbdiag_lane_plan_id_size_cached) return false;
+
+    for (int ib = 0; ib < nb; ++ib) {
+        if (h_hfbdiag_lane_plan_id_cached[ib] != h_id[ib]) return false;
+    }
+    return true;
+}
+
+static void hfbdiag_lane_plan_cache_store(
+    int nb,
+    int lane_count,
+    bool queue_balance,
+    const int* h_id,
+    const int* lane_max_nhfb
+) {
+    if (!hfb579_hfbdiag_plan_cache_enabled() || h_id == nullptr ||
+        lane_max_nhfb == nullptr) {
+        invalidate_hfbdiag_lane_plan_cache();
+        return;
+    }
+    if (!ensure_hfbdiag_host_int_scratch(&h_hfbdiag_lane_plan_id_cached,
+                                         &h_hfbdiag_lane_plan_id_size_cached,
+                                         (size_t)nb, "lane_plan_id")) {
+        invalidate_hfbdiag_lane_plan_cache();
+        return;
+    }
+
+    for (int ib = 0; ib < nb; ++ib) {
+        h_hfbdiag_lane_plan_id_cached[ib] = h_id[ib];
+    }
+    for (int lane = 0; lane < MAX_STREAMS; ++lane) {
+        hfb579_lane_plan_max_nhfb_cached[lane] =
+            (lane < lane_count) ? lane_max_nhfb[lane] : 0;
+    }
+    hfb579_lane_plan_nb_cached = nb;
+    hfb579_lane_plan_lane_count_cached = lane_count;
+    hfb579_lane_plan_queue_balance_cached = queue_balance ? 1 : 0;
+    hfb579_lane_plan_ready_cached = true;
 }
 
 void init_streams(int count) {
@@ -1460,15 +1548,19 @@ void gpu_hfbdiag_scratch_finalize() {
     free(h_hfbdiag_qp_offsets_cached);
     free(h_hfbdiag_uv_offsets_cached);
     free(h_hfbdiag_lane_assign_cached);
+    free(h_hfbdiag_lane_plan_id_cached);
     free(h_hfbdiag_block_assigned_cached);
     h_hfbdiag_qp_offsets_cached = nullptr;
     h_hfbdiag_uv_offsets_cached = nullptr;
     h_hfbdiag_lane_assign_cached = nullptr;
+    h_hfbdiag_lane_plan_id_cached = nullptr;
     h_hfbdiag_block_assigned_cached = nullptr;
     h_hfbdiag_qp_offsets_size_cached = 0;
     h_hfbdiag_uv_offsets_size_cached = 0;
     h_hfbdiag_lane_assign_size_cached = 0;
+    h_hfbdiag_lane_plan_id_size_cached = 0;
     h_hfbdiag_block_assigned_size_cached = 0;
+    invalidate_hfbdiag_lane_plan_cache();
 }
 
 static bool ensure_hfbdiag_scratch(size_t nA, size_t nW) {
@@ -2243,10 +2335,19 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 return;
             }
             int* lane_assign = h_hfbdiag_lane_assign_cached;
-            for (int ib = 0; ib < nb; ++ib) lane_assign[ib] = 0;
 
             int lane_max_nhfb[MAX_STREAMS] = {0};
-            if (queue_balance) {
+            bool queue_plan_cache_hit =
+                hfbdiag_lane_plan_cache_matches(nb, lane_count, queue_balance, h_id);
+            if (queue_plan_cache_hit) {
+                for (int lane = 0; lane < lane_count; ++lane) {
+                    lane_max_nhfb[lane] = hfb579_lane_plan_max_nhfb_cached[lane];
+                }
+            } else {
+                for (int ib = 0; ib < nb; ++ib) lane_assign[ib] = 0;
+            }
+
+            if (!queue_plan_cache_hit && queue_balance) {
                 // Independent HFB blocks can be queued in any order; balance
                 // by an nhfb^3 solve-cost proxy to shorten the stream tail.
                 long long lane_load[MAX_STREAMS] = {0};
@@ -2292,7 +2393,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     if (best_nhfb > lane_max_nhfb[best_lane]) lane_max_nhfb[best_lane] = best_nhfb;
                     assigned_blocks += 1;
                 }
-            } else {
+                hfbdiag_lane_plan_cache_store(nb, lane_count, queue_balance, h_id, lane_max_nhfb);
+            } else if (!queue_plan_cache_hit) {
                 for (int ib = 0; ib < nb; ++ib) {
                     int nd = h_id[ib];
                     int nhfb = 2 * nd;
@@ -2301,6 +2403,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     lane_assign[ib] = lane;
                     if (nhfb > lane_max_nhfb[lane]) lane_max_nhfb[lane] = nhfb;
                 }
+                hfbdiag_lane_plan_cache_store(nb, lane_count, queue_balance, h_id, lane_max_nhfb);
             }
 
             for (int lane = 0; lane < lane_count; ++lane) {
@@ -2475,16 +2578,16 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 enqueue_ops_total += queue_enqueue_ops;
                 if (trace_enabled) {
                     fprintf(stdout,
-                            "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=%d lanes=%d balance=%d max_nhfb=%d submit_ms=%.3f sync_copy_ms=%.3f build_sum_ms=%.3f solve_sum_ms=%.3f metadata_sum_ms=%.3f build_path_ms=%.3f solve_path_ms=%.3f metadata_path_ms=%.3f device_path_ms=%.3f\n",
-                            nb, lane_count, queue_balance ? 1 : 0, max_nhfb, queue_submit_ms, queue_sync_copy_ms,
+                            "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=%d lanes=%d balance=%d plan_cache_hit=%d max_nhfb=%d submit_ms=%.3f sync_copy_ms=%.3f build_sum_ms=%.3f solve_sum_ms=%.3f metadata_sum_ms=%.3f build_path_ms=%.3f solve_path_ms=%.3f metadata_path_ms=%.3f device_path_ms=%.3f\n",
+                            nb, lane_count, queue_balance ? 1 : 0, queue_plan_cache_hit ? 1 : 0, max_nhfb, queue_submit_ms, queue_sync_copy_ms,
                             queue_build_ms_sum, queue_solve_ms_sum, queue_metadata_ms_sum,
                             queue_build_ms_path, queue_solve_ms_path, queue_metadata_ms_path, queue_device_path_ms);
                     fflush(stdout);
                 }
                 if (launch_gap_trace_enabled) {
                     fprintf(stdout,
-                            "[GPU_LAUNCH_GAP] scope=hfbdiag_queue_all blocks=%d lanes=%d balance=%d enqueue_ops=%d host_submit_ms=%.3f sync_copy_ms=%.3f device_path_ms=%.3f host_gap_ms=%.3f\n",
-                            nb, lane_count, queue_balance ? 1 : 0, queue_enqueue_ops, queue_submit_ms, queue_sync_copy_ms,
+                            "[GPU_LAUNCH_GAP] scope=hfbdiag_queue_all blocks=%d lanes=%d balance=%d plan_cache_hit=%d enqueue_ops=%d host_submit_ms=%.3f sync_copy_ms=%.3f device_path_ms=%.3f host_gap_ms=%.3f\n",
+                            nb, lane_count, queue_balance ? 1 : 0, queue_plan_cache_hit ? 1 : 0, queue_enqueue_ops, queue_submit_ms, queue_sync_copy_ms,
                             queue_device_path_ms, queue_submit_ms + queue_sync_copy_ms);
                     fflush(stdout);
                 }

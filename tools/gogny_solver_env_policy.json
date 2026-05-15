@@ -515,6 +515,11 @@
       "note": "Default-on HFBdiag queued-worker nonblocking streams with an explicit default-stream input-ready event; set to 0 to restore legacy blocking stream creation."
     },
     {
+      "pattern": "^HFBTHO_HFB579_HFBDIAG_PLAN_CACHE$",
+      "status": "production-or-runner-mode",
+      "note": "Default-on HFBdiag queue-all host lane-plan cache; set to 0 to recompute the legacy per-call block-to-stream schedule."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."

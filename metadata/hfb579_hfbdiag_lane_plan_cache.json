@@ -1,0 +1,106 @@
+{
+  "id": "HFB-579",
+  "title": "Cache HFBdiag queue-all host lane plans across fixed-topology iterations",
+  "date_utc": "2026-05-15",
+  "status": "accepted-source-scheduler-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gpu_hfbdiag.cu now caches the queue-all block-to-stream lane plan when nb, lane_count, queue_balance, and the h_id block topology are unchanged.",
+    "The cached plan reuses the existing host lane assignment and per-lane max-nhfb workspace requirements; it does not cache or alter HFB matrices, eigenvectors, eigenvalues, quasiparticle metadata, densities, fields, Broyden state, row policy, or stop policy.",
+    "HFBTHO_HFB579_HFBDIAG_PLAN_CACHE=0 restores the legacy behavior that recomputes the queue plan every HFBdiag call.",
+    "GPU_LAUNCH_GAP/HFBDIAG trace output now includes plan_cache_hit so plan reuse can be audited directly."
+  ],
+  "physics_basis": "The HFB basis block dimensions and queue balance policy are fixed for these audited runs. Reusing the host scheduling plan changes only CPU orchestration before identical independent cuSOLVER block solves are enqueued. It cannot change the Hamiltonian construction, finite-range Gogny field source, density construction, Broyden mixing, constraints, or final observable formulas.",
+  "validation": {
+    "static_policy": {
+      "commands": [
+        "git diff --check",
+        "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "python3 -m unittest tools.test_gogny_solver_env_policy -q"
+      ],
+      "result": "passed; 109 policy tests passed in 1.184 s"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 69.92,
+      "maxrss_kb": 583364,
+      "executable_sha256": "2bcdac2faa150b07f2dcca7c56c4c9631bffd2bed3c91f60707fb75563743941",
+      "known_warning": "hfbtho_gpu_kernels.cu(1653) iz_abdc unused"
+    },
+    "cr50_d1s_n08_icou_p2_cache_on": {
+      "run_dir": "audit_runs/hfb579_cr50_p2_plan_cache_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "status": "ended_without_errors",
+      "rows": "26/26 exact",
+      "elapsed_sec": 5.8,
+      "energy_diff": 0,
+      "final_observable_diff": "7.389644e-11",
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "gpu_shape": "sustained",
+      "plan_cache_hits": "280/281 after one initial miss"
+    },
+    "cr50_d1s_n08_icou_m4_full312_ab": {
+      "cache_on_run_dir": "audit_runs/hfb579_cr50_m4_full312_cache_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "cache_off_run_dir": "audit_runs/hfb579_cr50_m4_full312_cache_off_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "both ended_without_errors",
+      "rows": "both 42/45 near_threshold_tail",
+      "energy_diff_vs_reference": "0 in both runs",
+      "final_observable_diff": "9.999999e-07 in both runs",
+      "h2d_d2h_mib": "0.025/0.125 in both runs",
+      "cache_on_hits": "577/578 after one initial miss",
+      "cache_off_hits": "0/578",
+      "hfbdiag_other_wall_sec": {
+        "cache_on": 0.012169,
+        "cache_off": 0.013826,
+        "delta_on_minus_off": -0.001657
+      },
+      "hfbdiag_total_wall_sec": {
+        "cache_on": 4.746407,
+        "cache_off": 4.744335,
+        "delta_on_minus_off": 0.002072
+      }
+    },
+    "pb208_coul_exact_promoted_envelope_ab": {
+      "cache_on_run_dir": "audit_runs/hfb579_pb208_plan_cache_20260515/gpu-audit/pb208_coul_exact",
+      "cache_off_run_dir": "audit_runs/hfb579_pb208_plan_cache_off_20260515/gpu-audit/pb208_coul_exact",
+      "status": "both ended_without_errors",
+      "rows": "both 39/39 exact",
+      "energy_diff_vs_reference": "0 in both runs",
+      "final_observable_diff": "4.547474e-12 cache-on, 2.501110e-12 cache-off",
+      "h2d_d2h_mib": "1.643/1.610 in both runs",
+      "cache_on_hits": "181/182 after one initial miss",
+      "cache_off_hits": "0/180",
+      "hfbdiag_other_wall_sec": {
+        "cache_on": 0.018369,
+        "cache_off": 0.024991,
+        "delta_on_minus_off": -0.006622
+      },
+      "hfbdiag_total_wall_sec": {
+        "cache_on": 4.305557,
+        "cache_off": 4.254332,
+        "delta_on_minus_off": 0.051225
+      },
+      "end_to_end_elapsed_sec": {
+        "cache_on": 17.1,
+        "cache_off": 17.0
+      }
+    },
+    "fatal_marker_scan": {
+      "paths": [
+        "audit_runs/hfb579_cr50_p2_plan_cache_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+        "audit_runs/hfb579_cr50_m4_full312_cache_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb579_cr50_m4_full312_cache_off_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb579_pb208_plan_cache_20260515/gpu-audit/pb208_coul_exact",
+        "audit_runs/hfb579_pb208_plan_cache_off_20260515/gpu-audit/pb208_coul_exact"
+      ],
+      "result": "no FATAL/CUDA Error/CUSOLVER Error/NaN/GPU_WARN/illegal-memory markers"
+    }
+  },
+  "performance_conclusion": "This is a real host-orchestration cleanup because repeated O(nb^2) queue-balancing work is removed after the first fixed-topology HFBdiag call. Current Cr50 and Pb208 runs show only a small hfbdiag_other_wall reduction and no defensible end-to-end speedup; do not present HFB-579 as a broad performance claim.",
+  "limitations": [
+    "HFB-108 remains blocked; full-HFB312 Cr50 D1S icou=-4 still row-rejects at 42/45 near-threshold rows.",
+    "The dominant accepted Pb208 transfer/performance boundary is still the HFB556 CPU-tail field source: densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D.",
+    "Further speedup requires strict-equivalent device field source authority or a deeper HFBdiag solve/submit redesign, not additional small scheduler caching alone."
+  ],
+  "next": "Return to the full-HFB312 field-source/current-lambda blocker with diagnostics that compare resident device field/density transactions at the first Cr50 tail split, while keeping this scheduler cache as a safe default-on cleanup with an opt-out."
+}

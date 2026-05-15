@@ -1703,6 +1703,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfbdiag_worker_streams_wait_for_default(lane_count);", batch_parallel)
         self.assertIn("cudaEventDestroy(h_hfbdiag_default_ready_event_cached)", finalizer)
 
+    def test_hfbdiag_queue_all_lane_plan_is_cached_with_opt_out(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+        queue_all = hfbdiag.split("const bool queue_all_blocks = hfbdiag_batch_queue_all_enabled();", 1)[1].split(
+            "} else {\n        for (int base = 0; base < nb; base += lane_count)", 1
+        )[0]
+        finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(
+            "static bool ensure_hfbdiag_scratch", 1
+        )[0]
+
+        self.assertIn("HFBTHO_HFB579_HFBDIAG_PLAN_CACHE", hfbdiag)
+        self.assertIn("HFBTHO_HFB579_HFBDIAG_PLAN_CACHE", policy)
+        self.assertIn("hfb579_hfbdiag_plan_cache_cached = true", hfbdiag)
+        self.assertIn("hfbdiag_lane_plan_cache_matches(nb, lane_count, queue_balance, h_id)", queue_all)
+        self.assertIn("hfbdiag_lane_plan_cache_store(nb, lane_count, queue_balance, h_id, lane_max_nhfb)", queue_all)
+        self.assertIn("plan_cache_hit=%d", queue_all)
+        self.assertIn("h_hfbdiag_lane_plan_id_cached[ib] != h_id[ib]", hfbdiag)
+        self.assertIn("free(h_hfbdiag_lane_plan_id_cached);", finalizer)
+        self.assertIn("invalidate_hfbdiag_lane_plan_cache();", finalizer)
+
     def test_gamdel_gogny_has_no_dead_debug_counter_copy(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         gamdel = gogny.split("Subroutine gamdel_gogny()", 1)[1].split(
