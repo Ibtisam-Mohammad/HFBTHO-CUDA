@@ -340,6 +340,22 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_launch_field_skyrme
 
+        Subroutine gpu_launch_field_skyrme_d1s_no_pair_compact(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_d1s_no_pair_compact")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_launch_field_skyrme_d1s_no_pair_compact
+
         Subroutine gpu_launch_field_skyrme_with_coulomb(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, h_cou, h_vdhartree, coex, icou, &
              d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &

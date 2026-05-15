@@ -1261,7 +1261,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
         self.assertIn("compact_d1s_no_pair_field_sync_active .And. hfb580_d1s_tail_device_field_active(iiter)", solver)
         self.assertIn("gpu_state_density_buffers_ready()", solver)
-        self.assertIn("Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist", solver)
+        self.assertIn("Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist", solver)
         self.assertIn("Call set_gogny_large_gpu_field_runtime_active(.True.)", solver)
         self.assertIn("[HFB580_D1S_TAIL_DEVICE_FIELD]", solver)
 
@@ -1279,6 +1279,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_none)", solver)
         self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_none", solver)
         self.assertIn("hfb581_d1s_tail_mirror_none_field_active", solver)
+        self.assertIn("hfb312_d1s_compact_no_pair_field_active", solver)
         self.assertIn("large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active", solver)
         self.assertIn("[HFB581_D1S_TAIL_MIRROR_NONE]", solver)
 
@@ -1520,6 +1521,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("double rho0_sigma = pow(RHO_0, sigma);", local_edf)
         self.assertIn("double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;", local_edf)
         self.assertIn("double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;", local_edf)
+
+    def test_hfb598_d1s_compact_no_pair_device_field_matches_host_contract(self) -> None:
+        field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        kernel = field.split("__global__ void k_field_skyrme(", 1)[1].split("extern \"C\" {", 1)[0]
+
+        self.assertIn("gpu_launch_field_skyrme_d1s_no_pair_compact", field)
+        self.assertIn('Bind(C, Name="gpu_launch_field_skyrme_d1s_no_pair_compact")', bridge)
+        self.assertIn("int compact_no_pair", kernel)
+        self.assertIn("double tau_n = compact_no_pair ? 0.0 : d_tau[in];", kernel)
+        self.assertIn("double dro_n = compact_no_pair ? 0.0 : d_dro[in];", kernel)
+        self.assertIn("double aka_n = compact_no_pair ? 0.0 : d_aka[in];", kernel)
+        self.assertIn("double dj_n = d_dj[in]; double dj_p = d_dj[ip];", kernel)
+        self.assertIn("if (compact_no_pair) {", kernel)
+        self.assertIn("pUDr1 = 0.0;", kernel)
+        self.assertIn("pUDr2 = 0.0;", kernel)
+        self.assertIn("hfb312_d1s_compact_no_pair_field_active", solver)
+        self.assertIn(
+            "Else If(hfb312_d1s_compact_no_pair_field_active) Then\n"
+            "             Call gpu_launch_field_skyrme_d1s_no_pair_compact",
+            solver,
+        )
+        self.assertIn("Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist", solver)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")

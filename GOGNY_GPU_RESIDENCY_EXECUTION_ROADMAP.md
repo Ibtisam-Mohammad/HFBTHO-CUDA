@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 06:08 UTC
+Last updated: 2026-05-15 06:38 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-597 lowers the residual-gated D1S late-tail
+Latest validation increment: HFB-598 adds an explicit D1S `icou=-4`
+compact no-pair device-field wrapper and wires it into the guarded
+HFB312/HFB581/HFB580 no-pair field paths. The wrapper matches the accepted
+compact field-array contract: `ro/dj` remain resident inputs, `tau/dro/aka`
+and local pairing are zeroed for this no-pair compact path, and derivative
+field outputs are zeroed like `gpu_state_sync_d1s_compact_no_pair_field_arrays`.
+Static policy tests pass `125` tests, `git diff --check` passes, and the forced
+GPU rebuild passes in `54.17 s` with only the known `iz_abdc` warning. Default
+Cr50 and Pb208 regressions remain strict-row exact at `45/45` and `39/39` with
+unchanged `H2D/D2H=1.213/1.211 MiB` and `1.350/1.268 MiB`. A strong Cr50
+tail13 mirror-none probe demonstrates the low-transfer residency target
+(`H2D/D2H=0.065/0.087 MiB`, sustained GPU) but is still row-rejected at
+`41/45`, so the compact field contract is not the remaining HFB-108 blocker.
+The next blocker is Broyden/convergence-tail source authority and stopping
+trajectory, not local compact field arithmetic.
+
+Previous validation increment: HFB-597 lowers the residual-gated D1S late-tail
 minimum iteration from 34 to 33 while preserving the same fixed-point residual
 criterion, `si <= 1.0e-10`, and the HFB-595 START=35 fallback. The source
 default is capability-style, not nucleus-special-cased: Pb208 reaches the

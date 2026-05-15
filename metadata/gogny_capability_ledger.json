@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-597",
-  "updated_utc": "2026-05-15T06:08:00Z",
+  "latest_issue": "HFB-598",
+  "updated_utc": "2026-05-15T06:38:00Z",
+  "latest_hfb598_evidence": {
+    "metadata": "metadata/hfb598_d1s_compact_no_pair_device_field_contract.json",
+    "classification": "HFB-598 adds an explicit D1S icou=-4 compact no-pair device-field wrapper and classifies the early mirror-none tail blocker without changing source defaults.",
+    "summary": "HFB-598 routes guarded no-pair HFB312/HFB581/HFB580 device-field paths through gpu_launch_field_skyrme_d1s_no_pair_compact, which matches the accepted compact field-array contract by keeping ro/dj and zeroing tau/dro/aka plus derivative/pairing outputs. Policy tests pass 125 tests, git diff --check passes, and a forced GPU build passes in 54.17 s with the known iz_abdc unused warning. Cr50 and Pb208 default regressions remain strict-row exact at 45/45 and 39/39 with unchanged H2D/D2H 1.213/1.211 MiB and 1.350/1.268 MiB. A strong Cr50 tail13 mirror-none probe reaches very low transfer H2D/D2H 0.065/0.087 MiB but remains row-rejected at 41/45, so HFB-108 remains blocked and the next blocker is Broyden/convergence-tail source authority rather than compact local-field arithmetic."
+  },
   "latest_hfb597_evidence": {
     "metadata": "metadata/hfb597_d1s_residual_tail_min_iter33.json",
     "classification": "HFB-597 lowers the residual-gated D1S icou=-4 late-tail source-default minimum iteration from 34 to 33 while preserving the HFB-596 si <= 1.0e-10 residual criterion and the HFB-595 START=35 fallback.",

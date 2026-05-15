@@ -13479,6 +13479,7 @@ Contains
     Logical :: hfb298_icou2_bootstrap_device_coulomb_active
     Logical :: hfb312_coulgauss_field_active
     Logical :: hfb581_d1s_tail_mirror_none_field_active
+    Logical :: hfb312_d1s_compact_no_pair_field_active
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
@@ -13505,6 +13506,7 @@ Contains
     hfb298_icou2_bootstrap_device_coulomb_active = .False.
     hfb312_coulgauss_field_active = .False.
     hfb581_d1s_tail_mirror_none_field_active = .False.
+    hfb312_d1s_compact_no_pair_field_active = .False.
     hfb471_small_nocoul_field_takeover_active = .False.
     thermal_gogny_gpu_field_active = .False.
     block_wel_field_parity_trace = .False.
@@ -13705,6 +13707,9 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb312_d1s_compact_no_pair_field_active = &
+         (hfb312_coulgauss_field_active .Or. hfb581_d1s_tail_mirror_none_field_active) .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero)
     ! HFB-312 deliberately reuses the generic resident local-field/pack handoff
     ! marker: the physics distinction is the guarded icou=-4 Coulomb-Gaussian owner.
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb312_coulgauss_field_active
@@ -13724,6 +13729,7 @@ Contains
           Use HFBTHO_GPU_State
           Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_free, &
                                 gpu_launch_field_skyrme, gpu_launch_field_skyrme_with_coulomb, &
+                                gpu_launch_field_skyrme_d1s_no_pair_compact, &
                                 gpu_launch_field_skyrme_with_coulomb_cached, &
                                 gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree, &
                                 gpu_launch_field_skyrme_with_device_coulomb_zero_hartree
@@ -13818,6 +13824,22 @@ Contains
                   d_nablar_persist, d_nablaz_persist, &
                   d_szfi_persist, d_sfiz_persist, &
                   d_srfi_persist, d_sfir_persist, cou, vDHartree, Real(coex, C_Double), Int(icou, C_Int), &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Else If(hfb312_d1s_compact_no_pair_field_active) Then
+             Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, &
                   d_vn_persist, d_vp_persist, &
                   d_dvn_persist, d_dvp_persist, &
                   d_vrn_persist, d_vrp_persist, &
@@ -15360,7 +15382,7 @@ Contains
        Use HFBTHO, Only: Main_State
        Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_trace_pack_skyrme_input, &
             gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
-            gpu_launch_field_skyrme, gpu_free
+            gpu_launch_field_skyrme, gpu_launch_field_skyrme_d1s_no_pair_compact, gpu_free
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
        Integer(C_Int) :: c_parity_flag, c_kindhfb, c_rk_stride
@@ -15572,7 +15594,7 @@ Contains
              If(.Not. C_Associated(d_field_scalars_persist)) &
                 Call gpu_allocate_matrices(32_C_Int, 1_C_Int, d_field_scalars_persist)
              Call gpu_copy_matrix_h2d(32_C_Int, 1_C_Int, field_scalars, d_field_scalars_persist)
-             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist, &
+             Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &

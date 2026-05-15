@@ -38,6 +38,7 @@ __global__ void k_field_skyrme(
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
     const double* d_cou, const double* d_vdhartree, double coex, int icou,
+    int compact_no_pair,
     // Outputs (size nghl)
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
     double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -67,9 +68,13 @@ __global__ void k_field_skyrme(
 
     // Densities
     double ro_n = d_ro[in]; double ro_p = d_ro[ip];
-    double tau_n = d_tau[in]; double tau_p = d_tau[ip];
-    double dro_n = d_dro[in]; double dro_p = d_dro[ip];
+    double tau_n = compact_no_pair ? 0.0 : d_tau[in];
+    double tau_p = compact_no_pair ? 0.0 : d_tau[ip];
+    double dro_n = compact_no_pair ? 0.0 : d_dro[in];
+    double dro_p = compact_no_pair ? 0.0 : d_dro[ip];
     double dj_n = d_dj[in]; double dj_p = d_dj[ip];
+    double aka_n = compact_no_pair ? 0.0 : d_aka[in];
+    double aka_p = compact_no_pair ? 0.0 : d_aka[ip];
 
     // Isoscalar (0) and Isovector (1)
     double RHO_0 = ro_n + ro_p; double RHO_1 = ro_n - ro_p;
@@ -127,15 +132,19 @@ __global__ void k_field_skyrme(
     double pUDr2 = tUDr1 - tUDr2;
     double pUDj1 = tUDj1 + tUDj2;
     double pUDj2 = tUDj1 - tUDj2;
+    if (compact_no_pair) {
+        pUDr1 = 0.0;
+        pUDr2 = 0.0;
+    }
 
     // Pairing
     double rsa0 = RHO_0 / rho_c;
-    double dvn_val = (CpV00 * (1.0 - rsa0 * CpV10)) * d_aka[in];
-    double dvp_val = (CpV01 * (1.0 - rsa0 * CpV11)) * d_aka[ip];
+    double dvn_val = (CpV00 * (1.0 - rsa0 * CpV10)) * aka_n;
+    double dvp_val = (CpV01 * (1.0 - rsa0 * CpV11)) * aka_p;
 
     // Rearrangement term (use_TMR_pairing == 0)
-    double rear_pair = CpV00 * CpV10 / rho_c * d_aka[in] * d_aka[in] +
-                       CpV01 * CpV11 / rho_c * d_aka[ip] * d_aka[ip];
+    double rear_pair = CpV00 * CpV10 / rho_c * aka_n * aka_n +
+                       CpV01 * CpV11 / rho_c * aka_p * aka_p;
                        
     pUr1 -= rear_pair;
     pUr2 -= rear_pair;
@@ -175,6 +184,7 @@ extern "C" {
         double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
         double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
         const double* d_cou, const double* d_vdhartree, double coex, int icou,
+        int compact_no_pair,
         // Outputs
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -188,7 +198,7 @@ extern "C" {
         k_field_skyrme<<<blocks, threads>>>(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            d_cou, d_vdhartree, coex, icou,
+            d_cou, d_vdhartree, coex, icou, compact_no_pair,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
@@ -213,7 +223,28 @@ extern "C" {
         gpu_launch_field_skyrme_internal(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            nullptr, nullptr, 0.0, 0,
+            nullptr, nullptr, 0.0, 0, 0,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        );
+    }
+
+    void gpu_launch_field_skyrme_d1s_no_pair_compact(
+        int nghl,
+        double* d_scalars,
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+    ) {
+        gpu_launch_field_skyrme_internal(
+            nghl, d_scalars,
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            nullptr, nullptr, 0.0, 0, 1,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
@@ -251,7 +282,7 @@ extern "C" {
         gpu_launch_field_skyrme_internal(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            d_cou, d_vdhartree, coex, icou,
+            d_cou, d_vdhartree, coex, icou, 0,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
@@ -280,7 +311,7 @@ extern "C" {
         gpu_launch_field_skyrme_internal(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(), coex, icou,
+            gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(), coex, icou, 0,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
@@ -306,7 +337,7 @@ extern "C" {
         gpu_launch_field_skyrme_internal(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            gpu_coulomb_cache_device_cou(), nullptr, coex, icou,
+            gpu_coulomb_cache_device_cou(), nullptr, coex, icou, 0,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
@@ -334,7 +365,7 @@ extern "C" {
         gpu_launch_field_skyrme_internal(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            gpu_coulomb_cache_device_cou(), nullptr, coex, icou,
+            gpu_coulomb_cache_device_cou(), nullptr, coex, icou, 0,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
