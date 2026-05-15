@@ -14743,7 +14743,8 @@ Contains
                                  hfb561_icoum4_full_packet_bulk_is_enabled, &
                                  hfb562_icoum4_vanishing_packet_bulk_is_enabled, &
                                  hfb581_d1s_tail_mirror_none_active, hfb582_d1s_final_mirror_none_is_enabled, &
-                                 hfb584_d1s_tail_final_brin_d2d_is_enabled
+                                 hfb584_d1s_tail_final_brin_d2d_is_enabled, &
+                                 hfb594_icoum4_final_packet_default_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -16502,9 +16503,10 @@ Contains
             hfb581_d1s_tail_mirror_none_active(iiter) .And. &
             hfb582_d1s_final_mirror_none_is_enabled() .And. &
             hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
-            hfb560_icoum4_full_final_packet_is_enabled() .And. &
+            ((hfb560_icoum4_full_final_packet_is_enabled() .And. &
             hfb561_icoum4_full_packet_bulk_is_enabled() .And. &
-            hfb562_icoum4_vanishing_packet_bulk_is_enabled()
+            hfb562_icoum4_vanishing_packet_bulk_is_enabled()) .Or. &
+            hfb594_icoum4_final_packet_default_is_enabled())
 
 	       device_no_mixing_final_canonical_icoum4_brin = coulomb_gaussian .And. (icou == -4) .And. &
 	            (n00 <= 12) .And. (.Not. canonical_wavefunctions) .And. &

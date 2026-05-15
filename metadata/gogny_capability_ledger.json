@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-594",
-  "updated_utc": "2026-05-15T05:36:00Z",
+  "latest_issue": "HFB-595",
+  "updated_utc": "2026-05-15T05:43:00Z",
+  "latest_hfb595_evidence": {
+    "metadata": "metadata/hfb595_d1s_late_tail_default.json",
+    "classification": "HFB-595 makes the conservative HFB-581/HFB-582/HFB-584 D1S icou=-4 late-tail residency chain source-default while preserving the HFB-556 CPU-tail boundary and leaving full-HFB312 blocked.",
+    "summary": "HFB-595 adds HFBTHO_HFB595_D1S_LATE_TAIL_DEFAULT as a default-on opt-out gate. The gate composes HFB-581 START=35 mirror-none density/field ownership, HFB-582 final mirror-none expect, and HFB-584 final no-mixing brout-to-brin D2D with the HFB-594 final packet chain. Policy tests pass 123 tests, git diff --check passes, and the GPU build passes in 48.66 s. Cr50 default D1S icou=-4 remains solver-clean and exact at 45/45 rows with final observable diff 1.647197e-08, sustained GPU, and transfers reduced from HFB-594 1.701/1.788 MiB to 1.213/1.211 MiB; density/field packets are reduced to 23x and final gamdel.brout_no_mixing disappears. Pb208 default remains solver-clean and exact at 39/39 rows with final observable diff 6.821210e-13, sustained GPU, and transfers reduced from 1.643/1.822 MiB to 1.448/1.366 MiB. The Cr50 opt-out control restores the HFB-594 transfer profile. The full-HFB312 discriminator remains row-rejected at 41/45 with H2D/D2H 0.065/0.176 MiB, so HFB-108 remains blocked."
+  },
   "latest_hfb594_evidence": {
     "metadata": "metadata/hfb594_icoum4_final_packet_default.json",
     "classification": "HFB-594 makes the validated HFB-560/561/562 D1S icou=-4 final full/bulk packet chain source-default inside the strict small publication envelope without changing fixed-point field authority or promoting HFB312 full residency.",

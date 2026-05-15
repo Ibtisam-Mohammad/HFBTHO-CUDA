@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 05:36 UTC
+Last updated: 2026-05-15 05:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-594 makes the validated HFB-560/561/562 D1S
+Latest validation increment: HFB-595 makes the conservative D1S `icou=-4`
+late-tail residency chain source-default under one opt-out gate. It composes
+the HFB-581 START=35 mirror-none density/field owner, HFB-582 final
+mirror-none expect path, and HFB-584 final no-mixing brout-to-brin D2D handoff
+with the HFB-594 final packet chain. The method intentionally preserves the
+HFB-556 CPU-tail boundary and does not promote full HFB312 field residency.
+Cr50 default remains exact at `45/45`, solver clean, sustained, and drops from
+HFB-594 `H2D/D2H=1.701/1.788 MiB` to `1.213/1.211 MiB`; the dominant
+`densit.ro_dj_bulk` and compact no-pair field packets fall to `23x`, and the
+final `gamdel.brout_no_mixing` D2H disappears. Pb208 default remains exact at
+`39/39`, solver clean, sustained, and drops from `1.643/1.822 MiB` to
+`1.448/1.366 MiB`. The explicit Cr50 opt-out restores the HFB-594 profile, and
+the full-HFB312 discriminator remains row-rejected at `41/45` with
+`H2D/D2H=0.065/0.176 MiB`; therefore HFB-108 remains blocked.
+
+Previous validation increment: HFB-594 makes the validated HFB-560/561/562 D1S
 `icou=-4` final full/bulk packet chain source-default inside the strict small
 no-temperature, no-blocking, no-constraint, no-WEL, no-projection publication
 envelope. The fixed-point path remains the HFB-558/HFB-556 hybrid

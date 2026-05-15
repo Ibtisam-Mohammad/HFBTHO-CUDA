@@ -1317,6 +1317,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)", solver)
         self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
 
+    def test_hfb595_d1s_late_tail_chain_is_source_default_and_opt_out(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB595_D1S_LATE_TAIL_DEFAULT")
+        }
+
+        self.assertIn("hfb595_d1s_late_tail_default_enabled = .True.", utilities)
+        self.assertIn("HFBTHO_HFB595_D1S_LATE_TAIL_DEFAULT", utilities)
+        self.assertIn("hfb595_d1s_late_tail_default_is_enabled()", utilities)
+        self.assertIn("hfb580_d1s_tail_device_field_enabled .Or. &", utilities)
+        self.assertIn("hfb581_d1s_tail_mirror_none_enabled .Or. &", utilities)
+        self.assertIn("hfb582_d1s_final_mirror_none_enabled .Or. &", utilities)
+        self.assertIn("hfb584_d1s_tail_final_brin_d2d_enabled .Or. &", utilities)
+        self.assertIn("hfb594_icoum4_final_packet_default_is_enabled", solver)
+        self.assertIn("hfb594_icoum4_final_packet_default_is_enabled())", solver)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
     def test_hfb585_gogny_constants_copy_is_revision_cached(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
 

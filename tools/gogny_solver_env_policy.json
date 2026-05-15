@@ -545,6 +545,11 @@
       "note": "Default-off HFB581/HFB582 plus HFB560/HFB561/HFB562-composed D1S icou=-4 final no-mixing brout-to-brin device handoff; removes final gamdel.brout_no_mixing D2H only when the validated final-packet chain is active, without changing the hot-loop fixed-point trajectory."
     },
     {
+      "pattern": "^HFBTHO_HFB595_D1S_LATE_TAIL_DEFAULT$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-595 source-default conservative D1S icou=-4 late-tail residency chain: composes HFB581 START=35 mirror-none density/field ownership, HFB582 final mirror-none, and HFB584 final brin D2D while preserving the HFB556 CPU-tail boundary and default-off full-HFB312 status."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."

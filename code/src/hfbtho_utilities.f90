@@ -398,6 +398,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb582_d1s_final_mirror_none_enabled = .False.
   Logical, Save :: hfb584_d1s_tail_final_brin_d2d_initialized = .False.
   Logical, Save :: hfb584_d1s_tail_final_brin_d2d_enabled = .False.
+  Logical, Save :: hfb595_d1s_late_tail_default_initialized = .False.
+  Logical, Save :: hfb595_d1s_late_tail_default_enabled = .True.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3864,7 +3866,8 @@ Contains
   !=======================================================================
   Logical Function hfb580_d1s_tail_device_field_is_enabled()
     Call init_hfb580_d1s_tail_device_field()
-    hfb580_d1s_tail_device_field_is_enabled = hfb580_d1s_tail_device_field_enabled
+    hfb580_d1s_tail_device_field_is_enabled = hfb580_d1s_tail_device_field_enabled .Or. &
+         hfb595_d1s_late_tail_default_is_enabled()
   End Function hfb580_d1s_tail_device_field_is_enabled
   !=======================================================================
   !> True when HFB-580 is enabled and past its opt-in tail start iteration.
@@ -3873,7 +3876,8 @@ Contains
     Integer(ipr), Intent(In) :: iteration
 
     Call init_hfb580_d1s_tail_device_field()
-    hfb580_d1s_tail_device_field_active = hfb580_d1s_tail_device_field_enabled .And. &
+    hfb580_d1s_tail_device_field_active = (hfb580_d1s_tail_device_field_enabled .Or. &
+         hfb595_d1s_late_tail_default_is_enabled()) .And. &
          iteration >= hfb580_d1s_tail_device_field_start
   End Function hfb580_d1s_tail_device_field_active
   !=======================================================================
@@ -3903,7 +3907,8 @@ Contains
     Integer(ipr), Intent(In) :: iteration
 
     Call init_hfb581_d1s_tail_mirror_none()
-    hfb581_d1s_tail_mirror_none_active = hfb581_d1s_tail_mirror_none_enabled .And. &
+    hfb581_d1s_tail_mirror_none_active = (hfb581_d1s_tail_mirror_none_enabled .Or. &
+         hfb595_d1s_late_tail_default_is_enabled()) .And. &
          iteration >= hfb581_d1s_tail_mirror_none_start
   End Function hfb581_d1s_tail_mirror_none_active
   !=======================================================================
@@ -3911,7 +3916,8 @@ Contains
   !=======================================================================
   Logical Function hfb581_d1s_tail_mirror_none_is_enabled()
     Call init_hfb581_d1s_tail_mirror_none()
-    hfb581_d1s_tail_mirror_none_is_enabled = hfb581_d1s_tail_mirror_none_enabled
+    hfb581_d1s_tail_mirror_none_is_enabled = hfb581_d1s_tail_mirror_none_enabled .Or. &
+         hfb595_d1s_late_tail_default_is_enabled()
   End Function hfb581_d1s_tail_mirror_none_is_enabled
   !=======================================================================
   !> Initialize HFB-582 D1S final/reporting mirror-none probe.
@@ -3934,7 +3940,8 @@ Contains
   !=======================================================================
   Logical Function hfb582_d1s_final_mirror_none_is_enabled()
     Call init_hfb582_d1s_final_mirror_none()
-    hfb582_d1s_final_mirror_none_is_enabled = hfb582_d1s_final_mirror_none_enabled
+    hfb582_d1s_final_mirror_none_is_enabled = hfb582_d1s_final_mirror_none_enabled .Or. &
+         hfb595_d1s_late_tail_default_is_enabled()
   End Function hfb582_d1s_final_mirror_none_is_enabled
   !=======================================================================
   !> Initialize HFB-584 D1S tail final no-mixing brout->brin D2D probe.
@@ -3956,8 +3963,32 @@ Contains
   !=======================================================================
   Logical Function hfb584_d1s_tail_final_brin_d2d_is_enabled()
     Call init_hfb584_d1s_tail_final_brin_d2d()
-    hfb584_d1s_tail_final_brin_d2d_is_enabled = hfb584_d1s_tail_final_brin_d2d_enabled
+    hfb584_d1s_tail_final_brin_d2d_is_enabled = hfb584_d1s_tail_final_brin_d2d_enabled .Or. &
+         hfb595_d1s_late_tail_default_is_enabled()
   End Function hfb584_d1s_tail_final_brin_d2d_is_enabled
+  !=======================================================================
+  !> Initialize the source-default D1S icou=-4 late-tail residency chain.
+  !>
+  !> The default composes the conservative HFB-581 START=35 mirror-none tail,
+  !> HFB-582 final mirror-none, and HFB-584 final brin D2D handoff.  It keeps
+  !> the HFB-556 CPU-tail boundary and does not alter the earlier fixed-point
+  !> trajectory or full-HFB312 promotion state.
+  !=======================================================================
+  Subroutine init_hfb595_d1s_late_tail_default()
+    If(hfb595_d1s_late_tail_default_initialized) Return
+
+    hfb595_d1s_late_tail_default_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB595_D1S_LATE_TAIL_DEFAULT', &
+         hfb595_d1s_late_tail_default_enabled)
+    hfb595_d1s_late_tail_default_initialized = .True.
+  End Subroutine init_hfb595_d1s_late_tail_default
+  !=======================================================================
+  !> True when the conservative late-tail residency chain is source-default.
+  !=======================================================================
+  Logical Function hfb595_d1s_late_tail_default_is_enabled()
+    Call init_hfb595_d1s_late_tail_default()
+    hfb595_d1s_late_tail_default_is_enabled = hfb595_d1s_late_tail_default_enabled
+  End Function hfb595_d1s_late_tail_default_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================
