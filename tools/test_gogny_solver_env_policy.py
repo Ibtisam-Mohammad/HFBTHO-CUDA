@@ -1239,6 +1239,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call set_gogny_large_gpu_field_runtime_active(.True.)", solver)
         self.assertIn("[HFB580_D1S_TAIL_DEVICE_FIELD]", solver)
 
+    def test_hfb581_d1s_tail_mirror_none_probe_is_default_off_and_coupled_to_field_owner(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE", policy)
+        self.assertIn("hfb581_d1s_tail_mirror_none_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START", utilities)
+        self.assertIn("hfb581_d1s_tail_mirror_none_active", utilities)
+        self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter)", solver)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_none)", solver)
+        self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_none", solver)
+        self.assertIn("hfb581_d1s_tail_mirror_none_field_active", solver)
+        self.assertIn("large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active", solver)
+        self.assertIn("[HFB581_D1S_TAIL_MIRROR_NONE]", solver)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

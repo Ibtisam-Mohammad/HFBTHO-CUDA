@@ -13413,9 +13413,11 @@ Contains
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb312_coulgauss_field_is_enabled, &
                                  hfb556_coulgauss_field_tail_cpu_active, &
+                                 hfb581_d1s_tail_mirror_none_active, &
+                                 get_densit_host_mirror_mode, densit_host_mirror_none, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
                                  thermal_hfbdiag_gpu_is_enabled
-    Integer(ipr) :: it,ita,ihli,lambda,icons
+    Integer(ipr) :: it,ita,ihli,lambda,icons,iw
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_field_state_target_idx, block_trace_lane
     Integer(ipr) :: block_trace_i, block_trace_ja, block_trace_nsa, block_trace_nsb, block_trace_nsab, block_trace_iw
@@ -13456,6 +13458,7 @@ Contains
     Logical :: hfb291_icou2_device_coulomb_active
     Logical :: hfb298_icou2_bootstrap_device_coulomb_active
     Logical :: hfb312_coulgauss_field_active
+    Logical :: hfb581_d1s_tail_mirror_none_field_active
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
@@ -13481,6 +13484,7 @@ Contains
     hfb291_icou2_device_coulomb_active = .False.
     hfb298_icou2_bootstrap_device_coulomb_active = .False.
     hfb312_coulgauss_field_active = .False.
+    hfb581_d1s_tail_mirror_none_field_active = .False.
     hfb471_small_nocoul_field_takeover_active = .False.
     thermal_gogny_gpu_field_active = .False.
     block_wel_field_parity_trace = .False.
@@ -13671,9 +13675,20 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb581_d1s_tail_mirror_none_field_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+         hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
+         (Maxval(Abs(vDHartree)) == zero) .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
+         (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     ! HFB-312 deliberately reuses the generic resident local-field/pack handoff
     ! marker: the physics distinction is the guarded icou=-4 Coulomb-Gaussian owner.
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb312_coulgauss_field_active
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. gogny_large_gpu_field_shadow_is_enabled() .And. &
          iiter == gogny_large_gpu_field_shadow_target_iteration()
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
@@ -13908,6 +13923,15 @@ Contains
           End If
           If((large_gogny_gpu_field_active .Or. hfb288_icou2_field_takeover_active) .And. &
                (.Not. do_large_gogny_field_shadow)) Call set_gogny_large_gpu_field_runtime_active(.True.)
+          If(hfb581_d1s_tail_mirror_none_field_active) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a)') '[HFB581_D1S_TAIL_MIRROR_NONE]', &
+                     'iter=', iiter, 'tail_cpu_boundary=', hfb556_coulgauss_field_tail_cpu_active(iiter), &
+                     'mirror_none=', get_densit_host_mirror_mode() == densit_host_mirror_none, &
+                     'source=resident_density_field_skip_cpu_loop'
+                Flush(iw)
+             End Do
+          End If
        End Block
        If(.Not. do_large_gogny_field_shadow) Then
           ! Skip CPU loop
@@ -23617,6 +23641,7 @@ Contains
 	                                 hfb311_coulgauss_expect_is_enabled, &
 	                                 hfb312_coulgauss_field_is_enabled, &
 	                                 hfb556_coulgauss_field_tail_cpu_active, &
+	                                 hfb581_d1s_tail_mirror_none_active, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -24060,7 +24085,11 @@ Contains
        ! HFB-550/HFB-554: kinetic energy gets its tau contribution from
        ! resident device reductions, so the host tau mirror is not a physics
        ! input for the compact D1S icou=-4 path.
-       If(coulg_d1s_no_tau_kinetic_active) Then
+       If((.Not. lpr) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+            hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+            (CpV0(0) == zero) .And. (CpV0(1) == zero)) Then
+          Call set_densit_host_mirror_mode(densit_host_mirror_none)
+       Else If(coulg_d1s_no_tau_kinetic_active) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
        Else
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)

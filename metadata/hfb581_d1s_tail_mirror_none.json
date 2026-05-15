@@ -1,0 +1,82 @@
+{
+  "id": "HFB-581",
+  "title": "Gate late-tail D1S mirror-none density owner after accepted row trajectory",
+  "date_utc": "2026-05-15",
+  "status": "accepted-validation-opt-in-late-tail-only",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds default-off HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE plus HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START.",
+    "code/src/hfbtho_solver.f90 lets the compact D1S icou=-4 no-pair tail set densit_host_mirror_none only after the explicit HFB581 start and only while the HFB556 accepted tail boundary is active.",
+    "code/src/hfbtho_solver.f90 reuses the resident local-field/pack owner when the mirror-none state is active, so field() skips the CPU local-field loop instead of consuming a CPU ro/dj tail mirror.",
+    "tools/gogny_solver_env_policy.json classifies HFB581 as validation-opt-in, not a production default.",
+    "tools/test_gogny_solver_env_policy.py checks the default-off policy, start gate, mirror-none handoff, field owner coupling, and HFB581 marker."
+  ],
+  "physics_classification": {
+    "accepted_boundary": "HFB581 is deliberately later and narrower than HFB312. It does not claim a general device-owned D1S fixed-point trajectory; it removes only late tail CPU ro/dj mirrors after the accepted trajectory is already near convergence.",
+    "guarded_envelope": "D1S, icou=-4, n00<=12, zero temperature, no constraints, no blocking, no projection, no collective inertia, no fission fragments, no WEL restart takeover, no local pairing couplings, zero Hartree direct Coulomb, and active HFB556 tail boundary.",
+    "risk_model": "Earlier mirror-none activation can change strict row counts. The validation start must therefore remain explicit until a capability-based start policy is proven across nuclei and variants."
+  },
+  "validation": {
+    "static_policy": {
+      "commands": [
+        "git diff --check",
+        "python3 -m json.tool tools/gogny_solver_env_policy.json >/tmp/hfbtho_policy.json",
+        "python3 -m unittest tools.test_gogny_solver_env_policy -q"
+      ],
+      "result": "passed before final commit; 111 unit tests"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 70.47,
+      "maxrss_kb": 583508,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc unused"
+    },
+    "cr50_start40_accepted": {
+      "run_dir": "audit_runs/hfb581_cr50_tail_mirror_none_start40_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 12.0,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "1.624255e-08",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 57.7,
+      "gpu_max_util_pct": 79,
+      "gpu_memory_mib": "2498-3473",
+      "h2d_mib": 1.457,
+      "d2h_mib": 1.550,
+      "density_mirror_before_hfb580": "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+      "density_mirror_after_hfb581": "D2H densit.ro_dj_bulk 29x 1.416 MiB",
+      "field_upload_after_hfb581": "H2D state.field_arrays_d1s_compact_no_pair_bulk 28x 1.367 MiB",
+      "hfb581_active_iters": "40, 41, 42, 43, final 43"
+    },
+    "pb208_start34_accepted": {
+      "run_dir": "audit_runs/hfb581_pb208_tail_mirror_none_start34_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb579_pb208_plan_cache_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.1,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "1.818989e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 68.9,
+      "gpu_max_util_pct": 97,
+      "gpu_memory_mib": "2498-4525",
+      "h2d_mib": 1.399,
+      "d2h_mib": 1.366,
+      "density_mirror_before_hfb580": "D2H densit.ro_dj_bulk 28x 1.367 MiB",
+      "density_mirror_after_hfb581": "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+      "field_upload_after_hfb581": "H2D state.field_arrays_d1s_compact_no_pair_bulk 22x 1.074 MiB",
+      "hfb581_active_iters": "34, 35, 36, 37, final 37"
+    }
+  },
+  "next_steps": [
+    "Keep HFB581 default-off until broader start-policy evidence exists.",
+    "Run start sweeps on additional D1S icou=-4 nuclei before making any default or publication claim.",
+    "Use the accepted late-tail mirror-none path to identify the remaining CPU field/density authority window; the main blocker remains early/mid fixed-point row sensitivity, not the local field formula."
+  ]
+}

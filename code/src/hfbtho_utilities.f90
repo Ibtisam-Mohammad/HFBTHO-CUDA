@@ -389,6 +389,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
   Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 12_ipr
+  Logical, Save :: hfb581_d1s_tail_mirror_none_initialized = .False.
+  Logical, Save :: hfb581_d1s_tail_mirror_none_enabled = .False.
+  Integer(ipr), Save :: hfb581_d1s_tail_mirror_none_start = 12_ipr
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3845,6 +3848,36 @@ Contains
     hfb580_d1s_tail_device_field_active = hfb580_d1s_tail_device_field_enabled .And. &
          iteration >= hfb580_d1s_tail_device_field_start
   End Function hfb580_d1s_tail_device_field_active
+  !=======================================================================
+  !> Initialize HFB-581 D1S late-tail mirror-none device-field probe.
+  !>
+  !> This is stronger than HFB-580: it removes the CPU-tail ro/dj density mirror
+  !> and lets field() skip the CPU local-field loop only after an explicit
+  !> validation start.  It is default-off because early activation perturbs the
+  !> Cr50 strict row trajectory.
+  !=======================================================================
+  Subroutine init_hfb581_d1s_tail_mirror_none()
+    If(hfb581_d1s_tail_mirror_none_initialized) Return
+
+    hfb581_d1s_tail_mirror_none_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE', &
+         hfb581_d1s_tail_mirror_none_enabled)
+    hfb581_d1s_tail_mirror_none_start = 12_ipr
+    Call load_rkak_golden_integer_env('HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START', &
+         hfb581_d1s_tail_mirror_none_start)
+    If(hfb581_d1s_tail_mirror_none_start < 1) hfb581_d1s_tail_mirror_none_start = Huge(0_ipr)
+    hfb581_d1s_tail_mirror_none_initialized = .True.
+  End Subroutine init_hfb581_d1s_tail_mirror_none
+  !=======================================================================
+  !> True when HFB-581 is enabled and past its opt-in tail start iteration.
+  !=======================================================================
+  Logical Function hfb581_d1s_tail_mirror_none_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb581_d1s_tail_mirror_none()
+    hfb581_d1s_tail_mirror_none_active = hfb581_d1s_tail_mirror_none_enabled .And. &
+         iteration >= hfb581_d1s_tail_mirror_none_start
+  End Function hfb581_d1s_tail_mirror_none_active
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================
