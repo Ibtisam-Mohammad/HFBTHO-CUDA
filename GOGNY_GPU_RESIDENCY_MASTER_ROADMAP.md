@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 06:46 UTC
+Last updated: 2026-05-15 06:59 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -106,6 +106,15 @@ D1S local-field kernel from the active repair list on current evidence. The
 next blocker should be searched in expectation/lambda/host-mirror feedback or
 convergence-tail source authority, not by editing the local field algebra.
 
+HFB-601 tests the tempting next performance shortcut: replacing only the
+CPU-boundary HFB580 compact field upload with a device-side field refresh while
+keeping the rest of the accepted default path intact. Starts at iterations
+`13`, `31`, and `34` reduce H2D traffic but fail strict rows; start `35` keeps
+strict rows but gives no transfer improvement. The HFB580-specific shadow shows
+the six packed fields agree with CPU to roundoff at the start-13 takeover, so
+the failure is not a pack-field value bug. The current repair target is a
+complete fixed-point feedback transaction, not piecemeal field-source swaps.
+
 Performance/residency update:
 
 HFB-390 makes the Gogny force-constant cache genuinely resident. The previous
@@ -155,12 +164,15 @@ localization progress, not a row repair.
 
 Immediate next issue:
 
-The next issue should use HFB-395 together with HFB-349/HFB-350 to close the
-remaining active feedback gap: locate whether the brout-dominated pre-Broyden
-delta comes from the post-Gogny field increment, the incoming brin seed, or the
-previous Broyden-history residual save. It must not relax rows, force CPU
-residuals, copy full residual vectors to host, replace cuBLAS `Idamax`, or
-promote DSYTRF-only factorization as a publication fix.
+The next issue should trace the complete expectation/lambda/host-mirror
+feedback transaction across the accepted default and unsafe low-transfer tails,
+then connect that trace to the existing HFB-395/HFB-349/HFB-350 pre-Broyden
+evidence. The goal is to locate whether the brout-dominated pre-Broyden delta
+comes from expectation/chemical-potential feedback, a host mirror consumed
+during nominal residency, the incoming brin seed, or the previous
+Broyden-history residual save. It must not relax rows, force CPU residuals,
+copy full residual vectors to host, replace cuBLAS `Idamax`, or promote
+DSYTRF-only factorization as a publication fix.
 
 ## Milestone Board
 

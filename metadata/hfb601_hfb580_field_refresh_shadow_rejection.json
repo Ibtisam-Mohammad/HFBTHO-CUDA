@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-601",
+  "title": "Classify HFB580 field-refresh-only boundary with pack-field shadow",
+  "timestamp_utc": "2026-05-15T06:59:33Z",
+  "classification": "diagnostic rejection of an early D1S icou=-4 field-refresh-only transfer reduction; not HFB-108 promotion",
+  "summary": "HFB-601 adds a focused HFB580 shadow inside the existing Gogny field-shadow range harness. When the default-off HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD path refreshes the six compact no-pair field arrays on device before the CPU-boundary pack, the diagnostic copies only those six fields back and compares them with the host fields that would otherwise be packed. The Cr50 D1S icou=-4 probes show that earlier HFB580 field-refresh-only starts can reduce H2D bytes, but they are not strict-row promotable. At iteration 13 the six HFB580 pack fields agree with CPU to roundoff, yet the run remains row-rejected. Therefore the failed early takeover is not explained by gross HFB580 pack-field corruption; the active blocker is near-floor fixed-point trajectory sensitivity and source-authority feedback.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "When HFB580 device-field refresh is active and gogny_large_gpu_field_shadow_in_range(iiter) is true, compare hfb580_vn, hfb580_vp, hfb580_vsn, hfb580_vsp, hfb580_vhbn, and hfb580_vhbp against the host pack fields."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add static coverage that the HFB580 device-field refresh path is connected to the Gogny field-shadow range helper and includes the HFB580 pack-field labels."
+    }
+  ],
+  "validation": [
+    {
+      "name": "policy_static",
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "PASS",
+      "tests": 125
+    },
+    {
+      "name": "diff_check",
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "PASS",
+      "wall_time_sec": 51.58,
+      "max_rss_kb": 581108,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(1756) iz_abdc declared but never referenced"
+      ]
+    },
+    {
+      "name": "cr50_d1s_icoum4_default_fresh_exe_control",
+      "command": "python3 tools/gpu_serial_run.py --name hfb601-cr50-default-fresh-exe-control -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb601_cr50_default_fresh_exe_control_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wall_time_sec": 12.05,
+      "max_rss_kb": 373328,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.211
+      }
+    },
+    {
+      "name": "cr50_d1s_icoum4_hfb580_start13_field_refresh_only_shadow",
+      "command": "python3 tools/gpu_serial_run.py --name hfb601-hfb580-start13-field-shadow -- env HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD=1 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START=13 HFBTHO_GOGNY_FIELD_SHADOW=1 HFBTHO_GOGNY_FIELD_ITER=13 HFBTHO_GOGNY_FIELD_ITER_END=13 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb601_cr50_hfb580_start13_field_shadow_iter13_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "EXPECTED_REJECTION",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wall_time_sec": 13.11,
+      "max_rss_kb": 371764,
+      "rows": "50/45",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 0.139,
+        "d2h": 1.212
+      },
+      "field_shadow_observation": {
+        "iteration": 13,
+        "hfb580_vn_max_abs_delta": 2.842171e-14,
+        "hfb580_vp_max_abs_delta": 2.842171e-14,
+        "hfb580_vsn_max_abs_delta": 3.552714e-15,
+        "hfb580_vsp_max_abs_delta": 3.552714e-15,
+        "hfb580_vhbn_max_abs_delta": 0.0,
+        "hfb580_vhbp_max_abs_delta": 0.0
+      }
+    },
+    {
+      "name": "cr50_d1s_icoum4_hfb580_field_refresh_only_start_sweep",
+      "result": "EXPECTED_REJECTION_BOUNDARY",
+      "observations": [
+        {
+          "start_iteration": 13,
+          "rows": "50/45",
+          "transfers_mib": {
+            "h2d": 0.139,
+            "d2h": 1.212
+          }
+        },
+        {
+          "start_iteration": 31,
+          "rows": "49/45",
+          "transfers_mib": {
+            "h2d": 1.018,
+            "d2h": 1.212
+          }
+        },
+        {
+          "start_iteration": 34,
+          "rows": "46/45",
+          "transfers_mib": {
+            "h2d": 1.164,
+            "d2h": 1.211
+          }
+        },
+        {
+          "start_iteration": 35,
+          "rows": "45/45",
+          "transfers_mib": {
+            "h2d": 1.213,
+            "d2h": 1.211
+          },
+          "interpretation": "Strict-row clean but no transfer improvement relative to the source default."
+        }
+      ]
+    },
+    {
+      "name": "cr50_d1s_icoum4_default_after_hfb580_shadow",
+      "command": "python3 tools/gpu_serial_run.py --name hfb601-cr50-default-after-hfb580-shadow -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb601_cr50_default_after_hfb580_shadow_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wall_time_sec": 10.99,
+      "max_rss_kb": 372284,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.211
+      }
+    }
+  ],
+  "fixed_point_trace_context": [
+    "Neutral fixed-point traces over iterations 12-16 show only roundoff-scale ala/alast/Sumnz/si differences immediately after tail13 takeover.",
+    "Traces over iterations 17-25 show growth from roughly 2.0e-12 in si-like transaction-end scalars at iteration 23 to roughly 1.3e-11 at iteration 24.",
+    "Traces over iterations 31-35 show the accumulated difference has become a trajectory decision: iteration 31 si differs by 3.42e-09, and iterations 33-35 show residual sign and xmix differences."
+  ],
+  "scientific_conclusion": [
+    "Early HFB580 device-field refresh is not promotable for Cr50 D1S icou=-4 under strict publication rows.",
+    "The six HFB580 pack fields match CPU at roundoff at the start13 takeover, so the rejection is a near-floor fixed-point trajectory/source-authority problem rather than a local field value bug.",
+    "No source default should move earlier than the current residual-gated late-tail policy based on this evidence. Future fixes should target complete fixed-point transaction ownership, not piecemeal replacement of CPU-boundary field arrays."
+  ],
+  "next_steps": [
+    "Add a low-transfer expectation/lambda feedback range trace that compares accepted default and mirror-none/field-refresh candidates without changing source authority.",
+    "Trace whether host mirrors still influence particle-number, chemical-potential, or stop/mixing decisions during nominally resident tails.",
+    "Only after a complete feedback transaction is device-owned and strict-row clean should HFB580 field refresh be reconsidered as a performance default."
+  ]
+}

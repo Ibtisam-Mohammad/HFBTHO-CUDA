@@ -1272,6 +1272,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("compact_d1s_no_pair_field_sync_active .And. hfb580_d1s_tail_device_field_active(iiter)", solver)
         self.assertIn("gpu_state_density_buffers_ready()", solver)
         self.assertIn("Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist", solver)
+        self.assertIn("gogny_large_gpu_field_shadow_in_range(iiter)", solver)
+        self.assertIn("hfb580_vn", solver)
+        self.assertIn("hfb580_vhbp", solver)
         self.assertIn("Call set_gogny_large_gpu_field_runtime_active(.True.)", solver)
         self.assertIn("[HFB580_D1S_TAIL_DEVICE_FIELD]", solver)
 

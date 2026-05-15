@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-600",
-  "updated_utc": "2026-05-15T06:46:10Z",
+  "latest_issue": "HFB-601",
+  "updated_utc": "2026-05-15T06:59:33Z",
+  "latest_hfb601_evidence": {
+    "metadata": "metadata/hfb601_hfb580_field_refresh_shadow_rejection.json",
+    "classification": "HFB-601 adds a focused HFB580 pack-field shadow and rejects early D1S icou=-4 field-refresh-only takeover as a strict-row performance default.",
+    "summary": "HFB-601 instruments the HFB580 device-field refresh path with the existing range-capable Gogny field-shadow helper, comparing the six compact no-pair pack fields hfb580_vn/vp/vsn/vsp/vhbn/vhbp against the CPU-boundary host fields. Static policy tests pass 125 tests, git diff --check passes, and the forced GPU build passes in 51.58 s with the known iz_abdc warning. Default Cr50 D1S icou=-4 remains exact at 45/45 rows with sustained GPU and H2D/D2H 1.213/1.211 MiB. HFB580 field-refresh-only starts at iterations 13, 31, and 34 reduce H2D to 0.139, 1.018, and 1.164 MiB respectively, but are row-rejected at 50/45, 49/45, and 46/45. Start 35 is exact at 45/45 but has no transfer improvement relative to the source default. The start13 shadow shows hfb580_vn/vp max deltas 2.842171e-14, hfb580_vsn/vsp max deltas 3.552714e-15, and hfb580_vhbn/vhbp zero deltas, so the rejected early takeover is not caused by gross pack-field mismatch. The active blocker remains near-floor fixed-point trajectory/source-authority feedback, not local-field value correctness."
+  },
   "latest_hfb600_evidence": {
     "metadata": "metadata/hfb600_gogny_field_shadow_range.json",
     "classification": "HFB-600 extends the Gogny local-field shadow harness to an inclusive iteration range and uses it to rule out compact D1S icou=-4 local-field algebra as the active Cr50 tail13 mirror-none blocker.",

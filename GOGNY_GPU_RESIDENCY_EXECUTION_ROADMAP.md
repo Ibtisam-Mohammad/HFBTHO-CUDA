@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 06:46 UTC
+Last updated: 2026-05-15 06:59 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-600 extends the existing Gogny local-field
+Latest validation increment: HFB-601 adds a focused HFB580 pack-field shadow
+inside the existing range-capable Gogny field-shadow harness. The source
+default is unchanged. Static policy tests pass `125` tests, `git diff --check`
+passes, and the forced GPU build passes in `51.58 s` with only the known
+`iz_abdc` warning. Default Cr50 D1S `icou=-4` remains exact at `45/45` rows
+with sustained GPU and `H2D/D2H=1.213/1.211 MiB`. HFB580 field-refresh-only
+starts at iterations `13`, `31`, and `34` reduce H2D to `0.139`, `1.018`,
+and `1.164 MiB`, but are rejected at `50/45`, `49/45`, and `46/45` rows.
+Start `35` is exact at `45/45`, but has no transfer improvement relative to
+the source default. The start-13 HFB580 shadow compares the exact six fields
+that the device refresh would pack: `hfb580_vn/vp` max deltas are
+`2.842171e-14`, `hfb580_vsn/vsp` max deltas are `3.552714e-15`, and
+`hfb580_vhbn/vhbp` deltas are zero. Therefore early HFB580 field-refresh-only
+takeover is not rejected because the local pack fields are grossly wrong; it
+is rejected because roundoff-scale source-authority changes amplify in the
+near-floor fixed-point tail. Do not promote earlier HFB580 starts until the
+complete expectation/lambda/host-mirror and convergence-tail transaction is
+owned coherently.
+
+Previous validation increment: HFB-600 extends the existing Gogny local-field
 shadow harness from a single iteration to an inclusive range via
 `HFBTHO_GOGNY_FIELD_ITER_END` and
 `gogny_large_gpu_field_shadow_in_range(iiter)`. The source default is

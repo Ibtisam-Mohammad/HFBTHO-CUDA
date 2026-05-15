@@ -14762,7 +14762,8 @@ Contains
                                  hfb484_small_nocoul_fused_metadata_is_enabled, &
                                  hfb487_small_nocoul_scalar_metadata_is_enabled, &
                                  hfb556_coulgauss_field_tail_cpu_active, &
-                                 hfb580_d1s_tail_device_field_is_enabled, hfb580_d1s_tail_device_field_active
+                                 hfb580_d1s_tail_device_field_is_enabled, hfb580_d1s_tail_device_field_active, &
+                                 gogny_large_gpu_field_shadow_in_range, gogny_large_gpu_field_shadow_report
     Use HFBTHO_utilities, Only : hfb560_icoum4_full_final_packet_is_enabled, &
                                  hfb561_icoum4_full_packet_bulk_is_enabled, &
                                  hfb562_icoum4_vanishing_packet_bulk_is_enabled, &
@@ -14871,6 +14872,7 @@ Contains
     Real(pr), Allocatable :: block_trace_device_brout_local(:), block_trace_device_brout_gogny(:)
     Real(pr), Allocatable :: block_trace_device_brin_before(:), block_trace_device_brin_after(:)
     Real(pr), Allocatable :: block_field_state_device(:,:)
+    Real(pr), Allocatable :: hfb580_field_shadow_device(:)
     Real(pr) :: hfb354_brout_pre(6), hfb354_brin_pre(6), hfb354_brin_post(6)
     Real(pr) :: hfb354_max_residual, hfb354_max_si
     Integer(ipr) :: hfb354_max_idx
@@ -15609,6 +15611,25 @@ Contains
                   d_vhbn_persist, d_vhbp_persist, &
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+             If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
+                Block
+                   Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                   Allocate(hfb580_field_shadow_device(nghl))
+                   Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, hfb580_field_shadow_device)
+                   Call gogny_large_gpu_field_shadow_report(iiter, 'hfb580_vn', vn, hfb580_field_shadow_device)
+                   Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, hfb580_field_shadow_device)
+                   Call gogny_large_gpu_field_shadow_report(iiter, 'hfb580_vp', vp, hfb580_field_shadow_device)
+                   Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, hfb580_field_shadow_device)
+                   Call gogny_large_gpu_field_shadow_report(iiter, 'hfb580_vsn', vsn, hfb580_field_shadow_device)
+                   Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, hfb580_field_shadow_device)
+                   Call gogny_large_gpu_field_shadow_report(iiter, 'hfb580_vsp', vsp, hfb580_field_shadow_device)
+                   Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, hfb580_field_shadow_device)
+                   Call gogny_large_gpu_field_shadow_report(iiter, 'hfb580_vhbn', vhbn, hfb580_field_shadow_device)
+                   Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, hfb580_field_shadow_device)
+                   Call gogny_large_gpu_field_shadow_report(iiter, 'hfb580_vhbp', vhbp, hfb580_field_shadow_device)
+                   Deallocate(hfb580_field_shadow_device)
+                End Block
+             End If
              Call set_gogny_large_gpu_field_runtime_active(.True.)
              fields_synced_for_pack = .True.
           End If
