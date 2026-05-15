@@ -22717,7 +22717,7 @@ Contains
   Subroutine hfb395_active_feedback_snapshot_report(iteration, stage, source, n, stats, trace_points, trace_count, &
        point_values, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
     Use HFBTHO_utilities, Only: pr, ipr, zero, lout, lfile
-    Use HFBTHO, Only : si, siold, epsi, xmix, ala, alast, bet, etot, varmas, bbroyden
+    Use HFBTHO, Only : si, siold, epsi, xmix, ala, alast, bet, etot, varmas, bbroyden, inner, sumnz
 
     Integer(ipr), Intent(In) :: iteration, n, trace_count
     Integer(ipr), Intent(In) :: trace_points(:)
@@ -22748,18 +22748,20 @@ Contains
     End If
 
     Do iw = lout, lfile
-       Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),7(a,i0,1x),5(a,l1,1x),25(a,es24.16,1x),2(a,a,1x))') &
+       Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),9(a,i0,1x),5(a,l1,1x),27(a,es24.16,1x),2(a,a,1x))') &
             '[HFB395_ACTIVE_FEEDBACK_MAX]', 'iter=', iteration, 'stage=', Trim(stage), &
             'source=', Trim(source), 'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, &
             'idx=', max_idx, 'local_idx=', local_idx, 'ib=', trace_ib, 'n1=', n1, 'n2=', n2, &
-            'lane_base=', lane_base, 'fields_device=', fields_device, 'brin_ready=', brin_ready, &
+            'lane_base=', lane_base, 'inner_n=', inner(1), 'inner_p=', inner(2), &
+            'fields_device=', fields_device, 'brin_ready=', brin_ready, &
             'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
             'gpu_broyden_owner=', gpu_broyden_owner, 'residual=', residual, 'abs_residual=', Abs(residual), &
             'si_snapshot=', stats(18), 'brout_pre=', brout_pre, 'brin_pre=', brin_pre, &
             'brout_sum=', stats(1), 'brout_l2=', stats(2), 'brout_wsum=', stats(3), &
             'brin_sum=', stats(8), 'brin_l2=', stats(9), 'brin_wsum=', stats(10), &
             'residual_sum=', stats(15), 'residual_l2=', stats(16), 'residual_wsum=', stats(17), &
-            'si=', si, 'siold=', siold, 'epsi=', epsi, 'xmix=', xmix, 'ala_n=', ala(1), &
+            'si=', si, 'siold=', siold, 'epsi=', epsi, 'xmix=', xmix, &
+            'sumnz_n=', sumnz(1), 'sumnz_p=', sumnz(2), 'ala_n=', ala(1), &
             'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), 'bet=', bet, &
             'etot=', etot, 'varmas=', varmas, 'broyden_label=', bbroyden, &
             'trace_gate=', 'HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE'
@@ -22770,11 +22772,12 @@ Contains
        If(idx < 1 .Or. idx > n) Cycle
        Call hfb354_lane_metadata(idx, lane, branch, lane_base, local_idx, trace_ib, n1, n2)
        Do iw = lout, lfile
-          Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),8(a,i0,1x),6(a,l1,1x),16(a,es24.16,1x),2(a,a,1x))') &
+          Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),10(a,i0,1x),6(a,l1,1x),18(a,es24.16,1x),2(a,a,1x))') &
                '[HFB395_ACTIVE_FEEDBACK_POINT]', 'iter=', iteration, 'stage=', Trim(stage), &
                'source=', Trim(source), 'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, &
                'idx=', idx, 'local_idx=', local_idx, 'ib=', trace_ib, 'n1=', n1, 'n2=', n2, &
-               'lane_base=', lane_base, 'max_idx=', max_idx, 'is_residual_max=', idx == max_idx, &
+               'lane_base=', lane_base, 'max_idx=', max_idx, 'inner_n=', inner(1), 'inner_p=', inner(2), &
+               'is_residual_max=', idx == max_idx, &
                'fields_device=', fields_device, 'brin_ready=', brin_ready, &
                'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
                'gpu_broyden_owner=', gpu_broyden_owner, 'brout_pre=', point_values(1, p), &
@@ -22782,7 +22785,8 @@ Contains
                'abs_residual=', Abs(point_values(3, p)), 'max_residual=', stats(19), &
                'max_abs_residual=', stats(18), 'brout_sum=', stats(1), 'brin_sum=', stats(8), &
                'residual_sum=', stats(15), 'residual_l2=', stats(16), 'si=', si, 'siold=', siold, &
-               'epsi=', epsi, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+               'epsi=', epsi, 'xmix=', xmix, 'sumnz_n=', sumnz(1), 'sumnz_p=', sumnz(2), &
+               'ala_n=', ala(1), 'ala_p=', ala(2), &
                'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE'
        End Do
     End Do

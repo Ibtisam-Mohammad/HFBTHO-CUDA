@@ -503,6 +503,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_EXTRA_IDX", solver)
         self.assertIn("[HFB395_ACTIVE_FEEDBACK_MAX]", solver)
         self.assertIn("[HFB395_ACTIVE_FEEDBACK_POINT]", solver)
+        self.assertIn("sumnz_n=", solver)
+        self.assertIn("inner_n=", solver)
         self.assertIn("gpu_broyden_feedback_snapshot_d2h", solver)
         self.assertIn("gpu_broyden_feedback_snapshot_d2h", bridge)
         self.assertIn("k_broyden_feedback_snapshot", kernels)

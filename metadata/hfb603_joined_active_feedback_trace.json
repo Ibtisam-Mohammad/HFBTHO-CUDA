@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-603",
+  "title": "Join scalar feedback with active brout/brin residual provenance",
+  "timestamp_utc": "2026-05-15T07:12:44Z",
+  "classification": "source-level diagnostic improvement for D1S icou=-4 fixed-point transaction repair; not HFB-108 promotion",
+  "summary": "HFB-603 extends the existing default-off HFB395 active-feedback trace so each brout/brin residual max and selected-point record also carries ALambda feedback state: inner_n, inner_p, sumnz_n, sumnz_p, ala_n, and ala_p. This creates a single compact transaction-level record that joins scalar feedback with resident brout/brin residual provenance. The source default remains unchanged, and the no-trace Cr50 D1S icou=-4 default control remains exact at 45/45 rows with unchanged H2D/D2H 1.213/1.211 MiB. The unsafe tail13 trace remains the expected low-transfer row rejection, but now the HFB395 records directly expose how scalar feedback, residual max lane, and xmix trajectory diverge together by iterations 31-35.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Add inner(1:2) and sumnz(1:2) to HFB395 active-feedback max and selected-point trace records, alongside existing residual/brout/brin/ala/xmix state."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add static coverage requiring HFB395 trace records to include sumnz_n and inner_n fields."
+    }
+  ],
+  "validation": [
+    {
+      "name": "policy_static",
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "PASS",
+      "tests": 125
+    },
+    {
+      "name": "diff_check",
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "PASS",
+      "wall_time_sec": 50.37,
+      "max_rss_kb": 580456,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(1756) iz_abdc declared but never referenced"
+      ]
+    },
+    {
+      "name": "cr50_default_no_trace_control",
+      "command": "python3 tools/gpu_serial_run.py --name hfb603-default-no-trace-control -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb603_default_no_trace_control_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.5,
+      "wall_time_sec": 11.32,
+      "max_rss_kb": 371580,
+      "rows": "45/45",
+      "final_observable_diff": 0.0,
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 67.9,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": {
+        "min": 2715,
+        "max": 3690
+      },
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.211
+      },
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 1.1 MiB/23x",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 1.1 MiB/23x",
+        "D2H hfbdiag.small_final_packet_bulk 0.1 MiB/2x"
+      ]
+    },
+    {
+      "name": "cr50_default_hfb395_joined_trace_31_35",
+      "command": "python3 tools/gpu_serial_run.py --name hfb603-default-active-feedback-31-35 -- env HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE=1 HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_START=31 HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_END=35 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb603_default_active_feedback_joined_31_35_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.6,
+      "wall_time_sec": 12.15,
+      "max_rss_kb": 372256,
+      "rows": "45/45",
+      "final_observable_diff": 0.0,
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 70.2,
+      "gpu_max_util_pct": 86,
+      "gpu_mem_mib": {
+        "min": 2715,
+        "max": 3690
+      },
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.212
+      },
+      "trace_records": {
+        "hfb395_active_feedback_max": 5,
+        "hfb395_active_feedback_point": 25
+      }
+    },
+    {
+      "name": "cr50_tail13_hfb395_joined_trace_31_35",
+      "command": "python3 tools/gpu_serial_run.py --name hfb603-tail13-active-feedback-31-35 -- env HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13 HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START=13 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD=1 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START=13 HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE=1 HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_START=31 HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_END=35 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb603_tail13_active_feedback_joined_31_35_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "EXPECTED_REJECTION",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.2,
+      "wall_time_sec": 11.41,
+      "max_rss_kb": 369972,
+      "rows": "41/45",
+      "final_observable_diff": 1.0e-06,
+      "energy": -441.183150,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 62.1,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": {
+        "min": 2715,
+        "max": 3690
+      },
+      "transfers_mib": {
+        "h2d": 0.065,
+        "d2h": 0.088
+      },
+      "trace_records": {
+        "hfb395_active_feedback_max": 5,
+        "hfb395_active_feedback_point": 25
+      }
+    },
+    {
+      "name": "hfb395_joined_trace_comparison",
+      "result": "PASS",
+      "observation": "The joined HFB395 max records show direct scalar/residual coupling in the late tail. At iteration 31 the residual max lane is still idx=1 in both paths, but default has inner=(2,7), si=2.0364659292e-08, and tail13 has inner=(2,4), si=1.6945072900e-08. At iteration 33 the residual max lane changes from idx=328 to idx=1018, residual delta is -1.276e-08, si delta is -2.490e-09, sumnz_p delta is +9.004e-11, and ala_n delta is +7.151e-09. At iteration 35 the max lane changes from idx=536 to idx=1 and xmix differs by -6.62e-02."
+    }
+  ],
+  "scientific_conclusion": [
+    "HFB603 provides the missing joined transaction record: scalar feedback, residual max lane, brout/brin values, and xmix are now aligned in one compact trace record.",
+    "The joined trace confirms that by iterations 31-35 the unsafe tail is no longer a single local-field mismatch; ALambda inner counts, residual max-lane selection, si, ala, and xmix have diverged together.",
+    "The next repair target should be complete fixed-point transaction ownership or a targeted provenance trace at the first lane-change point, not another HFB580/local-field edit."
+  ],
+  "next_steps": [
+    "Use HFB395 joined records with HFB349/HFB350/HFB526 provenance on the first lane-change window to decide whether the actionable owner is incoming brin seed or Broyden history residual save.",
+    "Do not promote the low-transfer tail13 path until the joined scalar/residual transaction is strict-row clean.",
+    "Keep HFB395 joined fields default-off as audit telemetry only."
+  ]
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-602",
-  "updated_utc": "2026-05-15T07:31:00Z",
+  "latest_issue": "HFB-603",
+  "updated_utc": "2026-05-15T07:12:44Z",
+  "latest_hfb603_evidence": {
+    "metadata": "metadata/hfb603_joined_active_feedback_trace.json",
+    "classification": "HFB-603 extends the default-off HFB395 active-feedback trace to join scalar ALambda/Sumnz feedback with brout/brin residual provenance in one record.",
+    "summary": "HFB-603 adds inner_n/p and sumnz_n/p to HFB395 active-feedback max and point records, with static coverage in tools/test_gogny_solver_env_policy.py. Policy tests pass 125 tests, git diff --check passes, and the forced GPU build passes in 50.37 s with max RSS 580456 KB and the known iz_abdc warning. The no-trace Cr50 D1S icou=-4 default control remains exact at 45/45 rows with final observable diff 0, sustained GPU, and unchanged H2D/D2H 1.213/1.211 MiB. The HFB395 joined default trace over iterations 31-35 remains exact at 45/45 and emits 5 max plus 25 point records; the unsafe tail13 joined trace remains the expected low-transfer rejection at 41/45 with H2D/D2H 0.065/0.088 MiB and also emits 5 max plus 25 point records. Joined records show direct scalar/residual coupling: at iteration 31 the residual max lane is still idx=1 in both paths but default inner=(2,7), si=2.0364659292e-08 while tail13 inner=(2,4), si=1.6945072900e-08; by iteration 33 the max lane changes from idx=328 to idx=1018 with residual delta -1.276e-08 and ala_n delta +7.151e-09; by iteration 35 xmix differs by -6.62e-02. This is source-level diagnostic progress toward the fixed-point transaction owner, not a promotion."
+  },
   "latest_hfb602_evidence": {
     "metadata": "metadata/hfb602_qp_scalar_feedback_trace.json",
     "classification": "HFB-602 uses the existing QP scalar value trace to classify ALambda/Sumnz feedback growth in the Cr50 D1S icou=-4 tail13 full-residency blocker.",

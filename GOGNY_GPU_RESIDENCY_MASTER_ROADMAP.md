@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 07:31 UTC
+Last updated: 2026-05-15 07:12 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -123,6 +123,16 @@ ALambda trace counts differ. This makes scalar feedback part of the coupled
 fixed-point trajectory split, but not an isolated repair target unless it is
 joined to brout/brin residual provenance in one transaction-level trace.
 
+HFB-603 adds that joined record by extending the default-off HFB395
+active-feedback trace with `inner_n/p` and `sumnz_n/p` on the same max and
+point records that already carry brout/brin/residual/ala/xmix state. The
+no-trace default remains exact and transfer-identical. The joined `31-35`
+trace shows that the unsafe tail diverges through coupled ALambda inner counts,
+residual max-lane selection, `si`, `ala`, and finally `xmix`. This makes the
+next actionable owner either incoming `brin` seed provenance or Broyden history
+residual save around the first lane-change window, not another field-array
+swap.
+
 Performance/residency update:
 
 HFB-390 makes the Gogny force-constant cache genuinely resident. The previous
@@ -172,13 +182,13 @@ localization progress, not a row repair.
 
 Immediate next issue:
 
-The next issue should join ALambda/Sumnz scalar feedback with the existing
-HFB-395/HFB-349/HFB-350 brout/brin residual provenance in one compact
-transaction-level trace. The goal is to locate whether the first actionable
-owner is scalar feedback, a host mirror consumed during nominal residency, the
-incoming brin seed, or the previous Broyden-history residual save. It must not
-relax rows, force CPU residuals, copy full residual vectors to host, replace
-cuBLAS `Idamax`, or promote DSYTRF-only factorization as a publication fix.
+The next issue should use the joined HFB395 records together with
+HFB-349/HFB-350/HFB-526 provenance on the first lane-change window. The goal is
+to decide whether the first actionable owner is incoming `brin` seed,
+previous Broyden-history residual save, or a host mirror consumed during nominal
+residency. It must not relax rows, force CPU residuals, copy full residual
+vectors to host, replace cuBLAS `Idamax`, or promote DSYTRF-only factorization
+as a publication fix.
 
 ## Milestone Board
 

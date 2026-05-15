@@ -2,7 +2,7 @@
   "schema_version": 1,
   "issue": "HFB-602",
   "title": "Classify D1S icou=-4 scalar feedback growth with existing QP trace",
-  "timestamp_utc": "2026-05-15T07:31:00Z",
+  "timestamp_utc": "2026-05-15T07:08:10Z",
   "classification": "diagnostic trajectory-source evidence for D1S icou=-4 full-residency blocker; not HFB-108 promotion",
   "summary": "HFB-602 uses the existing default-off GOGNY_QP_SCALAR_VALUE_TRACE to compare the accepted Cr50 D1S icou=-4 default path against the unsafe low-transfer tail13 mirror-none path. No new source path is introduced. The iteration 23-24 window confirms that ALambda/Sumnz/ala/alast differences are present while still microscopic, matching the HFB-601 fixed-point observation that the split first grows from near-roundoff scale. The iteration 31-35 window shows the scalar feedback has become a macroscopic near-floor trajectory split, with Sumnz, ala/alast, and si deltas at 1e-09 to 1e-08 scale. This means the scalar feedback follows and participates in the amplified trajectory, but the evidence does not support a local-field algebra repair or an HFB580 field-refresh promotion.",
   "source_changes": [],
