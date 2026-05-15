@@ -263,6 +263,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("allhfb(ib)%arr(n1,n2)", solver)
         self.assertIn("HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK", policy)
 
+    def test_hfb594_icoum4_final_packet_chain_is_source_default_scoped(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB594_ICOUM4_FINAL_PACKET_DEFAULT")
+        }
+
+        self.assertIn("hfb594_icoum4_final_packet_default_enabled = .True.", utilities)
+        self.assertIn("HFBTHO_HFB594_ICOUM4_FINAL_PACKET_DEFAULT", utilities)
+        self.assertIn("hfb594_icoum4_final_packet_default_is_enabled()", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain = small_final_icoum4_compact_default_chain .And. &", solver)
+        self.assertIn("hfb560_icoum4_full_final_packet_is_enabled() .Or. &", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr)", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr)", solver)
+        self.assertIn("hfb594_icoum4_final_packet_default_is_enabled()) Then", multipole)
+        self.assertIn("j_device_rkak = .True.", multipole)
+        self.assertIn("hfb594_icoum4_final_packet_default_is_enabled() .And. &", solver)
+        self.assertIn("average_J = .False.", solver)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
     def test_hfb568_icoum4_final_brin_d2d_requires_full_packet_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

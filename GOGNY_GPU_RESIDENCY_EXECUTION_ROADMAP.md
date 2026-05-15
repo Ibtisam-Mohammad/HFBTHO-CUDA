@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 05:26 UTC
+Last updated: 2026-05-15 05:36 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-593 makes the D1S density-dependent power a
+Latest validation increment: HFB-594 makes the validated HFB-560/561/562 D1S
+`icou=-4` final full/bulk packet chain source-default inside the strict small
+no-temperature, no-blocking, no-constraint, no-WEL, no-projection publication
+envelope. The fixed-point path remains the HFB-558/HFB-556 hybrid
+CPU-tail-boundary method; HFB-594 does not change local-field authority,
+density ownership, Broyden residual ownership, or HFB312 promotion state.
+Cr50 default D1S `icou=-4` remains exact at `45/45`, solver clean, sustained,
+and `H2D/D2H=1.701/1.788 MiB`; the repeated `D2H hfbdiag.qp_vu_eval`
+label is removed and replaced by `D2H hfbdiag.small_final_packet_bulk` at
+`2x/0.076 MiB`. Pb208 default remains exact at `39/39`, solver clean,
+sustained, and `1.643/1.822 MiB`, also without `hfbdiag.qp_vu_eval`.
+The explicit opt-out restores the prior Cr50 `hfbdiag.qp_vu_eval 34x`
+control profile, proving the new default gate is active and reversible. The
+full-HFB312 discriminator remains row-rejected at `41/45` despite lower
+`H2D/D2H=0.065/0.176 MiB`, so HFB-108 remains blocked.
+
+Previous validation increment: HFB-593 makes the D1S density-dependent power a
 single source inside the GPU local-field and local-EDF reduction kernels. The
 field kernel now computes `rho0_sigma = pow(RHO_0, sigma)` once and reuses it
 for all `Urhorho` density-dependent coefficients; the local EDF reduction does

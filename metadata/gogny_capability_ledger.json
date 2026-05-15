@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-593",
-  "updated_utc": "2026-05-15T05:26:00Z",
+  "latest_issue": "HFB-594",
+  "updated_utc": "2026-05-15T05:36:00Z",
+  "latest_hfb594_evidence": {
+    "metadata": "metadata/hfb594_icoum4_final_packet_default.json",
+    "classification": "HFB-594 makes the validated HFB-560/561/562 D1S icou=-4 final full/bulk packet chain source-default inside the strict small publication envelope without changing fixed-point field authority or promoting HFB312 full residency.",
+    "summary": "HFB-594 adds HFBTHO_HFB594_ICOUM4_FINAL_PACKET_DEFAULT as a default-on opt-out gate, composes the final full/bulk packet chain into the guarded D1S icou=-4 default final-reporting path, skips non-final <J^2> reporting in that same reporting-only envelope, and routes final <J^2> through resident rk/ak device reductions. Policy tests pass 122 tests, git diff --check passes, and the GPU build passes in 47.52 s. Cr50 default D1S icou=-4 remains solver-clean and exact at 45/45 rows with final observable diff 1.621913e-08, sustained GPU, H2D/D2H 1.701/1.788 MiB, and no hfbdiag.qp_vu_eval transfer label; the repeated qp_vu_eval readback is replaced by hfbdiag.small_final_packet_bulk 2x/0.076 MiB. Pb208 default remains solver-clean and exact at 39/39 rows with final observable diff 5.456968e-12, sustained GPU, H2D/D2H 1.643/1.822 MiB, and no hfbdiag.qp_vu_eval label. The Cr50 opt-out control restores hfbdiag.qp_vu_eval 34x/0.079 MiB. The full-HFB312 discriminator remains row-rejected at 41/45 despite H2D/D2H 0.065/0.176 MiB, so HFB-108 remains blocked."
+  },
   "latest_hfb593_evidence": {
     "metadata": "metadata/hfb593_d1s_density_power_single_source.json",
     "classification": "HFB-593 removes redundant D1S density-dependent pow() evaluations in the GPU field and local-EDF reduction kernels while preserving accepted Cr50/Pb208 strict-row behavior.",

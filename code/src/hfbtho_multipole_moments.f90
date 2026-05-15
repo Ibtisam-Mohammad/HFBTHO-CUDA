@@ -347,7 +347,9 @@ Contains
   !=====================================================
   Subroutine J_computeValue()
     Use HFBTHO, Only : nb,id,ia,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
-                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx,Main_State,icou,skyrme
+                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx,Main_State,icou,skyrme, &
+                       n00,switch_on_temperature,wel_file_read_attempted,nkblo_INI,DO_FITT, &
+                       collective_inertia,fission_fragments
     Use UNEDF, Only : finite_range,coulomb_gaussian
 #if(USE_GPU==1)
     Use, Intrinsic :: ISO_C_BINDING, Only : C_INT, C_DOUBLE, C_ASSOCIATED
@@ -386,13 +388,22 @@ Contains
     End If
 	    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
 	         (icou == -4) .And. hfb336_coulgauss_icoum4_resident_is_enabled()) j_from_rkak = .True.
-	    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. &
-	         (icou == 2) .And. hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
-	         hfb288_icou2_field_takeover_is_enabled() .And. hfb289_icou2_coulomb_cache_is_enabled() .And. &
-	         hfb290_icou2_zero_hartree_cache_is_enabled() .And. hfb291_icou2_device_coulomb_is_enabled() .And. &
-	         hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
-	         hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
-	         hfb300_icou2_final_expect_is_enabled()) Then
+    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. &
+         (icou == 2) .And. hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+         hfb288_icou2_field_takeover_is_enabled() .And. hfb289_icou2_coulomb_cache_is_enabled() .And. &
+         hfb290_icou2_zero_hartree_cache_is_enabled() .And. hfb291_icou2_device_coulomb_is_enabled() .And. &
+         hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+         hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+         hfb300_icou2_final_expect_is_enabled()) Then
+       j_from_rkak = .True.
+       j_device_rkak = .True.
+    End If
+    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
+         (icou == -4) .And. (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         hfb594_icoum4_final_packet_default_is_enabled()) Then
        j_from_rkak = .True.
        j_device_rkak = .True.
     End If

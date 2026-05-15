@@ -376,6 +376,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb559_icoum4_compact_final_packet_enabled = .False.
   Logical, Save :: hfb560_icoum4_full_final_packet_initialized = .False.
   Logical, Save :: hfb560_icoum4_full_final_packet_enabled = .False.
+  Logical, Save :: hfb594_icoum4_final_packet_default_initialized = .False.
+  Logical, Save :: hfb594_icoum4_final_packet_default_enabled = .True.
   Logical, Save :: hfb561_icoum4_full_packet_bulk_initialized = .False.
   Logical, Save :: hfb561_icoum4_full_packet_bulk_enabled = .False.
   Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_initialized = .False.
@@ -3670,6 +3672,28 @@ Contains
     Call init_hfb560_icoum4_full_final_packet()
     hfb560_icoum4_full_final_packet_is_enabled = hfb560_icoum4_full_final_packet_enabled
   End Function hfb560_icoum4_full_final_packet_is_enabled
+  !=======================================================================
+  !> Initialize source-default D1S icou=-4 final-packet publication.
+  !>
+  !> This promotes only the validated final-reporting packet layouts from
+  !> HFB-560/561/562 inside the same compact D1S icou=-4 physics envelope. It
+  !> does not change fixed-point field authority or HFB312 promotion status.
+  !=======================================================================
+  Subroutine init_hfb594_icoum4_final_packet_default()
+    If(hfb594_icoum4_final_packet_default_initialized) Return
+
+    hfb594_icoum4_final_packet_default_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB594_ICOUM4_FINAL_PACKET_DEFAULT', &
+         hfb594_icoum4_final_packet_default_enabled)
+    hfb594_icoum4_final_packet_default_initialized = .True.
+  End Subroutine init_hfb594_icoum4_final_packet_default
+  !=======================================================================
+  !> True when D1S icou=-4 may use the source-default full/bulk final packet.
+  !=======================================================================
+  Logical Function hfb594_icoum4_final_packet_default_is_enabled()
+    Call init_hfb594_icoum4_final_packet_default()
+    hfb594_icoum4_final_packet_default_is_enabled = hfb594_icoum4_final_packet_default_enabled
+  End Function hfb594_icoum4_final_packet_default_is_enabled
   !=======================================================================
   !> Initialize HFB-561 bulk publication for the HFB-560 full packet.
   !>

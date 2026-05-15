@@ -3056,6 +3056,7 @@ Contains
 	                                           hfb523_icoum4_min_final_packet_is_enabled, &
 	                                           hfb559_icoum4_compact_final_packet_is_enabled, &
 	                                           hfb560_icoum4_full_final_packet_is_enabled, &
+	                                           hfb594_icoum4_final_packet_default_is_enabled, &
 	                                           hfb561_icoum4_full_packet_bulk_is_enabled, &
 	                                           hfb562_icoum4_vanishing_packet_bulk_is_enabled, &
 	                                           hfb568_icoum4_final_brin_d2d_is_enabled, &
@@ -3172,6 +3173,7 @@ Contains
 					                       small_final_icoum4_full_packet_chain, &
 					                       small_final_icoum4_full_packet_bulk_chain, &
 					                       small_final_icoum4_vanishing_packet_bulk_chain, &
+					                       small_final_icoum4_final_packet_default_chain, &
 					                       small_final_icoum4_metadata_chain, &
 			                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
@@ -3408,6 +3410,7 @@ Contains
 		    small_final_nocoul_packet_chain = .False.
 		    small_final_icou2_packet_chain = .False.
 		    small_final_icoum4_compact_default_chain = .False.
+		    small_final_icoum4_final_packet_default_chain = .False.
 		    small_final_icoum4_full_packet_chain = .False.
 		    small_final_icoum4_full_packet_bulk_chain = .False.
 		    small_final_icoum4_vanishing_packet_bulk_chain = .False.
@@ -4213,12 +4216,17 @@ Contains
 		            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 		            (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 		            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
+		       small_final_icoum4_final_packet_default_chain = small_final_icoum4_compact_default_chain .And. &
+		            hfb594_icoum4_final_packet_default_is_enabled()
 		       small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
-		            hfb560_icoum4_full_final_packet_is_enabled()
+		            (hfb560_icoum4_full_final_packet_is_enabled() .Or. &
+		            small_final_icoum4_final_packet_default_chain)
 		       small_final_icoum4_full_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
-		            hfb561_icoum4_full_packet_bulk_is_enabled() .And. (Abs(ept(it)) >= 0.0001_pr)
+		            (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
+		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr)
 		       small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
-		            hfb562_icoum4_vanishing_packet_bulk_is_enabled() .And. (Abs(ept(it)) < 0.0001_pr)
+		            (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
+		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr)
 		       small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 		            (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 		       small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -4761,12 +4769,17 @@ Contains
 			                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 			                  (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 			                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
+			             small_final_icoum4_final_packet_default_chain = small_final_icoum4_compact_default_chain .And. &
+			                  hfb594_icoum4_final_packet_default_is_enabled()
 			             small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
-			                  hfb560_icoum4_full_final_packet_is_enabled()
+			                  (hfb560_icoum4_full_final_packet_is_enabled() .Or. &
+			                  small_final_icoum4_final_packet_default_chain)
 			             small_final_icoum4_full_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
-			                  hfb561_icoum4_full_packet_bulk_is_enabled() .And. (Abs(ept(it)) >= 0.0001_pr)
+			                  (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
+			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr)
 			             small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
-			                  hfb562_icoum4_vanishing_packet_bulk_is_enabled() .And. (Abs(ept(it)) < 0.0001_pr)
+			                  (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
+			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr)
 			             small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			                  (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 			             small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -6299,12 +6312,17 @@ Contains
 			               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 			               (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 			               (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
+			          small_final_icoum4_final_packet_default_chain = small_final_icoum4_compact_default_chain .And. &
+			               hfb594_icoum4_final_packet_default_is_enabled()
 			          small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
-			               hfb560_icoum4_full_final_packet_is_enabled()
+			               (hfb560_icoum4_full_final_packet_is_enabled() .Or. &
+			               small_final_icoum4_final_packet_default_chain)
 			          small_final_icoum4_full_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
-			               hfb561_icoum4_full_packet_bulk_is_enabled() .And. (Abs(ept(it)) >= 0.0001_pr)
+			               (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
+			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr)
 			          small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
-			               hfb562_icoum4_vanishing_packet_bulk_is_enabled() .And. (Abs(ept(it)) < 0.0001_pr)
+			               (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
+			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr)
 			          small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			               (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 			          small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -23664,6 +23682,7 @@ Contains
 	                                 hfb311_coulgauss_expect_is_enabled, &
 	                                 hfb312_coulgauss_field_is_enabled, &
 	                                 hfb556_coulgauss_field_tail_cpu_active, &
+	                                 hfb594_icoum4_final_packet_default_is_enabled, &
 	                                 hfb581_d1s_tail_mirror_none_active, &
 	                                 hfb582_d1s_final_mirror_none_is_enabled, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
@@ -23759,12 +23778,20 @@ Contains
     Logical, Save :: hfb293_icou2_vc_shadow_done = .False.
 #endif
 
+    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     average_J=.True.
     ! <J^2> is a reporting observable and is not used to drive the
     ! self-consistent iteration. Keep historical behavior by default; allow an
     ! explicit validation/performance opt-in to compute it only in final/report
     ! expect() calls.
     If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.
+    If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         coulomb_gaussian .And. (icou == -4) .And. (n00 <= 12) .And. &
+         hfb594_icoum4_final_packet_default_is_enabled() .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments)) average_J = .False.
     If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
          hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
