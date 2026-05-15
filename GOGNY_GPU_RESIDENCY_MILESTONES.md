@@ -181,6 +181,12 @@ Gogny finite-range field allocation/reset path and from the fused
 `45/45` with `H2D/D2H=1.683/1.791 MiB`; Pb208 full-chain remains exact at
 `39/39` with `1.448/1.366 MiB`. This trims dead device allocation/kernel write
 work; it intentionally does not change the audited transfer floor.
+HFB-588 fuses the D1S no-pair compact-field unpack with the zeroing of 16
+inactive local-field arrays. Cr50 default remains exact at `45/45`, and Pb208
+full-chain remains exact at `39/39`; audited transfer bytes stay
+`1.683/1.791 MiB` and `1.448/1.366 MiB`, respectively. The performance gain is
+launch/burst cleanup: 528 separate zero launches are removed from the Cr50 run
+and 368 from the Pb208 full-chain run.
 
 ## Source Of Truth
 

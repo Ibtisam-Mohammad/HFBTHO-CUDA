@@ -1321,6 +1321,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0])
         self.assertIn("* 6_i8 * 8_i8", gogny)
 
+    def test_hfb588_d1s_no_pair_bulk_unpack_fuses_inactive_field_zeroes(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        sync = state.split("Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1
+        )[0]
+        bulk_branch = sync.split("If(hfb564_d1s_no_pair_field_bulk_is_enabled()) Then", 1)[1].split(
+            "Else", 1
+        )[0]
+        fallback_zero_branch = sync.split("If(.Not. hfb564_d1s_no_pair_field_bulk_is_enabled()) Then", 1)[1]
+
+        self.assertIn("d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist", bulk_branch)
+        self.assertIn("d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist", bulk_branch)
+        self.assertNotIn("Call gpu_zero_matrix", bulk_branch)
+        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)", fallback_zero_branch)
+        self.assertIn("d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp", bridge)
+        self.assertIn("d_dvn[idx] = 0.0;", kernels)
+        self.assertIn("d_vSFIRp[idx] = 0.0;", kernels)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

@@ -1173,7 +1173,10 @@ Contains
        Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_copy_matrix_h2d(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
        Call gpu_unpack_d1s_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &
-            d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist)
+            d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+            d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+            d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
+            d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
        Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_bulk', 'H2D', &
             Int(c_nghl, i8) * 4_i8 * 8_i8, audit_t0)
     Else
@@ -1194,22 +1197,24 @@ Contains
        d1s_compact_vhb_seeded = .True.
     End If
 
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRp_persist)
+    If(.Not. hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvp_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrp_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzp_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdp_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRn_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIp_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZp_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIp_persist)
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRp_persist)
+    End If
   End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays
 
   !----------------------------------------------------------------------------
