@@ -1,0 +1,112 @@
+{
+  "issue": "HFB-642",
+  "title": "Classify D1S icou=-4 tail row blocker with device-field host-pack bridge",
+  "status": "validation-opt-in-classification",
+  "updated_utc": "2026-05-15T13:30:00Z",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds default-off HFBTHO_HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK.",
+    "code/src/hfbtho_solver.f90 lets the guarded HFB581 D1S icou=-4 tail compute compact no-pair fields on device, copy the six CPU-pack fields back to host, run the existing CPU local pack, seed device brout before GPU Gogny, and keep GPU Broyden ownership to avoid switching fixed-point history owners mid-run.",
+    "tools/gogny_solver_env_policy.json classifies HFB642 as validation-opt-in.",
+    "tools/test_gogny_solver_env_policy.py adds a structural policy test for the default-off env, field D2H bridge, CPU-pack handoff, and GPU-Broyden bridge marker."
+  ],
+  "validation": {
+    "unit_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "PASS",
+      "tests": 134,
+      "wall_time": "0:01.20",
+      "max_rss_kb": 28748
+    },
+    "gpu_build_normal": {
+      "command": "make -B -C code/src all USE_GPU=1 -j2",
+      "result": "PASS",
+      "wall_time": "0:55.29",
+      "max_rss_kb": 591556,
+      "warnings": "known hfbtho_gpu_kernels.cu iz_abdc unused warning only"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  },
+  "runs": [
+    {
+      "name": "initial attached-to-HFB580 no-op",
+      "output_root": "audit_runs/hfb642_device_field_host_pack_min31_20260515",
+      "env": [
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-6",
+        "HFBTHO_HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK=1"
+      ],
+      "result": "Rejected no-op: HFB642 marker absent because HFB581 had already made the large field runtime active, bypassing the HFB580 branch where the first implementation was attached.",
+      "rows": "49/45",
+      "rows_status": "near_threshold_tail",
+      "transfers_mib": {
+        "h2d": 0.994,
+        "d2h": 1.017
+      }
+    },
+    {
+      "name": "field-owned host-pack bridge with CPU Broyden fallback",
+      "output_root": "audit_runs/hfb642_device_field_host_pack_min31_v2_20260515",
+      "result": "Rejected unsafe implementation: HFB642 markers fired at iteration 31 but switching from GPU Broyden history to CPU broyden_min segfaulted in broyden_min.",
+      "status": -11,
+      "solver_status": "ended_marker_missing",
+      "diagnosis": "Mixed fixed-point history ownership is invalid; CPU local-pack fallback after 30 GPU-Broyden iterations must keep GPU Broyden ownership or explicitly mirror/reconstruct CPU Broyden history."
+    },
+    {
+      "name": "field-owned host-pack bridge with GPU Gogny/Broyden bridge",
+      "output_root": "audit_runs/hfb642_device_field_host_pack_min31_v3_20260515",
+      "result": "Solver-clean and row-count matched, but not a performance win.",
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=39,row_delta=0,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "energy": -441.183150,
+      "energy_diff": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "elapsed_sec": 10.3,
+      "wrapper_wall_time": "0:13.65",
+      "max_rss_kb": 374624,
+      "transfers_mib": {
+        "h2d": 1.563,
+        "d2h": 2.041
+      },
+      "top_transfers": [
+        "D2H:field.d1s_no_pair_host_pack:1.025MiB/14x",
+        "D2H:densit.ro_dj_bulk:0.928MiB/19x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.928MiB/19x",
+        "H2D:gamdel.brout_cpu_prefinite:0.570MiB/14x"
+      ]
+    },
+    {
+      "name": "build-only CUDA fmad false discriminator without host pack",
+      "output_root": "audit_runs/hfb642_fmad_false_min31_nohostpack_20260515",
+      "build_command": "make -B -C code/src all USE_GPU=1 -j2 CUDA_FLAGS='-O3 -c -arch=sm_70 -Xcompiler -fPIC --fmad=false'",
+      "result": "Rejected: disabling CUDA FMA contraction globally does not repair the resident GPU pack row tail and worsens the row count.",
+      "rows": "67/45",
+      "rows_status": "near_threshold_tail",
+      "transfers_mib": {
+        "h2d": 0.995,
+        "d2h": 1.022
+      },
+      "wrapper_wall_time": "0:19.51",
+      "max_rss_kb": 401144
+    }
+  ],
+  "physics_conclusion": [
+    "Device-produced compact D1S no-pair field values are not the dominant strict-row blocker at the min-31 Cr50 D1S icou=-4 boundary.",
+    "Keeping CPU local-pack arithmetic/order while preserving GPU Gogny and GPU Broyden ownership restores solver cleanliness and row-count parity at the min-31 boundary.",
+    "The host-pack bridge is not promotable because it increases transfers beyond the accepted default path.",
+    "The next real performance target is an exact-order or compensated GPU local-pack producer for this guarded D1S no-pair tail, not another density or Broyden handoff probe."
+  ],
+  "promotion_decision": {
+    "default_safe": false,
+    "publication_promotable": false,
+    "reason": "HFB642 is a diagnostic classifier. It fixes row-count behavior only by adding repeated field D2H and brout H2D traffic, so it is worse for residency/performance."
+  },
+  "next_steps": [
+    "Design a default-off HFB643 exact-order GPU local-pack kernel for the D1S no-pair tail that mirrors the CPU local-pack arithmetic without host field D2H.",
+    "Validate HFB643 first on Cr50 D1S icou=-4 MIN_ITER=31 against HFB640 reference, then Pb208, then the broader D1S icou=-4 matrix.",
+    "Do not promote HFB642 or global --fmad=false."
+  ]
+}

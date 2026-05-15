@@ -399,6 +399,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb581_d1s_tail_mirror_none_initialized = .False.
   Logical, Save :: hfb581_d1s_tail_mirror_none_enabled = .False.
   Integer(ipr), Save :: hfb581_d1s_tail_mirror_none_start = 35_ipr
+  Logical, Save :: hfb642_d1s_tail_device_field_host_pack_initialized = .False.
+  Logical, Save :: hfb642_d1s_tail_device_field_host_pack_enabled = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_initialized = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_enabled = .False.
   Logical, Save :: hfb584_d1s_tail_final_brin_d2d_initialized = .False.
@@ -4007,6 +4009,26 @@ Contains
          hfb595_d1s_late_tail_default_is_enabled() .Or. &
          hfb596_d1s_residual_tail_default_is_enabled()
   End Function hfb581_d1s_tail_mirror_none_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-642 device-field/host-pack diagnostic path.
+  !>
+  !> This is a default-off row-equivalence probe for the HFB-108 boundary. It
+  !> keeps the CPU local-pack arithmetic/order, but lets the tail field values
+  !> be produced on device and copied back as compact host fields.
+  !=======================================================================
+  Subroutine init_hfb642_d1s_tail_device_field_host_pack()
+    If(hfb642_d1s_tail_device_field_host_pack_initialized) Return
+
+    hfb642_d1s_tail_device_field_host_pack_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK', &
+         hfb642_d1s_tail_device_field_host_pack_enabled)
+    hfb642_d1s_tail_device_field_host_pack_initialized = .True.
+  End Subroutine init_hfb642_d1s_tail_device_field_host_pack
+  !=======================================================================
+  Logical Function hfb642_d1s_tail_device_field_host_pack_is_enabled()
+    Call init_hfb642_d1s_tail_device_field_host_pack()
+    hfb642_d1s_tail_device_field_host_pack_is_enabled = hfb642_d1s_tail_device_field_host_pack_enabled
+  End Function hfb642_d1s_tail_device_field_host_pack_is_enabled
   !=======================================================================
   !> Initialize HFB-582 D1S final/reporting mirror-none probe.
   !>

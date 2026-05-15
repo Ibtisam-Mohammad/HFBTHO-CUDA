@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 13:10 UTC
+Last updated: 2026-05-15 13:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-641 adds a captured, default-off resident
+Latest validation increment: HFB-642 adds a default-off D1S `icou=-4`
+host-pack discriminator for the Cr50 min-31 tail boundary. The corrected probe
+lets HFB581 compute compact no-pair fields on device, copies only
+`vn/vp/vsn/vsp/vhbn/vhbp` back to host, uses the original CPU local-pack loop,
+seeds device `brout` before GPU Gogny, and keeps GPU Broyden ownership so the
+fixed-point history owner does not change mid-run. Validation after rebuild
+(`0:55.29`, max RSS `591556 KB`, known `iz_abdc` warning only) kept the policy
+unittest suite green (`134` tests). The probe is solver-clean and row-count
+matched at min-31 (`45/45`, sustained GPU), but it is not a performance path:
+transfers rise to `H2D/D2H=1.563/2.041 MiB` because it adds
+`field.d1s_no_pair_host_pack=14x/1.025 MiB` D2H and
+`gamdel.brout_cpu_prefinite=14x/0.570 MiB` H2D. A build-only
+`--fmad=false` CUDA discriminator without host pack remains rejected (`67/45`,
+`H2D/D2H=0.995/1.022 MiB`), so global FMA disabling is not the repair. HFB-642
+therefore classifies the remaining HFB-108 performance blocker as strict
+local-pack arithmetic/order sensitivity in the resident GPU pack. The next
+real performance target is an exact-order or compensated GPU local-pack
+producer for the guarded D1S no-pair tail, not another density or Broyden
+handoff probe.
+
+Previous validation increment: HFB-641 adds a captured, default-off resident
 device fixed-point input statistics trace for the Cr50 D1S `icou=-4` blocker.
 The trace writes to the standard HFBTHO output units and uses the existing
 device triplet-stat kernel, so it avoids copying full Broyden vectors while

@@ -570,6 +570,11 @@
       "note": "Default-off stronger D1S icou=-4 no-pair late-tail probe: after START, remove the CPU ro/dj density mirror and let field() refresh local fields from resident densities while skipping the CPU field loop; START defaults to the current Cr50/Pb208 common safe boundary."
     },
     {
+      "pattern": "^HFBTHO_HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK$",
+      "status": "validation-opt-in",
+      "note": "Default-off D1S icou=-4 no-pair tail discriminator: compute compact tail fields on device from resident density, copy only the six CPU local-pack fields back, run the original CPU local-pack loop, then keep GPU Gogny/Broyden ownership. This classifies whether row rejection is due to local-pack arithmetic/order versus earlier density/field source authority."
+    },
+    {
       "pattern": "^HFBTHO_HFB582_D1S_FINAL_MIRROR_NONE$",
       "status": "validation-opt-in",
       "note": "Default-off HFB581-composed D1S icou=-4 final/reporting probe: when late-tail mirror-none and GPU expect ownership are already active, keep final expect(lpr=1) density resident instead of doing one last ro/dj mirror."

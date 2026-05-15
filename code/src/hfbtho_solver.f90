@@ -13621,10 +13621,11 @@ Contains
                                  hfb312_coulgauss_field_is_enabled, &
                                  hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb581_d1s_tail_mirror_none_active, &
+                                 hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  force_cpu_densit_is_enabled, &
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
-                                 thermal_hfbdiag_gpu_is_enabled
+                                 thermal_hfbdiag_gpu_is_enabled, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Integer(ipr) :: it,ita,ihli,lambda,icons,iw
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_field_state_target_idx, block_trace_lane
@@ -13678,7 +13679,7 @@ Contains
     Character(Len=32) :: env_value, block_trace_vn_label, block_trace_rhorho_label, block_trace_point_label
     Character(Len=32) :: block_trace_density_label
     Integer(ipr) :: env_length, env_status
-    Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
+    Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax, audit_t0
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
 
@@ -14151,8 +14152,42 @@ Contains
              If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_field_gpu_total_wall', iiter, &
                   Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
           End If
-          If((large_gogny_gpu_field_active .Or. hfb288_icou2_field_takeover_active) .And. &
-               (.Not. do_large_gogny_field_shadow)) Call set_gogny_large_gpu_field_runtime_active(.True.)
+          If(hfb581_d1s_tail_mirror_none_field_active .And. &
+               hfb642_d1s_tail_device_field_host_pack_is_enabled()) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, vn)
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, vp)
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, vsn)
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, vsp)
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, vhbn)
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, vhbp)
+             Call gpu_transfer_audit_end('field.d1s_no_pair_host_pack', 'D2H', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
+             dvn = zero
+             dvp = zero
+             vrn = zero
+             vrp = zero
+             vzn = zero
+             vzp = zero
+             vdn = zero
+             vdp = zero
+             vSZFIn = zero
+             vSFIZn = zero
+             vSRFIn = zero
+             vSFIRn = zero
+             vSZFIp = zero
+             vSFIZp = zero
+             vSRFIp = zero
+             vSFIRp = zero
+             Call set_gogny_large_gpu_field_runtime_active(.True.)
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK]', &
+                     'iter=', iiter, 'source=field_device_to_host_cpu_pack_order'
+                Flush(iw)
+             End Do
+          Else If((large_gogny_gpu_field_active .Or. hfb288_icou2_field_takeover_active) .And. &
+               (.Not. do_large_gogny_field_shadow)) Then
+             Call set_gogny_large_gpu_field_runtime_active(.True.)
+          End If
           If(hfb581_d1s_tail_mirror_none_field_active) Then
              Do iw=lout,lfile
                 Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a)') '[HFB581_D1S_TAIL_MIRROR_NONE]', &
@@ -14957,6 +14992,7 @@ Contains
                                  hfb562_icoum4_vanishing_packet_bulk_is_enabled, &
                                  hfb581_d1s_tail_mirror_none_active, hfb582_d1s_final_mirror_none_is_enabled, &
                                  hfb584_d1s_tail_final_brin_d2d_is_enabled, &
+                                 hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  hfb594_icoum4_final_packet_default_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
@@ -15020,6 +15056,7 @@ Contains
     Logical :: thermal_gogny_device_residency_active
     Logical :: compact_d1s_field_sync_active
     Logical :: compact_d1s_no_pair_field_sync_active
+    Logical :: hfb642_host_pack_device_broyden_bridge
     Logical :: gogny_gpu_shadow_requested
     Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested, hfb106_d1n_device_field_requested
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
@@ -15096,6 +15133,7 @@ Contains
     read_wel_upstream_trace_active = .False.
     read_wel_feedback_trace_active = .False.
     read_wel_broyden_size = 0
+    hfb642_host_pack_device_broyden_bridge = .False.
     gogny_gpu_shadow_requested = .False.
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
@@ -15749,6 +15787,23 @@ Contains
           End If
        End If
 
+       If(compact_d1s_no_pair_field_sync_active .And. &
+            hfb642_d1s_tail_device_field_host_pack_is_enabled() .And. &
+            gogny_large_gpu_field_runtime_is_active() .And. &
+            hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+            hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+            (.Not. block_residual_broyden_requested)) Then
+          fields_synced_for_pack = .True.
+          used_cpu_pack_fallback = .True.
+          hfb642_host_pack_device_broyden_bridge = .True.
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,a)') '[HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK]', &
+                  'iter=', iiter, 'source=gamdel_cpu_pack_gogny_order'
+             Flush(iw)
+          End Do
+          goto 7779
+       End If
+
        If(compact_d1s_no_pair_field_sync_active .And. hfb580_d1s_tail_device_field_active(iiter) .And. &
             hfb556_coulgauss_field_tail_cpu_active(iiter) .And. (.Not. block_residual_broyden_requested) .And. &
             (.Not. gogny_large_gpu_field_runtime_is_active())) Then
@@ -15819,8 +15874,44 @@ Contains
                    Deallocate(hfb580_field_shadow_device)
                 End Block
              End If
-             Call set_gogny_large_gpu_field_runtime_active(.True.)
-             fields_synced_for_pack = .True.
+             If(hfb642_d1s_tail_device_field_host_pack_is_enabled()) Then
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vn_persist, vn)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vp_persist, vp)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vsn_persist, vsn)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vsp_persist, vsp)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vhbn_persist, vhbn)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vhbp_persist, vhbp)
+                Call gpu_transfer_audit_end('state.field_arrays_d1s_no_pair_host_pack', 'D2H', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
+                dvn = zero
+                dvp = zero
+                vrn = zero
+                vrp = zero
+                vzn = zero
+                vzp = zero
+                vdn = zero
+                vdp = zero
+                vSZFIn = zero
+                vSFIZn = zero
+                vSRFIn = zero
+                vSFIRn = zero
+                vSZFIp = zero
+                vSFIZp = zero
+                vSRFIp = zero
+                vSFIRp = zero
+                fields_synced_for_pack = .True.
+                used_cpu_pack_fallback = .True.
+                hfb642_host_pack_device_broyden_bridge = .True.
+                Do iw=lout,lfile
+                   Write(iw,'(a,1x,a,i0,1x,a)') '[HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK]', &
+                        'iter=', iiter, 'source=device_field_host_pack_cpu_order'
+                   Flush(iw)
+                End Do
+                goto 7779
+             Else
+                Call set_gogny_large_gpu_field_runtime_active(.True.)
+                fields_synced_for_pack = .True.
+             End If
           End If
           Do iw=lout,lfile
              Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a,l1,1x,a)') '[HFB580_D1S_TAIL_DEVICE_FIELD]', &
@@ -16568,6 +16659,15 @@ Contains
 #endif
           End If
           Call gamdel_gogny()
+          If(hfb642_host_pack_device_broyden_bridge .And. gogny_fields_device_authoritative .And. &
+               gpu_state_brin_is_ready()) Then
+             used_cpu_pack_fallback = .False.
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK]', &
+                     'iter=', iiter, 'source=device_gogny_gpu_broyden_bridge'
+                Flush(iw)
+             End Do
+          End If
           If(residual_point_trace_active) Then
              If(gogny_fields_device_authoritative .And. (.Not. used_cpu_pack_fallback)) Then
                 Call gogny_residual_point_trace_device(iiter, 'device_after_gogny_pre_broyden', &
