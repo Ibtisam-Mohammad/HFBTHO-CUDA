@@ -1336,6 +1336,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb594_icoum4_final_packet_default_is_enabled())", solver)
         self.assertIn("production-or-runner-mode", policy_statuses)
 
+    def test_hfb596_d1s_residual_tail_gate_updates_from_iteration_driver(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB596_D1S_RESIDUAL_TAIL_DEFAULT")
+        }
+
+        self.assertIn("hfb596_d1s_residual_tail_default_enabled = .True.", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_min_iter = 34_ipr", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_threshold = 1.0e-10_pr", utilities)
+        self.assertIn("HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD", utilities)
+        self.assertIn("hfb595_d1s_late_tail_default_is_enabled()", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_default_active(iteration)", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_default_update(iiter, si)", solver)
+        self.assertIn("hfb596_d1s_residual_tail_default_update", solver)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
     def test_hfb585_gogny_constants_copy_is_revision_cached(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
 

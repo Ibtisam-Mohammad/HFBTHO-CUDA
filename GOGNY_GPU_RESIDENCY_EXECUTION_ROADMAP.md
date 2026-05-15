@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 05:43 UTC
+Last updated: 2026-05-15 05:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-595 makes the conservative D1S `icou=-4`
+Latest validation increment: HFB-596 converts the previous Pb208-specific
+START=34 observation into a residual-gated source-default early late-tail
+criterion. The HFB-595 START=35 fallback remains unchanged, but the late-tail
+chain may advance to iteration 34 when the previous fixed-point residual
+`si <= 1.0e-10` and HFB-595 remains enabled. Fresh decision traces separate
+the cases: Cr50 rejected unconditional START=34 with decision-point
+`si=1.0464368926932366e-08`, so it remains on START=35; Pb208 accepted
+START=34 with decision-point `si=1.1787903986260062e-11`, so the default now
+uses one fewer late mirror/upload. Cr50 default stays exact at `45/45`,
+solver clean, sustained, and `H2D/D2H=1.213/1.211 MiB`. Pb208 default stays
+exact at `39/39`, solver clean, sustained, and drops from HFB-595
+`1.448/1.366 MiB` to `1.399/1.317 MiB`; `densit.ro_dj_bulk` and compact
+no-pair field packets fall from `23x` to `22x`. Opt-out controls restore
+HFB-595 and HFB-594 behavior as expected. The full-HFB312 discriminator remains
+row-rejected at `41/45` with `H2D/D2H=0.065/0.176 MiB`, so HFB-108 remains
+blocked.
+
+Previous validation increment: HFB-595 makes the conservative D1S `icou=-4`
 late-tail residency chain source-default under one opt-out gate. It composes
 the HFB-581 START=35 mirror-none density/field owner, HFB-582 final
 mirror-none expect path, and HFB-584 final no-mixing brout-to-brin D2D handoff

@@ -400,6 +400,12 @@ Module HFBTHO_utilities
   Logical, Save :: hfb584_d1s_tail_final_brin_d2d_enabled = .False.
   Logical, Save :: hfb595_d1s_late_tail_default_initialized = .False.
   Logical, Save :: hfb595_d1s_late_tail_default_enabled = .True.
+  Logical, Save :: hfb596_d1s_residual_tail_default_initialized = .False.
+  Logical, Save :: hfb596_d1s_residual_tail_default_enabled = .True.
+  Integer(ipr), Save :: hfb596_d1s_residual_tail_min_iter = 34_ipr
+  Real(pr), Save :: hfb596_d1s_residual_tail_threshold = 1.0e-10_pr
+  Integer(ipr), Save :: hfb596_d1s_residual_tail_iter = -1_ipr
+  Logical, Save :: hfb596_d1s_residual_tail_ready = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -867,6 +873,25 @@ Contains
 
     Read(env_value(1:env_length), *, Iostat=read_status) value
   End Subroutine load_rkak_golden_integer_env
+  !=======================================================================
+  !> Parse one optional real environment variable for the rk/ak harness.
+  !=======================================================================
+  Subroutine load_rkak_golden_real_env(env_name, value)
+    Character(Len=*), Intent(In) :: env_name
+    Real(pr), Intent(Inout) :: value
+
+    Character(Len=64) :: env_value
+    Integer(ipr) :: env_length, env_status, read_status
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    read_status = 0
+    Call Get_Environment_Variable(env_name, env_value, Length=env_length, Status=env_status)
+    If(env_status /= 0 .Or. env_length <= 0) Return
+
+    Read(env_value(1:env_length), *, Iostat=read_status) value
+  End Subroutine load_rkak_golden_real_env
   !=======================================================================
   !> Parse one optional logical-like environment variable for the rk/ak harness
   !=======================================================================
@@ -3867,7 +3892,8 @@ Contains
   Logical Function hfb580_d1s_tail_device_field_is_enabled()
     Call init_hfb580_d1s_tail_device_field()
     hfb580_d1s_tail_device_field_is_enabled = hfb580_d1s_tail_device_field_enabled .Or. &
-         hfb595_d1s_late_tail_default_is_enabled()
+         hfb595_d1s_late_tail_default_is_enabled() .Or. &
+         hfb596_d1s_residual_tail_default_is_enabled()
   End Function hfb580_d1s_tail_device_field_is_enabled
   !=======================================================================
   !> True when HFB-580 is enabled and past its opt-in tail start iteration.
@@ -3879,6 +3905,8 @@ Contains
     hfb580_d1s_tail_device_field_active = (hfb580_d1s_tail_device_field_enabled .Or. &
          hfb595_d1s_late_tail_default_is_enabled()) .And. &
          iteration >= hfb580_d1s_tail_device_field_start
+    hfb580_d1s_tail_device_field_active = hfb580_d1s_tail_device_field_active .Or. &
+         hfb596_d1s_residual_tail_default_active(iteration)
   End Function hfb580_d1s_tail_device_field_active
   !=======================================================================
   !> Initialize HFB-581 D1S late-tail mirror-none device-field probe.
@@ -3910,6 +3938,8 @@ Contains
     hfb581_d1s_tail_mirror_none_active = (hfb581_d1s_tail_mirror_none_enabled .Or. &
          hfb595_d1s_late_tail_default_is_enabled()) .And. &
          iteration >= hfb581_d1s_tail_mirror_none_start
+    hfb581_d1s_tail_mirror_none_active = hfb581_d1s_tail_mirror_none_active .Or. &
+         hfb596_d1s_residual_tail_default_active(iteration)
   End Function hfb581_d1s_tail_mirror_none_active
   !=======================================================================
   !> True when HFB-581 late-tail mirror-none probing is requested.
@@ -3917,7 +3947,8 @@ Contains
   Logical Function hfb581_d1s_tail_mirror_none_is_enabled()
     Call init_hfb581_d1s_tail_mirror_none()
     hfb581_d1s_tail_mirror_none_is_enabled = hfb581_d1s_tail_mirror_none_enabled .Or. &
-         hfb595_d1s_late_tail_default_is_enabled()
+         hfb595_d1s_late_tail_default_is_enabled() .Or. &
+         hfb596_d1s_residual_tail_default_is_enabled()
   End Function hfb581_d1s_tail_mirror_none_is_enabled
   !=======================================================================
   !> Initialize HFB-582 D1S final/reporting mirror-none probe.
@@ -3989,6 +4020,59 @@ Contains
     Call init_hfb595_d1s_late_tail_default()
     hfb595_d1s_late_tail_default_is_enabled = hfb595_d1s_late_tail_default_enabled
   End Function hfb595_d1s_late_tail_default_is_enabled
+  !=======================================================================
+  !> Initialize the residual-gated D1S icou=-4 early late-tail default.
+  !>
+  !> This only advances the HFB-595 late-tail chain before START=35 when the
+  !> previous residual is already below the validated conservative threshold.
+  !=======================================================================
+  Subroutine init_hfb596_d1s_residual_tail_default()
+    If(hfb596_d1s_residual_tail_default_initialized) Return
+
+    hfb596_d1s_residual_tail_default_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_DEFAULT', &
+         hfb596_d1s_residual_tail_default_enabled)
+    hfb596_d1s_residual_tail_min_iter = 34_ipr
+    Call load_rkak_golden_integer_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER', &
+         hfb596_d1s_residual_tail_min_iter)
+    If(hfb596_d1s_residual_tail_min_iter < 1) hfb596_d1s_residual_tail_min_iter = Huge(0_ipr)
+    hfb596_d1s_residual_tail_threshold = 1.0e-10_pr
+    Call load_rkak_golden_real_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD', &
+         hfb596_d1s_residual_tail_threshold)
+    If(hfb596_d1s_residual_tail_threshold < zero) hfb596_d1s_residual_tail_threshold = zero
+    hfb596_d1s_residual_tail_default_initialized = .True.
+  End Subroutine init_hfb596_d1s_residual_tail_default
+  !=======================================================================
+  !> True when the residual-gated earlier tail default is requested.
+  !=======================================================================
+  Logical Function hfb596_d1s_residual_tail_default_is_enabled()
+    Call init_hfb596_d1s_residual_tail_default()
+    hfb596_d1s_residual_tail_default_is_enabled = hfb596_d1s_residual_tail_default_enabled .And. &
+         hfb595_d1s_late_tail_default_is_enabled()
+  End Function hfb596_d1s_residual_tail_default_is_enabled
+  !=======================================================================
+  !> Update the residual-gated late-tail readiness for the current iteration.
+  !=======================================================================
+  Subroutine hfb596_d1s_residual_tail_default_update(iteration, residual)
+    Integer(ipr), Intent(In) :: iteration
+    Real(pr), Intent(In) :: residual
+
+    Call init_hfb596_d1s_residual_tail_default()
+    hfb596_d1s_residual_tail_iter = iteration
+    hfb596_d1s_residual_tail_ready = hfb596_d1s_residual_tail_default_is_enabled() .And. &
+         (iteration >= hfb596_d1s_residual_tail_min_iter) .And. &
+         (residual <= hfb596_d1s_residual_tail_threshold)
+  End Subroutine hfb596_d1s_residual_tail_default_update
+  !=======================================================================
+  !> True when this iteration may advance the late-tail chain before START=35.
+  !=======================================================================
+  Logical Function hfb596_d1s_residual_tail_default_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb596_d1s_residual_tail_default()
+    hfb596_d1s_residual_tail_default_active = hfb596_d1s_residual_tail_default_is_enabled() .And. &
+         hfb596_d1s_residual_tail_ready .And. (iteration == hfb596_d1s_residual_tail_iter)
+  End Function hfb596_d1s_residual_tail_default_active
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

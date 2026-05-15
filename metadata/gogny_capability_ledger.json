@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-595",
-  "updated_utc": "2026-05-15T05:43:00Z",
+  "latest_issue": "HFB-596",
+  "updated_utc": "2026-05-15T05:55:00Z",
+  "latest_hfb596_evidence": {
+    "metadata": "metadata/hfb596_d1s_residual_tail_default.json",
+    "classification": "HFB-596 adds a residual-gated source-default early late-tail criterion that advances HFB-595 before START=35 only when the previous fixed-point residual is already below 1.0e-10.",
+    "summary": "HFB-596 adds HFBTHO_HFB596_D1S_RESIDUAL_TAIL_DEFAULT with MIN_ITER and THRESHOLD controls, updates the gate from the iteration driver before expect/field/gamdel, and lets HFB-580/HFB-581 active queries use the residual gate only when HFB-595 remains enabled. A stale pre-rebuild trace was discarded before interpretation. Fresh traces show Cr50 unconditional START=34 is rejected at 46/45 with decision-point si 1.0464368926932366e-08, while Pb208 START=34 is exact at 39/39 with decision-point si 1.1787903986260062e-11; the default threshold is 1.0e-10. Policy tests pass 124 tests, git diff --check passes, and the forced GPU build passes in 60.44 s. Cr50 default remains solver-clean and exact at 45/45 with H2D/D2H 1.213/1.211 MiB and HFB581 starting at iter 35. Pb208 default remains solver-clean and exact at 39/39, HFB581 starts at iter 34, and transfers improve from HFB-595 1.448/1.366 MiB to 1.399/1.317 MiB by reducing density/field packets from 23 copies to 22 copies. HFB596 opt-out restores HFB-595 Pb208 behavior, HFB595 opt-out restores HFB-594 behavior, and the full-HFB312 discriminator remains rejected at 41/45 with H2D/D2H 0.065/0.176 MiB."
+  },
   "latest_hfb595_evidence": {
     "metadata": "metadata/hfb595_d1s_late_tail_default.json",
     "classification": "HFB-595 makes the conservative HFB-581/HFB-582/HFB-584 D1S icou=-4 late-tail residency chain source-default while preserving the HFB-556 CPU-tail boundary and leaving full-HFB312 blocked.",

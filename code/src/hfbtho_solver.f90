@@ -1464,7 +1464,8 @@ Contains
                                  fixed_point_txn_commit, fixed_point_txn_finish, &
                                  fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index, &
                                  fixed_point_txn_seed_trace_in_range, fixed_point_txn_seed_trace_index, &
-                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
+                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
+                                 hfb596_d1s_residual_tail_default_update
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int, C_Double
@@ -2137,6 +2138,7 @@ Contains
        !-------------------------------------------------
        Call system_clock(wct1,countrate,countmax)
        If(do_broyden) iiter=ite
+       Call hfb596_d1s_residual_tail_default_update(iiter, si)
        If(iter_trace_enabled) Then
           Write(*,'(a,3(a,i0,1x),2(a,l1,1x))') '[ITER_TRACE] begin', ' iter=', iiter, ' ite=', ite, ' n00=', n00, &
                ' do_broyden=', do_broyden, ' exit_loop=', exit_loop
