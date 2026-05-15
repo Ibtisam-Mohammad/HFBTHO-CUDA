@@ -675,10 +675,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("broyden_cublas_curvature_mix_decision_host", kernels)
         self.assertIn("if (curvature_mix_is_broyden)", kernels)
         self.assertIn("(!used_cublas_device_work_vector)) {\n        used_cublas_device_work_vector", kernels)
+        self.assertIn("HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC", kernels)
+        self.assertIn("hfb566_broyden_final_stream_sync_is_enabled", kernels)
+        self.assertIn("broyden_final_sync(\"post_update\")", kernels)
+        self.assertIn("cudaStreamSynchronize(0)", kernels)
+        self.assertIn("cudaDeviceSynchronize()", kernels)
+        self.assertIn("HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET", kernels)
+        self.assertIn("hfb567_broyden_defer_si_packet_is_enabled", kernels)
+        self.assertIn("hfb567_fortran_broyden_diagnostic_env_is_active", kernels)
+        self.assertIn("broyden_residual_max_packet_launch", kernels)
+        self.assertIn("broyden_residual_max_packet_fetch", kernels)
+        self.assertIn('"broyden.si_max_packet_deferred"', kernels)
         beta_work_packet = kernels.split(
             "static int broyden_cublas_beta_work_device_result_host", 1
         )[1].split("static int broyden_cublas_dot_device_result_host", 1)[0]
         self.assertNotIn("cudaMemset", beta_work_packet)
+        broyden_update = kernels.split("void gpu_broyden_update", 1)[1].split(
+            "// Cleanup function for Broyden history", 1
+        )[0]
+        self.assertNotIn("cudaDeviceSynchronize();", broyden_update)
+        self.assertIn("broyden_final_sync(\"linear_m_le_zero\")", broyden_update)
+        self.assertIn("broyden_final_sync(\"linear_iter_zero\")", broyden_update)
+        self.assertIn("broyden_final_sync(\"post_update\")", broyden_update)
+        self.assertIn("residual_max_host_required", broyden_update)
+        self.assertIn("defer_si_packet", broyden_update)
+        self.assertIn("broyden_residual_max_packet_launch(n, d_vout)", broyden_update)
+        self.assertIn("broyden_publish_residual_max_host", broyden_update)
         self.assertIn('"broyden.cpu_numerics.vout"', kernels)
         self.assertIn('"broyden.cpu_numerics.vin"', kernels)
         self.assertIn('"broyden.cpu_numerics.vin_post"', kernels)

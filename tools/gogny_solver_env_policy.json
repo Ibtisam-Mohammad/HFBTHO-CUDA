@@ -160,6 +160,16 @@
       "note": "HFB-564 source-default fused D1S no-pair local-field upload; preserves CPU field authority while replacing four active field H2D copies with one packet plus device unpack."
     },
     {
+      "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-566 source-default Broyden final synchronization narrowing; waits only the default Broyden stream after gpu_broyden_update, with env opt-out restoring cudaDeviceSynchronize."
+    },
+    {
+      "pattern": "^HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-567 source-default Broyden residual-max scalar deferral; production launches the si packet on device at residual formation and copies it back only after Broyden-side device work is queued, with diagnostics preserving eager publication."
+    },
+    {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
       "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."

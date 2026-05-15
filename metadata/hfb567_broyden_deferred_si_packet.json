@@ -1,0 +1,102 @@
+{
+  "id": "HFB-567",
+  "title": "Defer default Broyden residual-max si packet publication",
+  "date_utc": "2026-05-15",
+  "decision": "accepted",
+  "scope": {
+    "env": "HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET",
+    "new_default": true,
+    "opt_out": "Set HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET=0 to restore eager broyden.si_max_packet publication.",
+    "physics_authority": "No finite-range, Coulomb, density, Broyden arithmetic, stop-policy, row-policy, or final observable formula is changed.",
+    "residency_change": "The residual-max packet is launched when the Broyden residual is formed, but production copies si back only after Broyden-side device work has been queued. Diagnostic traces keep eager publication."
+  },
+  "rationale": [
+    "HFB-565/HFB-566 transfer summaries showed the tiny D2H broyden.si_max_packet copy carrying a large synchronization wait: about 1.58 s for Cr50 and 7.28 s for Pb208.",
+    "Narrowing the final Broyden synchronization to the default stream alone did not reduce this wait, proving the visible stall was the first scalar read after upstream GPU work rather than the final device-wide sync.",
+    "Deferring si publication preserves the required host scalar for convergence/reporting while removing the early CPU boundary in production runs."
+  ],
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu splits broyden_residual_max_packet_host into launch and fetch phases.",
+    "code/src/hfbtho_gpu_kernels.cu adds source-default HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET with diagnostic-env safeguards for Broyden/xmix/fixed-point traces.",
+    "code/src/hfbtho_gpu_kernels.cu keeps HFB-566 stream-scoped final Broyden sync as an opt-out guarded cleanup, though HFB-567 is the measured performance/residency improvement.",
+    "tools/gogny_solver_env_policy.json registers HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET as production-or-runner-mode.",
+    "tools/test_gogny_solver_env_policy.py asserts deferred si launch/fetch wiring, diagnostic safeguards, and absence of direct final cudaDeviceSynchronize calls inside gpu_broyden_update."
+  ],
+  "validation": [
+    {
+      "name": "environment policy tests",
+      "command": "python -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "pass",
+      "tests": 104,
+      "wall_sec": 1.39,
+      "maxrss_kb": 26572
+    },
+    {
+      "name": "gpu build",
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu -j2",
+      "status": "pass",
+      "wall_sec": 3.55,
+      "maxrss_kb": 202624
+    },
+    {
+      "name": "validation/default-path tests",
+      "command": "PYTHONPATH=tools python -m unittest tools.test_gogny_default_path_regression tools.test_gogny_validation_hygiene -q",
+      "status": "pass",
+      "tests": 34,
+      "wall_sec": 6.97,
+      "maxrss_kb": 22912
+    },
+    {
+      "name": "Cr50 D1S icou=-4 deferred-si audit",
+      "command": "python tools/gpu_serial_run.py --name hfb567-cr50-broyden-defer-si -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb565_cr50_ro_dj_default_20260515/gpu-audit --output-root audit_runs/hfb567_cr50_broyden_defer_si_20260515 --sample-interval 1",
+      "status": "pass",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "wall_sec": 10.02,
+      "solver_elapsed_sec": 10.2,
+      "h2d_mib": 1.699,
+      "d2h_mib": 1.788,
+      "broyden_si_before_sec": 1.582463,
+      "broyden_si_after_sec": 0.002691,
+      "run_dir": "audit_runs/hfb567_cr50_broyden_defer_si_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+    },
+    {
+      "name": "Pb208 D1S icou=-4 deferred-si audit",
+      "command": "python tools/gpu_serial_run.py --name hfb567-pb208-broyden-defer-si -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb565_pb208_ro_dj_default_20260515/gpu-audit --output-root audit_runs/hfb567_pb208_broyden_defer_si_20260515 --sample-interval 1",
+      "status": "pass",
+      "solver_status": "ended_without_errors",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "final_observable_diff": 4.547474e-13,
+      "gpu_shape": "sustained",
+      "wall_sec": 18.42,
+      "solver_elapsed_sec": 18.6,
+      "h2d_mib": 1.642,
+      "d2h_mib": 1.823,
+      "broyden_si_before_sec": 7.278138,
+      "broyden_si_after_sec": 0.002453,
+      "run_dir": "audit_runs/hfb567_pb208_broyden_defer_si_20260515/gpu-audit/pb208_coul_exact"
+    },
+    {
+      "name": "Cr50 opt-out smoke",
+      "command": "HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET=0 ... --case cr50_d1s_n08_icou_m4",
+      "status": "pass",
+      "rows": "45/45",
+      "transfer_label": "broyden.si_max_packet",
+      "broyden_si_sec": 1.592062,
+      "run_dir": "audit_runs/hfb567_cr50_broyden_defer_si_optout_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+    }
+  ],
+  "non_claims": [
+    "This does not reduce total H2D/D2H byte volume because the same scalar still must reach the host for convergence/reporting.",
+    "This does not solve HFB-312 full field residency or the HFB-108 publication blocker.",
+    "The remaining accepted-tail transfer bytes are still dominated by CPU field-authority ro/dj D2H and compact no-pair field H2D."
+  ],
+  "next_steps": [
+    "Continue the row-safe HFB312 source-authority repair; do not spend further work on superficial synchronization labels unless wall time or GPU burst evidence changes.",
+    "After HFB312 is row-safe, remove the remaining ro/dj CPU-field mirror and compact no-pair field upload together."
+  ]
+}
