@@ -3179,7 +3179,7 @@ Contains
 		                       large_final_canonical_device_report_block, &
 		                       large_final_canonical_compact_report_block, &
 		                       large_final_canonical_report_only_block, &
-	                       fixed_txn_input_trace_active
+	                       fixed_txn_input_trace_active, alast_metadata_defer_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -8635,22 +8635,34 @@ Contains
                'sel_er=', block_alambda_sel_er, 'sel_dr=', block_alambda_sel_dr
           Call Flush(6)
        End If
-       ! NB! 'alast' instead of 'al' at small pairing
-       alast(it)=al
-       If(Abs(ept(it)+frept(it)) < 0.0001_pr .And. (.Not.switch_on_temperature)) Then
-          ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
-	          If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
-	               small_final_canonical_scalar_metadata_pass) Then
-             alast_copy_bytes = Int(kl, C_Long_Long) * 8_C_Long_Long
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it), alast_copy_bytes)
-	             Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', Int(alast_copy_bytes, i8), audit_t0)
-	          Else
-	             Do k=1,kl
-	                drhfb(k)=erhfb(k)
-	             End Do
-	             Call ord(kl,drhfb)
-	             alast(it)=drhfb(ntz)  !last bound s.p. energy
+	       ! NB! 'alast' instead of 'al' at small pairing
+	       alast(it)=al
+	       If(Abs(ept(it)+frept(it)) < 0.0001_pr .And. (.Not.switch_on_temperature)) Then
+	          ! Preliminary normalization passes do not publish a final row.
+	          ! Keep the true last-bound value for final passes and explicit
+	          ! diagnostics, while avoiding duplicate scalar D2H syncs.
+	          alast_metadata_defer_active = norm_to_improve .And. &
+	               (gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+	               small_final_canonical_scalar_metadata_pass) .And. &
+	               (.Not. gogny_qp_scalar_value_trace_active) .And. &
+	               (.Not. block_hfbdiag_wel_lambda_history_store) .And. &
+	               (.Not. block_hfbdiag_wel_row1b_consumer_trace) .And. &
+	               (.Not. block_hfbdiag_wel_convergence_trace)
+	          If(.Not. alast_metadata_defer_active) Then
+	             ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
+	             If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+	                  small_final_canonical_scalar_metadata_pass) Then
+	                alast_copy_bytes = Int(kl, C_Long_Long) * 8_C_Long_Long
+	                Call gpu_transfer_audit_begin(audit_t0)
+	                Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it), alast_copy_bytes)
+	                Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', Int(alast_copy_bytes, i8), audit_t0)
+	             Else
+	                Do k=1,kl
+	                   drhfb(k)=erhfb(k)
+	                End Do
+	                Call ord(kl,drhfb)
+	                alast(it)=drhfb(ntz)  !last bound s.p. energy
+	             End If
 	          End If
 	       End If
        If(gogny_qp_scalar_value_trace_active) Then

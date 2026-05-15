@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 01:45 UTC
+Last updated: 2026-05-15 02:21 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,12 +41,16 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-568 removes the final no-mixing
-`gamdel.brout_no_mixing` D2H on the D1S `icou=-4` path when the HFB-560/561/562
-final-packet chain is explicitly enabled. Cr50 remains row-clean with lower D2H
-but has a small final-observable drift (`1.64e-08`), while Pb208 is clean to
-`2.73e-12`; therefore HFB-568 is validation-opt-in only, not a default or
-publication promotion.
+Latest validation increment: HFB-572 defers duplicate GPU `alast` last-bound
+scalar D2H syncs during normalization-improvement passes. Cr50 D1S `icou=-4`
+stays exact at `45/45` rows and Pb208 stays exact at `39/39` rows. The
+accepted guard reduces `hfbdiag.alast_last_bound_metadata` calls from `6` to
+`2` for Cr50 and from `114` to `54` for Pb208 in the promoted final-packet
+environment. A more aggressive all-iteration lazy path was explicitly rejected
+because it changed strict row `ln` output. This is synchronization cleanup, not
+HFB312 field-source ownership; the remaining dominant hot-loop boundary is
+still `densit.ro_dj_bulk` D2H plus compact no-pair field H2D in the CPU-tail
+field source.
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
 
@@ -99,6 +103,39 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-572 removes duplicate `hfbdiag.alast_last_bound_metadata` D2H scalar
+synchronizations from GPU scalar-metadata normalization-improvement passes.
+The CPU path is unchanged. On GPU metadata paths, `alast` remains provisional
+as the current lambda during preliminary normalization-improvement passes and
+the exact last-bound value is computed on final passes or whenever explicit
+scalar/selected-state/lambda-history/convergence diagnostics request it.
+
+- Build/checks: `git diff --check` passed; `python -m unittest
+  tools.test_gogny_solver_env_policy -q` passed `106` tests in `1.478 s`;
+  forced GPU build passed in `69.59 s` with the known unused-variable CUDA
+  warning.
+- Cr50 D1S `icou=-4`
+  (`audit_runs/hfb572_alast_final_20260515`): solver-clean, exact `45/45`
+  rows versus HFB-568, final observable diff `1.388e-10`, sustained GPU,
+  `H2D/D2H=1.681/1.791 MiB`. The targeted scalar sync falls from HFB-571
+  `6` calls to `2` calls.
+- Pb208 D1S `icou=-4`, promoted final-packet env
+  (`audit_runs/hfb572_alast_final_pb208_promoted_env_20260515`):
+  solver-clean, exact `39/39` rows versus HFB-571, final observable diff
+  `4.320e-12`, sustained GPU, `H2D/D2H=1.642/1.610 MiB`. The targeted scalar
+  sync falls from HFB-571 `114` calls / `0.052 s` to `54` calls / `0.026 s`.
+- Rejected control
+  (`audit_runs/hfb572_alast_lazy_final_20260515`): an all-iteration lazy
+  `alast` path eliminated the sync label but changed strict row output
+  (`ln` first mismatch at row `2`, diff `0.194`), so it was not kept.
+
+Conclusion: HFB-572 is real, strict-row-safe synchronization cleanup. It does
+not unblock HFB-108 or change the current source-authority blocker. The next
+physics-critical target remains strict-equivalent HFB312 device local-field
+authority for the D1S `icou=-4` tail.
+
+## Previous Increment
 
 HFB-568 adds a default-off D1S `icou=-4` final no-mixing brout-to-brin D2D
 probe. It is gated behind the accepted final-packet publication chain:

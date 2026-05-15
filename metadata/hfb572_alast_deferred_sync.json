@@ -1,0 +1,73 @@
+{
+  "id": "HFB-572",
+  "title": "Defer duplicate GPU alast last-bound scalar syncs during normalization-improvement passes",
+  "date_utc": "2026-05-15",
+  "status": "accepted-source-performance",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 now treats GPU last-bound alast selection as final-pass metadata during small-pairing zero-temperature scalar-metadata paths.",
+    "CPU-owned behavior is unchanged.",
+    "GPU scalar-metadata paths keep provisional alast=al during normalization-improvement passes and compute the exact last-bound value on the final pass.",
+    "Explicit scalar/selected-state/lambda-history/convergence diagnostics still force the old exact per-inner alast computation."
+  ],
+  "physics_basis": "In HFBTHO, alast is the last-bound single-particle energy used for reporting and late slow-lambda protection, not a producer of density, field, Broyden residual, or final observable physics during preliminary normalization-improvement passes. The accepted guard therefore preserves exact rows and final lambda_alast while removing duplicate device-to-host scalar synchronizations.",
+  "rejected_more_aggressive_variant": {
+    "attempt": "Defer alast for all ordinary icanon=0 iterations below the iiter>=1000 slow-lambda guard.",
+    "run_dir": "audit_runs/hfb572_alast_lazy_final_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "result": "rejected and not kept in source",
+    "reason": "Final observables stayed clean, but strict rows changed: first value mismatch at row 2 in ln with abs diff 0.194. This proved row output consumes exact alast during final fixed-point passes."
+  },
+  "validation": {
+    "static_policy": {
+      "commands": [
+        "git diff --check",
+        "python -m unittest tools.test_gogny_solver_env_policy -q"
+      ],
+      "result": "passed; 106 policy tests passed in 1.478 s"
+    },
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed",
+      "wall_sec": 69.59,
+      "maxrss_kb": 582916,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc unused"
+    },
+    "cr50_d1s_n08_icou_m4": {
+      "run_dir": "audit_runs/hfb572_alast_final_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_run": "audit_runs/hfb568_cr50_final_brin_d2d_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "elapsed_sec": 10.6,
+      "rows": "45/45 exact",
+      "energy_diff": 0,
+      "final_observable_diff": "1.388e-10",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.681,
+      "d2h_mib": 1.791,
+      "alast_d2h_calls_before_hfb571": 6,
+      "alast_d2h_calls_after_hfb572": 2,
+      "fatal_markers": "none"
+    },
+    "pb208_d1s_n12_coul_gauss_promoted_env": {
+      "run_dir": "audit_runs/hfb572_alast_final_pb208_promoted_env_20260515/gpu-audit/pb208_d1s_n12_coul_gauss",
+      "reference_run": "audit_runs/hfb571_pb208_field_source_trace_20260515/gpu-audit/pb208_coul_exact",
+      "status": "ended_without_errors",
+      "elapsed_sec": 19.0,
+      "rows": "39/39 exact",
+      "energy_diff": 0,
+      "final_observable_diff": "4.320e-12",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.642,
+      "d2h_mib": 1.610,
+      "alast_d2h_calls_before_hfb571": 114,
+      "alast_d2h_calls_after_hfb572": 54,
+      "alast_d2h_time_sec_before_hfb571": 0.052,
+      "alast_d2h_time_sec_after_hfb572": 0.026,
+      "fatal_markers": "none"
+    }
+  },
+  "limitations": [
+    "This is a synchronization/performance cleanup, not a new field-physics owner.",
+    "The dominant accepted-path transfers remain densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D on the HFB556 CPU-tail field boundary.",
+    "It does not unblock HFB-108 publication promotion or claim full HFB312 field residency."
+  ],
+  "next": "Continue with strict-equivalent device field source authority for the D1S icou=-4 tail, because that is the remaining large hot-loop transfer pair."
+}
