@@ -29,6 +29,7 @@ static unsigned char* d_jx_packet_cached = nullptr;
 static size_t d_jx_packet_bytes_cached = 0;
 static unsigned char* h_jx_packet_cached = nullptr;
 static size_t h_jx_packet_bytes_cached = 0;
+static bool h_jx_packet_pinned_cached = false;
 static size_t jx_packet_val_offset_cached = 0;
 static size_t jx_packet_bytes_active = 0;
 static int* d_jx_row_cached = nullptr;
@@ -104,6 +105,22 @@ static size_t gpu_jx_align8(size_t value) {
     return (value + 7U) & ~(size_t)7U;
 }
 
+static void gpu_jx_release_host_packet() {
+    if (h_jx_packet_cached == nullptr) return;
+    if (h_jx_packet_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_jx_packet_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: jx host packet cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_jx_packet_cached);
+    }
+    h_jx_packet_cached = nullptr;
+    h_jx_packet_bytes_cached = 0;
+    h_jx_packet_pinned_cached = false;
+}
+
 static bool gpu_jx_packet_buffer(size_t int_count, size_t val_count) {
     if (int_count == 0 || val_count == 0) return false;
 
@@ -124,21 +141,28 @@ static bool gpu_jx_packet_buffer(size_t int_count, size_t val_count) {
         d_jx_packet_bytes_cached = 0;
     }
     if (h_jx_packet_cached != nullptr) {
-        free(h_jx_packet_cached);
-        h_jx_packet_cached = nullptr;
-        h_jx_packet_bytes_cached = 0;
+        gpu_jx_release_host_packet();
     }
 
-    h_jx_packet_cached = (unsigned char*)malloc(packet_bytes);
-    if (h_jx_packet_cached == nullptr) return false;
+    cudaError_t host_err = cudaHostAlloc((void**)&h_jx_packet_cached,
+                                         packet_bytes, cudaHostAllocDefault);
+    if (host_err == cudaSuccess) {
+        h_jx_packet_pinned_cached = true;
+    } else {
+        h_jx_packet_cached = (unsigned char*)malloc(packet_bytes);
+        h_jx_packet_pinned_cached = false;
+    }
+    if (h_jx_packet_cached == nullptr) {
+        fprintf(stderr, "CUDA Error: jx host packet allocation failed bytes=%zu pinned_err=%s\n",
+                packet_bytes, cudaGetErrorString(host_err));
+        return false;
+    }
 
     cudaError_t err = cudaMalloc((void**)&d_jx_packet_cached, packet_bytes);
     if (err != cudaSuccess) {
         fprintf(stderr, "CUDA Error: jx metadata/value packet cache allocation failed: %s\n",
                 cudaGetErrorString(err));
-        free(h_jx_packet_cached);
-        h_jx_packet_cached = nullptr;
-        h_jx_packet_bytes_cached = 0;
+        gpu_jx_release_host_packet();
         d_jx_packet_cached = nullptr;
         d_jx_packet_bytes_cached = 0;
         return false;
@@ -2027,9 +2051,7 @@ extern "C" {
             d_jx_ia_cached = nullptr;
         }
         if (h_jx_packet_cached != nullptr) {
-            free(h_jx_packet_cached);
-            h_jx_packet_cached = nullptr;
-            h_jx_packet_bytes_cached = 0;
+            gpu_jx_release_host_packet();
         }
         d_jx_val_cached = nullptr;
         jx_packet_val_offset_cached = 0;

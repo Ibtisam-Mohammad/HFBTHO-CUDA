@@ -1,0 +1,110 @@
+{
+  "id": "HFB-634",
+  "title": "Use pinned host staging for accepted QP and Jx metadata packets",
+  "date_utc": "2026-05-15",
+  "classification": "accepted_narrow_transfer_mechanics_cleanup",
+  "summary": "The remaining accepted small metadata packet staging for qp.K_struct_pair and multipole.jx_cache.packet now uses cudaHostAlloc when possible, with malloc fallback. The device scatter/aliasing contracts and all physics inputs are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "The QP structure-pair host packet used to upload Kpwi/Kqp metadata now allocates page-locked host memory when CUDA host allocation succeeds, tracks whether the buffer is pinned, and releases it with cudaFreeHost when appropriate."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "The fused Jx metadata/value host packet now uses a common release helper and page-locked allocation with malloc fallback before the existing cached H2D packet upload."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended source-policy coverage so the QP structure packet and fused Jx packet keep their pinned-allocation/release guards."
+    }
+  ],
+  "physics_contract": {
+    "changed": false,
+    "reason": "No finite-range field, density, HFBdiag, Broyden, expectation, row-policy, or final-observable arithmetic changed. Only host allocation mechanics for existing metadata packet cudaMemcpy calls changed."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 132,
+      "wall_time": "0:02.18",
+      "max_rss_kb": 21992
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:53.85",
+      "max_rss_kb": 590536,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "cr50_d1s_icoum4": {
+      "run": "audit_runs/hfb634_pinned_metadata_packets_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb633_broyden_pinned_packet_cr50_20260515/gpu-audit",
+      "status": "solver_clean",
+      "rows": "45/45",
+      "row_status": "0",
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 89.5,
+      "gpu_mean_util_pct": 68.4,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_delta_mib": 939,
+      "gpu_burst_count": 2,
+      "solver_elapsed_sec": 10.1,
+      "wall_time": "0:13.18",
+      "max_rss_kb": 373832,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_time_sec": 0.049504,
+      "qp_structure_pair": "2x/0.003 MiB/0.000229 s",
+      "multipole_jx_cache_packet": "1x/0.018 MiB/0.000037 s",
+      "top_transfer_1": "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+      "top_transfer_2": "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x"
+    },
+    "cr50_d1s_icou2": {
+      "run": "audit_runs/hfb634_pinned_metadata_packets_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "reference_root": "audit_runs/hfb633_broyden_pinned_packet_icou2_20260515/gpu-audit",
+      "status": "solver_clean",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.0,
+      "gpu_mean_util_pct": 61.5,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_delta_mib": 841,
+      "gpu_burst_count": 2,
+      "solver_elapsed_sec": 5.4,
+      "wall_time": "0:08.88",
+      "max_rss_kb": 366192,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "transfer_time_sec": 0.039522,
+      "qp_structure_pair": "2x/0.003 MiB/0.000279 s",
+      "multipole_jx_cache_packet": "1x/0.018 MiB/0.000038 s"
+    },
+    "marker_scan": {
+      "status": "clean_no_matches",
+      "patterns": "CUDA Error|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "runs": [
+        "audit_runs/hfb634_pinned_metadata_packets_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb634_pinned_metadata_packets_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2"
+      ]
+    }
+  },
+  "interpretation": {
+    "performance": "This should reduce pageable-copy overhead and launch jitter for two accepted small metadata transfers, but it intentionally does not reduce H2D/D2H bytes or counts. The measured transfer totals are non-regressing and dominated by existing field/density and Broyden/final packets.",
+    "residency": "The QP structure and Jx cache packets still cross the CPU boundary because they are setup/metadata packets. They are not the HFB-108 publication blocker. The active blocker remains the repeated CPU-authoritative density/field boundary in the small D1S no-Coulomb path."
+  },
+  "remaining_blocker": "For D1S icou=-4, the dominant HFB-108 blocker remains repeated densit.ro_dj_bulk D2H plus state.field_arrays_d1s_compact_no_pair_bulk H2D before iteration 32. Future work should target the full fixed-point density/field/residual feedback transaction, not more isolated field-array swaps."
+}

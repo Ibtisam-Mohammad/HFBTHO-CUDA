@@ -76,6 +76,7 @@ static bool seed_x_values_ready = false, seed_w_values_ready = false;
 static long long seed_geometry_last_copy_bytes = 0;
 static int* d_qp_structure_pair_packet = NULL;
 static int* h_qp_structure_pair_packet = NULL;
+static int h_qp_structure_pair_packet_pinned = 0;
 static int qp_structure_pair_capacity = 0;
 static void free_seed_geometry_cache();
 static void free_qp_structure_pair_cache();
@@ -196,8 +197,18 @@ static void free_qp_structure_pair_cache() {
         d_qp_structure_pair_packet = NULL;
     }
     if (h_qp_structure_pair_packet != NULL) {
-        free(h_qp_structure_pair_packet);
+        if (h_qp_structure_pair_packet_pinned) {
+            cudaError_t err = cudaFreeHost(h_qp_structure_pair_packet);
+            if (err != cudaSuccess) {
+                printf("[GPU_ERROR] free_qp_structure_pair_cache cudaFreeHost failed: %s\n",
+                       cudaGetErrorString(err));
+                fflush(stdout);
+            }
+        } else {
+            free(h_qp_structure_pair_packet);
+        }
         h_qp_structure_pair_packet = NULL;
+        h_qp_structure_pair_packet_pinned = 0;
     }
     qp_structure_pair_capacity = 0;
 }
@@ -211,8 +222,20 @@ static bool ensure_qp_structure_pair_cache(int n) {
     }
 
     free_qp_structure_pair_cache();
-    h_qp_structure_pair_packet = (int*)malloc((size_t)2 * (size_t)n * sizeof(int));
-    if (h_qp_structure_pair_packet == NULL) return false;
+    cudaError_t host_err = cudaHostAlloc((void**)&h_qp_structure_pair_packet,
+                                         (size_t)2 * (size_t)n * sizeof(int),
+                                         cudaHostAllocDefault);
+    if (host_err == cudaSuccess) {
+        h_qp_structure_pair_packet_pinned = 1;
+    } else {
+        h_qp_structure_pair_packet = (int*)malloc((size_t)2 * (size_t)n * sizeof(int));
+        h_qp_structure_pair_packet_pinned = 0;
+    }
+    if (h_qp_structure_pair_packet == NULL) {
+        printf("[GPU_ALLOC_ERROR] qp_structure_pair_host_packet n=%d bytes=%zu pinned_err=%s\n",
+               n, (size_t)2 * (size_t)n * sizeof(int), cudaGetErrorString(host_err));
+        return false;
+    }
 
     cudaError_t err = cudaMalloc((void**)&d_qp_structure_pair_packet,
                                  (size_t)2 * (size_t)n * sizeof(int));
