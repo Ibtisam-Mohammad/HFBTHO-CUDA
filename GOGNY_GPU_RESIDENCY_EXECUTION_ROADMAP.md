@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 10:24 UTC
+Last updated: 2026-05-15 10:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-622 rechecks the tempting D1S `icou=-4`
+Latest validation increment: HFB-623 fixes the default-off fixed-point input
+trace to report the actual device `brout` and selected-lane device residual in
+addition to the HFB-621 device `brin`. This does not change production physics:
+the rebuilt no-trace Cr50 D1S `icou=-4` control remains exact (`45/45` rows,
+energy diff `0`, final-observable diff `0`, sustained GPU,
+`H2D/D2H=1.042/1.064 MiB`). The repaired trace shows the previous host
+`brout_idx`/`residual_idx` fields were also stale in the resident boundary
+window: at iteration 31, idx 1, host residual reports `4.0292781133968333E+01`
+while the actual device residual is `5.4372605131297910E+01`
+(`device_brout_idx=2.0364659292226861E-08`,
+`device_brin_idx=-5.4372605110933250E+01`). The fresh unsafe tail-31 replay is
+still rejected (`49/45`, `near_threshold_tail`, energy/final-observable drift
+`1.0e-6`) while saving one density/field packet (`19x/0.928 MiB` each versus
+`20x/0.977 MiB`). Interpretation: do not trust stale host mirrors when
+localizing the HFB-108 blocker; the next repair target is the actual device
+residual/local-field fixed-point feedback equivalence at the iteration-31
+transition.
+
+Previous validation increment: HFB-622 rechecks the tempting D1S `icou=-4`
 lower-transfer tail boundary with a fresh rebuilt executable after HFB-621.
 The source-default Cr50 control remains publication-clean against the HFB-619
 reference (`45/45` exact rows, energy diff `0`, final-observable diff `0`,

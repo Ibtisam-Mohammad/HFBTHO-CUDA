@@ -1,0 +1,151 @@
+{
+  "id": "HFB-623",
+  "date_utc": "2026-05-15",
+  "title": "Expose device brout/residual in fixed-point input trace",
+  "branch": "experimental-symphony-orchestration",
+  "commit_under_test": "41815d0adbff0548e4fa78b5a8ec08f8f3dc84c5+dirty",
+  "purpose": "Repair the default-off D1S fixed-point input trace so tail-boundary debugging uses actual resident device brout/residual rather than stale host mirrors.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "GOGNY_FIXED_POINT_INPUT trace now reports device_brout_valid, device_brout_idx, and device_residual_idx at iter_entry, brin_pre_hfbdiag, and hfbdiag_input."
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+    "status": "passed",
+    "wall_seconds": 59.30,
+    "max_rss_kb": 592256,
+    "executable_sha256": "c1609c2550ef746b1d02da37ade26f9aed2d16060a1004907e941102beb47c33",
+    "known_warnings": [
+      "hfbtho_gpu_kernels.cu(1772): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "runs": [
+    {
+      "name": "hfb623_device_brout_trace_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit",
+      "environment": {
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE": "1",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START": "30",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END": "31",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX": "1",
+        "HFBTHO_HFB350_BRIN_SEED_TRACE": "1",
+        "HFBTHO_HFB350_BRIN_SEED_TRACE_START": "30",
+        "HFBTHO_HFB350_BRIN_SEED_TRACE_END": "31",
+        "HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE": "1",
+        "HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_START": "30",
+        "HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_END": "31",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds_case": 10.5,
+      "wall_seconds_tool": 12.41,
+      "max_rss_kb": 373772,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "exact_rows=45",
+      "gpu": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "key_trace_observation": {
+        "iteration": 31,
+        "idx": 1,
+        "host_brin_idx": -40.292781133968333,
+        "host_brout_idx": 0.0,
+        "host_residual_idx": 40.292781133968333,
+        "device_brin_idx": -54.37260511093325,
+        "device_brout_idx": 2.0364659292226861e-08,
+        "device_residual_idx": 54.37260513129791
+      }
+    },
+    {
+      "name": "hfb623_device_brout_tail31_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit",
+      "environment": {
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK": "1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE": "1",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START": "30",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END": "31",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX": "1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds_case": 11.6,
+      "wall_seconds_tool": 13.42,
+      "max_rss_kb": 373660,
+      "energy": -441.183150,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "49/45",
+      "row_status": "near_threshold_tail:first_mismatch=40,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "gpu": "sustained",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.017,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB"
+      ],
+      "rejection_reason": "Tail-31 still saves one density/field packet but changes row/energy/final-observable behavior."
+    },
+    {
+      "name": "hfb623_notrace_validation_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit",
+      "environment": {
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds_case": 10.9,
+      "wall_seconds_tool": 12.64,
+      "max_rss_kb": 371072,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "45/45",
+      "row_status": "exact_rows=45",
+      "gpu": "sustained",
+      "gpu_active_percent": 100.0,
+      "gpu_mean_util_percent": 68.5,
+      "gpu_max_memory_mib": 3918,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_time_seconds": 0.047858,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 20x/0.977 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB"
+      ]
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV\" audit_runs/hfb623_device_brout_trace_20260515/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb623_device_brout_tail31_20260515/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb623_notrace_validation_20260515/gpu-audit/cr50_d1s_n08_icou_m4 -g '*.*'",
+    "status": "passed_no_matches"
+  },
+  "tests": [
+    {
+      "command": "python3 -m pytest tools/test_gogny_solver_env_policy.py",
+      "status": "not_run",
+      "reason": "pytest is not installed in the active Python environment."
+    }
+  ],
+  "conclusion": {
+    "promotion": "No production behavior was promoted in this change.",
+    "performance": "The accepted no-trace path remains unchanged; unsafe tail-31 remains lower-transfer but physics-rejected.",
+    "next_target": "Use the corrected device brout/residual trace to repair the actual device residual/local-field fixed-point equivalence at the iteration-31 transition."
+  }
+}
