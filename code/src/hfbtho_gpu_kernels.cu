@@ -532,29 +532,36 @@ __global__ void k_unpack_d1s_no_pair_fields_rho_power_device_spin(
     double rho0_sigma = d_rho0_sigma[idx];
     double eps = 2.2204460492503131e-16;
 
-    double urhorho00 = crho0 + cdrho0 * rho0_sigma;
-    double urhorho10 = crho1 + cdrho1 * rho0_sigma;
-    double urhorho01 = sigma * cdrho0 * rho0_sigma / (rho0 + eps);
-    double urhorho11 = sigma * cdrho1 * rho0_sigma / (rho0 + eps);
+    double urhorho00 = __dadd_rn(crho0, __dmul_rn(cdrho0, rho0_sigma));
+    double urhorho10 = __dadd_rn(crho1, __dmul_rn(cdrho1, rho0_sigma));
+    double denom = __dadd_rn(rho0, eps);
+    double sigma_rho0_sigma = __dmul_rn(sigma, rho0_sigma);
+    double urhorho01 = __ddiv_rn(__dmul_rn(cdrho0, sigma_rho0_sigma), denom);
+    double urhorho11 = __ddiv_rn(__dmul_rn(cdrho1, sigma_rho0_sigma), denom);
 
     double dj_n = d_dj[idx];
     double dj_p = d_dj[nghl + idx];
     double dj0 = __dadd_rn(dj_n, dj_p);
     double dj1 = __dadd_rn(dj_n, -dj_p);
-    double t_ur0 = 2.0 * urhorho00 * rho0 + urhorho01 * rho0 * rho0 +
-                   urhorho11 * rho1 * rho1 + crdj0 * dj0;
-    double t_ur1 = 2.0 * urhorho10 * rho1 + crdj1 * dj1;
-    double t_udj0 = crdj0 * rho0;
-    double t_udj1 = crdj1 * rho1;
-    double t_ut0 = ctau0 * rho0;
-    double t_ut1 = ctau1 * rho1;
+    double rho0_sq = __dmul_rn(rho0, rho0);
+    double rho1_sq = __dmul_rn(rho1, rho1);
+    double t_ur0 = __dmul_rn(__dmul_rn(2.0, urhorho00), rho0);
+    t_ur0 = __dadd_rn(t_ur0, __dmul_rn(urhorho01, rho0_sq));
+    t_ur0 = __dadd_rn(t_ur0, __dmul_rn(urhorho11, rho1_sq));
+    t_ur0 = __dadd_rn(t_ur0, __dmul_rn(crdj0, dj0));
+    double t_ur1 = __dmul_rn(__dmul_rn(2.0, urhorho10), rho1);
+    t_ur1 = __dadd_rn(t_ur1, __dmul_rn(crdj1, dj1));
+    double t_udj0 = __dmul_rn(crdj0, rho0);
+    double t_udj1 = __dmul_rn(crdj1, rho1);
+    double t_ut0 = __dmul_rn(ctau0, rho0);
+    double t_ut1 = __dmul_rn(ctau1, rho1);
 
-    d_vn[idx] = t_ur0 + t_ur1;
-    d_vp[idx] = t_ur0 - t_ur1;
-    d_vsn[idx] = t_udj0 + t_udj1;
-    d_vsp[idx] = t_udj0 - t_udj1;
-    d_vhbn[idx] = t_ut0 + t_ut1 + hb0n * facecm;
-    d_vhbp[idx] = t_ut0 - t_ut1 + hb0p * facecm;
+    d_vn[idx] = __dadd_rn(t_ur0, t_ur1);
+    d_vp[idx] = __dadd_rn(t_ur0, -t_ur1);
+    d_vsn[idx] = __dadd_rn(t_udj0, t_udj1);
+    d_vsp[idx] = __dadd_rn(t_udj0, -t_udj1);
+    d_vhbn[idx] = __dadd_rn(__dadd_rn(t_ut0, t_ut1), __dmul_rn(hb0n, facecm));
+    d_vhbp[idx] = __dadd_rn(__dadd_rn(t_ut0, -t_ut1), __dmul_rn(hb0p, facecm));
     d_dvn[idx] = 0.0;
     d_dvp[idx] = 0.0;
     d_vrn[idx] = 0.0;

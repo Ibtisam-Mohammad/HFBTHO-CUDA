@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-676",
-  "updated_utc": "2026-05-15T20:31:00Z",
+  "latest_issue": "HFB-678",
+  "updated_utc": "2026-05-15T20:40:00Z",
+  "latest_hfb678_evidence": {
+    "metadata": "metadata/hfb678_rho_power_rounding_refinement.json",
+    "classification": "HFB-678 refines the default-off HFB-676 one-column rho-power field probe with explicit round-to-nearest CUDA arithmetic. This is source-level localization progress, not publication promotion.",
+    "summary": "HFB-678 changes k_unpack_d1s_no_pair_fields_rho_power_device_spin to use __dmul_rn, __dadd_rn, and __ddiv_rn for the CPU-like central-field reconstruction, preventing implicit contraction in the HFB-676 opt-in path. Policy tests pass 144 tests, GPU build passes in 1:12.29 with max RSS 603328 KB plus the known iz_abdc warning, and default guards remain unchanged: Cr50 D1S no-Coulomb stays solver-clean at 62/62 with H2D/D2H 0.781/0.812 MiB, while Cr50 icou=-4 remains solver-clean at H2D/D2H 1.042/1.064 MiB. The HFB676 opt-in becomes repeat-stable at 58/62 instead of the previous 76/62, exact printed energy -542.724908 against CPU -542.724908, and H2D/D2H 0.415/0.811 MiB. It remains validation-only because strict rows still do not match the 62-row CPU reference."
+  },
   "latest_hfb676_evidence": {
     "metadata": "metadata/hfb676_small_nocoul_rho_power_field_probe.json",
     "classification": "HFB-676 adds a default-off one-column small-D1S no-Coulomb rho-power compact-field probe. It is useful transfer/localization evidence but is rejected for publication promotion because strict row behavior changes.",

@@ -1,0 +1,91 @@
+{
+  "issue": "HFB-678",
+  "title": "Refine HFB-676 rho-power compact-field arithmetic order",
+  "date_utc": "2026-05-15",
+  "classification": "source-level localization/performance-probe refinement; validation-opt-in only",
+  "source_retained": true,
+  "default_behavior_changed": false,
+  "parent_probe": "HFB-676",
+  "hypothesis": "The HFB-676 one-column rho-power field packet changed strict rows partly because the CUDA compact central-field reconstruction allowed compiler contraction/order that did not match the CPU field formula. Explicit round-to-nearest arithmetic in CPU-like grouping should reduce the row-tail drift without changing transfer volume.",
+  "implementation": {
+    "file": "code/src/hfbtho_gpu_kernels.cu",
+    "kernel": "k_unpack_d1s_no_pair_fields_rho_power_device_spin",
+    "change": "Replace unconstrained central-field multiplications/additions/divisions with __dmul_rn, __dadd_rn, and __ddiv_rn for Urhorho coefficients, tUr0/tUr1, spin-current fields, and effective-mass fields."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 144,
+      "elapsed_sec": 2.254
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "pass",
+      "elapsed": "1:12.29",
+      "maxrss_kb": 603328,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    },
+    "hfb676_rn_probe": {
+      "run": "audit_runs/hfb678_cr50_nocoul_rho_power_rn_probe_20260515",
+      "result": "not_promotable",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.4,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "rows": "58/62",
+      "previous_hfb676_rows": "76/62",
+      "row_status": "near_threshold_tail",
+      "row_reason": "first_mismatch=30,row_delta=4,tail_si=4e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.415,
+      "d2h_mib": 0.811,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_rho_power:0.4MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    },
+    "hfb676_rn_repeat": {
+      "run": "audit_runs/hfb678_cr50_nocoul_rho_power_rn_repeat_20260515",
+      "result": "repeat-stable not-promotable",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.4,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "rows": "58/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.415,
+      "d2h_mib": 0.811
+    },
+    "default_cr50_d1s_nocoul_guard": {
+      "run": "audit_runs/hfb678_cr50_nocoul_default_guard_20260515",
+      "result": "pass",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.5,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812
+    },
+    "default_cr50_d1s_icou_m4_guard": {
+      "run": "audit_runs/hfb678_cr50_icoum4_default_guard_20260515",
+      "result": "pass",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.1,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    }
+  },
+  "decision": "Retain the explicit round-to-nearest HFB-676 kernel refinement because it makes the one-column rho-power probe repeat-stably closer to the CPU trajectory (76/62 -> 58/62) while preserving the H2D reduction and exact printed final energy. Do not promote it: strict rows still do not match the 62-row CPU reference.",
+  "physics_interpretation": "The HFB-676 row-tail is sensitive to central-field arithmetic ordering, but contraction/order is not the complete first producer. A row-safe GPU-resident path still needs either CPU-equivalent central-field arithmetic across the full fixed-point transaction or a broader deterministic source-authority design; partial one-column reconstruction remains validation-only."
+}

@@ -48,7 +48,19 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-676 adds a default-off one-column small-D1S no-Coulomb
+Current update: HFB-678 refines the default-off HFB-676 one-column
+small-D1S no-Coulomb rho-power compact-field probe by forcing explicit
+round-to-nearest CUDA arithmetic in the central-field reconstruction. This is
+source-level localization progress, not promotion. The HFB676 opt-in is now
+repeat-stable at `58/62` instead of the previous `76/62`, with exact printed
+energy (`-542.724908` vs CPU `-542.724908`) and the same low transfer profile
+(`H2D/D2H=0.415/0.811 MiB`). Default behavior remains unchanged: Cr50 D1S
+no-Coulomb stays solver-clean at `62/62` with `H2D/D2H=0.781/0.812 MiB`, and
+Cr50 `icou=-4` remains solver-clean at `H2D/D2H=1.042/1.064 MiB`. The
+remaining blocker is still strict row parity; arithmetic contraction/order is
+part of the producer, but not the complete fixed-point source-authority repair.
+
+Previous update: HFB-676 adds a default-off one-column small-D1S no-Coulomb
 rho-power compact-field probe. It is useful localization/performance evidence,
 but it is not publication-promotable. The final-source HFB676 opt-in Cr50 D1S
 no-Coulomb run keeps final energy clean (`-542.724909` vs CPU `-542.724908`)
