@@ -1,0 +1,109 @@
+{
+  "id": "HFB-575",
+  "title": "Fuse GPU Broyden curvature history application",
+  "date_utc": "2026-05-15",
+  "summary": "Default GPU Broyden now applies the full history curvature correction with one ordered device kernel instead of two cuBLAS DAXPY launches per active history column. The small beta matrix is still formed from device dot products and inverted on the CPU to preserve the existing CPU-matching DSYTRF/DSYTRI numerics; only the vector application step is fused.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Added k_broyden_apply_curvature_history and default-on HFBTHO_HFB575_BROYDEN_FUSED_CURV. Production mode uploads the small gamma vector and applies all history-column corrections in one kernel. Detailed Broyden trace paths keep the historical per-column cuBLAS sequence so staged diagnostic semantics are unchanged."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "change": "Registered HFBTHO_HFB575_BROYDEN_FUSED_CURV as a production/runner-mode compatibility switch."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Added source-policy assertions for the fused curvature kernel, default-on switch, audited gamma upload, and diagnostic trace guards."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "pass",
+        "tests": 107,
+        "elapsed_sec": 1.401
+      },
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed_wall": "1:19.70",
+      "max_rss_kb": 583172,
+      "executable_sha256": "a988f362e00b7cd4f8bd3221ffdbc7d4142c9fc89617b7b99ae9cc3149fcb54b",
+      "known_warning": "hfbtho_gpu_kernels.cu(1653): warning #177-D variable iz_abdc was declared but never referenced"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb575_cr50_p2_fused_curv_abs_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+        "status": "ended_without_errors",
+        "elapsed_sec": 8.4,
+        "wall_sec": 11.49,
+        "energy_diff": 0.0,
+        "final_observable_diff": 7.389644e-11,
+        "rows": "26/26",
+        "row_status": "exact_rows=26",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 53.6,
+        "h2d_mib": 0.025,
+        "d2h_mib": 0.029,
+        "new_expected_transfer": "H2D:broyden.gamma_vector 24 copies, 0.001 MiB"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4_full312_fused",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb575_cr50_m4_full312_fused_curv_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "ended_without_errors",
+        "elapsed_sec": 12.2,
+        "wall_sec": 15.24,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 64.0,
+        "h2d_mib": 0.025,
+        "d2h_mib": 0.082,
+        "new_expected_transfer": "H2D:broyden.gamma_vector 40 copies, 0.002 MiB"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4_full312_compat",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb575_cr50_m4_full312_compat_curv_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "ended_without_errors",
+        "elapsed_sec": 12.3,
+        "wall_sec": 15.56,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+        "h2d_mib": 0.023,
+        "d2h_mib": 0.082,
+        "compat_switch": "HFBTHO_HFB575_BROYDEN_FUSED_CURV=0"
+      }
+    ]
+  },
+  "interpretation": {
+    "physics": "The fused update preserves the same final observables and row class on the strict icou=-4 full-HFB312 discriminator. It does not resolve the known 42/45 full-residency row-tail blocker.",
+    "performance": "Single-run A/B on Cr50 icou=-4 full-HFB312 shows small but real launch-scheduling improvement: wall 15.24 s fused versus 15.56 s compatibility, and solver elapsed 12.2 s versus 12.3 s. The dominant remaining owner is still HFBdiag cuSOLVER/host-submit, so this is an incremental Broyden launch-burst cleanup rather than a large speedup.",
+    "residency": "Adds a tiny gamma-vector H2D transfer because gamma is still computed after CPU beta inversion. This is acceptable for the current CPU-matching Broyden factorization boundary but confirms full Broyden residency would require moving the small beta inverse and gamma construction to device."
+  },
+  "next_steps": [
+    "Do not claim HFB-108 publication promotion from HFB-575; full-HFB312 remains row-tail blocked at 42/45.",
+    "Next performance target remains HFBdiag solve/submit dominance, or a larger Broyden residency step that moves beta inverse/gamma construction fully device-side without changing DSYTRF/DSYTRI-equivalent numerics.",
+    "Next correctness target remains deterministic full-HFB312 fixed-point source authority/local-pack/brout sensitivity, not Broyden curvature launch count."
+  ]
+}

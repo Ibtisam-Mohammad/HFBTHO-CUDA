@@ -3826,6 +3826,8 @@ static int hfb567_broyden_defer_si_packet_initialized = 0;
 static int hfb567_broyden_defer_si_packet_enabled = 1;
 static int hfb574_broyden_final_sync_initialized = 0;
 static int hfb574_broyden_final_sync_enabled = 0;
+static int hfb575_broyden_fused_curv_initialized = 0;
+static int hfb575_broyden_fused_curv_enabled = 1;
 
 static double* h_cpu_num_df = NULL;
 static double* h_cpu_num_dv = NULL;
@@ -4241,6 +4243,25 @@ __global__ void k_broyden_parallel_work_vector(const double* df, const double* v
     if (tid == 0) work[i] = partial[0];
 }
 
+__global__ void k_broyden_apply_curvature_history(const double* df,
+                                                  const double* dv,
+                                                  const double* gamma,
+                                                  int n,
+                                                  int iter_used,
+                                                  double alpha,
+                                                  double* curv) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= n || df == NULL || dv == NULL || gamma == NULL || curv == NULL) return;
+
+    double value = curv[k];
+    for (int i = 0; i < iter_used; ++i) {
+        double gamma_i = gamma[i];
+        value += (-gamma_i) * dv[k + (size_t)i * n];
+        value += (-gamma_i * alpha) * df[k + (size_t)i * n];
+    }
+    curv[k] = value;
+}
+
 static int broyden_serial_scalar_ready() {
     if (d_broyden_serial_scalar != NULL) return 1;
     cudaError_t err = cudaMalloc((void**)&d_broyden_serial_scalar, sizeof(double));
@@ -4324,6 +4345,20 @@ static int hfb574_broyden_final_sync_is_enabled() {
         hfb574_broyden_final_sync_initialized = 1;
     }
     return hfb574_broyden_final_sync_enabled;
+}
+
+static int hfb575_broyden_fused_curv_is_enabled() {
+    if (!hfb575_broyden_fused_curv_initialized) {
+        const char* env = getenv("HFBTHO_HFB575_BROYDEN_FUSED_CURV");
+        hfb575_broyden_fused_curv_enabled = 1;
+        if (env != NULL && env[0] != '\0') {
+            char c = env[0];
+            hfb575_broyden_fused_curv_enabled =
+                !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+        }
+        hfb575_broyden_fused_curv_initialized = 1;
+    }
+    return hfb575_broyden_fused_curv_enabled;
 }
 
 static int hfb567_fortran_broyden_diagnostic_env_is_active() {
@@ -6768,6 +6803,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     
     // curv = curv - sum_i gamma_i * (dv(:,i) + alpha * df(:,i))
     // where gamma_i = sum_j beta(j,i) * work(j)
+    int use_fused_curv_history = hfb575_broyden_fused_curv_is_enabled() &&
+                                 h_broyden_dot_packet != NULL &&
+                                 d_work_broyden != NULL &&
+                                 !point_trace &&
+                                 !hfb383_history_point_trace &&
+                                 !hfb384_history_lineage_trace &&
+                                 !hfb385_gamma_trace;
     for (int i = 0; i < iter_used; i++) {
         double gamma = 0.0;
         for (int j = 0; j < iter_used; j++) {
@@ -6835,12 +6877,70 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                  curv_after, residual_value,
                                                  vin_seed);
         }
-        double neg_gamma = -gamma;
-        double neg_gamma_alpha = -gamma * alpha;
-        double* d_dv_i = d_dv_global + (size_t)i * n;
-        double* d_df_i = d_df_global + (size_t)i * n;
-        cstat = cublasDaxpy(cublasH, n, &neg_gamma, d_dv_i, 1, d_curv_global, 1);
-        cstat = cublasDaxpy(cublasH, n, &neg_gamma_alpha, d_df_i, 1, d_curv_global, 1);
+        if (use_fused_curv_history) {
+            h_broyden_dot_packet[i] = gamma;
+        } else {
+            double neg_gamma = -gamma;
+            double neg_gamma_alpha = -gamma * alpha;
+            double* d_dv_i = d_dv_global + (size_t)i * n;
+            double* d_df_i = d_df_global + (size_t)i * n;
+            cstat = cublasDaxpy(cublasH, n, &neg_gamma, d_dv_i, 1, d_curv_global, 1);
+            cstat = cublasDaxpy(cublasH, n, &neg_gamma_alpha, d_df_i, 1, d_curv_global, 1);
+        }
+    }
+    if (use_fused_curv_history) {
+        cudaError_t gamma_copy_status = gpu_kernel_audited_memcpy(
+            d_work_broyden, h_broyden_dot_packet,
+            (size_t)iter_used * sizeof(double), cudaMemcpyHostToDevice,
+            "H2D", "broyden.gamma_vector");
+        if (gamma_copy_status == cudaSuccess) {
+            int threads = 256;
+            int blocks = (n + threads - 1) / threads;
+            if (blocks < 1) blocks = 1;
+            k_broyden_apply_curvature_history<<<blocks, threads>>>(
+                d_df_global, d_dv_global, d_work_broyden, n, iter_used,
+                alpha, d_curv_global);
+            cudaError_t launch_status = cudaGetLastError();
+            if (launch_status != cudaSuccess) {
+                printf("[GPU_ERROR] gpu_broyden_update: fused curvature launch failed cuda_status=%d\n",
+                       (int)launch_status);
+                fflush(stdout);
+                *bbroyden = 'L';
+                double sf = alpha * 0.5;
+                cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+                if (si_packet_pending) {
+                    if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
+                                                           "broyden.si_max_packet_deferred")) {
+                        *si = 0.0;
+                        return;
+                    }
+                    broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin);
+                    si_packet_pending = 0;
+                }
+                hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
+                broyden_final_sync("linear_fused_curv_failed");
+                return;
+            }
+        } else {
+            printf("[GPU_ERROR] gpu_broyden_update: fused curvature gamma copy failed cuda_status=%d\n",
+                   (int)gamma_copy_status);
+            fflush(stdout);
+            *bbroyden = 'L';
+            double sf = alpha * 0.5;
+            cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+            if (si_packet_pending) {
+                if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
+                                                       "broyden.si_max_packet_deferred")) {
+                    *si = 0.0;
+                    return;
+                }
+                broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin);
+                si_packet_pending = 0;
+            }
+            hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
+            broyden_final_sync("linear_fused_curv_copy_failed");
+            return;
+        }
     }
     
     // Save current vout and vin to history for next iteration

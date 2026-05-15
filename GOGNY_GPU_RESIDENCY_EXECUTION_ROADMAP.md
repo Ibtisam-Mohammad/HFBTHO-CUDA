@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 02:52 UTC
+Last updated: 2026-05-15 02:56 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-574 changes the default GPU Broyden final
+Latest validation increment: HFB-575 fuses the production GPU Broyden curvature
+history application. After the existing CPU-matching small beta inverse and
+host gamma construction, default GPU Broyden now uploads the tiny gamma vector
+and applies all active history-column corrections with one ordered device
+kernel instead of two cuBLAS DAXPY launches per history column.
+`HFBTHO_HFB575_BROYDEN_FUSED_CURV=0` restores the historical per-column
+sequence for compatibility. Diagnostic Broyden trace paths intentionally keep
+the old sequence so staged trace semantics remain unchanged. Validation:
+Cr50 D1S `icou=2` remains exact at `26/26` rows with
+`H2D/D2H=0.025/0.029 MiB`; Cr50 D1S `icou=-4` full-HFB312 remains in the same
+known blocker class at `42/45` with final observables identical to HFB-574 and
+compatibility runs, `H2D/D2H=0.025/0.082 MiB`, and a direct A/B wall time of
+15.24 s fused versus 15.56 s with fusion disabled. This is a real launch-burst
+cleanup, not a publication promotion: the remaining hard blocker is still
+deterministic full-HFB312 fixed-point source authority/local-pack/brout
+sensitivity, and the dominant performance owner remains HFBdiag solve/submit.
+
+Previous validation increment: HFB-574 changes the default GPU Broyden final
 boundary from unconditional host synchronization to stream-ordered async return.
 This is a source-level residency/scheduling cleanup, not a physics shortcut:
 `si` and the Broyden/linear branch decision are already host-published before
@@ -56,7 +73,7 @@ does not justify a standalone speedup claim; the next measured performance
 owner is still HFBdiag host-submit/solve, and the next correctness owner is
 still deterministic full-HFB312 fixed-point source authority.
 
-Previous validation increment: HFB-573 repairs the generic
+Earlier validation increment: HFB-573 repairs the generic
 `HFBTHO_GOGNY_FIELD_SHADOW` diagnostic for mirror-none full-HFB312 runs. The
 old shadow compared GPU fields built from current resident device density
 against CPU fields built from stale host density, so the apparent O(10^2)

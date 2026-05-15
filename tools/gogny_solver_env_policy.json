@@ -505,6 +505,11 @@
       "note": "Opt-in compatibility switch to restore the historical end-of-gpu_broyden_update stream/device synchronization; default production relies on stream ordering and explicit D2H synchronization at real host-read boundaries."
     },
     {
+      "pattern": "^HFBTHO_HFB575_BROYDEN_FUSED_CURV$",
+      "status": "production-or-runner-mode",
+      "note": "Default-on Broyden device curvature-history fusion; set to 0 to restore the historical two cuBLAS DAXPY launches per active history column."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."
