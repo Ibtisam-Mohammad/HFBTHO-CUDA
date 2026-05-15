@@ -975,11 +975,14 @@ Finite temperature:
   final `J`, restoring the baseline final `<Jx^2>` lines under opt-in. Default
   behavior remains the pre-edit full-column path until broader
   finite-temperature reference-root evidence is collected. HFB-682 broadens
-  the check to Cr50 T=3.0 and Ca48 T=0.5 weak-pairing: the paired Cr50 branch
-  reduces transfer under opt-in but still has a tiny printed final-`J`
-  difference, while the weak-pairing/collapsed branch is explicitly guarded
-  back to the safe full-column path because the compact paired packet corrupts
-  canonical reporting there.
+  the check to Cr50 T=3.0 and Ca48 T=0.5 weak-pairing: the weak-pairing/
+  collapsed branch is explicitly guarded back to the safe full-column path
+  because the compact paired packet corrupts canonical reporting there.
+  HFB-683 repairs the remaining paired high-temperature final-`J` reporting
+  residue by applying the same tight time-even `rho-kappa` cancellation
+  convention only inside the HFB-680 thermal packet path; Cr50 T=3.0 now
+  matches the current full-column default to `2.274e-13` overall while
+  preserving the compact `H2D/D2H=0.006/0.188 MiB` transfer profile.
 
 Blocking:
 

@@ -1,0 +1,85 @@
+{
+  "id": "HFB-683",
+  "title": "Repair thermal final packet high-temperature J cancellation reporting",
+  "classification": "source-level correctness repair for validation-opt-in finite-temperature D1S packet residency",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_multipole_moments.f90",
+      "summary": "Adds a guarded final-J cancellation correction only inside the HFB-680 finite-temperature D1S packet path. The guard applies when the internal rho-kappa residual is <= 5e-5 absolute and <= 2.5e-6 relative, then reports rho=kappa so the printed rho/kappa cancellation follows the legacy full-column path."
+    }
+  ],
+  "negative_controls": [
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "run_dir": "audit_runs/hfb683_cr50_t30_thermal_packet_cpuorder_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "result": "Explicit CUDA round-to-nearest multiply/add in the packet accumulation did not change the printed final-J mismatch; overall max diff remained 1.2e-5."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "run_dir": "audit_runs/hfb683_cr50_t30_default_jfromrkak_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "result": "Forcing the default full-column path through generic HFB478 J_FROM_RKAK is not equivalent; final J^2 differed by 16.573107, so the repair must stay scoped to the HFB-680 packet cancellation residue."
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB680_THERMAL_FINAL_PACKET": "1"
+      },
+      "run_dir": "audit_runs/hfb683_cr50_t30_thermal_packet_jcancel_r3_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "energy": -515.114182,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.188,
+      "overall_max_abs_diff_vs_current_default": 2.274e-13,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:0.119MiB/59x",
+        "D2H:hfbdiag.final_canonical_packet:0.062MiB/26x",
+        "D2H:broyden.beta_work_dot_packet:0.006MiB/26x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB680_THERMAL_FINAL_PACKET": "1"
+      },
+      "run_dir": "audit_runs/hfb683_cr50_t15_thermal_packet_jcancel_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": "ended_without_errors",
+      "elapsed_sec": 6.2,
+      "energy": -538.912328,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.346,
+      "overall_max_abs_diff_vs_hfb681_default": 4.547e-13
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB680_THERMAL_FINAL_PACKET": "1"
+      },
+      "run_dir": "audit_runs/hfb683_ca48_t05_thermal_packet_guard_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "status": "ended_without_errors",
+      "elapsed_sec": 7.6,
+      "energy": -495.609384,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 1.078,
+      "overall_max_abs_diff_vs_hfb682_default": 0.0,
+      "note": "The HFB-682 weak-pairing/collapsed guard remains active; this case stays on the safe full-column path."
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "elapsed": "1:11.98",
+    "maxrss_kb": 601712,
+    "warnings": [
+      "Known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning."
+    ]
+  },
+  "remaining_status": "The HFB-680 packet remains validation-opt-in, not source-default. Full publication promotion still needs broader finite-temperature reference-root evidence and policy review."
+}

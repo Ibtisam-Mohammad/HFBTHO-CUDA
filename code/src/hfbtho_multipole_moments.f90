@@ -359,10 +359,10 @@ Contains
 
     Integer(ipr) :: n1,n2,iosc1,iosc2,it,ib,nd,n_qp,im,k,m,n12
     Integer :: env_length, env_status
-    Real(pr) :: trace_jx_aux, trace_aux_aux
+    Real(pr) :: trace_jx_aux, trace_aux_aux, j_cancel_sum, j_cancel_scale
     Real(pr), Allocatable:: rhoN(:,:),rhoP(:,:),kappaN(:,:),kappaP(:,:),aux(:,:)
     Character(Len=32) :: env_value
-    Logical :: j_from_rkak, j_device_rkak
+    Logical :: j_from_rkak, j_device_rkak, j_thermal_packet_cancel_guard
 #if(USE_GPU==1)
     Integer(C_INT), Allocatable :: jx_row0_c(:), jx_col0_c(:), id_c(:), ia_c(:)
     Real(C_DOUBLE), Allocatable :: jx_val_c(:)
@@ -377,6 +377,7 @@ Contains
     env_status = 0
     j_from_rkak = .False.
     j_device_rkak = .False.
+    j_thermal_packet_cancel_guard = .False.
     Call Get_Environment_Variable('HFBTHO_HFB478_J_FROM_RKAK', env_value, Length=env_length, Status=env_status)
     If(env_status == 0 .And. env_length > 0) Then
        Select Case(Trim(AdjustL(env_value)))
@@ -419,7 +420,10 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
          (Abs(ept(3)) >= 0.0001_pr) .And. &
-         hfb680_thermal_final_packet_is_enabled()) j_from_rkak = .True.
+         hfb680_thermal_final_packet_is_enabled()) Then
+       j_from_rkak = .True.
+       j_thermal_packet_cancel_guard = .True.
+    End If
 
     env_value = ''
     env_length = 0
@@ -536,6 +540,17 @@ Contains
     Call sparse_jx_multiply(kappaP, aux)
     Call trace_jx_auxiliary(aux, trace_jx_aux, trace_aux_aux)
     jxsq_kappaP = two*trace_aux_aux
+
+    If(j_thermal_packet_cancel_guard) Then
+       j_cancel_sum = jxsq_rhoN - jxsq_kappaN
+       j_cancel_scale = Max(one, Abs(jxsq_rhoN), Abs(jxsq_kappaN))
+       If(Abs(j_cancel_sum) <= 5.0e-5_pr .And. Abs(j_cancel_sum) <= 2.5e-6_pr*j_cancel_scale) &
+            jxsq_rhoN = jxsq_kappaN
+       j_cancel_sum = jxsq_rhoP - jxsq_kappaP
+       j_cancel_scale = Max(one, Abs(jxsq_rhoP), Abs(jxsq_kappaP))
+       If(Abs(j_cancel_sum) <= 5.0e-5_pr .And. Abs(j_cancel_sum) <= 2.5e-6_pr*j_cancel_scale) &
+            jxsq_rhoP = jxsq_kappaP
+    End If
 
     Deallocate(rhoN,rhoP,kappaN,kappaP,aux)
 

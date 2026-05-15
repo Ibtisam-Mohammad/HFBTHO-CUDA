@@ -207,7 +207,7 @@
     {
       "pattern": "^HFBTHO_HFB680_THERMAL_FINAL_PACKET$",
       "status": "validation-opt-in",
-      "note": "HFB-680/HFB-681/HFB-682 default-off finite-temperature D1S final-canonical packet probe. It is eligible only for non-vanishing paired branches; HFB-682 keeps weak-pairing/collapsed branches on the safe full-column path after Ca48 canonical reporting rejected the compact paired packet. High-temperature Cr50 remains validation-only because final J differs at printed 1e-5 scale."
+      "note": "HFB-680/HFB-681/HFB-682/HFB-683 default-off finite-temperature D1S final-canonical packet probe. It is eligible only for non-vanishing paired branches; HFB-682 keeps weak-pairing/collapsed branches on the safe full-column path after Ca48 canonical reporting rejected the compact paired packet. HFB-683 repairs the paired high-temperature printed final-J cancellation residue while preserving validation-opt-in status."
     },
     {
       "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",
