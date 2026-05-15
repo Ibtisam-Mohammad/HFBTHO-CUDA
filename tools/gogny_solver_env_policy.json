@@ -635,6 +635,11 @@
       "note": "HFB-596 source-default residual-gated early late-tail activation: composes with HFB-595 and may advance the D1S icou=-4 late-tail chain before START=35 only when the previous residual is below the conservative validated threshold; starts earlier than the validated iteration-32 boundary are clamped unless the HFB604 unsafe-probe override is explicitly enabled."
     },
     {
+      "pattern": "^HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL(_MIN_ITER|_THRESHOLD)?$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-670 source-default small-D1S no-Coulomb residual-tail handoff: consumes the HFB-669 min_iter=31 evidence only in no-Coulomb branches, leaving the shared HFB-596 icou=-4 boundary at iteration 32 until CPU-referenced icou=-4 evidence exists."
+    },
+    {
       "pattern": "^HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK$",
       "status": "unsafe-probe",
       "note": "Explicit opt-in that re-enables rejected early HFB556 and pre-START=35 HFB580/HFB581 D1S tail takeover probes for debugging only; publication paths stay clamped to the validated boundary or residual-gated default."

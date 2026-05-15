@@ -13693,6 +13693,7 @@ Contains
                                  hfb312_coulgauss_field_is_enabled, &
                                  hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb581_d1s_tail_mirror_none_active, &
+                                 hfb670_small_nocoul_residual_tail_active, &
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  hfb662_small_nocoul_compact_field_is_enabled, &
                                  force_cpu_densit_is_enabled, &
@@ -13746,6 +13747,7 @@ Contains
     Logical :: hfb312_d1s_compact_no_pair_field_active
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: hfb662_small_nocoul_compact_field_active
+    Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
@@ -13777,6 +13779,7 @@ Contains
     hfb312_d1s_compact_no_pair_field_active = .False.
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
+    hfb670_small_nocoul_residual_tail_now = .False.
     If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
     hfb659_field_tur_capture_active = .False.
     hfb659_field_tur_ready = .False.
@@ -13925,7 +13928,9 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
-    hfb471_small_nocoul_field_takeover_active = hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+    hfb670_small_nocoul_residual_tail_now = hfb670_small_nocoul_residual_tail_active(iiter)
+    hfb471_small_nocoul_field_takeover_active = &
+         (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_now) .And. &
          (n00 <= 12) .And. finite_range .And. &
          hfb471_small_nocoul_field_takeover_is_enabled() .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
@@ -14001,8 +14006,9 @@ Contains
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb581_d1s_tail_mirror_none_field_active = finite_range .And. (n00 <= 12) .And. &
          (Trim(skyrme) == 'D1S') .And. &
-         ((coulomb_gaussian .And. (icou == -4)) .Or. ((.Not. coulomb_gaussian) .And. (icou == 0))) .And. &
-         hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+         ((coulomb_gaussian .And. (icou == -4) .And. hfb581_d1s_tail_mirror_none_active(iiter)) .Or. &
+         ((.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_now))) .And. &
          hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. &
@@ -24898,6 +24904,7 @@ Contains
 	                                 hfb556_coulgauss_field_tail_cpu_active, &
 	                                 hfb594_icoum4_final_packet_default_is_enabled, &
 	                                 hfb581_d1s_tail_mirror_none_active, &
+	                                 hfb670_small_nocoul_residual_tail_active, &
 	                                 hfb582_d1s_final_mirror_none_is_enabled, &
 	                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
 	                                 hfb659_d1s_ro_only_spin_device_is_enabled, &
@@ -25426,7 +25433,8 @@ Contains
     Else If(d1s_nocoul_local_density_mirror_active) Then
        ! D1S no-Coulomb has Ctau=0 in the local EDF; tau is only consumed by
        ! kinetic reporting, which is supplied below from resident device tau.
-       If((n00 <= 12) .And. (.Not. lpr) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+       If((n00 <= 12) .And. (.Not. lpr) .And. &
+            (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter)) .And. &
             hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
             (CpV0(0) == zero) .And. (CpV0(1) == zero)) Then
           ! The late-tail no-Coulomb field owner uses the same compact no-pair

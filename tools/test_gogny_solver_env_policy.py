@@ -458,7 +458,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb662_small_nocoul_compact_field_enabled = .False.", utilities)
         self.assertIn("hfb662_small_nocoul_compact_field_is_enabled()", solver)
         self.assertIn(
-            "hfb471_small_nocoul_field_takeover_active = hfb581_d1s_tail_mirror_none_active(iiter) .And. &",
+            "(hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_now) .And. &",
             solver,
         )
         self.assertIn("early fixed-point iterations", solver)
@@ -1480,10 +1480,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("nablar = zero", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("compact_d1s_field_sync_active = finite_range .And. (Trim(skyrme) == 'D1S')", solver)
         self.assertIn("((.Not. coulomb_gaussian) .And. (icou == 0))", solver)
+        self.assertIn("coulomb_gaussian .And. (icou == -4) .And. hfb581_d1s_tail_mirror_none_active(iiter)", solver)
         self.assertIn("d1s_nocoul_local_density_mirror_active = basis == 1 .And. finite_range", solver)
         self.assertIn("Else If(d1s_nocoul_local_density_mirror_active) Then", solver)
         self.assertIn("d1s_nocoul_no_tau_kinetic_active = d1s_nocoul_local_density_mirror_active", solver)
-        self.assertIn("(n00 <= 12) .And. (.Not. lpr) .And. hfb581_d1s_tail_mirror_none_active(iiter)", solver)
+        self.assertIn(
+            "(hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter)) .And. &",
+            solver,
+        )
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)", solver)
         self.assertIn("If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active) Then", solver)
         self.assertIn("compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And.", solver)
@@ -1542,7 +1546,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_none)", solver)
         self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_none", solver)
         self.assertIn("hfb581_d1s_tail_mirror_none_field_active", solver)
-        self.assertIn("((coulomb_gaussian .And. (icou == -4)) .Or. ((.Not. coulomb_gaussian) .And. (icou == 0)))", solver)
+        self.assertIn("coulomb_gaussian .And. (icou == -4) .And. hfb581_d1s_tail_mirror_none_active(iiter)", solver)
+        self.assertIn("(.Not. coulomb_gaussian) .And. (icou == 0) .And. &", solver)
         self.assertIn("hfb312_d1s_compact_no_pair_field_active", solver)
         self.assertIn("large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active", solver)
         self.assertIn("[HFB581_D1S_TAIL_MIRROR_NONE]", solver)
@@ -1728,6 +1733,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb596_d1s_residual_tail_default_active(iteration)", utilities)
         self.assertIn("hfb596_d1s_residual_tail_default_update(iiter, si)", solver)
         self.assertIn("hfb596_d1s_residual_tail_default_update", solver)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
+    def test_hfb670_small_nocoul_residual_tail_is_scoped_to_nocoul(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL")
+        }
+
+        self.assertIn("hfb670_small_nocoul_residual_tail_enabled = .True.", utilities)
+        self.assertIn("hfb670_small_nocoul_residual_tail_min_iter = 31_ipr", utilities)
+        self.assertIn("HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_MIN_ITER", utilities)
+        self.assertIn("HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_THRESHOLD", utilities)
+        self.assertIn("hfb670_small_nocoul_residual_tail_min_iter < 31_ipr", utilities)
+        self.assertIn("validated no-Coulomb boundary 31", utilities)
+        self.assertIn("hfb670_small_nocoul_residual_tail_active(iiter)", solver)
+        self.assertIn("hfb670_small_nocoul_residual_tail_now", solver)
+        self.assertIn("(hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_now) .And. &", solver)
+        self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter)", solver)
         self.assertIn("production-or-runner-mode", policy_statuses)
 
     def test_hfb604_d1s_early_tail_takeover_requires_unsafe_override(self) -> None:

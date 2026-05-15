@@ -426,6 +426,12 @@ Module HFBTHO_utilities
   Real(pr), Save :: hfb596_d1s_residual_tail_threshold = 1.0e-6_pr
   Integer(ipr), Save :: hfb596_d1s_residual_tail_iter = -1_ipr
   Logical, Save :: hfb596_d1s_residual_tail_ready = .False.
+  Logical, Save :: hfb670_small_nocoul_residual_tail_initialized = .False.
+  Logical, Save :: hfb670_small_nocoul_residual_tail_enabled = .True.
+  Integer(ipr), Save :: hfb670_small_nocoul_residual_tail_min_iter = 31_ipr
+  Real(pr), Save :: hfb670_small_nocoul_residual_tail_threshold = 1.0e-6_pr
+  Integer(ipr), Save :: hfb670_small_nocoul_residual_tail_iter = -1_ipr
+  Logical, Save :: hfb670_small_nocoul_residual_tail_ready = .False.
   Logical, Save :: hfb604_d1s_unsafe_early_tail_initialized = .False.
   Logical, Save :: hfb604_d1s_unsafe_early_tail_ok = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
@@ -4309,10 +4315,15 @@ Contains
     Real(pr), Intent(In) :: residual
 
     Call init_hfb596_d1s_residual_tail_default()
+    Call init_hfb670_small_nocoul_residual_tail()
     hfb596_d1s_residual_tail_iter = iteration
     hfb596_d1s_residual_tail_ready = hfb596_d1s_residual_tail_default_is_enabled() .And. &
          (iteration >= hfb596_d1s_residual_tail_min_iter) .And. &
          (residual <= hfb596_d1s_residual_tail_threshold)
+    hfb670_small_nocoul_residual_tail_iter = iteration
+    hfb670_small_nocoul_residual_tail_ready = hfb670_small_nocoul_residual_tail_is_enabled() .And. &
+         (iteration >= hfb670_small_nocoul_residual_tail_min_iter) .And. &
+         (residual <= hfb670_small_nocoul_residual_tail_threshold)
   End Subroutine hfb596_d1s_residual_tail_default_update
   !=======================================================================
   !> True when this iteration may advance the late-tail chain before START=35.
@@ -4324,6 +4335,53 @@ Contains
     hfb596_d1s_residual_tail_default_active = hfb596_d1s_residual_tail_default_is_enabled() .And. &
          hfb596_d1s_residual_tail_ready .And. (iteration == hfb596_d1s_residual_tail_iter)
   End Function hfb596_d1s_residual_tail_default_active
+  !=======================================================================
+  !> Initialize the no-Coulomb-specific residual-gated tail handoff.
+  !>
+  !> HFB-669 showed the shared HFB-596 min_iter=31 candidate is promising for
+  !> Cr50 D1S no-Coulomb but not globally promotable without icou=-4 CPU
+  !> reference evidence.  HFB-670 keeps the earlier handoff scoped to the
+  !> no-Coulomb solver branches that explicitly consume this predicate.
+  !=======================================================================
+  Subroutine init_hfb670_small_nocoul_residual_tail()
+    If(hfb670_small_nocoul_residual_tail_initialized) Return
+
+    hfb670_small_nocoul_residual_tail_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL', &
+         hfb670_small_nocoul_residual_tail_enabled)
+    hfb670_small_nocoul_residual_tail_min_iter = 31_ipr
+    Call load_rkak_golden_integer_env('HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_MIN_ITER', &
+         hfb670_small_nocoul_residual_tail_min_iter)
+    If(hfb670_small_nocoul_residual_tail_min_iter < 1) hfb670_small_nocoul_residual_tail_min_iter = Huge(0_ipr)
+    If(hfb670_small_nocoul_residual_tail_min_iter < 31_ipr .And. &
+         (.Not. hfb604_d1s_unsafe_early_tail_ok_is_enabled())) Then
+       Write(*,'(a,i0,a)') '[HFB604_D1S_EARLY_TAIL_GUARD] HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_MIN_ITER=', &
+            hfb670_small_nocoul_residual_tail_min_iter, &
+            ' is earlier than the validated no-Coulomb boundary 31; clamping unless HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1.'
+       Call Flush(6)
+       hfb670_small_nocoul_residual_tail_min_iter = 31_ipr
+    End If
+    hfb670_small_nocoul_residual_tail_threshold = 1.0e-6_pr
+    Call load_rkak_golden_real_env('HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_THRESHOLD', &
+         hfb670_small_nocoul_residual_tail_threshold)
+    If(hfb670_small_nocoul_residual_tail_threshold < zero) hfb670_small_nocoul_residual_tail_threshold = zero
+    hfb670_small_nocoul_residual_tail_initialized = .True.
+  End Subroutine init_hfb670_small_nocoul_residual_tail
+  !=======================================================================
+  Logical Function hfb670_small_nocoul_residual_tail_is_enabled()
+    Call init_hfb670_small_nocoul_residual_tail()
+    hfb670_small_nocoul_residual_tail_is_enabled = hfb670_small_nocoul_residual_tail_enabled .And. &
+         hfb595_d1s_late_tail_default_is_enabled()
+  End Function hfb670_small_nocoul_residual_tail_is_enabled
+  !=======================================================================
+  Logical Function hfb670_small_nocoul_residual_tail_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb670_small_nocoul_residual_tail()
+    hfb670_small_nocoul_residual_tail_active = hfb670_small_nocoul_residual_tail_is_enabled() .And. &
+         hfb670_small_nocoul_residual_tail_ready .And. &
+         (iteration == hfb670_small_nocoul_residual_tail_iter)
+  End Function hfb670_small_nocoul_residual_tail_active
   !=======================================================================
   !> True only when explicitly allowing pre-START=35 D1S tail takeover probes.
   !>

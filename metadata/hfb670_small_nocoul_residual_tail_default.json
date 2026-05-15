@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-670",
+  "date_utc": "2026-05-15",
+  "purpose": "Promote the HFB-669 residual-tail min_iter=31 predicate only inside the existing small D1S no-Coulomb GPU ownership path, without changing the shared D1S icou=-4 HFB-596 boundary.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "added HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL as a source-default residual-gated predicate with min_iter=31 and threshold=1.0e-6",
+      "clamped HFB670 min_iter values earlier than 31 unless the existing unsafe HFB604 early-tail override is explicitly enabled",
+      "allowed HFB-471 no-Coulomb field ownership and the no-Coulomb local-density mirror-none path to consume the HFB670 predicate",
+      "kept the Coulomb-Gaussian icou=-4 field branch gated by hfb581_d1s_tail_mirror_none_active(iiter) only"
+    ],
+    "physics_boundary": "The new predicate is only consumed under icou == 0 and .Not. coulomb_gaussian branches. It does not lower the global HFB-596 D1S residual-tail boundary for icou=-4."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "143 tests OK",
+      "elapsed_sec": 2.719
+    },
+    "whitespace": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:18.56",
+      "maxrss_kb": 604252,
+      "known_warning": "hfbtho_gpu_kernels.cu(1973): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": [
+    {
+      "label": "cr50_nocoul_default_hfb670_min31",
+      "output_root": "audit_runs/hfb670_cr50_nocoul_default_min31_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:17.53",
+      "command_maxrss_kb": 365836,
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.3,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.289987e-08,
+      "rows": "61/62",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=30,row_delta=1,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_samples": 44,
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.5,
+      "gpu_mean_util_pct": 73.8,
+      "gpu_max_util_pct": 89,
+      "gpu_min_mem_mib": 3086,
+      "gpu_max_mem_mib": 3907,
+      "gpu_mem_delta_mib": 821,
+      "gpu_burst_count": 2,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 1.544,
+      "transfer_time_sec": 0.064844,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.5MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "Promotable as a no-Coulomb-scoped residency improvement inside the HFB471/HFB662 ownership profile: it reproduces the HFB-669 min_iter=31 transfer/row improvement without changing finite-range energy or final observables beyond the accepted tail tolerance."
+    },
+    {
+      "label": "cr50_icoum4_default_boundary_smoke",
+      "output_root": "audit_runs/hfb670_cr50_icoum4_default_boundary_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "command_elapsed": "0:15.12",
+      "command_maxrss_kb": 371756,
+      "env": [
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "row_reason": "missing_reference_output",
+      "gpu_samples": 37,
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.9,
+      "gpu_mean_util_pct": 70.5,
+      "gpu_max_util_pct": 85,
+      "gpu_min_mem_mib": 3091,
+      "gpu_max_mem_mib": 4035,
+      "gpu_mem_delta_mib": 944,
+      "gpu_burst_count": 2,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_time_sec": 0.060911,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.0MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "Boundary smoke confirms HFB670 did not alter the shared icou=-4 default path; it remains equivalent to the HFB-669 default smoke, not the unsafe min_iter=31 icou=-4 probe."
+    }
+  ],
+  "next_target": "Remove the remaining repeated no-Coulomb densit.ro_dj_bulk D2H by promoting the final CPU local-density consumers or replacing their diagnostics with resident reductions."
+}
