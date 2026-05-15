@@ -4438,10 +4438,12 @@ Contains
 		            (.Not. canonical_wavefunctions)
 	       large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-		       ! HFB-480 intentionally keeps the small final-canonical CPU scalar
-		       ! reductions authoritative; only the transfer payload is narrowed.
+		       ! HFB-658: the HFB-655 default final packet envelope has the same
+		       ! final-only source ownership that made HFB-487 safe, so keep the
+		       ! norm-improve scalar metadata resident instead of pulling pn/eval.
 			       small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
 			            (small_final_icoum4_metadata_chain .Or. small_final_icou2_metadata_chain .Or. &
+			            small_final_nocoul_packet_default_chain .Or. &
 			            (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 			            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 			            hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
@@ -5012,6 +5014,7 @@ Contains
 			                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 				             small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
 				                  (small_final_icoum4_metadata_chain .Or. small_final_icou2_metadata_chain .Or. &
+				                  small_final_nocoul_packet_default_chain .Or. &
 				                  (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 				                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 				                  hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
@@ -6597,6 +6600,7 @@ Contains
 			               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 				          small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
 				               (small_final_icoum4_metadata_chain .Or. small_final_icou2_metadata_chain .Or. &
+				               small_final_nocoul_packet_default_chain .Or. &
 				               (hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 				               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 				               hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
