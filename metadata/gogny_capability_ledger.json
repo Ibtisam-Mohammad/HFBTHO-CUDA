@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-678",
-  "updated_utc": "2026-05-15T20:40:00Z",
+  "latest_issue": "HFB-679",
+  "updated_utc": "2026-05-15T20:45:00Z",
+  "latest_hfb679_evidence": {
+    "metadata": "metadata/hfb679_reject_small_nocoul_expect_takeover.json",
+    "classification": "HFB-679 rejects the HFB-472/HFB-473 small-D1S no-Coulomb finite-range expect takeover chain and removes it from runner profiles. This is correctness/method cleanup, not publication promotion.",
+    "summary": "HFB-679 found that the HFB471/472/473/662 composed opt-in can cut Cr50 no-Coulomb D2H to 0.118 MiB, but it is not physically promotable: the compact device-field probe is 108/62 rows, and a tail-gated variant converges to the wrong energy (-540.264673 vs -542.724908). HFB472/HFB473 now print explicit rejection markers and always return false; the stable resident-audit profile no longer emits those switches, and policy/registry mark them rejected-no-go. Validation passes 144 policy tests, git diff --check, and GPU build 1:14.80 with only the known iz_abdc warning. A bad opt-in command is forced back to a safe near-threshold trajectory (energy -542.724908, rows 61/62, H2D/D2H 0.781/0.812 MiB), while the no-env default guard remains 62/62 at energy -542.724909 and H2D/D2H 0.781/0.812 MiB. The HFB676 rho-power density RN refinement remains non-promotable at 58/62."
+  },
   "latest_hfb678_evidence": {
     "metadata": "metadata/hfb678_rho_power_rounding_refinement.json",
     "classification": "HFB-678 refines the default-off HFB-676 one-column rho-power field probe with explicit round-to-nearest CUDA arithmetic. This is source-level localization progress, not publication promotion.",

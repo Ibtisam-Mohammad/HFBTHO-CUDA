@@ -1,0 +1,125 @@
+{
+  "issue": "HFB-679",
+  "title": "Reject small-D1S no-Coulomb finite-range expect takeover probes",
+  "date_utc": "2026-05-15",
+  "classification": "correctness guard and source-method cleanup; not a publication promotion",
+  "source_retained": true,
+  "default_behavior_changed": false,
+  "hypothesis": "The HFB-472/HFB-473 small-D1S no-Coulomb expect takeover chain is not a safe stepping stone to full residency because it changes finite-range physics before field ownership is valid. The code should reject those switches instead of allowing fast but wrong opt-in trajectories.",
+  "implementation": {
+    "rejected_switches": [
+      "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR",
+      "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE"
+    ],
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_gpu_kernels.cu",
+      "tools/gogny_truth_set.py",
+      "tools/gogny_solver_env_policy.json",
+      "tools/gogny_env_switch_registry.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "changes": [
+      "HFB-472 and HFB-473 requests now print explicit rejection markers and return false.",
+      "The small no-Coulomb resident-audit profile no longer emits HFB-472/HFB-473.",
+      "Solver policy and switch registry classify both switches as rejected-no-go.",
+      "The mirror-none gate is additionally constrained to the guarded residual tail boundary.",
+      "The D1S compact no-pair unpack kernels use explicit round-to-nearest density sums for rho0/rho1."
+    ]
+  },
+  "negative_evidence_before_rejection": {
+    "compact_device_field_bad_opt_in": {
+      "run": "audit_runs/hfb679_cr50_nocoul_compact_device_field_probe_20260515",
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+        "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1"
+      ],
+      "result": "rejected",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.0,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "rows": "108/62",
+      "h2d_mib": 0.881,
+      "d2h_mib": 0.118,
+      "interpretation": "D2H falls sharply, but row trajectory is non-promotable and the early mirror-none/expect owner is not methodologically safe."
+    },
+    "tail_gate_still_wrong": {
+      "run": "audit_runs/hfb679_cr50_nocoul_compact_device_field_tail_gate_probe_20260515",
+      "result": "rejected",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "energy": -540.264673,
+      "reference_energy": -542.724908,
+      "energy_diff": 2.460235,
+      "rows": "25/62",
+      "h2d_mib": 0.632,
+      "d2h_mib": 0.654,
+      "interpretation": "Adding a tail boundary to mirror-none does not repair HFB-472 finite-range expect ownership; the trajectory is already wrong from the early expect takeover."
+    }
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 144,
+      "elapsed_sec": 1.917
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "pass",
+      "elapsed": "1:14.80",
+      "maxrss_kb": 602852,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    },
+    "rejected_switch_probe": {
+      "run": "audit_runs/hfb679_cr50_nocoul_reject_bad_expect_probe_20260515",
+      "result": "safe rejection",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.5,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.289987e-08,
+      "rows": "61/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812,
+      "rejection_marker": "[HFB472_SMALL_NOCOUL_EXPECT_REJECTED]"
+    },
+    "default_cr50_d1s_nocoul_guard": {
+      "run": "audit_runs/hfb679_cr50_nocoul_default_guard_20260515",
+      "result": "pass",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.6,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812,
+      "gpu_shape": "sustained"
+    },
+    "rho_power_density_rounding_probe": {
+      "run": "audit_runs/hfb679_cr50_nocoul_rho_power_density_rn_probe_20260515",
+      "result": "not_promotable",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.3,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "rows": "58/62",
+      "h2d_mib": 0.415,
+      "d2h_mib": 0.811,
+      "interpretation": "Explicit RN density sums in the HFB-676 rho-power kernel are safe but do not improve the HFB-678 strict-row boundary."
+    }
+  },
+  "decision": "Reject HFB-472/HFB-473 as finite-range expect/residency owners. They may reduce transfer volume in composed probes, but they can produce wrong finite-range trajectories and must not be emitted by runner profiles. Keep HFB-676/HFB-678/HFB-679 rho-power arithmetic work as default-off localization evidence only.",
+  "physics_interpretation": "For D1S no-Coulomb, a publishable GPU port cannot remove host density or replace expect/field ownership piecemeal while CPU field or finite-range feedback still depends on that boundary. The next valid path is a single source-authoritative resident fixed-point transaction: density, local D1S field, finite-range feedback, and Broyden inputs must agree as one method, not through case-by-case mirror suppression."
+}

@@ -516,6 +516,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         profile_src = truth_set.split("SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV = (", 1)[1].split(")\n\n", 1)[0]
         self.assertNotIn("HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2", profile_src)
         self.assertNotIn("HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1", profile_src)
+        self.assertNotIn("HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR", profile_src)
+        self.assertNotIn("HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE", profile_src)
 
     def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1337,6 +1339,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("rejected-no-go", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT")}
         self.assertIn("validation-opt-in", statuses)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR")}
+        self.assertIn("rejected-no-go", statuses)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE")}
+        self.assertIn("rejected-no-go", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET")}
         self.assertIn("validation-opt-in", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB478_J_FROM_RKAK")}

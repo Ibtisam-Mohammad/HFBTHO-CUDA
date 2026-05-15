@@ -454,8 +454,8 @@ __global__ void k_unpack_d1s_no_pair_fields_device_spin(
 
     double ro_n = d_ro[idx];
     double ro_p = d_ro[nghl + idx];
-    double rho0 = ro_n + ro_p;
-    double rho1 = ro_n - ro_p;
+    double rho0 = __dadd_rn(ro_n, ro_p);
+    double rho1 = __dadd_rn(ro_n, -ro_p);
     double t_udj0 = crdj0 * rho0;
     double t_udj1 = crdj1 * rho1;
     double vn = d_packet[idx];
@@ -527,8 +527,8 @@ __global__ void k_unpack_d1s_no_pair_fields_rho_power_device_spin(
 
     double ro_n = d_ro[idx];
     double ro_p = d_ro[nghl + idx];
-    double rho0 = ro_n + ro_p;
-    double rho1 = ro_n - ro_p;
+    double rho0 = __dadd_rn(ro_n, ro_p);
+    double rho1 = __dadd_rn(ro_n, -ro_p);
     double rho0_sigma = d_rho0_sigma[idx];
     double eps = 2.2204460492503131e-16;
 

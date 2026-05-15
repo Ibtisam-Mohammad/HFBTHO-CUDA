@@ -145,15 +145,20 @@
       "owner": "profile_extra_env",
       "note": "Small-D1S no-Coulomb local-field source-owner validation probe; stable-core emits it only for preflight-blocked resident audit cases, not promotion evidence."
     },
-    "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR": {
+    "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD": {
       "status": "experimental-opt-in",
       "owner": "profile_extra_env",
-      "note": "Small-D1S no-Coulomb expect takeover with ro-only host mirror; stable-core emits it only inside the preflight-blocked resident audit chain."
+      "note": "Small-D1S no-Coulomb compact no-pair field-owner validation probe; stable-core emits it only for preflight-blocked resident audit cases, not promotion evidence."
+    },
+    "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR": {
+      "status": "rejected-no-go",
+      "owner": "source-rejected",
+      "note": "HFB-679 rejects this small-D1S no-Coulomb finite-range expect takeover; runner profiles must not emit it."
     },
     "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE": {
-      "status": "experimental-opt-in",
-      "owner": "profile_extra_env",
-      "note": "Small-D1S no-Coulomb mirror-none expect residency probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+      "status": "rejected-no-go",
+      "owner": "source-rejected",
+      "note": "HFB-679 rejects this small-D1S no-Coulomb mirror-none takeover; runner profiles must not emit it."
     },
     "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT": {
       "status": "experimental-opt-in",
@@ -226,7 +231,7 @@
       "note": "Rejected HFB-615 no-host-rho/no-host-ak final-reporting packet narrowing probe; Cr50 canonical sum reporting fails despite clean energy/rows."
     },
     "HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT": {
-      "status": "production-or-runner-mode",
+      "status": "production-mode",
       "owner": "source_default",
       "note": "Small-D1S no-Coulomb final-reporting compact rho/ak packet default; leaves finite-range field/expect takeover disabled and publishes final canonical data without broad QP-column D2H."
     },

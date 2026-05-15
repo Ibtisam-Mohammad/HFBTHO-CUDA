@@ -25277,7 +25277,9 @@ Contains
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
                                  (.Not. projection_like_runtime) .And. (.Not. force_cpu_densit_is_enabled())
     small_nocoul_expect_mirror_none_active = small_nocoul_expect_ro_mirror_active .And. &
-                                 hfb473_small_nocoul_expect_mirror_none_is_enabled()
+                                 hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+                                 (hfb581_d1s_tail_mirror_none_active(iiter) .Or. &
+                                 hfb670_small_nocoul_residual_tail_active(iiter))
     small_nocoul_final_expect_active = basis == 1 .And. (n00 <= 12) .And. lpr .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
                                  hfb476_small_nocoul_final_expect_is_enabled() .And. &

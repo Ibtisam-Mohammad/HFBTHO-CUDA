@@ -48,7 +48,20 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-678 refines the default-off HFB-676 one-column
+Current update: HFB-679 rejects the HFB-472/HFB-473 small-D1S no-Coulomb
+finite-range expect takeover chain. The composed HFB471/472/473/662 opt-in can
+reduce Cr50 no-Coulomb D2H to `0.118 MiB`, but it is not physically valid:
+one probe is `108/62` rows, and a tail-gated variant converges to the wrong
+energy (`-540.264673` vs CPU `-542.724908`). HFB-472/HFB-473 now print
+explicit rejection markers and always return false; the resident-audit runner
+profile no longer emits them, and policy/registry mark them `rejected-no-go`.
+The formerly bad opt-in command is forced back to safe default-like behavior
+(`-542.724908`, `61/62`, `H2D/D2H=0.781/0.812 MiB`), and the clean no-env guard
+remains `62/62` with `H2D/D2H=0.781/0.812 MiB`. This is a correctness and
+methodology repair: fast mirror suppression is not a publishable substitute for
+a single source-authoritative resident fixed-point transaction.
+
+Previous update: HFB-678 refines the default-off HFB-676 one-column
 small-D1S no-Coulomb rho-power compact-field probe by forcing explicit
 round-to-nearest CUDA arithmetic in the central-field reconstruction. This is
 source-level localization progress, not promotion. The HFB676 opt-in is now

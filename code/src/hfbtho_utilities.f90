@@ -3109,11 +3109,24 @@ Contains
   !> Initialize HFB-472 small-D1S no-Coulomb expect takeover with ro mirror
   !=======================================================================
   Subroutine init_hfb472_small_nocoul_expect_ro_mirror()
+    Character(Len=32) :: value
+    Integer(ipr) :: env_length, env_status
+
     If(hfb472_small_nocoul_expect_ro_mirror_initialized) Return
 
     hfb472_small_nocoul_expect_ro_mirror_enabled = .False.
-    Call load_rkak_golden_logical_env('HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR', &
-         hfb472_small_nocoul_expect_ro_mirror_enabled)
+    value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR', &
+         value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Write(*,'(a)') '[HFB472_SMALL_NOCOUL_EXPECT_REJECTED] ' // &
+            'HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR was requested but is ignored.'
+       Write(*,'(a)') '[HFB472_SMALL_NOCOUL_EXPECT_REJECTED] ' // &
+            'HFB-679 rejects this finite-range expect takeover; it changes the Cr50 D1S no-Coulomb trajectory.'
+       Call Flush(6)
+    End If
     hfb472_small_nocoul_expect_ro_mirror_initialized = .True.
   End Subroutine init_hfb472_small_nocoul_expect_ro_mirror
   !=======================================================================
@@ -3127,11 +3140,24 @@ Contains
   !> Initialize HFB-473 small-D1S no-Coulomb expect takeover with no density mirror
   !=======================================================================
   Subroutine init_hfb473_small_nocoul_expect_mirror_none()
+    Character(Len=32) :: value
+    Integer(ipr) :: env_length, env_status
+
     If(hfb473_small_nocoul_expect_mirror_none_initialized) Return
 
     hfb473_small_nocoul_expect_mirror_none_enabled = .False.
-    Call load_rkak_golden_logical_env('HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE', &
-         hfb473_small_nocoul_expect_mirror_none_enabled)
+    value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE', &
+         value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Write(*,'(a)') '[HFB473_SMALL_NOCOUL_EXPECT_REJECTED] ' // &
+            'HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE was requested but is ignored.'
+       Write(*,'(a)') '[HFB473_SMALL_NOCOUL_EXPECT_REJECTED] ' // &
+            'HFB-679 rejects this finite-range mirror-none takeover; it can remove density before field ownership is valid.'
+       Call Flush(6)
+    End If
     hfb473_small_nocoul_expect_mirror_none_initialized = .True.
   End Subroutine init_hfb473_small_nocoul_expect_mirror_none
   !=======================================================================
