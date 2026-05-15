@@ -4002,6 +4002,8 @@ static double* h_broyden_factor_work = NULL;
 static int h_broyden_factor_capacity = 0;
 static double* h_broyden_dot_packet = NULL;
 static int h_broyden_dot_packet_pinned = 0;
+static double* h_broyden_si_packet = NULL;
+static int h_broyden_si_packet_pinned = 0;
 static int* h_broyden_history_source_iter = NULL;
 static int broyden_n_cached = 0;
 static int broyden_m_cached = 0;
@@ -4032,6 +4034,10 @@ static int* h_cpu_num_iwork = NULL;
 static int cpu_num_n_cached = 0;
 static int cpu_num_m_cached = 0;
 static double cpu_num_w0 = 0.01;
+
+#define BROYDEN_SI_PACKET_FIELDS 3
+#define BROYDEN_SI_MIX_PACKET_FIELDS 4
+#define BROYDEN_SI_MIX_DECISION_SLOT 3
 
 static void release_broyden_dot_packet() {
     if (h_broyden_dot_packet == NULL) return;
@@ -4070,6 +4076,44 @@ static int allocate_broyden_dot_packet(size_t count) {
     }
     return 1;
 }
+
+static void release_broyden_si_packet() {
+    if (h_broyden_si_packet == NULL) return;
+    if (h_broyden_si_packet_pinned) {
+        cudaError_t err = cudaFreeHost(h_broyden_si_packet);
+        if (err != cudaSuccess) {
+            printf("[GPU_ERROR] release_broyden_si_packet cudaFreeHost failed: %s\n",
+                   cudaGetErrorString(err));
+            fflush(stdout);
+        }
+    } else {
+        free(h_broyden_si_packet);
+    }
+    h_broyden_si_packet = NULL;
+    h_broyden_si_packet_pinned = 0;
+}
+
+static int broyden_si_host_packet_ready() {
+    if (h_broyden_si_packet != NULL) return 1;
+
+    const size_t bytes = BROYDEN_SI_MIX_PACKET_FIELDS * sizeof(double);
+    cudaError_t err = cudaHostAlloc((void**)&h_broyden_si_packet, bytes,
+                                    cudaHostAllocDefault);
+    if (err == cudaSuccess) {
+        h_broyden_si_packet_pinned = 1;
+        return 1;
+    }
+
+    h_broyden_si_packet = (double*)malloc(bytes);
+    h_broyden_si_packet_pinned = 0;
+    if (h_broyden_si_packet == NULL) {
+        printf("[GPU_ALLOC_ERROR] broyden SI host packet allocation failed bytes=%zu pinned_err=%s\n",
+               bytes, cudaGetErrorString(err));
+        fflush(stdout);
+        return 0;
+    }
+    return 1;
+}
 static int hfb101_broyden_point_context_active = 0;
 static int hfb101_broyden_summary_context_active = 0;
 static int hfb101_broyden_summary_nhhdim = 0;
@@ -4086,10 +4130,6 @@ static double hfb101_broyden_last_brout_pre = 0.0;
 static double hfb101_broyden_last_brin_pre = 0.0;
 static double* d_hfb381_broyden_si_stats = NULL;
 static int* d_hfb381_broyden_si_idx = NULL;
-
-#define BROYDEN_SI_PACKET_FIELDS 3
-#define BROYDEN_SI_MIX_PACKET_FIELDS 4
-#define BROYDEN_SI_MIX_DECISION_SLOT 3
 
 #define HFB356_BROYDEN_LATCH_CAPACITY 128
 static int hfb356_broyden_latch_initialized = 0;
@@ -4833,9 +4873,13 @@ static int broyden_residual_max_packet_fetch(int n, int* max_idx,
     *max_val = 0.0;
     *max_abs = 0.0;
     if (n <= 0 || d_broyden_si_max_packet == NULL) return 0;
+    if (!broyden_si_host_packet_ready()) return 0;
 
-    double packet[BROYDEN_SI_PACKET_FIELDS] = {0.0, 0.0, 0.0};
-    cudaError_t err = gpu_kernel_audited_memcpy(packet, d_broyden_si_max_packet, sizeof(packet),
+    h_broyden_si_packet[0] = 0.0;
+    h_broyden_si_packet[1] = 0.0;
+    h_broyden_si_packet[2] = 0.0;
+    cudaError_t err = gpu_kernel_audited_memcpy(h_broyden_si_packet, d_broyden_si_max_packet,
+                                                BROYDEN_SI_PACKET_FIELDS * sizeof(double),
                                                 cudaMemcpyDeviceToHost, "D2H",
                                                 label);
     if (err != cudaSuccess) {
@@ -4844,7 +4888,7 @@ static int broyden_residual_max_packet_fetch(int n, int* max_idx,
         return 0;
     }
 
-    int packet_idx = (int)(packet[2] + 0.5);
+    int packet_idx = (int)(h_broyden_si_packet[2] + 0.5);
     if (packet_idx < 1 || packet_idx > n) {
         printf("[BROYDEN_SI_MAX_PACKET] status=invalid_index idx=%d n=%d\n",
                packet_idx, n);
@@ -4852,8 +4896,8 @@ static int broyden_residual_max_packet_fetch(int n, int* max_idx,
         return 0;
     }
     *max_idx = packet_idx;
-    *max_val = packet[0];
-    *max_abs = packet[1];
+    *max_val = h_broyden_si_packet[0];
+    *max_abs = h_broyden_si_packet[1];
     return 1;
 }
 
@@ -5144,9 +5188,11 @@ static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
 
-    double packet[BROYDEN_SI_MIX_PACKET_FIELDS] = {0.0, 0.0, 0.0, 0.0};
-    err = gpu_kernel_audited_memcpy(packet, d_broyden_si_max_packet,
-                                    sizeof(packet), cudaMemcpyDeviceToHost,
+    if (!broyden_si_host_packet_ready()) return 0;
+    for (int i = 0; i < BROYDEN_SI_MIX_PACKET_FIELDS; ++i) h_broyden_si_packet[i] = 0.0;
+    err = gpu_kernel_audited_memcpy(h_broyden_si_packet, d_broyden_si_max_packet,
+                                    BROYDEN_SI_MIX_PACKET_FIELDS * sizeof(double),
+                                    cudaMemcpyDeviceToHost,
                                     "D2H", label);
     if (err != cudaSuccess) {
         printf("[BROYDEN_MIX_DECISION_PACKET] status=copy_failed label=%s cuda_status=%d\n",
@@ -5155,7 +5201,7 @@ static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
 
-    int packet_idx = (int)(packet[2] + 0.5);
+    int packet_idx = (int)(h_broyden_si_packet[2] + 0.5);
     if (packet_idx < 1 || packet_idx > n) {
         printf("[BROYDEN_MIX_DECISION_PACKET] status=invalid_index idx=%d n=%d\n",
                packet_idx, n);
@@ -5163,9 +5209,9 @@ static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
     *max_idx = packet_idx;
-    *max_val = packet[0];
-    *max_abs = packet[1];
-    *mix_decision = (packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
+    *max_val = h_broyden_si_packet[0];
+    *max_abs = h_broyden_si_packet[1];
+    *mix_decision = (h_broyden_si_packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
     return 1;
 }
 
@@ -5196,9 +5242,11 @@ static int broyden_serial_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
 
-    double packet[BROYDEN_SI_MIX_PACKET_FIELDS] = {0.0, 0.0, 0.0, 0.0};
-    err = gpu_kernel_audited_memcpy(packet, d_broyden_si_max_packet,
-                                    sizeof(packet), cudaMemcpyDeviceToHost,
+    if (!broyden_si_host_packet_ready()) return 0;
+    for (int i = 0; i < BROYDEN_SI_MIX_PACKET_FIELDS; ++i) h_broyden_si_packet[i] = 0.0;
+    err = gpu_kernel_audited_memcpy(h_broyden_si_packet, d_broyden_si_max_packet,
+                                    BROYDEN_SI_MIX_PACKET_FIELDS * sizeof(double),
+                                    cudaMemcpyDeviceToHost,
                                     "D2H", label);
     if (err != cudaSuccess) {
         printf("[HFB610_BROYDEN_SERIAL_CURVATURE_PACKET] status=copy_failed label=%s cuda_status=%d\n",
@@ -5207,7 +5255,7 @@ static int broyden_serial_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
 
-    int packet_idx = (int)(packet[2] + 0.5);
+    int packet_idx = (int)(h_broyden_si_packet[2] + 0.5);
     if (packet_idx < 1 || packet_idx > n) {
         printf("[HFB610_BROYDEN_SERIAL_CURVATURE_PACKET] status=invalid_index idx=%d n=%d\n",
                packet_idx, n);
@@ -5215,9 +5263,9 @@ static int broyden_serial_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
     *max_idx = packet_idx;
-    *max_val = packet[0];
-    *max_abs = packet[1];
-    *mix_decision = (packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
+    *max_val = h_broyden_si_packet[0];
+    *max_abs = h_broyden_si_packet[1];
+    *mix_decision = (h_broyden_si_packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
     return 1;
 }
 
@@ -7008,6 +7056,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
         release_broyden_factor_workspace();
         release_broyden_dot_packet();
+        release_broyden_si_packet();
         if (h_broyden_history_source_iter) {
             free(h_broyden_history_source_iter);
             h_broyden_history_source_iter = NULL;
@@ -7930,6 +7979,7 @@ void gpu_broyden_cleanup() {
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
     release_broyden_factor_workspace();
     release_broyden_dot_packet();
+    release_broyden_si_packet();
     if (h_broyden_history_source_iter) { free(h_broyden_history_source_iter); h_broyden_history_source_iter = NULL; }
     if (d_hfb381_broyden_si_stats) { cudaFree(d_hfb381_broyden_si_stats); d_hfb381_broyden_si_stats = NULL; }
     if (d_hfb381_broyden_si_idx) { cudaFree(d_hfb381_broyden_si_idx); d_hfb381_broyden_si_idx = NULL; }

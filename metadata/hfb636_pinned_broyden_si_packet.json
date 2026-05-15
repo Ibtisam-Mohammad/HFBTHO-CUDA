@@ -1,0 +1,86 @@
+{
+  "id": "HFB-636",
+  "title": "Pin Broyden SI/residual/mix-decision D2H host packet",
+  "date_utc": "2026-05-15",
+  "status": "accepted",
+  "branch": "experimental-symphony-orchestration",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: add reusable cudaHostAlloc-backed h_broyden_si_packet with malloc fallback and cleanup.",
+    "code/src/hfbtho_gpu_kernels.cu: route broyden_residual_max_packet_fetch, cublas deferred curvature packet fetch, and serial deferred curvature packet fetch through the reusable host packet.",
+    "tools/test_gogny_solver_env_policy.py: assert the Broyden SI host packet uses pinned staging and explicit cleanup."
+  ],
+  "physics_scope": "Transfer-mechanics only. Residual max selection, Broyden/linear mix decision, Broyden history, beta inverse, gamma construction, field construction, rows, energies, and final observables are unchanged.",
+  "validation": {
+    "unit_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "132 tests OK",
+      "wall_time": "1.712 s"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "pass",
+      "wall_time": "0:54.86",
+      "max_rss_kb": 590240,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb635_pinned_final_packet_icou2_20260515/gpu-audit",
+        "run_dir": "audit_runs/hfb636_pinned_broyden_si_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -441.141157,
+        "rows": "26/26",
+        "rows_physics_diff_status": 0,
+        "final_observable_diff": "0.000000e+00",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 56.2,
+        "gpu_max_util_pct": 84,
+        "gpu_mem_min_mib": 2488,
+        "gpu_mem_max_mib": 3329,
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 0.025,
+        "transfer_d2h_mib": 0.029,
+        "transfer_time_sec": 0.050713,
+        "broyden_si_mix_packet": "24x/0.001 MiB/0.001538 s",
+        "wrapper_wall_time": "0:08.88",
+        "max_rss_kb": 362500
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb635_pinned_final_packet_cr50_20260515/gpu-audit",
+        "run_dir": "audit_runs/hfb636_pinned_broyden_si_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -441.183151,
+        "rows": "45/45",
+        "rows_physics_diff_status": 0,
+        "final_observable_diff": "0.000000e+00",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 69.6,
+        "gpu_max_util_pct": 86,
+        "gpu_mem_min_mib": 2488,
+        "gpu_mem_max_mib": 3427,
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 1.042,
+        "transfer_d2h_mib": 1.064,
+        "transfer_time_sec": 0.048746,
+        "broyden_si_mix_packet": "43x/0.001 MiB/0.002788 s",
+        "wrapper_wall_time": "0:13.14",
+        "max_rss_kb": 371792
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -n \"CUDA Error|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb636_pinned_broyden_si_icou2_20260515 audit_runs/hfb636_pinned_broyden_si_cr50_20260515 -g '*.*' || true",
+      "result": "clean"
+    }
+  },
+  "remaining_blocker": "HFB-108 remains blocked by the pre-iteration-32 densit.ro_dj_bulk D2H plus state.field_arrays_d1s_compact_no_pair_bulk H2D CPU field-authority boundary."
+}
