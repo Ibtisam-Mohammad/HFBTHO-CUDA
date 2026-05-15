@@ -1,0 +1,95 @@
+{
+  "issue": "HFB-676",
+  "title": "Small D1S no-Coulomb one-column rho-power compact-field probe",
+  "date_utc": "2026-05-15",
+  "classification": "validation-opt-in only; not publication-promotable",
+  "source_retained": true,
+  "default_behavior_changed": false,
+  "env": "HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD",
+  "hypothesis": "For the small D1S no-Coulomb CPU-boundary region, upload CPU-authoritative rho0**sigma as a one-column packet and reconstruct the compact no-pair local field on GPU from resident ro/dj/scalars, reducing the two-column CPU tUr0/tUr1 H2D packet while preserving final observables.",
+  "implementation": {
+    "utilities": "Adds default-off HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD.",
+    "solver": "Captures rho0**sigma during CPU field evaluation and, only under the opt-in no-Coulomb compact no-pair envelope, uploads the one-column rho-power packet instead of the CPU tUr0/tUr1 packet.",
+    "gpu_state": "Adds gpu_state_sync_d1s_compact_no_pair_rho_power_field with pinned staging and an audited state.field_arrays_d1s_compact_no_pair_rho_power H2D label.",
+    "cuda": "Adds gpu_unpack_d1s_no_pair_fields_rho_power_device_spin to form vn/vp/vsn/vsp/vhbn/vhbp on device from resident ro/dj and the CPU rho0**sigma packet."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 144,
+      "elapsed_sec": 1.455
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "pass",
+      "elapsed": "1:14.25",
+      "maxrss_kb": 603416,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    },
+    "default_cr50_d1s_nocoul_guard": {
+      "run": "audit_runs/hfb676_cr50_nocoul_final_default_guard_20260515",
+      "result": "pass",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.5,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812
+    },
+    "hfb676_opt_in_cr50_d1s_nocoul_probe": {
+      "run": "audit_runs/hfb676_cr50_nocoul_rho_power_field_final_probe_20260515",
+      "result": "rejected_for_promotion",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.7,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "rows": "76/62",
+      "row_status": "near_threshold_tail",
+      "row_reason": "first_mismatch=30,row_delta=14,tail_si=3e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.416,
+      "d2h_mib": 0.816,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_rho_power:0.4MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    },
+    "default_cr50_d1s_icou_m4_guard": {
+      "run": "audit_runs/hfb676_cr50_icoum4_final_default_guard_20260515",
+      "result": "pass",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.4,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    },
+    "rejected_scratch_hfb677": {
+      "source_retained": false,
+      "run": "audit_runs/hfb677_cr50_nocoul_tur0_field_probe_20260515",
+      "result": "wrong finite-range physics; source path pruned before commit",
+      "energy": -540.278004,
+      "reference_energy": -542.724908,
+      "energy_diff": 2.446904,
+      "final_observable_diff": 194.3194,
+      "rows": "24/62",
+      "h2d_mib": 0.327,
+      "d2h_mib": 0.630
+    }
+  },
+  "decision": "HFB-676 proves a real one-column H2D reduction for the pre-tail compact no-pair field packet, but it is not a publication-safe replacement because strict convergence rows change from 62 to 76. Keep it default-off as a localization/performance probe only. The remaining blocker is not the CPU rho0**sigma evaluation alone; row-safe full residency still requires a coherent fixed-point source-authority replacement for the CPU field/density boundary.",
+  "next_steps": [
+    "Do not promote HFB-676 into default or HFB-108 scope until strict row behavior is repaired.",
+    "Use HFB-676 only to compare field arithmetic/source-authority deltas against the accepted two-column CPU tUr packet.",
+    "Target the repeated densit.ro D2H by moving the whole pre-tail compact field source authority to a deterministic device-owned fixed-point transaction, not by partially reconstructing central terms case-by-case."
+  ]
+}

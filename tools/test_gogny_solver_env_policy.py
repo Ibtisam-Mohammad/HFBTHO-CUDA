@@ -458,6 +458,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertEqual(hfb661_statuses, {"validation-opt-in"})
         self.assertEqual(hfb662_statuses, {"validation-opt-in"})
 
+    def test_hfb676_small_nocoul_rho_power_field_is_opt_in_one_column_probe(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD")
+        }
+
+        self.assertIn("HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD", utilities)
+        self.assertIn("hfb676_small_nocoul_rho_power_field_enabled = .False.", utilities)
+        self.assertIn("hfb676_field_rho0_sigma", solver)
+        self.assertIn("hfb676_field_rho0_sigma(ihli) = RHO_0**sigma", solver)
+        self.assertIn("gpu_state_sync_d1s_compact_no_pair_rho_power_field", solver)
+        self.assertIn("state.field_arrays_d1s_compact_no_pair_rho_power", gpu_state)
+        self.assertIn("Int(c_nghl, i8) * 8_i8", gpu_state)
+        self.assertIn("gpu_unpack_d1s_no_pair_fields_rho_power_device_spin", bridge)
+        self.assertIn("k_unpack_d1s_no_pair_fields_rho_power_device_spin", kernels)
+        self.assertIn("double rho0_sigma = d_rho0_sigma[idx];", kernels)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_hfb662_small_nocoul_compact_field_refines_hfb471_only(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

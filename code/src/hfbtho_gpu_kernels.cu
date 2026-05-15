@@ -501,6 +501,78 @@ __global__ void k_unpack_d1s_no_pair_fields_device_spin(
     d_vSFIRp[idx] = 0.0;
 }
 
+__global__ void k_unpack_d1s_no_pair_fields_rho_power_device_spin(
+    int nghl, const double* d_rho0_sigma, const double* d_scalars, const double* d_ro, const double* d_dj,
+    double crdj0, double crdj1,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_vhbn, double* d_vhbp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+
+    double crho0 = d_scalars[0];
+    double crho1 = d_scalars[1];
+    double cdrho0 = d_scalars[2];
+    double cdrho1 = d_scalars[3];
+    double ctau0 = d_scalars[4];
+    double ctau1 = d_scalars[5];
+    double hb0n = d_scalars[10];
+    double hb0p = d_scalars[11];
+    double sigma = d_scalars[13];
+    double facecm = d_scalars[15];
+
+    double ro_n = d_ro[idx];
+    double ro_p = d_ro[nghl + idx];
+    double rho0 = ro_n + ro_p;
+    double rho1 = ro_n - ro_p;
+    double rho0_sigma = d_rho0_sigma[idx];
+    double eps = 2.2204460492503131e-16;
+
+    double urhorho00 = crho0 + cdrho0 * rho0_sigma;
+    double urhorho10 = crho1 + cdrho1 * rho0_sigma;
+    double urhorho01 = sigma * cdrho0 * rho0_sigma / (rho0 + eps);
+    double urhorho11 = sigma * cdrho1 * rho0_sigma / (rho0 + eps);
+
+    double dj_n = d_dj[idx];
+    double dj_p = d_dj[nghl + idx];
+    double dj0 = __dadd_rn(dj_n, dj_p);
+    double dj1 = __dadd_rn(dj_n, -dj_p);
+    double t_ur0 = 2.0 * urhorho00 * rho0 + urhorho01 * rho0 * rho0 +
+                   urhorho11 * rho1 * rho1 + crdj0 * dj0;
+    double t_ur1 = 2.0 * urhorho10 * rho1 + crdj1 * dj1;
+    double t_udj0 = crdj0 * rho0;
+    double t_udj1 = crdj1 * rho1;
+    double t_ut0 = ctau0 * rho0;
+    double t_ut1 = ctau1 * rho1;
+
+    d_vn[idx] = t_ur0 + t_ur1;
+    d_vp[idx] = t_ur0 - t_ur1;
+    d_vsn[idx] = t_udj0 + t_udj1;
+    d_vsp[idx] = t_udj0 - t_udj1;
+    d_vhbn[idx] = t_ut0 + t_ut1 + hb0n * facecm;
+    d_vhbp[idx] = t_ut0 - t_ut1 + hb0p * facecm;
+    d_dvn[idx] = 0.0;
+    d_dvp[idx] = 0.0;
+    d_vrn[idx] = 0.0;
+    d_vrp[idx] = 0.0;
+    d_vzn[idx] = 0.0;
+    d_vzp[idx] = 0.0;
+    d_vdn[idx] = 0.0;
+    d_vdp[idx] = 0.0;
+    d_vSZFIn[idx] = 0.0;
+    d_vSFIZn[idx] = 0.0;
+    d_vSRFIn[idx] = 0.0;
+    d_vSFIRn[idx] = 0.0;
+    d_vSZFIp[idx] = 0.0;
+    d_vSFIZp[idx] = 0.0;
+    d_vSRFIp[idx] = 0.0;
+    d_vSFIRp[idx] = 0.0;
+}
+
 void gpu_unpack_d1s_no_pair_fields_device_spin(
     int nghl, double* d_packet, double* d_ro, double* d_dj, int add_central_spin, int packet_is_iso, double crdj0, double crdj1,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
@@ -514,6 +586,28 @@ void gpu_unpack_d1s_no_pair_fields_device_spin(
     int blocks = (nghl + threads - 1) / threads;
     k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, d_dj, add_central_spin, packet_is_iso, crdj0, crdj1,
         d_vn, d_vp, d_vsn, d_vsp,
+        d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    CHECK_CUDA(cudaGetLastError());
+}
+
+void gpu_unpack_d1s_no_pair_fields_rho_power_device_spin(
+    int nghl, double* d_rho0_sigma, double* d_scalars, double* d_ro, double* d_dj,
+    double crdj0, double crdj1,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_vhbn, double* d_vhbp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    if (nghl <= 0) return;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_unpack_d1s_no_pair_fields_rho_power_device_spin<<<blocks, threads>>>(nghl, d_rho0_sigma, d_scalars, d_ro, d_dj,
+        crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp,
+        d_vhbn, d_vhbp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);

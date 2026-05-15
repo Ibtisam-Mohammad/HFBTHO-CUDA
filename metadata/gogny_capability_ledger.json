@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-674",
-  "updated_utc": "2026-05-15T19:57:50Z",
+  "latest_issue": "HFB-676",
+  "updated_utc": "2026-05-15T20:31:00Z",
+  "latest_hfb676_evidence": {
+    "metadata": "metadata/hfb676_small_nocoul_rho_power_field_probe.json",
+    "classification": "HFB-676 adds a default-off one-column small-D1S no-Coulomb rho-power compact-field probe. It is useful transfer/localization evidence but is rejected for publication promotion because strict row behavior changes.",
+    "summary": "HFB-676 uploads CPU-authoritative rho0**sigma as a one-column packet and reconstructs the compact no-pair D1S local field on GPU from resident ro/dj/scalars. Policy tests pass 144 tests, the GPU build passes in 1:14.25 with max RSS 603416 KB plus the known iz_abdc warning, and final default guards remain unchanged: Cr50 D1S no-Coulomb stays solver-clean at energy -542.724909 versus CPU -542.724908 with 62/62 rows and H2D/D2H 0.781/0.812 MiB; Cr50 icou=-4 stays solver-clean at H2D/D2H 1.042/1.064 MiB. The HFB676 opt-in reduces Cr50 no-Coulomb H2D from 0.781 to 0.416 MiB by replacing state.field_arrays_d1s_compact_no_pair_vnvp_spin_device with state.field_arrays_d1s_compact_no_pair_rho_power, but row behavior changes to 76/62 near-threshold tail. A scratch CPU-tUr0 one-column hypothesis was pruned after producing wrong finite-range physics (energy -540.278004 vs -542.724908). HFB-108 remains blocked by strict-row fixed-point source authority, not just by density-power CPU evaluation."
+  },
   "latest_hfb674_evidence": {
     "metadata": "metadata/hfb674_ro_only_density_pinned_staging.json",
     "classification": "HFB-674 routes the source-default small-D1S no-Coulomb ro-only density mirror through persistent pinned host staging. This is accepted transfer-mechanics cleanup, not a new residency boundary or HFB-108 promotion.",

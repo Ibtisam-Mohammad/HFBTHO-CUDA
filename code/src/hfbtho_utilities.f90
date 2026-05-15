@@ -404,6 +404,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb661_d1s_pre_broyden_sync_enabled = .False.
   Logical, Save :: hfb662_small_nocoul_compact_field_initialized = .False.
   Logical, Save :: hfb662_small_nocoul_compact_field_enabled = .False.
+  Logical, Save :: hfb676_small_nocoul_rho_power_field_initialized = .False.
+  Logical, Save :: hfb676_small_nocoul_rho_power_field_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
   Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 40_ipr
@@ -4049,6 +4051,28 @@ Contains
     Call init_hfb661_d1s_pre_broyden_sync()
     hfb661_d1s_pre_broyden_sync_is_enabled = hfb661_d1s_pre_broyden_sync_enabled
   End Function hfb661_d1s_pre_broyden_sync_is_enabled
+  !=======================================================================
+  !> Initialize HFB-676 one-column density-power compact-field probe.
+  !>
+  !> This default-off probe keeps CPU authority for the most sensitive D1S
+  !> density-dependent power, uploads only rho0**sigma, and lets the GPU form
+  !> the remaining compact no-pair field from resident ro/dj.
+  !=======================================================================
+  Subroutine init_hfb676_small_nocoul_rho_power_field()
+    If(hfb676_small_nocoul_rho_power_field_initialized) Return
+
+    hfb676_small_nocoul_rho_power_field_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD', &
+         hfb676_small_nocoul_rho_power_field_enabled)
+    hfb676_small_nocoul_rho_power_field_initialized = .True.
+  End Subroutine init_hfb676_small_nocoul_rho_power_field
+  !=======================================================================
+  !> True when the small no-Coulomb compact field should use CPU rho0**sigma.
+  !=======================================================================
+  Logical Function hfb676_small_nocoul_rho_power_field_is_enabled()
+    Call init_hfb676_small_nocoul_rho_power_field()
+    hfb676_small_nocoul_rho_power_field_is_enabled = hfb676_small_nocoul_rho_power_field_enabled
+  End Function hfb676_small_nocoul_rho_power_field_is_enabled
   !=======================================================================
   !> Initialize HFB-662 small-D1S no-Coulomb compact no-pair field probe.
   !>

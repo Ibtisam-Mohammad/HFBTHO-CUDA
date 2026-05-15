@@ -48,7 +48,23 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-674 routes the now-default small-D1S no-Coulomb ro-only
+Current update: HFB-676 adds a default-off one-column small-D1S no-Coulomb
+rho-power compact-field probe. It is useful localization/performance evidence,
+but it is not publication-promotable. The final-source HFB676 opt-in Cr50 D1S
+no-Coulomb run keeps final energy clean (`-542.724909` vs CPU `-542.724908`)
+and reduces H2D from `0.781 MiB` to `0.416 MiB` by replacing the two-column
+CPU `tUr0/tUr1` field packet with
+`state.field_arrays_d1s_compact_no_pair_rho_power`; however strict row behavior
+changes to `76/62` near-threshold tail. Default behavior remains unchanged:
+Cr50 D1S no-Coulomb stays solver-clean at `62/62` with
+`H2D/D2H=0.781/0.812 MiB`, and the Cr50 `icou=-4` guard remains solver-clean at
+`H2D/D2H=1.042/1.064 MiB`. A scratch one-column CPU-`tUr0`/device-`tUr1`
+hypothesis was explicitly rejected and pruned after producing wrong finite-range
+physics (`-540.278004` vs `-542.724908`). The remaining no-Coulomb blocker is
+therefore not CPU `rho0**sigma` alone; it is still the row-safe fixed-point
+source-authority replacement for the CPU density/field boundary.
+
+Previous update: HFB-674 routes the now-default small-D1S no-Coulomb ro-only
 density mirror through the persistent pinned density staging buffer rather than
 direct pageable `ro` D2H. The Cr50 D1S no-Coulomb default remains solver-clean
 with `62/62` rows, the same near-threshold tail classification, sustained GPU,

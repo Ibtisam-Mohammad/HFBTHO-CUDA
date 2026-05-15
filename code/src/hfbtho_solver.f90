@@ -179,6 +179,7 @@ Module HFBTHO_solver
   Real(pr), Save :: hfb373_cpu_fixed_lane_vin_current(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_update_delta(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Allocatable, Save :: hfb659_field_tur0(:), hfb659_field_tur1(:)
+  Real(pr), Allocatable, Save :: hfb676_field_rho0_sigma(:)
   Logical, Save :: hfb659_field_tur_ready = .False.
   Real(pr), Save :: hfb373_cpu_fixed_lane_df(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_dv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
@@ -13701,6 +13702,7 @@ Contains
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
                                  densit_host_mirror_d1s_local_ro_only_spin_device, &
                                  hfb659_d1s_ro_only_spin_device_is_enabled, &
+                                 hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
                                  thermal_hfbdiag_gpu_is_enabled, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Integer(ipr) :: it,ita,ihli,lambda,icons,iw
@@ -13750,6 +13752,7 @@ Contains
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
+    Logical :: hfb676_field_rho_power_capture_active
     Logical :: hfb671_field_tur_capture_default_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
@@ -13782,6 +13785,7 @@ Contains
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
+    hfb676_field_rho_power_capture_active = .False.
     If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
     hfb659_field_tur_capture_active = .False.
     hfb671_field_tur_capture_default_active = .False.
@@ -13917,6 +13921,15 @@ Contains
        If(.Not. Allocated(hfb659_field_tur0)) Allocate(hfb659_field_tur0(nghl), hfb659_field_tur1(nghl))
        hfb659_field_tur0 = zero
        hfb659_field_tur1 = zero
+    End If
+    hfb676_field_rho_power_capture_active = hfb659_field_tur_capture_active .And. &
+         hfb676_small_nocoul_rho_power_field_is_enabled()
+    If(hfb676_field_rho_power_capture_active) Then
+       If(Allocated(hfb676_field_rho0_sigma)) Then
+          If(Size(hfb676_field_rho0_sigma) /= nghl) Deallocate(hfb676_field_rho0_sigma)
+       End If
+       If(.Not. Allocated(hfb676_field_rho0_sigma)) Allocate(hfb676_field_rho0_sigma(nghl))
+       hfb676_field_rho0_sigma = zero
     End If
 
 #if(USE_GPU==1)
@@ -14515,6 +14528,7 @@ Contains
           hfb659_field_tur0(ihli) = tUr(1)
           hfb659_field_tur1(ihli) = tUr(2)
        End If
+       If(hfb676_field_rho_power_capture_active) hfb676_field_rho0_sigma(ihli) = RHO_0**sigma
        pUt(1)  =tUt(1)+tUt(2)+hb0n*facECM;pUt(2)  =tUt(1)  -tUt(2)+hb0p*facECM
        pUDr(1) =tUDr(1)+tUDr(2);          pUDr(2) =tUDr(1) -tUDr(2)
        pUNr(1) =tUNr(1)+tUNr(2);          pUNr(2) =tUNr(1) -tUNr(2)
@@ -15138,6 +15152,7 @@ Contains
                                  hfb594_icoum4_final_packet_default_is_enabled, &
                                  hfb655_small_nocoul_final_packet_default_is_enabled, &
                                  hfb661_d1s_pre_broyden_sync_is_enabled, &
+                                 hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  force_cpu_densit_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
@@ -15217,6 +15232,7 @@ Contains
     Logical :: block_residual_broyden_requested
     Logical :: block_field_buffer_owner_requested, block_field_buffer_owner_active
     Logical :: hfb580_d1s_tail_device_field_density_ready
+    Logical :: hfb676_small_nocoul_rho_power_field_active
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Logical :: residual_point_trace_active
@@ -15282,6 +15298,7 @@ Contains
     read_wel_feedback_trace_active = .False.
     read_wel_broyden_size = 0
     hfb642_host_pack_device_broyden_bridge = .False.
+    hfb676_small_nocoul_rho_power_field_active = .False.
     gogny_gpu_shadow_requested = .False.
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
@@ -16094,7 +16111,25 @@ Contains
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
             (.Not. block_residual_broyden_requested)) Then
           If(compact_d1s_no_pair_field_sync_active) Then
-             If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
+             hfb676_small_nocoul_rho_power_field_active = hfb676_small_nocoul_rho_power_field_is_enabled() .And. &
+                  hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
+                  Size(hfb676_field_rho0_sigma) == nghl .And. &
+                  ((.Not. coulomb_gaussian) .And. (icou == 0))
+             If(hfb676_small_nocoul_rho_power_field_active) Then
+                field_scalars = 0.0_C_Double
+                field_scalars(1) = Real(Crho(0), C_Double)
+                field_scalars(2) = Real(Crho(1), C_Double)
+                field_scalars(3) = Real(Cdrho(0), C_Double)
+                field_scalars(4) = Real(Cdrho(1), C_Double)
+                field_scalars(5) = Real(Ctau(0), C_Double)
+                field_scalars(6) = Real(Ctau(1), C_Double)
+                field_scalars(11) = Real(hb0n, C_Double)
+                field_scalars(12) = Real(hb0p, C_Double)
+                field_scalars(14) = Real(sigma, C_Double)
+                field_scalars(16) = Real(facECM, C_Double)
+                Call gpu_state_sync_field_scalars(field_scalars, .True.)
+                Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+             Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
                 Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
                      vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
              Else
@@ -16766,12 +16801,34 @@ Contains
     If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
          (numberCons == 0) .And. do_brpack_shadow) Then
        Block
+          Use Iso_C_Binding
           Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays, gpu_state_sync_d1s_compact_field_arrays, &
-                                       gpu_state_sync_d1s_compact_no_pair_field_arrays
+                                       gpu_state_sync_d1s_compact_no_pair_field_arrays, &
+                                       gpu_state_sync_field_scalars, &
+                                       gpu_state_sync_d1s_compact_no_pair_rho_power_field
+          Real(C_Double) :: field_scalars(32)
 
           If((.Not. fields_synced_for_pack) .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
              If(compact_d1s_no_pair_field_sync_active) Then
-                If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
+                hfb676_small_nocoul_rho_power_field_active = hfb676_small_nocoul_rho_power_field_is_enabled() .And. &
+                     hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
+                     Size(hfb676_field_rho0_sigma) == nghl .And. &
+                     ((.Not. coulomb_gaussian) .And. (icou == 0))
+                If(hfb676_small_nocoul_rho_power_field_active) Then
+                   field_scalars = 0.0_C_Double
+                   field_scalars(1) = Real(Crho(0), C_Double)
+                   field_scalars(2) = Real(Crho(1), C_Double)
+                   field_scalars(3) = Real(Cdrho(0), C_Double)
+                   field_scalars(4) = Real(Cdrho(1), C_Double)
+                   field_scalars(5) = Real(Ctau(0), C_Double)
+                   field_scalars(6) = Real(Ctau(1), C_Double)
+                   field_scalars(11) = Real(hb0n, C_Double)
+                   field_scalars(12) = Real(hb0p, C_Double)
+                   field_scalars(14) = Real(sigma, C_Double)
+                   field_scalars(16) = Real(facECM, C_Double)
+                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
+                   Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+                Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
                    Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
                         vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
                 Else

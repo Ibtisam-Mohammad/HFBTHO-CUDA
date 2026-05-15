@@ -200,6 +200,11 @@
       "note": "HFB-662 default-off small-D1S no-Coulomb HFB-471 refinement; uses the compact no-pair D1S device field launcher only after the density mirror is already none, avoiding the rejected high-D2H compact-field/no-mirror-missing combination."
     },
     {
+      "pattern": "^HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD$",
+      "status": "validation-opt-in",
+      "note": "HFB-676 default-off small-D1S no-Coulomb probe; uploads one CPU-authoritative rho0**sigma packet and forms the compact no-pair local field from resident ro/dj on device. It must remain opt-in until strict-row evidence proves it can replace the two-column CPU tUr packet."
+    },
+    {
       "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",
       "status": "production-or-runner-mode",
       "note": "HFB-566 source-default Broyden final synchronization narrowing; waits only the default Broyden stream after gpu_broyden_update, with env opt-out restoring cudaDeviceSynchronize."
