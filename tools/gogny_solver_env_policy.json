@@ -585,6 +585,11 @@
       "note": "Default-off HFB643 companion trace: for one selected D1S icou=-4 packed lane, copy resident no-pair device fields and selected rk/brout scalars, recompute the CPU local-pack scalar on host scratch using those device inputs, and report the CPU-vs-device delta. Not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off HFB643 companion scan: reuse one resident device-field snapshot to run the HFB644 CPU-shadow comparison over representative D1S particle-hole and pairing packed lanes in a single run. Not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB582_D1S_FINAL_MIRROR_NONE$",
       "status": "validation-opt-in",
       "note": "Default-off HFB581-composed D1S icou=-4 final/reporting probe: when late-tail mirror-none and GPU expect ownership are already active, keep final expect(lpr=1) density resident instead of doing one last ro/dj mirror."

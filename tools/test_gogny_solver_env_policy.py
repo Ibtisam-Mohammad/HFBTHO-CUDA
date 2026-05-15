@@ -1465,6 +1465,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE(_START|_END|_IDX)?", policy)
         self.assertIn("hfb643_d1s_tail_cpu_order_pack_active", solver)
 
+    def test_hfb645_d1s_pack_equivalence_scan_is_default_off_and_reuses_field_snapshot(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN", policy)
+        self.assertIn("HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN(_START|_END)?", policy)
+        self.assertIn("hfb645_pack_equiv_scan_enabled = .False.", solver)
+        self.assertIn("hfb645_d1s_pack_equiv_scan_active", solver)
+        self.assertIn("hfb645_d1s_pack_equiv_scan_points", solver)
+        self.assertIn("default_offsets(4) = (/ 1_ipr, 326_ipr, 328_ipr, 1018_ipr /)", solver)
+        self.assertIn("candidate = lane * nhhdim + default_offsets(p)", solver)
+        self.assertIn("hfb645_scan_active = hfb645_d1s_pack_equiv_scan_active(iiter)", solver)
+        self.assertIn("Call hfb645_d1s_pack_equiv_scan_points", solver)
+        self.assertIn("hfb644_point_count > 0", solver)
+        self.assertIn("hfb644.d1s_pack_equiv.fields", solver)
+        self.assertIn("hfb644_dvn", solver)
+        self.assertIn("hfb644_dvp", solver)
+
     def test_hfb613_gpu_field_scalar_packet_is_cached(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

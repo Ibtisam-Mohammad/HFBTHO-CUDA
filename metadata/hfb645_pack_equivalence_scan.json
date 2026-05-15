@@ -1,0 +1,126 @@
+{
+  "id": "HFB-645",
+  "title": "D1S icou=-4 compact local-pack equivalence scan",
+  "date_utc": "2026-05-15",
+  "classification": "audit-telemetry",
+  "promotion_status": "not_promotion_evidence",
+  "source_changes": {
+    "solver": "Added default-off HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN(_START|_END) and extended HFB644 CPU-shadow reporting to include dvn/dvp pairing lanes.",
+    "policy": "Registered HFB645 as audit-telemetry in tools/gogny_solver_env_policy.json.",
+    "tests": "Added policy/unit coverage for default-off scan behavior, dynamic particle-hole/pairing lane generation, and dvn/dvp shadow inputs."
+  },
+  "physics_interpretation": {
+    "hypothesis_tested": "The HFB643 Cr50 D1S icou=-4 row-tail rejection might be caused by a GPU local-pack scalar/source mismatch, including previously untested pairing lanes.",
+    "result": "Rejected for the representative scan: particle-hole and pairing packed lanes match the CPU-shadow computation to roundoff when fed the same resident device fields and rk scalars.",
+    "remaining_blocker": "HFB643 remains row-rejected through accumulated fixed-point tail sensitivity. The current evidence points downstream of the current local-pack scalar formula, or to cumulative sub-threshold trajectory differences rather than a large finite-range physics error."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "elapsed_wall": "0:57.88",
+      "max_rss_kb": 591544,
+      "known_warning": "hfbtho_gpu_kernels.cu(1893): variable iz_abdc declared but never referenced"
+    },
+    "unit_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 137,
+      "elapsed_wall": "0:02.87",
+      "max_rss_kb": 29352
+    },
+    "json_policy_parse": "passed",
+    "git_diff_check": "passed"
+  },
+  "runs": [
+    {
+      "name": "source_default_control_after_pair_trace",
+      "root": "audit_runs/hfb645_pair_source_default_control_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "solver_elapsed_sec": 11.0,
+      "wrapper_wall": "0:12.55",
+      "max_rss_kb": 375032
+    },
+    {
+      "name": "hfb645_pair_pack_equivalence_scan",
+      "root": "audit_runs/hfb645_pair_pack_equiv_scan_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": [
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-6",
+        "HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK=1",
+        "HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN=1",
+        "HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN_START=31",
+        "HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN_END=31"
+      ],
+      "status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "50/45",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=40,row_delta=5,tail_si=2e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.115,
+      "solver_elapsed_sec": 21.4,
+      "wrapper_wall": "0:22.81",
+      "max_rss_kb": 372912,
+      "trace_points": 16,
+      "max_abs_delta": 2.5579538487363607e-13,
+      "pair_lane_max_abs_delta": 0.0
+    },
+    {
+      "name": "source_stage_trace_39_40",
+      "root": "audit_runs/hfb645_source_stage_trace_3940_20260515",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.065,
+      "wrapper_wall": "0:14.17",
+      "max_rss_kb": 374868
+    },
+    {
+      "name": "hfb643_stage_trace_39_40",
+      "root": "audit_runs/hfb645_hfb643_stage_trace_3940_20260515",
+      "status": "ended_without_errors",
+      "rows": "50/45",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.018,
+      "wrapper_wall": "0:22.72",
+      "max_rss_kb": 373400
+    }
+  ],
+  "stage_trace_summary": {
+    "iter_40_after_local_pack_aggregate_delta": {
+      "brout_sum_delta": 2.825036062858999e-7,
+      "brin_sum_delta": -1.0885196388699114e-7,
+      "residual_sum_delta": 3.91275534639135e-7
+    },
+    "iter_40_pre_broyden_aggregate_delta": {
+      "brout_sum_delta": 8.127062756102532e-8,
+      "brin_sum_delta": -1.0885196388699114e-7,
+      "residual_sum_delta": 1.9006839516875804e-7
+    },
+    "largest_selected_point_residual_delta": {
+      "iter": 40,
+      "stage": "device_after_local_pack",
+      "idx": 1,
+      "lane": "n_ph",
+      "delta": 7.993264716787962e-9
+    }
+  },
+  "next_steps": [
+    "Do not promote HFB643 as a default or publication path.",
+    "HFB646 should target trajectory-preserving removal of the repeated densit.ro_dj_bulk/state.field_arrays_d1s_compact_no_pair_bulk boundary, likely by retaining CPU fixed-point semantics while narrowing the transfer to the minimum required producer state.",
+    "If exact row preservation remains impossible after trajectory-preserving repair attempts, define and validate an explicit row-tail policy before HFB108 publication promotion."
+  ]
+}

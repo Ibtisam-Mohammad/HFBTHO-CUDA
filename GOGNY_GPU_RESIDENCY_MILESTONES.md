@@ -813,11 +813,36 @@ HFB-615 final-packet rejection update:
   `state.field_arrays_d1s_compact_no_pair_bulk` H2D CPU-field boundary, or a
   new final-canonical packet that preserves original host-observable semantics.
 
+HFB-645 local-pack discriminator update:
+
+- [x] Added default-off `HFBTHO_HFB645_D1S_PACK_EQUIV_SCAN(_START|_END)` to
+  reuse one resident device-field snapshot and run the HFB-644 CPU-shadow check
+  over representative D1S particle-hole and pairing packed lanes in one run.
+- [x] Extended the HFB-644 CPU-shadow report to include the pairing `dvn/dvp`
+  fields, so neutron/proton pair lanes are no longer silently outside the
+  local-pack equivalence test.
+- [x] Source-default Cr50 D1S `icou=-4` control after the code change remains
+  unchanged: solver clean, energy `-441.183151`, rows `45/45`, sustained GPU,
+  H2D/D2H `1.042/1.064 MiB`, wall `12.55 s`, max RSS `375032 KB`.
+- [x] Expanded HFB-645 scan under HFB-643 still row-rejects as expected
+  (`50/45`, near-threshold tail), but all 16 representative particle-hole and
+  pairing lanes match the CPU-shadow value to roundoff; max
+  `abs_delta=2.5579538487363607e-13`.
+- [x] HFB-491/HFB-494/HFB-525/HFB-526 traces at iterations `39..40` localize
+  the remaining HFB-643 rejection to accumulated fixed-point tail sensitivity,
+  not an obvious current local-pack scalar error: aggregate source-vs-HFB643
+  differences are already only `~1e-7` in sums and selected residual
+  differences are `~1e-9`.
+- [ ] Treat HFB-643 as a rejected/performance-discriminator path, not a
+  promotion candidate. The next promotable path must either retain CPU-order
+  fixed-point trajectory exactly while removing transfers, or introduce a
+  defensible row-tail equivalence policy before any HFB-108 campaign.
+
 ## Expected Next Milestones
 
 | Order | Milestone | Success condition | Expected impact if solved |
 |---:|---|---|---|
-| 1 | HFB-348 Cr50 `icou=-4` upstream residual producer trace | We know which device-owned producer first creates the below-epsi GPU residual stream. | Prevents a false stop-policy repair and gives the next legal source owner. |
+| 1 | HFB-646 Cr50 `icou=-4` trajectory-preserving residency repair | A path preserves strict `45/45` rows while removing the repeated D1S density/field transfer boundary, or proves that only an explicit row-tail policy can promote it. | Prevents a false local-pack repair and targets the real fixed-point/residency blocker. |
 | 2 | Repair or policy-gate the `icou=-4` fixed-point tail | Cr50 and Pb208 `icou=-4` both pass strict promotion gates, or the branch is formally excluded. | Removes the main Coulomb-Gaussian publication blocker and validates the compound resident path beyond one nucleus. |
 | 3 | Generalize negative Coulomb branches | `icou=-5,-3,-2,-1` have branch-local CPU baselines, strict rows, component checks, and transfer evidence. | Converts Coulomb-Gaussian support from isolated branch evidence into a real capability envelope. |
 | 4 | Revisit small D1S no-Coulomb transaction | Cr50-like no-Coulomb cases have coherent device-owned density, field, residual, Broyden, and stop state. | Unblocks the ordinary small-basis D1S path and reduces fallback cases substantially. |
