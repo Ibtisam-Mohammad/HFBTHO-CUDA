@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 11:30 UTC
+Last updated: 2026-05-15 11:16 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -131,6 +131,14 @@ and scatters back into the existing device arrays. Cr50 D1S `icou=2` remains
 reduces metadata copy launches but does not change the dominant C5 blocker:
 `densit.ro_dj_bulk` D2H plus `state.field_arrays_d1s_compact_no_pair_bulk` H2D.
 
+HFB-628 is another accepted physics-neutral launch cleanup: the device-J
+integer cache now uploads row/column plus `id/ia` metadata as one
+`multipole.jx_cache.int_packet` H2D packet. Cr50 D1S `icou=2` remains `26/26`;
+Cr50 D1S `icou=-4` remains `45/45`; marker scans are clean. HFB-628 also
+rejects a strict CUDA `--fmad=false` field-build hypothesis and two Broyden
+reduction promotion hypotheses, keeping the active HFB-108 repair target on the
+fixed-point/Broyden feedback transaction and CPU field-authority boundary.
+
 HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
 feedback without adding another source path. At iterations `23-24`, default
 and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
@@ -238,7 +246,7 @@ publication claim.
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked density, residual map, lambda trajectory, and final state reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint vectors and collective/projection observables are resident or explicitly one-shot. |
 | M11 | Final observables, canonical basis, reporting | Partial | 55% | Hot-loop observables are device-produced; remaining host output is one-shot and non-feedback. |
-| M12 | Performance, burst reduction, kernel overhead | Partial | 63% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
+| M12 | Performance, burst reduction, kernel overhead | Partial | 64% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
 | M13 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -260,6 +268,7 @@ publication claim.
 - [x] HFB-600: extend Gogny local-field shadow to an iteration range and rule out compact D1S `icou=-4` local-field algebra as the current tail13 blocker.
 - [x] HFB-626: reject rebuilt tail31 field-only takeover and HFB336 startup seed promotion; field shadow keeps local D1S field algebra off the active repair list.
 - [x] HFB-627: packetize QP structure metadata uploads without changing rows, energies, or final observables.
+- [x] HFB-628: packetize device-J integer cache uploads and reject strict-FMA/parallel-Broyden promotion hypotheses.
 - [ ] Correlate fixed-point/Broyden feedback traces with the current HFB-626 finding to decide whether the remaining active-feedback owner is incoming brin seed, ALambda feedback, or residual-history save.
 - [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.

@@ -25,16 +25,16 @@ static double* d_expect_cou_cached = nullptr;
 static size_t d_expect_cou_count_cached = 0;
 static double* d_expect_vdhartree_cached = nullptr;
 static size_t d_expect_vdhartree_count_cached = 0;
+static int* d_jx_int_packet_cached = nullptr;
+static size_t d_jx_int_packet_count_cached = 0;
+static int* h_jx_int_packet_cached = nullptr;
+static size_t h_jx_int_packet_count_cached = 0;
 static int* d_jx_row_cached = nullptr;
-static size_t d_jx_row_count_cached = 0;
 static int* d_jx_col_cached = nullptr;
-static size_t d_jx_col_count_cached = 0;
 static double* d_jx_val_cached = nullptr;
 static size_t d_jx_val_count_cached = 0;
 static int* d_jx_id_cached = nullptr;
-static size_t d_jx_id_count_cached = 0;
 static int* d_jx_ia_cached = nullptr;
-static size_t d_jx_ia_count_cached = 0;
 static double* d_jx_trace_cached = nullptr;
 static size_t d_jx_trace_count_cached = 0;
 static int jx_cache_nt = -1;
@@ -99,25 +99,41 @@ static double* gpu_expect_device_buffer(double** buffer, size_t* capacity,
     return *buffer;
 }
 
-static bool gpu_jx_int_buffer(int** buffer, size_t* capacity,
-                              size_t count, const char* label) {
+static bool gpu_jx_int_packet_buffer(size_t count) {
     if (count == 0) return false;
-    if (*capacity < count || *buffer == nullptr) {
-        if (*buffer != nullptr) {
-            cudaFree(*buffer);
-            *buffer = nullptr;
-            *capacity = 0;
-        }
-        cudaError_t err = cudaMalloc((void**)buffer, count * sizeof(int));
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: %s cache allocation failed: %s\n",
-                    label, cudaGetErrorString(err));
-            *buffer = nullptr;
-            *capacity = 0;
-            return false;
-        }
-        *capacity = count;
+    if (d_jx_int_packet_count_cached >= count && d_jx_int_packet_cached != nullptr &&
+        h_jx_int_packet_count_cached >= count && h_jx_int_packet_cached != nullptr) {
+        return true;
     }
+
+    if (d_jx_int_packet_cached != nullptr) {
+        cudaFree(d_jx_int_packet_cached);
+        d_jx_int_packet_cached = nullptr;
+        d_jx_int_packet_count_cached = 0;
+    }
+    if (h_jx_int_packet_cached != nullptr) {
+        free(h_jx_int_packet_cached);
+        h_jx_int_packet_cached = nullptr;
+        h_jx_int_packet_count_cached = 0;
+    }
+
+    h_jx_int_packet_cached = (int*)malloc(count * sizeof(int));
+    if (h_jx_int_packet_cached == nullptr) return false;
+
+    cudaError_t err = cudaMalloc((void**)&d_jx_int_packet_cached, count * sizeof(int));
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: jx int packet cache allocation failed: %s\n",
+                cudaGetErrorString(err));
+        free(h_jx_int_packet_cached);
+        h_jx_int_packet_cached = nullptr;
+        h_jx_int_packet_count_cached = 0;
+        d_jx_int_packet_cached = nullptr;
+        d_jx_int_packet_count_cached = 0;
+        return false;
+    }
+
+    h_jx_int_packet_count_cached = count;
+    d_jx_int_packet_count_cached = count;
     return true;
 }
 
@@ -1987,30 +2003,41 @@ extern "C" {
             d_expect_vdhartree_cached = nullptr;
             d_expect_vdhartree_count_cached = 0;
         }
-        if (d_jx_row_cached != nullptr) {
-            cudaFree(d_jx_row_cached);
+        if (d_jx_int_packet_cached != nullptr) {
+            cudaFree(d_jx_int_packet_cached);
+            d_jx_int_packet_cached = nullptr;
+            d_jx_int_packet_count_cached = 0;
             d_jx_row_cached = nullptr;
-            d_jx_row_count_cached = 0;
-        }
-        if (d_jx_col_cached != nullptr) {
-            cudaFree(d_jx_col_cached);
             d_jx_col_cached = nullptr;
-            d_jx_col_count_cached = 0;
+            d_jx_id_cached = nullptr;
+            d_jx_ia_cached = nullptr;
+        } else {
+            if (d_jx_row_cached != nullptr) {
+                cudaFree(d_jx_row_cached);
+                d_jx_row_cached = nullptr;
+            }
+            if (d_jx_col_cached != nullptr) {
+                cudaFree(d_jx_col_cached);
+                d_jx_col_cached = nullptr;
+            }
+            if (d_jx_id_cached != nullptr) {
+                cudaFree(d_jx_id_cached);
+                d_jx_id_cached = nullptr;
+            }
+            if (d_jx_ia_cached != nullptr) {
+                cudaFree(d_jx_ia_cached);
+                d_jx_ia_cached = nullptr;
+            }
+        }
+        if (h_jx_int_packet_cached != nullptr) {
+            free(h_jx_int_packet_cached);
+            h_jx_int_packet_cached = nullptr;
+            h_jx_int_packet_count_cached = 0;
         }
         if (d_jx_val_cached != nullptr) {
             cudaFree(d_jx_val_cached);
             d_jx_val_cached = nullptr;
             d_jx_val_count_cached = 0;
-        }
-        if (d_jx_id_cached != nullptr) {
-            cudaFree(d_jx_id_cached);
-            d_jx_id_cached = nullptr;
-            d_jx_id_count_cached = 0;
-        }
-        if (d_jx_ia_cached != nullptr) {
-            cudaFree(d_jx_ia_cached);
-            d_jx_ia_cached = nullptr;
-            d_jx_ia_count_cached = 0;
         }
         if (d_jx_trace_cached != nullptr) {
             cudaFree(d_jx_trace_cached);
@@ -2184,15 +2211,16 @@ extern "C" {
             return;
         }
 
-        if (!gpu_jx_int_buffer(&d_jx_row_cached, &d_jx_row_count_cached, (size_t)nnz, "jx row") ||
-            !gpu_jx_int_buffer(&d_jx_col_cached, &d_jx_col_count_cached, (size_t)nnz, "jx col") ||
+        if (!gpu_jx_int_packet_buffer((size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb) ||
             gpu_expect_device_buffer(&d_jx_val_cached, &d_jx_val_count_cached, (size_t)nnz, "jx val") == nullptr ||
-            !gpu_jx_int_buffer(&d_jx_id_cached, &d_jx_id_count_cached, (size_t)nb, "jx id") ||
-            !gpu_jx_int_buffer(&d_jx_ia_cached, &d_jx_ia_count_cached, (size_t)nb, "jx ia") ||
             gpu_expect_device_buffer(&d_jx_trace_cached, &d_jx_trace_count_cached, 8, "jx traces") == nullptr) {
             *info = -2;
             return;
         }
+        d_jx_row_cached = d_jx_int_packet_cached;
+        d_jx_col_cached = d_jx_int_packet_cached + nnz;
+        d_jx_id_cached = d_jx_int_packet_cached + 2 * nnz;
+        d_jx_ia_cached = d_jx_int_packet_cached + 2 * nnz + nb;
 
         unsigned long long cache_signature = gpu_jx_cache_signature(
             nt, nb, nbx, ld_rk, nnz, h_jx_row0, h_jx_col0, h_jx_val, h_id, h_ia);
@@ -2202,16 +2230,24 @@ extern "C" {
             jx_cache_signature != cache_signature;
         cudaError_t err = cudaSuccess;
         if (refresh_cache) {
+            int* h_jx_col_packet = h_jx_int_packet_cached + nnz;
+            int* h_jx_id_packet = h_jx_int_packet_cached + 2 * nnz;
+            int* h_jx_ia_packet = h_jx_int_packet_cached + 2 * nnz + nb;
+
+            memcpy(h_jx_int_packet_cached, h_jx_row0, (size_t)nnz * sizeof(int));
+            memcpy(h_jx_col_packet, h_jx_col0, (size_t)nnz * sizeof(int));
+            memcpy(h_jx_id_packet, h_id, (size_t)nb * sizeof(int));
+            memcpy(h_jx_ia_packet, h_ia, (size_t)nb * sizeof(int));
+
             t0 = gpu_audit_seconds_now_c();
-            err = cudaMemcpy(d_jx_row_cached, h_jx_row0, (size_t)nnz * sizeof(int), cudaMemcpyHostToDevice);
-            if (err == cudaSuccess) {
-                err = cudaMemcpy(d_jx_col_cached, h_jx_col0, (size_t)nnz * sizeof(int), cudaMemcpyHostToDevice);
-            }
-            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.rowcol",
-                                       (size_t)2 * (size_t)nnz * sizeof(int),
+            err = cudaMemcpy(d_jx_int_packet_cached, h_jx_int_packet_cached,
+                             ((size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb) * sizeof(int),
+                             cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.int_packet",
+                                       ((size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb) * sizeof(int),
                                        gpu_audit_seconds_now_c() - t0);
             if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: multipole jx row/col cache copy failed: %s\n", cudaGetErrorString(err));
+                fprintf(stderr, "CUDA Error: multipole jx integer cache copy failed: %s\n", cudaGetErrorString(err));
                 *info = -3;
                 return;
             }
@@ -2224,20 +2260,6 @@ extern "C" {
             if (err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: multipole jx value cache copy failed: %s\n", cudaGetErrorString(err));
                 *info = -4;
-                return;
-            }
-
-            t0 = gpu_audit_seconds_now_c();
-            err = cudaMemcpy(d_jx_id_cached, h_id, (size_t)nb * sizeof(int), cudaMemcpyHostToDevice);
-            if (err == cudaSuccess) {
-                err = cudaMemcpy(d_jx_ia_cached, h_ia, (size_t)nb * sizeof(int), cudaMemcpyHostToDevice);
-            }
-            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.blocks",
-                                       (size_t)2 * (size_t)nb * sizeof(int),
-                                       gpu_audit_seconds_now_c() - t0);
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: multipole jx block cache copy failed: %s\n", cudaGetErrorString(err));
-                *info = -5;
                 return;
             }
 

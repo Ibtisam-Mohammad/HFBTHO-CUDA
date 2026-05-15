@@ -2400,6 +2400,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_jx_from_rkak_reduce", reductions)
         self.assertIn("jx_cache_ready", reductions)
         self.assertIn("gpu_jx_cache_signature", reductions)
+        self.assertIn("gpu_jx_int_packet_buffer", reductions)
+        self.assertIn('"multipole.jx_cache.int_packet"', reductions)
         self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", policy)
         self.assertIn("j_device_rkak = .True.", multipole)
 

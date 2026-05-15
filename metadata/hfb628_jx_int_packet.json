@@ -1,0 +1,81 @@
+{
+  "id": "HFB-628",
+  "title": "Packetize device-J integer cache metadata",
+  "classification": "accepted_narrow_residency_performance_cleanup",
+  "summary": "The device <J^2> cache now uploads sparse Jx row/column metadata plus block id/ia metadata as one cached integer H2D packet. The Jx value cache, resident rk/ak inputs, reduction kernels, and final observable definitions are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added a cached host/device integer packet for Jx row, column, id, and ia metadata. Device row/column/id/ia pointers alias packet slices, replacing separate row/column and block metadata cache copies."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended the device-J policy test to require the integer packet helper and audited multipole.jx_cache.int_packet label."
+    }
+  ],
+  "physics_contract": {
+    "changed": false,
+    "reason": "Only integer metadata transport changed. The sparse Jx values, resident rk/ak matrices, trace reduction kernels, final Jx2 formulas, rows, energies, and observables are unchanged."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:53.55",
+      "max_rss_kb": 590936,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 132,
+      "wall_time": "0:01.46",
+      "max_rss_kb": 28652
+    },
+    "cr50_d1s_icou2": {
+      "run": "audit_runs/hfb628_jx_int_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "status": "solver_clean",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "transfer_change": "multipole.jx_cache.rowcol and multipole.jx_cache.blocks are absent; multipole.jx_cache.int_packet appears 1x/0.009 MiB"
+    },
+    "cr50_d1s_icoum4": {
+      "run": "audit_runs/hfb628_jx_int_packet_icoum4_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver_clean",
+      "rows": "45/45",
+      "row_status": "0",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_change": "multipole.jx_cache.rowcol and multipole.jx_cache.blocks are absent; multipole.jx_cache.int_packet appears 1x/0.009 MiB"
+    },
+    "marker_scan": {
+      "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb628_jx_int_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2 audit_runs/hfb628_jx_int_packet_icoum4_20260515/gpu-audit/cr50_d1s_n08_icou_m4 -g '*.*'",
+      "status": "clean_no_matches"
+    }
+  },
+  "rejected_hypotheses": [
+    {
+      "name": "strict_cuda_fmad_false_field_build",
+      "command_summary": "Built with CUDA_FLAGS='-O3 -c -arch=sm_70 -Xcompiler -fPIC --fmad=false' and reran unsafe iteration-31 D1S device-field takeover.",
+      "result": "rejected",
+      "evidence": "The Cr50 D1S icou=-4 field-only takeover remains row-rejected at 67/45, so a broad CUDA contraction flag is not the repair."
+    },
+    {
+      "name": "hfb529_parallel_broyden_reductions",
+      "result": "rejected",
+      "evidence": "HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS=1 is solver-clean but row-rejected at 78/45 on Cr50 D1S icou=-4."
+    },
+    {
+      "name": "hfb607_cpu_order_serial_broyden_reductions_default",
+      "result": "rejected",
+      "evidence": "HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=1 is solver-clean but row-rejected at 42/45 on Cr50 D1S icou=-4."
+    }
+  ],
+  "remaining_blocker": "The publication blocker remains the pre-iteration-32 CPU field-authority boundary: repeated densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D. HFB-626 and HFB-628 evidence point to fixed-point/Broyden feedback sensitivity rather than a local-field formula, strict-FMA flag, or Broyden reduction packet promotion."
+}

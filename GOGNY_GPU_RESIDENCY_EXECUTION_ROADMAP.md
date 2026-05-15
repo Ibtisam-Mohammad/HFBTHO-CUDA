@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 11:30 UTC
+Last updated: 2026-05-15 11:16 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-627 packetizes QP structure metadata uploads.
+Latest validation increment: HFB-628 packetizes device-J integer cache metadata.
+The device `<J^2>` path previously copied Jx sparse row/column metadata and
+block `id/ia` metadata as separate cache uploads. These integer arrays now use
+one cached `multipole.jx_cache.int_packet` H2D packet, with row/column/id/ia
+device pointers aliasing slices of that packet. The Jx matrix-value cache,
+rk/ak inputs, reductions, and final observables are unchanged. Fresh validation
+after rebuild (`0:53.55`, max RSS `590936 KB`, known `iz_abdc` warning only):
+Cr50 D1S `icou=2` remains exact (`26/26`, energy `-441.141157`, sustained GPU,
+`H2D/D2H=0.025/0.029 MiB`), and Cr50 D1S `icou=-4` remains exact (`45/45`,
+energy `-441.183151`, sustained GPU, `H2D/D2H=1.042/1.064 MiB`). Transfer
+summaries show `multipole.jx_cache.int_packet 1x/0.009 MiB`, no
+`multipole.jx_cache.rowcol`, and no `multipole.jx_cache.blocks`. Marker scans
+are clean and the env-policy unittest suite passed `132` tests.
+
+HFB-628 also rejects two tempting non-source-default performance hypotheses.
+A strict CUDA `--fmad=false` field build does not repair iteration-31 D1S
+field takeover (`67/45` rows), and default-off parallel/CPU-order Broyden
+reduction probes remain row-nonpromotable (`78/45` and `42/45`). These results
+reinforce the active repair target: fixed-point trajectory ownership and the
+CPU field-authority boundary, not a broad CUDA contraction flag or Broyden
+packet promotion.
+
+Previous validation increment: HFB-627 packetizes QP structure metadata uploads.
 The previous separate `hfbdiag.Kpwi` and `hfbdiag.Kqp` H2D uploads now use one
 audited `qp.K_struct_pair` packet followed by a device scatter back into the
 existing Kpwi/Kqp buffers. This is a physics-neutral launch cleanup: HFBdiag,
@@ -60,7 +82,7 @@ roundoff-size, and the older HFB336 `icou=-4` Woods-Saxon startup seed remains
 row-rejected. The dominant HFB-108 blocker is still the pre-iteration-32
 `densit.ro_dj_bulk` / `state.field_arrays_d1s_compact_no_pair_bulk` boundary.
 
-Previous validation increment: HFB-625 broadens the HFB-613 resident local-field
+Earlier validation increment: HFB-625 broadens the HFB-613 resident local-field
 scalar cache by normalizing unused lambda slots for every CUDA local-field
 scalar packet, not just the compact no-pair D1S path. The CUDA field kernels do
 not consume scalar slots `18/19` (`ala(1:2)`), so changing lambda feedback no
