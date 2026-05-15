@@ -1,0 +1,157 @@
+{
+  "ids": [
+    "HFB-609",
+    "HFB-610"
+  ],
+  "date_utc": "2026-05-15",
+  "title": "Fuse CPU-order Broyden beta/work and curvature decision packets",
+  "status": "accepted_sync_residency_cleanup_not_hfb108_promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "HFB609 adds a default-on serial CPU-order device producer for the Broyden beta matrix and work vector, returning one small D2H packet instead of separate beta and work-vector transfers."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "HFB610 adds a default-on serial CPU-order curvature decision producer that writes the Broyden/linear decision into the existing deferred si/mix packet when host curvature publication is not required."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET and HFBTHO_HFB610_BROYDEN_SERIAL_CURVATURE_DEFERRED_PACKET as production-or-runner-mode opt-out controls."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds source/policy coverage for the HFB609 and HFB610 kernels, packet labels, environment controls, and statuses."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Records HFB609/HFB610 validation and explicitly keeps HFB108 blocked."
+    }
+  ],
+  "physics_assessment": {
+    "methodology": "The dot products remain serial and index-ordered on the GPU to preserve the HFB607 CPU-order Broyden reduction method. The small CPU LAPACK beta inverse remains host-owned. The change only batches host publication boundaries for values already needed by the CPU-side small Broyden solve or by the mix decision.",
+    "not_a_shortcut": "No row tolerance, nucleus-specific branch, finite-range force substitution, fallback promotion, or parallel-reduction numerical change was introduced.",
+    "remaining_blocker": "Cr50 D1S icou=-4 remains row-tail non-promotable at 42/45, and the dominant transfer labels are still the repeated density/field CPU boundary."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "pass",
+        "tests": 127,
+        "seconds": 1.543
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "status": "pass"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "pass",
+      "wall_seconds": 52.25,
+      "max_rss_kb": 579788,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1756): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "name": "hfb610_broyden_packets_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 10.0,
+        "wall_seconds": 11.78,
+        "max_rss_kb": 394928,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "gpu": "sustained",
+        "active10_percent": 94.1,
+        "max_gpu_memory_mb": 3684,
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "top_transfer": "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "new_transfer_labels": [
+          "D2H hfb609.broyden_serial_beta_work_packet 39x 0.017 MiB",
+          "D2H hfb610.broyden_serial_si_mix_packet_deferred 40x 0.001 MiB"
+        ],
+        "removed_default_labels": [
+          "D2H hfb511.broyden_serial_beta_matrix",
+          "D2H hfb511.broyden_serial_work_vector",
+          "D2H broyden.si_max_packet_deferred",
+          "D2H hfb511.broyden_serial_curvature"
+        ],
+        "fatal_marker_scan": "clean over run.log, stderr.log, and hfbtho.out"
+      },
+      {
+        "name": "hfb609_beta_work_optout_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET": "0"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 9.2,
+        "wall_seconds": 11.78,
+        "energy": -441.183151,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "control_evidence": "Opt-out restores separate D2H hfb511.broyden_serial_beta_matrix 39x and hfb511.broyden_serial_work_vector 39x labels."
+      },
+      {
+        "name": "hfb610_curvature_optout_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB610_BROYDEN_SERIAL_CURVATURE_DEFERRED_PACKET": "0"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 9.0,
+        "wall_seconds": 10.59,
+        "energy": -441.183151,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "control_evidence": "Opt-out restores D2H broyden.si_max_packet_deferred 40x and hfb511.broyden_serial_curvature 40x labels."
+      },
+      {
+        "name": "hfb610_final_cr50_icou_p2_gpu_audit_20260515",
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "solver_elapsed_seconds": 5.4,
+        "wall_seconds": 8.17,
+        "max_rss_kb": 355592,
+        "energy": -441.141157,
+        "rows": "26/0",
+        "row_status": "no_reference",
+        "gpu": "sustained",
+        "active10_percent": 90.0,
+        "max_gpu_memory_mb": 3586,
+        "h2d_mib": 0.025,
+        "d2h_mib": 0.034,
+        "note": "Independent Coulomb-substitution smoke control; no local archived CPU reference was available in this workspace, but solver/energy/row shape match the established icou=2 envelope."
+      }
+    ]
+  },
+  "next_steps": [
+    "Do not claim HFB108 promotion from HFB609/HFB610; strict row/tail source authority remains unresolved.",
+    "The remaining dominant transfer owner on Cr50 icou=-4 is still D2H densit.ro_dj_bulk paired with H2D state.field_arrays_d1s_compact_no_pair_bulk.",
+    "Next high-value source target should return to the brin/ALambda feedback transaction or the density/field boundary rather than additional Broyden call-surface cleanup unless profiling proves otherwise."
+  ]
+}

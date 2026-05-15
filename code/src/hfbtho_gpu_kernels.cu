@@ -3933,6 +3933,10 @@ static int hfb575_broyden_fused_curv_initialized = 0;
 static int hfb575_broyden_fused_curv_enabled = 1;
 static int hfb608_broyden_serial_device_norm_initialized = 0;
 static int hfb608_broyden_serial_device_norm_enabled = 1;
+static int hfb609_broyden_serial_beta_work_packet_initialized = 0;
+static int hfb609_broyden_serial_beta_work_packet_enabled = 1;
+static int hfb610_broyden_serial_curvature_deferred_initialized = 0;
+static int hfb610_broyden_serial_curvature_deferred_enabled = 1;
 
 static double* h_cpu_num_df = NULL;
 static double* h_cpu_num_dv = NULL;
@@ -4252,6 +4256,20 @@ __global__ void k_broyden_curvature_mix_decision_packet(const double* curvature,
     packet[BROYDEN_SI_MIX_DECISION_SLOT] = (curvature[0] > -1.0) ? 1.0 : 0.0;
 }
 
+__global__ void k_broyden_serial_curvature_mix_decision_packet(const double* x,
+                                                               const double* y,
+                                                               int n,
+                                                               double* packet) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    if (x == NULL || y == NULL || packet == NULL || n <= 0) return;
+
+    double sum = 0.0;
+    for (int k = 0; k < n; ++k) {
+        sum += x[k] * y[k];
+    }
+    packet[BROYDEN_SI_MIX_DECISION_SLOT] = (sum > -1.0) ? 1.0 : 0.0;
+}
+
 __global__ void k_broyden_serial_beta_matrix(const double* df, int n, int m,
                                              int iter_used, double* beta) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
@@ -4281,6 +4299,39 @@ __global__ void k_broyden_serial_work_vector(const double* df, const double* vou
             sum += df_i[k] * vout[k];
         }
         work[i] = sum;
+    }
+}
+
+__global__ void k_broyden_serial_beta_work_packet(const double* df,
+                                                  const double* vout,
+                                                  int n, int m,
+                                                  int iter_used,
+                                                  double* packet) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    if (df == NULL || vout == NULL || packet == NULL ||
+        n <= 0 || m <= 0 || iter_used <= 0) return;
+
+    for (int i = 0; i < m * m + iter_used; ++i) {
+        packet[i] = 0.0;
+    }
+
+    for (int i = 0; i < iter_used; ++i) {
+        const double* df_i = df + (size_t)i * n;
+        for (int j = i; j < iter_used; ++j) {
+            const double* df_j = df + (size_t)j * n;
+            double sum = 0.0;
+            for (int k = 0; k < n; ++k) {
+                sum += df_j[k] * df_i[k];
+            }
+            packet[i + (size_t)j * m] = sum;
+            packet[j + (size_t)i * m] = sum;
+        }
+
+        double work_sum = 0.0;
+        for (int k = 0; k < n; ++k) {
+            work_sum += df_i[k] * vout[k];
+        }
+        packet[(size_t)m * (size_t)m + i] = work_sum;
     }
 }
 
@@ -4518,6 +4569,34 @@ static int hfb608_broyden_serial_device_norm_is_enabled() {
         hfb608_broyden_serial_device_norm_initialized = 1;
     }
     return hfb608_broyden_serial_device_norm_enabled;
+}
+
+static int hfb609_broyden_serial_beta_work_packet_is_enabled() {
+    if (!hfb609_broyden_serial_beta_work_packet_initialized) {
+        const char* env = getenv("HFBTHO_HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET");
+        hfb609_broyden_serial_beta_work_packet_enabled = 1;
+        if (env != NULL && env[0] != '\0') {
+            char c = env[0];
+            hfb609_broyden_serial_beta_work_packet_enabled =
+                !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+        }
+        hfb609_broyden_serial_beta_work_packet_initialized = 1;
+    }
+    return hfb609_broyden_serial_beta_work_packet_enabled;
+}
+
+static int hfb610_broyden_serial_curvature_deferred_is_enabled() {
+    if (!hfb610_broyden_serial_curvature_deferred_initialized) {
+        const char* env = getenv("HFBTHO_HFB610_BROYDEN_SERIAL_CURVATURE_DEFERRED_PACKET");
+        hfb610_broyden_serial_curvature_deferred_enabled = 1;
+        if (env != NULL && env[0] != '\0') {
+            char c = env[0];
+            hfb610_broyden_serial_curvature_deferred_enabled =
+                !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+        }
+        hfb610_broyden_serial_curvature_deferred_initialized = 1;
+    }
+    return hfb610_broyden_serial_curvature_deferred_enabled;
 }
 
 static int hfb567_fortran_broyden_diagnostic_env_is_active() {
@@ -4912,6 +4991,58 @@ static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
     return 1;
 }
 
+static int broyden_serial_curvature_mix_deferred_packet_host(int n,
+                                                             const double* x,
+                                                             const double* y,
+                                                             int* mix_decision,
+                                                             int* max_idx,
+                                                             double* max_val,
+                                                             double* max_abs,
+                                                             const char* label) {
+    if (mix_decision == NULL || max_idx == NULL ||
+        max_val == NULL || max_abs == NULL) return 0;
+    *mix_decision = 0;
+    *max_idx = 0;
+    *max_val = 0.0;
+    *max_abs = 0.0;
+    if (n <= 0 || x == NULL || y == NULL || label == NULL) return 0;
+    if (!broyden_si_max_packet_ready()) return 0;
+
+    k_broyden_serial_curvature_mix_decision_packet<<<1, 1>>>(
+        x, y, n, d_broyden_si_max_packet);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[HFB610_BROYDEN_SERIAL_CURVATURE_PACKET] status=launch_failed label=%s cuda_status=%d\n",
+               label, (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    double packet[BROYDEN_SI_MIX_PACKET_FIELDS] = {0.0, 0.0, 0.0, 0.0};
+    err = gpu_kernel_audited_memcpy(packet, d_broyden_si_max_packet,
+                                    sizeof(packet), cudaMemcpyDeviceToHost,
+                                    "D2H", label);
+    if (err != cudaSuccess) {
+        printf("[HFB610_BROYDEN_SERIAL_CURVATURE_PACKET] status=copy_failed label=%s cuda_status=%d\n",
+               label, (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    int packet_idx = (int)(packet[2] + 0.5);
+    if (packet_idx < 1 || packet_idx > n) {
+        printf("[HFB610_BROYDEN_SERIAL_CURVATURE_PACKET] status=invalid_index idx=%d n=%d\n",
+               packet_idx, n);
+        fflush(stdout);
+        return 0;
+    }
+    *max_idx = packet_idx;
+    *max_val = packet[0];
+    *max_abs = packet[1];
+    *mix_decision = (packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
+    return 1;
+}
+
 static int broyden_serial_dot_host(int n, const double* x, const double* y,
                                    double* result, const char* label) {
     if (result == NULL) return 0;
@@ -4988,6 +5119,48 @@ static int broyden_serial_work_vector_host(int n, int iter_used, const double* d
                (int)err);
         fflush(stdout);
         return 0;
+    }
+    return 1;
+}
+
+static int broyden_serial_beta_work_packet_host(int n, int m, int iter_used,
+                                                const double* df,
+                                                const double* vout,
+                                                double* h_beta_out,
+                                                double* h_work_out,
+                                                double* d_packet_work,
+                                                double* h_packet_out) {
+    if (n <= 0 || m <= 0 || iter_used <= 0 || df == NULL || vout == NULL ||
+        h_beta_out == NULL || h_work_out == NULL ||
+        d_packet_work == NULL || h_packet_out == NULL) return 0;
+
+    const size_t packet_count = (size_t)m * (size_t)m + (size_t)iter_used;
+    k_broyden_serial_beta_work_packet<<<1, 1>>>(df, vout, n, m, iter_used,
+                                                d_packet_work);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET] status=launch_failed cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    err = gpu_kernel_audited_memcpy(h_packet_out, d_packet_work,
+                                    packet_count * sizeof(double),
+                                    cudaMemcpyDeviceToHost, "D2H",
+                                    "hfb609.broyden_serial_beta_work_packet");
+    if (err != cudaSuccess) {
+        printf("[HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET] status=copy_failed cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    for (int i = 0; i < m * m; ++i) {
+        h_beta_out[i] = h_packet_out[i];
+    }
+    for (int i = 0; i < iter_used; ++i) {
+        h_work_out[i] = h_packet_out[(size_t)m * (size_t)m + i];
     }
     return 1;
 }
@@ -6942,6 +7115,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     memset(h_beta, 0, m * m * sizeof(double));
     int used_parallel_beta_matrix = 0;
     int used_serial_beta_matrix = 0;
+    int used_serial_beta_work_packet = 0;
     int used_cublas_device_beta_matrix = 0;
     int used_cublas_device_work_vector = 0;
     if (hfb529_parallel_reductions) {
@@ -6950,9 +7124,20 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                       d_work_broyden);
     }
     if ((!used_parallel_beta_matrix) && hfb511_serial_reductions) {
-        used_serial_beta_matrix = broyden_serial_beta_matrix_host(n, m, iter_used,
-                                                                  d_df_global, h_beta,
-                                                                  d_work_broyden);
+        if (hfb609_broyden_serial_beta_work_packet_is_enabled()) {
+            used_serial_beta_work_packet =
+                broyden_serial_beta_work_packet_host(n, m, iter_used,
+                                                     d_df_global, d_vout,
+                                                     h_beta, h_work_cpu,
+                                                     d_work_broyden,
+                                                     h_broyden_dot_packet);
+            used_serial_beta_matrix = used_serial_beta_work_packet;
+        }
+        if (!used_serial_beta_matrix) {
+            used_serial_beta_matrix = broyden_serial_beta_matrix_host(n, m, iter_used,
+                                                                      d_df_global, h_beta,
+                                                                      d_work_broyden);
+        }
     }
     if ((!used_parallel_beta_matrix) && (!used_serial_beta_matrix)) {
         used_cublas_device_beta_matrix =
@@ -7142,14 +7327,15 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     
     // Compute work(i) = df(:,i)' * vout
     int used_parallel_work_vector = 0;
-    int used_serial_work_vector = 0;
+    int used_serial_work_vector = used_serial_beta_work_packet;
     if (hfb529_parallel_reductions) {
         used_parallel_work_vector = broyden_parallel_work_vector_host(n, iter_used,
                                                                       d_df_global, d_vout,
                                                                       h_work_cpu,
                                                                       d_work_broyden);
     }
-    if ((!used_parallel_work_vector) && hfb511_serial_reductions) {
+    if ((!used_parallel_work_vector) && (!used_serial_work_vector) &&
+        hfb511_serial_reductions) {
         used_serial_work_vector = broyden_serial_work_vector_host(n, iter_used,
                                                                   d_df_global, d_vout,
                                                                   h_work_cpu,
@@ -7391,6 +7577,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         broyden_parallel_dot_host(n, d_vout, d_curv_global, &curvature,
                                   "hfb529.broyden_parallel_curvature")) {
         curvature_mix_is_broyden = (curvature > -1.0);
+    } else if (hfb511_serial_reductions && (!curvature_host_required) &&
+               si_packet_pending &&
+               hfb610_broyden_serial_curvature_deferred_is_enabled() &&
+               broyden_serial_curvature_mix_deferred_packet_host(
+                   n, d_vout, d_curv_global,
+                   &curvature_mix_is_broyden,
+                   &max_idx, &max_val, &max_abs,
+                   "hfb610.broyden_serial_si_mix_packet_deferred")) {
+        curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
+        broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
+        si_packet_pending = 0;
     } else if (hfb511_serial_reductions &&
                broyden_serial_dot_host(n, d_vout, d_curv_global, &curvature,
                                        "hfb511.broyden_serial_curvature")) {
