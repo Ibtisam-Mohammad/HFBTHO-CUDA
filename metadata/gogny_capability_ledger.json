@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-599",
-  "updated_utc": "2026-05-15T06:30:10Z",
+  "latest_issue": "HFB-600",
+  "updated_utc": "2026-05-15T06:46:10Z",
+  "latest_hfb600_evidence": {
+    "metadata": "metadata/hfb600_gogny_field_shadow_range.json",
+    "classification": "HFB-600 extends the Gogny local-field shadow harness to an inclusive iteration range and uses it to rule out compact D1S icou=-4 local-field algebra as the active Cr50 tail13 mirror-none blocker.",
+    "summary": "HFB-600 adds HFBTHO_GOGNY_FIELD_ITER_END plus gogny_large_gpu_field_shadow_in_range(iiter), updates the solver field-shadow gate to use the inclusive range, and classifies the new env as audit telemetry. Static policy tests pass 125 tests, git diff --check passes, and the GPU build passes in 44.88 s. Default Cr50 D1S icou=-4 remains exact at 45/45 rows with sustained GPU and unchanged H2D/D2H 1.213/1.211 MiB. The tail13 mirror-none field-shadow range probe over iterations 12-34 remains the expected row rejection at 41/45 with low transfers H2D/D2H 0.139/0.087 MiB, but emits 506 GOGNY_FIELD_SHADOW records showing local CPU/GPU fields agree at roundoff: vn/vp max deltas are O(1e-14), spin-orbit deltas are O(1e-15), and compact no-pair zero arrays remain zero. Therefore HFB-108 remains blocked, but the next blocker is expectation/lambda/host-mirror feedback or convergence-tail source authority, not the local D1S field kernel."
+  },
   "latest_hfb599_evidence": {
     "metadata": "metadata/hfb599_broyden_deferred_si_mix_packet.json",
     "classification": "HFB-599 fuses the production GPU Broyden deferred residual max packet with the curvature mix decision packet, removing one tiny host-visible D2H synchronization per Broyden iteration without changing Broyden arithmetic or source authority.",

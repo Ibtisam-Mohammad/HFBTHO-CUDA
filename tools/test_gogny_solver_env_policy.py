@@ -348,7 +348,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("host_field", solver)
 
     def test_gogny_field_shadow_syncs_resident_density_and_restores_device_fields(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_GOGNY_FIELD_ITER_END", utilities)
+        self.assertIn("gogny_large_gpu_field_shadow_in_range", utilities)
+        self.assertIn("gogny_large_gpu_field_shadow_in_range(iiter)", solver)
+        self.assertIn("GOGNY_FIELD_ITER_END", policy)
         self.assertIn("field_shadow_density_sync_active = do_large_gogny_field_shadow", solver)
         self.assertIn("If(field_shadow_density_sync_active) Then", solver)
         self.assertIn("Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_ro_persist, ro)", solver)

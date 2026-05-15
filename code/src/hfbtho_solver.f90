@@ -13414,7 +13414,7 @@ Contains
                        NB, ID, ia, allibro, ns, QHLA_opt, nhhdim, DO_FITT, iLST, PNP_is_on, AMP_is_on, &
                        collective_inertia, fission_fragments, kindhfb
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
-                                 gogny_large_gpu_field_shadow_is_enabled, gogny_large_gpu_field_shadow_target_iteration, &
+                                 gogny_large_gpu_field_shadow_in_range, &
                                  gogny_large_gpu_field_shadow_report, read_wel_broyden_trace_in_range, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
@@ -13667,7 +13667,7 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
-         iiter == gogny_large_gpu_field_shadow_target_iteration()
+         gogny_large_gpu_field_shadow_in_range(iiter)
     hfb288_icou2_field_takeover_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 2) .And. hfb288_icou2_field_takeover_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
@@ -13714,8 +13714,8 @@ Contains
     ! marker: the physics distinction is the guarded icou=-4 Coulomb-Gaussian owner.
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb312_coulgauss_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active
-    do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. gogny_large_gpu_field_shadow_is_enabled() .And. &
-         iiter == gogny_large_gpu_field_shadow_target_iteration()
+    do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. &
+         gogny_large_gpu_field_shadow_in_range(iiter)
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
          hfb287_icou2_field_shadow_active
     field_shadow_density_sync_active = do_large_gogny_field_shadow

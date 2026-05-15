@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 06:30 UTC
+Last updated: 2026-05-15 06:46 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-599 fuses the production GPU Broyden
+Latest validation increment: HFB-600 extends the existing Gogny local-field
+shadow harness from a single iteration to an inclusive range via
+`HFBTHO_GOGNY_FIELD_ITER_END` and
+`gogny_large_gpu_field_shadow_in_range(iiter)`. The source default is
+unchanged. Static policy tests pass `125` tests, `git diff --check` passes,
+and the GPU build passes in `44.88 s` with only the known `iz_abdc` warning.
+Default Cr50 D1S `icou=-4` remains exact at `45/45` rows with sustained GPU
+and unchanged `H2D/D2H=1.213/1.211 MiB`. The strong Cr50 tail13 mirror-none
+field-shadow range probe over iterations `12-34` remains the expected
+near-threshold row rejection at `41/45` with low transfers
+`H2D/D2H=0.139/0.087 MiB`, but it emits `506` `GOGNY_FIELD_SHADOW` records
+showing CPU and GPU local fields agree at roundoff throughout the unsafe
+window: `vn/vp` max deltas are `O(1e-14)`, spin-orbit deltas are `O(1e-15)`,
+and compact no-pair zero arrays remain zero. This rules out the compact D1S
+local-field kernel algebra as the active HFB-108 blocker. The next repair
+target is expectation/lambda/host-mirror feedback or convergence-tail source
+authority, not another local-field kernel edit.
+
+Previous validation increment: HFB-599 fuses the production GPU Broyden
 deferred residual max packet and curvature mix decision into one audited
 host-visible packet. This removes one tiny D2H synchronization per Broyden
 iteration on the no-trace deferred-si path without changing the fixed-point

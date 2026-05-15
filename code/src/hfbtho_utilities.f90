@@ -246,6 +246,7 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_large_gpu_field_shadow_initialized = .False.
   Logical, Save :: gogny_large_gpu_field_shadow_enabled = .False.
   Integer(ipr), Save :: gogny_large_gpu_field_shadow_iteration = 2
+  Integer(ipr), Save :: gogny_large_gpu_field_shadow_end_iteration = 2
   Logical, Save :: gogny_broyden_shadow_initialized = .False.
   Logical, Save :: gogny_broyden_shadow_enabled = .False.
   Integer(ipr), Save :: gogny_broyden_shadow_iteration = 2
@@ -1750,8 +1751,14 @@ Contains
     If(gogny_large_gpu_field_shadow_initialized) Return
     gogny_large_gpu_field_shadow_enabled = .False.
     gogny_large_gpu_field_shadow_iteration = 2
+    gogny_large_gpu_field_shadow_end_iteration = 2
     Call load_rkak_golden_logical_env('HFBTHO_GOGNY_FIELD_SHADOW', gogny_large_gpu_field_shadow_enabled)
     Call load_rkak_golden_integer_env('HFBTHO_GOGNY_FIELD_ITER', gogny_large_gpu_field_shadow_iteration)
+    gogny_large_gpu_field_shadow_end_iteration = gogny_large_gpu_field_shadow_iteration
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_FIELD_ITER_END', gogny_large_gpu_field_shadow_end_iteration)
+    If(gogny_large_gpu_field_shadow_iteration < 1) gogny_large_gpu_field_shadow_iteration = Huge(0_ipr)
+    If(gogny_large_gpu_field_shadow_end_iteration < gogny_large_gpu_field_shadow_iteration) &
+         gogny_large_gpu_field_shadow_end_iteration = gogny_large_gpu_field_shadow_iteration
     gogny_large_gpu_field_shadow_initialized = .True.
   End Subroutine init_gogny_large_gpu_field_shadow
   !=======================================================================
@@ -1768,6 +1775,17 @@ Contains
     Call init_gogny_large_gpu_field_shadow()
     gogny_large_gpu_field_shadow_target_iteration = gogny_large_gpu_field_shadow_iteration
   End Function gogny_large_gpu_field_shadow_target_iteration
+  !=======================================================================
+  !> Whether the large Gogny local-field shadow should fire on this iteration
+  !=======================================================================
+  Logical Function gogny_large_gpu_field_shadow_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gogny_large_gpu_field_shadow()
+    gogny_large_gpu_field_shadow_in_range = gogny_large_gpu_field_shadow_enabled .And. &
+         iteration >= gogny_large_gpu_field_shadow_iteration .And. &
+         iteration <= gogny_large_gpu_field_shadow_end_iteration
+  End Function gogny_large_gpu_field_shadow_in_range
   !=======================================================================
   !> Report CPU vs GPU differences for one large Gogny local-field array
   !=======================================================================

@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-600",
+  "title": "Add Gogny local-field shadow range discriminator",
+  "timestamp_utc": "2026-05-15T06:46:10Z",
+  "classification": "diagnostic source-level blocker isolation for D1S icou=-4 full-residency; not HFB-108 promotion",
+  "summary": "HFB-600 extends the existing Gogny local-field shadow harness from one iteration to an inclusive iteration range. This allows the unsafe Cr50 D1S icou=-4 mirror-none tail to compare CPU and GPU local-field arrays throughout the previously row-sensitive window without changing production defaults. The range probe shows the compact no-pair D1S GPU local field matches the CPU local field at roundoff from iterations 12 through 34, while the strict row rejection remains. Therefore the next HFB-108 blocker is not the local-field kernel algebra; it is an upstream/downstream fixed-point state owner such as expectation/lambda/host-mirror feedback or convergence-tail policy sensitivity.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "change": "Add HFBTHO_GOGNY_FIELD_ITER_END and gogny_large_gpu_field_shadow_in_range(iteration), with invalid starts disabled and end values clamped to the start iteration."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Route large Gogny field-shadow activation through gogny_large_gpu_field_shadow_in_range(iiter) instead of a single target-iteration equality."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "change": "Classify HFBTHO_GOGNY_FIELD_ITER_END as audit telemetry."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add static coverage for the range helper, solver call site, and env-policy entry."
+    }
+  ],
+  "validation": [
+    {
+      "name": "policy_static",
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "PASS",
+      "tests": 125
+    },
+    {
+      "name": "diff_check",
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -v make -C code/src all USE_GPU=1 -j2",
+      "result": "PASS",
+      "wall_time_sec": 44.88,
+      "max_rss_kb": 581008,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(1756) iz_abdc declared but never referenced"
+      ]
+    },
+    {
+      "name": "cr50_d1s_icoum4_default_after_shadow_range",
+      "command": "python3 tools/gpu_serial_run.py --name hfb600-cr50-default-after-shadow-range -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb600_cr50_default_after_shadow_range_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.6,
+      "wall_time_sec": 12.06,
+      "max_rss_kb": 373872,
+      "rows": "45/45",
+      "row_status": 0,
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.211
+      },
+      "transfer_observation": "Default production behavior remains unchanged; the dominant remaining default transfers are D2H densit.ro_dj_bulk 23x/1.123 MiB and H2D state.field_arrays_d1s_compact_no_pair_bulk 23x/1.123 MiB."
+    },
+    {
+      "name": "cr50_d1s_icoum4_tail13_field_shadow_range12_34",
+      "command": "python3 tools/gpu_serial_run.py --name hfb600-tail13-field-shadow-range12-34 -- env HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13 HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START=13 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD=1 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START=13 HFBTHO_GOGNY_FIELD_SHADOW=1 HFBTHO_GOGNY_FIELD_ITER=12 HFBTHO_GOGNY_FIELD_ITER_END=34 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb600_tail13_field_shadow_range12_34_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "EXPECTED_REJECTION",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.9,
+      "wall_time_sec": 11.25,
+      "max_rss_kb": 375984,
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 68.1,
+      "gpu_max_util_pct": 84,
+      "transfers_mib": {
+        "h2d": 0.139,
+        "d2h": 0.087
+      },
+      "field_shadow_observation": "The run emitted 506 GOGNY_FIELD_SHADOW lines over iterations 12-34. Iteration 12 vn/vp max|d|=2.842171e-14, vsn max|d|=3.552714e-15, vsp max|d|=1.776357e-15. Iteration 34 vsn max|d|=3.552714e-15 and vsp max|d|=1.776357e-15; zero compact no-pair arrays remain zero. The strict row rejection therefore persists despite roundoff-equivalent local fields."
+    }
+  ],
+  "scientific_conclusion": [
+    "For the same resident density, the D1S icou=-4 compact no-pair GPU local-field producer agrees with the CPU local-field producer to roundoff throughout the previously unsafe iterations 12-34.",
+    "The remaining Cr50 tail13 mirror-none row rejection is not explained by local-field algebra, derivative-field zeroing, or spin-orbit field production in the compact D1S no-pair field path.",
+    "The next repair target should move to fixed-point state ownership around expectation/lambda/host-mirror feedback and convergence-tail source authority. Do not spend more time changing the compact local-field kernel without new evidence."
+  ],
+  "next_steps": [
+    "Add a low-transfer range trace for expectation and chemical-potential feedback scalars across iterations 12-34, comparing accepted CPU-boundary default versus tail13 mirror-none.",
+    "Identify whether any host mirror is still a feedback source during the mirror-none tail despite resident density/field ownership.",
+    "If expectation/lambda feedback is clean, classify the residual row difference as convergence-tail policy sensitivity and decide whether publication scope should require strict row identity for this full-residency discriminator or keep the path unpromoted."
+  ]
+}

@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-13 14:10 UTC
+Last updated: 2026-05-15 06:46 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -98,6 +98,14 @@ iteration `38`, not history-slot indexing, gamma summation wiring,
 normalization magnitude, `vin`/`dv` save, or small-matrix inversion as the sole
 primary source.
 
+HFB-600 adds a range-capable local-field shadow and uses the Cr50 D1S `icou=-4`
+tail13 mirror-none discriminator to compare CPU and GPU local fields from
+iterations `12-34`. The local fields agree at roundoff throughout this unsafe
+window while the strict row rejection remains. This removes the compact no-pair
+D1S local-field kernel from the active repair list on current evidence. The
+next blocker should be searched in expectation/lambda/host-mirror feedback or
+convergence-tail source authority, not by editing the local field algebra.
+
 Performance/residency update:
 
 HFB-390 makes the Gogny force-constant cache genuinely resident. The previous
@@ -192,7 +200,9 @@ publication claim.
 - [x] HFB-393: cache HFB-349 selected-point gather scratch buffers to avoid per-trace cudaMalloc/cudaFree synchronization.
 - [x] HFB-394: move HFB-350 brin-seed handoff tracing to the selected-point gather path.
 - [x] HFB-395: add combined active-feedback pre-Broyden snapshot telemetry for selected lanes plus the dynamic max-residual lane without full-vector D2H.
+- [x] HFB-600: extend Gogny local-field shadow to an iteration range and rule out compact D1S `icou=-4` local-field algebra as the current tail13 blocker.
 - [ ] Correlate HFB-395 with HFB-349/HFB-350 to decide whether the remaining active-feedback owner is post-Gogny brout production, incoming brin seed, or Broyden-history residual save.
+- [ ] Add expectation/lambda/host-mirror feedback range tracing over the HFB-600 unsafe window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.
