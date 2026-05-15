@@ -1,0 +1,127 @@
+{
+  "id": "HFB-648",
+  "title": "Narrow D1S no-Coulomb density mirror to local CPU-field inputs",
+  "date_utc": "2026-05-15",
+  "classification": "source-default-copy-mechanics-performance",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds a guarded D1S icou=0 no-Coulomb local-density mirror branch in expect(). The branch keeps CPU local fields authoritative, but requests densit_host_mirror_d1s_local instead of the generic full density mirror for the zero-temperature no-pair CPU-field fallback."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extends structural policy coverage so the no-Coulomb D1S density mirror branch remains guarded and uses densit_host_mirror_d1s_local."
+    }
+  ],
+  "physics_scope": {
+    "force": "D1S",
+    "coulomb": "icou=0 no-Coulomb",
+    "temperature": "zero-temperature only",
+    "retained_host_density_inputs": [
+      "ro",
+      "tau",
+      "dj"
+    ],
+    "removed_host_density_mirrors": [
+      "dro",
+      "aka when CpV0(0)=CpV0(1)=0",
+      "nablar",
+      "nablaz",
+      "szfi",
+      "sfiz",
+      "srfi",
+      "sfir"
+    ],
+    "excluded": [
+      "WEL/restart",
+      "constraints",
+      "blocking",
+      "projection-like runtime",
+      "pairing regularization",
+      "TMR pairing",
+      "finite temperature"
+    ],
+    "method": "Copy-mechanics narrowing only. CPU finite-range/local fields remain the row authority; tau is intentionally retained because row/final kinetic ownership is not yet resident for this no-Coulomb fallback."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "137 tests passed",
+      "wall": "0:03.04",
+      "max_rss_kb": 21804
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:19.97",
+      "max_rss_kb": 591224,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu(1893) unused variable iz_abdc"
+      ]
+    }
+  },
+  "runs": {
+    "baseline_default_gpu_audit": {
+      "root": "audit_runs/hfb647_default_gpu_audit_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "56/no-reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 95.7,
+      "h2d_mib": 9.63,
+      "d2h_mib": 16.001,
+      "solver_elapsed_sec": 12.4,
+      "wrapper_wall": "0:15.65"
+    },
+    "candidate_default_gpu_audit": {
+      "root": "audit_runs/hfb648_nocoul_local_density_mirror_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "56/no-reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 95.7,
+      "h2d_mib": 9.63,
+      "d2h_mib": 5.064,
+      "transfer_time_sec": 0.128327,
+      "solver_elapsed_sec": 12.4,
+      "wrapper_wall": "0:15.26"
+    },
+    "cpu_anchor": {
+      "root": "audit_runs/hfb647_cpu_anchor_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "cpu-gogny",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "62/no-reference",
+      "solver_elapsed_sec": 6.5,
+      "wrapper_wall": "0:07.60"
+    }
+  },
+  "comparison": {
+    "h2d_before_mib": 9.63,
+    "h2d_after_mib": 9.63,
+    "d2h_before_mib": 16.001,
+    "d2h_after_mib": 5.064,
+    "d2h_reduction_mib": 10.937,
+    "d2h_reduction_percent": 68.35,
+    "total_transfer_before_mib": 25.631,
+    "total_transfer_after_mib": 14.694,
+    "total_transfer_reduction_percent": 42.67,
+    "removed_boundary": "Repeated full-size D2H mirrors for dro, aka, nablar, nablaz, szfi, sfiz, srfi, and sfir in the D1S icou=0 CPU-field fallback.",
+    "remaining_boundary": "Repeated ro/tau/dj D2H mirrors and hfbdiag.qp_vu_eval D2H remain. CPU local fields and no-Coulomb row/tail behavior are still not publication-promotable.",
+    "cpu_compare": "GPU and CPU final printed energies match exactly in the truth-set summary; rows remain different at 56/62, consistent with the documented small-D1S no-Coulomb row-tail blocker."
+  },
+  "negative_checks": {
+    "marker_scan": "No CUDA error, CUSOLVER Error, GPU_STAGE_ERROR, GPU_ERROR, NaN, fatal, ERROR STOP, or STOP markers found under audit_runs/hfb648_nocoul_local_density_mirror_20260515.",
+    "unsafe_shortcut_avoided": "The patch does not use the existing d1s_local_no_tau mirror for this no-Coulomb fallback because resident kinetic/row ownership has not been validated here."
+  },
+  "conclusion": [
+    "This is real source-default D2H residency progress for the guarded D1S no-Coulomb fallback.",
+    "It does not change the finite-range physics authority: CPU local fields remain authoritative.",
+    "It does not unblock HFB-108 because strict row/tail behavior is still 56/62 against the CPU anchor and the small fallback remains slower than CPU."
+  ]
+}

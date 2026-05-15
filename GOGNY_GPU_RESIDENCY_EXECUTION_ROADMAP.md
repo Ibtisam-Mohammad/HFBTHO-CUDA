@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 14:30 UTC
+Last updated: 2026-05-15 14:28 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-647 extends the accepted compact D1S
+Latest validation increment: HFB-648 narrows the D1S no-Coulomb density mirror
+inside the same zero-temperature `icou=0` CPU-field fallback guarded by
+HFB-647. The CPU finite-range/local-field path remains authoritative, but the
+GPU density mirror now keeps only `ro/tau/dj`, which are the local-density and
+kinetic/divergence inputs still needed by the CPU boundary, while `dro`, `aka`,
+and the spin-gradient/tensor families are zeroed instead of copied when the
+local pairing couplings are inactive. Policy tests remain green (`137` tests,
+wall `0:03.04`, max RSS `21804 KB`), and the clean GPU rebuild passed
+(`1:19.97`, max RSS `591224 KB`, known `iz_abdc` warning only). The Cr50 D1S
+no-Coulomb default `gpu-audit` run remains solver-clean with the same printed
+final energy as the CPU anchor (`-542.724908`, `delta_energy=0`) and sustained
+GPU use, while D2H drops from HFB-647 `16.001 MiB` to `5.064 MiB`
+(`68.35%` reduction). The removed labels are the repeated full-size
+`densit.dro`, `densit.aka`, `densit.nablar`, `densit.nablaz`, `densit.szfi`,
+`densit.sfiz`, `densit.srfi`, and `densit.sfir` D2H mirrors; remaining D2H is
+dominated by `densit.ro/tau/dj` and `hfbdiag.qp_vu_eval`. The CPU comparison
+still reports the known no-Coulomb row-tail blocker (`56/62` rows) and the GPU
+fallback remains slower than CPU on this small case (`12.4 s` vs `6.5 s`), so
+HFB-648 is real residency/copy progress but not a full-residency or publication
+promotion.
+
+Previous validation increment: HFB-647 extends the accepted compact D1S
 CPU-field upload mechanics from the D1S `icou=-4` Coulomb-Gaussian boundary to
 the zero-temperature D1S no-Coulomb `icou=0` CPU-field fallback. This is a
 copy-mechanics change only: CPU local fields remain authoritative, while the

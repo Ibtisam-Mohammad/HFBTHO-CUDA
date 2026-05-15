@@ -24806,7 +24806,7 @@ Contains
     Logical :: icou2_final_expect_active
     Logical :: coulg_expect_takeover_active
     Logical :: coulg_full_device_density_active
-    Logical :: coulg_d1s_local_density_mirror_active
+    Logical :: coulg_d1s_local_density_mirror_active, d1s_nocoul_local_density_mirror_active
     Logical :: coulg_d1s_no_tau_kinetic_active
     Logical :: large_gogny_final_expect_active
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
@@ -25082,6 +25082,15 @@ Contains
                                  (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
                                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
+    d1s_nocoul_local_density_mirror_active = basis == 1 .And. finite_range .And. &
+                                 (.Not. coulomb_gaussian) .And. Trim(skyrme) == 'D1S' .And. &
+                                 (icou == 0) .And. (.Not. pairing_regularization) .And. &
+                                 (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+                                 (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
+                                 (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+                                 (.Not. force_cpu_densit_is_enabled())
     coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active
     coulg_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
                                  coulg_expect_takeover_active .And. hfb312_coulgauss_field_is_enabled() .And. &
@@ -25201,6 +25210,10 @@ Contains
        Else
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
        End If
+    Else If(d1s_nocoul_local_density_mirror_active) Then
+       ! D1S no-Coulomb CPU fields need the local rho/tau/divJ subset; the
+       ! derivative, tensor, and inactive local-pairing mirrors are not inputs.
+       Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
     Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
