@@ -230,6 +230,11 @@ Module HFBTHO_solver
   Logical, Save :: hfb505_local_pack_source_enabled = .False.
   Logical, Save :: hfb505_local_pack_source_extra_initialized = .False.
   Integer(ipr), Save :: hfb505_local_pack_source_extra_value = 0
+  Logical, Save :: hfb644_pack_equiv_initialized = .False.
+  Logical, Save :: hfb644_pack_equiv_enabled = .False.
+  Integer(ipr), Save :: hfb644_pack_equiv_start = 31
+  Integer(ipr), Save :: hfb644_pack_equiv_end = 31
+  Integer(ipr), Save :: hfb644_pack_equiv_idx = 1
   Integer(ipr), Parameter :: hfb524_gogny_increment_capacity = 256
   Logical, Save :: hfb524_gogny_increment_initialized = .False.
   Logical, Save :: hfb524_gogny_increment_enabled = .False.
@@ -15615,7 +15620,7 @@ Contains
        Use HFBTHO_GPU_State
        Use HFBTHO, Only: Main_State
        Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_launch_pack_skyrme_cpu_order, gpu_trace_pack_skyrme_input, &
-            gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
+            gpu_get_matrix_d2h, gpu_get_vector_segment_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
             gpu_launch_field_skyrme, gpu_launch_field_skyrme_d1s_no_pair_compact, gpu_free
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
@@ -15636,6 +15641,14 @@ Contains
        Integer(ipr) :: hfb505_points(10), hfb505_point_count, hfb505_p, hfb505_idx, hfb505_lane0, hfb505_iw
        Real(pr) :: hfb505_local_reconstructed
        Logical :: hfb643_d1s_tail_cpu_order_pack_active
+       Logical :: hfb644_pack_trace_active, hfb644_pack_idx_valid, hfb644_device_rk_valid
+       Integer(ipr) :: hfb644_idx, hfb644_lane0, hfb644_local_idx, hfb644_ib, hfb644_nd
+       Integer(ipr) :: hfb644_n1, hfb644_n2, hfb644_ja1, hfb644_ja2, hfb644_n12
+       Character(Len=16) :: hfb644_lane
+       Integer(C_Int) :: hfb644_rk_n_offset0, hfb644_rk_p_offset0
+       Real(pr), Allocatable :: hfb644_vn(:), hfb644_vp(:), hfb644_vsn(:), hfb644_vsp(:)
+       Real(pr), Allocatable :: hfb644_vhbn(:), hfb644_vhbp(:)
+       Real(pr) :: hfb644_device_brout(1), hfb644_device_rk_n(1), hfb644_device_rk_p(1)
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
        c_nhhdim = Int(nhhdim, C_Int)
@@ -16186,6 +16199,53 @@ Contains
                   'iter=', iiter, 'source=device_cpu_order_local_pack'
              Flush(iw)
           End Do
+          hfb644_pack_trace_active = hfb644_d1s_pack_equiv_trace_active(iiter)
+          If(hfb644_pack_trace_active) Then
+             hfb644_idx = hfb644_d1s_pack_equiv_trace_idx()
+             Call hfb644_pack_index_map(hfb644_idx, hfb644_pack_idx_valid, hfb644_lane, hfb644_lane0, &
+                  hfb644_local_idx, hfb644_ib, hfb644_nd, hfb644_n1, hfb644_n2, hfb644_ja1, hfb644_ja2, &
+                  hfb644_n12)
+             If(hfb644_pack_idx_valid) Then
+                Allocate(hfb644_vn(nghl), hfb644_vp(nghl), hfb644_vsn(nghl), hfb644_vsp(nghl), &
+                     hfb644_vhbn(nghl), hfb644_vhbp(nghl))
+                hfb644_device_brout = zero
+                hfb644_device_rk_n = zero
+                hfb644_device_rk_p = zero
+                hfb644_device_rk_valid = C_Associated(Main_State%d_rk)
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, hfb644_vn)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, hfb644_vp)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, hfb644_vsn)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, hfb644_vsp)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, hfb644_vhbn)
+                Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, hfb644_vhbp)
+                Call gpu_transfer_audit_end('hfb644.d1s_pack_equiv.fields', 'D2H', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_vector_segment_d2h(Int(hfb644_idx - 1, C_Int), 1_C_Int, Main_State%d_brout, &
+                     hfb644_device_brout)
+                Call gpu_transfer_audit_end('hfb644.d1s_pack_equiv.brout', 'D2H', 8_i8, audit_t0)
+                If(hfb644_device_rk_valid) Then
+                   hfb644_rk_n_offset0 = Int((hfb644_n12 - 1) + (hfb644_ib - 1) * c_rk_stride, C_Int)
+                   hfb644_rk_p_offset0 = Int((hfb644_n12 - 1) + (hfb644_ib + nbx - 1) * c_rk_stride, C_Int)
+                   Call gpu_transfer_audit_begin(audit_t0)
+                   Call gpu_get_vector_segment_d2h(hfb644_rk_n_offset0, 1_C_Int, Main_State%d_rk, hfb644_device_rk_n)
+                   Call gpu_get_vector_segment_d2h(hfb644_rk_p_offset0, 1_C_Int, Main_State%d_rk, hfb644_device_rk_p)
+                   Call gpu_transfer_audit_end('hfb644.d1s_pack_equiv.rk_pair', 'D2H', 16_i8, audit_t0)
+                End If
+                Call hfb644_d1s_no_pair_pack_equiv_report(iiter, 'hfb643_after_cpu_order_pack', hfb644_idx, &
+                     hfb644_lane, hfb644_lane0, hfb644_local_idx, hfb644_ib, hfb644_nd, hfb644_n1, hfb644_n2, &
+                     hfb644_ja1, hfb644_ja2, hfb644_n12, hfb644_device_brout(1), hfb644_device_rk_n(1), &
+                     hfb644_device_rk_p(1), hfb644_device_rk_valid, hfb644_vn, hfb644_vp, hfb644_vsn, hfb644_vsp, &
+                     hfb644_vhbn, hfb644_vhbp)
+                Deallocate(hfb644_vn, hfb644_vp, hfb644_vsn, hfb644_vsp, hfb644_vhbn, hfb644_vhbp)
+             Else
+                Do iw=lout,lfile
+                   Write(iw,'(a,1x,a,i0,1x,a,i0,1x,a)') '[HFB644_D1S_PACK_EQUIV_TRACE]', &
+                        'iter=', iiter, 'idx=', hfb644_idx, 'status=invalid_pack_index'
+                   Flush(iw)
+                End Do
+             End If
+          End If
        Else
           ! gpu_launch_pack_skyrme owns every local packed lane directly on this path.
           Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
@@ -18304,6 +18364,271 @@ Contains
          'ln_p=', ln_term_p
     Call Flush(6)
   End Subroutine gogny_local_pack_point_trace_host
+  !=======================================================================
+  !> Map a packed brout index to the block/pair coordinates used by the local
+  !> Skyrme/Gogny pack.  This is diagnostic-only; it avoids relying on row-file
+  !> positions when tracing one resident GPU local-pack lane.
+  !=======================================================================
+  Subroutine hfb644_pack_index_map(idx, valid, lane, lane0, local_idx, trace_ib, trace_nd, n1, n2, ja1, ja2, n12)
+    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4
+
+    Integer(ipr), Intent(In) :: idx
+    Logical, Intent(Out) :: valid
+    Character(Len=*), Intent(Out) :: lane
+    Integer(ipr), Intent(Out) :: lane0, local_idx, trace_ib, trace_nd, n1, n2, ja1, ja2, n12
+
+    Integer(ipr) :: lane_base, tri_pos, pos
+
+    valid = .False.
+    lane = 'invalid'
+    lane0 = -1
+    local_idx = 0
+    trace_ib = 0
+    trace_nd = 0
+    n1 = 0
+    n2 = 0
+    ja1 = 0
+    ja2 = 0
+    n12 = 0
+    If(idx < 1 .Or. idx > nhhdim4) Return
+
+    lane_base = 0
+    If(idx <= nhhdim) Then
+       lane = 'n_ph'
+       lane0 = 0
+    Else If(idx <= nhhdim2) Then
+       lane = 'p_ph'
+       lane0 = 1
+       lane_base = nhhdim
+    Else If(idx <= nhhdim3) Then
+       lane = 'n_pair'
+       lane0 = 2
+       lane_base = nhhdim2
+    Else
+       lane = 'p_pair'
+       lane0 = 3
+       lane_base = nhhdim3
+    End If
+    local_idx = idx - lane_base
+    If(local_idx < 1) Return
+
+    Do trace_ib = 1, nb
+       trace_nd = id(trace_ib)
+       If(trace_nd <= 0) Cycle
+       If(local_idx < allibro(trace_ib) + 1) Cycle
+       If(local_idx > allibro(trace_ib) + trace_nd * (trace_nd + 1) / 2) Cycle
+       tri_pos = local_idx - allibro(trace_ib)
+       pos = 0
+       Do n1 = 1, trace_nd
+          Do n2 = 1, n1
+             pos = pos + 1
+             If(pos == tri_pos) Then
+                ja1 = ia(trace_ib) + n1
+                ja2 = ia(trace_ib) + n2
+                n12 = n1 + (n2 - 1) * trace_nd
+                valid = .True.
+                Return
+             End If
+          End Do
+       End Do
+    End Do
+  End Subroutine hfb644_pack_index_map
+  !=======================================================================
+  !> HFB-644 selected-lane CPU/device local-pack equivalence trace.
+  !>
+  !> HFB-643 proved that a resident CPU-order GPU local pack is still row-tail
+  !> rejected.  This trace copies only the selected device fields/scalars,
+  !> recomputes the original CPU scalar on host scratch using those device
+  !> inputs, and compares it to the resident device brout lane.
+  !=======================================================================
+  Subroutine hfb644_d1s_no_pair_pack_equiv_report(iteration, stage, idx, lane, lane0, local_idx, trace_ib, &
+       trace_nd, n1, n2, ja1, ja2, n12, device_brout, device_rk_n, device_rk_p, device_rk_valid, &
+       h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp)
+    Use HFBTHO, Only : lout, lfile, nbx, ns, Parity, y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, &
+         kindhfb, rk
+    Use HFBTHO_Gauss, Only : nghl
+    Use HFBTHO_Lipkin, Only : ala2
+
+    Integer(ipr), Intent(In) :: iteration, idx, lane0, local_idx, trace_ib, trace_nd, n1, n2, ja1, ja2, n12
+    Character(*), Intent(In) :: stage, lane
+    Real(pr), Intent(In) :: device_brout, device_rk_n, device_rk_p
+    Logical, Intent(In) :: device_rk_valid
+    Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
+
+    Integer(ipr) :: nsa, nsb, ssu1, ssd1, ssu2, ssd2, nsab, laplus, ihil, iw
+    Character(Len=16) :: branch
+    Real(pr) :: xlap, xlam, xlap2, xlam2, y, y2, xlamy, xlapy, xlamy2, xlapy2, xlampy
+    Real(pr) :: qhla1, qhla2, fi1r1, fi1r2, fi1z1, fi1z2, fi2d1, fi2d2
+    Real(pr) :: fiu1, fiu2, fiur1, fiur2, fiuz1, fiuz2, fiud2n1, fiud2n2
+    Real(pr) :: fid1, fid2, fidr1, fidr2, fidz1, fidz2, fidd2n1, fidd2n2
+    Real(pr) :: vh, hbh, vsh, fitw3, fitw4
+    Real(pr) :: sum_i0, sum_i1, sum_i2, sum_i3, host_scalar, delta
+    Real(pr) :: term_vn, term_vsn, term_vhbn, term_vp, term_vsp, term_vhbp
+    Real(pr) :: ln_term_n, ln_term_p, un, up, host_rk_n, host_rk_p, rk_n_used, rk_p_used
+
+    nsa = ns(ja1)
+    nsb = ns(ja2)
+    ssu1 = Max(nsa, 0)
+    ssd1 = Max(-nsa, 0)
+    ssu2 = Max(nsb, 0)
+    ssd2 = Max(-nsb, 0)
+    nsab = nsa + nsb
+    If(Parity) Then
+       laplus = (trace_ib + 1) / 2
+    Else
+       laplus = trace_ib
+    End If
+    xlap = Real(laplus, Kind=pr)
+    xlam = xlap - one
+    xlap2 = xlap * xlap
+    xlam2 = xlam * xlam
+    If(nsab /= 0) Then
+       If(nsb > 0) Then
+          branch = 'same_up'
+       Else
+          branch = 'same_down'
+       End If
+    Else
+       If(nsb > 0) Then
+          branch = 'mixed_down_up'
+       Else
+          branch = 'mixed_up_down'
+       End If
+    End If
+
+    sum_i0 = zero
+    sum_i1 = zero
+    sum_i2 = zero
+    sum_i3 = zero
+    term_vn = zero
+    term_vsn = zero
+    term_vhbn = zero
+    term_vp = zero
+    term_vsp = zero
+    term_vhbp = zero
+    ln_term_n = zero
+    ln_term_p = zero
+
+    Do ihil = 1, nghl
+       y = y_opt(ihil)
+       y2 = y * y
+       xlamy = xlam * y
+       xlapy = xlap * y
+       xlamy2 = xlam2 * y2
+       xlapy2 = xlap2 * y2
+       xlampy = xlamy + xlapy
+
+       qhla1 = QHLA_opt(ja1, ihil)
+       fi1r1 = FI1R_opt(ja1, ihil)
+       fi1z1 = FI1Z_opt(ja1, ihil)
+       fi2d1 = FI2D_opt(ja1, ihil)
+       qhla2 = QHLA_opt(ja2, ihil)
+       fi1r2 = FI1R_opt(ja2, ihil)
+       fi1z2 = FI1Z_opt(ja2, ihil)
+       fi2d2 = FI2D_opt(ja2, ihil)
+
+       fiu1 = qhla1 * ssu1
+       fiur1 = fi1r1 * ssu1
+       fiuz1 = fi1z1 * ssu1
+       fiud2n1 = (fi2d1 - xlamy2 * qhla1) * ssu1
+       fid1 = qhla1 * ssd1
+       fidr1 = fi1r1 * ssd1
+       fidz1 = fi1z1 * ssd1
+       fidd2n1 = (fi2d1 - xlapy2 * qhla1) * ssd1
+       fiu2 = qhla2 * ssu2
+       fiur2 = fi1r2 * ssu2
+       fiuz2 = fi1z2 * ssu2
+       fiud2n2 = (fi2d2 - xlamy2 * qhla2) * ssu2
+       fid2 = qhla2 * ssd2
+       fidr2 = fi1r2 * ssd2
+       fidz2 = fi1z2 * ssd2
+       fidd2n2 = (fi2d2 - xlapy2 * qhla2) * ssd2
+
+       If(nsab /= 0) Then
+          If(nsb > 0) Then
+             vh = fiu1 * fiu2
+             hbh = vh * xlamy2 + fiur1 * fiur2 + fiuz1 * fiuz2
+             vsh = (fiur1 * fiu2 + fiur2 * fiu1) * xlamy
+          Else
+             vh = fid1 * fid2
+             hbh = vh * xlapy2 + fidr1 * fidr2 + fidz1 * fidz2
+             vsh = -(fidr1 * fid2 + fidr2 * fid1) * xlapy
+          End If
+          term_vn = term_vn + vh * h_vn(ihil)
+          term_vsn = term_vsn + vsh * h_vsn(ihil)
+          term_vhbn = term_vhbn + hbh * h_vhbn(ihil)
+          term_vp = term_vp + vh * h_vp(ihil)
+          term_vsp = term_vsp + vsh * h_vsp(ihil)
+          term_vhbp = term_vhbp + hbh * h_vhbp(ihil)
+       Else
+          If(nsb > 0) Then
+             fitw3 = -fidz1 * fiu2
+             fitw4 = fiuz2 * fid1
+             vsh = -fidr1 * fiuz2 + fiur2 * fidz1 + fitw3 * xlamy - fitw4 * xlapy
+          Else
+             fitw3 = -fidz2 * fiu1
+             fitw4 = fiuz1 * fid2
+             vsh = fiur1 * fidz2 - fidr2 * fiuz1 - fitw4 * xlapy + fitw3 * xlamy
+          End If
+          term_vsn = term_vsn + vsh * h_vsn(ihil)
+          term_vsp = term_vsp + vsh * h_vsp(ihil)
+       End If
+    End Do
+
+    host_rk_n = zero
+    host_rk_p = zero
+    rk_n_used = zero
+    rk_p_used = zero
+    If(n12 >= 1 .And. n12 <= Size(rk, 1) .And. trace_ib <= Size(rk, 2)) host_rk_n = rk(n12, trace_ib)
+    If(n12 >= 1 .And. n12 <= Size(rk, 1) .And. trace_ib + nbx <= Size(rk, 2)) &
+         host_rk_p = rk(n12, trace_ib + nbx)
+    rk_n_used = Merge(device_rk_n, host_rk_n, device_rk_valid)
+    rk_p_used = Merge(device_rk_p, host_rk_p, device_rk_valid)
+
+    sum_i0 = term_vn + term_vsn + term_vhbn
+    sum_i1 = term_vp + term_vsp + term_vhbp
+    If(kindhfb < 0) Then
+       un = zero
+       up = zero
+       If(n1 == n2) Then
+          un = -ala2(1)
+          up = -ala2(2)
+       End If
+       ln_term_n = two * (ala2(1) * rk_n_used + un)
+       ln_term_p = two * (ala2(2) * rk_p_used + up)
+       sum_i0 = sum_i0 + ln_term_n
+       sum_i1 = sum_i1 + ln_term_p
+    End If
+
+    Select Case(lane0)
+    Case(0)
+       host_scalar = sum_i0
+    Case(1)
+       host_scalar = sum_i1
+    Case(2)
+       host_scalar = sum_i2
+    Case(3)
+       host_scalar = sum_i3
+    Case Default
+       host_scalar = zero
+    End Select
+    delta = device_brout - host_scalar
+
+    Do iw = lout, lfile
+       Write(iw,'(a,1x,a,i0,1x,3(a,a,1x),10(a,i0,1x),a,l1,1x,18(a,es24.16,1x))') &
+            '[HFB644_D1S_PACK_EQUIV_TRACE]', 'iter=', iteration, 'stage=', Trim(stage), &
+            'lane=', Trim(lane), 'branch=', Trim(branch), 'idx=', idx, 'lane0=', lane0, &
+            'local_idx=', local_idx, 'ib=', trace_ib, 'nd=', trace_nd, 'n1=', n1, 'n2=', n2, &
+            'ja1=', ja1, 'ja2=', ja2, 'n12=', n12, 'device_rk_valid=', device_rk_valid, &
+            'cpu_shadow=', host_scalar, 'device_brout=', device_brout, 'delta=', delta, &
+            'abs_delta=', Abs(delta), 'sum_i0=', sum_i0, 'sum_i1=', sum_i1, 'sum_i2=', sum_i2, &
+            'sum_i3=', sum_i3, 'host_rk_n=', host_rk_n, 'device_rk_n=', device_rk_n, &
+            'host_rk_p=', host_rk_p, 'device_rk_p=', device_rk_p, 'vn=', term_vn, &
+            'vsn=', term_vsn, 'vhbn=', term_vhbn, 'vp=', term_vp, 'vsp=', term_vsp, &
+            'vhbp=', term_vhbp
+       Flush(iw)
+    End Do
+  End Subroutine hfb644_d1s_no_pair_pack_equiv_report
   !=======================================================================
   !> The routine calculates the Legendre nodes and points needed to compute the integral
   !>
@@ -21324,6 +21649,63 @@ Contains
 			    End If
 			    hfb505_local_pack_source_extra_idx = hfb505_local_pack_source_extra_value
 			  End Function hfb505_local_pack_source_extra_idx
+			  !=======================================================================
+			  Subroutine hfb644_d1s_pack_equiv_trace_init()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length
+			    Character(Len=32) :: env_value
+
+			    If(hfb644_pack_equiv_initialized) Return
+			    env_value = ''
+			    Call Get_Environment_Variable('HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE', &
+			         Value=env_value, Length=env_length, Status=env_status)
+			    If(env_status == 0 .And. env_length > 0) Then
+			       env_value = Adjustl(env_value)
+			       hfb644_pack_equiv_enabled = env_value(1:1) == '1' .Or. &
+			            env_value(1:1) == 'T' .Or. env_value(1:1) == 't' .Or. &
+			            env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+			    End If
+			    env_value = ''
+			    Call Get_Environment_Variable('HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE_START', &
+			         Value=env_value, Length=env_length, Status=env_status)
+			    If(env_status == 0 .And. env_length > 0) &
+			         Read(env_value(1:env_length), *, Err=95644) hfb644_pack_equiv_start
+95644			    Continue
+			    env_value = ''
+			    Call Get_Environment_Variable('HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE_END', &
+			         Value=env_value, Length=env_length, Status=env_status)
+			    If(env_status == 0 .And. env_length > 0) &
+			         Read(env_value(1:env_length), *, Err=95645) hfb644_pack_equiv_end
+95645			    Continue
+			    env_value = ''
+			    Call Get_Environment_Variable('HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE_IDX', &
+			         Value=env_value, Length=env_length, Status=env_status)
+			    If(env_status == 0 .And. env_length > 0) &
+			         Read(env_value(1:env_length), *, Err=95646) hfb644_pack_equiv_idx
+95646			    Continue
+			    If(hfb644_pack_equiv_end < hfb644_pack_equiv_start) &
+			         hfb644_pack_equiv_end = hfb644_pack_equiv_start
+			    If(hfb644_pack_equiv_idx < 1) hfb644_pack_equiv_idx = 1
+			    hfb644_pack_equiv_initialized = .True.
+			  End Subroutine hfb644_d1s_pack_equiv_trace_init
+			  !=======================================================================
+			  Logical Function hfb644_d1s_pack_equiv_trace_active(iteration)
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr), Intent(In) :: iteration
+
+			    Call hfb644_d1s_pack_equiv_trace_init()
+			    hfb644_d1s_pack_equiv_trace_active = hfb644_pack_equiv_enabled .And. &
+			         iteration >= hfb644_pack_equiv_start .And. iteration <= hfb644_pack_equiv_end
+			  End Function hfb644_d1s_pack_equiv_trace_active
+			  !=======================================================================
+			  Integer(ipr) Function hfb644_d1s_pack_equiv_trace_idx()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Call hfb644_d1s_pack_equiv_trace_init()
+			    hfb644_d1s_pack_equiv_trace_idx = hfb644_pack_equiv_idx
+			  End Function hfb644_d1s_pack_equiv_trace_idx
 			  !=======================================================================
 			  Logical Function hfb524_gogny_increment_trace_enabled()
 			    Use HFBTHO_utilities, Only: ipr

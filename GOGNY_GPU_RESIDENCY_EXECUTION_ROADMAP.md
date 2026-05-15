@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 13:45 UTC
+Last updated: 2026-05-15 13:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-643 adds and rejects a default-off resident
+Latest validation increment: HFB-644 adds a default-off HFB643 companion
+selected-lane local-pack equivalence trace. The trace copies only the selected
+resident no-pair D1S device fields and selected `brout`/`rk` scalars, then
+recomputes the original CPU local-pack scalar on host scratch using those
+device inputs. This is audit telemetry only; it is not promotion evidence and
+adds trace D2H when enabled. After fixing an initial output-format bug, rebuild
+passed (`0:57.72`, max RSS `590816 KB`, known `iz_abdc` warning only).
+Source-default Cr50 remains clean (`45/45`, energy `-441.183151`, sustained
+GPU, `H2D/D2H=1.042/1.064 MiB`, wall `10.8 s`). HFB643+HFB644 min-31 traces
+remain row-rejected as expected (`50/45`) but identify two local-pack lanes as
+CPU/device equivalent: `idx=1` matches at `abs_delta=2.56e-13` and `idx=326`
+matches at `abs_delta=1.14e-13`, with host/device `rk` scalars identical in
+both probes. These lanes are therefore not the first local-pack scalar
+divergence source. The next useful discriminator is either a compact multi-lane
+HFB644 scan or, if more lanes remain roundoff-equivalent, a post-local-pack
+residual/Gogny-increment/Broyden row-decision trace.
+
+Previous validation increment: HFB-643 adds and rejects a default-off resident
 D1S `icou=-4` min-31 local-pack discriminator. It keeps HFB581 resident
 density/field ownership and replaces the normal one-thread-per-packed-lane GPU
 local pack with a one-thread-per-HFB-block kernel that loops `ihil`, `N1`, and

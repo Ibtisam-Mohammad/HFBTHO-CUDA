@@ -1,0 +1,133 @@
+{
+  "id": "HFB-644",
+  "title": "Add selected-lane D1S CPU/device local-pack equivalence trace",
+  "date_utc": "2026-05-15",
+  "classification": "accepted_diagnostic_trace_negative_localization",
+  "summary": "Added a default-off HFB643 companion trace that copies only one selected packed lane's resident no-pair D1S device fields plus selected brout/rk scalars, recomputes the original CPU local-pack scalar on host scratch using those device inputs, and reports the CPU-shadow versus device-pack delta. The first two checked lanes at the Cr50 D1S icou=-4 min-31 boundary match to roundoff, so they are not the first row-tail divergence producer.",
+  "physics_interpretation": {
+    "what_changed": "Instrumentation only. The HFB644 trace is gated by HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE and runs only inside the default-off HFB643 D1S icou=-4 tail CPU-order device-pack path.",
+    "why_it_matters": "HFB642 showed that original CPU local-pack ownership restores min-31 row count while device fields and GPU Broyden can be retained. HFB643 showed that moving CPU-order pack topology to GPU is still row-rejected. HFB644 now tests selected packed lanes with identical device field and rk inputs to distinguish a scalar local-pack formula/source mismatch from downstream fixed-point sensitivity.",
+    "result": "Packed lane 1 and lane 326 both match the CPU-shadow scalar to about 1e-13 at iteration 31. Host and device rk scalars are identical for both probes. These lanes are not the local-pack divergence source.",
+    "remaining_blocker": "The strict row-tail rejection remains. The next discriminator should search more packed lanes in one run or compare full/blocked lane statistics after local pack before Gogny/Broyden feedback."
+  },
+  "source_changes": [
+    "Added HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE, START, END, and IDX controls.",
+    "Added hfb644_pack_index_map to map a packed brout index to lane/block/N1/N2 metadata.",
+    "Added hfb644_d1s_no_pair_pack_equiv_report to recompute a no-pair D1S CPU-shadow local-pack scalar from copied resident device fields and selected device rk scalars.",
+    "The trace copies six field arrays once for the selected iteration and copies only the selected brout and two rk scalars."
+  ],
+  "validation": {
+    "policy_and_json": {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && python3 -m json.tool metadata/hfb644_pack_equivalence_trace.json >/dev/null && python3 -m unittest tools.test_gogny_solver_env_policy -q && git diff --check",
+      "status": "passed",
+      "tests": 136,
+      "wall_time": "0:00.45",
+      "max_rss_kb": 22284
+    },
+    "build_initial": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:55.09",
+      "max_rss_kb": 590680,
+      "notes": "Known hfbtho_gpu_kernels.cu iz_abdc warning only."
+    },
+    "failed_format_probe": {
+      "run_dir": "audit_runs/hfb644_pack_equiv_idx1_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 2,
+      "solver": "ended_marker_missing",
+      "cause": "Fortran trace format mismatch: expected REAL but got LOGICAL in HFB644 output line.",
+      "fix": "Corrected HFB644 write format to 10 integer fields and 18 real fields."
+    },
+    "build_after_format_fix": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:57.72",
+      "max_rss_kb": 590816,
+      "notes": "Known hfbtho_gpu_kernels.cu iz_abdc warning only."
+    },
+    "source_default_control": {
+      "run_dir": "audit_runs/hfb644_source_default_control_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 10.8,
+      "wall_time_wrapper": "0:12.11",
+      "max_rss_kb": 370864,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.076 MiB/2x"
+      ]
+    },
+    "idx1_trace": {
+      "run_dir": "audit_runs/hfb644_pack_equiv_idx1_fixed_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "env": [
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-6",
+        "HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK=1",
+        "HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE=1",
+        "HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE_START=31",
+        "HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE_END=31",
+        "HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE_IDX=1"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 21.2,
+      "rows": "50/45",
+      "row_status": "near_threshold_tail:first_mismatch=40,row_delta=5,tail_si=2e-08,final_payload_diff=0",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.090,
+      "trace": {
+        "idx": 1,
+        "lane": "n_ph",
+        "branch": "same_up",
+        "cpu_shadow": 106.60431748023402,
+        "device_brout": 106.60431748023376,
+        "delta": -2.5579538487363607e-13,
+        "host_rk_n": 1.9909014374299916,
+        "device_rk_n": 1.9909014374299916,
+        "host_rk_p": 1.9881740040597231,
+        "device_rk_p": 1.9881740040597231
+      }
+    },
+    "idx326_trace": {
+      "run_dir": "audit_runs/hfb644_pack_equiv_idx326_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 20.2,
+      "rows": "50/45",
+      "row_status": "near_threshold_tail:first_mismatch=40,row_delta=5,tail_si=2e-08,final_payload_diff=0",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.090,
+      "trace": {
+        "idx": 326,
+        "lane": "n_ph",
+        "branch": "same_down",
+        "cpu_shadow": 103.31393354752136,
+        "device_brout": 103.31393354752147,
+        "delta": 1.1368683772161603e-13,
+        "host_rk_n": 1.938408474066692,
+        "device_rk_n": 1.938408474066692,
+        "host_rk_p": 1.9139367923293478,
+        "device_rk_p": 1.9139367923293478
+      }
+    }
+  },
+  "promotion_decision": {
+    "promote": false,
+    "reason": "HFB644 is trace-only audit telemetry. It adds D2H traffic when enabled and does not repair the HFB643 row rejection."
+  },
+  "next_actions": [
+    "Extend HFB644 from one selected IDX to a compact multi-lane scan so one run can identify the first local-pack scalar divergence, if any.",
+    "If local-pack scalar deltas remain roundoff across representative lanes, shift the min-31 blocker search to post-local-pack residual vector selection, Gogny increment, or Broyden row/reporting decisions."
+  ]
+}

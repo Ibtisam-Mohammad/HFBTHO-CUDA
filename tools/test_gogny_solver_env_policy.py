@@ -1448,6 +1448,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("for (int N1 = 1; N1 <= nd; ++N1)", pack)
         self.assertIn("for (int N2 = 1; N2 <= N1; ++N2)", pack)
 
+    def test_hfb644_d1s_pack_equivalence_trace_is_default_off_and_selected_lane(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE", policy)
+        self.assertIn("hfb644_pack_equiv_enabled = .False.", solver)
+        self.assertIn("hfb644_d1s_pack_equiv_trace_active", solver)
+        self.assertIn("hfb644_d1s_pack_equiv_trace_idx", solver)
+        self.assertIn("hfb644_pack_index_map", solver)
+        self.assertIn("hfb644_d1s_no_pair_pack_equiv_report", solver)
+        self.assertIn("[HFB644_D1S_PACK_EQUIV_TRACE]", solver)
+        self.assertIn("hfb644.d1s_pack_equiv.fields", solver)
+        self.assertIn("hfb644.d1s_pack_equiv.brout", solver)
+        self.assertIn("hfb644.d1s_pack_equiv.rk_pair", solver)
+        self.assertIn("HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE(_START|_END|_IDX)?", policy)
+        self.assertIn("hfb643_d1s_tail_cpu_order_pack_active", solver)
+
     def test_hfb613_gpu_field_scalar_packet_is_cached(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
