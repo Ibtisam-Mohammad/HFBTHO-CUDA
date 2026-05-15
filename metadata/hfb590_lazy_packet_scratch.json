@@ -1,0 +1,112 @@
+{
+  "id": "HFB-590",
+  "title": "Lazy allocate D1S packet scratch buffers",
+  "date_utc": "2026-05-15",
+  "status": "accepted-source-level-residency-performance-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gpu_state.f90 stops allocating D1S ro/dj, compact paired-field, and no-pair field packet scratch buffers in gpu_state_ensure_capacity().",
+    "code/src/hfbtho_densit_gpu.f90 lazily allocates d_d1s_ro_dj_mirror_persist only when the packed ro/dj D2H mirror is active.",
+    "code/src/hfbtho_gpu_state.f90 lazily allocates d_d1s_compact_field_bulk_persist and d_d1s_no_pair_field_bulk_persist in their specific compact field-sync paths.",
+    "tools/test_gogny_solver_env_policy.py adds a structural guard that packet scratch buffers are not part of base GPU-state capacity allocation."
+  ],
+  "physics_scope": {
+    "functional": "D1S compact density/field packet scratch allocation for Gogny GPU runs",
+    "methodology": "Keep the same transfer packets and field/density values, but allocate scratch buffers only when their owning path is actually active.",
+    "why_safe": "The lazy allocations happen immediately before the same kernels/copies that already consumed the buffers. No density, local-field, finite-range, Broyden, stop, or observable arithmetic is changed.",
+    "memory_effect": {
+      "base_persistent_density_field_mesh_before_columns": 64,
+      "base_persistent_density_field_mesh_after_columns": 50,
+      "active_no_pair_path_scratch_saved_columns": 6,
+      "nghl_1600_saved_bytes_on_active_no_pair_path": 76800,
+      "nghl_1600_base_trace_bytes": 640000
+    },
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not remove densit.ro_dj_bulk or state.field_arrays_d1s_compact_no_pair_bulk.",
+      "This is not a transfer-byte reduction; it is allocation/memory-footprint cleanup."
+    ]
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 118 tests in 1.480s OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -j2",
+      "result": "passed",
+      "wall_time_sec": 43.26,
+      "max_rss_kb": 583544
+    }
+  },
+  "runtime_validation": {
+    "cr50_default_path": {
+      "run_dir": "audit_runs/hfb590_cr50_lazy_packet_scratch_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb589_cr50_compact_field_packet_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.0,
+      "wall_time_sec": 13.68,
+      "max_rss_kb": 372004,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 62.6,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2480-3455",
+      "persistent_density_field_mesh_trace": "nghl=1600 bytes=640000 mib=6.10352e-01",
+      "h2d_mib": 1.683,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log or hfbtho.out; solver ended without errors."
+    },
+    "pb208_fullchain_opt_in": {
+      "run_dir": "audit_runs/hfb590_pb208_fullchain_lazy_packet_scratch_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb589_pb208_fullchain_compact_field_packet_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.4,
+      "wall_time_sec": 19.73,
+      "max_rss_kb": 488276,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "4.547474e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.2,
+      "gpu_mean_util_pct": 73.4,
+      "gpu_max_util_pct": 97,
+      "gpu_memory_mib": "2480-4505",
+      "persistent_density_field_mesh_trace": "nghl=1600 bytes=640000 mib=6.10352e-01",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log or hfbtho.out; solver ended without errors."
+    }
+  },
+  "scientific_interpretation": [
+    "HFB590 removes unnecessary scratch allocation from base GPU state while keeping the same active no-pair transfer and field-authority semantics.",
+    "Strict row and final-observable parity are preserved on Cr50 and Pb208.",
+    "The active no-pair path still allocates the ro/dj mirror and no-pair field packet when needed, but no longer allocates the unused paired-field compact packet.",
+    "The dominant publication blocker remains CPU field authority: densit.ro_dj_bulk D2H plus state.field_arrays_d1s_compact_no_pair_bulk H2D."
+  ],
+  "next_steps": [
+    "Continue C5/C13 work on row-safe removal of the CPU density/field authority boundary.",
+    "Avoid adding always-on scratch buffers for validation-only variants; keep packet scratch path-local.",
+    "Use Cr50 as the strict row discriminator for any earlier device-field or mirror-none activation."
+  ]
+}

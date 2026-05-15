@@ -317,9 +317,6 @@ Contains
     Call gpu_allocate_matrices(nghl, 2_4, d_sfiz_persist)
     Call gpu_allocate_matrices(nghl, 2_4, d_srfi_persist)
     Call gpu_allocate_matrices(nghl, 2_4, d_sfir_persist)
-    Call gpu_allocate_matrices(nghl, 4_4, d_d1s_ro_dj_mirror_persist)
-    Call gpu_allocate_matrices(nghl, 6_4, d_d1s_compact_field_bulk_persist)
-    Call gpu_allocate_matrices(nghl, 4_4, d_d1s_no_pair_field_bulk_persist)
     
     ! Allocate skyrme fields
     Call gpu_allocate_matrices(nghl, 1_4, d_vn_persist)
@@ -365,7 +362,7 @@ Contains
     wdcori_ready = .False.
     mesh_ready = .False.
     If (gogny_residency_trace_is_enabled()) Then
-       bytes_total = Int(nghl, i8) * 64_i8 * 8_i8
+       bytes_total = Int(nghl, i8) * 50_i8 * 8_i8
        mib = Real(bytes_total, Kind=pr) / (1024.0_pr * 1024.0_pr)
        Write(*,'(a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
             'owner=', 'persistent_density_field_mesh', 'nghl=', Int(nghl, i8), 'bytes=', bytes_total, 'mib=', mib
@@ -1115,6 +1112,8 @@ Contains
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
 
+    If(.Not. C_Associated(d_d1s_compact_field_bulk_persist)) &
+       Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)
     If((.Not. Allocated(d1s_compact_field_bulk_host)) .Or. &
          d1s_compact_field_bulk_nghl /= Size(h_vn)) Then
        If(Allocated(d1s_compact_field_bulk_host)) Deallocate(d1s_compact_field_bulk_host)
@@ -1162,6 +1161,8 @@ Contains
     Call gpu_state_ensure_capacity(c_nghl)
 
     If(hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
+       If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+          Call gpu_allocate_matrices(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)
        If((.Not. Allocated(d1s_no_pair_field_bulk_host)) .Or. &
             d1s_no_pair_field_bulk_nghl /= Size(h_vn)) Then
           If(Allocated(d1s_no_pair_field_bulk_host)) Deallocate(d1s_no_pair_field_bulk_host)

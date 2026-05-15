@@ -193,6 +193,12 @@ as one six-column packet and the 14 inactive local-field arrays are zeroed in
 the unpack kernel. Current Cr50/Pb208 D1S `icou=-4` production evidence uses
 the no-pair path, so HFB-589 is source-level readiness and no-regression
 evidence for the active path, not a transfer-byte reduction claim.
+HFB-590 makes D1S packet scratch allocation path-local: base GPU state no
+longer allocates the ro/dj mirror packet, the paired compact-field packet, or
+the no-pair field packet until the owning path asks for them. Cr50 and Pb208
+remain exact, while `persistent_density_field_mesh` trace returns to
+`50*nghl*8` bytes (`640000` bytes for `nghl=1600`). This is memory/allocation
+cleanup, not transfer-byte progress.
 
 ## Source Of Truth
 

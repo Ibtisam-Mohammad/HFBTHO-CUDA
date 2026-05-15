@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 04:58 UTC
+Last updated: 2026-05-15 05:03 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,17 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-589 applies the HFB-588 launch-fusion pattern
+Latest validation increment: HFB-590 makes D1S packet scratch allocation
+path-local. The base persistent density/field/mesh allocation no longer
+preallocates the ro/dj mirror packet, paired compact-field packet, or no-pair
+field packet; each is allocated only by the path that consumes it. Cr50 remains
+exact at `45/45`, sustained, and `H2D/D2H=1.683/1.791 MiB`; Pb208 full-chain
+remains exact at `39/39`, sustained, and `1.448/1.366 MiB`. The traced base
+`persistent_density_field_mesh` memory is back to `50*nghl*8` bytes
+(`640000` bytes for `nghl=1600`). This is memory/allocation cleanup, not a
+current transfer-byte reduction.
+
+Previous validation increment: HFB-589 applies the HFB-588 launch-fusion pattern
 to the retained non-no-pair compact D1S field-sync variant. The compact paired
 path now stages `vn/vp/dvn/dvp/vsn/vsp` through one six-column packet and uses
 one unpack/zero kernel for the 14 inactive local-field arrays. Current
@@ -3689,6 +3699,8 @@ Immediate next milestone:
   zeroing, removing 16 separate zero launches per compact no-pair field sync.
 - [x] HFB-589: pack the retained non-no-pair compact D1S field-sync variant
   and fuse its inactive local-field zeroing into the compact unpack kernel.
+- [x] HFB-590: lazy-allocate D1S ro/dj and compact-field packet scratch buffers
+  only in the paths that actually consume them.
 - [x] HFB-418: close the resident local-pack Lipkin-Nogami p-h term gap under
   existing source guards.
 - [x] HFB-419: trim finite-temperature fallback brout seed upload to packed HFB

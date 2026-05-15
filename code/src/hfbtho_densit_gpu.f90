@@ -794,6 +794,8 @@ Contains
                 Allocate(d1s_ro_dj_bulk_mirror_host(4*nghl))
                 d1s_ro_dj_bulk_mirror_nghl = nghl
              End If
+             If(.Not. C_Associated(d_d1s_ro_dj_mirror_persist)) &
+                Call gpu_allocate_matrices(c_nghl, 4, d_d1s_ro_dj_mirror_persist)
              Call gpu_pack_density_ro_dj_bulk(c_nghl, d_ro_persist, d_dj_persist, d_d1s_ro_dj_mirror_persist)
              Call gpu_transfer_audit_begin(audit_t0)
              Call gpu_get_matrix_d2h(c_nghl, 4, d_d1s_ro_dj_mirror_persist, d1s_ro_dj_bulk_mirror_host)

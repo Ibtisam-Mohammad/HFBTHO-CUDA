@@ -298,6 +298,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_pack_density_ro_dj_bulk", gpu_bridge)
         self.assertIn("k_pack_density_ro_dj_bulk", kernels)
         self.assertIn("densit.ro_dj_bulk", densit_gpu)
+        self.assertIn("Call gpu_allocate_matrices(c_nghl, 4, d_d1s_ro_dj_mirror_persist)", densit_gpu)
         self.assertIn("HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR", policy)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
@@ -1357,10 +1358,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_copy_matrix_h2d(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", sync)
         self.assertIn("Call gpu_unpack_d1s_compact_fields", sync)
         self.assertNotIn("Call gpu_zero_matrix", sync)
+        self.assertIn("Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", sync)
         self.assertIn("Subroutine gpu_unpack_d1s_compact_fields", bridge)
         self.assertIn("void gpu_unpack_d1s_compact_fields", kernels)
         self.assertIn("d_dvn[idx] = d_packet[2 * nghl + idx];", kernels)
         self.assertIn("d_vSFIRp[idx] = 0.0;", kernels)
+
+    def test_hfb590_packet_scratch_buffers_are_lazy_allocated(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        ensure = state.split("Subroutine gpu_state_ensure_capacity", 1)[1].split(
+            "End Subroutine gpu_state_ensure_capacity", 1
+        )[0]
+        no_pair_sync = state.split("Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1
+        )[0]
+        compact_sync = state.split("Subroutine gpu_state_sync_d1s_compact_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_field_arrays", 1
+        )[0]
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertNotIn("d_d1s_ro_dj_mirror_persist)", ensure)
+        self.assertNotIn("d_d1s_compact_field_bulk_persist)", ensure)
+        self.assertNotIn("d_d1s_no_pair_field_bulk_persist)", ensure)
+        self.assertIn("bytes_total = Int(nghl, i8) * 50_i8 * 8_i8", ensure)
+        self.assertIn("Call gpu_allocate_matrices(c_nghl, 4, d_d1s_ro_dj_mirror_persist)", densit)
+        self.assertIn("Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", compact_sync)
+        self.assertIn("Call gpu_allocate_matrices(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)", no_pair_sync)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
