@@ -441,7 +441,8 @@ void gpu_unpack_d1s_no_pair_fields(
 }
 
 __global__ void k_unpack_d1s_no_pair_fields_device_spin(
-    int nghl, const double* d_packet, const double* d_ro, double crdj0, double crdj1,
+    int nghl, const double* d_packet, const double* d_ro, const double* d_dj, int add_central_spin,
+    double crdj0, double crdj1,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
     double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
     double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
@@ -457,9 +458,22 @@ __global__ void k_unpack_d1s_no_pair_fields_device_spin(
     double rho1 = ro_n - ro_p;
     double t_udj0 = crdj0 * rho0;
     double t_udj1 = crdj1 * rho1;
+    double vn = d_packet[idx];
+    double vp = d_packet[nghl + idx];
 
-    d_vn[idx] = d_packet[idx];
-    d_vp[idx] = d_packet[nghl + idx];
+    if (add_central_spin != 0 && d_dj != NULL) {
+        double dj_n = d_dj[idx];
+        double dj_p = d_dj[nghl + idx];
+        double dj0 = dj_n + dj_p;
+        double dj1 = dj_n - dj_p;
+        double t_ur0 = crdj0 * dj0;
+        double t_ur1 = crdj1 * dj1;
+        vn += t_ur0 + t_ur1;
+        vp += t_ur0 - t_ur1;
+    }
+
+    d_vn[idx] = vn;
+    d_vp[idx] = vp;
     d_vsn[idx] = t_udj0 + t_udj1;
     d_vsp[idx] = t_udj0 - t_udj1;
     d_dvn[idx] = 0.0;
@@ -481,7 +495,7 @@ __global__ void k_unpack_d1s_no_pair_fields_device_spin(
 }
 
 void gpu_unpack_d1s_no_pair_fields_device_spin(
-    int nghl, double* d_packet, double* d_ro, double crdj0, double crdj1,
+    int nghl, double* d_packet, double* d_ro, double* d_dj, int add_central_spin, double crdj0, double crdj1,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
     double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
     double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
@@ -491,7 +505,7 @@ void gpu_unpack_d1s_no_pair_fields_device_spin(
     if (nghl <= 0) return;
     int threads = 256;
     int blocks = (nghl + threads - 1) / threads;
-    k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, crdj0, crdj1,
+    k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, d_dj, add_central_spin, crdj0, crdj1,
         d_vn, d_vp, d_vsn, d_vsp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,

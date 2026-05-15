@@ -390,6 +390,39 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled()", gpu_state)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
+    def test_hfb659_d1s_ro_only_spin_device_is_opt_in_and_repairs_central_spin(self) -> None:
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE")
+        }
+
+        self.assertIn("HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE", utilities)
+        self.assertIn("hfb659_d1s_ro_only_spin_device_enabled = .False.", utilities)
+        self.assertIn("densit_host_mirror_d1s_local_ro_only_spin_device = 6_ipr", utilities)
+        self.assertIn("hfb659_d1s_ro_only_spin_device_is_enabled()", solver)
+        self.assertIn("hfb653_d1s_spin_orbit_device_unpack_is_enabled()", solver)
+        self.assertIn("gpu_expect_takeover_active = gpu_expect_takeover_active .Or. &", solver)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)", solver)
+        self.assertIn("hfb659_ro_only_spin_device_active = hfb659_d1s_ro_only_spin_device_is_enabled()", solver)
+        self.assertIn("gpu_expect_local_edf_reductions", solver)
+        self.assertIn("hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &", solver)
+        self.assertIn("d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device", densit_gpu)
+        self.assertIn("dj = zero", densit_gpu)
+        self.assertIn("device_spin_central_repair", gpu_state)
+        self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device", gpu_state)
+        self.assertIn("d_dj_persist, Merge(1_C_INT, 0_C_INT, device_spin_central_repair)", gpu_state)
+        self.assertIn("add_central_spin", gpu_bridge)
+        self.assertIn("double dj0 = dj_n + dj_p;", kernels)
+        self.assertIn("vn += t_ur0 + t_ur1;", kernels)
+        self.assertIn("vp += t_ur0 - t_ur1;", kernels)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("gogny_field_source_label", solver)

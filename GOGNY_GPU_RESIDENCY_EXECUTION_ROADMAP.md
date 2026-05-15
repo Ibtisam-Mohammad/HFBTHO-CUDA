@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 16:45 UTC
+Last updated: 2026-05-15 17:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -5759,7 +5759,39 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
-## Latest Source/Evidence Update: HFB-658
+## Latest Source/Evidence Update: HFB-659
+
+HFB-659 adds a default-off small-D1S no-Coulomb probe for the remaining
+`densit.ro_dj_bulk` boundary.  With
+`HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1`, `compute_densit_gpu()` mirrors only
+`ro` to host in the scoped non-final local-no-tau path, leaves resident `dj` on
+device, restores the omitted central spin-orbit field contribution during the
+HFB-653 no-pair field unpack, and repairs local-EDF scalar reporting from the
+resident GPU local-EDF reduction through the later mirror-none tail.
+
+Evidence: default-off Cr50 D1S no-Coulomb remains unchanged at energy diff `0`,
+final observable diff `9.999999e-07`, rows `60/62` with the known
+`near_threshold_tail`, sustained GPU, and H2D/D2H `0.805/1.593 MiB`.
+The HFB-659 opt-in run is solver-clean, energy diff `0`, final observable diff
+`1.0e-06`, sustained GPU, and replaces `D2H:densit.ro_dj_bulk 31x/1.514 MiB`
+with `D2H:densit.ro 31x/0.757 MiB`; total D2H drops to `0.838 MiB`. The
+iterative row-energy corruption from the first ro-only attempt is fixed by the
+resident GPU row-expect path, but the candidate still converges in `67`
+iterations against CPU `60` (`69/62` rows, first value mismatch is `xmix` row
+29), so this is not source-default or HFB-108 publication evidence. The Cr50
+D1S icou=-4 guard remains solver-clean at `45/45`, energy diff `0`, final
+observable diff `9.999999e-07`, H2D/D2H `1.042/1.064 MiB`. Policy tests pass
+(`140` tests), `git diff --check` passes, and the fresh GPU build passes
+(`1:30.08`, max RSS `601340 KB`, known `iz_abdc` warning only).
+
+Current interpretation: the ro-only mirror plus device spin-orbit/scalar repair
+is a real transfer mechanism and cuts the dominant D2H by about `47%`, but it
+still changes near-floor Broyden/xmix trajectory.  Next work should either make
+this correction trajectory-equivalent enough for promotion or move the coupled
+fixed-point residual/Broyden owner to device before defaulting the ro-only
+mirror.
+
+## Prior Source/Evidence Update: HFB-658
 
 HFB-658 promotes resident scalar metadata for the small D1S no-Coulomb
 HFB-655/HFB-656/HFB-657 source-default final envelope. The change is deliberately

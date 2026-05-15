@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-658",
-  "updated_utc": "2026-05-15T16:58:00Z",
+  "latest_issue": "HFB-659",
+  "updated_utc": "2026-05-15T17:20:00Z",
+  "latest_hfb659_evidence": {
+    "metadata": "metadata/hfb659_small_nocoul_ro_only_spin_device_probe.json",
+    "classification": "HFB-659 adds a default-off small-D1S no-Coulomb ro-only density mirror probe with resident d_dj spin-current field repair; it is validation-only and not publication-promotable.",
+    "summary": "HFB-659 introduces HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE, default false. In the scoped small D1S no-Coulomb hot loop it omits host dj from the density mirror, reconstructs the missing CrdJ central spin-current correction from resident d_dj during D1S no-pair device field unpack, requires the HFB-653 device spin unpack for correctness, and repairs iterative local-EDF scalar rows from resident GPU density/current state when the opt-in is active, including the later mirror-none tail. Policy tests pass 140 tests, git diff --check passes, and the final GPU build passes in 62.96 s with max RSS 600632 KB and only the known iz_abdc warning. Current-source default-off Cr50 D1S no-Coulomb remains solver-clean with energy diff 0, final observable diff 9.999999e-07, sustained GPU, H2D/D2H 0.805/1.593 MiB, and the known 60/62 near-threshold row tail. The HFB-659 opt-in is real residency progress but not promotable: D2H drops from 1.593 MiB to 0.838 MiB by changing densit.ro_dj_bulk 31x/1.514 MiB to densit.ro 31x/0.757 MiB, final observables/components remain clean to 1.0e-06, but row behavior changes to 69/62 near-threshold tail with convergence after 67 iterations versus CPU 60. The icou=-4 opt-in leak guard remains 45/45 with H2D/D2H 1.042/1.064 MiB. HFB-108 remains blocked by strict row-tail behavior and the broader fixed-point density/field authority boundary."
+  },
   "latest_hfb658_evidence": {
     "metadata": "metadata/hfb658_small_nocoul_scalar_metadata_default.json",
     "classification": "HFB-658 promotes final scalar metadata residency for small-D1S no-Coulomb runs under the HFB-655/HFB-656/HFB-657 final-only source-default envelope.",

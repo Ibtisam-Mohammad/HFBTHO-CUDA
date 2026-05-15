@@ -397,6 +397,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_enabled = .False.
   Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_initialized = .False.
   Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_enabled = .False.
+  Logical, Save :: hfb659_d1s_ro_only_spin_device_initialized = .False.
+  Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
   Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 40_ipr
@@ -442,6 +444,7 @@ Module HFBTHO_utilities
   Integer(ipr), Parameter, Public :: densit_host_mirror_ro_dro = 3_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local = 4_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local_no_tau = 5_ipr
+  Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local_ro_only_spin_device = 6_ipr
   Integer(ipr), Save :: densit_host_mirror_mode = densit_host_mirror_full
 
 Contains
@@ -3973,6 +3976,30 @@ Contains
     Call init_hfb653_d1s_spin_orbit_device_unpack()
     hfb653_d1s_spin_orbit_device_unpack_is_enabled = hfb653_d1s_spin_orbit_device_unpack_enabled
   End Function hfb653_d1s_spin_orbit_device_unpack_is_enabled
+  !=======================================================================
+  !> Initialize HFB-659 D1S no-Coulomb ro-only CPU mirror probe.
+  !>
+  !> This default-off probe keeps CPU central-field algebra for all terms
+  !> except the density-current spin-orbit correction.  Host dj is omitted
+  !> from the hot-loop density mirror and the missing central correction is
+  !> restored during the D1S no-pair device field unpack from resident dj.
+  !> Disable/default false until strict-row and observable evidence promote it.
+  !=======================================================================
+  Subroutine init_hfb659_d1s_ro_only_spin_device()
+    If(hfb659_d1s_ro_only_spin_device_initialized) Return
+
+    hfb659_d1s_ro_only_spin_device_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE', &
+         hfb659_d1s_ro_only_spin_device_enabled)
+    hfb659_d1s_ro_only_spin_device_initialized = .True.
+  End Subroutine init_hfb659_d1s_ro_only_spin_device
+  !=======================================================================
+  !> True when D1S no-Coulomb local field may omit host dj and repair device fields.
+  !=======================================================================
+  Logical Function hfb659_d1s_ro_only_spin_device_is_enabled()
+    Call init_hfb659_d1s_ro_only_spin_device()
+    hfb659_d1s_ro_only_spin_device_is_enabled = hfb659_d1s_ro_only_spin_device_enabled
+  End Function hfb659_d1s_ro_only_spin_device_is_enabled
   !=======================================================================
   !> Initialize HFB-580 D1S tail device-field refresh probe.
   !>

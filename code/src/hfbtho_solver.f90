@@ -24798,10 +24798,11 @@ Contains
     Use HFBTHO_utilities, Only : expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
                                  expect_shadow_report_local_edf, expect_shadow_report_coulomb, &
                                  expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
-                                 set_densit_host_mirror_mode, &
+                                 set_densit_host_mirror_mode, get_densit_host_mirror_mode, &
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, &
                                  densit_host_mirror_ro_dro, densit_host_mirror_d1s_local, &
                                  densit_host_mirror_d1s_local_no_tau, &
+                                 densit_host_mirror_d1s_local_ro_only_spin_device, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
                                  gogny_large_final_expect_is_enabled, gogny_large_mirror_none_unstable_is_enabled, &
@@ -24829,6 +24830,8 @@ Contains
 	                                 hfb594_icoum4_final_packet_default_is_enabled, &
 	                                 hfb581_d1s_tail_mirror_none_active, &
 	                                 hfb582_d1s_final_mirror_none_is_enabled, &
+	                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
+	                                 hfb659_d1s_ro_only_spin_device_is_enabled, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -24906,6 +24909,7 @@ Contains
     Logical :: coulg_full_device_density_active
     Logical :: coulg_d1s_local_density_mirror_active, d1s_nocoul_local_density_mirror_active
     Logical :: coulg_d1s_no_tau_kinetic_active, d1s_nocoul_no_tau_kinetic_active
+    Logical :: hfb659_ro_only_spin_device_active
     Logical :: large_gogny_final_expect_active
     Logical :: large_d1s_nocoul_expect_source_default
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
@@ -24997,6 +25001,7 @@ Contains
     hfb106_d1n_expect_trace_requested = .False.
     hfb106_d1n_final_field_requested = .False.
     hfb106_final_rkak_label = 'hfb106.final_expect_rkak'
+    hfb659_ro_only_spin_device_active = .False.
     hfb106_env_value = ''
     hfb106_env_length = 0
     hfb106_env_status = 0
@@ -25244,6 +25249,16 @@ Contains
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. small_gogny_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. small_nocoul_expect_ro_mirror_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. small_nocoul_expect_mirror_none_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. &
+                                 (basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
+                                 Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+                                 hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+                                 gogny_fields_device_authoritative .And. (.Not. pairing_regularization) .And. &
+                                 (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+                                 (.Not. projection_like_runtime) .And. (.Not. force_cpu_densit_is_enabled()))
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. icou2_expect_scalar_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. coulg_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
@@ -25349,6 +25364,10 @@ Contains
           ! local density contract as the accepted D1S tail, while final
           ! reporting remains on the conservative ro/dj mirror until promoted.
           Call set_densit_host_mirror_mode(densit_host_mirror_none)
+       Else If(d1s_nocoul_no_tau_kinetic_active .And. hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+            hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+            (n00 <= 12) .And. (.Not. lpr)) Then
+          Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)
        Else If(d1s_nocoul_no_tau_kinetic_active) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
        Else
@@ -25369,6 +25388,11 @@ Contains
     Else
        Call set_densit_host_mirror_mode(densit_host_mirror_full)
     End If
+    hfb659_ro_only_spin_device_active = hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+         hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+         d1s_nocoul_no_tau_kinetic_active .And. (.Not. lpr) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &
+         get_densit_host_mirror_mode() == densit_host_mirror_none)
     If(read_wel_feedback_trace_active) Then
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'REqpN', REqpN)
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RVqpN', RVqpN)
@@ -25846,6 +25870,37 @@ Contains
        End Block
        EKIN_N = expect_basic_gpu(9)
        EKIN_P = expect_basic_gpu(10)
+    End If
+    If(hfb659_ro_only_spin_device_active .And. densit_gpu_success) Then
+       Block
+          Use Iso_C_Binding, Only : C_Int
+          Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, &
+                                       d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, &
+                                       d_srfi_persist, d_sfir_persist, d_wdcor_persist
+          Use HFBTHO_GPU, Only : gpu_expect_local_edf_reductions
+
+          local_edf_scalars(1) = Crho(0);        local_edf_scalars(2) = Crho(1)
+          local_edf_scalars(3) = Cdrho(0);       local_edf_scalars(4) = Cdrho(1)
+          local_edf_scalars(5) = Ctau(0);        local_edf_scalars(6) = Ctau(1)
+          local_edf_scalars(7) = CrDr(0);        local_edf_scalars(8) = CrDr(1)
+          local_edf_scalars(9) = CrdJ(0);        local_edf_scalars(10) = CrdJ(1)
+          local_edf_scalars(11) = CJ(0);         local_edf_scalars(12) = CJ(1)
+          local_edf_scalars(13) = Cnrho(0);      local_edf_scalars(14) = Cnrho(1)
+          local_edf_scalars(15) = Cjdr(0);       local_edf_scalars(16) = Cjdr(1)
+          local_edf_scalars(17) = sigma
+          local_edf_scalars(18) = UEnonstdr(0);  local_edf_scalars(19) = UEnonstdr(1)
+          Call gpu_expect_local_edf_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_dro_persist, &
+               d_dj_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, &
+               d_srfi_persist, d_sfir_persist, d_wdcor_persist, local_edf_scalars, expect_local_edf_gpu)
+       End Block
+       EVOL_rho_tau = expect_local_edf_gpu(1)
+       EVOL_rho_rho = expect_local_edf_gpu(2)
+       ESURF_rho_DELTA_rho = expect_local_edf_gpu(3)
+       ESURF_NABLA_rho_NABLA_rho = expect_local_edf_gpu(4)
+       ESO_rho_NABLA_J = expect_local_edf_gpu(5)
+       ESO_NABLA_rho_J = expect_local_edf_gpu(6)
+       ETENS = expect_local_edf_gpu(7)
+       EExtra = expect_local_edf_gpu(8)
     End If
 #endif
     If(expect_trace_enabled) Then

@@ -185,6 +185,11 @@
       "note": "HFB-653 source-default D1S no-Coulomb no-pair field upload reduction; keeps CPU vn/vp authority but reconstructs algebraic vsn/vsp from resident density and CrdJ on device, with env opt-out restoring the HFB-564 four-array packet. D1S icou=-4 remains on HFB-564 to preserve strict-row validation."
     },
     {
+      "pattern": "^HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE$",
+      "status": "validation-opt-in",
+      "note": "HFB-659 default-off D1S no-Coulomb residency probe; omits host dj from the CPU local-no-tau mirror and restores the missing central spin-orbit correction during device field unpack from resident dj. Must remain opt-in until strict-row and final-observable evidence promotes it."
+    },
+    {
       "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",
       "status": "production-or-runner-mode",
       "note": "HFB-566 source-default Broyden final synchronization narrowing; waits only the default Broyden stream after gpu_broyden_update, with env opt-out restoring cudaDeviceSynchronize."

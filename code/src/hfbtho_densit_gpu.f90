@@ -89,6 +89,8 @@ Contains
     Integer(ipr) :: gogny_density_trace_ihli, trace_n_states_common
     Logical :: hfb101_densit_input_trace, gogny_densit_point_trace, trace_qp_ready_before
     Logical :: d1s_local_pairing_inactive
+    Logical :: d1s_local_mirror_active, d1s_local_no_tau_mirror_active
+    Logical :: d1s_ro_only_spin_device_active
     Logical :: d1s_ro_dj_bulk_mirror_active
     Logical :: densit_pair_launch
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
@@ -803,8 +805,13 @@ Contains
        DNFactor(3) = DNFactor(1) + DNFactor(2)
        
        host_mirror_mode = get_densit_host_mirror_mode()
-       d1s_local_pairing_inactive = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
-            host_mirror_mode == densit_host_mirror_d1s_local_no_tau) .And. &
+       d1s_local_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
+            host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+       d1s_local_no_tau_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+       d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device
+       d1s_local_pairing_inactive = d1s_local_mirror_active .And. &
             (CpV0(0) == zero) .And. (CpV0(1) == zero)
        d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
@@ -834,30 +841,30 @@ Contains
              Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, dro)
              Call gpu_transfer_audit_end('densit.dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
           Else
-             If(host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
+             If(d1s_local_no_tau_mirror_active) Then
                 tau = zero
              Else
                 Call gpu_transfer_audit_begin(audit_t0)
                 Call gpu_get_matrix_d2h(c_nghl, 2, d_tau_persist, tau)
                 Call gpu_transfer_audit_end('densit.tau', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
              End If
-             If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &
-                  host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
+             If(d1s_local_mirror_active) Then
                 dro = zero
              Else
                 Call gpu_transfer_audit_begin(audit_t0)
                 Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, dro)
                 Call gpu_transfer_audit_end('densit.dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
              End If
-             If(.Not. d1s_ro_dj_bulk_mirror_active) Then
+             If(d1s_ro_only_spin_device_active) Then
+                dj = zero
+             Else If(.Not. d1s_ro_dj_bulk_mirror_active) Then
                 Call gpu_transfer_audit_begin(audit_t0)
                 Call gpu_get_matrix_d2h(c_nghl, 2, d_dj_persist, dj)
                 Call gpu_transfer_audit_end('densit.dj', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
              End If
              If(d1s_local_pairing_inactive) Then
                 aka = zero
-             Else If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &
-                  host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
+             Else If(d1s_local_mirror_active) Then
                 Call gpu_transfer_audit_begin(audit_t0)
                 Call gpu_max_abs_matrix(2_C_Int * c_nghl, d_aka_persist, aka_max_abs)
                 Call gpu_transfer_audit_end('densit.aka_max_abs', 'D2H', 8_i8, audit_t0)
@@ -873,8 +880,7 @@ Contains
                 Call gpu_get_matrix_d2h(c_nghl, 2, d_aka_persist, aka)
                 Call gpu_transfer_audit_end('densit.aka', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
              End If
-             If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &
-                  host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
+             If(d1s_local_mirror_active) Then
                 nablar = zero
                 nablaz = zero
                 szfi = zero

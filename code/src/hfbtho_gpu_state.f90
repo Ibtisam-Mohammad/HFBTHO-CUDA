@@ -24,7 +24,8 @@ Module HFBTHO_GPU_State
        gpu_seed_pack_geometry_ho_from_nodes_device_basis_c => gpu_seed_pack_geometry_ho_from_nodes_device_basis
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, &
        gogny_residency_trace_is_enabled, hfb564_d1s_no_pair_field_bulk_is_enabled, &
-       hfb653_d1s_spin_orbit_device_unpack_is_enabled
+       hfb653_d1s_spin_orbit_device_unpack_is_enabled, get_densit_host_mirror_mode, &
+       densit_host_mirror_d1s_local_ro_only_spin_device
   Implicit None
 
   ! Persistent device pointers for density fields (11 fields)
@@ -1237,13 +1238,15 @@ Contains
     Logical, Intent(In) :: allow_device_spin_unpack
     Integer(ipr) :: audit_t0
     Integer(C_INT) :: c_nghl
-    Logical :: vhb_constant_seed, device_spin_unpack
+    Logical :: vhb_constant_seed, device_spin_unpack, device_spin_central_repair
 
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
 
     device_spin_unpack = allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
          C_Associated(d_ro_persist)
+    device_spin_central_repair = device_spin_unpack .And. C_Associated(d_dj_persist) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device)
 
     If(hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
        If(d1s_no_pair_field_bulk_async_pending) Then
@@ -1267,6 +1270,7 @@ Contains
           Call gpu_copy_matrix_h2d_async(c_nghl, 2_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
           d1s_no_pair_field_bulk_async_pending = .True.
           Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &
+               d_dj_persist, Merge(1_C_INT, 0_C_INT, device_spin_central_repair), &
                Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &
                d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
                d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
