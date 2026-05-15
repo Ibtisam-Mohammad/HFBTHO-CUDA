@@ -3180,6 +3180,7 @@ Contains
 	                                           hfb487_small_nocoul_scalar_metadata_is_enabled, &
 	                                           hfb488_small_nocoul_noak_packet_is_enabled, &
 	                                           hfb490_small_nocoul_norho_packet_is_enabled, &
+	                                           hfb655_small_nocoul_final_packet_default_is_enabled, &
 	                                           hfb523_icoum4_min_final_packet_is_enabled, &
 	                                           hfb615_icoum4_min_packet_default_is_enabled, &
 	                                           hfb559_icoum4_compact_final_packet_is_enabled, &
@@ -3298,6 +3299,7 @@ Contains
 					                       small_final_icou2_device_chain, small_final_icou2_vanishing_device_chain, &
 					                       small_final_nocoul_metadata_chain, small_final_icou2_metadata_chain, &
 					                       small_final_nocoul_packet_chain, small_final_icou2_packet_chain, &
+					                       small_final_nocoul_packet_default_chain, &
 					                       small_final_icoum4_device_chain, small_final_icoum4_compact_default_chain, &
 					                       small_final_icoum4_full_packet_chain, &
 					                       small_final_icoum4_full_packet_bulk_chain, &
@@ -4408,6 +4410,14 @@ Contains
 		            hfb476_small_nocoul_final_expect_is_enabled() .And. &
 		            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		            hfb480_small_nocoul_final_metadata_is_enabled()
+		       small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		            (n00 <= 12) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
+		            (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+		            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+		            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+		            (.Not. fission_fragments) .And. (kindhfb >= 0)
+		       small_final_nocoul_metadata_chain = small_final_nocoul_metadata_chain .Or. &
+		            small_final_nocoul_packet_default_chain
 			       small_final_icou2_metadata_chain = &
 			            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain
 		       small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
@@ -4416,6 +4426,8 @@ Contains
 		            hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 		            hfb476_small_nocoul_final_expect_is_enabled() .And. &
 		            hfb477_small_nocoul_compact_ak_packet_is_enabled()
+		       small_final_nocoul_packet_chain = small_final_nocoul_packet_chain .Or. &
+		            small_final_nocoul_packet_default_chain
 			       small_final_icou2_packet_chain = small_final_icou2_device_chain
 		       large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 		       small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
@@ -4461,6 +4473,7 @@ Contains
 			            (small_final_icoum4_compact_default_chain .And. &
 			            hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 			            small_final_icou2_vanishing_device_chain .Or. &
+			            small_final_nocoul_packet_default_chain .Or. &
 			            hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
 		            (.Not. canonical_wavefunctions)
 	       small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
@@ -4969,6 +4982,14 @@ Contains
 			                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 			                  hfb480_small_nocoul_final_metadata_is_enabled()
+			             small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+			                  (n00 <= 12) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
+			                  (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+			                  (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+			                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+			                  (.Not. fission_fragments) .And. (kindhfb >= 0)
+			             small_final_nocoul_metadata_chain = small_final_nocoul_metadata_chain .Or. &
+			                  small_final_nocoul_packet_default_chain
 				             small_final_icou2_metadata_chain = &
 				                  small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain
 			             small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
@@ -4977,6 +4998,8 @@ Contains
 			                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 			                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			                  hfb477_small_nocoul_compact_ak_packet_is_enabled()
+			             small_final_nocoul_packet_chain = small_final_nocoul_packet_chain .Or. &
+			                  small_final_nocoul_packet_default_chain
 				             small_final_icou2_packet_chain = small_final_icou2_device_chain
 			             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 			             small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
@@ -5032,6 +5055,7 @@ Contains
 				                  (small_final_icoum4_compact_default_chain .And. &
 				                  hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 				                  small_final_icou2_vanishing_device_chain .Or. &
+				                  small_final_nocoul_packet_default_chain .Or. &
 				                  hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
 				                  C_Associated(d_small_final_packet_bulk)
 		             small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
@@ -6543,6 +6567,14 @@ Contains
 			               hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 			               hfb480_small_nocoul_final_metadata_is_enabled()
+			          small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+			               (n00 <= 12) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
+			               (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+			               (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+			               (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+			               (.Not. fission_fragments) .And. (kindhfb >= 0)
+			          small_final_nocoul_metadata_chain = small_final_nocoul_metadata_chain .Or. &
+			               small_final_nocoul_packet_default_chain
 				          small_final_icou2_metadata_chain = &
 				               small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain
 			          small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
@@ -6551,6 +6583,8 @@ Contains
 			               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 			               hfb476_small_nocoul_final_expect_is_enabled() .And. &
 			               hfb477_small_nocoul_compact_ak_packet_is_enabled()
+			          small_final_nocoul_packet_chain = small_final_nocoul_packet_chain .Or. &
+			               small_final_nocoul_packet_default_chain
 				          small_final_icou2_packet_chain = small_final_icou2_device_chain
 			          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 			          small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
@@ -6606,6 +6640,7 @@ Contains
 				               (small_final_icoum4_compact_default_chain .And. &
 				               hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 				               small_final_icou2_vanishing_device_chain .Or. &
+				               small_final_nocoul_packet_default_chain .Or. &
 				               hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
 				               small_final_canonical_packet_bulk_ready
 	          small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
@@ -24753,6 +24788,7 @@ Contains
                                  hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
                                  hfb473_small_nocoul_expect_mirror_none_is_enabled, &
                                  hfb476_small_nocoul_final_expect_is_enabled, &
+                                 hfb655_small_nocoul_final_packet_default_is_enabled, &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled, &
                                  hfb286_icou2_expect_ro_mirror_is_enabled, &
                                  hfb288_icou2_field_takeover_is_enabled, hfb288_icou2_ro_mirror_is_enabled, &
@@ -24876,6 +24912,13 @@ Contains
     ! expect() calls.
     If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.
     If(large_d1s_nocoul_expect_source_default .And. (.Not. lpr)) average_J = .False.
+    If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
+         hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments)) average_J = .False.
     If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          coulomb_gaussian .And. (icou == -4) .And. (n00 <= 12) .And. &
          hfb594_icoum4_final_packet_default_is_enabled() .And. &

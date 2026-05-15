@@ -1,0 +1,157 @@
+{
+  "id": "HFB-655",
+  "title": "Promote small-D1S no-Coulomb final reporting metadata and packet publication without field takeover",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "commit_base": "41716eefa5fdd65b314b8e66f55db472887e4bd3",
+  "classification": {
+    "type": "source_default_final_reporting_residency",
+    "physics_neutral": true,
+    "residency_byte_reduction": true,
+    "publication_promotable": false,
+    "hfb108_unblocked": false
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Added a small-D1S no-Coulomb final-only default gate that routes final norm-improvement HFBdiag passes through QP scalar metadata instead of full U/V column D2H."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Composed the same gate into compact rho/ak final packet publication and bulk packet download, reducing final packet D2H calls from per-block to per-isospin."
+    },
+    {
+      "path": "code/src/hfbtho_multipole_moments.f90",
+      "summary": "Routes final small-D1S no-Coulomb angular-momentum reporting through reconstructed host rk/ak so J_computeValue does not consume stale host quasiparticle vectors after QP-column publication is removed."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Skips non-final small-D1S no-Coulomb <J^2> reporting under the final-reporting default envelope; <J^2> remains computed in final expect."
+    },
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Added opt-out switch HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT, default true."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classified the HFB-655 switch as production-or-runner-mode and documented that it does not enable rejected small no-Coulomb field/expect takeover."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "summary": "Registered the HFB-655 source-default switch."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added static guard coverage for the final-only HFB-655 gate and its rk/ak J reporting contract."
+    }
+  ],
+  "physics_contract": [
+    "HFB-655 is final-reporting-only for even-even, zero-temperature, unconstrained, nonblocking, no-projection, no-WEL, non-collective, non-fission small D1S no-Coulomb runs.",
+    "It does not enable HFB-471/HFB-472/HFB-473/HFB-476 small no-Coulomb field or expectation takeover. The finite-range fixed-point field producer remains on the conservative CPU-boundary path classified by HFB-113/HFB-115.",
+    "Norm-improvement final HFBdiag passes publish pn/eigenvalue metadata instead of full positive-energy U/V columns. Final canonical/reporting passes publish compact rho/ak packets and reconstruct host rk/ak for CPU final observables.",
+    "Final J reporting uses rk/ak rather than host quasiparticle vectors, preventing the HFB-477 stale-QP-vector failure mode without requiring device-J or omitting host ak/rho.",
+    "Strict row-tail behavior for Cr50 no-Coulomb remains near-threshold rejected at 60/62 against the CPU anchor, so HFB-108 remains blocked."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "passed",
+      "wall_time": "1:21.97",
+      "max_rss_kb": 598212,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu(1952) iz_abdc declared but never referenced"
+      ]
+    },
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 139,
+      "wall_time": "0:02.91",
+      "max_rss_kb": 22576
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "Accepted HFB-655 source-default final reporting path.",
+        "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb655-cr50-nocoul-final-bulk-default -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/hfbtho.out --output-root audit_runs/hfb655_cr50_nocoul_final_bulk_default_20260515 --timeout-sec 600 --sample-interval 0.5",
+        "run_dir": "audit_runs/hfb655_cr50_nocoul_final_bulk_default_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 11.7,
+        "wall_time": "0:14.11",
+        "max_rss_kb": 364872,
+        "energy": -542.724908,
+        "energy_diff_vs_cpu": 0.0,
+        "final_observable_diff_vs_cpu": 9.999999e-07,
+        "observable_compare_overall_max_abs_diff": 1.0e-06,
+        "rows": "60/62",
+        "rows_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 90.5,
+        "gpu_mean_util_pct": 67.9,
+        "gpu_max_util_pct": 83,
+        "gpu_memory_mib": "2427-3247",
+        "h2d_mib": 0.805,
+        "d2h_mib": 1.735,
+        "transfer_time_sec": 0.109134,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.562 MiB/32x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.757 MiB/31x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x",
+          "D2H:hfbdiag.pn_eval:0.053 MiB/357x"
+        ],
+        "marker_scan": "No CUDA/cuSOLVER/NaN/fatal/error markers; only normal HFBTHO_SOLVER ended without errors line matched the broad error substring scan."
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "Opt-out control proving HFB-655 owns the transfer reduction.",
+        "environment": {
+          "HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT": "0"
+        },
+        "run_dir": "audit_runs/hfb655_cr50_nocoul_optout_control_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 12.0,
+        "energy_diff_vs_cpu": 0.0,
+        "rows": "60/62",
+        "rows_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.805,
+        "d2h_mib": 2.526,
+        "restored_transfer": "D2H:hfbdiag.qp_vu_eval:391x/0.907 MiB"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "purpose": "Coulomb-Gaussian guard showing HFB-655 does not perturb the existing icou=-4 packet default.",
+        "run_dir": "audit_runs/hfb655_cr50_icoum4_guard_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 10.4,
+        "energy": -441.183151,
+        "energy_diff_vs_reference": 0.0,
+        "final_observable_diff_vs_reference": 1.346280e-09,
+        "rows": "45/45",
+        "rows_status": "exact",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.042,
+        "d2h_mib": 1.064,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.076 MiB/2x"
+        ],
+        "marker_scan": "No CUDA/cuSOLVER/NaN/fatal/error markers; only normal HFBTHO_SOLVER ended without errors line matched the broad error substring scan."
+      }
+    ]
+  },
+  "accepted_claims": [
+    "For the Cr50 small-D1S no-Coulomb preflight, default D2H drops from the opt-out control 2.526 MiB to 1.735 MiB without changing energy, final observables, or the known near-threshold row-tail status.",
+    "The full final QP-column publication path is removed for practical purposes: hfbdiag.qp_vu_eval drops from 391 calls / 0.907 MiB to 8 tiny calls / 0.000 MiB.",
+    "Final compact packet publication is bulked to 2 D2H calls through hfbdiag.small_final_packet_bulk.",
+    "The existing Cr50 D1S icou=-4 default remains exact at 45/45 rows with final observable diff 1.346280e-09."
+  ],
+  "non_claims": [
+    "Does not unblock HFB-108 or make Cr50 D1S no-Coulomb publication-promotable because strict row-tail behavior remains 60/62.",
+    "Does not change finite-range field ownership or promote the rejected HFB-471/HFB-113 small no-Coulomb field/expect takeover.",
+    "Does not remove the dominant remaining no-Coulomb D2H producer, densit.ro_dj_bulk.",
+    "Does not claim broad coverage for blocking, finite temperature, WEL/restart, constraints, projection, fission, THO, or non-D1S forces."
+  ],
+  "next_step": "Move the next small no-Coulomb residency target upstream to the repeated densit.ro_dj_bulk and corresponding field boundary; final reporting QP-column traffic is no longer the dominant blocker."
+}

@@ -160,6 +160,11 @@
       "note": "Rejected default-off HFB-615 probe: no-host-rho/no-host-ak final packet reduces final D2H but corrupts Cr50 canonical reporting, so it must not be promoted."
     },
     {
+      "pattern": "^HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-655 source-default small-D1S no-Coulomb final-reporting compact rho/ak packet; removes final QP-column publication without enabling rejected small no-Coulomb field/expect takeover."
+    },
+    {
       "pattern": "^HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D$",
       "status": "validation-opt-in",
       "note": "HFB-568 D1S icou=-4 final no-mixing brout-to-brin device handoff probe; requires the validated HFB-560/561/562 final-packet chain so final canonical reporting does not depend on a refreshed host brin mirror."

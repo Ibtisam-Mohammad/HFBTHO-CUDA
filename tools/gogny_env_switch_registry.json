@@ -225,6 +225,11 @@
       "owner": "manual_validation_env",
       "note": "Rejected HFB-615 no-host-rho/no-host-ak final-reporting packet narrowing probe; Cr50 canonical sum reporting fails despite clean energy/rows."
     },
+    "HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT": {
+      "status": "production-or-runner-mode",
+      "owner": "source_default",
+      "note": "Small-D1S no-Coulomb final-reporting compact rho/ak packet default; leaves finite-range field/expect takeover disabled and publishes final canonical data without broad QP-column D2H."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",

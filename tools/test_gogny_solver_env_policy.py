@@ -287,6 +287,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("average_J = .False.", solver)
         self.assertIn("production-or-runner-mode", policy_statuses)
 
+    def test_hfb655_small_nocoul_final_packet_default_is_final_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT")
+        }
+
+        self.assertIn("hfb655_small_nocoul_final_packet_default_enabled = .True.", utilities)
+        self.assertIn("HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT", utilities)
+        self.assertIn("small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &", solver)
+        self.assertIn("hfb655_small_nocoul_final_packet_default_is_enabled() .And. &", solver)
+        self.assertIn("small_final_nocoul_packet_default_chain", solver)
+        self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. &", solver)
+        self.assertIn("hfb655_small_nocoul_final_packet_default_is_enabled()) j_from_rkak = .True.", multipole)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
     def test_hfb568_icoum4_final_brin_d2d_requires_full_packet_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

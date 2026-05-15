@@ -5759,7 +5759,31 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
-## Latest Source/Evidence Update: HFB-614
+## Latest Source/Evidence Update: HFB-655
+
+HFB-655 promotes a source-default, opt-out
+`HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT` path for small D1S
+no-Coulomb final reporting. This is deliberately not the rejected HFB-471 style
+field/expect takeover: finite-range fixed-point field authority stays on the
+conservative CPU-boundary path. The final `hfbdiag` norm-improvement passes now
+publish only particle-number/eigenvalue metadata, and final canonical/reporting
+passes use compact rho/ak packets bulked to two D2H calls. Final `<J^2>` uses
+reconstructed `rk/ak`, not stale host quasiparticle vectors.
+
+Validation: Cr50 D1S no-Coulomb stays solver-clean with energy diff `0`,
+final-observable diff `9.999999e-07`, and the known near-threshold row tail
+`60/62`. D2H drops from the opt-out control `2.526 MiB` to `1.735 MiB`;
+`hfbdiag.qp_vu_eval` drops from `391x/0.907 MiB` to eight tiny zero-MiB calls,
+with final reporting now `hfbdiag.pn_eval 357x/0.053 MiB` plus
+`hfbdiag.small_final_packet_bulk 2x/0.062 MiB`. The `icou=-4` guard remains
+exact at `45/45`, final-observable diff `1.346280e-09`, and H2D/D2H
+`1.042/1.064 MiB`.
+
+HFB-108 remains blocked. The dominant no-Coulomb transfer is now
+`D2H:densit.ro_dj_bulk 32x/1.562 MiB`, so the next real residency target is the
+upstream density/field boundary, not final QP-column reporting.
+
+## Prior Source/Evidence Update: HFB-614
 
 HFB-614 removes the remaining one-time compact D1S `vhbn/vhbp` H2D seed when
 those kinetic-field arrays are constant. The implementation checks constancy at

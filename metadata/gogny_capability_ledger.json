@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-604",
-  "updated_utc": "2026-05-15T07:32:00Z",
+  "latest_issue": "HFB-655",
+  "updated_utc": "2026-05-15T16:26:00Z",
+  "latest_hfb655_evidence": {
+    "metadata": "metadata/hfb655_small_nocoul_final_reporting_default.json",
+    "classification": "HFB-655 promotes a final-reporting-only source default for small D1S no-Coulomb runs, removing final HFBdiag QP-column publication without enabling the rejected small no-Coulomb field/expect takeover chain.",
+    "summary": "HFB-655 adds HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT, default true. In the scoped even-even zero-temperature no-Coulomb envelope it routes final norm-improvement HFBdiag passes through pn/eigenvalue metadata and final canonical/reporting passes through compact rho/ak packets bulked to two D2H calls; final J reporting uses reconstructed rk/ak instead of stale host QP vectors. Policy tests pass 139 tests, git diff --check passes, and the GPU build passes in 1:21.97 with max RSS 598212 KB and only the known iz_abdc warning. Cr50 D1S no-Coulomb remains solver-clean with energy diff 0, final observable diff 9.999999e-07, sustained GPU, and the known 60/62 near-threshold row tail, while D2H drops from the HFB655 opt-out control 2.526 MiB to 1.735 MiB. hfbdiag.qp_vu_eval drops from 391x/0.907 MiB to eight tiny zero-MiB calls, replaced by hfbdiag.pn_eval 357x/0.053 MiB and hfbdiag.small_final_packet_bulk 2x/0.062 MiB. The Cr50 icou=-4 guard remains exact at 45/45 with final observable diff 1.346280e-09 and H2D/D2H 1.042/1.064 MiB. HFB-108 remains blocked by strict row-tail behavior and the remaining densit.ro_dj_bulk density/field boundary."
+  },
   "latest_hfb604_evidence": {
     "metadata": "metadata/hfb604_d1s_unsafe_tail_guard.json",
     "classification": "HFB-604 guards rejected early D1S icou=-4 tail takeover probes behind an explicit unsafe override so publication/default runs cannot silently enter the low-transfer row-unsafe path.",

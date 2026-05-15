@@ -347,6 +347,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb488_small_nocoul_noak_packet_enabled = .False.
   Logical, Save :: hfb490_small_nocoul_norho_packet_initialized = .False.
   Logical, Save :: hfb490_small_nocoul_norho_packet_enabled = .False.
+  Logical, Save :: hfb655_small_nocoul_final_packet_default_initialized = .False.
+  Logical, Save :: hfb655_small_nocoul_final_packet_default_enabled = .True.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3441,6 +3443,29 @@ Contains
     Call init_hfb490_small_nocoul_norho_packet()
     hfb490_small_nocoul_norho_packet_is_enabled = hfb490_small_nocoul_norho_packet_enabled
   End Function hfb490_small_nocoul_norho_packet_is_enabled
+  !=======================================================================
+  !> Initialize source-default small-D1S no-Coulomb final packet publication.
+  !>
+  !> This is deliberately final-reporting-only. It reuses the validated
+  !> compact rho/ak packet contract without enabling the rejected small-D1S
+  !> field/expect takeover chain, so the finite-range fixed-point path stays
+  !> CPU-bound where HFB-113/HFB-115 showed it must remain.
+  !=======================================================================
+  Subroutine init_hfb655_small_nocoul_final_packet_default()
+    If(hfb655_small_nocoul_final_packet_default_initialized) Return
+
+    hfb655_small_nocoul_final_packet_default_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT', &
+         hfb655_small_nocoul_final_packet_default_enabled)
+    hfb655_small_nocoul_final_packet_default_initialized = .True.
+  End Subroutine init_hfb655_small_nocoul_final_packet_default
+  !=======================================================================
+  !> True when small-D1S no-Coulomb may avoid final QP-column publication.
+  !=======================================================================
+  Logical Function hfb655_small_nocoul_final_packet_default_is_enabled()
+    Call init_hfb655_small_nocoul_final_packet_default()
+    hfb655_small_nocoul_final_packet_default_is_enabled = hfb655_small_nocoul_final_packet_default_enabled
+  End Function hfb655_small_nocoul_final_packet_default_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================
