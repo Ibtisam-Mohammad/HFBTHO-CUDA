@@ -197,7 +197,7 @@
     {
       "pattern": "^HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD$",
       "status": "validation-opt-in",
-      "note": "HFB-662 default-off small-D1S no-Coulomb HFB-471 refinement; uses the compact no-pair D1S device field launcher instead of the broad Skyrme field launcher inside the same guarded field-ownership envelope."
+      "note": "HFB-662 default-off small-D1S no-Coulomb HFB-471 refinement; uses the compact no-pair D1S device field launcher only after the density mirror is already none, avoiding the rejected high-D2H compact-field/no-mirror-missing combination."
     },
     {
       "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",

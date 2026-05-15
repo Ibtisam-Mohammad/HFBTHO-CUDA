@@ -421,14 +421,30 @@ These are planning targets after correctness, not guarantees.
 | Path | Current reality | Plausible target |
 |---|---|---|
 | Large even-even D1S no-Coulomb | Real sustained speedup on promoted large cases. | 3x to 4x class if HFBdiag orchestration, phase2 kernels, and one-shot boundaries improve. |
-| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-660 shows the ro-only/device-spin packet can cut D2H to `0.836 MiB` without HFB-659's extra tail, but it still inherits the default `60/62` versus CPU `62` mismatch. HFB-661 rejects pre-Broyden stream ordering as that mismatch. HFB-662 cleans the rejected HFB-471 field-owner launch path and demonstrates a low-transfer mirror-none floor (`0.008/0.082 MiB`), but remains `70/62`. HFB-663 composes HFB-662 into the central preflight-blocked resident-audit profile and removes per-iteration HFB662 marker flushes; the updated profile is solver-clean and sustained at H2D/D2H `0.026/0.041 MiB`, but still `70/62` against CPU. | 1.2x to 2x class after the full fixed-point owner becomes trajectory-equivalent enough to promote. |
+| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-660 shows the ro-only/device-spin packet can cut D2H to `0.836 MiB` without HFB-659's extra tail, but it still inherits the default `60/62` versus CPU `62` mismatch. HFB-661 rejects pre-Broyden stream ordering as that mismatch. HFB-662 cleans the rejected HFB-471 field-owner launch path and demonstrates a low-transfer mirror-none floor (`0.008/0.082 MiB`), but remains `70/62`. HFB-663 composes HFB-662 into the central preflight-blocked resident-audit profile and removes per-iteration HFB662 marker flushes; the updated profile is solver-clean and sustained at H2D/D2H `0.026/0.041 MiB`, but still `70/62` against CPU. HFB-664 hardens HFB-662 so compact-field ownership starts only once the density mirror is already `none`; it preserves the low-transfer central profile and excludes earlier partial-owner use. | 1.2x to 2x class after the full fixed-point owner becomes trajectory-equivalent enough to promote. |
 | Small D1S `icou=2` | Promoted branch-limited; speed is case-dependent. | Modest speedup; broader evidence matters more than tiny-case timing. |
 | Coulomb-Gaussian branches | Pb208 branch-local evidence is useful; Cr50 `icou=-4` blocks promotion. | 1.1x to 2x class after field, expect, residual, and Broyden ownership are coherent. |
 | Finite temperature | Correctness slices exist, but thermal loop remains CPU-coupled. | 1.5x to 3x class for larger thermal cases after occupations and entropy/free energy are resident. |
 | Blocking | Safe path remains fallback. | Modest for specific blocking; larger gains possible for automatic candidate scans if device-parallel. |
 | Constraints/projection/THO | Mostly fallback or final/auxiliary host work. | Case-dependent; separate hot-loop work from final-reporting work. |
 
-## Latest Increment: HFB-663
+## Latest Increment: HFB-664
+
+HFB-664 adds a source guard to the HFB-662 compact no-pair field owner:
+`hfb662_small_nocoul_compact_field_active` now requires
+`get_densit_host_mirror_mode() == densit_host_mirror_none`. This prevents the
+compact-field owner from being interpreted as valid while CPU density mirrors
+still own the hot-loop feedback boundary.
+
+Validation shows the intended split. The HFB471+HFB662 negative guard run is
+solver-clean and sustained but keeps the CPU-density mirror traffic
+H2D/D2H `0.008/1.596 MiB`; HFB662 appears only at iteration 32 when mirror-none
+is active. The central stable-core positive guard stays solver-clean and
+sustained at H2D/D2H `0.026/0.041 MiB`, with HFB662 active from iteration 1.
+Both remain `70/62` against the CPU anchor with first xmix mismatch at row 29.
+
+This is source-ownership safety progress, not promotion and not a new speedup.
+The active blocker is still the coherent fixed-point feedback boundary.
 
 HFB-663 is a small but real source-level cleanup for the small-D1S no-Coulomb
 resident audit path. The central stable-core preflight-blocked profile now

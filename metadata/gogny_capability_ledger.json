@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-663",
-  "updated_utc": "2026-05-15T18:10:00Z",
+  "latest_issue": "HFB-664",
+  "updated_utc": "2026-05-15T18:40:00Z",
+  "latest_hfb664_evidence": {
+    "metadata": "metadata/hfb664_compact_field_mirror_guard.json",
+    "classification": "HFB-664 hardens the HFB-662 compact no-pair field owner so it can activate only after the density mirror mode is already none. This is source-ownership safety progress, not publication promotion or a new speedup.",
+    "summary": "HFB-664 adds get_densit_host_mirror_mode() == densit_host_mirror_none to the HFB662 active condition, updates the solver-env policy note, and extends the static policy test. GPU rebuild passes in 1:27.71 with max RSS 592592 KB. Planner/policy tests pass 152 tests and git diff --check passes. The HFB471+HFB662 negative guard run is solver-clean and sustained with H2D/D2H 0.008/1.596 MiB; HFB662 now appears only at iter=32 when mirror-none is true, and the remaining D2H is the expected CPU-density mirror traffic. The stable-core positive guard remains solver-clean and sustained at H2D/D2H 0.026/0.041 MiB with HFB662 active from iter=1. Both comparisons remain row-rejected at 70/62 against the CPU anchor, with the first xmix value mismatch still at row 29. HFB-108 remains blocked by fixed-point feedback/source authority rather than compact-field guard shape."
+  },
   "latest_hfb663_evidence": {
     "metadata": "metadata/hfb663_small_nocoul_compact_profile.json",
     "classification": "HFB-663 composes the HFB-662 compact no-pair field owner into the central small-D1S no-Coulomb resident-audit profile and narrows its activation marker to one print per run. This is performance/residency cleanup only, not HFB-108 promotion.",

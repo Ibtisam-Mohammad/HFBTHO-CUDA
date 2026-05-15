@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-664",
+  "classification": "Small-D1S no-Coulomb compact field guard hardening; safety/source-ownership refinement, not promotion or a new speedup.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 now requires get_densit_host_mirror_mode() == densit_host_mirror_none before HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD can activate the compact no-pair field owner.",
+    "tools/gogny_solver_env_policy.json documents that HFB662 is only valid after the density mirror is already none.",
+    "tools/test_gogny_solver_env_policy.py asserts the mirror-none prerequisite is present in the HFB662 active condition."
+  ],
+  "physics_status": {
+    "scope": "Cr50 D1S n00=8 even-even zero-temperature no-Coulomb validation path",
+    "publication_promotable": false,
+    "reason_not_promotable": "The strict CPU/GPU fixed-point trajectory remains row-rejected. Both positive and negative guard runs keep the known first xmix value mismatch at row 29 and converge after iteration 68 versus CPU iteration 60.",
+    "positive_row_comparison": "metadata/hfb664_compact_field_guard_positive_vs_cpu_rows.json",
+    "negative_row_comparison": "metadata/hfb664_compact_field_guard_negative_vs_cpu_rows.json"
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": 0,
+      "elapsed_wall": "1:27.71",
+      "max_rss_kb": 592592
+    },
+    "tests": [
+      {
+        "command": "PYTHONPATH=tools python -m unittest tools/test_gogny_solver_env_policy.py tools/test_gogny_planner_profiles.py",
+        "status": 0,
+        "tests": 152
+      },
+      {
+        "command": "git diff --check",
+        "status": 0
+      }
+    ],
+    "runs": [
+      {
+        "name": "hfb664_compact_field_mirror_guard_negative",
+        "command": "python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb664_compact_field_mirror_guard_negative_20260515 --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.25 --env HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 --env HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 22.6,
+        "wall_time": "0:26.54",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.008,
+        "d2h_mib": 1.596,
+        "rows": "70/62",
+        "row_status": "near_threshold_tail",
+        "hfb662_marker": "delayed until iter=32, when density mirror-none is active",
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.514MiB/31x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.062MiB/2x",
+          "D2H:broyden.beta_work_dot_packet:0.017MiB/67x"
+        ],
+        "evidence_root": "audit_runs/hfb664_compact_field_mirror_guard_negative_20260515"
+      },
+      {
+        "name": "hfb664_compact_field_mirror_guard_positive",
+        "command": "python tools/gogny_truth_set.py campaign --profile stable-core --case cr50_d1s_n08_nocoul --output-root audit_runs/hfb664_compact_field_mirror_guard_positive_20260515 --timeout-sec 240 --sample-interval 0.25",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 18.7,
+        "wall_time": "0:22.09",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.026,
+        "d2h_mib": 0.041,
+        "rows": "70/0 in skipped campaign summary; 70/62 against CPU anchor in explicit row comparison",
+        "row_status": "preflight-blocked/no_reference in campaign summary; near_threshold_tail against CPU anchor",
+        "hfb662_marker": "iter=1, because the central resident audit profile sets mirror-none from the start",
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.022MiB/2x",
+          "H2D:multipole.jx_cache.packet:0.018MiB/1x",
+          "D2H:broyden.beta_work_dot_packet:0.017MiB/67x"
+        ],
+        "evidence_root": "audit_runs/hfb664_compact_field_mirror_guard_positive_20260515"
+      }
+    ]
+  },
+  "next_blocker": "HFB664 does not move the row blocker. Next source work should instrument and repair the coherent fixed-point feedback boundary that creates the first row-29 xmix split, with Broyden residual/mix source authority treated together with resident density and field ownership."
+}

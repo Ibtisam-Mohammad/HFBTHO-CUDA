@@ -5975,6 +5975,29 @@ upstream density/field boundary, not final QP-column reporting.
 
 ## Prior Source/Evidence Update: HFB-614
 
+## Source/Evidence Update: HFB-664
+
+HFB-664 hardens the HFB-662 compact no-pair field owner so it activates only
+when `get_densit_host_mirror_mode() == densit_host_mirror_none`. This keeps the
+compact field owner inside a coherent mirror-none ownership envelope instead of
+allowing it to be interpreted as valid while CPU density mirrors still own the
+hot-loop feedback boundary.
+
+Validation:
+
+- GPU rebuild: pass in `1:27.71`, max RSS `592592 KB`.
+- `PYTHONPATH=tools python -m unittest tools/test_gogny_solver_env_policy.py tools/test_gogny_planner_profiles.py`: 152 tests pass.
+- `git diff --check`: pass.
+- HFB471+HFB662 negative guard: solver-clean, sustained GPU, H2D/D2H
+  `0.008/1.596 MiB`, HFB662 marker delayed until iteration 32 when
+  mirror-none is active, and `70/62` rows versus CPU.
+- Stable-core positive guard: solver-clean, sustained GPU, H2D/D2H
+  `0.026/0.041 MiB`, HFB662 marker at iteration 1, and `70/62` rows versus
+  CPU.
+
+This is source-ownership safety progress. It is not HFB-108 promotion and not a
+new speedup; row-29 fixed-point feedback remains the active blocker.
+
 ## Source/Evidence Update: HFB-663
 
 HFB-663 makes the small-D1S no-Coulomb central resident-audit profile use the
@@ -6078,3 +6101,22 @@ This file is the working board. Update it when:
 
 Keep detailed run evidence in `metadata/hfbNNN_*.json`. Keep long narrative
 history in `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`.
+
+## Latest Follow-Up: HFB-663 Compact-Field Boundary
+
+The small-D1S no-Coulomb compact-field path has been tightened after fresh
+Cr50 feedback traces. HFB395 shows the default guarded path and the low-transfer
+mirror-none path agree through iterations 28-29 within roundoff, then split at
+iteration 30 when the residual max lane changes (`n_ph idx=328` versus
+`p_ph idx=2079`). By iterations 33-35, `inner_n/inner_p` and `xmix` have
+diverged, so the remaining blocker is early/mid fixed-point feedback ownership,
+not final observables.
+
+The HFB662 compact no-pair device-field launcher is now guarded by
+`densit_host_mirror_none`. This prevents future validation from taking a
+compact device-field owner while still paying the conservative ro/dj density
+D2H boundary. Negative probes rejected CUDA `--fmad=false` and looser
+residual-tail threshold tuning as promotion routes. Fresh rebuilt evidence:
+the full HFB471/HFB472/HFB473/HFB476/HFB662 mirror-none candidate remains
+solver-clean with H2D/D2H `0.008/0.082 MiB`, but it is still `70/62` against
+CPU and therefore remains diagnostic-only.

@@ -457,6 +457,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "hfb662_small_nocoul_compact_field_active = hfb471_small_nocoul_field_takeover_active .And. &",
             solver,
         )
+        self.assertIn("(get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &", solver)
         self.assertIn("hfb662_small_nocoul_compact_field_active) .And. &", solver)
         self.assertIn("[HFB662_SMALL_NOCOUL_COMPACT_FIELD]", solver)
 

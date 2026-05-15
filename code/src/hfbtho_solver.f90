@@ -13935,6 +13935,7 @@ Contains
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb662_small_nocoul_compact_field_active = hfb471_small_nocoul_field_takeover_active .And. &
          hfb662_small_nocoul_compact_field_is_enabled() .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
     block_wel_device_field_active = (n00 <= 12) .And. finite_range .And. wel_file_read_attempted .And. &
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
