@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 15:33 UTC
+Last updated: 2026-05-15 15:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,31 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-652 removes the one-time full pack-geometry
+Latest validation increment: HFB-653 halves the small D1S no-Coulomb no-pair
+field-return H2D packet without changing CPU central-field authority. In the
+guarded `icou=0`, zero-temperature, no-constraints/blocking/WEL/projection
+compact no-pair path, the CPU still provides `vn/vp`, while `vsn/vsp` are
+rebuilt on device from resident `ro` and `CrdJ`; the env opt-out
+`HFBTHO_HFB653_D1S_SPIN_ORBIT_DEVICE_UNPACK=0` restores the HFB-564 four-array
+packet. Policy tests pass (`138` tests, wall `0:02.44`, max RSS `22332 KB`)
+and the clean GPU rebuild passes (`1:19.46`, max RSS `593980 KB`, known
+`iz_abdc` warning only). Cr50 D1S no-Coulomb remains solver-clean and
+CPU-energy matched at printed precision (`-542.724908`, `delta_energy=0`,
+final-observable diff `9.999999e-07`), with sustained GPU use. H2D drops from
+the HFB-653 opt-out/HFB-652 profile `1.562 MiB` to `0.805 MiB` (`48.46%` H2D
+reduction; `18.50%` total transfer reduction), and the field packet itself
+drops from `state.field_arrays_d1s_compact_no_pair_bulk=31x/1.514 MiB` to
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device=31x/0.757 MiB`. The
+known no-Coulomb strict-row state remains non-promotable (`60/62`,
+near-threshold tail), so HFB-108 remains blocked. An unguarded `icou=-4` probe
+was rejected: it lowered H2D to `0.554 MiB` but regressed strict rows to
+`43/45`; the committed guard keeps `icou=-4` on the HFB-564 packet and the
+regression run remains exact (`45/45`, `delta_energy=0`,
+`H2D/D2H=1.042/1.064 MiB`). Remaining small no-Coulomb boundaries are now
+`densit.ro_dj_bulk` D2H, `hfbdiag.qp_vu_eval` D2H, final brin/brout packet
+traffic, and the underlying CPU-field/fixed-point ownership blocker.
+
+Previous validation increment: HFB-652 removes the one-time full pack-geometry
 upload from the small even-even D1S no-Coulomb source-default fallback by
 seeding the device geometry from compact HO nodes under the same guarded
 physics envelope: `n00<=12`, D1S, `icou=0`, no Coulomb Gaussian, zero

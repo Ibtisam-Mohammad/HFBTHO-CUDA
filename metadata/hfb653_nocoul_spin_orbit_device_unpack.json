@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-653",
+  "title": "Reconstruct D1S no-Coulomb no-pair spin-orbit fields on device",
+  "timestamp_utc": "2026-05-15T15:55:00Z",
+  "classification": "source-default no-Coulomb transfer reduction; not HFB-108 publication promotion",
+  "summary": "The D1S no-pair compact local-field upload now keeps CPU authority for vn/vp but reconstructs vsn/vsp on device from resident ro and CrdJ for D1S icou=0. This halves the hot field-return H2D packet for the small no-Coulomb CPU-field fallback without taking over the CPU central field producer. D1S icou=-4 is explicitly left on the older HFB-564 four-array packet because an unguarded attempt preserved energy but regressed strict rows from 45/45 to 43/45.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Add gpu_unpack_d1s_no_pair_fields_device_spin: unpack vn/vp from a two-column packet, rebuild vsn/vsp from resident ro with CrdJ, and zero inactive D1S no-pair field arrays."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "change": "Expose the new device-spin unpack kernel through the C binding."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "change": "Extend gpu_state_sync_d1s_compact_no_pair_field_arrays with CrdJ and an allow_device_spin_unpack guard; use the two-column packet only when allowed and the resident density buffer is present, otherwise keep the HFB-564 four-column packet."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Allow HFB-653 only for D1S no-Coulomb icou=0 compact no-pair field sync; preserve D1S icou=-4 strict-row behavior."
+    },
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "change": "Add source-default HFBTHO_HFB653_D1S_SPIN_ORBIT_DEVICE_UNPACK with opt-out fallback."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json and tools/test_gogny_solver_env_policy.py",
+      "change": "Register and statically cover the HFB-653 env switch, no-Coulomb guard, and kernel/interface wiring."
+    }
+  ],
+  "validation": [
+    {
+      "name": "policy_static",
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "PASS",
+      "tests": 138,
+      "wall_time_sec": 2.44,
+      "max_rss_kb": 22332
+    },
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "PASS",
+      "wall_time_sec": 79.46,
+      "max_rss_kb": 593980,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(1952) iz_abdc declared but never referenced"
+      ]
+    },
+    {
+      "name": "cr50_d1s_n08_nocoul_default",
+      "command": "python3 tools/gpu_serial_run.py --name hfb653-final-cr50-nocoul -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/hfbtho.out --output-root audit_runs/hfb653_final_cr50_nocoul_20260515 --sample-interval 0.5 --timeout-sec 300",
+      "result": "PASS_WITH_EXISTING_TAIL_BLOCKER",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wall_time_sec": 14.13,
+      "elapsed_sec": 11.9,
+      "max_rss_kb": 363328,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0,
+      "final_observable_diff": "9.999999e-07",
+      "rows": "60/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=2,tail_si=3e-08",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 66.2,
+      "gpu_max_util_pct": 82,
+      "gpu_memory_mib": {
+        "min": 2427,
+        "max": 3247,
+        "delta": 820
+      },
+      "transfers_mib": {
+        "h2d": 0.805,
+        "d2h": 2.526
+      },
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 32x/1.562 MiB",
+        "D2H hfbdiag.qp_vu_eval 391x/0.907 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 31x/0.757 MiB"
+      ]
+    },
+    {
+      "name": "cr50_d1s_n08_nocoul_optout",
+      "command": "python3 tools/gpu_serial_run.py --name hfb653-final-cr50-nocoul-optout -- env HFBTHO_HFB653_D1S_SPIN_ORBIT_DEVICE_UNPACK=0 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/hfbtho.out --output-root audit_runs/hfb653_final_cr50_nocoul_optout_20260515 --sample-interval 0.5 --timeout-sec 300",
+      "result": "PASS_WITH_EXISTING_TAIL_BLOCKER",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wall_time_sec": 15.77,
+      "elapsed_sec": 11.4,
+      "energy_diff": 0,
+      "rows": "56/62",
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 1.562,
+        "d2h": 2.525
+      },
+      "top_transfer_restored": "H2D state.field_arrays_d1s_compact_no_pair_bulk 31x/1.514 MiB"
+    },
+    {
+      "name": "cr50_d1s_n08_icoum4_guard_regression",
+      "command": "python3 tools/gpu_serial_run.py --name hfb653-final-cr50-icoum4 -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb653_final_cr50_icoum4_20260515 --sample-interval 0.5 --timeout-sec 300",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wall_time_sec": 15.01,
+      "elapsed_sec": 10.7,
+      "energy": -441.183151,
+      "energy_diff": 0,
+      "final_observable_diff": "1.346280e-09",
+      "rows": "45/45",
+      "row_status": "exact_rows=45",
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 1.042,
+        "d2h": 1.064
+      },
+      "top_transfer_preserved": "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB"
+    },
+    {
+      "name": "cr50_d1s_n08_icoum4_unguarded_probe",
+      "result": "REJECTED",
+      "observation": "An unguarded spin-device unpack for icou=-4 reduced H2D to 0.554 MiB and preserved energy -441.183151, but strict rows regressed to 43/45. Therefore HFB-653 is not allowed for icou=-4 source-default behavior."
+    }
+  ],
+  "transfer_delta": {
+    "no_coulomb_optout_h2d_mib": 1.562,
+    "no_coulomb_default_h2d_mib": 0.805,
+    "h2d_reduction_pct": 48.46,
+    "field_packet_optout_mib": 1.514,
+    "field_packet_default_mib": 0.757,
+    "field_packet_reduction_pct": 50.0,
+    "total_transfer_optout_mib": 4.087,
+    "total_transfer_default_mib": 3.331,
+    "total_transfer_reduction_pct": 18.5
+  },
+  "scientific_conclusion": [
+    "For D1S no-Coulomb no-pair local fields, vsn/vsp are algebraic spin-orbit fields depending on resident ro and CrdJ; reconstructing them on device is a copy-mechanics reduction, not a central-field ownership change.",
+    "The same algebraic replacement is not source-default safe for D1S icou=-4 because strict rows regress even though final energy is unchanged. The icou=-4 path must remain on the HFB-564 four-array packet until the fixed-point tail boundary is repaired.",
+    "HFB-108 remains blocked. The dominant small no-Coulomb boundary after HFB-653 is still D2H densit.ro_dj_bulk plus hfbdiag.qp_vu_eval and CPU-field authority."
+  ],
+  "next_steps": [
+    "Target the remaining small no-Coulomb D2H densit.ro_dj_bulk boundary only through a row-safe fixed-point/field transaction repair, not by partial icou=-4-style source swaps.",
+    "Investigate hfbdiag.qp_vu_eval host publication only if downstream final/canonical consumers can be proven device-owned; previous no-packet/final-packet shortcuts remain rejected.",
+    "Keep HFB-653 disabled for icou=-4 unless a future strict-row proof shows the fixed-point trajectory no longer regresses."
+  ]
+}

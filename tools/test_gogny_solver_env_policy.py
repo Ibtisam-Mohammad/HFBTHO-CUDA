@@ -341,6 +341,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("state.field_arrays_d1s_compact_no_pair', 'H2D'", gpu_state)
         self.assertIn("HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK", policy)
 
+    def test_hfb653_d1s_spin_orbit_device_unpack_is_source_default(self) -> None:
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB653_D1S_SPIN_ORBIT_DEVICE_UNPACK")
+        }
+        self.assertIn("HFBTHO_HFB653_D1S_SPIN_ORBIT_DEVICE_UNPACK", utilities)
+        self.assertIn("hfb653_d1s_spin_orbit_device_unpack_enabled = .True.", utilities)
+        self.assertIn("hfb653_d1s_spin_orbit_device_unpack_is_enabled()", gpu_state)
+        self.assertIn("gpu_unpack_d1s_no_pair_fields_device_spin", gpu_bridge)
+        self.assertIn("k_unpack_d1s_no_pair_fields_device_spin", kernels)
+        self.assertIn("double t_udj0 = crdj0 * rho0", kernels)
+        self.assertIn("state.field_arrays_d1s_compact_no_pair_vnvp_spin_device", gpu_state)
+        self.assertIn("Int(c_nghl, i8) * 2_i8 * 8_i8", gpu_state)
+        self.assertIn("Crdj(0), Crdj(1), &", solver)
+        self.assertIn("((.Not. coulomb_gaussian) .And. (icou == 0))", solver)
+        self.assertIn("allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled()", gpu_state)
+        self.assertEqual(policy_statuses, {"production-or-runner-mode"})
+
     def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("gogny_field_source_label", solver)
@@ -1343,7 +1366,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active) Then", solver)
         self.assertIn("compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And.", solver)
         self.assertIn("(CpV0(0) == zero) .And. (CpV0(1) == zero)", solver)
-        self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp)", solver)
+        self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)", solver)
         self.assertIn("'state.field_arrays_d1s_compact', 'H2D'", compact_field_sync)
         self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", compact_field_sync)

@@ -175,6 +175,11 @@
       "note": "HFB-564 source-default fused D1S no-pair local-field upload; preserves CPU field authority while replacing four active field H2D copies with one packet plus device unpack."
     },
     {
+      "pattern": "^HFBTHO_HFB653_D1S_SPIN_ORBIT_DEVICE_UNPACK$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-653 source-default D1S no-Coulomb no-pair field upload reduction; keeps CPU vn/vp authority but reconstructs algebraic vsn/vsp from resident density and CrdJ on device, with env opt-out restoring the HFB-564 four-array packet. D1S icou=-4 remains on HFB-564 to preserve strict-row validation."
+    },
+    {
       "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",
       "status": "production-or-runner-mode",
       "note": "HFB-566 source-default Broyden final synchronization narrowing; waits only the default Broyden stream after gpu_broyden_update, with env opt-out restoring cudaDeviceSynchronize."

@@ -440,6 +440,65 @@ void gpu_unpack_d1s_no_pair_fields(
     CHECK_CUDA(cudaGetLastError());
 }
 
+__global__ void k_unpack_d1s_no_pair_fields_device_spin(
+    int nghl, const double* d_packet, const double* d_ro, double crdj0, double crdj1,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+
+    double ro_n = d_ro[idx];
+    double ro_p = d_ro[nghl + idx];
+    double rho0 = ro_n + ro_p;
+    double rho1 = ro_n - ro_p;
+    double t_udj0 = crdj0 * rho0;
+    double t_udj1 = crdj1 * rho1;
+
+    d_vn[idx] = d_packet[idx];
+    d_vp[idx] = d_packet[nghl + idx];
+    d_vsn[idx] = t_udj0 + t_udj1;
+    d_vsp[idx] = t_udj0 - t_udj1;
+    d_dvn[idx] = 0.0;
+    d_dvp[idx] = 0.0;
+    d_vrn[idx] = 0.0;
+    d_vrp[idx] = 0.0;
+    d_vzn[idx] = 0.0;
+    d_vzp[idx] = 0.0;
+    d_vdn[idx] = 0.0;
+    d_vdp[idx] = 0.0;
+    d_vSZFIn[idx] = 0.0;
+    d_vSFIZn[idx] = 0.0;
+    d_vSRFIn[idx] = 0.0;
+    d_vSFIRn[idx] = 0.0;
+    d_vSZFIp[idx] = 0.0;
+    d_vSFIZp[idx] = 0.0;
+    d_vSRFIp[idx] = 0.0;
+    d_vSFIRp[idx] = 0.0;
+}
+
+void gpu_unpack_d1s_no_pair_fields_device_spin(
+    int nghl, double* d_packet, double* d_ro, double crdj0, double crdj1,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    if (nghl <= 0) return;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, crdj0, crdj1,
+        d_vn, d_vp, d_vsn, d_vsp,
+        d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_ptr) {
     size_t size = (size_t)nvals * sizeof(double);
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));

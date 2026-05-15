@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 13:10 UTC
+Last updated: 2026-05-15 15:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -203,6 +203,18 @@ boundary remains exact at `45/45`. This keeps the next repair target on
 row-equivalent tail policy and the pre-iteration-32 density/field CPU boundary,
 not on another local-field or resident `d_brin` handoff edit.
 
+HFB-647 through HFB-653 reduce the small D1S no-Coulomb CPU-field fallback
+without pretending it is full residency. The accepted path narrows the density
+mirror to `ro/dj`, removes the no-Coulomb hot-loop `tau` mirror, extends the
+late mirror-none boundary, seeds compact HO pack geometry, and finally HFB-653
+keeps CPU `vn/vp` authority while rebuilding algebraic `vsn/vsp` from resident
+`ro` and `CrdJ` on device for `icou=0`. Cr50 no-Coulomb H2D drops from the
+HFB-653 opt-out/HFB-652 profile `1.562 MiB` to `0.805 MiB`, while final energy
+remains matched at printed precision. The case still has a near-threshold row
+tail (`60/62`), so this is performance/residency progress only. The unguarded
+`icou=-4` version is explicitly rejected because it regressed strict rows to
+`43/45`; the committed guard keeps `icou=-4` exact at `45/45`.
+
 HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
 feedback without adding another source path. At iterations `23-24`, default
 and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
@@ -343,6 +355,7 @@ publication claim.
 - [x] HFB-639: make production fused Broyden gamma-vector H2D ordered-async when transfer auditing is off, and reject fused-off/min31-tail shortcuts.
 - [x] HFB-640: make generic async H2D copies ordered under transfer audit while preserving production async field-packet behavior.
 - [x] HFB-641: capture resident fixed-point input statistics in HFBTHO output and classify the MIN_ITER=31 rejection as row-tail policy rather than a broken resident `d_brin` handoff.
+- [x] HFB-647 through HFB-653: reduce the small D1S no-Coulomb CPU-field fallback to compact `ro/dj`, compact HO geometry, and a no-Coulomb-only `vn/vp` plus device-spin field packet; keep the row-tail case unpromoted.
 - [ ] Use HFB-641 to decide the next row-equivalent way to remove one more pre-iteration-32 density/field CPU boundary without changing strict rows.
 - [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.

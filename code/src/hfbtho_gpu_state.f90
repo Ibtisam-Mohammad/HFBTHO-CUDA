@@ -14,6 +14,7 @@ Module HFBTHO_GPU_State
        gpu_copy_qp_structure_pair_h2d, &
        gpu_seed_vhb_constants, &
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
+       gpu_unpack_d1s_no_pair_fields_device_spin, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
        gpu_seed_geometry_cache_last_copy_bytes_c => gpu_seed_geometry_cache_last_copy_bytes, &
@@ -22,7 +23,8 @@ Module HFBTHO_GPU_State
        gpu_seed_pack_geometry_ho_from_nodes_c => gpu_seed_pack_geometry_ho_from_nodes, &
        gpu_seed_pack_geometry_ho_from_nodes_device_basis_c => gpu_seed_pack_geometry_ho_from_nodes_device_basis
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, &
-       gogny_residency_trace_is_enabled, hfb564_d1s_no_pair_field_bulk_is_enabled
+       gogny_residency_trace_is_enabled, hfb564_d1s_no_pair_field_bulk_is_enabled, &
+       hfb653_d1s_spin_orbit_device_unpack_is_enabled
   Implicit None
 
   ! Persistent device pointers for density fields (11 fields)
@@ -81,6 +83,7 @@ Module HFBTHO_GPU_State
   Real(pr), Pointer, Save :: d1s_no_pair_field_bulk_host(:) => Null()
   Real(pr), Allocatable, Target, Save :: d1s_no_pair_field_bulk_fallback(:)
   Integer(ipr), Save :: d1s_no_pair_field_bulk_nghl = 0_ipr
+  Integer(C_INT), Save :: d1s_no_pair_field_bulk_cols = 0_C_INT
   Logical, Save :: d1s_no_pair_field_bulk_async_pending = .False.
 
   ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
@@ -1151,7 +1154,7 @@ Contains
        Call gpu_default_stream_synchronize()
        d1s_no_pair_field_bulk_async_pending = .False.
     End If
-    If(Associated(d1s_no_pair_field_bulk_host) .And. d1s_no_pair_field_bulk_nghl == nvalues / 4_ipr) Return
+    If(Associated(d1s_no_pair_field_bulk_host) .And. d1s_no_pair_field_bulk_nghl >= nvalues) Return
     If(C_Associated(d1s_no_pair_field_bulk_host_ptr)) Then
        Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)
        d1s_no_pair_field_bulk_host_ptr = C_NULL_PTR
@@ -1166,7 +1169,7 @@ Contains
        Allocate(d1s_no_pair_field_bulk_fallback(nvalues))
        d1s_no_pair_field_bulk_host => d1s_no_pair_field_bulk_fallback
     End If
-    d1s_no_pair_field_bulk_nghl = nvalues / 4_ipr
+    d1s_no_pair_field_bulk_nghl = nvalues
   End Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet
 
   !----------------------------------------------------------------------------
@@ -1227,34 +1230,76 @@ Contains
   ! than uploaded from host-zero mirrors, avoiding two per-iteration H2D arrays
   ! without changing the finite-range Gogny pairing contribution.
   !----------------------------------------------------------------------------
-  Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays(h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp)
+  Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays(h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp, &
+       crdj0, crdj1, allow_device_spin_unpack)
     Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
+    Real(pr), Intent(In) :: crdj0, crdj1
+    Logical, Intent(In) :: allow_device_spin_unpack
     Integer(ipr) :: audit_t0
     Integer(C_INT) :: c_nghl
-    Logical :: vhb_constant_seed
+    Logical :: vhb_constant_seed, device_spin_unpack
 
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
 
-    If(hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
-       If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
-          Call gpu_allocate_matrices(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)
-       Call gpu_state_ensure_d1s_no_pair_field_host_packet(4_ipr*Size(h_vn))
-       d1s_no_pair_field_bulk_host(1:Size(h_vn)) = h_vn
-       d1s_no_pair_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
-       d1s_no_pair_field_bulk_host(2*Size(h_vn)+1:3*Size(h_vn)) = h_vsn
-       d1s_no_pair_field_bulk_host(3*Size(h_vn)+1:4*Size(h_vn)) = h_vsp
+    device_spin_unpack = allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+         C_Associated(d_ro_persist)
 
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_matrix_h2d_async(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
-       d1s_no_pair_field_bulk_async_pending = .True.
-       Call gpu_unpack_d1s_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &
-            d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
-            d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
-            d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
-            d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
-       Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_bulk', 'H2D', &
-            Int(c_nghl, i8) * 4_i8 * 8_i8, audit_t0)
+    If(hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
+       If(d1s_no_pair_field_bulk_async_pending) Then
+          Call gpu_default_stream_synchronize()
+          d1s_no_pair_field_bulk_async_pending = .False.
+       End If
+       If(device_spin_unpack) Then
+          If(C_Associated(d_d1s_no_pair_field_bulk_persist) .And. d1s_no_pair_field_bulk_cols < 2_C_INT) Then
+             Call gpu_free(d_d1s_no_pair_field_bulk_persist)
+             d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+             d1s_no_pair_field_bulk_cols = 0_C_INT
+          End If
+          If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+             Call gpu_allocate_matrices(c_nghl, 2_C_INT, d_d1s_no_pair_field_bulk_persist)
+          If(C_Associated(d_d1s_no_pair_field_bulk_persist)) d1s_no_pair_field_bulk_cols = 2_C_INT
+          Call gpu_state_ensure_d1s_no_pair_field_host_packet(2_ipr*Size(h_vn))
+          d1s_no_pair_field_bulk_host(1:Size(h_vn)) = h_vn
+          d1s_no_pair_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
+
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_matrix_h2d_async(c_nghl, 2_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
+          d1s_no_pair_field_bulk_async_pending = .True.
+          Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &
+               Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &
+               d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+               d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
+               d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_vnvp_spin_device', 'H2D', &
+               Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+       Else
+          If(C_Associated(d_d1s_no_pair_field_bulk_persist) .And. d1s_no_pair_field_bulk_cols < 4_C_INT) Then
+             Call gpu_free(d_d1s_no_pair_field_bulk_persist)
+             d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+             d1s_no_pair_field_bulk_cols = 0_C_INT
+          End If
+          If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+             Call gpu_allocate_matrices(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)
+          If(C_Associated(d_d1s_no_pair_field_bulk_persist)) d1s_no_pair_field_bulk_cols = 4_C_INT
+          Call gpu_state_ensure_d1s_no_pair_field_host_packet(4_ipr*Size(h_vn))
+          d1s_no_pair_field_bulk_host(1:Size(h_vn)) = h_vn
+          d1s_no_pair_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
+          d1s_no_pair_field_bulk_host(2*Size(h_vn)+1:3*Size(h_vn)) = h_vsn
+          d1s_no_pair_field_bulk_host(3*Size(h_vn)+1:4*Size(h_vn)) = h_vsp
+
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_matrix_h2d_async(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
+          d1s_no_pair_field_bulk_async_pending = .True.
+          Call gpu_unpack_d1s_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &
+               d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+               d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
+               d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_bulk', 'H2D', &
+               Int(c_nghl, i8) * 4_i8 * 8_i8, audit_t0)
+       End If
     Else
        Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vn, d_vn_persist)
@@ -1756,6 +1801,7 @@ Contains
     d_d1s_ro_dj_mirror_persist = C_NULL_PTR
     d_d1s_compact_field_bulk_persist = C_NULL_PTR
     d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+    d1s_no_pair_field_bulk_cols = 0_C_INT
     d_vn_persist = C_NULL_PTR
     d_vp_persist = C_NULL_PTR
     d_dvn_persist = C_NULL_PTR
@@ -1827,6 +1873,7 @@ Contains
     If(Allocated(d1s_compact_field_bulk_fallback)) Deallocate(d1s_compact_field_bulk_fallback)
     Nullify(d1s_compact_field_bulk_host)
     d1s_no_pair_field_bulk_nghl = 0_ipr
+    d1s_no_pair_field_bulk_cols = 0_C_INT
     If(d1s_no_pair_field_bulk_async_pending) Then
        Call gpu_default_stream_synchronize()
        d1s_no_pair_field_bulk_async_pending = .False.

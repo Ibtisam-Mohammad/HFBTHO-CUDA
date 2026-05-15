@@ -15987,7 +15987,8 @@ Contains
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
             (.Not. block_residual_broyden_requested)) Then
           If(compact_d1s_no_pair_field_sync_active) Then
-             Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp)
+             Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
+                  ((.Not. coulomb_gaussian) .And. (icou == 0)))
           Else If(compact_d1s_field_sync_active) Then
              Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
           Else
@@ -16658,7 +16659,8 @@ Contains
 
           If((.Not. fields_synced_for_pack) .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
              If(compact_d1s_no_pair_field_sync_active) Then
-                Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp)
+                Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
+                     ((.Not. coulomb_gaussian) .And. (icou == 0)))
              Else If(compact_d1s_field_sync_active) Then
                 Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
              Else

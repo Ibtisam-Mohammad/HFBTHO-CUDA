@@ -129,6 +129,19 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_d1s_no_pair_fields
 
+        Subroutine gpu_unpack_d1s_no_pair_fields_device_spin(nghl, d_packet, d_ro, crdj0, crdj1, &
+             d_vn, d_vp, d_vsn, d_vsp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_d1s_no_pair_fields_device_spin")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_packet, d_ro, d_vn, d_vp, d_vsn, d_vsp
+            Real(C_Double), Value :: crdj0, crdj1
+            Type(C_Ptr), Value :: d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_unpack_d1s_no_pair_fields_device_spin
+
         Subroutine gpu_get_vector_segment_d2h(offset, nvals, d_data, h_data) Bind(C, Name="gpu_get_vector_segment_d2h")
             Use Iso_C_Binding
             Integer(C_Int), Value :: offset, nvals

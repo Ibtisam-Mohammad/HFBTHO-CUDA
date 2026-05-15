@@ -393,6 +393,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_initialized = .False.
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_enabled = .False.
+  Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_initialized = .False.
+  Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
   Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 40_ipr
@@ -3923,6 +3925,29 @@ Contains
     Call init_hfb564_d1s_no_pair_field_bulk()
     hfb564_d1s_no_pair_field_bulk_is_enabled = hfb564_d1s_no_pair_field_bulk_enabled
   End Function hfb564_d1s_no_pair_field_bulk_is_enabled
+  !=======================================================================
+  !> Initialize HFB-653 D1S no-pair spin-orbit device unpack.
+  !>
+  !> The CPU local-field fallback remains the source for vn/vp, but D1S
+  !> no-Coulomb spin-orbit fields vsn/vsp are algebraic in resident ro and
+  !> CrdJ.  Rebuild them on device while uploading only vn/vp; disable to
+  !> restore HFB-564's four-array packet.
+  !=======================================================================
+  Subroutine init_hfb653_d1s_spin_orbit_device_unpack()
+    If(hfb653_d1s_spin_orbit_device_unpack_initialized) Return
+
+    hfb653_d1s_spin_orbit_device_unpack_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB653_D1S_SPIN_ORBIT_DEVICE_UNPACK', &
+         hfb653_d1s_spin_orbit_device_unpack_enabled)
+    hfb653_d1s_spin_orbit_device_unpack_initialized = .True.
+  End Subroutine init_hfb653_d1s_spin_orbit_device_unpack
+  !=======================================================================
+  !> True when D1S no-pair field upload may reconstruct vsn/vsp on device.
+  !=======================================================================
+  Logical Function hfb653_d1s_spin_orbit_device_unpack_is_enabled()
+    Call init_hfb653_d1s_spin_orbit_device_unpack()
+    hfb653_d1s_spin_orbit_device_unpack_is_enabled = hfb653_d1s_spin_orbit_device_unpack_enabled
+  End Function hfb653_d1s_spin_orbit_device_unpack_is_enabled
   !=======================================================================
   !> Initialize HFB-580 D1S tail device-field refresh probe.
   !>
