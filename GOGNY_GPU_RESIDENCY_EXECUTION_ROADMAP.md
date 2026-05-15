@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 07:45 UTC
+Last updated: 2026-05-15 07:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-605 adds a default-off
+Latest validation increment: HFB-606 reuses the existing HFB349/HFB350/HFB526
+producer and seed traces at iteration `31` after HFB605 proved the mismatch is
+already present at Broyden entry. No source changes were required. The rebuilt
+GPU executable passes in `51.74 s` with max RSS `579656 KB` and only the known
+`iz_abdc` warning. The CPU producer trace completes at `45` rows with zero
+audited transfers and wall `7.28 s`; the GPU producer trace completes at
+`45/45` rows with `near_threshold_tail`, sustained GPU, wall `12.31 s`, and
+`H2D/D2H=1.213/1.211 MiB`. At `host_after_gogny_pre_broyden` versus
+`device_after_gogny_pre_broyden`, idx `1` has `delta brout=+4.160e-09` but
+`delta brin=+3.110e-08`, producing `delta residual=-2.694e-08`. The same
+pattern holds at idx `328` (`delta brout=+1.303e-08`,
+`delta brin=+3.794e-08`) and idx `1661` (`delta brout=+1.371e-08`,
+`delta brin=+2.039e-08`). HFB350 shows the `brin` seed is already split before
+HFB diagonalization, and HFB526 shows post-Broyden seed/ALambda feedback
+amplifies it (`delta ala_n=1.632e-08`). The next source target is therefore
+the device-owned `brin`/ALambda feedback transaction feeding the next HFB
+diagonalization, not Broyden history update/save or local-field kernel algebra.
+
+Previous validation increment: HFB-605 adds a default-off
 `HFBTHO_HFB605_BROYDEN_MAX_HISTORY_TRACE` on both CPU and GPU Broyden paths,
 joining the dynamic residual-max lane to `entry_residual`,
 `history_previous`, `history_pre_norm`, `history_post_norm`, and `save_next`.

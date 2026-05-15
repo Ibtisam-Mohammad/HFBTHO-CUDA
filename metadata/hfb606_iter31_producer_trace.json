@@ -1,0 +1,104 @@
+{
+  "id": "HFB-606",
+  "title": "Iteration-31 brout/brin producer localization after HFB-605",
+  "date_utc": "2026-05-15",
+  "case": "cr50_d1s_n08_icou_m4",
+  "scope": "D1S finite-range even-even zero-temperature Coulomb-Gaussian icou=-4",
+  "source_changes": "No source changes. Reused existing HFB349, HFB350, and HFB526 compact producer/seed traces.",
+  "commands": {
+    "build": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+    "cpu_trace": "env HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=31 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=31 HFBTHO_HFB350_BRIN_SEED_TRACE=1 HFBTHO_HFB350_BRIN_SEED_TRACE_START=31 HFBTHO_HFB350_BRIN_SEED_TRACE_END=31 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE=1 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_START=31 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_END=31 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb606_cpu_producer_trace_iter31_20260515 --timeout-sec 600 --sample-interval 0.5",
+    "gpu_trace": "python3 tools/gpu_serial_run.py --name hfb606-gpu-producer-trace-iter31 -- env HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=31 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=31 HFBTHO_HFB350_BRIN_SEED_TRACE=1 HFBTHO_HFB350_BRIN_SEED_TRACE_START=31 HFBTHO_HFB350_BRIN_SEED_TRACE_END=31 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE=1 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_START=31 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_END=31 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny --output-root audit_runs/hfb606_gpu_producer_trace_iter31_20260515 --timeout-sec 600 --sample-interval 0.5"
+  },
+  "validation": {
+    "build": {
+      "status": "pass",
+      "wall_sec": 51.74,
+      "max_rss_kb": 579656,
+      "warning": "Known hfbtho_gpu_kernels.cu(1756) iz_abdc unused warning only."
+    },
+    "cpu_trace": {
+      "run_dir": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "45/no_reference",
+      "energy": -441.183151,
+      "wall_sec": 7.28,
+      "max_rss_kb": 326420,
+      "transfers": "H2D=0.000 MiB, D2H=0.000 MiB"
+    },
+    "gpu_trace": {
+      "run_dir": "audit_runs/hfb606_gpu_producer_trace_iter31_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "energy": -441.183151,
+      "wall_sec": 12.31,
+      "max_rss_kb": 372084,
+      "gpu_shape": "sustained",
+      "transfers": "H2D=1.213 MiB, D2H=1.211 MiB"
+    }
+  },
+  "iteration_31_findings": {
+    "host_after_local_pack_vs_device_after_local_pack": {
+      "idx1": {
+        "delta_brout_gpu_minus_cpu": -4.291e-08,
+        "delta_brin_gpu_minus_cpu": 3.110e-08,
+        "delta_residual_gpu_minus_cpu": -7.401e-08
+      },
+      "idx328": {
+        "delta_brout_gpu_minus_cpu": -5.826e-08,
+        "delta_brin_gpu_minus_cpu": 3.794e-08,
+        "delta_residual_gpu_minus_cpu": -9.621e-08
+      },
+      "idx1661": {
+        "delta_brout_gpu_minus_cpu": -6.820e-08,
+        "delta_brin_gpu_minus_cpu": 2.039e-08,
+        "delta_residual_gpu_minus_cpu": -8.859e-08
+      }
+    },
+    "host_after_gogny_pre_broyden_vs_device_after_gogny_pre_broyden": {
+      "idx1": {
+        "delta_brout_gpu_minus_cpu": 4.160e-09,
+        "delta_brin_gpu_minus_cpu": 3.110e-08,
+        "delta_residual_gpu_minus_cpu": -2.694e-08,
+        "cpu_residual": 5.126e-08,
+        "gpu_residual": 2.432e-08
+      },
+      "idx328": {
+        "delta_brout_gpu_minus_cpu": 1.303e-08,
+        "delta_brin_gpu_minus_cpu": 3.794e-08,
+        "delta_residual_gpu_minus_cpu": -2.491e-08,
+        "cpu_residual": 4.845e-08,
+        "gpu_residual": 2.353e-08
+      },
+      "idx1661": {
+        "delta_brout_gpu_minus_cpu": 1.371e-08,
+        "delta_brin_gpu_minus_cpu": 2.039e-08,
+        "delta_residual_gpu_minus_cpu": -6.679e-09,
+        "cpu_residual": 6.739e-09,
+        "gpu_residual": 5.939e-11
+      }
+    },
+    "brin_seed": {
+      "iter_pre_hfbdiag_brin": {
+        "idx1_delta_brin_gpu_minus_cpu": 3.110e-08,
+        "idx328_delta_brin_gpu_minus_cpu": 3.794e-08,
+        "idx1661_delta_brin_gpu_minus_cpu": 2.039e-08,
+        "delta_ala_n_gpu_minus_cpu": 3.014e-10,
+        "delta_ala_p_gpu_minus_cpu": 1.951e-09
+      },
+      "post_broyden_seed": {
+        "idx1_delta_brin_gpu_minus_cpu": 4.912e-08,
+        "idx328_delta_brin_gpu_minus_cpu": 5.522e-08,
+        "idx1661_delta_brin_gpu_minus_cpu": 2.620e-08,
+        "delta_ala_n_gpu_minus_cpu": 1.632e-08,
+        "delta_ala_p_gpu_minus_cpu": 1.666e-09
+      }
+    }
+  },
+  "interpretation": {
+    "primary_owner": "The iteration-31 Broyden-entry mismatch is already present in the brin seed before HFB diagonalization and is amplified by the post-Broyden/ALambda feedback.",
+    "secondary_owner": "Local-pack and post-Gogny brout differ at roundoff scale, but after Gogny the brout delta at idx=1 is only 4.160e-09 while brin delta is 3.110e-08.",
+    "next_source_target": "Trace and repair the device-owned brin/ALambda feedback transaction feeding the next HFB diagonalization, especially the post-Broyden seed update and ALambda/current-lambda trajectory, before changing local field kernels."
+  }
+}
