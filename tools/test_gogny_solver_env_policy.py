@@ -211,6 +211,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT", policy)
         self.assertIn("production-or-runner-mode", policy)
 
+    def test_hfb559_icoum4_compact_final_packet_is_hybrid_scoped(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET", utilities)
+        self.assertIn("hfb559_icoum4_compact_final_packet_enabled = .False.", utilities)
+        self.assertIn("hfb559_icoum4_compact_final_packet_is_enabled", solver)
+        self.assertIn("small_final_icoum4_compact_default_chain .And. &", solver)
+        self.assertIn("hfb559_icoum4_compact_final_packet_is_enabled())", solver)
+        self.assertIn("HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET", policy)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

@@ -130,6 +130,11 @@
       "note": "HFB-558 source-default guarded D1S icou=-4 hybrid path; early HFB311/HFB312 device ownership with HFB556 CPU-tail restoration, not full-residency promotion."
     },
     {
+      "pattern": "^HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET$",
+      "status": "validation-opt-in",
+      "note": "HFB-559 compact D1S icou=-4 final-canonical packet probe; not production-promoted because final J observables still require the guarded device-J authority chain."
+    },
+    {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
       "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."

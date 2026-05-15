@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-559",
+  "created_utc": "2026-05-15T00:35:00Z",
+  "title": "Classify compact D1S icou=-4 final packet behind observable gate",
+  "classification": "default-off validation probe; final J remains the blocker",
+  "physics_basis": {
+    "hypothesis": "After HFB-558, the remaining hfbdiag.qp_vu_eval D2H comes from final-canonical reporting. A compact final packet can reduce those QP-column transfers without touching the fixed-point Gogny field trajectory.",
+    "result": "Rejected for production default. Energy and iteration rows remain acceptable, but final angular-momentum observables are wrong when the compact packet is enabled without the device-J authority chain.",
+    "interpretation": "The final QP columns are still a physics input for the CPU final J/rho/kappa observable path. Removing them is not safe until final J is computed from a validated resident/device source or explicitly skipped under a validated publication policy."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Adds HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET as default-off validation control."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Allows the compact D1S icou=-4 final packet only when the new validation control is explicitly enabled under the existing compact-default envelope."
+    },
+    {
+      "path": "tools/gogny_truth_set.py",
+      "summary": "Adds final_observable_diff/final_observable_diff_reason to per-run summaries using thoout.dat, so row/energy-clean but final-observable-bad runs are visible."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET as validation-opt-in."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_default_path_regression tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb559_icoum4_compact_final_packet_is_hybrid_scoped",
+        "result": "35 tests passed"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB559_REBUILD_DEFAULT_OFF wall=%e maxrss=%M' make -B -C code/src hfbtho_gpu USE_GPU=1",
+      "result": "passed",
+      "wall_seconds": 71.53,
+      "maxrss_kib": 579040,
+      "warnings": "known CUDA unused-variable warning iz_abdc only"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "gate": "source default, compact packet disabled",
+      "run_dir": "audit_runs/hfb559_cr50_compact_final_packet_default_off_obs2_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": 9.999999e-07,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.681,
+      "d2h_mib": 1.791,
+      "wall_seconds": 15.46,
+      "maxrss_kib": 369844
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "gate": "HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET=1",
+      "run_dir": "audit_runs/hfb559_cr50_compact_final_packet_optin_obs2_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": 16.12551,
+      "transfer_effect": "D2H reduces from 1.791 MiB to 1.775 MiB and hfbdiag.qp_vu_eval drops to tiny residual calls, but final J is wrong.",
+      "decision": "Rejected for default/residency promotion."
+    },
+    {
+      "case": "pb208_coul_exact",
+      "mode": "gpu-audit",
+      "gate": "source default, compact packet disabled",
+      "run_dir": "audit_runs/hfb559_pb208_compact_final_packet_default_off_obs_20260515/gpu-audit/pb208_coul_exact",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "39/39",
+      "rows_status": "0",
+      "final_observable_diff": 1.659828e-11,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.564,
+      "d2h_mib": 2.007,
+      "wall_seconds": 19.89,
+      "maxrss_kib": 496852
+    }
+  ],
+  "accepted_claims": [
+    "The HFB-558 source-default path remains physics-safe for Cr50 and Pb208 with final-observable summary coverage.",
+    "The compact final packet is now an explicit validation probe, not an implicit production shortcut.",
+    "Per-run truth-set summaries now expose final-observable failures that row/energy checks can miss."
+  ],
+  "remaining_blockers": [
+    "Full removal of hfbdiag.qp_vu_eval requires a validated device-J/final-observable owner, not only compact rho/ak metadata.",
+    "The dominant remaining D2H transfers are still densit.ro and densit.dj from the CPU-authoritative HFB556 tail field boundary.",
+    "HFB312 full field takeover remains row/tail unsafe and is still the main full-residency blocker."
+  ],
+  "next_steps": [
+    "Implement or promote device-J final observable authority for the HFB558 compact D1S icou=-4 envelope, then retest HFB559.",
+    "Do not remove final QP-column D2H from default runs until final_observable_diff is within tolerance.",
+    "Continue HFB312 row/tail source-owner debugging separately; final packet work does not solve the field-residency blocker."
+  ]
+}

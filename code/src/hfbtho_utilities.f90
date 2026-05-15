@@ -372,6 +372,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
+  Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
+  Logical, Save :: hfb559_icoum4_compact_final_packet_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3572,6 +3574,28 @@ Contains
     Call init_hfb558_coulgauss_hybrid()
     hfb558_coulgauss_hybrid_is_enabled = hfb558_coulgauss_hybrid_enabled
   End Function hfb558_coulgauss_hybrid_is_enabled
+  !=======================================================================
+  !> Initialize HFB-559 compact final-canonical packet for D1S icou=-4.
+  !>
+  !> This is intentionally narrower than HFB-523: it only replaces final
+  !> reporting QP-column D2H after the HFB-558 compact default envelope has
+  !> already kept the fixed-point trajectory on the validated hybrid boundary.
+  !=======================================================================
+  Subroutine init_hfb559_icoum4_compact_final_packet()
+    If(hfb559_icoum4_compact_final_packet_initialized) Return
+
+    hfb559_icoum4_compact_final_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET', &
+         hfb559_icoum4_compact_final_packet_enabled)
+    hfb559_icoum4_compact_final_packet_initialized = .True.
+  End Subroutine init_hfb559_icoum4_compact_final_packet
+  !=======================================================================
+  !> True when the compact D1S icou=-4 final packet may replace QP columns.
+  !=======================================================================
+  Logical Function hfb559_icoum4_compact_final_packet_is_enabled()
+    Call init_hfb559_icoum4_compact_final_packet()
+    hfb559_icoum4_compact_final_packet_is_enabled = hfb559_icoum4_compact_final_packet_enabled
+  End Function hfb559_icoum4_compact_final_packet_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

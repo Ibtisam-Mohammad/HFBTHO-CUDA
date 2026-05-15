@@ -235,6 +235,8 @@ SUMMARY_FIELDS = (
     "current_energy",
     "reference_energy",
     "energy_diff",
+    "final_observable_diff",
+    "final_observable_diff_reason",
     "current_rows",
     "reference_rows",
     "rows_physics_diff_status",
@@ -1421,6 +1423,8 @@ def compare_reference_with_policy(
             "current_energy": current_energy,
             "reference_energy": "",
             "energy_diff": "nan",
+            "final_observable_diff": "",
+            "final_observable_diff_reason": "missing_reference_output",
             "current_rows": str(current_rows),
             "reference_rows": "0",
             "rows_physics_diff_status": "no_reference",
@@ -1443,11 +1447,21 @@ def compare_reference_with_policy(
         rows_reason = "row_compare_disabled_by_policy"
     (run_dir / "current_rows_physics.txt").write_text("\n".join(current_norm) + ("\n" if current_norm else ""))
     (run_dir / "reference_rows_physics.txt").write_text("\n".join(reference_norm) + ("\n" if reference_norm else ""))
+    run_observable_output = run_output.with_name("thoout.dat")
+    reference_observable_output = reference_output.with_name("thoout.dat")
+    if run_observable_output.exists() and reference_observable_output.exists():
+        observable_diff, observable_reason = output_observable_diff(
+            reference_observable_output, run_observable_output
+        )
+    else:
+        observable_diff, observable_reason = output_observable_diff(reference_output, run_output)
 
     return {
         "current_energy": current_energy,
         "reference_energy": reference_energy,
         "energy_diff": energy_diff,
+        "final_observable_diff": "" if observable_diff is None else f"{observable_diff:.6e}",
+        "final_observable_diff_reason": observable_reason,
         "current_rows": str(current_rows),
         "reference_rows": str(count_iteration_rows(reference_output)),
         "rows_physics_diff_status": rows_status,
