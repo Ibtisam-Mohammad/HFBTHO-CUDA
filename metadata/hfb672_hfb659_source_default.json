@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-672",
+  "date_utc": "2026-05-15",
+  "purpose": "Promote the isolated HFB-659 small-D1S no-Coulomb ro-only/spin-device density mirror to source-default because it halves density D2H while preserving Cr50 no-env row-count parity.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "changed hfb659_d1s_ro_only_spin_device_enabled from default false to default true",
+      "kept HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE as an explicit environment override",
+      "promoted the policy status from validation-opt-in to production-or-runner-mode",
+      "did not promote HFB471/HFB662 or the mirror-none HFB472/HFB473 chain because those change row behavior"
+    ],
+    "physics_boundary": "HFB659 is consumed only inside the existing guarded small D1S no-Coulomb even-even zero-temperature path. Coulomb-Gaussian icou=-4 remains outside this default."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "143 tests OK",
+      "elapsed_sec": 2.686
+    },
+    "whitespace": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:23.68",
+      "maxrss_kb": 603640,
+      "known_warning": "hfbtho_gpu_kernels.cu(1973): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": [
+    {
+      "label": "current_noenv_default_before_hfb672",
+      "output_root": "audit_runs/hfb672_cr50_nocoul_current_noenv_default_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:14.35",
+      "command_maxrss_kb": 365696,
+      "env": [
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.0,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 1.544,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.5MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "Baseline: row-count parity is preserved but the hot density mirror still copies ro+dj."
+    },
+    {
+      "label": "isolated_hfb659_control",
+      "output_root": "audit_runs/hfb672_cr50_nocoul_hfb659_only_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:14.73",
+      "command_maxrss_kb": 365260,
+      "env": [
+        "HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.3,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "Promotion candidate: same row-count parity and final tolerance as baseline, with density D2H reduced by replacing ro+dj with ro-only."
+    },
+    {
+      "label": "source_default_after_hfb672",
+      "output_root": "audit_runs/hfb672_cr50_nocoul_source_default_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:14.40",
+      "command_maxrss_kb": 363852,
+      "env": [
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.2,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_samples": 39,
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.9,
+      "gpu_mean_util_pct": 72.9,
+      "gpu_max_util_pct": 85,
+      "gpu_min_mem_mib": 2946,
+      "gpu_max_mem_mib": 3827,
+      "gpu_mem_delta_mib": 881,
+      "gpu_burst_count": 2,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.058172,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "Accepted source-default progress: no manual HFB659 env is needed, rows remain 62/62, and total D2H drops from 1.544 MiB to 0.812 MiB."
+    },
+    {
+      "label": "mirror_none_current_source_rejected",
+      "output_root": "audit_runs/hfb672_cr50_nocoul_mirror_none_current_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "command_elapsed": "0:18.46",
+      "command_maxrss_kb": 365500,
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+        "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+        "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.9,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "rows": "108/62",
+      "row_status": "1",
+      "h2d_mib": 0.881,
+      "d2h_mib": 0.118,
+      "decision": "Rejected again on current source: near-full mirror-none transfer removal is low-transfer but row-unsafe."
+    },
+    {
+      "label": "icoum4_default_guard",
+      "output_root": "audit_runs/hfb672_cr50_icoum4_default_guard_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "command_elapsed": "0:13.87",
+      "command_maxrss_kb": 373772,
+      "env": [
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.0MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "No icou=-4 leak observed; HFB659 source-default remains scoped to no-Coulomb."
+    }
+  ],
+  "next_target": "The accepted small no-Coulomb default now has ro-only D2H plus compact field H2D. Further speedup must target the row-safe pre-tail CPU field-authority transaction, not the rejected full mirror-none HFB471/472/473 chain."
+}

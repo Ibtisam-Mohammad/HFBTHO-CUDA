@@ -399,7 +399,7 @@ Module HFBTHO_utilities
   Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_initialized = .False.
   Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_enabled = .False.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_initialized = .False.
-  Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .False.
+  Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .True.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_initialized = .False.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_enabled = .False.
   Logical, Save :: hfb662_small_nocoul_compact_field_initialized = .False.
@@ -4008,12 +4008,13 @@ Contains
   !> except the density-current spin-orbit correction.  Host dj is omitted
   !> from the hot-loop density mirror and the missing central correction is
   !> restored during the D1S no-pair device field unpack from resident dj.
-  !> Disable/default false until strict-row and observable evidence promote it.
+  !> Source-default after HFB-672 showed the isolated ro-only/spin-device
+  !> mirror preserves Cr50 no-Coulomb row parity while halving density D2H.
   !=======================================================================
   Subroutine init_hfb659_d1s_ro_only_spin_device()
     If(hfb659_d1s_ro_only_spin_device_initialized) Return
 
-    hfb659_d1s_ro_only_spin_device_enabled = .False.
+    hfb659_d1s_ro_only_spin_device_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE', &
          hfb659_d1s_ro_only_spin_device_enabled)
     hfb659_d1s_ro_only_spin_device_initialized = .True.

@@ -48,7 +48,17 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-538/HFB-540 make the validated small D1S `icou=2`
+Current update: HFB-672 promotes the isolated HFB-659 small-D1S
+no-Coulomb ro-only/spin-device density mirror to source-default. The no-env
+Cr50 D1S no-Coulomb default keeps row-count parity at `62/62`, remains
+solver-clean with sustained GPU, and reduces D2H from `1.544 MiB` to
+`0.812 MiB` by replacing `densit.ro_dj_bulk` with `densit.ro`. The
+HFB471/472/473/476+HFB662 mirror-none discriminator remains rejected on the
+current source at `108/62` despite `D2H=0.118 MiB`, so the next blocker is
+still row-safe pre-tail CPU field-authority replacement, not suppressing the
+host mirror unconditionally.
+
+Previous update: HFB-538/HFB-540 make the validated small D1S `icou=2`
 final-packet path actual source-default behavior. HFB-539 also makes final
 `<Jx^2>` device-owned from resident `rk/ak` for the same envelope, allowing the
 paired Cr50 final packet to skip host `rho/ak`; Cr50 D2H is now `0.029 MiB`

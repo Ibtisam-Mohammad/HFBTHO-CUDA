@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-664",
-  "updated_utc": "2026-05-15T18:40:00Z",
+  "latest_issue": "HFB-672",
+  "updated_utc": "2026-05-15T19:45:00Z",
+  "latest_hfb672_evidence": {
+    "metadata": "metadata/hfb672_hfb659_source_default.json",
+    "classification": "HFB-672 promotes the isolated HFB-659 small-D1S no-Coulomb ro-only/spin-device density mirror to source-default after current-source evidence shows it preserves row-count parity while halving density D2H.",
+    "summary": "HFB-672 changes hfb659_d1s_ro_only_spin_device_enabled to default true and promotes HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE to production-or-runner-mode. Policy tests pass 143 tests, git diff --check passes, and the GPU build passes in 1:23.68 with max RSS 603640 KB plus the known iz_abdc warning. The Cr50 D1S no-Coulomb no-env source-default run is solver-clean, sustained GPU, energy -542.724909 versus CPU -542.724908, row-count parity 62/62, H2D/D2H 0.781/0.812 MiB, replacing D2H densit.ro_dj_bulk 1.5 MiB/30x with densit.ro 0.7 MiB/30x. The icou=-4 guard remains unchanged at energy -441.183151 with H2D/D2H 1.042/1.064 MiB. The current-source HFB471/472/473/476+HFB662 mirror-none discriminator is explicitly rejected at 108/62 rows despite D2H 0.118 MiB, so the remaining blocker is row-safe pre-tail CPU field-authority replacement, not unconditional mirror suppression."
+  },
   "latest_hfb664_evidence": {
     "metadata": "metadata/hfb664_compact_field_mirror_guard.json",
     "classification": "HFB-664 hardens the HFB-662 compact no-pair field owner so it can activate only after the density mirror mode is already none. This is source-ownership safety progress, not publication promotion or a new speedup.",

@@ -394,7 +394,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled()", gpu_state)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
-    def test_hfb659_d1s_ro_only_spin_device_is_opt_in_and_repairs_central_spin(self) -> None:
+    def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
@@ -407,7 +407,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
 
         self.assertIn("HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE", utilities)
-        self.assertIn("hfb659_d1s_ro_only_spin_device_enabled = .False.", utilities)
+        self.assertIn("hfb659_d1s_ro_only_spin_device_enabled = .True.", utilities)
+        self.assertIn("Source-default after HFB-672", utilities)
         self.assertIn("HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC", utilities)
         self.assertIn("hfb661_d1s_pre_broyden_sync_enabled = .False.", utilities)
         self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", utilities)
@@ -453,7 +454,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD")
         }
-        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertEqual(policy_statuses, {"production-or-runner-mode"})
         self.assertEqual(hfb661_statuses, {"validation-opt-in"})
         self.assertEqual(hfb662_statuses, {"validation-opt-in"})
 

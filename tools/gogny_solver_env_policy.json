@@ -186,8 +186,8 @@
     },
     {
       "pattern": "^HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE$",
-      "status": "validation-opt-in",
-      "note": "HFB-659 default-off D1S no-Coulomb residency probe; omits host dj from the CPU local-no-tau mirror and restores the missing central spin-orbit correction during device field unpack from resident dj. Must remain opt-in until strict-row and final-observable evidence promotes it."
+      "status": "production-or-runner-mode",
+      "note": "HFB-672 source-default D1S no-Coulomb ro-only/spin-device density mirror; isolated HFB659 preserves Cr50 no-Coulomb row-count parity while changing densit.ro_dj_bulk D2H into the smaller densit.ro packet. Explicit env remains available as an override."
     },
     {
       "pattern": "^HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC$",
