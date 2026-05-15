@@ -1,0 +1,104 @@
+{
+  "id": "HFB-685",
+  "title": "Use scalar metadata for paired thermal final-canonical normalization",
+  "date_utc": "2026-05-15",
+  "base_commit": "c982969e24ac8e64e3fab0778a5f688561ae634a",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds thermal_final_canonical_metadata_only and thermal_final_canonical_scalar_metadata_pass so paired finite-temperature D1S final-canonical normalization loops use device scalar metadata instead of full QP-column D2H."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extends the scalar metadata ALambda policy assertion to account for the new thermal final-canonical metadata exclusion from the CPU ALambda branch."
+    }
+  ],
+  "physics_scope": {
+    "promoted_path": "even-even finite-temperature D1S no-Coulomb paired final-canonical normalization",
+    "guarded_path": "weak-pairing or pairing-collapsed finite-temperature final canonical remains on the existing full-column fallback",
+    "guard_condition": "thermal_final_canonical_metadata_only requires Abs(ept(it)) >= 0.0001_pr and hfb680_thermal_final_packet_is_enabled()"
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:15.57",
+    "maxrss_kb": 602488,
+    "warnings": [
+      "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+    ]
+  },
+  "unit_tests": {
+    "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+    "status": "passed",
+    "tests": 150,
+    "elapsed_sec": 4.197
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb685_cr50_t30_thermal_final_metadata_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "energy": -515.114182,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "previous_hfb684_d2h_mib": 0.188,
+      "top_transfers": [
+        "D2H hfbdiag.final_canonical_packet 26x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 26x 0.006 MiB",
+        "D2H hfbdiag.qp_vu_eval 8x 0.000 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb684_cr50_t30_default_promoted_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+        "overall_max_abs_diff": 4.547e-13
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb685_cr50_t15_thermal_final_metadata_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.2,
+      "energy": -538.912328,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "previous_hfb684_d2h_mib": 0.346,
+      "top_transfers": [
+        "D2H hfbdiag.final_canonical_packet 26x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 28x 0.006 MiB",
+        "D2H hfbdiag.qp_vu_eval 8x 0.000 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb684_cr50_t15_default_promoted_20260515/gpu-audit/cr50_d1s_n08_temp_t15/thoout.dat",
+        "overall_max_abs_diff": 1.137e-13
+      }
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb685_ca48_t05_weakpair_guard_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.7,
+      "energy": -495.609384,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.044,
+      "d2h_mib": 1.078,
+      "previous_hfb684_d2h_mib": 1.078,
+      "comparison": {
+        "against": "audit_runs/hfb684_ca48_t05_default_guard_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+        "overall_max_abs_diff": 0.0
+      }
+    }
+  ],
+  "diagnostic_trace": {
+    "run_dir": "audit_runs/hfb685_cr50_t30_hfbdiag_trace_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+    "classification": "Before the patch, all 60 device_qp_columns producer events were final icanon=1 normalization-loop events at iter=27 with qp_sync=F; iterative thermal density production already used device_metadata."
+  },
+  "conclusion": "The paired finite-temperature final-canonical normalization D2H floor is removed without changing final observables. The remaining hfbdiag.qp_vu_eval entries are 8 tiny tail transfers and the weak-pairing guard remains deliberately unchanged."
+}

@@ -3294,6 +3294,7 @@ Contains
 			                       large_final_canonical_metadata_only, small_final_canonical_metadata_only, &
 			                       thermal_final_canonical_qp_columns, &
 			                       large_final_canonical_scalar_metadata_pass, small_final_canonical_scalar_metadata_pass, &
+			                       thermal_final_canonical_metadata_only, thermal_final_canonical_scalar_metadata_pass, &
 			                       small_final_canonical_bulk_metadata, small_final_canonical_bulk_metadata_ready, &
 			                       small_final_canonical_packet_bulk, small_final_canonical_packet_bulk_ready, &
 			                       small_final_canonical_packet_no_ak, &
@@ -3537,6 +3538,8 @@ Contains
 		    small_final_canonical_metadata_only = .False.
 		    large_final_canonical_scalar_metadata_pass = .False.
 		    small_final_canonical_scalar_metadata_pass = .False.
+		    thermal_final_canonical_metadata_only = .False.
+		    thermal_final_canonical_scalar_metadata_pass = .False.
 		    small_final_canonical_bulk_metadata = .False.
 		    small_final_canonical_bulk_metadata_ready = .False.
 		    small_final_canonical_bulk_metadata_count = 0
@@ -5025,6 +5028,13 @@ Contains
 				                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 				                  hfb484_small_nocoul_fused_metadata_is_enabled())) .And. &
 			                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+		             thermal_final_canonical_metadata_only = thermal_final_canonical_qp_columns .And. norm_to_improve .And. &
+		                  (iparenti(it) == 0) .And. switch_on_temperature .And. &
+		                  (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. &
+		                  (Trim(skyrme) == 'D1S') .And. (.Not. canonical_wavefunctions) .And. &
+		                  hfb680_thermal_final_packet_is_enabled()
+		             thermal_final_canonical_scalar_metadata_pass = thermal_final_canonical_metadata_only .And. &
+		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		             small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 		                  hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
 		                  (.Not. small_final_canonical_scalar_metadata_pass) .And. &
@@ -5119,6 +5129,7 @@ Contains
 	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	                  (.Not. fission_fragments) .And. (kindhfb >= 0)
 		             qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
+	                  thermal_final_canonical_metadata_only .Or. &
 	                  ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
                   (numberCons == 0) .And. &
@@ -5154,14 +5165,16 @@ Contains
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
 			                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-	                        large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) Then
+	                        large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
+	                        thermal_final_canonical_scalar_metadata_pass) Then
 	                   If(hfbdiag_trace_enabled_local) Then
 	                      Call system_clock(trace_diag_start, trace_count_rate)
 	                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_device'
                       Call Flush(6)
                    End If
-	                      If((large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) .And. &
+	                      If((large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
+	                           thermal_final_canonical_scalar_metadata_pass) .And. &
 	                           (.Not. gpu_scalar_metadata_enabled) .And. &
 	                           (.Not. thermal_device_alambda_active)) Then
                          Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
@@ -7670,8 +7683,9 @@ Contains
              End If
              Cycle
           End If
-			          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-	                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) .And. &
+          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+	                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
+	                    thermal_final_canonical_scalar_metadata_pass) .And. &
 	                    qp_metadata_only_block) Then
              kaib=kl
              Do k=1,nd
@@ -8208,7 +8222,7 @@ Contains
 	          eqpmin(it)=emin
 	          klmax(it)=kl
 	          Call gpu_state_mark_qp_scalar_metadata_ready(it)
-	       Else If(thermal_device_alambda_active) Then
+	       Else If(thermal_device_alambda_active .Or. thermal_final_canonical_scalar_metadata_pass) Then
 	          Call gpu_qp_static_thermal_metadata(kl, temper, d_qp_pn_active, d_qp_eval_active, &
 	               gpu_sumnz_raw, gpu_emin, gpu_alnorm, gpu_entropy)
 	          emin = gpu_emin
@@ -8647,7 +8661,8 @@ Contains
        End If
 	       If((.Not. gpu_scalar_metadata_enabled) .And. (.Not. thermal_device_alambda_active) .And. &
 	            (.Not. large_final_canonical_scalar_metadata_pass) .And. &
-	            (.Not. small_final_canonical_scalar_metadata_pass)) Then
+	            (.Not. small_final_canonical_scalar_metadata_pass) .And. &
+	            (.Not. thermal_final_canonical_scalar_metadata_pass)) Then
           Do k=1,kl
              If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
                 Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &
@@ -8809,7 +8824,7 @@ Contains
 	                Call Flush(6)
 	             End If
 	          End If
-	       Else If(thermal_device_alambda_active) Then
+	       Else If(thermal_device_alambda_active .Or. thermal_final_canonical_scalar_metadata_pass) Then
 	          If(.Not. gpu_state_qp_scalar_metadata_is_ready(it)) Then
 	             ierror_flag = ierror_flag + 1
 	             ierror_info(ierror_flag) = 'STOP: thermal device ALambda requires resident QP scalar metadata'

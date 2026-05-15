@@ -986,7 +986,14 @@ Finite temperature:
   promotes this repaired final-packet path to guarded source-default for the
   non-vanishing paired finite-temperature D1S no-Coulomb branch, while keeping
   weak-pairing/collapsed cases on the full-column fallback and retaining
-  `HFBTHO_HFB680_THERMAL_FINAL_PACKET=0` as the opt-out control.
+  `HFBTHO_HFB680_THERMAL_FINAL_PACKET=0` as the opt-out control. HFB-685
+  removes the next paired finite-temperature final-canonical transfer floor by
+  routing the final `icanon=1` normalization loops through resident scalar
+  metadata and the existing thermal GPU `ALambda` path. Cr50 D1S T=3.0 drops
+  default `D2H` from `0.188 MiB` to `0.070 MiB`, Cr50 D1S T=1.5 drops from
+  `0.346 MiB` to `0.070 MiB`, and both match HFB-684 final observables to
+  `4.547e-13`/`1.137e-13`; the Ca48 weak-pairing guard remains unchanged at
+  `1.078 MiB` D2H with exact final observable agreement.
 
 Blocking:
 

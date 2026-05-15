@@ -2815,7 +2815,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &", solver)
         self.assertIn("(.Not. small_final_canonical_scalar_metadata_pass) .And. &", solver)
         self.assertIn("(.Not. large_final_canonical_scalar_metadata_pass) .And. &", solver)
-        self.assertIn("(.Not. small_final_canonical_scalar_metadata_pass)) Then", solver)
+        self.assertIn("(.Not. small_final_canonical_scalar_metadata_pass) .And. &", solver)
+        self.assertIn("(.Not. thermal_final_canonical_scalar_metadata_pass)) Then", solver)
         self.assertIn("Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)", solver)
         self.assertIn("validation-opt-in", policy_statuses)
 
