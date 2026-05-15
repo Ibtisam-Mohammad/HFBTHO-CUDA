@@ -172,6 +172,13 @@ scans are clean. This removes pageable staging for the small per-iteration
 Broyden host publication packet but intentionally leaves the Broyden algebra
 and the dominant `densit.ro_dj_bulk` / compact-field boundary unchanged.
 
+HFB-637 moves the accepted finite-range CPU Broyden startup
+`gamdel.brin_cpu_mix` H2D handoff through a reusable page-locked host packet
+with allocatable fallback. Cr50 D1S `icou=2` remains `26/26`, Cr50 D1S
+`icou=-4` remains `45/45`, and marker scans are clean. This removes pageable
+staging for the one-shot CPU-to-device `brin` seed without changing the CPU
+Broyden result, field source authority, or the dominant hot-loop boundary.
+
 HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
 feedback without adding another source path. At iterations `23-24`, default
 and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
@@ -307,6 +314,7 @@ publication claim.
 - [x] HFB-634: make accepted QP structure-pair and fused device-J metadata packet host staging page-locked with malloc fallback.
 - [x] HFB-635: make accepted small final HFBdiag packet D2H staging page-locked with allocatable fallback.
 - [x] HFB-636: make repeated Broyden SI/residual/mix-decision packet D2H staging page-locked with malloc fallback.
+- [x] HFB-637: make accepted finite-range `gamdel.brin_cpu_mix` startup H2D staging page-locked with allocatable fallback.
 - [ ] Correlate fixed-point/Broyden feedback traces with the current HFB-626 finding to decide whether the remaining active-feedback owner is incoming brin seed, ALambda feedback, or residual-history save.
 - [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.

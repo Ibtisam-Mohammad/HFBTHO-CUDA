@@ -14961,6 +14961,7 @@ Contains
 	                       keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T, &
                        hb0n,hb0p,rho_c,pairing_regularization,pwi,ala,facECM
     Use, Intrinsic :: IEEE_ARITHMETIC
+    Use, Intrinsic :: Iso_C_Binding, Only : C_PTR, C_NULL_PTR, C_Associated, C_F_POINTER, C_INT
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
     logical, Intent(In) :: DoMixing !< -  Activates or deactivates the mixing of the fields between iterations
@@ -15053,6 +15054,10 @@ Contains
     Real(pr), Allocatable :: block_trace_device_brin_before(:), block_trace_device_brin_after(:)
     Real(pr), Allocatable :: block_field_state_device(:,:)
     Real(pr), Allocatable :: hfb580_field_shadow_device(:)
+    Type(C_PTR), Save :: gamdel_brin_cpu_mix_host_ptr = C_NULL_PTR
+    Integer(ipr), Save :: gamdel_brin_cpu_mix_host_capacity = 0
+    Real(pr), Pointer, Save :: gamdel_brin_cpu_mix_host(:) => Null()
+    Real(pr), Allocatable, Target, Save :: gamdel_brin_cpu_mix_fallback(:)
     Real(pr) :: hfb354_brout_pre(6), hfb354_brin_pre(6), hfb354_brin_post(6)
     Real(pr) :: hfb354_max_residual, hfb354_max_si
     Integer(ipr) :: hfb354_max_idx
@@ -17359,7 +17364,8 @@ Contains
        If(finite_range) Then
           Block
              Use Iso_C_Binding
-             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d
+             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
+                  gpu_allocate_pinned_double, gpu_free_pinned_double
              Use HFBTHO, Only : Main_State
 
              ! CPU gamdel_gogny updates host brout directly.  Only pull brout from
@@ -17459,8 +17465,27 @@ Contains
              If (.Not. C_Associated(Main_State%d_brin)) Then
                 Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
              End If
+             If((gamdel_brin_cpu_mix_host_capacity < Size(brin)) .Or. &
+                  (.Not. Associated(gamdel_brin_cpu_mix_host))) Then
+                If(C_Associated(gamdel_brin_cpu_mix_host_ptr)) Then
+                   Call gpu_free_pinned_double(gamdel_brin_cpu_mix_host_ptr)
+                   gamdel_brin_cpu_mix_host_ptr = C_NULL_PTR
+                End If
+                If(Allocated(gamdel_brin_cpu_mix_fallback)) Deallocate(gamdel_brin_cpu_mix_fallback)
+                Nullify(gamdel_brin_cpu_mix_host)
+                gamdel_brin_cpu_mix_host_capacity = 0
+                Call gpu_allocate_pinned_double(Int(Size(brin), C_INT), gamdel_brin_cpu_mix_host_ptr)
+                If(C_Associated(gamdel_brin_cpu_mix_host_ptr)) Then
+                   Call C_F_POINTER(gamdel_brin_cpu_mix_host_ptr, gamdel_brin_cpu_mix_host, [Size(brin)])
+                Else
+                   Allocate(gamdel_brin_cpu_mix_fallback(Size(brin)))
+                   gamdel_brin_cpu_mix_host => gamdel_brin_cpu_mix_fallback
+                End If
+                gamdel_brin_cpu_mix_host_capacity = Size(brin)
+             End If
+             gamdel_brin_cpu_mix_host(1:Size(brin)) = brin
              Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+             Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, gamdel_brin_cpu_mix_host, Main_State%d_brin)
              Call gpu_transfer_audit_end('gamdel.brin_cpu_mix', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
              brin_h2d_after_cpu_mix = .True.
           End Block
