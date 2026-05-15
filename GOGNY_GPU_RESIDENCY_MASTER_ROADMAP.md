@@ -159,6 +159,12 @@ are clean. This reduces pageable host staging for already accepted metadata
 packets but intentionally does not reduce transfer bytes/counts or change the
 dominant `densit.ro_dj_bulk` / compact-field CPU boundary.
 
+HFB-635 moves the accepted `hfbdiag.small_final_packet_bulk` D2H destination to
+a reusable page-locked host packet with allocatable fallback. Cr50 D1S
+`icou=2` remains `26/26`, Cr50 D1S `icou=-4` remains `45/45`, and marker scans
+are clean. This removes final-reporting pageable staging/allocation churn but
+does not change the hot-loop field-authority blocker.
+
 HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
 feedback without adding another source path. At iterations `23-24`, default
 and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
@@ -292,6 +298,7 @@ publication claim.
 - [x] HFB-632: fuse device-J integer/value cache into one aligned packet and remove duplicate row-rejected spin-orbit split source.
 - [x] HFB-633: make the production Broyden beta/work/gamma host packet page-locked with malloc fallback.
 - [x] HFB-634: make accepted QP structure-pair and fused device-J metadata packet host staging page-locked with malloc fallback.
+- [x] HFB-635: make accepted small final HFBdiag packet D2H staging page-locked with allocatable fallback.
 - [ ] Correlate fixed-point/Broyden feedback traces with the current HFB-626 finding to decide whether the remaining active-feedback owner is incoming brin seed, ALambda feedback, or residual-history save.
 - [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.

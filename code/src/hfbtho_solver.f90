@@ -3302,6 +3302,7 @@ Contains
 	                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
 	                    small_final_canonical_packet_idx, hfb513_qp_elems
     Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
+    Integer(ipr), Save :: small_final_packet_bulk_host_capacity = 0
     Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
     Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
@@ -3392,15 +3393,17 @@ Contains
 	                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
 	                             qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
 		                             qp_lambda_history_sums(:), &
-			                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_packet_bulk(:), &
-			                             small_final_metadata_pair(:), &
+			                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_metadata_pair(:), &
 		                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
 	    d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active
     Type(C_PTR), Save :: d_small_final_packet_bulk = C_NULL_PTR
+    Type(C_PTR), Save :: small_final_packet_bulk_host_ptr = C_NULL_PTR
     Type(C_PTR), Save :: d_small_final_metadata_pair = C_NULL_PTR
+    Real(pr), Pointer, Save :: small_final_packet_bulk(:) => Null()
+    Real(pr), Allocatable, Target, Save :: small_final_packet_bulk_fallback(:)
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
@@ -4261,7 +4264,6 @@ Contains
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
 	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
 	       If(Allocated(small_final_metadata_pair)) Deallocate(small_final_metadata_pair)
-	       If(Allocated(small_final_packet_bulk)) Deallocate(small_final_packet_bulk)
 	       trace_gpu_seconds = zero
        trace_cpu_seconds = zero
        trace_loop_seconds = zero
@@ -6387,7 +6389,26 @@ Contains
 	       End If
 	       If(C_Associated(d_small_final_packet_bulk) .And. small_final_canonical_packet_diag_offset > 0) Then
 	          small_final_canonical_packet_bulk_size = small_final_canonical_packet_diag_offset
-	          Allocate(small_final_packet_bulk(small_final_canonical_packet_bulk_size))
+	          If((small_final_packet_bulk_host_capacity < small_final_canonical_packet_bulk_size) .Or. &
+	               (.Not. Associated(small_final_packet_bulk))) Then
+	             If(C_Associated(small_final_packet_bulk_host_ptr)) Then
+	                Call gpu_free_pinned_double(small_final_packet_bulk_host_ptr)
+	                small_final_packet_bulk_host_ptr = C_NULL_PTR
+	             End If
+	             If(Allocated(small_final_packet_bulk_fallback)) Deallocate(small_final_packet_bulk_fallback)
+	             Nullify(small_final_packet_bulk)
+	             small_final_packet_bulk_host_capacity = 0
+	             Call gpu_allocate_pinned_double(Int(small_final_canonical_packet_bulk_size, C_INT), &
+	                  small_final_packet_bulk_host_ptr)
+	             If(C_Associated(small_final_packet_bulk_host_ptr)) Then
+	                Call C_F_POINTER(small_final_packet_bulk_host_ptr, small_final_packet_bulk, &
+	                     [small_final_canonical_packet_bulk_size])
+	             Else
+	                Allocate(small_final_packet_bulk_fallback(small_final_canonical_packet_bulk_size))
+	                small_final_packet_bulk => small_final_packet_bulk_fallback
+	             End If
+	             small_final_packet_bulk_host_capacity = small_final_canonical_packet_bulk_size
+	          End If
 	          Call gpu_transfer_audit_begin(audit_t0)
 	          Call gpu_get_matrix_d2h(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
 	               d_small_final_packet_bulk, small_final_packet_bulk)
@@ -8125,7 +8146,6 @@ Contains
 	               'eqpmin=', eqpmin(it), 'gpu_sum_pn=', gpu_sum_pn
 	          Call Flush(6)
 	       End If
-	       If(Allocated(small_final_packet_bulk)) Deallocate(small_final_packet_bulk)
 	       If(gogny_qp_scalar_value_trace_active) Then
 	          Write(*,'(a,7(a,i0,1x),8(a,l1,1x),15(a,es24.16,1x))') '[GOGNY_QP_SCALAR_VALUE_TRACE]', &
 	               'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &

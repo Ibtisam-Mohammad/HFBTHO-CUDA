@@ -1,0 +1,105 @@
+{
+  "id": "HFB-635",
+  "title": "Use reusable pinned host staging for the small final HFBdiag packet",
+  "date_utc": "2026-05-15",
+  "classification": "accepted_narrow_transfer_mechanics_cleanup",
+  "summary": "The accepted hfbdiag.small_final_packet_bulk D2H path now reads into a reusable page-locked host packet when cudaHostAlloc succeeds, with an allocatable fallback. The packet contents, decode modes, final observables, rows, and transfer labels are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Replaced per-call pageable allocation of small_final_packet_bulk with a saved host packet backed by gpu_allocate_pinned_double/C_F_POINTER when possible, falling back to a saved allocatable buffer."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended final-packet policy coverage to require the pinned host packet pointer, capacity guard, and C_F_POINTER mapping."
+    }
+  ],
+  "physics_contract": {
+    "changed": false,
+    "reason": "No final-canonical packet sizing, device pack kernel, host decode branch, density/kappa/J formula, row policy, or finite-range fixed-point arithmetic changed. Only the host memory backing the existing final packet D2H destination changed."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 132,
+      "wall_time": "0:01.68",
+      "max_rss_kb": 28408
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:54.45",
+      "max_rss_kb": 589592,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "cr50_d1s_icoum4": {
+      "run": "audit_runs/hfb635_pinned_final_packet_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb634_pinned_metadata_packets_cr50_20260515/gpu-audit",
+      "status": "solver_clean",
+      "rows": "45/45",
+      "row_status": "0",
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 87.5,
+      "gpu_mean_util_pct": 65.8,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_delta_mib": 939,
+      "gpu_burst_count": 2,
+      "solver_elapsed_sec": 10.3,
+      "wall_time": "0:12.44",
+      "max_rss_kb": 373540,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_time_sec": 0.052522,
+      "small_final_packet_bulk": "2x/0.076 MiB/0.000000 s",
+      "top_transfer_1": "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+      "top_transfer_2": "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x",
+      "top_transfer_3": "D2H:hfbdiag.small_final_packet_bulk:0.076 MiB/2x"
+    },
+    "cr50_d1s_icou2": {
+      "run": "audit_runs/hfb635_pinned_final_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "reference_root": "audit_runs/hfb634_pinned_metadata_packets_icou2_20260515/gpu-audit",
+      "status": "solver_clean",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 60.0,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_delta_mib": 840,
+      "gpu_burst_count": 2,
+      "solver_elapsed_sec": 5.7,
+      "wall_time": "0:09.66",
+      "max_rss_kb": 362664,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "transfer_time_sec": 0.040839,
+      "small_final_packet_bulk": "2x/0.022 MiB/0.000000 s"
+    },
+    "marker_scan": {
+      "status": "clean_no_matches",
+      "patterns": "CUDA Error|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "runs": [
+        "audit_runs/hfb635_pinned_final_packet_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb635_pinned_final_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2"
+      ]
+    }
+  },
+  "interpretation": {
+    "performance": "This removes pageable allocation/staging from an accepted final-reporting D2H packet and avoids per-call host allocation churn. It intentionally does not reduce transfer bytes or call counts.",
+    "residency": "The final packet remains a deliberate publication boundary for CPU final-reporting consumers. The hot-loop HFB-108 blocker remains the density/field feedback boundary, not final packet staging."
+  },
+  "remaining_blocker": "For D1S icou=-4, repeated densit.ro_dj_bulk D2H plus state.field_arrays_d1s_compact_no_pair_bulk H2D before iteration 32 remain the dominant row-safe residency blocker."
+}

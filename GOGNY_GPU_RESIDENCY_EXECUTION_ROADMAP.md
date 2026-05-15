@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 12:24 UTC
+Last updated: 2026-05-15 12:28 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-634 changes the accepted QP structure-pair
+Latest validation increment: HFB-635 changes the accepted
+`hfbdiag.small_final_packet_bulk` D2H destination from per-call pageable
+allocation to a reusable `gpu_allocate_pinned_double` host packet with
+allocatable fallback. This is a final-reporting transfer-mechanics cleanup
+only: packet modes, device packet producer, host decode, densities, kappa,
+J/expection formulas, rows, energies, and final observables are unchanged.
+Fresh validation after rebuild (`0:54.45`, max RSS `589592 KB`, known
+`iz_abdc` warning only): Cr50 D1S `icou=-4` remains exact against HFB-634
+(`45/45`, energy `-441.183151`, final-observable diff `0`, sustained GPU,
+`H2D/D2H=1.042/1.064 MiB`, wrapper wall `0:12.44`), and Cr50 D1S `icou=2`
+remains exact (`26/26`, energy `-441.141157`, final-observable diff `0`,
+sustained GPU, `H2D/D2H=0.025/0.029 MiB`, wrapper wall `0:09.66`). Transfer
+labels/counts stay unchanged by design: `hfbdiag.small_final_packet_bulk`
+remains `2x/0.076 MiB` for Cr50 `icou=-4` and `2x/0.022 MiB` for Cr50
+`icou=2`, now staged through a reusable pinned host buffer when available.
+Marker scans are clean and the env-policy unittest suite passed `132` tests.
+The HFB-108 blocker remains the pre-iteration-32 `densit.ro_dj_bulk` D2H plus
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D boundary.
+
+Previous validation increment: HFB-634 changes the accepted QP structure-pair
 metadata packet and fused device-J metadata/value packet host staging from
 pageable allocation to `cudaHostAlloc` with malloc fallback. This is a
 copy-mechanics cleanup only: QP structure metadata, Jx values, HFBdiag,
