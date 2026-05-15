@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-576 raises the default HFBdiag queue-all stream
+Latest validation increment: HFB-577 gates a diagnostic-only scalar Broyden
+residual max brin/brout-pair D2H behind the trace/latch paths that actually
+consume it. Production still publishes the required residual max `si` packet
+and the same Broyden/linear mix decision, but no longer performs the extra
+unaudited max-lane brin scalar read when no diagnostic needs that pair. Cr50
+D1S `icou=2` remains exact at `26/26` with parsed final observables identical
+to HFB-576 and `H2D/D2H=0.025/0.029 MiB`; Cr50 D1S `icou=-4` full-HFB312
+remains solver-clean with parsed final observables identical to HFB-576 but
+still row-blocked at `42/45`, `H2D/D2H=0.025/0.082 MiB`. The measured
+full-HFB312 profile was `hfb314_iter_total_wall=8.627 s`,
+`hfb314_hfbdiag_driver_wall=5.944 s`, and
+`hfb314_hfbdiag_host_submit=4.607347 s`; treat this as a residency/scheduling
+cleanup, not a publication promotion or a standalone speedup claim.
+
+Previous validation increment: HFB-576 raises the default HFBdiag queue-all stream
 count from 12 to 24 while retaining the `HFBTHO_HFBDIAG_BATCH_STREAMS`
 override. Fresh-binary probes show 24 streams are the best tested point for the
 Cr50 D1S `icou=-4` full-HFB312 discriminator on the RTX 3060 audit host:

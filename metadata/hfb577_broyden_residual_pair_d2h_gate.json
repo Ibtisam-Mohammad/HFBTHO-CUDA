@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-577",
+  "title": "Gate diagnostic-only Broyden residual max brin-pair scalar D2H",
+  "updated_utc": "2026-05-15T03:24:00Z",
+  "base_commit": "2614d524f488c02438fecd7d1a50bef18d0870ea",
+  "classification": "source-level Gogny GPU residency/performance cleanup; no publication promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "broyden_publish_residual_max_host now takes fetch_brin_pair and only reads the max-residual brin/brout diagnostic pair from device when Broyden diagnostics require it."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Production Broyden residual max publication still transfers the required small si packet and preserves the same residual, si, beta/work, curvature, and mix-decision flow."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Static policy coverage now checks that the diagnostic pair gate remains present."
+    }
+  ],
+  "physics_interpretation": {
+    "why_safe": "The max-lane brin/brout pair is only used by diagnostic trace summaries and latches. The production fixed-point update only needs the residual max value si and the Broyden/linear mix decision.",
+    "publication_status": "HFB-108 remains blocked. This does not repair the Cr50 D1S icou=-4 full-HFB312 strict row tail."
+  },
+  "validation": [
+    {
+      "name": "rejected preflight",
+      "status": "not_evidence",
+      "detail": "The first HFB-577 p2 runner attempt used relative --exe code/src/hfbtho_gpu and failed before solver execution because the runner resolves it from the case directory."
+    },
+    {
+      "name": "git diff --check",
+      "status": "passed"
+    },
+    {
+      "name": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 107,
+      "wall_sec": 1.47,
+      "maxrss_kb": 26396
+    },
+    {
+      "name": "make -C code/src gpu",
+      "status": "passed",
+      "wall_sec": 72.46,
+      "maxrss_kb": 583220,
+      "executable_sha256": "a1d21303dfa50560a854adc5b25993dd0bf1da06ca7abb361a10a3237fd2728f",
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1653): iz_abdc unused"
+      ]
+    },
+    {
+      "name": "Cr50 D1S icou=2 small exact validation",
+      "run_dir": "audit_runs/hfb577_cr50_p2_pair_gate_abs_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "status": "solver-clean exact",
+      "wall_sec": 8.82,
+      "solver_elapsed_sec": 6.6,
+      "rows": "26/26",
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.389644e-11,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 54.5,
+      "gpu_max_mem_mib": 3364,
+      "transfer_h2d_mib": 0.025,
+      "transfer_d2h_mib": 0.029,
+      "hfb314_iter_total_wall_sec": 4.94,
+      "hfb314_hfbdiag_driver_wall_sec": 3.21,
+      "hfb314_hfbdiag_host_submit_sec": 2.328495
+    },
+    {
+      "name": "Cr50 D1S icou=-4 full-HFB312 discriminator",
+      "run_dir": "audit_runs/hfb577_cr50_m4_full312_pair_gate_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-rejected",
+      "wall_sec": 10.88,
+      "solver_elapsed_sec": 10.5,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 65.4,
+      "gpu_max_mem_mib": 3462,
+      "transfer_h2d_mib": 0.025,
+      "transfer_d2h_mib": 0.082,
+      "hfb314_iter_total_wall_sec": 8.627,
+      "hfb314_hfbdiag_driver_wall_sec": 5.944,
+      "hfb314_hfbdiag_host_submit_sec": 4.607347
+    },
+    {
+      "name": "parsed thoout comparison versus HFB-576 p2",
+      "status": "passed",
+      "overall_max_abs_diff_vs_hfb576": 0.0
+    },
+    {
+      "name": "parsed thoout comparison versus HFB-576 icou=-4 full-HFB312",
+      "status": "passed",
+      "overall_max_abs_diff_vs_hfb576": 0.0
+    },
+    {
+      "name": "fatal marker scan",
+      "status": "passed",
+      "markers": [
+        "CUDA Error",
+        "CUSOLVER Error",
+        "FATAL",
+        "GPU_WARN",
+        "ERROR STOP",
+        "illegal",
+        "STOP"
+      ]
+    }
+  ],
+  "next_actions": [
+    "Continue with Broyden transaction residency by eliminating the remaining small host gamma upload or moving beta inverse/gamma construction to a numerically controlled device path.",
+    "Keep the full-HFB312 correctness blocker classified as fixed-point trajectory sensitivity, not a final-observable/reporting issue.",
+    "Do not promote HFB-108 until Cr50 D1S icou=-4 no-tail full-HFB312 is strict-row clean or explicitly excluded from the publication envelope."
+  ]
+}
