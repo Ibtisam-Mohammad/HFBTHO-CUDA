@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-661",
-  "updated_utc": "2026-05-15T17:45:00Z",
+  "latest_issue": "HFB-662",
+  "updated_utc": "2026-05-15T17:58:00Z",
+  "latest_hfb662_evidence": {
+    "metadata": "metadata/hfb662_small_nocoul_compact_field_probe.json",
+    "classification": "HFB-662 adds a default-off compact no-pair device-field refinement for the HFB-471 small-D1S no-Coulomb field-owner probe; it is validation-only and not publication-promotable.",
+    "summary": "HFB-662 introduces HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD, default false. Inside the existing HFB-471 small D1S no-Coulomb field-ownership envelope and only when CpV0(0)=CpV0(1)=0, field() routes through gpu_launch_field_skyrme_d1s_no_pair_compact instead of the broad Skyrme field launcher. Policy tests pass 141 tests, git diff --check passes, and the GPU build passes in 1:47.20 with max RSS 594984 KB plus the known iz_abdc warning. The default guard is inert and remains solver-clean at 60/62 rows with H2D/D2H 0.805/1.593 MiB. The isolated HFB-471+HFB-662 discriminator removes the repeated field H2D packet (H2D 0.008 MiB) while retaining the density D2H mirror, but worsens rows to 70/62. The composed HFB-471/472/473/476+HFB-662 mirror-none discriminator reaches the lowest small no-Coulomb transfers measured here, H2D/D2H 0.008/0.082 MiB, with energy diff 0 and final observable diff 9.999999e-07, but it remains strict-row rejected at 70/62 and slower than the CPU-boundary default. HFB-108 remains blocked; the next target is fixed-point feedback/source authority around the first row/xmix split, not additional field-packet copy optimization."
+  },
   "latest_hfb661_evidence": {
     "metadata": "metadata/hfb661_pre_broyden_sync_probe.json",
     "classification": "HFB-661 adds a default-off no-D2H pre-Broyden stream-order probe for the HFB-659/HFB-660 small-D1S no-Coulomb ro-only validation envelope; the probe is rejected as promotion or performance evidence.",

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 17:20 UTC
+Last updated: 2026-05-15 17:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-654 pins the remaining HFBdiag host staging
+Latest validation increment: HFB-662 adds a default-off compact no-pair
+device-field refinement for the HFB-471 small D1S no-Coulomb field-owner probe.
+The default guard is inert (`60/62`, `H2D/D2H=0.805/1.593 MiB`). The isolated
+HFB-471+HFB-662 discriminator removes the repeated field H2D packet
+(`H2D=0.008 MiB`) but keeps the density mirror and worsens strict rows to
+`70/62`. The composed HFB-471/472/473/476+HFB-662 mirror-none discriminator
+gets the small no-Coulomb path down to `H2D/D2H=0.008/0.082 MiB` with clean
+final energy and final-observable diff `9.999999e-07`, but it is still
+strict-row rejected at `70/62` and slower than the CPU-boundary default. This
+is useful residency evidence, not promotion. The next productive target is the
+fixed-point feedback/source authority around the first row/xmix split near row
+30, not further copy-mechanics cleanup of the field packet.
+
+Previous validation increment: HFB-654 pins the remaining HFBdiag host staging
 buffers used by `hfbdiag.qp_vu_eval` and `hfbdiag.final_canonical_packet`.
 This is a physics-neutral transfer-mechanics improvement: it does not change
 the HFBdiag eigensystem, density construction, finite-range/local fields,
@@ -5759,7 +5772,36 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
-## Latest Source/Evidence Update: HFB-661
+## Latest Source/Evidence Update: HFB-662
+
+HFB-662 adds a default-off compact no-pair D1S field launcher for the existing
+HFB-471 small-D1S no-Coulomb field-takeover validation path.  It is deliberately
+scoped as a refinement of HFB-471: the switch is inert unless
+`HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1`, local pairing is inactive, and
+the run is inside the same small even-even zero-temperature D1S no-Coulomb
+envelope.  The physics transaction is unchanged; only the field launcher is
+narrowed from the broad Skyrme field path to the compact no-pair contract.
+
+Evidence: policy tests pass (`141` tests), JSON policy validation passes,
+`git diff --check` passes, and the GPU build passes (`1:21.47`, max RSS
+`602764 KB`).  The default-off Cr50 D1S no-Coulomb guard remains solver-clean at
+`60/62`, energy diff `0`, final observable diff `9.999999e-07`, sustained GPU,
+and H2D/D2H `0.805/1.593 MiB`.  The HFB-662 candidate is solver-clean and
+trajectory-identical to the current HFB-471 field owner (`70/62`, matching
+prefix `70`, no printed row/value mismatch between HFB-471 and HFB-662), with
+final observables clean to `1.0e-06` versus CPU.  Transfers remain H2D/D2H
+`0.008/1.596 MiB`, dominated by `D2H:densit.ro_dj_bulk:1.5MiB/31x`.
+
+Current interpretation: HFB-662 is acceptable launch-surface cleanup for an
+already rejected validation path, not a correctness promotion.  A profiled pair
+shows candidate solver elapsed `18.0 s` versus HFB-471 baseline `19.2 s`, and
+`hfb314_iter_total_wall` `16.228 s` versus `17.306 s`, but the dominant time is
+still HFBdiag and Gogny phase-2.  Do not claim broad speedup from this alone.
+The next source target remains coherent density/field/Broyden transaction
+ownership, especially the row-29 `xmix` split and the repeated
+`densit.ro_dj_bulk` or `densit.ro` host mirror.
+
+## Prior Source/Evidence Update: HFB-661
 
 HFB-661 adds a default-off pre-Broyden stream-order probe for the
 HFB-659/HFB-660 small-D1S no-Coulomb ro-only validation envelope.  The source
@@ -5780,11 +5822,12 @@ older `68/62` comparator was stale pre-cleanhead evidence. Elapsed time worsens
 to `14.3 s`. Final observable comparison against the CPU anchor has overall max
 absolute difference `1.0e-06`.
 
-Current interpretation: HFB-661 rejects a missing pre-Broyden stream wait as the
-remaining blocker. It is not promotable and not a performance path. The next
-source target should either remove the repeated `densit.ro` host mirror by making
-the small-D1S no-Coulomb local-field packet device-owned, or make the resident
-Broyden residual/mix decision consume one deterministic CPU-equivalent packet.
+Current interpretation: HFB-661 is useful ordering/localization evidence but not
+the full strict-row repair. It is not promotable and not a performance path. The
+next source target should either remove the repeated `densit.ro` host mirror by
+making the small-D1S no-Coulomb local-field packet device-owned, or make the
+resident Broyden residual/mix decision consume one deterministic CPU-equivalent
+packet.
 
 ## Prior Source/Evidence Update: HFB-660
 

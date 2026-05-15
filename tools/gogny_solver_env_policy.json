@@ -192,7 +192,12 @@
     {
       "pattern": "^HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC$",
       "status": "validation-opt-in",
-      "note": "HFB-661 default-off no-D2H pre-Broyden stream-order probe for the HFB-659/HFB-660 small-D1S no-Coulomb ro-only path; tests whether HFB-395 snapshot stabilization is an ordering boundary, not promotion evidence."
+      "note": "HFB-661 default-off no-D2H pre-Broyden stream-order probe for the HFB-659/HFB-660 small-D1S no-Coulomb ro-only path; it improved the row tail but did not restore strict CPU parity, so it remains comparator evidence only."
+    },
+    {
+      "pattern": "^HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD$",
+      "status": "validation-opt-in",
+      "note": "HFB-662 default-off small-D1S no-Coulomb HFB-471 refinement; uses the compact no-pair D1S device field launcher instead of the broad Skyrme field launcher inside the same guarded field-ownership envelope."
     },
     {
       "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",

@@ -401,6 +401,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .False.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_initialized = .False.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_enabled = .False.
+  Logical, Save :: hfb662_small_nocoul_compact_field_initialized = .False.
+  Logical, Save :: hfb662_small_nocoul_compact_field_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
   Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 40_ipr
@@ -4007,8 +4009,8 @@ Contains
   !>
   !> This default-off probe inserts a no-D2H default-stream wait immediately
   !> before GPU Broyden consumes resident brout/brin in the ro-only no-Coulomb
-  !> validation path.  It tests whether the HFB-395 snapshot improvement is an
-  !> ordering boundary rather than a diagnostic-copy artifact.
+  !> validation path.  HFB-661 improved the row tail but did not restore strict
+  !> CPU parity, so it remains opt-in comparator evidence only.
   !=======================================================================
   Subroutine init_hfb661_d1s_pre_broyden_sync()
     If(hfb661_d1s_pre_broyden_sync_initialized) Return
@@ -4025,6 +4027,28 @@ Contains
     Call init_hfb661_d1s_pre_broyden_sync()
     hfb661_d1s_pre_broyden_sync_is_enabled = hfb661_d1s_pre_broyden_sync_enabled
   End Function hfb661_d1s_pre_broyden_sync_is_enabled
+  !=======================================================================
+  !> Initialize HFB-662 small-D1S no-Coulomb compact no-pair field probe.
+  !>
+  !> This is a default-off refinement of HFB-471.  It keeps the same small
+  !> D1S no-Coulomb field-ownership envelope but uses the compact no-pair
+  !> local-field kernel contract instead of the broad Skyrme field kernel.
+  !=======================================================================
+  Subroutine init_hfb662_small_nocoul_compact_field()
+    If(hfb662_small_nocoul_compact_field_initialized) Return
+
+    hfb662_small_nocoul_compact_field_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD', &
+         hfb662_small_nocoul_compact_field_enabled)
+    hfb662_small_nocoul_compact_field_initialized = .True.
+  End Subroutine init_hfb662_small_nocoul_compact_field
+  !=======================================================================
+  !> True when HFB-471 should use the compact no-pair D1S field launcher.
+  !=======================================================================
+  Logical Function hfb662_small_nocoul_compact_field_is_enabled()
+    Call init_hfb662_small_nocoul_compact_field()
+    hfb662_small_nocoul_compact_field_is_enabled = hfb662_small_nocoul_compact_field_enabled
+  End Function hfb662_small_nocoul_compact_field_is_enabled
   !=======================================================================
   !> Initialize HFB-580 D1S tail device-field refresh probe.
   !>

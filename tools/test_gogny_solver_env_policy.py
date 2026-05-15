@@ -406,6 +406,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb659_d1s_ro_only_spin_device_enabled = .False.", utilities)
         self.assertIn("HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC", utilities)
         self.assertIn("hfb661_d1s_pre_broyden_sync_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", utilities)
+        self.assertIn("hfb662_small_nocoul_compact_field_enabled = .False.", utilities)
         self.assertIn("densit_host_mirror_d1s_local_ro_only_spin_device = 6_ipr", utilities)
         self.assertIn("hfb659_d1s_ro_only_spin_device_is_enabled()", solver)
         self.assertIn("hfb661_d1s_pre_broyden_sync_is_enabled()", solver)
@@ -436,8 +438,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC")
         }
+        hfb662_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD")
+        }
         self.assertEqual(policy_statuses, {"validation-opt-in"})
         self.assertEqual(hfb661_statuses, {"validation-opt-in"})
+        self.assertEqual(hfb662_statuses, {"validation-opt-in"})
+
+    def test_hfb662_small_nocoul_compact_field_refines_hfb471_only(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", utilities)
+        self.assertIn("hfb662_small_nocoul_compact_field_enabled = .False.", utilities)
+        self.assertIn("hfb662_small_nocoul_compact_field_is_enabled()", solver)
+        self.assertIn(
+            "hfb662_small_nocoul_compact_field_active = hfb471_small_nocoul_field_takeover_active .And. &",
+            solver,
+        )
+        self.assertIn("hfb662_small_nocoul_compact_field_active) .And. &", solver)
+        self.assertIn("[HFB662_SMALL_NOCOUL_COMPACT_FIELD]", solver)
 
     def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1930,6 +1951,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("pUDr1 = 0.0;", kernel)
         self.assertIn("pUDr2 = 0.0;", kernel)
         self.assertIn("hfb312_d1s_compact_no_pair_field_active", solver)
+        self.assertIn("hfb662_small_nocoul_compact_field_active", solver)
         self.assertIn(
             "Else If(hfb312_d1s_compact_no_pair_field_active) Then\n"
             "             Call gpu_launch_field_skyrme_d1s_no_pair_compact",

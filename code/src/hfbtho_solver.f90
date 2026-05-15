@@ -13696,6 +13696,7 @@ Contains
                                  hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb581_d1s_tail_mirror_none_active, &
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
+                                 hfb662_small_nocoul_compact_field_is_enabled, &
                                  force_cpu_densit_is_enabled, &
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
                                  densit_host_mirror_d1s_local_ro_only_spin_device, &
@@ -13746,6 +13747,7 @@ Contains
     Logical :: hfb581_d1s_tail_mirror_none_field_active
     Logical :: hfb312_d1s_compact_no_pair_field_active
     Logical :: hfb471_small_nocoul_field_takeover_active
+    Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb659_field_tur_capture_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
@@ -13774,6 +13776,7 @@ Contains
     hfb581_d1s_tail_mirror_none_field_active = .False.
     hfb312_d1s_compact_no_pair_field_active = .False.
     hfb471_small_nocoul_field_takeover_active = .False.
+    hfb662_small_nocoul_compact_field_active = .False.
     hfb659_field_tur_capture_active = .False.
     hfb659_field_tur_ready = .False.
     thermal_gogny_gpu_field_active = .False.
@@ -13928,6 +13931,9 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb662_small_nocoul_compact_field_active = hfb471_small_nocoul_field_takeover_active .And. &
+         hfb662_small_nocoul_compact_field_is_enabled() .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero)
     block_wel_device_field_active = (n00 <= 12) .And. finite_range .And. wel_file_read_attempted .And. &
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. &
@@ -14003,7 +14009,8 @@ Contains
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb312_d1s_compact_no_pair_field_active = &
-         (hfb312_coulgauss_field_active .Or. hfb581_d1s_tail_mirror_none_field_active) .And. &
+         (hfb312_coulgauss_field_active .Or. hfb581_d1s_tail_mirror_none_field_active .Or. &
+         hfb662_small_nocoul_compact_field_active) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
     ! HFB-312 deliberately reuses the generic resident local-field/pack handoff
     ! marker: the physics distinction is the guarded icou=-4 Coulomb-Gaussian owner.
@@ -14298,6 +14305,13 @@ Contains
                      'iter=', iiter, 'tail_cpu_boundary=', hfb556_coulgauss_field_tail_cpu_active(iiter), &
                      'mirror_none=', get_densit_host_mirror_mode() == densit_host_mirror_none, &
                      'source=resident_density_field_skip_cpu_loop'
+                Flush(iw)
+             End Do
+          End If
+          If(hfb662_small_nocoul_compact_field_active) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB662_SMALL_NOCOUL_COMPACT_FIELD]', &
+                     'iter=', iiter, 'source=small_nocoul_compact_no_pair_device_field'
                 Flush(iw)
              End Do
           End If

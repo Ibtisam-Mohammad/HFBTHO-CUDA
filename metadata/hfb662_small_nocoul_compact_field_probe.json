@@ -1,0 +1,159 @@
+{
+  "id": "HFB-662",
+  "title": "Classify compact no-pair device field ownership for small D1S no-Coulomb",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "commit_base": "56d106f6935d7367fccb71bda2dcb94dd6a0c6aa",
+  "classification": {
+    "type": "validation_opt_in_residency_probe",
+    "physics_neutral_final_observables": true,
+    "strict_rows_promotable": false,
+    "publication_promotable": false,
+    "hfb108_unblocked": false
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Added default-off HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD and kept HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC default-off because HFB-661 evidence rejected stream ordering as the blocker."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "When HFB-471 field ownership is explicitly active, HFB-662 can route small D1S no-Coulomb fields through the compact no-pair D1S device-field launcher instead of the broad Skyrme field launcher."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classified HFB-662 as validation-opt-in only."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added structural coverage for the HFB-662 default-off policy, HFB-471 composition, compact launcher path, and HFB-661 default-off guard."
+    }
+  ],
+  "physics_contract": [
+    "HFB-662 is not a nucleus-specific branch; it reuses the compact no-pair field contract already used by accepted D1S no-pair CPU-boundary packets.",
+    "The gate only refines the existing HFB-471 small D1S no-Coulomb local-field ownership envelope and requires inactive local pairing couplings CpV0(0)=CpV0(1)=0.",
+    "The compact field kernel keeps ro and dj resident and treats tau, dro, aka, local derivative fields, and local zero-range pairing fields as inactive for this D1S no-pair contract.",
+    "The switch is default-off because the fixed-point row trajectory remains different from the CPU reference even when final printed observables agree."
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "passed",
+      "tests": 141,
+      "wall_time_sec": 2.59
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall_time": "1:47.20",
+      "max_rss_kb": 594984,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "Default guard: HFB-662 must be inert unless explicitly requested.",
+        "command": "python3 tools/gpu_serial_run.py --name hfb662-cr50-nocoul-default-guard -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --output-root audit_runs/hfb662_cr50_nocoul_default_guard_20260515 --sample-interval 0.2",
+        "run_dir": "audit_runs/hfb662_cr50_nocoul_default_guard_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 13.6,
+        "wall_time": "0:14.97",
+        "max_rss_kb": 358924,
+        "energy": -542.724908,
+        "energy_diff_vs_cpu": 0.0,
+        "final_observable_diff_vs_cpu": 9.999999e-07,
+        "rows": "60/62",
+        "rows_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.7,
+        "gpu_memory_mib": "2748-3715",
+        "h2d_mib": 0.805,
+        "d2h_mib": 1.593,
+        "transfer_time_sec": 0.079283,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.514 MiB/31x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.757 MiB/31x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x"
+        ],
+        "marker_scan": "No HFB662 marker and no CUDA/cuSOLVER/NaN/fatal/error/STOP markers."
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "HFB-471 plus HFB-662 isolated compact field-owner discriminator.",
+        "command": "python3 tools/gpu_serial_run.py --name hfb662-cr50-nocoul-hfb471-compact-field -- env HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --output-root audit_runs/hfb662_cr50_nocoul_hfb471_compact_field_20260515 --sample-interval 0.2",
+        "run_dir": "audit_runs/hfb662_cr50_nocoul_hfb471_compact_field_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 15.3,
+        "wall_time": "0:18.30",
+        "max_rss_kb": 365568,
+        "energy": -542.724908,
+        "energy_diff_vs_cpu": 0.0,
+        "final_observable_diff_vs_cpu": 9.999999e-07,
+        "rows": "70/62",
+        "rows_status": "near_threshold_tail",
+        "first_mismatch_row": 30,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.1,
+        "gpu_mean_util_pct": 68.7,
+        "gpu_memory_mib": "2731-3557",
+        "h2d_mib": 0.008,
+        "d2h_mib": 1.596,
+        "transfer_time_sec": 0.065211,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.514 MiB/31x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x",
+          "D2H:broyden.beta_work_dot_packet:0.017 MiB/67x"
+        ],
+        "interpretation": "The compact device field owner removes the repeated field H2D packet but worsens strict row count versus the default guard; it is not promotable by itself."
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "Full small no-Coulomb mirror-none discriminator with HFB-662 compact field ownership.",
+        "command": "python3 tools/gpu_serial_run.py --name hfb662-cr50-nocoul-compact-field-mirror-none -- env HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1 HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1 HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1 HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --output-root audit_runs/hfb662_cr50_nocoul_compact_field_mirror_none_20260515 --sample-interval 0.2",
+        "run_dir": "audit_runs/hfb662_cr50_nocoul_compact_field_mirror_none_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 25.7,
+        "wall_time": "0:27.44",
+        "max_rss_kb": 364172,
+        "energy": -542.724908,
+        "energy_diff_vs_cpu": 0.0,
+        "final_observable_diff_vs_cpu": 9.999999e-07,
+        "rows": "70/62",
+        "rows_status": "near_threshold_tail",
+        "first_mismatch_row": 30,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.9,
+        "gpu_mean_util_pct": 83.8,
+        "gpu_memory_mib": "2795-4411",
+        "h2d_mib": 0.008,
+        "d2h_mib": 0.082,
+        "transfer_time_sec": 0.138398,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x",
+          "D2H:broyden.beta_work_dot_packet:0.017 MiB/67x",
+          "H2D:broyden.gamma_vector:0.003 MiB/68x"
+        ],
+        "interpretation": "This is the lowest-transfer small-D1S no-Coulomb full-residency discriminator so far, but it remains strict-row rejected and slower than the CPU-boundary default."
+      }
+    ]
+  },
+  "accepted_claims": [
+    "The HFB-662 switch is default-off and inert in default Cr50 no-Coulomb runs.",
+    "Inside the explicit HFB-471 envelope, the compact no-pair device field removes the repeated field-array H2D packet.",
+    "Composed with the existing small no-Coulomb mirror-none expect probes, total transfers fall to H2D/D2H=0.008/0.082 MiB while final printed observables remain clean to the established 1e-6 tolerance."
+  ],
+  "rejected_claims": [
+    "Do not promote HFB-662 as default behavior.",
+    "Do not claim HFB-108 is unblocked.",
+    "Do not treat final-observable agreement as sufficient for publication: the strict row trajectory is still 70/62 versus the CPU 62-row reference.",
+    "Do not use HFB-662 as evidence that compact local-field algebra is the only blocker; the result is consistent with a fixed-point/source-authority trajectory issue."
+  ],
+  "next_step": "Instrument or repair the fixed-point feedback owner around the first row/xmix split near row 30. The productive path is not more field-packet copy optimization; it is a deterministic resident Broyden/ALambda/expect transaction that preserves the CPU stopping/mixing trajectory while avoiding the ro/dj/field CPU boundary."
+}

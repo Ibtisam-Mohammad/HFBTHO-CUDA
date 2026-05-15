@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-662",
+  "created_utc": "2026-05-15T17:58:00Z",
+  "classification": "default-off launch-surface cleanup for rejected small-D1S no-Coulomb field owner",
+  "summary": "HFB-662 refines the existing HFB-471 small-D1S no-Coulomb field-takeover validation path by routing it through the compact no-pair D1S device-field launcher instead of the broad Skyrme field launcher. The candidate is trajectory-identical to the current HFB-471 field owner and keeps final observables clean, but remains row-rejected at 70/62 versus the CPU 62-row reference. This is useful source-level cleanup for the field-owner path, not HFB-108 promotion and not a strict-row repair.",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD as a default-false validation switch.",
+    "code/src/hfbtho_solver.f90 activates the compact no-pair D1S field launcher only when HFB-471 small no-Coulomb field takeover is already active and local pairing is inactive.",
+    "tools/gogny_solver_env_policy.json and tools/test_gogny_solver_env_policy.py classify and guard the new switch."
+  ],
+  "validation_policy": "default-off; requires HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 and remains inside the same small even-even zero-temperature D1S no-Coulomb envelope",
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+    "status": "passed",
+    "wall_time_sec": 81.47,
+    "max_rss_kb": 602764
+  },
+  "static_checks": [
+    {
+      "command": "python tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 141,
+      "wall_time_sec": 4.387
+    },
+    {
+      "command": "python -m json.tool tools/gogny_solver_env_policy.json",
+      "status": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  ],
+  "evidence": {
+    "cpu_reference": "audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat",
+    "row_compare_vs_cpu": "metadata/hfb662_compact_field_vs_cpu_rows.json",
+    "row_compare_vs_hfb471": "metadata/hfb662_compact_field_vs_hfb471_rows.json",
+    "observable_compare": "metadata/hfb662_compact_field_observables.txt",
+    "default_off_guard": {
+      "suite_summary": "audit_runs/hfb662_default_off_nocoul_guard_20260515/suite_summary.tsv",
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 15.3,
+      "rows": "60/62 near-threshold tail",
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "h2d_mib": 0.805,
+      "d2h_mib": 1.593,
+      "top_transfer_1": "D2H:densit.ro_dj_bulk:1.5MiB/31x"
+    },
+    "hfb471_current_baseline": {
+      "suite_summary": "audit_runs/hfb662_hfb471_current_baseline_20260515/suite_summary.tsv",
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 24.5,
+      "rows": "70/62 near-threshold tail",
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "h2d_mib": 0.008,
+      "d2h_mib": 1.596,
+      "top_transfer_1": "D2H:densit.ro_dj_bulk:1.5MiB/31x"
+    },
+    "hfb662_compact_candidate": {
+      "suite_summary": "audit_runs/hfb662_small_nocoul_compact_field_candidate_20260515/suite_summary.tsv",
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 15.5,
+      "wall_time_sec": 18.13,
+      "max_rss_kb": 365576,
+      "rows": "70/62 near-threshold tail",
+      "row_compare_vs_hfb471": "bitwise identical printed iteration trajectory; matching_prefix_rows=70",
+      "energy_diff": 0.0,
+      "overall_final_observable_max_abs_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.008,
+      "d2h_mib": 1.596,
+      "top_transfer_1": "D2H:densit.ro_dj_bulk:1.5MiB/31x",
+      "marker": "[HFB662_SMALL_NOCOUL_COMPACT_FIELD]"
+    },
+    "timing_profile_pair": {
+      "baseline_summary": "audit_runs/hfb662_hfb471_profile_baseline_20260515/suite_summary.tsv",
+      "candidate_summary": "audit_runs/hfb662_compact_field_profile_candidate_20260515/suite_summary.tsv",
+      "baseline_solver_elapsed_sec": 19.2,
+      "candidate_solver_elapsed_sec": 18.0,
+      "baseline_hfb314_iter_total_wall_sec": 17.306,
+      "candidate_hfb314_iter_total_wall_sec": 16.228,
+      "baseline_hfb314_field_gpu_total_wall_sec": 0.005,
+      "candidate_hfb314_field_gpu_total_wall_sec": 0.004,
+      "interpretation": "The profile is consistent with a small launch/field cleanup, but the dominant time remains HFBdiag and Gogny phase-2; do not claim a broad speedup from one profiled pair."
+    }
+  },
+  "physics_assessment": {
+    "accepted": "The compact no-pair launcher is a physically coherent refinement for this envelope because D1S local pairing is inactive and the compact contract zeros the unused derivative/pairing outputs while preserving the resident density and spin-current inputs consumed by the no-pair field.",
+    "not_promotable": "The path remains strict-row rejected at 70/62 versus CPU 62/62, with the first xmix mismatch at row 29. It does not reduce the remaining densit.ro_dj_bulk D2H mirror.",
+    "next_hypothesis": "The compact field launcher is not the fixed-point repair. Continue on coherent density/field/Broyden transaction ownership: either make the remaining density mirror unnecessary with a strict-row-safe resident consumer chain, or localize the row-29 xmix split before changing more field kernels."
+  }
+}
