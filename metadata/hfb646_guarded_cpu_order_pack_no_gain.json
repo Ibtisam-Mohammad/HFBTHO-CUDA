@@ -1,0 +1,48 @@
+{
+  "id": "HFB-646",
+  "title": "Guarded HFB643 CPU-order pack activation does not remove the D1S field boundary",
+  "date_utc": "2026-05-15",
+  "classification": "negative-performance-evidence",
+  "source_changes": "none",
+  "run": {
+    "root": "audit_runs/hfb646_hfb643_guarded_default_start_20260515",
+    "case": "cr50_d1s_n08_icou_m4",
+    "mode": "gpu-audit",
+    "env": [
+      "HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK=1"
+    ],
+    "status": "ended_without_errors",
+    "energy": -441.183151,
+    "rows": "45/45",
+    "row_status": "0",
+    "final_observable_diff": 7.204335e-10,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 96.8,
+    "gpu_mean_util_pct": 78.5,
+    "gpu_max_util_pct": 100,
+    "gpu_mem_min_mib": 2440,
+    "gpu_mem_max_mib": 4009,
+    "gpu_mem_delta_mib": 1569,
+    "h2d_mib": 1.042,
+    "d2h_mib": 1.064,
+    "solver_elapsed_sec": 16.8,
+    "wrapper_wall": "0:19.99",
+    "max_rss_kb": 371460
+  },
+  "markers": {
+    "hfb581_tail_mirror_none": "present for iterations 32..43",
+    "hfb643_cpu_order_pack": "present for iterations 32..43",
+    "interpretation": "The CPU-order pack path activates under the guarded default tail, but the CPU density/field boundary remains."
+  },
+  "transfer_summary": {
+    "top_1": "D2H densit.ro_dj_bulk 20x 0.977 MiB",
+    "top_2": "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x 0.977 MiB",
+    "top_3": "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+  },
+  "conclusion": [
+    "This is not a useful performance/residency promotion path by itself.",
+    "It preserves strict rows because it stays inside the existing guarded CPU density/field boundary.",
+    "The next real target remains removing or narrowing the repeated density D2H plus compact field-array H2D boundary without perturbing the fixed-point trajectory."
+  ]
+}

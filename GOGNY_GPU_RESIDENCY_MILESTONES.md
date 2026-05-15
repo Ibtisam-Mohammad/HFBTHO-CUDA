@@ -838,6 +838,22 @@ HFB-645 local-pack discriminator update:
   fixed-point trajectory exactly while removing transfers, or introduce a
   defensible row-tail equivalence policy before any HFB-108 campaign.
 
+HFB-646 guarded CPU-order pack no-gain update:
+
+- [x] Tested `HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK=1` without the unsafe
+  min-31 overrides, under the normal guarded source-default tail policy.
+- [x] Result is physically clean but not a performance improvement: Cr50 D1S
+  `icou=-4` remains solver-clean with energy `-441.183151`, strict rows
+  `45/45`, final observable diff `7.204335e-10`, sustained GPU, wall
+  `19.99 s`, max RSS `371460 KB`.
+- [x] Markers prove the CPU-order device pack fired at iterations `32..43`, but
+  transfer totals remained source-default-equivalent: H2D/D2H `1.042/1.064 MiB`
+  with `D2H densit.ro_dj_bulk 20x` and
+  `H2D state.field_arrays_d1s_compact_no_pair_bulk 20x`.
+- [ ] Do not spend more time promoting guarded HFB-643 alone. It changes the
+  pack owner but leaves the CPU density/field boundary intact; the real
+  performance blocker remains the repeated density D2H plus field H2D pair.
+
 ## Expected Next Milestones
 
 | Order | Milestone | Success condition | Expected impact if solved |
