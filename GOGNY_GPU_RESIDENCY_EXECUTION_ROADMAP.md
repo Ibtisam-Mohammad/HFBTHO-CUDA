@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 06:38 UTC
+Last updated: 2026-05-15 06:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-598 adds an explicit D1S `icou=-4`
+Latest validation increment: HFB-599 fuses the production GPU Broyden
+deferred residual max packet and curvature mix decision into one audited
+host-visible packet. This removes one tiny D2H synchronization per Broyden
+iteration on the no-trace deferred-si path without changing the fixed-point
+residual, beta/work packet, CPU LAPACK inverse, gamma history, or Broyden
+mixing arithmetic. Static policy tests pass `125` tests, `git diff --check`
+passes, and the GPU build passes in `6.39 s` with only the known `iz_abdc`
+warning. Default Cr50 remains exact at `45/45` rows with energy/final
+observable diff `0`, sustained GPU, and `H2D/D2H=1.213/1.211 MiB`; the
+Broyden transfer is now `D2H broyden.si_mix_packet_deferred 43x` with the
+old separate `broyden.curvature_mix_decision` and
+`broyden.si_max_packet_deferred` labels absent. Default Pb208 remains exact
+at `39/39` rows with final observable diff `3.410605e-12`, sustained GPU,
+and `H2D/D2H=1.350/1.269 MiB`; its fused Broyden packet appears `37x`.
+The strong Cr50 tail13 mirror-none discriminator remains the expected
+low-transfer row rejection at `41/45` with `H2D/D2H=0.065/0.087 MiB`.
+Therefore HFB-599 is real Broyden residency/performance progress, but it is
+not an HFB-108 promotion and does not resolve the convergence-tail source
+authority blocker.
+
+Previous validation increment: HFB-598 adds an explicit D1S `icou=-4`
 compact no-pair device-field wrapper and wires it into the guarded
 HFB312/HFB581/HFB580 no-pair field paths. The wrapper matches the accepted
 compact field-array contract: `ro/dj` remain resident inputs, `tau/dro/aka`

@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-599",
+  "title": "Fuse production Broyden deferred residual and curvature mix packet",
+  "timestamp_utc": "2026-05-15T06:30:10Z",
+  "classification": "correctness-neutral GPU residency/performance cleanup for the Broyden publication path; not HFB-108 promotion",
+  "summary": "HFB-599 removes one production-mode host synchronization per GPU Broyden iteration when the residual max packet is already deferred. The device computes the curvature mix decision into the same small device packet used for the deferred residual max, then performs one audited D2H copy under broyden.si_mix_packet_deferred. Numerical ownership is unchanged: residual max, beta/work dot packet, CPU LAPACK beta inversion, gamma history, and final Broyden/linear update arithmetic are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Increase the persistent Broyden residual packet from three to four doubles and add k_broyden_curvature_mix_decision_packet."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Add broyden_cublas_curvature_mix_deferred_packet_host(), which computes curvature with cuBLAS device pointer mode, stores only the mix decision into the residual packet, and copies residual+decision to host once."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Route the production no-curvature-trace, deferred-si path through broyden.si_mix_packet_deferred and mark si_packet_pending consumed before the existing fallback residual fetch."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Extend static policy coverage so future edits keep the fused packet kernel/helper and audited transfer label."
+    }
+  ],
+  "validation": [
+    {
+      "name": "policy_static",
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "PASS",
+      "tests": 125,
+      "wall_time_sec": 1.646
+    },
+    {
+      "name": "diff_check",
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -v make -C code/src all USE_GPU=1 -j2",
+      "result": "PASS",
+      "wall_time_sec": 6.39,
+      "max_rss_kb": 203008,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(1756) iz_abdc declared but never referenced"
+      ]
+    },
+    {
+      "name": "cr50_d1s_icoum4_default",
+      "command": "python3 tools/gpu_serial_run.py --name hfb599-cr50-default-si-mix-packet -- env HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb599_cr50_default_si_mix_packet_20260515_rerun --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.9,
+      "wall_time_sec": 16.26,
+      "max_rss_kb": 396428,
+      "rows": "45/45",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.0,
+      "gpu_mean_util_pct": 60.0,
+      "gpu_max_util_pct": 78,
+      "gpu_mem_mib": {
+        "min": 2723,
+        "max": 3698,
+        "delta": 975
+      },
+      "transfers_mib": {
+        "h2d": 1.213,
+        "d2h": 1.211
+      },
+      "transfer_observation": "D2H broyden.si_mix_packet_deferred appears 43x; D2H broyden.curvature_mix_decision and D2H broyden.si_max_packet_deferred are absent in the production path."
+    },
+    {
+      "name": "pb208_d1s_icoum4_default",
+      "command": "python3 tools/gpu_serial_run.py --name hfb599-pb208-default-si-mix-packet -- env HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb597_pb208_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb599_pb208_default_si_mix_packet_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "PASS",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.6,
+      "wall_time_sec": 20.93,
+      "max_rss_kb": 491136,
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": "3.410605e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 85.3,
+      "gpu_mean_util_pct": 70.8,
+      "gpu_max_util_pct": 98,
+      "gpu_mem_mib": {
+        "min": 2725,
+        "max": 4754,
+        "delta": 2029
+      },
+      "transfers_mib": {
+        "h2d": 1.350,
+        "d2h": 1.269
+      },
+      "transfer_observation": "D2H broyden.si_mix_packet_deferred appears 37x; D2H broyden.curvature_mix_decision and D2H broyden.si_max_packet_deferred are absent in the production path."
+    },
+    {
+      "name": "cr50_d1s_icoum4_tail13_mirror_none_discriminator",
+      "command": "python3 tools/gpu_serial_run.py --name hfb599-cr50-tail13-mirror-none-si-mix-packet -- env HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13 HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE=1 HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START=13 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD=1 HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START=13 HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb599_cr50_tail13_mirror_none_si_mix_packet_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": "EXPECTED_REJECTION",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.7,
+      "wall_time_sec": 14.60,
+      "max_rss_kb": 369980,
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.2,
+      "gpu_mean_util_pct": 63.3,
+      "gpu_max_util_pct": 77,
+      "gpu_mem_mib": {
+        "min": 2850,
+        "max": 3885,
+        "delta": 1035
+      },
+      "transfers_mib": {
+        "h2d": 0.065,
+        "d2h": 0.087
+      },
+      "transfer_observation": "D2H broyden.si_mix_packet_deferred appears 39x; D2H broyden.curvature_mix_decision and D2H broyden.si_max_packet_deferred are absent. The known HFB-108 row blocker remains."
+    }
+  ],
+  "scientific_conclusion": [
+    "This is real residency/performance progress because it reduces Broyden host-visible transfer/synchronization count in the production path while preserving strict-row exactness for the accepted Cr50 and Pb208 default D1S icou=-4 cases.",
+    "This does not resolve full HFB312 residency: the tail13 mirror-none discriminator remains solver-clean and low-transfer but strict-row rejected at 41/45 with near-threshold tail behavior.",
+    "The next physics blocker is still fixed-point/Broyden convergence-tail source authority, not local compact field arithmetic or a missing residual/mix scalar transfer optimization."
+  ],
+  "next_steps": [
+    "Instrument first-divergence Broyden/stop trajectory for the tail13 mirror-none path versus the accepted CPU-boundary tail, focusing on si, bbroyden, curvature decision, and row-output stopping threshold.",
+    "Do not relax row gates or promote HFB-108 from final-observable closeness; row identity remains the publication criterion.",
+    "After source-authority classification, target the next large resident owner: CPU beta inversion/gamma upload or HFBdiag host-submit/device-solve sequencing, depending on trace evidence."
+  ]
+}

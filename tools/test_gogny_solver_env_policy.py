@@ -728,8 +728,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn('"broyden.curvature_dot"', kernels)
         self.assertIn('"broyden.curvature_mix_decision"', kernels)
         self.assertIn("k_broyden_curvature_mix_decision", kernels)
+        self.assertIn("k_broyden_curvature_mix_decision_packet", kernels)
         self.assertIn("curvature_host_required", kernels)
         self.assertIn("broyden_cublas_curvature_mix_decision_host", kernels)
+        self.assertIn("broyden_cublas_curvature_mix_deferred_packet_host", kernels)
+        self.assertIn('"broyden.si_mix_packet_deferred"', kernels)
         self.assertIn("if (curvature_mix_is_broyden)", kernels)
         self.assertIn("(!used_cublas_device_work_vector)) {\n        used_cublas_device_work_vector", kernels)
         self.assertIn("HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC", kernels)
@@ -756,6 +759,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("broyden_residual_max_packet_launch", kernels)
         self.assertIn("broyden_residual_max_packet_fetch", kernels)
         self.assertIn('"broyden.si_max_packet_deferred"', kernels)
+        self.assertIn("si_packet_pending = 0;", kernels)
         beta_work_packet = kernels.split(
             "static int broyden_cublas_beta_work_device_result_host", 1
         )[1].split("static int broyden_cublas_dot_device_result_host", 1)[0]

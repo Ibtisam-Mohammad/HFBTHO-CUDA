@@ -3958,6 +3958,10 @@ static double hfb101_broyden_last_brin_pre = 0.0;
 static double* d_hfb381_broyden_si_stats = NULL;
 static int* d_hfb381_broyden_si_idx = NULL;
 
+#define BROYDEN_SI_PACKET_FIELDS 3
+#define BROYDEN_SI_MIX_PACKET_FIELDS 4
+#define BROYDEN_SI_MIX_DECISION_SLOT 3
+
 #define HFB356_BROYDEN_LATCH_CAPACITY 128
 static int hfb356_broyden_latch_initialized = 0;
 static int hfb356_broyden_latch_enabled = 0;
@@ -4235,6 +4239,13 @@ __global__ void k_broyden_curvature_mix_decision(const double* curvature,
     mix_decision[0] = (curvature[0] > -1.0) ? 1 : 0;
 }
 
+__global__ void k_broyden_curvature_mix_decision_packet(const double* curvature,
+                                                        double* packet) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    if (curvature == NULL || packet == NULL) return;
+    packet[BROYDEN_SI_MIX_DECISION_SLOT] = (curvature[0] > -1.0) ? 1.0 : 0.0;
+}
+
 __global__ void k_broyden_serial_beta_matrix(const double* df, int n, int m,
                                              int iter_used, double* beta) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
@@ -4379,7 +4390,8 @@ static int broyden_serial_scalar_ready() {
 
 static int broyden_si_max_packet_ready() {
     if (d_broyden_si_max_packet != NULL) return 1;
-    cudaError_t err = cudaMalloc((void**)&d_broyden_si_max_packet, 3 * sizeof(double));
+    cudaError_t err = cudaMalloc((void**)&d_broyden_si_max_packet,
+                                 BROYDEN_SI_MIX_PACKET_FIELDS * sizeof(double));
     if (err != cudaSuccess) {
         printf("[BROYDEN_SI_MAX_PACKET] status=alloc_failed cuda_status=%d\n", (int)err);
         fflush(stdout);
@@ -4500,7 +4512,8 @@ static int broyden_residual_max_packet_launch(int n, const double* d_vout) {
     if (n <= 0 || d_vout == NULL) return 0;
     if (!broyden_si_max_packet_ready()) return 0;
 
-    k_broyden_residual_max_packet<<<1, block_size, 3 * (size_t)block_size * sizeof(double)>>>(
+    k_broyden_residual_max_packet<<<1, block_size,
+        BROYDEN_SI_PACKET_FIELDS * (size_t)block_size * sizeof(double)>>>(
         d_vout, n, d_broyden_si_max_packet);
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
@@ -4520,7 +4533,7 @@ static int broyden_residual_max_packet_fetch(int n, int* max_idx,
     *max_abs = 0.0;
     if (n <= 0 || d_broyden_si_max_packet == NULL) return 0;
 
-    double packet[3] = {0.0, 0.0, 0.0};
+    double packet[BROYDEN_SI_PACKET_FIELDS] = {0.0, 0.0, 0.0};
     cudaError_t err = gpu_kernel_audited_memcpy(packet, d_broyden_si_max_packet, sizeof(packet),
                                                 cudaMemcpyDeviceToHost, "D2H",
                                                 label);
@@ -4789,6 +4802,70 @@ static int broyden_cublas_curvature_mix_decision_host(int n, const double* x,
                                     sizeof(int), cudaMemcpyDeviceToHost,
                                     "D2H", label);
     return err == cudaSuccess;
+}
+
+static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
+                                                             const double* x,
+                                                             const double* y,
+                                                             int* mix_decision,
+                                                             int* max_idx,
+                                                             double* max_val,
+                                                             double* max_abs,
+                                                             const char* label) {
+    if (mix_decision == NULL || max_idx == NULL ||
+        max_val == NULL || max_abs == NULL) return 0;
+    *mix_decision = 0;
+    *max_idx = 0;
+    *max_val = 0.0;
+    *max_abs = 0.0;
+    if (n <= 0 || x == NULL || y == NULL || label == NULL) return 0;
+    if (!broyden_serial_scalar_ready() || !broyden_si_max_packet_ready()) return 0;
+
+    cublasPointerMode_t previous_mode;
+    if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
+    cublasStatus_t status = cublasDdot(cublasH, n, x, 1, y, 1,
+                                       d_broyden_serial_scalar);
+    broyden_cublas_pointer_mode_restore(previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[BROYDEN_DOT_DEVICE_RESULT] status=curvature_mix_deferred_dot_failed label=%s cublas_status=%d\n",
+               label, (int)status);
+        fflush(stdout);
+        return 0;
+    }
+
+    k_broyden_curvature_mix_decision_packet<<<1, 1>>>(d_broyden_serial_scalar,
+                                                      d_broyden_si_max_packet);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[BROYDEN_MIX_DECISION_PACKET] status=launch_failed label=%s cuda_status=%d\n",
+               label, (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    double packet[BROYDEN_SI_MIX_PACKET_FIELDS] = {0.0, 0.0, 0.0, 0.0};
+    err = gpu_kernel_audited_memcpy(packet, d_broyden_si_max_packet,
+                                    sizeof(packet), cudaMemcpyDeviceToHost,
+                                    "D2H", label);
+    if (err != cudaSuccess) {
+        printf("[BROYDEN_MIX_DECISION_PACKET] status=copy_failed label=%s cuda_status=%d\n",
+               label, (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    int packet_idx = (int)(packet[2] + 0.5);
+    if (packet_idx < 1 || packet_idx > n) {
+        printf("[BROYDEN_MIX_DECISION_PACKET] status=invalid_index idx=%d n=%d\n",
+               packet_idx, n);
+        fflush(stdout);
+        return 0;
+    }
+    *max_idx = packet_idx;
+    *max_val = packet[0];
+    *max_abs = packet[1];
+    *mix_decision = (packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
+    return 1;
 }
 
 static int broyden_serial_dot_host(int n, const double* x, const double* y,
@@ -7116,6 +7193,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                      &curvature,
                                                      "broyden.curvature_dot")) {
         curvature_mix_is_broyden = (curvature > -1.0);
+    } else if ((!curvature_host_required) && si_packet_pending &&
+               broyden_cublas_curvature_mix_deferred_packet_host(n, d_vout,
+                                                                 d_curv_global,
+                                                                 &curvature_mix_is_broyden,
+                                                                 &max_idx,
+                                                                 &max_val,
+                                                                 &max_abs,
+                                                                 "broyden.si_mix_packet_deferred")) {
+        curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
+        broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
+        si_packet_pending = 0;
     } else if ((!curvature_host_required) &&
                broyden_cublas_curvature_mix_decision_host(n, d_vout, d_curv_global,
                                                           &curvature_mix_is_broyden,

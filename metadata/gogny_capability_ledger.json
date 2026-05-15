@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-598",
-  "updated_utc": "2026-05-15T06:38:00Z",
+  "latest_issue": "HFB-599",
+  "updated_utc": "2026-05-15T06:30:10Z",
+  "latest_hfb599_evidence": {
+    "metadata": "metadata/hfb599_broyden_deferred_si_mix_packet.json",
+    "classification": "HFB-599 fuses the production GPU Broyden deferred residual max packet with the curvature mix decision packet, removing one tiny host-visible D2H synchronization per Broyden iteration without changing Broyden arithmetic or source authority.",
+    "summary": "HFB-599 adds k_broyden_curvature_mix_decision_packet and broyden_cublas_curvature_mix_deferred_packet_host so the default no-trace deferred-si path publishes residual max plus Broyden/linear mix decision through one audited D2H label, broyden.si_mix_packet_deferred. Static policy tests pass 125 tests, git diff --check passes, and the GPU build passes in 6.39 s with the known iz_abdc unused warning. Default Cr50 remains exact at 45/45 rows with energy/final observable diff 0, sustained GPU, H2D/D2H 1.213/1.211 MiB, and broyden.si_mix_packet_deferred 43x replacing the separate curvature/si D2H labels. Default Pb208 remains exact at 39/39 rows with final observable diff 3.410605e-12, sustained GPU, H2D/D2H 1.350/1.269 MiB, and broyden.si_mix_packet_deferred 37x. The Cr50 tail13 mirror-none discriminator remains the expected low-transfer row rejection at 41/45 with H2D/D2H 0.065/0.087 MiB, so HFB-108 remains blocked by convergence-tail source authority."
+  },
   "latest_hfb598_evidence": {
     "metadata": "metadata/hfb598_d1s_compact_no_pair_device_field_contract.json",
     "classification": "HFB-598 adds an explicit D1S icou=-4 compact no-pair device-field wrapper and classifies the early mirror-none tail blocker without changing source defaults.",
