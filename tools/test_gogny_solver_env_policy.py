@@ -1679,6 +1679,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaMemcpy(h_info, d_hfbdiag_info_batch_cached", queue_wait)
         self.assertNotIn("cudaStreamSynchronize(streams[lane])", queue_wait)
 
+    def test_hfbdiag_nonblocking_streams_have_explicit_default_dependency(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+        finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(
+            "void gpu_diagonalize_brin_blocks_device_metadata_cached", 1
+        )[0]
+        init_streams = hfbdiag.split("void init_streams(int count)", 1)[1].split(
+            "static bool ensure_hfbdiag_stream_scratch", 1
+        )[0]
+        batch_parallel = hfbdiag.split("} else {\n        init_streams(lane_count);", 1)[1].split(
+            "        if (!ensure_hfbdiag_host_int_scratch", 1
+        )[0]
+
+        self.assertIn("HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS", hfbdiag)
+        self.assertIn("HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS", policy)
+        self.assertIn("hfb578_hfbdiag_nonblocking_streams_cached = true", hfbdiag)
+        self.assertIn("cudaStreamCreateWithFlags(&streams[i], cudaStreamNonBlocking)", init_streams)
+        self.assertIn("h_hfbdiag_default_ready_event_cached", hfbdiag)
+        self.assertIn("cudaEventCreateWithFlags(&h_hfbdiag_default_ready_event_cached", hfbdiag)
+        self.assertIn("cudaEventRecord(h_hfbdiag_default_ready_event_cached, 0)", hfbdiag)
+        self.assertIn("cudaStreamWaitEvent(streams[lane], h_hfbdiag_default_ready_event_cached, 0)", hfbdiag)
+        self.assertIn("hfbdiag_worker_streams_wait_for_default(lane_count);", batch_parallel)
+        self.assertIn("cudaEventDestroy(h_hfbdiag_default_ready_event_cached)", finalizer)
+
     def test_gamdel_gogny_has_no_dead_debug_counter_copy(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         gamdel = gogny.split("Subroutine gamdel_gogny()", 1)[1].split(

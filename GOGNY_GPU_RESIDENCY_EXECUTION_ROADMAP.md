@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 03:04 UTC
+Last updated: 2026-05-15 03:34 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-577 gates a diagnostic-only scalar Broyden
+Latest validation increment: HFB-578 makes the queued HFBdiag worker streams
+nonblocking by default and replaces the old implicit legacy-default-stream
+ordering with an explicit default-stream input-ready event. Each worker stream
+waits on that event before reading resident `brin`, and the existing lane-done
+events still order the unchanged devInfo D2H copy and downstream default-stream
+work. `HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS=0` restores legacy blocking
+stream creation. Cr50 D1S `icou=2` remains exact at `26/26` with parsed final
+observables identical to HFB-577 and `H2D/D2H=0.025/0.029 MiB`. A direct
+full-HFB312 `icou=-4` A/B preserves parsed final observables exactly and keeps
+the known `42/45` near-threshold row-tail blocker; it changes
+`hfb314_hfbdiag_host_submit` from `4.731100 s` compat to `4.617678 s` default
+and `hfb314_hfbdiag_driver_wall` from `6.161 s` to `6.003 s`. Treat this as a
+safe HFBdiag scheduling cleanup with a small measured counter reduction, not a
+broad speedup claim or publication promotion.
+
+Previous validation increment: HFB-577 gates a diagnostic-only scalar Broyden
 residual max brin/brout-pair D2H behind the trace/latch paths that actually
 consume it. Production still publishes the required residual max `si` packet
 and the same Broyden/linear mix decision, but no longer performs the extra

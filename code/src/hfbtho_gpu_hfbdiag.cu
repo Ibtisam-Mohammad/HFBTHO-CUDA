@@ -71,6 +71,7 @@ static cudaEvent_t* h_hfbdiag_queue_solve_end_events_cached = nullptr;
 static cudaEvent_t* h_hfbdiag_queue_metadata_start_events_cached = nullptr;
 static cudaEvent_t* h_hfbdiag_queue_metadata_end_events_cached = nullptr;
 static cudaEvent_t h_hfbdiag_lane_done_events_cached[MAX_STREAMS] = {nullptr};
+static cudaEvent_t h_hfbdiag_default_ready_event_cached = nullptr;
 static bool* h_hfbdiag_queue_event_ready_cached = nullptr;
 static size_t h_hfbdiag_qp_offsets_size_cached = 0;
 static size_t h_hfbdiag_uv_offsets_size_cached = 0;
@@ -89,6 +90,8 @@ static bool hfbdiag_batch_queue_all_env_initialized = false;
 static bool hfbdiag_batch_queue_all_cached = false;
 static bool hfbdiag_batch_queue_balance_env_initialized = false;
 static bool hfbdiag_batch_queue_balance_cached = false;
+static bool hfb578_hfbdiag_nonblocking_streams_env_initialized = false;
+static bool hfb578_hfbdiag_nonblocking_streams_cached = true;
 
 static bool hfbdiag_trace_runtime_enabled() {
     if (!hfbdiag_trace_env_initialized) {
@@ -318,6 +321,46 @@ static bool hfbdiag_batch_queue_balance_enabled() {
     return hfbdiag_batch_queue_balance_cached;
 }
 
+static bool hfb578_hfbdiag_nonblocking_streams_enabled() {
+    if (!hfb578_hfbdiag_nonblocking_streams_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS");
+        hfb578_hfbdiag_nonblocking_streams_cached = true;
+        if (env != nullptr && env[0] != '\0') {
+            char c = env[0];
+            if (c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N') {
+                hfb578_hfbdiag_nonblocking_streams_cached = false;
+            }
+        }
+        hfb578_hfbdiag_nonblocking_streams_env_initialized = true;
+    }
+    return hfb578_hfbdiag_nonblocking_streams_cached;
+}
+
+static bool ensure_hfbdiag_default_ready_event() {
+    if (h_hfbdiag_default_ready_event_cached != nullptr) return true;
+    cudaError_t err = cudaEventCreateWithFlags(&h_hfbdiag_default_ready_event_cached,
+                                               cudaEventDisableTiming);
+    if (err == cudaSuccess) return true;
+    fprintf(stderr, "CUDA Error: hfbdiag default-ready event creation failed: %s\n",
+            cudaGetErrorString(err));
+    h_hfbdiag_default_ready_event_cached = nullptr;
+    return false;
+}
+
+static void hfbdiag_worker_streams_wait_for_default(int lane_count) {
+    if (!hfb578_hfbdiag_nonblocking_streams_enabled()) return;
+    if (lane_count < 0) return;
+    if (lane_count > MAX_STREAMS) lane_count = MAX_STREAMS;
+    if (!ensure_hfbdiag_default_ready_event()) {
+        CHECK_CUDA(cudaDeviceSynchronize());
+        return;
+    }
+    CHECK_CUDA(cudaEventRecord(h_hfbdiag_default_ready_event_cached, 0));
+    for (int lane = 0; lane < lane_count; ++lane) {
+        CHECK_CUDA(cudaStreamWaitEvent(streams[lane], h_hfbdiag_default_ready_event_cached, 0));
+    }
+}
+
 static bool ensure_hfbdiag_host_int_scratch(int** ptr, size_t* capacity, size_t n, const char* label) {
     if (ptr == nullptr || capacity == nullptr) return false;
     if (n == 0) return true;
@@ -352,7 +395,11 @@ void init_streams(int count) {
     if (count > MAX_STREAMS) count = MAX_STREAMS;
     if (count <= streams_initialized_count) return;
     for (int i = streams_initialized_count; i < count; i++) {
-            CHECK_CUDA(cudaStreamCreate(&streams[i]));
+            if (hfb578_hfbdiag_nonblocking_streams_enabled()) {
+                CHECK_CUDA(cudaStreamCreateWithFlags(&streams[i], cudaStreamNonBlocking));
+            } else {
+                CHECK_CUDA(cudaStreamCreate(&streams[i]));
+            }
             CHECK_CUSOLVER(cusolverDnCreate(&cusolver_handles[i]));
             CHECK_CUSOLVER(cusolverDnSetStream(cusolver_handles[i], streams[i]));
     }
@@ -1339,6 +1386,10 @@ void gpu_build_hfb_block_from_brin(
 void gpu_hfbdiag_scratch_finalize() {
     release_hfbdiag_queue_timing_event_cache();
     release_hfbdiag_lane_done_event_cache();
+    if (h_hfbdiag_default_ready_event_cached != nullptr) {
+        CHECK_CUDA(cudaEventDestroy(h_hfbdiag_default_ready_event_cached));
+        h_hfbdiag_default_ready_event_cached = nullptr;
+    }
     if (d_hfbdiag_A_cached != nullptr) {
         CHECK_CUDA(cudaFree(d_hfbdiag_A_cached));
         d_hfbdiag_A_cached = nullptr;
@@ -2147,6 +2198,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         }
     } else {
         init_streams(lane_count);
+        hfbdiag_worker_streams_wait_for_default(lane_count);
 
         if (!ensure_hfbdiag_host_int_scratch(&h_hfbdiag_qp_offsets_cached,
                                              &h_hfbdiag_qp_offsets_size_cached,
