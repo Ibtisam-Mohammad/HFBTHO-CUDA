@@ -4093,6 +4093,14 @@ Contains
     Call load_rkak_golden_integer_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER', &
          hfb596_d1s_residual_tail_min_iter)
     If(hfb596_d1s_residual_tail_min_iter < 1) hfb596_d1s_residual_tail_min_iter = Huge(0_ipr)
+    If(hfb596_d1s_residual_tail_min_iter < 32_ipr .And. &
+         (.Not. hfb604_d1s_unsafe_early_tail_ok_is_enabled())) Then
+       Write(*,'(a,i0,a)') '[HFB604_D1S_EARLY_TAIL_GUARD] HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=', &
+            hfb596_d1s_residual_tail_min_iter, &
+            ' is earlier than the validated residual-tail boundary 32; clamping unless HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1.'
+       Call Flush(6)
+       hfb596_d1s_residual_tail_min_iter = 32_ipr
+    End If
     hfb596_d1s_residual_tail_threshold = 1.0e-6_pr
     Call load_rkak_golden_real_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD', &
          hfb596_d1s_residual_tail_threshold)

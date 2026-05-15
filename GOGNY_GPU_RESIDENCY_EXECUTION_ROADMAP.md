@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-618 promotes the HFB-596 residual-gated
+Latest validation increment: HFB-619 enforces the HFB-618 residual-tail
+boundary in source. Explicit requests for
+`HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER < 32` are now clamped to the
+validated iteration-32 floor unless
+`HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1` is set. The Cr50 D1S `icou=-4`
+clamp verification deliberately requested `MIN_ITER=31`, emitted the
+`[HFB604_D1S_EARLY_TAIL_GUARD]` marker, and remained solver-clean with exact
+`45/45` rows, energy diff `0`, final-observable diff `0`, sustained GPU, and
+`H2D/D2H=1.042/1.064 MiB`. The unsafe override control preserved the diagnostic
+path and reproduced the rejected low-transfer result: `49/45` rows with
+`near_threshold_tail`, `H2D/D2H=0.994/1.017 MiB`, and final-observable drift
+`1.0e-6`. This is physics-governance source progress, not a new speedup claim:
+the next packet-pair reduction still requires repairing the near-floor
+fixed-point trajectory before iteration 32.
+
+Previous validation increment: HFB-618 promotes the HFB-596 residual-gated
 late-tail minimum iteration from `33` to `32` while keeping the HFB-617
 threshold `1.0e-6`. Cr50 D1S `icou=-4` with `MIN_ITER=32` is solver-clean
 with exact `45/45` rows, energy diff `0`, final-observable diff

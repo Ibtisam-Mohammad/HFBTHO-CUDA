@@ -1,0 +1,127 @@
+{
+  "id": "HFB-619",
+  "title": "Clamp unsafe D1S residual-tail starts below validated iteration 32",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "classification": "source-level physics guardrail for D1S icou=-4 residency; not HFB-108 publication promotion",
+  "summary": "HFB-618 established iteration 32 as the first validated residual-gated D1S icou=-4 late-tail boundary. HFB-619 makes that boundary enforceable in source: HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER values below 32 are clamped unless the explicit unsafe HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK probe is set. This prevents a lower-transfer but row-rejected finite-range trajectory from being used silently as production evidence.",
+  "physics_reasoning": {
+    "accepted_boundary": "Cr50 and Pb208 D1S icou=-4 source-default min_iter=32 were exact-row clean in HFB-618.",
+    "rejected_boundary": "The same Cr50 case with min_iter=31 reduces one density/field packet pair but changes the near-floor fixed-point/xmix trajectory and produces 49/45 rows.",
+    "decision": "Do not promote min_iter=31 or make case-specific exceptions. Enforce the common validated boundary unless the unsafe debug override is explicitly requested."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Clamp HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER below 32 to 32 unless HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1, and emit an HFB604 guard marker."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Document that residual-tail starts earlier than iteration 32 are clamped outside unsafe-probe mode."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Add static policy coverage for the validated iteration-32 residual-tail floor."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "pass",
+        "tests": 131,
+        "seconds": 1.615
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && git diff --check",
+        "status": "pass"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "pass",
+      "wall_seconds": 52.85,
+      "max_rss_kb": 589088,
+      "executable_sha256": "9ae5b385274cf40b2e6fc319e1fa314cb20dedec56fde468b484a39586c15d80",
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1772): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "name": "hfb619_cr50_min31_clamped_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "31",
+          "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6"
+        },
+        "guard_marker": "[HFB604_D1S_EARLY_TAIL_GUARD] HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31 is earlier than the validated residual-tail boundary 32",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 9.8,
+        "wall_seconds": 11.36,
+        "max_rss_kb": 375484,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "45/45",
+        "row_status": "exact_rows=45",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 93.8,
+        "gpu_mean_util_pct": 68.4,
+        "gpu_max_util_pct": 84,
+        "gpu_max_mem_mib": 3836,
+        "h2d_mib": 1.042,
+        "d2h_mib": 1.064,
+        "top_transfers": [
+          "D2H densit.ro_dj_bulk 20x/0.977 MiB",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB",
+          "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB"
+        ]
+      },
+      {
+        "name": "hfb619_cr50_min31_unsafe_control_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "environment": {
+          "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK": "1",
+          "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "31",
+          "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6"
+        },
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 11.1,
+        "wall_seconds": 12.64,
+        "max_rss_kb": 375124,
+        "energy": -441.18315,
+        "energy_diff": 9.99999997475e-7,
+        "final_observable_diff": 1.0e-6,
+        "rows": "49/45",
+        "row_status": "near_threshold_tail:first_mismatch=40,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.5,
+        "gpu_mean_util_pct": 70.6,
+        "gpu_max_util_pct": 85,
+        "gpu_max_mem_mib": 3836,
+        "h2d_mib": 0.994,
+        "d2h_mib": 1.017,
+        "top_transfers": [
+          "D2H densit.ro_dj_bulk 19x/0.928 MiB",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+          "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB"
+        ]
+      }
+    ],
+    "fatal_marker_scan": {
+      "status": "clean",
+      "paths": [
+        "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb619_cr50_min31_unsafe_control_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+      ]
+    }
+  },
+  "remaining_blocker": "The dominant performance/residency blocker remains the validated pre-iteration-32 CPU density/local-field boundary: D2H densit.ro_dj_bulk and H2D state.field_arrays_d1s_compact_no_pair_bulk are still present 20 times in the safe Cr50 path. Removing the next packet pair requires repairing the near-floor fixed-point trajectory, not relaxing row checks."
+}
