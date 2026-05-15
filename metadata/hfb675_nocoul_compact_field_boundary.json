@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-675",
+  "title": "Current-source small-D1S no-Coulomb compact-field boundary check",
+  "timestamp_utc": "2026-05-15T20:04:19Z",
+  "base_commit": "77e89a04bdd376dd34ce6282ad9ff5ac20ccbdce",
+  "classification": "Rejected as promotion or performance evidence. The compact device-field opt-in is solver-clean, but it does not improve transfer bytes and changes the strict row tail from the accepted source-default.",
+  "reason_for_probe": "After HFB-674, the remaining no-Coulomb transfer floor is pre-tail CPU field authority: thirty densit.ro D2H packets and thirty compact CPU-field H2D packets before the validated iteration-31 resident tail. The existing HFB-471/HFB-662 compact field path was retested on current source to see whether it could safely move that boundary.",
+  "validation": {
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:15.49",
+      "maxrss_kb": 603860,
+      "warnings": ["existing CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced"]
+    },
+    "compact_field_current_source": {
+      "command_summary": "Cr50 D1S no-Coulomb gpu-audit with HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 and HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+      "output_root": "audit_runs/hfb675_cr50_nocoul_compact_field_current_20260515",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.2,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.289987e-08,
+      "rows": "61/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=1,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.2,
+      "gpu_mean_util_pct": 74.3,
+      "gpu_max_util_pct": 88,
+      "transfer_h2d_mib": 0.781,
+      "transfer_d2h_mib": 0.812,
+      "transfer_time_sec": 0.054335,
+      "top_transfers": [
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.8MiB/30x",
+        "D2H:densit.ro:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    },
+    "field_shadow_attempt": {
+      "command_summary": "Same compact-field opt-in plus HFBTHO_GOGNY_FIELD_SHADOW=1 at iteration 31",
+      "output_root": "audit_runs/hfb675_cr50_nocoul_compact_field_shadow31_20260515",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.3,
+      "rows": "61/62",
+      "transfer_h2d_mib": 0.805,
+      "transfer_d2h_mib": 0.812,
+      "note": "The run stayed solver-clean but did not provide promotable evidence; the shadow configuration added one extra compact field H2D and retained the same row regression."
+    }
+  },
+  "decision": "Do not promote HFB-471/HFB-662 for the current small-D1S no-Coulomb source-default path. It is not a transfer improvement over HFB-674 and it regresses accepted row count from 62/62 to 61/62.",
+  "physics_interpretation": "The accepted default is already resident after the iteration-31 tail. The unresolved physics/numerics problem is the pre-tail fixed-point source authority. Moving the compact device field earlier remains sensitive at the first mismatch row around row 30.",
+  "next_action": "Do not spend another cycle on switch composition around HFB-471/HFB-662. The next productive implementation target is a non-invasive same-input local-field parity probe for the pre-tail CPU-tUr path, or a narrower device kernel that consumes a CPU-authoritative one-column density-dependent power packet instead of the full two-column CPU field packet."
+}
