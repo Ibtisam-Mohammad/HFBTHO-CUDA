@@ -1232,13 +1232,14 @@ Contains
   ! without changing the finite-range Gogny pairing contribution.
   !----------------------------------------------------------------------------
   Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays(h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp, &
-       crdj0, crdj1, allow_device_spin_unpack)
+       crdj0, crdj1, allow_device_spin_unpack, input_is_iso_fields)
     Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
     Real(pr), Intent(In) :: crdj0, crdj1
     Logical, Intent(In) :: allow_device_spin_unpack
+    Logical, Intent(In), Optional :: input_is_iso_fields
     Integer(ipr) :: audit_t0
     Integer(C_INT) :: c_nghl
-    Logical :: vhb_constant_seed, device_spin_unpack, device_spin_central_repair
+    Logical :: vhb_constant_seed, device_spin_unpack, device_spin_central_repair, packet_is_iso
 
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
@@ -1247,6 +1248,8 @@ Contains
          C_Associated(d_ro_persist)
     device_spin_central_repair = device_spin_unpack .And. C_Associated(d_dj_persist) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device)
+    packet_is_iso = .False.
+    If(Present(input_is_iso_fields)) packet_is_iso = input_is_iso_fields .And. device_spin_central_repair
 
     If(hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
        If(d1s_no_pair_field_bulk_async_pending) Then
@@ -1271,6 +1274,7 @@ Contains
           d1s_no_pair_field_bulk_async_pending = .True.
           Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &
                d_dj_persist, Merge(1_C_INT, 0_C_INT, device_spin_central_repair), &
+               Merge(1_C_INT, 0_C_INT, packet_is_iso), &
                Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &
                d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
                d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &

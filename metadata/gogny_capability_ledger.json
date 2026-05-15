@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-659",
-  "updated_utc": "2026-05-15T17:20:00Z",
+  "latest_issue": "HFB-660",
+  "updated_utc": "2026-05-15T17:35:00Z",
+  "latest_hfb660_evidence": {
+    "metadata": "metadata/hfb660_small_nocoul_iso_spin_packet_probe.json",
+    "classification": "HFB-660 refines the default-off HFB-659 small-D1S no-Coulomb ro-only density mirror path with an isoscalar/isovector central-field packet and explicit round-to-nearest device spin repair; it is validation-only and not publication-promotable.",
+    "summary": "HFB-660 captures hfb659_field_tur0/hfb659_field_tur1 in the scoped small-D1S no-Coulomb local-field producer before neutron/proton packing, sends that packet through the compact D1S no-pair device-spin unpack path with a packet_is_iso flag, and restores the missing resident d_dj central spin-current correction using __dadd_rn/__dmul_rn before final neutron/proton transformation. This keeps the HFB-659 D2H reduction from 1.593 MiB to 0.838 MiB and improves the opt-in Cr50 no-Coulomb row tail from 69/62 to 68/62, but it still differs from CPU at xmix row 29 and converges after 66 iterations versus CPU 60, so HFB-108 remains blocked. The rejected intermediate reconstruct-from-neutron/proton probe worsened the tail to 72/62, confirming the isoscalar packet is the better local algebra. The icou=-4 opt-in leak guard remains solver-clean at 45/45 with H2D/D2H 1.042/1.064 MiB. Build passes in 8.11 s with max RSS 203904 KB and the known iz_abdc warning; policy tests pass 140 tests."
+  },
   "latest_hfb659_evidence": {
     "metadata": "metadata/hfb659_small_nocoul_ro_only_spin_device_probe.json",
     "classification": "HFB-659 adds a default-off small-D1S no-Coulomb ro-only density mirror probe with resident d_dj spin-current field repair; it is validation-only and not publication-promotable.",

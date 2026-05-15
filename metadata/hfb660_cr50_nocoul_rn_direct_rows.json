@@ -1,0 +1,81 @@
+{
+  "baseline": "cpu",
+  "pairs": [
+    {
+      "baseline": "cpu",
+      "baseline_rows": 62,
+      "baseline_tail": "54B,55B,56B,57B,58B,59B,60B,60N",
+      "candidate": "default",
+      "candidate_rows": 60,
+      "candidate_tail": "52B,53B,54B,55B,56B,57B,58B,58N",
+      "common_rows": 60,
+      "first_iteration_mismatch_row": 59,
+      "first_mix_mismatch_row": 59,
+      "first_value_mismatch_abs": 0.01999999999999999,
+      "first_value_mismatch_column": "xmix",
+      "first_value_mismatch_row": 29,
+      "matching_prefix_rows": 29,
+      "max_abs_diff": 0.1,
+      "max_abs_diff_column": "xmix",
+      "max_abs_diff_row": 39
+    },
+    {
+      "baseline": "cpu",
+      "baseline_rows": 62,
+      "baseline_tail": "54B,55B,56B,57B,58B,59B,60B,60N",
+      "candidate": "hfb660",
+      "candidate_rows": 68,
+      "candidate_tail": "60B,61B,62B,63B,64B,65B,66B,66N",
+      "common_rows": 62,
+      "first_iteration_mismatch_row": 61,
+      "first_mix_mismatch_row": 61,
+      "first_value_mismatch_abs": 0.01999999999999999,
+      "first_value_mismatch_column": "xmix",
+      "first_value_mismatch_row": 29,
+      "matching_prefix_rows": 29,
+      "max_abs_diff": 0.08999999999999997,
+      "max_abs_diff_column": "xmix",
+      "max_abs_diff_row": 46
+    }
+  ],
+  "runs": [
+    {
+      "converged_after": 60,
+      "converged_si": 9e-10,
+      "final_etot": -542.724909,
+      "final_iteration": 60,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.27,
+      "label": "cpu",
+      "path": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny/cr50_d1s_n08_nocoul_data/thoout.dat",
+      "rows": 62
+    },
+    {
+      "converged_after": 58,
+      "converged_si": 9e-10,
+      "final_etot": -542.724908,
+      "final_iteration": 58,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.22,
+      "label": "default",
+      "path": "audit_runs/hfb660_default_off_rn_direct_guard_20260515/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+      "rows": 60
+    },
+    {
+      "converged_after": 66,
+      "converged_si": 2e-10,
+      "final_etot": -542.724908,
+      "final_iteration": 66,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.22,
+      "label": "hfb660",
+      "path": "audit_runs/hfb660_cr50_nocoul_ro_only_spin_rn_direct_20260515/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+      "rows": 68
+    }
+  ],
+  "schema_version": 1,
+  "tolerance": 1e-12
+}

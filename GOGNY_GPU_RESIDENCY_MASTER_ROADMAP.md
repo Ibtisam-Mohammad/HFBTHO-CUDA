@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 17:20 UTC
+Last updated: 2026-05-15 17:35 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -51,15 +51,17 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-659 adds a default-off small-D1S no-Coulomb probe for the dominant
-`densit.ro_dj_bulk` boundary.  The opt-in path mirrors only `ro`, restores the
-omitted D1S central spin-orbit field term on device from resident `dj`, and
-repairs local-EDF scalar reporting from resident GPU reductions.  Cr50 D1S
-no-Coulomb D2H drops from `1.593 MiB` to `0.838 MiB`, replacing
-`D2H:densit.ro_dj_bulk 31x/1.514 MiB` with `D2H:densit.ro 31x/0.757 MiB`.
-This is real residency progress but remains validation-opt-in: rows are
-`69/62` with `near_threshold_tail` and candidate convergence at 67 iterations
-versus CPU 60, so it is not HFB-108 promotion evidence.
+HFB-660 refines the default-off HFB-659 small-D1S no-Coulomb probe.  Instead of
+adding the missing resident `dj` central spin-current term after a host
+neutron/proton packet has already been formed, the solver now captures the
+CPU-boundary central field in isoscalar/isovector form and lets the device add
+the spin-current correction with explicit round-to-nearest arithmetic before the
+final neutron/proton transform.  The residency win is preserved:
+Cr50 D1S no-Coulomb D2H remains `0.838 MiB` versus the default-off
+`1.593 MiB`, replacing `D2H:densit.ro_dj_bulk` with `D2H:densit.ro`.  The
+strict-row tail improves from HFB-659 `69/62` to HFB-660 `68/62`, but it still
+diverges from CPU at the Broyden/xmix tail and is not HFB-108 promotion
+evidence.
 
 ## Single Method
 
@@ -422,7 +424,7 @@ These are planning targets after correctness, not guarantees.
 | Path | Current reality | Plausible target |
 |---|---|---|
 | Large even-even D1S no-Coulomb | Real sustained speedup on promoted large cases. | 3x to 4x class if HFBdiag orchestration, phase2 kernels, and one-shot boundaries improve. |
-| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-659 proves a default-off ro-only/device-spin repair can cut D2H to `0.838 MiB`, but it still changes the near-threshold Broyden/xmix tail to `69/62`. | 1.2x to 2x class after the ro-only/device-spin or full fixed-point owner becomes trajectory-equivalent enough to promote. |
+| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-660 proves a default-off ro-only/device-spin isoscalar packet repair can cut D2H to `0.838 MiB`, but it still changes the near-threshold Broyden/xmix tail to `68/62`. | 1.2x to 2x class after the ro-only/device-spin or full fixed-point owner becomes trajectory-equivalent enough to promote. |
 | Small D1S `icou=2` | Promoted branch-limited; speed is case-dependent. | Modest speedup; broader evidence matters more than tiny-case timing. |
 | Coulomb-Gaussian branches | Pb208 branch-local evidence is useful; Cr50 `icou=-4` blocks promotion. | 1.1x to 2x class after field, expect, residual, and Broyden ownership are coherent. |
 | Finite temperature | Correctness slices exist, but thermal loop remains CPU-coupled. | 1.5x to 3x class for larger thermal cases after occupations and entropy/free energy are resident. |

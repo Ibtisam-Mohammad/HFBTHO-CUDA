@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-660",
+  "created_utc": "2026-05-15T17:35:00Z",
+  "classification": "source-level validation-only Gogny residency/numerics repair",
+  "summary": "HFB-660 refines the default-off HFB-659 small-D1S no-Coulomb ro-only density mirror path by packing the host CPU-boundary central field in isoscalar/isovector form before neutron/proton transformation. The device then adds the missing resident d_dj central spin-current correction using explicit round-to-nearest CUDA arithmetic and performs the final neutron/proton transform once. This keeps the reduced D2H residency benefit and improves the Cr50 no-Coulomb HFB659 row tail from 69/62 to 68/62, but it remains validation-only and not HFB-108 promotion evidence.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 captures hfb659_field_tur0/hfb659_field_tur1 for the scoped HFB659 no-Coulomb envelope after host local-field construction and before neutron/proton packing.",
+    "code/src/hfbtho_gpu_state.f90 and code/src/hfbtho_gpu_bridge.f90 add an optional input_is_iso_fields/packet_is_iso flag for the D1S compact no-pair device-spin unpack path.",
+    "code/src/hfbtho_gpu_kernels.cu applies the resident d_dj central spin repair with __dadd_rn/__dmul_rn and supports either isoscalar/isovector or neutron/proton input packets."
+  ],
+  "validation_policy": "default-off; only active with HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1 inside the existing small D1S no-Coulomb validation envelope",
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+    "status": "passed",
+    "wall_time_sec": 8.11,
+    "max_rss_kb": 203904,
+    "known_warnings": [
+      "hfbtho_gpu_kernels.cu(1966): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "static_checks": [
+    {
+      "command": "python tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 140,
+      "wall_time_sec": 1.655
+    },
+    {
+      "command": "python -m json.tool metadata/hfb659_small_nocoul_ro_only_spin_device_probe.json",
+      "status": "passed"
+    }
+  ],
+  "evidence": {
+    "cpu_reference": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny/cr50_d1s_n08_nocoul_data/thoout.dat",
+    "row_compare": "metadata/hfb660_cr50_nocoul_rn_direct_rows.json",
+    "default_off_guard": {
+      "suite_summary": "audit_runs/hfb660_default_off_rn_direct_guard_20260515/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb660_default_off_rn_direct_guard_20260515/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.2,
+      "energy": -542.724908,
+      "manual_row_compare_vs_cpu": "60/62 near-threshold tail",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 94.7,
+      "gpu_mean_util_pct": 70.4,
+      "gpu_memory_mib": "2983-3804",
+      "h2d_mib": 0.805,
+      "d2h_mib": 1.593,
+      "top_transfer_1": "D2H:densit.ro_dj_bulk:1.5MiB/31x",
+      "top_transfer_2": "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.8MiB/31x",
+      "executable_sha256": "9507981659456a3063c04734267a933445c74e46f16f6777d032cfdb265e6744"
+    },
+    "hfb660_opt_in": {
+      "suite_summary": "audit_runs/hfb660_cr50_nocoul_ro_only_spin_rn_direct_20260515/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb660_cr50_nocoul_ro_only_spin_rn_direct_20260515/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": "ended_without_errors",
+      "elapsed_sec": 15.4,
+      "energy": -542.724908,
+      "manual_row_compare_vs_cpu": "68/62 near-threshold tail",
+      "matching_prefix_rows": 29,
+      "converged_after": 66,
+      "cpu_converged_after": 60,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 81.4,
+      "gpu_mean_util_pct": 60.5,
+      "gpu_memory_mib": "2900-3771",
+      "h2d_mib": 0.805,
+      "d2h_mib": 0.838,
+      "top_transfer_1": "D2H:densit.ro:0.8MiB/31x",
+      "top_transfer_2": "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.8MiB/31x",
+      "executable_sha256": "9507981659456a3063c04734267a933445c74e46f16f6777d032cfdb265e6744"
+    },
+    "rejected_intermediate_iso_transform_probe": {
+      "suite_summary": "audit_runs/hfb660_cr50_nocoul_ro_only_spin_cpuorder_20260515/suite_summary.tsv",
+      "classification": "rejected",
+      "reason": "Reconstructing isoscalar/isovector components from neutron/proton packet worsened the HFB659 tail to 72/62."
+    },
+    "icou_m4_leak_guard": {
+      "suite_summary": "audit_runs/hfb660_icoum4_rn_direct_leak_guard_20260515/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb660_icoum4_rn_direct_leak_guard_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "energy_diff": 0,
+      "final_observable_diff": 9.999999e-07,
+      "rows": "45/45 near-threshold tail",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "top_transfer_1": "D2H:densit.ro_dj_bulk:1.0MiB/20x"
+    }
+  },
+  "physics_assessment": {
+    "accepted": "The isoscalar/isovector packet path is physically coherent for this validation envelope because the host still constructs the same central D1S field with dj intentionally zeroed, while the device restores only the missing central spin-current term from resident dj before final neutron/proton use.",
+    "not_promotable": "Strict row behavior still differs from CPU. The first value mismatch remains at row 29 in xmix and the candidate converges after 66 iterations instead of CPU 60.",
+    "next_hypothesis": "The remaining blocker is not the local algebra alone; it is likely the fixed-point/Broyden source-authority boundary where small field differences alter the xmix tail. The next source-level target should be the Broyden input packet/decision owner or a truly device-owned full local-field producer that does not mix CPU-boundary packets with device-only corrections."
+  }
+}

@@ -442,7 +442,7 @@ void gpu_unpack_d1s_no_pair_fields(
 
 __global__ void k_unpack_d1s_no_pair_fields_device_spin(
     int nghl, const double* d_packet, const double* d_ro, const double* d_dj, int add_central_spin,
-    double crdj0, double crdj1,
+    int packet_is_iso, double crdj0, double crdj1,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
     double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
     double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
@@ -464,12 +464,19 @@ __global__ void k_unpack_d1s_no_pair_fields_device_spin(
     if (add_central_spin != 0 && d_dj != NULL) {
         double dj_n = d_dj[idx];
         double dj_p = d_dj[nghl + idx];
-        double dj0 = dj_n + dj_p;
-        double dj1 = dj_n - dj_p;
-        double t_ur0 = crdj0 * dj0;
-        double t_ur1 = crdj1 * dj1;
-        vn += t_ur0 + t_ur1;
-        vp += t_ur0 - t_ur1;
+        double dj0 = __dadd_rn(dj_n, dj_p);
+        double dj1 = __dadd_rn(dj_n, -dj_p);
+        double t_ur0 = __dmul_rn(crdj0, dj0);
+        double t_ur1 = __dmul_rn(crdj1, dj1);
+        if (packet_is_iso != 0) {
+            double t0 = __dadd_rn(vn, t_ur0);
+            double t1 = __dadd_rn(vp, t_ur1);
+            vn = __dadd_rn(t0, t1);
+            vp = __dadd_rn(t0, -t1);
+        } else {
+            vn = __dadd_rn(vn, __dadd_rn(t_ur0, t_ur1));
+            vp = __dadd_rn(vp, __dadd_rn(t_ur0, -t_ur1));
+        }
     }
 
     d_vn[idx] = vn;
@@ -495,7 +502,7 @@ __global__ void k_unpack_d1s_no_pair_fields_device_spin(
 }
 
 void gpu_unpack_d1s_no_pair_fields_device_spin(
-    int nghl, double* d_packet, double* d_ro, double* d_dj, int add_central_spin, double crdj0, double crdj1,
+    int nghl, double* d_packet, double* d_ro, double* d_dj, int add_central_spin, int packet_is_iso, double crdj0, double crdj1,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
     double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
     double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
@@ -505,7 +512,7 @@ void gpu_unpack_d1s_no_pair_fields_device_spin(
     if (nghl <= 0) return;
     int threads = 256;
     int blocks = (nghl + threads - 1) / threads;
-    k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, d_dj, add_central_spin, crdj0, crdj1,
+    k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, d_dj, add_central_spin, packet_is_iso, crdj0, crdj1,
         d_vn, d_vp, d_vsn, d_vsp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
