@@ -1,0 +1,163 @@
+{
+  "id": "HFB-607",
+  "title": "Promote GPU-resident CPU-order Broyden reductions to source default",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "classification": "source-default numerical-method residency improvement; not HFB-108 publication promotion",
+  "source_changes": {
+    "code/src/hfbtho_gpu_kernels.cu": [
+      "Added read_wel_broyden_trace_env_bool_default.",
+      "Changed hfb511_broyden_serial_reductions_enabled so CPU-order serial reductions are the default GPU Broyden path through HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=1.",
+      "Preserved explicit HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS override and made HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS suppress the serial default when explicitly requested."
+    ],
+    "tools/gogny_solver_env_policy.json": [
+      "Classified HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS as production-or-runner-mode override.",
+      "Added HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT as production-or-runner-mode source-default control."
+    ],
+    "tools/test_gogny_solver_env_policy.py": [
+      "Added policy/source assertions for the HFB607 source-default control and explicit HFB511/HFB529 override behavior."
+    ],
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md": [
+      "Recorded HFB607 evidence and remaining HFB108 blocker."
+    ]
+  },
+  "physics_reasoning": {
+    "hypothesis": "The HFB606 Cr50 D1S icou=-4 iteration-31 Broyden-entry split is mainly caused by GPU Broyden reduction-order differences feeding the next brin/ALambda seed, not by local-field kernel algebra or Broyden history save/restore.",
+    "test": "Run the GPU-resident HFB511 serial norm/beta/work/curvature reductions without copying active vectors to CPU and compare HFB349/HFB350/HFB526 selected lanes against the HFB606 CPU trace.",
+    "result": "Accepted as a real brin/ALambda feedback repair but not as full publication promotion. Selected-lane brin/ALambda differences shrink from O(3e-08) to O(5e-10), while strict row/tail policy remains near-threshold and non-exact."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "127 tests OK",
+      "wall_time_sec": 1.543
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "pass",
+      "wall_time_sec": 53.50,
+      "max_rss_kb": 580076,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu(1756): iz_abdc declared but never referenced"
+      ]
+    },
+    "explicit_hfb511_trace": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb607-gpu-serial-broyden-reduction-iter31 -- env HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1 HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=31 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=31 HFBTHO_HFB350_BRIN_SEED_TRACE=1 HFBTHO_HFB350_BRIN_SEED_TRACE_START=31 HFBTHO_HFB350_BRIN_SEED_TRACE_END=31 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE=1 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_START=31 HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE_END=31 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny --output-root audit_runs/hfb607_gpu_serial_broyden_reduction_iter31_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 9.4,
+        "wall_time_sec": 11.95,
+        "max_rss_kb": 366540,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 94.4,
+        "gpu_mean_util_pct": 69.3,
+        "gpu_max_util_pct": 85,
+        "gpu_memory_mib": "2709-3684",
+        "transfers_mib": {
+          "h2d": 1.213,
+          "d2h": 1.217
+        }
+      }
+    },
+    "source_default_notrace": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb607-gpu-source-default-broyden-cpu-order -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny --output-root audit_runs/hfb607_gpu_source_default_broyden_cpu_order_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 9.1,
+        "wall_time_sec": 11.02,
+        "max_rss_kb": 366956,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+        "gpu_shape": "sustained",
+        "transfers_mib": {
+          "h2d": 1.213,
+          "d2h": 1.217
+        }
+      }
+    },
+    "optout_regression_isolation": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb607-gpu-broyden-cpu-order-optout -- env HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=0 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny --output-root audit_runs/hfb607_gpu_broyden_cpu_order_optout_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "result": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 9.7,
+        "wall_time_sec": 12.46,
+        "max_rss_kb": 373872,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "transfers_mib": {
+          "h2d": 1.213,
+          "d2h": 1.211
+        }
+      }
+    }
+  },
+  "selected_lane_deltas_gpu_minus_cpu": {
+    "reference_cpu": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny/cr50_d1s_n08_icou_m4/hfbtho.out",
+    "explicit_hfb511_gpu": "audit_runs/hfb607_gpu_serial_broyden_reduction_iter31_20260515/gpu-audit/cr50_d1s_n08_icou_m4/hfbtho.out",
+    "hfb350_iter_pre_hfbdiag_brin": {
+      "idx1_delta_brin": 5.458e-10,
+      "idx328_delta_brin": 4.717e-10,
+      "idx1096_delta_brin": 1.745e-10,
+      "idx1334_delta_brin": 1.908e-10,
+      "idx1661_delta_brin": 1.173e-10,
+      "delta_ala_n": 3.761e-11,
+      "delta_ala_p": -1.483e-13,
+      "delta_si": -5.439e-11
+    },
+    "hfb526_device_pre_broyden_seed": {
+      "idx1_delta_pre_brin": 5.458e-10,
+      "idx1_delta_pre_brout": 4.877e-11,
+      "idx1_delta_pre_residual": -4.970e-10,
+      "idx328_delta_pre_brin": 4.717e-10,
+      "idx328_delta_pre_brout": 4.988e-12,
+      "idx328_delta_pre_residual": -4.667e-10,
+      "idx1661_delta_pre_brin": 1.173e-10,
+      "idx1661_delta_pre_brout": 5.336e-11,
+      "idx1661_delta_pre_residual": -6.391e-11
+    },
+    "hfb350_post_broyden_brin_seed": {
+      "idx1_delta_brin": 4.602e-10,
+      "idx328_delta_brin": 3.586e-10,
+      "idx1661_delta_brin": 5.854e-11,
+      "delta_ala_n": 2.785e-10,
+      "delta_ala_p": -1.737e-11,
+      "delta_si": -4.970e-10
+    },
+    "comparison_to_hfb606": {
+      "hfb606_iter_pre_hfbdiag_idx1_delta_brin": 3.110e-08,
+      "hfb606_iter_pre_hfbdiag_idx328_delta_brin": 3.794e-08,
+      "hfb606_iter_pre_hfbdiag_idx1661_delta_brin": 2.039e-08,
+      "hfb606_post_broyden_delta_ala_n": 1.632e-08
+    }
+  },
+  "decision": {
+    "accepted": [
+      "Default GPU Broyden now uses a CPU-order resident reduction path.",
+      "The brin/ALambda feedback split identified by HFB606 is materially reduced without broad vector D2H/H2D or CPU fallback.",
+      "The opt-out restores previous behavior for regression isolation."
+    ],
+    "not_accepted": [
+      "Do not promote HFB108 yet.",
+      "Do not claim strict row publication readiness from HFB607 alone.",
+      "Do not treat repeated density/field D2H/H2D as resolved."
+    ],
+    "next_steps": [
+      "Rerun the HFB607 source-default path on the broader D1S no-Coulomb and Coulomb-Gaussian matrix to detect any row-tail regressions.",
+      "Continue removing the repeated D2H density mirror and CPU-field upload at the accepted HFB556/HFB558/HFB595 boundary.",
+      "If strict row policy remains non-exact after the density/field boundary is reduced, localize the remaining stop-row sensitivity with HFB605/HFB349/HFB350 traces under the HFB607 default."
+    ]
+  }
+}

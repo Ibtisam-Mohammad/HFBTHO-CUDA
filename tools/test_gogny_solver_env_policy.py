@@ -703,8 +703,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb511.broyden_serial_norm", kernels)
         self.assertIn("hfb511.broyden_serial_beta_matrix", kernels)
         self.assertIn("hfb511.broyden_serial_work_vector", kernels)
+        self.assertIn("HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT", kernels)
+        self.assertIn("read_wel_broyden_trace_env_bool_default", kernels)
+        self.assertIn('getenv("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS")', kernels)
+        self.assertIn('read_wel_broyden_trace_env_true("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS")', kernels)
         self.assertNotIn("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS\") &&\n           read_wel_broyden_debug_bridge_enabled", kernels)
-        self.assertIn("validation-opt-in", policy_statuses)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
+        default_policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT")
+        }
+        self.assertIn("production-or-runner-mode", default_policy_statuses)
 
     def test_hfb529_broyden_parallel_reductions_probe_is_gpu_resident(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

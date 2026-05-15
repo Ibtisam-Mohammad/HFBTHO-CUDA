@@ -501,8 +501,13 @@
     },
     {
       "pattern": "^HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS$",
-      "status": "validation-opt-in",
-      "note": "Default-off GPU-resident serial scalar-reduction probe for Broyden norm/beta/work/curvature; does not copy active vectors to CPU."
+      "status": "production-or-runner-mode",
+      "note": "Explicit GPU-resident CPU-order Broyden reduction override. Source default is enabled by HFB607; setting this to 0 opts out and setting it to 1 forces the CPU-order path. Active vectors stay on device."
+    },
+    {
+      "pattern": "^HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-607 source-default GPU-resident CPU-order Broyden reductions for norm/beta/work/curvature; set to 0 for regression isolation. Active vectors stay on device and only small scalar/matrix/work packets return to host."
     },
     {
       "pattern": "^HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS$",

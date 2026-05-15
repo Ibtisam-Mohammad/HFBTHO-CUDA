@@ -41,7 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-606 reuses the existing HFB349/HFB350/HFB526
+Latest validation increment: HFB-607 promotes GPU-resident CPU-order Broyden
+reductions to source default through
+`HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT`, with
+`HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=0` or the HFB607 opt-out available
+for regression isolation. This is a general Broyden numerical-method choice,
+not a nucleus-specific fallback: active `brout/brin/df/dv` vectors remain on
+device and only the small scalar/matrix/work packets used by the Broyden solve
+return to host. The explicit HFB511 diagnostic showed that iteration-31
+Cr50 D1S `icou=-4` selected-lane splits shrink from the HFB606 `O(3e-08)`
+`brin`/ALambda differences to `O(5e-10)`: at `iter_pre_hfbdiag_brin`,
+idx `1/328/1661` have `delta brin=+5.458e-10/+4.717e-10/+1.173e-10`, and
+post-Broyden seed `delta ala_n=+2.785e-10`. A no-trace source-default rerun
+confirms the default is active without setting HFB511: solver-clean,
+energy `-441.183151`, final observable diff `9.999999e-07`, sustained GPU,
+wall `11.02 s`, max RSS `366956 KB`, `H2D/D2H=1.213/1.217 MiB`, and
+`42/45` rows with `near_threshold_tail:first_mismatch=40,row_delta=3`. The
+HFB607 opt-out restores the previous reduction path and the old transfer shape:
+solver-clean, wall `12.46 s`, max RSS `373872 KB`, `45/45` near-threshold rows,
+and `H2D/D2H=1.213/1.211 MiB`. Interpretation: CPU-order reductions materially
+repair the upstream `brin`/ALambda feedback split while remaining GPU-resident,
+but HFB108 is still not publication-promotable because strict row/tail policy
+is not yet exact and the repeated density/field boundary still exists.
+
+Previous validation increment: HFB-606 reuses the existing HFB349/HFB350/HFB526
 producer and seed traces at iteration `31` after HFB605 proved the mismatch is
 already present at Broyden entry. No source changes were required. The rebuilt
 GPU executable passes in `51.74 s` with max RSS `579656 KB` and only the known

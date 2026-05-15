@@ -5078,6 +5078,13 @@ static int read_wel_broyden_trace_env_true(const char* name) {
            val[0] == 'Y' || val[0] == 'y';
 }
 
+static int read_wel_broyden_trace_env_bool_default(const char* name, int default_value) {
+    const char* val = getenv(name);
+    if (val == NULL || val[0] == '\0') return default_value;
+    return val[0] == '1' || val[0] == 'T' || val[0] == 't' ||
+           val[0] == 'Y' || val[0] == 'y';
+}
+
 static int read_wel_broyden_trace_env_int(const char* name, int default_value) {
     const char* val = getenv(name);
     if (val == NULL || val[0] == '\0') return default_value;
@@ -5761,7 +5768,13 @@ static int read_wel_broyden_beta_cholesky_enabled() {
 }
 
 static int hfb511_broyden_serial_reductions_enabled() {
-    return read_wel_broyden_trace_env_true("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS");
+    const char* explicit_hfb511 = getenv("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS");
+    if (explicit_hfb511 != NULL && explicit_hfb511[0] != '\0') {
+        return read_wel_broyden_trace_env_true("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS");
+    }
+    if (read_wel_broyden_trace_env_true("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS")) return 0;
+    return read_wel_broyden_trace_env_bool_default(
+        "HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT", 1);
 }
 
 static int hfb529_broyden_parallel_reductions_enabled() {
