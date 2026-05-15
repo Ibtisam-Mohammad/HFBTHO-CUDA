@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 14:50 UTC
+Last updated: 2026-05-15 15:16 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,32 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-650 extends the accepted late-tail HFB581
+Latest validation increment: HFB-651 makes the already branch-limited large
+even-even D1S no-Coulomb resident path source-default inside the same physics
+envelope used by the promoted planner path: `n00>12`, D1S, `icou=0`, no
+Coulomb Gaussian, zero temperature, no constraints/blocking/WEL/projection-like
+runtime, no pairing regularization/TMR, no fission/collective/DO_FITT, and
+normal HFB kind. Plain `gpu-audit` no longer needs runner/profile env to enter
+large HFBdiag, device QP/rkak, local field, iterative expect, GPU Broyden, and
+non-final mirror-none ownership plus compact final/reporting packet ownership
+for this branch. Policy tests pass (`137` tests, wall `0:02.31`, max RSS
+`29212 KB`) and the clean GPU rebuild passes (`1:18.07`, max RSS `596116 KB`,
+known `iz_abdc` warning only). The small Cr50 D1S no-Coulomb smoke remains
+unchanged and solver-clean (`-542.724908`, H2D/D2H `9.630/2.525 MiB`, sustained
+GPU). The Zr100 plain `gpu-audit` source default now runs solver-clean with the
+accepted large-path energy `-1096.280225`, `46` current rows, sustained GPU,
+H2D/D2H `0.032/0.255 MiB`, and no `expect_fr.rk/ak` or
+`gamdel.brout_cpu_fallback_mix` transfer labels; this is a reduction from the
+HFB-650 plain `gpu-audit` large guard smoke `861.752/89.301 MiB`. Sn120
+validates the same source-default branch independently (`-1385.166935`, `94`
+current rows, sustained GPU, H2D/D2H `0.035/0.229 MiB`, no
+fatal/CUDA/cuSOLVER/NaN markers). Remaining large-D1S D2H is the compact
+final-canonical/reporting packet plus small Broyden telemetry packets; strict
+row comparison was not rerun because the historical CPU reference roots are
+absent from this workspace, but final energies and row counts match the HFB-517
+promoted large-D1S evidence.
+
+Previous validation increment: HFB-650 extends the accepted late-tail HFB581
 mirror-none/device-field owner to the small D1S no-Coulomb `icou=0` path under
 the same conservative physics envelope: `n00<=12`, zero temperature, no
 constraints/blocking/WEL/projection-like runtime, inactive local pairing

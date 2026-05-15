@@ -1557,6 +1557,7 @@ Contains
     Real(C_Double) :: hfb616_rk_dev_stats(4), hfb616_ak_dev_stats(4)
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
+    Logical :: iter_large_d1s_nocoul_source_default, iter_large_hfbdiag_enabled_local
     Logical :: launch_gap_trace_enabled
     Logical :: xmix_trace_enabled
     Logical :: fixed_txn_trace_enabled, fixed_txn_trace_active, fixed_txn_scaffold_enabled, fixed_txn_scaffold_active
@@ -1848,6 +1849,11 @@ Contains
     launch_gap_trace_enabled = gpu_launch_gap_trace_is_enabled()
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
+    iter_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. wel_file_read_attempted)
+    iter_large_hfbdiag_enabled_local = hfbdiag_gpu_large_is_enabled() .Or. iter_large_d1s_nocoul_source_default
     trace_prev_etot = etot
     If(maxi == 0) exit_loop=.true.
     Do ite=mini,maxi+2 ! +1 for no broyden, +1 for final printout
@@ -2311,7 +2317,7 @@ Contains
        ! hfbdiag
        !-------------------------------------------------
 #if(USE_GPU==1)
-	       If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. &
+	       If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. &
              ((.Not. switch_on_temperature) .Or. (thermal_hfbdiag_gpu_is_enabled() .And. finite_range .And. &
              (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian))) .And. &
 	            ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
@@ -2493,7 +2499,7 @@ Contains
           End If
        End Do
 #if(USE_GPU==1)
-       If (((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
+       If (((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. (.Not. switch_on_temperature) .And. &
             ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
             (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned) .And. (.Not. gpu_state_rkak_is_ready())) Then
@@ -2969,7 +2975,7 @@ Contains
 #endif
           broyden_device_owner = brin_device_owner .And. ((.Not. finite_range) .Or. &
                (gogny_gpu_broyden_is_enabled() .And. field_device_owner .And. hfbdiag_gpu_is_enabled() .And. &
-                ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
+                ((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. (.Not. switch_on_temperature) .And. &
                 (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
                (read_wel_device_broyden_is_enabled() .And. field_device_owner .And. wel_file_read_attempted .And. &
                 (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
@@ -3234,6 +3240,7 @@ Contains
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
 		                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
 		                       thermal_device_alambda_active, &
+                           large_d1s_nocoul_source_default, large_hfbdiag_enabled_local, large_device_qp_enabled_local, &
                            small_icoum4_direct_rkak_metadata, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
@@ -3459,6 +3466,12 @@ Contains
     takeover_blocks = 0
     use_device_hfb_build = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. (.Not. wel_file_read_attempted) .And. (debug_solver < 2)
+    large_hfbdiag_enabled_local = hfbdiag_gpu_large_is_enabled() .Or. large_d1s_nocoul_source_default
+    large_device_qp_enabled_local = hfbdiag_gpu_large_device_qp_is_enabled() .Or. large_d1s_nocoul_source_default
     thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          (temper > 1.e-12_pr) .And. finite_range .And. (numberCons == 0) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
@@ -3935,7 +3948,7 @@ Contains
            block_hfbdiag_wel_selected_scalar_alambda_refine = .True.
         End If
 			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
-    If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
+    If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. large_hfbdiag_enabled_local) .And. debug_solver < 2 .And. &
          ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_gpu_active) .And. &
          ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
@@ -4005,7 +4018,7 @@ Contains
        block_gpu_takeover_enabled = .False.
        block_gpu_compare_enabled = .False.
     End If
-    If(use_device_hfb_build .And. n00 > 12 .And. hfbdiag_gpu_large_is_enabled() .And. (.Not. hfbdiag_gpu_large_device_qp_is_enabled())) Then
+    If(use_device_hfb_build .And. n00 > 12 .And. large_hfbdiag_enabled_local .And. (.Not. large_device_qp_enabled_local)) Then
        ! Large-basis opt-in only covers GPU HFB block diagonalization for now.
        ! Keep qp vectors and rk/ak CPU-owned until the device-owned path is validated.
        takeover_enabled = .False.
@@ -4013,7 +4026,7 @@ Contains
        block_gpu_takeover_enabled = .False.
        block_gpu_compare_enabled = .False.
     End If
-	    If(use_device_hfb_build .And. n00 > 12 .And. hfbdiag_gpu_large_is_enabled() .And. hfbdiag_gpu_large_device_qp_is_enabled()) Then
+	    If(use_device_hfb_build .And. n00 > 12 .And. large_hfbdiag_enabled_local .And. large_device_qp_enabled_local) Then
        ! The large-basis metadata-only path leaves host qp amplitudes invalid
        ! for CPU densit(). It is only allowed to skip the CPU rk/ak reference
        ! when the large-basis GPU density path owns densit() as well.
@@ -4033,8 +4046,8 @@ Contains
     thermal_rkak_contrib_trace_target_iter = thermal_rkak_contrib_trace_iter()
     thermal_rkak_contrib_trace_target_it = thermal_rkak_contrib_trace_it()
     thermal_rkak_contrib_trace_target_ib = thermal_rkak_contrib_trace_ib()
-    large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
-         hfbdiag_gpu_large_device_qp_is_enabled() .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
+    large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. large_hfbdiag_enabled_local .And. &
+         large_device_qp_enabled_local .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
          (.Not. projection_like_runtime) .And. &
          (.Not. large_device_qp_cpu_reference) .And. (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
          (.Not. metadata_shadow_enabled)
@@ -4078,7 +4091,7 @@ Contains
        End If
     End If
     large_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0) .And. &
-         (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. hfbdiag_gpu_large_device_qp_is_enabled() .And. &
+         (n00 > 12) .And. large_hfbdiag_enabled_local .And. large_device_qp_enabled_local .And. &
          densit_gpu_large_is_enabled() .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. wel_file_read_attempted) .And. &
@@ -4847,7 +4860,7 @@ Contains
                      ' nd=', nd, ' ibro=', ibro, ' nhhph=', nhhph, ' nhhpp=', nhhpp, ' brin_size=', brin_size_host
                 Call Flush(6)
                 use_device_hfb_build = .False.
-             Else If(hfbdiag_gpu_large_is_enabled() .And. n00 > 12 .And. iiter <= 1 .And. hfbdiag_trace_enabled_local) Then
+             Else If(large_hfbdiag_enabled_local .And. n00 > 12 .And. iiter <= 1 .And. hfbdiag_trace_enabled_local) Then
                 Write(*,'(a,9(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] large opt-in block:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
                      ' nd=', nd, ' ibro=', ibro, ' pairs=', nd*(nd+1)/2, ' nhhph=', nhhph, ' nhhpp=', nhhpp, &
                      ' max_index=', brin_block_max_index, ' brin_size=', brin_size_host
@@ -5046,7 +5059,8 @@ Contains
 		                  (Abs(ept(it)) < 0.0001_pr)
 	             large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
 	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
-	                  gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	                  ((gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled()) .Or. &
+	                  large_d1s_nocoul_source_default) .And. &
 	                  densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
 	                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
@@ -5059,7 +5073,8 @@ Contains
 		                  small_final_canonical_compact_ak_packet_chain
 	             large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
 	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
-	                  gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	                  ((gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled()) .Or. &
+	                  large_d1s_nocoul_source_default) .And. &
 	                  densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
 	                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
@@ -6144,7 +6159,7 @@ Contains
           !Call DSYEVR(char1,char2,char3,nhfb,hfbmat,nhfb,VL,VU,IL,IU,ABSTOL,NUMFOU, &
           !            eigenv,eigenf,nhfb,ISUPPZ,alwork_p,ldw,lwork_p,ldi,ier)
 #if defined(USE_GPU)
-          If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. nhfb > 0 .And. &
+          If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. large_hfbdiag_enabled_local) .And. nhfb > 0 .And. &
                (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
                (.Not. projection_like_runtime) .And. &
                (numberCons == 0) .And. &
@@ -6618,7 +6633,8 @@ Contains
 		               (Abs(ept(it)) < 0.0001_pr)
 	          large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
 	               (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
-	               gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	               ((gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled()) .Or. &
+	               large_d1s_nocoul_source_default) .And. &
 	               densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
 	               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	               (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
@@ -6631,7 +6647,8 @@ Contains
 		               small_final_canonical_compact_ak_packet_chain
 	          large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
 	               (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
-	               gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	               ((gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled()) .Or. &
+	               large_d1s_nocoul_source_default) .And. &
 	               densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
 	               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	               (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
@@ -11968,7 +11985,7 @@ Contains
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     seed_ws_large_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
-         (n00 > 12) .And. densit_gpu_large_is_enabled() .And. expect_skip_iter_j_is_enabled() .And. &
+         (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
@@ -13819,9 +13836,13 @@ Contains
 
 #if(USE_GPU==1)
     ! --- GPU Phase 4 A: Launch Field Kernel ---
-    large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. gogny_large_gpu_field_is_enabled() .And. &
+    large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. &
+         (gogny_large_gpu_field_is_enabled() .Or. ((Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian))) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+         (.Not. Any(nkblo_INI /= 0)) .And. (icou == 0) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0)
     thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range .And. switch_on_temperature .And. &
          thermal_hfbdiag_gpu_is_enabled() .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
          (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
@@ -15065,6 +15086,7 @@ Contains
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
     Logical :: projection_like_runtime
+    Logical :: gamdel_large_d1s_nocoul_source_default, gamdel_large_hfbdiag_enabled_local
     Logical :: thermal_gogny_device_residency_active
     Logical :: compact_d1s_field_sync_active
     Logical :: compact_d1s_no_pair_field_sync_active
@@ -15209,6 +15231,11 @@ Contains
     Call hfb361_local_pack_shadow_config(iiter, do_hfb361_local_pack_shadow)
     Call hfb362_field_state_trace_config(iiter, do_hfb362_field_state_trace)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    gamdel_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. wel_file_read_attempted)
+    gamdel_large_hfbdiag_enabled_local = hfbdiag_gpu_large_is_enabled() .Or. gamdel_large_d1s_nocoul_source_default
     thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature .And. &
          thermal_hfbdiag_gpu_is_enabled() .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
@@ -16949,7 +16976,7 @@ Contains
             thermal_device_alambda_is_enabled()))
 
        device_no_mixing_final_canonical_nocoul_brin = (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
-            (((n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
+            (((n00 > 12) .And. gamdel_large_hfbdiag_enabled_local .And. &
             gogny_large_gpu_field_runtime_is_active()) .Or. &
             ((n00 <= 12) .And. hfb471_small_nocoul_field_takeover_is_enabled() .And. &
             hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
@@ -17044,7 +17071,7 @@ Contains
        ! No need to copy brout from CPU since Phase 4 populates it entirely on the device.
        ! We DO NOT copy `brin` back from CPU either; it's maintained fully on the GPU by the kernel!
 
-       If(((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. hfbdiag_gpu_large_is_enabled()))) .Or. &
+       If(((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. gamdel_large_hfbdiag_enabled_local))) .Or. &
             (switch_on_temperature .And. (.Not. thermal_gogny_device_residency_active)) .Or. &
             wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
           If(neck_constraints) Then
@@ -17416,7 +17443,7 @@ Contains
        End If
 
        allow_gogny_gpu_broyden = finite_range .And. gogny_gpu_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
-            (.Not. used_cpu_pack_fallback) .And. hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. &
+            (.Not. used_cpu_pack_fallback) .And. hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. gamdel_large_hfbdiag_enabled_local) .And. &
             ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
             (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. gpu_state_brin_is_ready()
@@ -24811,6 +24838,7 @@ Contains
     Logical :: coulg_d1s_local_density_mirror_active, d1s_nocoul_local_density_mirror_active
     Logical :: coulg_d1s_no_tau_kinetic_active, d1s_nocoul_no_tau_kinetic_active
     Logical :: large_gogny_final_expect_active
+    Logical :: large_d1s_nocoul_expect_source_default
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: thermal_hfbdiag_densit_gpu_active
     Logical :: read_wel_full_device_loop_active
@@ -24827,12 +24855,18 @@ Contains
 #endif
 
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    large_d1s_nocoul_expect_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. densit_gpu_large_is_enabled() .And. &
+         (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     average_J=.True.
     ! <J^2> is a reporting observable and is not used to drive the
     ! self-consistent iteration. Keep historical behavior by default; allow an
     ! explicit validation/performance opt-in to compute it only in final/report
     ! expect() calls.
     If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.
+    If(large_d1s_nocoul_expect_source_default .And. (.Not. lpr)) average_J = .False.
     If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          coulomb_gaussian .And. (icou == -4) .And. (n00 <= 12) .And. &
          hfb594_icoum4_final_packet_default_is_enabled() .And. &
@@ -24991,14 +25025,17 @@ Contains
                                  (.Not. coulomb_gaussian) .And. (.Not. pairing_regularization) .And. &
                                  (use_TMR_pairing == 0))
     large_gogny_final_expect_active = basis == 1 .And. (n00 > 12) .And. lpr .And. finite_range .And. &
-                                 (.Not. coulomb_gaussian) .And. (icou == 0) .And. gogny_large_gpu_expect_is_enabled() .And. &
-                                 gogny_large_final_expect_is_enabled() .And. densit_gpu_large_is_enabled() .And. &
+                                 (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+                                 (gogny_large_gpu_expect_is_enabled() .Or. large_d1s_nocoul_expect_source_default) .And. &
+                                 (gogny_large_final_expect_is_enabled() .Or. large_d1s_nocoul_expect_source_default) .And. &
+                                 densit_gpu_large_is_enabled() .And. &
                                  (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
                                  (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     large_gogny_expect_takeover_active = basis == 1 .And. (n00 > 12) .And. ((.Not. lpr) .Or. large_gogny_final_expect_active) .And. finite_range .And. &
-                                 (.Not. coulomb_gaussian) .And. (icou == 0) .And. gogny_large_gpu_expect_is_enabled() .And. &
-                                 densit_gpu_large_is_enabled() .And. expect_skip_iter_j_is_enabled() .And. (.Not. DO_FITT) .And. &
+                                 (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+                                 (gogny_large_gpu_expect_is_enabled() .Or. large_d1s_nocoul_expect_source_default) .And. &
+                                 densit_gpu_large_is_enabled() .And. (expect_skip_iter_j_is_enabled() .Or. large_d1s_nocoul_expect_source_default) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
     small_gogny_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
@@ -25138,10 +25175,12 @@ Contains
           ! branch are computed from device reductions or QP metadata, so the
           ! full density mirror is not needed for output.
           Call set_densit_host_mirror_mode(densit_host_mirror_none)
-       Else If(gogny_large_gpu_field_is_enabled() .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)) Then
-          If(gogny_large_mirror_none_unstable_is_enabled()) Then
-             ! Debug-only residency probe. Full Sn120 validation has shown this
-             ! can fail late, so never make it the default path.
+       Else If((gogny_large_gpu_field_is_enabled() .Or. large_d1s_nocoul_expect_source_default) .And. &
+            (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)) Then
+          If(gogny_large_mirror_none_unstable_is_enabled() .Or. large_d1s_nocoul_expect_source_default) Then
+             ! The branch-limited large even-even D1S no-Coulomb source-default
+             ! path keeps non-final expect consumers device-owned; final/report
+             ! expect() still requires its explicit final-observable gate.
              Call set_densit_host_mirror_mode(densit_host_mirror_none)
           Else
              ! Keep the established ro-only mirror while validating the new GPU

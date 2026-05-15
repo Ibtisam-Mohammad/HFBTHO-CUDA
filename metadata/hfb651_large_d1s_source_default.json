@@ -1,0 +1,148 @@
+{
+  "issue": "HFB-651",
+  "title": "Make the large even-even D1S no-Coulomb resident path source-default",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "8260da1cf5ab5543a56437684e8c9613736e1c1d",
+  "classification": "source-level residency promotion inside the already validated large even-even D1S no-Coulomb envelope",
+  "physics_envelope": {
+    "functional": "D1S",
+    "n_shells": "n00 > 12",
+    "coulomb": "icou = 0, no Coulomb Gaussian",
+    "temperature": "zero temperature only",
+    "excluded": [
+      "constraints",
+      "blocking",
+      "WEL/restart",
+      "projection-like runtime",
+      "pairing regularization",
+      "TMR pairing",
+      "DO_FITT",
+      "collective inertia",
+      "fission fragments",
+      "negative/alternative Coulomb branches",
+      "finite-temperature and odd-A variants"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Adds a guarded large-D1S no-Coulomb source-default predicate and uses it for large HFBdiag dispatch, device QP/rkak construction, GPU local-field ownership, GPU Broyden, iterative expect takeover, non-final mirror-none density ownership, and compact final/reporting packet ownership."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Adds structural assertions that the large-D1S source-default predicate gates HFBdiag/QP, expect, mirror-none, and final/report ownership."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "change": "Records HFB-651 validation, transfer reductions, and remaining boundaries."
+    }
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "OK",
+      "tests": 137,
+      "wall": "0:02.31",
+      "max_rss_kb": 29212
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "OK",
+      "wall": "1:18.07",
+      "max_rss_kb": 596116,
+      "warnings": "Known CUDA unused-variable warning for hfbtho_gpu_kernels.cu(1893) iz_abdc only."
+    },
+    "small_smoke": {
+      "root": "audit_runs/hfb651_cr50_small_smoke_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "current_rows": 56,
+      "reference_rows": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 9.63,
+      "d2h_mib": 2.525,
+      "solver_elapsed_sec": 11.5,
+      "wrapper_wall": "0:13.63",
+      "max_rss_kb": 363320,
+      "purpose": "Confirms the small D1S no-Coulomb guarded path is not perturbed by the large-source-default promotion."
+    },
+    "zr100_source_default_final": {
+      "root": "audit_runs/hfb651_zr100_source_default_final_20260515",
+      "case": "zr100_n20_gogny_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -1096.280225,
+      "current_rows": 46,
+      "reference_rows": 0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 96.2,
+      "gpu_mean_util_pct": 90.3,
+      "gpu_max_util_pct": 100,
+      "gpu_mem_min_max_mib": "2428/5052",
+      "h2d_mib": 0.032,
+      "d2h_mib": 0.255,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:0.2MiB/76x",
+        "H2D:qp.K_struct_pair:0.0MiB/2x",
+        "D2H:broyden.beta_work_dot_packet:0.0MiB/43x"
+      ],
+      "solver_elapsed_sec": 196.3,
+      "wrapper_wall": "3:08.87",
+      "max_rss_kb": 1008740
+    },
+    "sn120_source_default_final": {
+      "root": "audit_runs/hfb651_sn120_source_default_final_20260515",
+      "case": "sn120_n20_gogny_data",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -1385.166935,
+      "current_rows": 94,
+      "reference_rows": 0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 97.9,
+      "gpu_mean_util_pct": 93.6,
+      "gpu_max_util_pct": 100,
+      "gpu_mem_min_max_mib": "2428/5061",
+      "h2d_mib": 0.035,
+      "d2h_mib": 0.229,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:0.2MiB/74x",
+        "H2D:qp.K_struct_pair:0.0MiB/2x",
+        "D2H:broyden.beta_work_dot_packet:0.0MiB/91x"
+      ],
+      "solver_elapsed_sec": 356.3,
+      "wrapper_wall": "5:39.36",
+      "max_rss_kb": 1009416
+    }
+  },
+  "transfer_comparison": {
+    "hfb650_plain_gpu_audit_zr100_h2d_mib": 861.752,
+    "hfb650_plain_gpu_audit_zr100_d2h_mib": 89.301,
+    "hfb651_plain_gpu_audit_zr100_h2d_mib": 0.032,
+    "hfb651_plain_gpu_audit_zr100_d2h_mib": 0.255,
+    "zr100_h2d_reduction_percent": 99.996,
+    "zr100_d2h_reduction_percent": 99.715,
+    "removed_boundaries": [
+      "repeated H2D expect_fr.rk",
+      "repeated H2D expect_fr.ak",
+      "D2H gamdel.brout_cpu_fallback_mix",
+      "hot-loop per-array density mirrors",
+      "large final/report full canonical packet"
+    ],
+    "remaining_boundaries": [
+      "compact hfbdiag.final_canonical_packet D2H",
+      "small Broyden scalar telemetry packets",
+      "tiny startup QP structure and field seed uploads"
+    ]
+  },
+  "negative_checks": {
+    "fatal_scan": "No CUDA error, CUSOLVER Error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, fatal, ERROR STOP, STOP:, or SIGSEGV markers were found in the HFB-651 Cr50, Zr100-final, or Sn120-final roots.",
+    "missing_reference_caveat": "The historical HFB-245 CPU reference roots referenced by tools/gogny_reference_catalog.json are absent from this workspace, so strict row comparison was not rerun. Energies and row counts match HFB-517 promoted large-D1S evidence."
+  },
+  "decision": "Accept as real source-level performance/residency progress for large even-even D1S no-Coulomb. It converts a runner/profile-dependent resident path into plain gpu-audit source-default behavior under a physics envelope, without claiming coverage for small-D1S row-tail, finite-temperature, blocking, READ/non-D1S, constraints, projection, or Coulomb variants."
+}
