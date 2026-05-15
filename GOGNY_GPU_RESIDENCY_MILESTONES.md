@@ -982,7 +982,11 @@ Finite temperature:
   residue by applying the same tight time-even `rho-kappa` cancellation
   convention only inside the HFB-680 thermal packet path; Cr50 T=3.0 now
   matches the current full-column default to `2.274e-13` overall while
-  preserving the compact `H2D/D2H=0.006/0.188 MiB` transfer profile.
+  preserving the compact `H2D/D2H=0.006/0.188 MiB` transfer profile. HFB-684
+  promotes this repaired final-packet path to guarded source-default for the
+  non-vanishing paired finite-temperature D1S no-Coulomb branch, while keeping
+  weak-pairing/collapsed cases on the full-column fallback and retaining
+  `HFBTHO_HFB680_THERMAL_FINAL_PACKET=0` as the opt-out control.
 
 Blocking:
 

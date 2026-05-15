@@ -1376,6 +1376,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("promoted-thermal-d1s-limited", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_ALAMBDA")}
         self.assertIn("promoted-thermal-d1s-limited", statuses)
+        packet_body = utilities.split("Subroutine init_hfb680_thermal_final_packet()", 1)[1].split(
+            "End Subroutine init_hfb680_thermal_final_packet", 1
+        )[0]
+        self.assertIn("hfb680_thermal_final_packet_enabled = .True.", packet_body)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB680_THERMAL_FINAL_PACKET',",
+            packet_body,
+        )
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB680_THERMAL_FINAL_PACKET")}
+        self.assertIn("promoted-thermal-d1s-limited", statuses)
 
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

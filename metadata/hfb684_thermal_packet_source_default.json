@@ -1,0 +1,113 @@
+{
+  "id": "HFB-684",
+  "title": "Promote repaired thermal final packet to guarded source-default",
+  "classification": "source-level GPU residency and transfer reduction",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Changes HFBTHO_HFB680_THERMAL_FINAL_PACKET from default-off to source-default with env=0 opt-out. The solver-side eligibility remains guarded to finite-temperature even-even D1S no-Coulomb, non-canonical, non-weak-pairing/collapsed final-canonical blocks."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Reclassifies the HFB-680 packet switch as promoted-thermal-d1s-limited."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "summary": "Reclassifies the public switch registry entry as promoted-branch-limited/source-default-opt-out."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds a policy test asserting that the HFB-680 packet is default-enabled with an env opt-out and is listed as promoted-thermal-d1s-limited."
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "elapsed": "1:15.21",
+    "maxrss_kb": 602156,
+    "warnings": [
+      "Known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning."
+    ]
+  },
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "env": {},
+      "run_dir": "audit_runs/hfb684_cr50_t30_default_promoted_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "energy": -515.114182,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.188,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:0.119MiB/59x",
+        "D2H:hfbdiag.final_canonical_packet:0.062MiB/26x",
+        "D2H:broyden.beta_work_dot_packet:0.006MiB/26x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB680_THERMAL_FINAL_PACKET": "0"
+      },
+      "run_dir": "audit_runs/hfb684_cr50_t30_optout_fullcolumn_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "energy": -515.114182,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.209,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:0.197MiB/85x",
+        "H2D:canonical.hfbcan_projection:0.038MiB/34x",
+        "D2H:broyden.beta_work_dot_packet:0.006MiB/26x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "comparison": "default promoted vs opt-out full-column",
+      "overall_max_abs_diff": 2.274e-13,
+      "result": "Promoted default removes the final full-column boundary without changing final observables/components."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "env": {},
+      "run_dir": "audit_runs/hfb684_cr50_t15_default_promoted_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": "ended_without_errors",
+      "elapsed_sec": 6.2,
+      "energy": -538.912328,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.346,
+      "overall_max_abs_diff_vs_hfb681_default": 4.547e-13
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "env": {},
+      "run_dir": "audit_runs/hfb684_ca48_t05_default_guard_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "status": "ended_without_errors",
+      "elapsed_sec": 7.8,
+      "energy": -495.609384,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 1.078,
+      "overall_max_abs_diff_vs_hfb682_default": 0.0,
+      "note": "The HFB-682 weak-pairing/collapsed guard remains active; this case stays on the safe full-column path."
+    }
+  ],
+  "tests": [
+    {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "150 tests passed in 4.590s"
+    },
+    {
+      "command": "python3 -m json.tool tools/gogny_env_switch_registry.json >/dev/null && python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && git diff --check",
+      "result": "passed"
+    }
+  ],
+  "remaining_status": "This is a branch-limited source-default final-publication residency promotion, not a claim that all finite-temperature Gogny paths are publication-ready. Hot-loop non-final qp_vu_eval transfers remain the dominant finite-temperature D2H floor."
+}

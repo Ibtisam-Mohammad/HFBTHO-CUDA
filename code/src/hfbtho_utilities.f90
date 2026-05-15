@@ -4102,21 +4102,23 @@ Contains
     hfb676_small_nocoul_rho_power_field_is_enabled = hfb676_small_nocoul_rho_power_field_enabled
   End Function hfb676_small_nocoul_rho_power_field_is_enabled
   !=======================================================================
-  !> Initialize HFB-680 finite-temperature final canonical packet probe.
+  !> Initialize HFB-680 finite-temperature final canonical packet path.
   !>
-  !> This remains default-off until broader finite-temperature evidence covers
-  !> more than the Cr50 T=1.5 final-reporting envelope.
+  !> HFB-684 makes the repaired HFB-680/HFB-683 final packet source-default
+  !> inside the guarded finite-temperature D1S no-Coulomb paired envelope.
+  !> Setting HFBTHO_HFB680_THERMAL_FINAL_PACKET=0 restores the full-column
+  !> final publication boundary for regression isolation.
   !=======================================================================
   Subroutine init_hfb680_thermal_final_packet()
     If(hfb680_thermal_final_packet_initialized) Return
 
-    hfb680_thermal_final_packet_enabled = .False.
+    hfb680_thermal_final_packet_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB680_THERMAL_FINAL_PACKET', &
          hfb680_thermal_final_packet_enabled)
     hfb680_thermal_final_packet_initialized = .True.
   End Subroutine init_hfb680_thermal_final_packet
   !=======================================================================
-  !> True when HFB-680 thermal final canonical packet probe is requested.
+  !> True when the guarded HFB-680 thermal final canonical packet may run.
   !=======================================================================
   Logical Function hfb680_thermal_final_packet_is_enabled()
     Call init_hfb680_thermal_final_packet()
