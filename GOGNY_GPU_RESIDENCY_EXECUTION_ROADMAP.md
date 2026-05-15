@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 15:55 UTC
+Last updated: 2026-05-15 16:08 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-653 halves the small D1S no-Coulomb no-pair
+Latest validation increment: HFB-654 pins the remaining HFBdiag host staging
+buffers used by `hfbdiag.qp_vu_eval` and `hfbdiag.final_canonical_packet`.
+This is a physics-neutral transfer-mechanics improvement: it does not change
+the HFBdiag eigensystem, density construction, finite-range/local fields,
+Broyden state, row policy, or any capability envelope. The clean GPU rebuild
+passes (`1:19.94`, max RSS `595540 KB`, known `iz_abdc` warning only), and
+policy tests pass (`138` tests, wall `0:02.41`, max RSS `22476 KB`). Cr50 D1S
+no-Coulomb remains CPU-anchor clean at printed precision (`delta_energy=0`,
+final-observable diff `9.999999e-07`) with the known non-promotable
+near-threshold row tail (`60/62`), while the repeated QP return copy time drops
+from the HFB-653 baseline `hfbdiag.qp_vu_eval=391x/0.907 MiB/0.039 s` to
+`0.028 s` on the direct compare run. Cr50 D1S `icou=-4` remains exact
+(`45/45`, `delta_energy=0`, final-observable diff `1.346280e-09`) and confirms
+the guard path is unchanged. Zr100 large D1S no-Coulomb validates the other
+modified staging path: it remains exact against the previous source-default
+large-path reference (`46/46`, `delta_energy=0`, final-observable diff
+`5.350103e-10`) with `hfbdiag.final_canonical_packet=76x/0.243 MiB/0.045 s`.
+HFB-654 therefore reduces burst-copy overhead on remaining CPU output
+boundaries but does not reduce D2H/H2D bytes or unblock HFB-108. Remaining
+small no-Coulomb residency blockers are still `densit.ro_dj_bulk` CPU field
+input D2H, `hfbdiag.qp_vu_eval` byte ownership, final brin/brout packet
+traffic, and the underlying CPU-field/fixed-point ownership blocker.
+
+Previous validation increment: HFB-653 halves the small D1S no-Coulomb no-pair
 field-return H2D packet without changing CPU central-field authority. In the
 guarded `icou=0`, zero-temperature, no-constraints/blocking/WEL/projection
 compact no-pair path, the CPU still provides `vn/vp`, while `vsn/vsp` are

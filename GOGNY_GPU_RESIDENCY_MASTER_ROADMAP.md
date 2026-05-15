@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 15:55 UTC
+Last updated: 2026-05-15 16:08 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -48,6 +48,18 @@ Current publication-ready default GPU cases:
 - `cr50_d1s_n08_icou_p2`
 - `ca48_d1s_n08_icou_p2`
 - `ni56_d1s_n08_icou_p2`
+
+Latest engineering increment:
+
+HFB-654 replaces pageable Fortran staging for the remaining HFBdiag D2H output
+boundaries with reusable CUDA-pinned host caches. This is not a new physics
+capability and does not count toward publication readiness, but it directly
+targets the burst-copy behavior still visible after the residency-byte
+reductions. Cr50 no-Coulomb QP return timing improved from `0.039 s` to
+`0.028 s` for the same `391x/0.907 MiB` transfer while preserving the known
+CPU-anchor result and row-tail status. Zr100 large no-Coulomb validates the
+final-canonical packet staging path against the previous source-default
+large-path reference.
 
 ## Single Method
 

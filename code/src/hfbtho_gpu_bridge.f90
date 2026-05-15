@@ -1053,6 +1053,42 @@ Module HFBTHO_GPU
 
 Contains
 
+    Subroutine gpu_bridge_get_pinned_double_cache(required, pinned_ptr, pinned_capacity, fallback, host)
+      Use Iso_C_Binding
+      Implicit None
+      Integer, Intent(In) :: required
+      Type(C_Ptr), Intent(InOut) :: pinned_ptr
+      Integer, Intent(InOut) :: pinned_capacity
+      Real(C_Double), Allocatable, Target, Intent(InOut) :: fallback(:)
+      Real(C_Double), Pointer, Contiguous, Intent(Out) :: host(:)
+
+      Nullify(host)
+      If(required <= 0) Return
+
+      If(C_Associated(pinned_ptr)) Then
+         If(pinned_capacity < required) Then
+            Call gpu_free_pinned_double(pinned_ptr)
+            pinned_ptr = C_NULL_PTR
+            pinned_capacity = 0
+         End If
+      End If
+
+      If(.Not. C_Associated(pinned_ptr)) Then
+         Call gpu_allocate_pinned_double(Int(required, C_Int), pinned_ptr)
+         If(C_Associated(pinned_ptr)) pinned_capacity = required
+      End If
+
+      If(C_Associated(pinned_ptr)) Then
+         Call C_F_Pointer(pinned_ptr, host, (/ pinned_capacity /))
+      Else
+         If(Allocated(fallback)) Then
+            If(Size(fallback) < required) Deallocate(fallback)
+         End If
+         If(.Not. Allocated(fallback)) Allocate(fallback(required))
+         host => fallback
+      End If
+    End Subroutine gpu_bridge_get_pinned_double_cache
+
     Subroutine gpu_canonical_project_ekdk_from_brin(nd, ibro_start, nhhph, nhhpp, d_brin, h_hfbcan, ld_hfbcan, h_ek, h_dk)
       Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
       Implicit None
@@ -1251,7 +1287,10 @@ Contains
       Type(C_Ptr) :: d_VUcols, d_Vqp_arg, d_Uqp_arg
       Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
       Integer :: audit_t0, vu_eval_size
-      Real(C_Double), Allocatable, Save :: h_vu_eval_flat(:)
+      Type(C_Ptr), Save :: h_vu_eval_flat_ptr = C_NULL_PTR
+      Integer, Save :: h_vu_eval_flat_capacity = 0
+      Real(C_Double), Allocatable, Save, Target :: h_vu_eval_flat_fallback(:)
+      Real(C_Double), Pointer, Contiguous :: h_vu_eval_flat(:)
 
       c_nd = Int(nd, C_Int)
       c_ibro_start = Int(ibro_start, C_Int)
@@ -1276,10 +1315,8 @@ Contains
       End If
 
       vu_eval_size = 2*nd*nd + nd
-      If(Allocated(h_vu_eval_flat)) Then
-         If(Size(h_vu_eval_flat) < vu_eval_size) Deallocate(h_vu_eval_flat)
-      End If
-      If(.Not. Allocated(h_vu_eval_flat)) Allocate(h_vu_eval_flat(vu_eval_size))
+      Call gpu_bridge_get_pinned_double_cache(vu_eval_size, h_vu_eval_flat_ptr, &
+           h_vu_eval_flat_capacity, h_vu_eval_flat_fallback, h_vu_eval_flat)
       d_VUcols = gpu_hfbdiag_qp_vu_columns_cached_device()
       Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_get_matrix_d2h(Int(vu_eval_size, C_Int), 1_C_Int, d_VUcols, h_vu_eval_flat)
@@ -1309,10 +1346,13 @@ Contains
 	      Real(8), Intent(Out), Optional :: h_can_orbitals(nd,nd), h_can_evvk(nd), h_can_ek(nd), h_can_dk(nd)
 	      Real(8), Intent(Out), Optional :: h_can_ovmax(nd), h_can_numax(nd)
 
-		      Type(C_Ptr) :: d_packet
-		      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_info
-		      Integer :: audit_t0, matrix_size, kappa_size, packet_size, i, j, idx, meta_offset
-	      Real(C_Double), Allocatable, Save :: h_packet_flat(:)
+	      Type(C_Ptr) :: d_packet
+	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_info
+	      Integer :: audit_t0, matrix_size, kappa_size, packet_size, i, j, idx, meta_offset
+	      Type(C_Ptr), Save :: h_packet_flat_ptr = C_NULL_PTR
+	      Integer, Save :: h_packet_flat_capacity = 0
+	      Real(C_Double), Allocatable, Save, Target :: h_packet_flat_fallback(:)
+	      Real(C_Double), Pointer, Contiguous :: h_packet_flat(:)
 
 	      c_nd = Int(nd, C_Int)
 	      c_ibro_start = Int(ibro_start, C_Int)
@@ -1347,10 +1387,8 @@ Contains
 	      Else
 	         packet_size = matrix_size + 4*nd
 	      End If
-	      If(Allocated(h_packet_flat)) Then
-	         If(Size(h_packet_flat) < packet_size) Deallocate(h_packet_flat)
-	      End If
-	      If(.Not. Allocated(h_packet_flat)) Allocate(h_packet_flat(packet_size))
+	      Call gpu_bridge_get_pinned_double_cache(packet_size, h_packet_flat_ptr, &
+	           h_packet_flat_capacity, h_packet_flat_fallback, h_packet_flat)
 	      d_packet = gpu_hfbdiag_final_canonical_packet_cached_device()
 	      Call gpu_transfer_audit_begin(audit_t0)
 	      Call gpu_get_matrix_d2h(Int(packet_size, C_Int), 1_C_Int, d_packet, h_packet_flat)

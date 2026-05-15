@@ -1,0 +1,134 @@
+{
+  "id": "HFB-654",
+  "title": "Pin HFBdiag D2H host staging for remaining burst-copy output boundaries",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "commit_base": "9dbfbba932f271976a317d58c05afda2c571aafd",
+  "classification": {
+    "type": "performance_transfer_mechanics",
+    "physics_neutral": true,
+    "residency_byte_reduction": false,
+    "publication_promotable": false,
+    "hfb108_unblocked": false
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added a reusable pinned-double host cache helper with allocatable fallback for CUDA host-allocation failure."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Moved hfbdiag.qp_vu_eval staging from a saved pageable allocatable to a persistent pinned cache."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Moved hfbdiag.final_canonical_packet staging from a saved pageable allocatable to a persistent pinned cache."
+    }
+  ],
+  "physics_contract": [
+    "No change to HFBdiag eigenproblem construction, eigenvalue/eigenvector ordering, QP metadata, rk/ak construction, density construction, finite-range or local-field algebra, Broyden state, row policy, or capability gating.",
+    "The host remains the output/reporting consumer for these boundaries; HFB-654 only makes the staging memory page-locked so repeated D2H copies avoid pageable-host transfer overhead.",
+    "The small D1S no-Coulomb publication blocker remains the CPU-field/fixed-point ownership and row-tail issue, not a staging-memory issue."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "passed",
+      "wall_time": "1:19.94",
+      "max_rss_kb": 595540,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu(1952) iz_abdc declared but never referenced"
+      ]
+    },
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 138,
+      "wall_time": "0:02.41",
+      "max_rss_kb": 22476
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "Small no-Coulomb QP return path; direct CPU-anchor comparison.",
+        "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb654-cr50-nocoul-pinned-qp-compare -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/hfbtho.out --output-root audit_runs/hfb654_cr50_nocoul_pinned_qp_compare_20260515 --timeout-sec 600 --sample-interval 0.5",
+        "run_dir": "audit_runs/hfb654_cr50_nocoul_pinned_qp_compare_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "passed",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.1,
+        "wall_time": "0:16.21",
+        "max_rss_kb": 363848,
+        "energy": -542.724908,
+        "reference_energy": -542.724908,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0000009999999,
+        "rows": "60/62",
+        "rows_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 67.6,
+        "gpu_max_util_pct": 83,
+        "gpu_memory_mib": "2427-3247",
+        "transfer_h2d_mib": 0.805,
+        "transfer_d2h_mib": 2.526,
+        "transfer_time_sec": 0.106393,
+        "qp_vu_eval_after": "391x/0.907 MiB/0.028 s",
+        "qp_vu_eval_baseline_hfb653": "391x/0.907 MiB/0.039 s"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "purpose": "Guard regression for Coulomb-Gaussian compact path.",
+        "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb654-cr50-icoum4-pinned-guard -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit --output-root audit_runs/hfb654_cr50_icoum4_pinned_guard_20260515 --timeout-sec 600 --sample-interval 0.5",
+        "run_dir": "audit_runs/hfb654_cr50_icoum4_pinned_guard_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "passed",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.8,
+        "wall_time": "0:14.56",
+        "max_rss_kb": 371360,
+        "energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.00000000134628,
+        "rows": "45/45",
+        "rows_status": "exact",
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 1.042,
+        "transfer_d2h_mib": 1.064
+      },
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "purpose": "Large source-default final-canonical packet staging path.",
+        "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb654-zr100-final-packet-pinned -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case zr100_n20_gogny_nocoul --mode gpu-audit --reference-root audit_runs/hfb651_zr100_source_default_final_20260515/gpu-audit --output-root audit_runs/hfb654_zr100_final_packet_pinned_20260515 --timeout-sec 900 --sample-interval 0.5",
+        "run_dir": "audit_runs/hfb654_zr100_final_packet_pinned_20260515/gpu-audit/zr100_n20_gogny_nocoul",
+        "status": "passed",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 196.0,
+        "wall_time": "3:06.20",
+        "max_rss_kb": 1008512,
+        "energy": -1096.280225,
+        "reference_energy": -1096.280225,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0000000005350103,
+        "rows": "46/46",
+        "rows_status": "exact",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 89.4,
+        "gpu_max_util_pct": 100,
+        "gpu_memory_mib": "2427-5074",
+        "transfer_h2d_mib": 0.032,
+        "transfer_d2h_mib": 0.255,
+        "final_canonical_packet_after": "76x/0.243 MiB/0.045 s",
+        "final_canonical_packet_baseline_hfb651": "76x/0.243 MiB/0.044 s"
+      }
+    ],
+    "marker_scan": {
+      "command": "grep -RInE \"(NaN|CUDA|cuSOLVER|ERROR|failed|Fatal|segmentation|invalid)\" <validated-run-dirs>",
+      "status": "clean",
+      "matches": 0
+    }
+  },
+  "next_steps": [
+    "Do not claim HFB-108 progress from HFB-654 beyond transfer-mechanics cleanup.",
+    "For byte residency, the next small no-Coulomb target remains replacing hfbdiag.qp_vu_eval with a physics-complete final/reporting packet that does not depend on rejected field takeover gates.",
+    "The larger blocker remains complete CPU-field/fixed-point transaction ownership for strict row promotion."
+  ]
+}
