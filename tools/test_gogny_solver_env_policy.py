@@ -1220,6 +1220,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("h_dvn", compact_no_pair_sync)
         self.assertNotIn("h_dvp", compact_no_pair_sync)
 
+    def test_hfb580_d1s_tail_device_field_refresh_is_default_off_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD", policy)
+        self.assertIn("hfb580_d1s_tail_device_field_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD", utilities)
+        self.assertIn("HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START", utilities)
+        self.assertIn("hfb580_d1s_tail_device_field_active", utilities)
+        self.assertIn("hfb580_d1s_tail_device_field_is_enabled", solver)
+        self.assertIn("hfb580_d1s_tail_device_field_active(iiter)", solver)
+        self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
+        self.assertIn("compact_d1s_no_pair_field_sync_active .And. hfb580_d1s_tail_device_field_active(iiter)", solver)
+        self.assertIn("gpu_state_density_buffers_ready()", solver)
+        self.assertIn("Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist", solver)
+        self.assertIn("Call set_gogny_large_gpu_field_runtime_active(.True.)", solver)
+        self.assertIn("[HFB580_D1S_TAIL_DEVICE_FIELD]", solver)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

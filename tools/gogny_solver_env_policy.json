@@ -520,6 +520,11 @@
       "note": "Default-on HFBdiag queue-all host lane-plan cache; set to 0 to recompute the legacy per-call block-to-stream schedule."
     },
     {
+      "pattern": "^HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD(_START)?$",
+      "status": "validation-opt-in",
+      "note": "Default-off D1S icou=-4 no-pair tail probe: keep accepted CPU density/field boundary but refresh the GPU pack fields from resident densities to remove late compact field-array H2D uploads; START delays activation for strict-row localization."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."

@@ -386,6 +386,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_initialized = .False.
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_enabled = .False.
+  Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
+  Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
+  Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 12_ipr
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3805,6 +3808,43 @@ Contains
     Call init_hfb564_d1s_no_pair_field_bulk()
     hfb564_d1s_no_pair_field_bulk_is_enabled = hfb564_d1s_no_pair_field_bulk_enabled
   End Function hfb564_d1s_no_pair_field_bulk_is_enabled
+  !=======================================================================
+  !> Initialize HFB-580 D1S tail device-field refresh probe.
+  !>
+  !> The accepted HFB-558/HFB-556 tail keeps CPU density/field authority for
+  !> strict-row stability.  This default-off probe keeps that boundary intact
+  !> but refreshes the GPU pack's no-pair D1S local fields from resident
+  !> densities, replacing the repeated bulk field-array H2D upload.
+  !=======================================================================
+  Subroutine init_hfb580_d1s_tail_device_field()
+    If(hfb580_d1s_tail_device_field_initialized) Return
+
+    hfb580_d1s_tail_device_field_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD', &
+         hfb580_d1s_tail_device_field_enabled)
+    hfb580_d1s_tail_device_field_start = 12_ipr
+    Call load_rkak_golden_integer_env('HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START', &
+         hfb580_d1s_tail_device_field_start)
+    If(hfb580_d1s_tail_device_field_start < 1) hfb580_d1s_tail_device_field_start = Huge(0_ipr)
+    hfb580_d1s_tail_device_field_initialized = .True.
+  End Subroutine init_hfb580_d1s_tail_device_field
+  !=======================================================================
+  !> True when the accepted D1S no-pair tail may refresh pack fields on GPU.
+  !=======================================================================
+  Logical Function hfb580_d1s_tail_device_field_is_enabled()
+    Call init_hfb580_d1s_tail_device_field()
+    hfb580_d1s_tail_device_field_is_enabled = hfb580_d1s_tail_device_field_enabled
+  End Function hfb580_d1s_tail_device_field_is_enabled
+  !=======================================================================
+  !> True when HFB-580 is enabled and past its opt-in tail start iteration.
+  !=======================================================================
+  Logical Function hfb580_d1s_tail_device_field_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb580_d1s_tail_device_field()
+    hfb580_d1s_tail_device_field_active = hfb580_d1s_tail_device_field_enabled .And. &
+         iteration >= hfb580_d1s_tail_device_field_start
+  End Function hfb580_d1s_tail_device_field_active
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

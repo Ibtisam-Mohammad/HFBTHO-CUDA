@@ -1,0 +1,89 @@
+{
+  "id": "HFB-580",
+  "title": "Classify and gate D1S tail device-field refresh from resident densities",
+  "date_utc": "2026-05-15",
+  "status": "accepted-validation-opt-in-late-tail-only",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds default-off HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD plus HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START.",
+    "code/src/hfbtho_solver.f90 refreshes compact D1S no-pair pack fields with gpu_launch_field_skyrme from resident density buffers only when the HFB556 CPU-tail boundary is active, the HFB580 opt-in is past its start iteration, and resident density buffers are ready.",
+    "tools/gogny_solver_env_policy.json classifies HFB580 as validation-opt-in, not a production default.",
+    "tools/test_gogny_solver_env_policy.py checks the default-off policy, start gate, tail-boundary guard, resident-density guard, and HFB580 marker."
+  ],
+  "physics_classification": {
+    "accepted_boundary_preserved": "CPU density and CPU local-field authority remain the accepted tail source for scalar trajectory and strict rows unless HFB580 is explicitly enabled.",
+    "unsafe_subhypothesis": "Starting the device field refresh at the HFB556 tail boundary iteration 12 removes the field H2D traffic but changes the Cr50 strict row trajectory.",
+    "safe_subhypothesis": "Starting after the near-floor row trajectory is established can remove only late compact field-array uploads while preserving strict rows in the tested Cr50/Pb208 D1S icou=-4 cases."
+  },
+  "validation": {
+    "static_policy": {
+      "commands": [
+        "git diff --check",
+        "python3 -m json.tool tools/gogny_solver_env_policy.json >/tmp/hfbtho_policy.json",
+        "python3 -m unittest tools.test_gogny_solver_env_policy -q"
+      ],
+      "result": "passed; 110 unit tests"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 70.54,
+      "maxrss_kb": 585092,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc unused"
+    },
+    "cr50_start12_rejected": {
+      "run_dir": "audit_runs/hfb580_cr50_tail_device_field_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail:first_mismatch=33,row_delta=4",
+      "h2d_mib": 0.065,
+      "d2h_mib": 1.597,
+      "classification": "rejected; not publication-promotable despite removing the repeated field-array H2D"
+    },
+    "cr50_start34_rejected": {
+      "run_dir": "audit_runs/hfb580_cr50_tail_device_field_start34_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "46/45",
+      "rows_status": "near_threshold_tail:first_mismatch=39,row_delta=1",
+      "h2d_mib": 1.164,
+      "d2h_mib": 1.843,
+      "classification": "rejected; delayed activation is still too early for Cr50"
+    },
+    "cr50_start40_accepted": {
+      "run_dir": "audit_runs/hfb580_cr50_tail_device_field_start40_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "1.624255e-08",
+      "gpu_shape": "sustained",
+      "field_upload_before": "state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB in HFB574/HFB564-class accepted tail evidence",
+      "field_upload_after": "state.field_arrays_d1s_compact_no_pair_bulk 28x 1.367 MiB",
+      "h2d_mib": 1.457,
+      "d2h_mib": 1.794,
+      "hfb580_active_iters": "40, 41, 42, 43, final 43"
+    },
+    "pb208_start34_accepted": {
+      "run_dir": "audit_runs/hfb580_pb208_tail_device_field_start34_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb579_pb208_plan_cache_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "3.410605e-12",
+      "gpu_shape": "sustained",
+      "field_upload_before": "state.field_arrays_d1s_compact_no_pair_bulk 27x 1.318 MiB in HFB579 accepted envelope",
+      "field_upload_after": "state.field_arrays_d1s_compact_no_pair_bulk 22x 1.074 MiB",
+      "h2d_mib": 1.399,
+      "d2h_mib": 1.610,
+      "hfb580_active_iters": "34, 35, 36, 37, final 37"
+    }
+  },
+  "next_steps": [
+    "Do not default HFB580 on yet; it needs broader capability validation and an evidence-based start policy.",
+    "Use HFB580 start sweeps to map the late-tail safe window per capability, but do not claim full HFB312 residency.",
+    "The real full-residency blocker remains row-safe replacement of the CPU-tail density/field authority, not local D1S field formula correctness."
+  ]
+}

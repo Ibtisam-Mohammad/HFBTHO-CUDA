@@ -14694,7 +14694,9 @@ Contains
                                  hfb482_small_nocoul_bulk_final_packet_is_enabled, &
                                  hfb483_small_nocoul_final_brin_d2d_is_enabled, &
                                  hfb484_small_nocoul_fused_metadata_is_enabled, &
-                                 hfb487_small_nocoul_scalar_metadata_is_enabled
+                                 hfb487_small_nocoul_scalar_metadata_is_enabled, &
+                                 hfb556_coulgauss_field_tail_cpu_active, &
+                                 hfb580_d1s_tail_device_field_is_enabled, hfb580_d1s_tail_device_field_active
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -14766,6 +14768,7 @@ Contains
     Logical :: block_broyden_pair_point_trace_requested, block_broyden_pair_point_trace_context
     Logical :: block_residual_broyden_requested
     Logical :: block_field_buffer_owner_requested, block_field_buffer_owner_active
+    Logical :: hfb580_d1s_tail_device_field_density_ready
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Logical :: residual_point_trace_active
@@ -14848,6 +14851,7 @@ Contains
     block_residual_broyden_requested = .False.
     block_field_buffer_owner_requested = .False.
     block_field_buffer_owner_active = .False.
+    hfb580_d1s_tail_device_field_density_ready = .False.
     block_pack_input_trace_requested = .False.
     block_field_state_trace_requested = .False.
     block_field_state_trace_active = .False.
@@ -15476,6 +15480,72 @@ Contains
                 Flush(iw)
              End Do
           End If
+       End If
+
+       If(compact_d1s_no_pair_field_sync_active .And. hfb580_d1s_tail_device_field_active(iiter) .And. &
+            hfb556_coulgauss_field_tail_cpu_active(iiter) .And. (.Not. block_residual_broyden_requested) .And. &
+            (.Not. gogny_large_gpu_field_runtime_is_active())) Then
+          hfb580_d1s_tail_device_field_density_ready = gpu_state_density_buffers_ready()
+          If(hfb580_d1s_tail_device_field_density_ready) Then
+             field_scalars = 0.0_C_Double
+             field_scalars(1) = Real(Crho(0), C_Double)
+             field_scalars(2) = Real(Crho(1), C_Double)
+             field_scalars(3) = Real(Cdrho(0), C_Double)
+             field_scalars(4) = Real(Cdrho(1), C_Double)
+             field_scalars(5) = Real(Ctau(0), C_Double)
+             field_scalars(6) = Real(Ctau(1), C_Double)
+             field_scalars(7) = Real(CpV0(0), C_Double)
+             field_scalars(8) = Real(CpV1(0), C_Double)
+             field_scalars(9) = Real(CpV0(1), C_Double)
+             field_scalars(10) = Real(CpV1(1), C_Double)
+             field_scalars(11) = Real(hb0n, C_Double)
+             field_scalars(12) = Real(hb0p, C_Double)
+             field_scalars(13) = Real(rho_c, C_Double)
+             field_scalars(14) = Real(sigma, C_Double)
+             field_scalars(15) = Real(pwi, C_Double)
+             field_scalars(16) = Real(facECM, C_Double)
+             field_scalars(17) = Real(CExPar, C_Double)
+             field_scalars(18) = Real(ala(1), C_Double)
+             field_scalars(19) = Real(ala(2), C_Double)
+             field_scalars(20) = Real(Crdr(0), C_Double)
+             field_scalars(21) = Real(Crdr(1), C_Double)
+             field_scalars(22) = Real(Crdj(0), C_Double)
+             field_scalars(23) = Real(Crdj(1), C_Double)
+             field_scalars(24) = Real(CJ(0), C_Double)
+             field_scalars(25) = Real(CJ(1), C_Double)
+             field_scalars(26) = Real(Cnrho(0), C_Double)
+             field_scalars(27) = Real(Cnrho(1), C_Double)
+             field_scalars(28) = Real(Cjdr(0), C_Double)
+             field_scalars(29) = Real(Cjdr(1), C_Double)
+             If(.Not. C_Associated(d_field_scalars_persist)) &
+                Call gpu_allocate_matrices(32_C_Int, 1_C_Int, d_field_scalars_persist)
+             Call gpu_copy_matrix_h2d(32_C_Int, 1_C_Int, field_scalars, d_field_scalars_persist)
+             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+             Call set_gogny_large_gpu_field_runtime_active(.True.)
+             fields_synced_for_pack = .True.
+          End If
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a,l1,1x,a)') '[HFB580_D1S_TAIL_DEVICE_FIELD]', &
+                  'iter=', iiter, 'enabled=', .True., &
+                  'tail_cpu_boundary=', hfb556_coulgauss_field_tail_cpu_active(iiter), &
+                  'density_ready=', hfb580_d1s_tail_device_field_density_ready, &
+                  'source=resident_density_tail_pre_pack_field_refresh'
+             Flush(iw)
+          End Do
        End If
 
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &

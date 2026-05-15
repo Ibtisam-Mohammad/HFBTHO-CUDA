@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 03:34 UTC
+Last updated: 2026-05-15 03:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-579 caches the HFBdiag queue-all host lane
+Latest validation increment: HFB-580 adds a default-off D1S `icou=-4`
+tail-device-field refresh probe for the accepted HFB558/HFB556 hybrid path.
+The probe keeps CPU density/field authority intact for scalar trajectory and
+strict rows, but lets the GPU pack refresh compact no-pair local fields from
+resident densities after a configurable late-tail start. Starting at the HFB556
+tail boundary (`START=12`) is rejected on Cr50: it removes the repeated
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D but changes rows to `41/45`.
+Starting at `34` is still too early for Cr50 (`46/45`). A conservative late
+Cr50 start at `40` is exact (`45/45`) and removes five late field uploads
+(`33x/1.611 MiB -> 28x/1.367 MiB`). Pb208 validates the same late-tail idea
+with `START=34`, exact `39/39`, and five late field uploads removed
+(`27x/1.318 MiB -> 22x/1.074 MiB`). Treat HFB-580 as real but narrow
+late-tail transfer/residency progress, not HFB312 full field residency and not
+an HFB-108 promotion. It remains validation-opt-in until a capability-based
+start policy is validated beyond Cr50/Pb208.
+
+Previous validation increment: HFB-579 caches the HFBdiag queue-all host lane
 plan when the block topology (`h_id`), lane count, and balance policy are
 unchanged. This removes repeated host-side schedule construction after the
 first fixed-topology HFBdiag call and adds a direct `plan_cache_hit` marker to
