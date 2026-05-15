@@ -522,12 +522,12 @@
     {
       "pattern": "^HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD(_START)?$",
       "status": "validation-opt-in",
-      "note": "Default-off D1S icou=-4 no-pair tail probe: keep accepted CPU density/field boundary but refresh the GPU pack fields from resident densities to remove late compact field-array H2D uploads; START delays activation for strict-row localization."
+      "note": "Default-off D1S icou=-4 no-pair tail probe: keep accepted CPU density/field boundary but refresh the GPU pack fields from resident densities to remove late compact field-array H2D uploads; START defaults to the validated conservative Cr50 late-tail boundary."
     },
     {
       "pattern": "^HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE(_START)?$",
       "status": "validation-opt-in",
-      "note": "Default-off stronger D1S icou=-4 no-pair late-tail probe: after START, remove the CPU ro/dj density mirror and let field() refresh local fields from resident densities while skipping the CPU field loop."
+      "note": "Default-off stronger D1S icou=-4 no-pair late-tail probe: after START, remove the CPU ro/dj density mirror and let field() refresh local fields from resident densities while skipping the CPU field loop; START defaults to the current Cr50/Pb208 common safe boundary."
     },
     {
       "pattern": "^HFBTHO_HFB582_D1S_FINAL_MIRROR_NONE$",

@@ -388,10 +388,10 @@ Module HFBTHO_utilities
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
-  Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 12_ipr
+  Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 40_ipr
   Logical, Save :: hfb581_d1s_tail_mirror_none_initialized = .False.
   Logical, Save :: hfb581_d1s_tail_mirror_none_enabled = .False.
-  Integer(ipr), Save :: hfb581_d1s_tail_mirror_none_start = 12_ipr
+  Integer(ipr), Save :: hfb581_d1s_tail_mirror_none_start = 35_ipr
   Logical, Save :: hfb582_d1s_final_mirror_none_initialized = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
@@ -3827,7 +3827,7 @@ Contains
     hfb580_d1s_tail_device_field_enabled = .False.
     Call load_rkak_golden_logical_env('HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD', &
          hfb580_d1s_tail_device_field_enabled)
-    hfb580_d1s_tail_device_field_start = 12_ipr
+    hfb580_d1s_tail_device_field_start = 40_ipr
     Call load_rkak_golden_integer_env('HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START', &
          hfb580_d1s_tail_device_field_start)
     If(hfb580_d1s_tail_device_field_start < 1) hfb580_d1s_tail_device_field_start = Huge(0_ipr)
@@ -3855,8 +3855,8 @@ Contains
   !>
   !> This is stronger than HFB-580: it removes the CPU-tail ro/dj density mirror
   !> and lets field() skip the CPU local-field loop only after an explicit
-  !> validation start.  It is default-off because early activation perturbs the
-  !> Cr50 strict row trajectory.
+  !> validation start.  The default opt-in start is the current Cr50/Pb208
+  !> common late-tail safe boundary; earlier activation perturbs strict rows.
   !=======================================================================
   Subroutine init_hfb581_d1s_tail_mirror_none()
     If(hfb581_d1s_tail_mirror_none_initialized) Return
@@ -3864,7 +3864,7 @@ Contains
     hfb581_d1s_tail_mirror_none_enabled = .False.
     Call load_rkak_golden_logical_env('HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE', &
          hfb581_d1s_tail_mirror_none_enabled)
-    hfb581_d1s_tail_mirror_none_start = 12_ipr
+    hfb581_d1s_tail_mirror_none_start = 35_ipr
     Call load_rkak_golden_integer_env('HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START', &
          hfb581_d1s_tail_mirror_none_start)
     If(hfb581_d1s_tail_mirror_none_start < 1) hfb581_d1s_tail_mirror_none_start = Huge(0_ipr)

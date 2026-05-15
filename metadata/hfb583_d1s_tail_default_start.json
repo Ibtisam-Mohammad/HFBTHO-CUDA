@@ -1,0 +1,91 @@
+{
+  "id": "HFB-583",
+  "title": "Set validated late-tail default starts for D1S device-field and mirror-none probes",
+  "date_utc": "2026-05-15",
+  "status": "accepted-validation-opt-in-default-start-only",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 changes the default HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START from 12 to 40.",
+    "code/src/hfbtho_utilities.f90 changes the default HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START from 12 to 35.",
+    "tools/gogny_solver_env_policy.json documents the conservative default-start semantics for HFB580 and HFB581.",
+    "tools/test_gogny_solver_env_policy.py checks the validated default starts."
+  ],
+  "physics_classification": {
+    "accepted_boundary": "This does not make HFB580, HFB581, or HFB582 production defaults. It only makes the validation-opt-in defaults row-safe for the tested D1S icou=-4 Cr50/Pb208 no-pair envelope instead of defaulting to the known unsafe tail boundary start 12.",
+    "cr50_boundary": "Fresh-binary HFB581+HFB582 start sweep accepts START=35 and rejects START=34. START=34 is a near-threshold row-tail failure with 46/45 rows, first mismatch 39, and final payload diff 1e-06.",
+    "pb208_boundary": "Pb208 remains exact with the common START=35 default. START=34 remains a faster Pb208-specific accepted point, but HFB583 deliberately avoids a nucleus-specific default."
+  },
+  "validation": {
+    "static_policy": {
+      "commands": [
+        "git diff --check",
+        "python3 -m json.tool tools/gogny_solver_env_policy.json >/tmp/hfbtho_policy.json",
+        "python3 -m unittest tools.test_gogny_solver_env_policy -q"
+      ],
+      "result": "passed before evidence update; 112 unit tests"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 70.91,
+      "maxrss_kb": 583904,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc unused"
+    },
+    "cr50_start34_rejected": {
+      "run_dir": "audit_runs/hfb582_cr50_start34_window_fresh_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "46/45",
+      "rows_status": "near_threshold_tail:first_mismatch=39,row_delta=1,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "h2d_mib": 1.164,
+      "d2h_mib": 1.208,
+      "classification": "rejected as a common default despite lower transfers"
+    },
+    "cr50_default_start35_accepted": {
+      "run_dir": "audit_runs/hfb583_cr50_default_start35_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.2,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "1.633475e-08",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 64.1,
+      "gpu_max_util_pct": 74,
+      "gpu_memory_mib": "2499-3473",
+      "h2d_mib": 1.213,
+      "d2h_mib": 1.257,
+      "density_mirror": "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+      "field_upload": "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+      "comparison_to_hfb582_start40": "HFB582 Cr50 START=40 was H2D/D2H 1.457/1.501 MiB; default START=35 removes five more density mirrors and field uploads."
+    },
+    "pb208_default_start35_accepted": {
+      "run_dir": "audit_runs/hfb583_pb208_default_start35_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb579_pb208_plan_cache_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.5,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "2.046363e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 72.4,
+      "gpu_max_util_pct": 95,
+      "gpu_memory_mib": "2498-4523",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "density_mirror": "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+      "field_upload": "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+      "comparison_to_hfb582_start34": "Pb208 START=34 remains exact and lower-transfer at H2D/D2H 1.399/1.317 MiB, but HFB583 keeps the common Cr50/Pb208 default at START=35."
+    }
+  },
+  "next_steps": [
+    "Keep HFB580/HFB581/HFB582 default-off until broader capability validation exists.",
+    "Do not use START=34 as a common default because Cr50 rejects it.",
+    "The next source target is a capability-based or residual-based activation policy that can recover Pb208 START=34-style performance without a nucleus-specific default, or a first-producer trace for why Cr50 START=34 crosses the row-tail threshold."
+  ]
+}

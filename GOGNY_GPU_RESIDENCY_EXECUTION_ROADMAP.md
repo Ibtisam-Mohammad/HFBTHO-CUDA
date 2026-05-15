@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 03:59 UTC
+Last updated: 2026-05-15 04:08 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-582 adds a final/reporting mirror-none probe
+Latest validation increment: HFB-583 changes only the validation-opt-in default
+starts for the late-tail D1S probes. HFB-580 now defaults to `START=40`, the
+validated conservative Cr50 start for device-field refresh alone. HFB-581 now
+defaults to `START=35`, the fresh-binary common Cr50/Pb208 safe boundary for
+the composed HFB-581/HFB-582 mirror-none path. Cr50 accepts `START=35` exactly
+at `45/45` with final observables preserved (`1.633475e-08`) and
+`H2D/D2H=1.213/1.257 MiB`, while `START=34` is rejected at `46/45` with first
+tail mismatch at row 39 and final payload diff `1e-06`. Pb208 remains exact at
+`39/39` under the common `START=35` default with final observables preserved
+(`2.046363e-12`) and `H2D/D2H=1.448/1.366 MiB`. Treat HFB-583 as safer and
+faster opt-in default-start behavior, not a production default and not an
+HFB-108 publication promotion.
+
+Previous validation increment: HFB-582 adds a final/reporting mirror-none probe
 that composes with HFB-581. It is default-off and does not alter the
 fixed-point iteration; it only allows final `expect(lpr=1)` to keep density
 resident when HFB-581 late-tail mirror-none, the HFB556 tail boundary, GPU
