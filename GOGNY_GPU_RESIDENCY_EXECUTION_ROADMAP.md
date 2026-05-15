@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 13:55 UTC
+Last updated: 2026-05-15 14:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-644 adds a default-off HFB643 companion
+Latest validation increment: HFB-647 extends the accepted compact D1S
+CPU-field upload mechanics from the D1S `icou=-4` Coulomb-Gaussian boundary to
+the zero-temperature D1S no-Coulomb `icou=0` CPU-field fallback. This is a
+copy-mechanics change only: CPU local fields remain authoritative, while the
+device receives the same active no-pair D1S field subset through the existing
+`state.field_arrays_d1s_compact_no_pair_bulk` packet instead of the full
+22-array `state.field_arrays` upload. Policy tests remain green (`137` tests,
+wall `0.70 s`), and the clean GPU rebuild passed (`1:17.63`, max RSS
+`592612 KB`, known `iz_abdc` warning only). The Cr50 D1S no-Coulomb traced
+probe drops H2D from `23.693 MiB` to `9.630 MiB`; the repeated
+`state.field_arrays=58x/15.576 MiB` boundary is replaced by
+`state.field_arrays_d1s_compact_no_pair_bulk=31x/1.514 MiB`, with identical
+printed final energy (`-542.724908`). Default `gpu-audit` shows the same
+`9.630/16.001 MiB` transfer profile and remains solver-clean. CPU comparison
+still shows the known small-D1S row-tail blocker (`56/62` rows), so this is
+real source-default performance progress but not a publication promotion or
+full-residency fix. The next no-Coulomb target is the remaining density mirror
+or a row-clean device field/expect owner, not another full-field upload
+cleanup.
+
+Previous validation increment: HFB-644 adds a default-off HFB643 companion
 selected-lane local-pack equivalence trace. The trace copies only the selected
 resident no-pair D1S device fields and selected `brout`/`rk` scalars, then
 recomputes the original CPU local-pack scalar on host scratch using those

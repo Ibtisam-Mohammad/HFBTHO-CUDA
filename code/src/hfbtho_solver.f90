@@ -15212,9 +15212,11 @@ Contains
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
-    compact_d1s_field_sync_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
-         (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. (.Not. switch_on_temperature) .And. &
-         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+    compact_d1s_field_sync_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (((coulomb_gaussian .And. (n00 <= 12) .And. (icou == -4)) .Or. &
+         ((.Not. coulomb_gaussian) .And. (icou == 0)))) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)

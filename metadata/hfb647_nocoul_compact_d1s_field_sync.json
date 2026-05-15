@@ -1,0 +1,114 @@
+{
+  "id": "HFB-647",
+  "title": "Extend compact D1S field upload to no-Coulomb CPU-field fallback",
+  "date_utc": "2026-05-15",
+  "classification": "source-default-copy-mechanics-performance",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Extends compact_d1s_field_sync_active from the previous D1S icou=-4 Coulomb-Gaussian envelope to also cover zero-temperature D1S no-Coulomb icou=0 CPU-field fallback. The existing CpV0(0)=CpV0(1)=0 no-pair gate then routes the upload through gpu_state_sync_d1s_compact_no_pair_field_arrays, so vn/vp/vsn/vsp are uploaded as one packet and inactive dv/derivative/tensor fields are zeroed on device instead of copied."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updates structural policy coverage so the compact D1S field-sync guard includes the no-Coulomb icou=0 branch."
+    }
+  ],
+  "physics_scope": {
+    "force": "D1S",
+    "coulomb": "icou=0 no-Coulomb",
+    "temperature": "zero-temperature only",
+    "excluded": [
+      "WEL/restart",
+      "constraints",
+      "blocking",
+      "projection-like runtime",
+      "pairing regularization",
+      "TMR pairing"
+    ],
+    "method": "Copy-mechanics replacement only. CPU local fields remain the row authority; the device receives the same active D1S fields through the existing compact/no-pair packet path."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "137 tests passed",
+      "wall": "0:00.70",
+      "max_rss_kb": 29160
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:17.63",
+      "max_rss_kb": 592612,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu(1893) unused variable iz_abdc"
+      ]
+    }
+  },
+  "runs": {
+    "pre_change_profile_probe": {
+      "root": "audit_runs/hfb647_live_profile_probe_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-large-device-expect-trace",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "59/no-reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 23.693,
+      "d2h_mib": 16.808,
+      "top_transfer": "H2D state.field_arrays 58x 15.576 MiB",
+      "solver_elapsed_sec": 14.9,
+      "wrapper_wall": "0:18.06"
+    },
+    "post_change_profile_probe": {
+      "root": "audit_runs/hfb647_compact_nocoul_field_probe_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-large-device-expect-trace",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "56/no-reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 9.63,
+      "d2h_mib": 16.001,
+      "top_transfer": "H2D state.field_arrays_d1s_compact_no_pair_bulk 31x 1.514 MiB; one-time pack geometry now dominates top H2D",
+      "solver_elapsed_sec": 14.2,
+      "wrapper_wall": "0:17.06"
+    },
+    "post_change_default_gpu_audit": {
+      "root": "audit_runs/hfb647_default_gpu_audit_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "56/no-reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 9.63,
+      "d2h_mib": 16.001,
+      "solver_elapsed_sec": 12.4,
+      "wrapper_wall": "0:15.65"
+    },
+    "cpu_anchor": {
+      "root": "audit_runs/hfb647_cpu_anchor_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "cpu-gogny",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "62/no-reference",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "solver_elapsed_sec": 6.5,
+      "wrapper_wall": "0:07.60"
+    }
+  },
+  "comparison": {
+    "h2d_reduction_mib": 14.063,
+    "h2d_reduction_percent": 59.35,
+    "removed_boundary": "repeated full 22-field state.field_arrays H2D packet in no-Coulomb D1S CPU-field fallback",
+    "remaining_boundary": "D2H remains dominated by full density host mirrors in this fallback profile; small D1S no-Coulomb strict row/tail behavior remains preflight-blocked and not publication-promoted.",
+    "cpu_compare": "GPU and CPU final printed energies match exactly in the truth-set summary; rows remain different at 56/62, consistent with the already documented small-D1S no-Coulomb row-tail blocker."
+  },
+  "conclusion": [
+    "This is real source-default performance/residency progress for D1S icou=0 fallback copy mechanics.",
+    "It is not a full GPU-residency promotion because CPU field authority and full density D2H remain in the fallback path.",
+    "The next no-Coulomb performance target is the remaining density mirror or a row-clean device field/expect owner, not another full-field upload cleanup."
+  ]
+}
