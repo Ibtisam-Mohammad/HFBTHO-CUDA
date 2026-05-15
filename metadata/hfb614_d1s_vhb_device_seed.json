@@ -1,0 +1,136 @@
+{
+  "id": "HFB-614",
+  "title": "Seed constant D1S vhb kinetic fields on device",
+  "date_utc": "2026-05-15T08:57:00Z",
+  "summary": "HFB-614 removes the remaining one-time compact D1S vhbn/vhbp host-to-device seed when the host kinetic-field arrays are constant. D1S has zero Ctau in the active compact paths, so vhbn/vhbp reduce to hb0n/hb0p constants; the implementation verifies that property at runtime and falls back to the previous audited H2D copy if a future path provides nonconstant arrays.",
+  "changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added gpu_seed_vhb_constants(), a small CUDA kernel that fills resident d_vhbn/d_vhbp from scalar hb0n/hb0p values."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Exposed gpu_seed_vhb_constants() through the Fortran/C bridge."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "summary": "Routed both compact D1S field sync paths through a guarded constant-array check. Constant vhb arrays are now generated on device; nonconstant arrays keep the previous audited state.field_arrays_d1s_compact_vhb_seed H2D fallback."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a static regression test requiring the device seed, the constant-array guard, and the retained H2D fallback."
+    }
+  ],
+  "physics_rationale": {
+    "safe_scope": "The change is algebraically equivalent only when vhbn and vhbp are constant across the quadrature mesh. That is verified immediately before device seeding. If the arrays are nonconstant, the original H2D path is used.",
+    "not_a_shortcut": "No row policy, residual tolerance, Broyden logic, finite-range exchange/pairing calculation, or force constants were changed.",
+    "remaining_authority_boundary": "The dominant HFB-108 blocker remains the CPU-authoritative field loop: repeated D2H densit.ro_dj_bulk followed by H2D state.field_arrays_d1s_compact_no_pair_bulk."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "passed",
+        "tests": 129,
+        "wall_seconds": 1.55
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_seconds": 44.95,
+      "max_rss_kb": 580188
+    },
+    "accepted_runs": [
+      {
+        "name": "hfb614_vhb_device_seed_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny",
+        "env": {
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "solver_status": "ended_without_errors",
+        "wall_seconds_tool": 12.74,
+        "elapsed_seconds_case": 11.0,
+        "max_rss_kb": 398044,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=0",
+        "gpu": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 85.7,
+        "gpu_mean_util_pct": 63.1,
+        "gpu_max_util_pct": 83,
+        "gpu_min_mem_mib": 2713,
+        "gpu_max_mem_mib": 3688,
+        "gpu_mem_delta_mib": 975,
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 3,
+        "h2d_mib": 1.189,
+        "d2h_mib": 1.211,
+        "transfer_time_sec": 1.019680,
+        "removed_transfer": "state.field_arrays_d1s_compact_vhb_seed is absent from transfer_summary.tsv",
+        "hfb613_h2d_mib": 1.213,
+        "top_transfers": [
+          "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+          "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+        ]
+      },
+      {
+        "name": "hfb614_vhb_device_seed_pb208_20260515",
+        "case": "pb208_coul_exact",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb598_pb208_default_compact_field_active_20260515/gpu-audit",
+        "env": {
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "solver_status": "ended_without_errors",
+        "wall_seconds_tool": 18.84,
+        "elapsed_seconds_case": 17.2,
+        "max_rss_kb": 490420,
+        "energy": -1648.700670,
+        "energy_diff": 0.0,
+        "final_observable_diff": 6.821210e-13,
+        "rows": "39/39",
+        "row_status": "0",
+        "row_reason": "exact_rows=39",
+        "gpu": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 80.0,
+        "gpu_mean_util_pct": 69.4,
+        "gpu_max_util_pct": 96,
+        "gpu_min_mem_mib": 2713,
+        "gpu_max_mem_mib": 4738,
+        "gpu_mem_delta_mib": 2025,
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 5,
+        "h2d_mib": 1.326,
+        "d2h_mib": 1.269,
+        "transfer_time_sec": 0.088636,
+        "removed_transfer": "state.field_arrays_d1s_compact_vhb_seed is absent from transfer_summary.tsv",
+        "hfb613_h2d_mib": 1.351,
+        "top_transfers": [
+          "D2H densit.ro_dj_bulk 21x 1.025 MiB",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 21x 1.025 MiB",
+          "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+        ]
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV\" audit_runs/hfb614_vhb_device_seed_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb614_vhb_device_seed_pb208_20260515/gpu-audit/pb208_coul_exact -g '*.*'",
+      "status": "passed_no_matches"
+    }
+  },
+  "interpretation": "This is real residency progress, but intentionally small. It removes a one-time H2D array seed and confirms the remaining transfer floor is not vhb; it is the repeated density-to-CPU and CPU-field-to-GPU boundary."
+}

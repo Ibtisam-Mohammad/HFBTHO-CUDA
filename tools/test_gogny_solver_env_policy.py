@@ -1617,6 +1617,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If(d1s_compact_field_bulk_async_pending) Then", free_state)
         self.assertIn("If(d1s_no_pair_field_bulk_async_pending) Then", free_state)
 
+    def test_hfb614_d1s_vhb_constants_seed_on_device_with_fallback(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        compact_sync = state.split("Subroutine gpu_state_sync_d1s_compact_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_field_arrays", 1
+        )[0]
+        no_pair_sync = state.split("Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1
+        )[0]
+        const_check = state.split("Logical Function d1s_vhb_arrays_are_constant", 1)[1].split(
+            "End Function d1s_vhb_arrays_are_constant", 1
+        )[0]
+
+        self.assertIn("Subroutine gpu_seed_vhb_constants", bridge)
+        self.assertIn('Bind(C, Name="gpu_seed_vhb_constants")', bridge)
+        self.assertIn("void gpu_seed_vhb_constants", kernels)
+        self.assertIn("k_seed_vhb_constants<<<blocks, threads>>>", kernels)
+        self.assertIn("Call gpu_seed_vhb_constants(c_nghl", compact_sync)
+        self.assertIn("Call gpu_seed_vhb_constants(c_nghl", no_pair_sync)
+        self.assertIn("Maxval(Abs(h_vhbn - h_vhbn(1))) <= vhbn_tol", const_check)
+        self.assertIn("Maxval(Abs(h_vhbp - h_vhbp(1))) <= vhbp_tol", const_check)
+        self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", compact_sync)
+        self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", no_pair_sync)
+
     def test_hfb593_d1s_field_density_power_is_single_source(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

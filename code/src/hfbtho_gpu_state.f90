@@ -11,6 +11,7 @@ Module HFBTHO_GPU_State
        gpu_allocate_pinned_double, gpu_free_pinned_double, &
        gpu_copy_matrix_h2d_async, gpu_default_stream_synchronize, &
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
+       gpu_seed_vhb_constants, &
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
@@ -1168,6 +1169,7 @@ Contains
     Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_dvn(:), h_dvp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
     Integer(ipr) :: audit_t0
     Integer(C_INT) :: c_nghl
+    Logical :: vhb_constant_seed
 
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
@@ -1193,11 +1195,18 @@ Contains
     Call gpu_transfer_audit_end('state.field_arrays_d1s_compact', 'H2D', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
 
     If(.Not. d1s_compact_vhb_seeded) Then
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
-       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
-       Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_vhb_seed', 'H2D', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       d1s_compact_vhb_seeded = .True.
+       vhb_constant_seed = d1s_vhb_arrays_are_constant(h_vhbn, h_vhbp)
+       If(vhb_constant_seed) Then
+          Call gpu_seed_vhb_constants(c_nghl, Real(h_vhbn(1), C_DOUBLE), Real(h_vhbp(1), C_DOUBLE), &
+               d_vhbn_persist, d_vhbp_persist)
+          d1s_compact_vhb_seeded = .True.
+       Else
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
+          Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
+          Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_vhb_seed', 'H2D', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          d1s_compact_vhb_seeded = .True.
+       End If
     End If
 
   End Subroutine gpu_state_sync_d1s_compact_field_arrays
@@ -1212,6 +1221,7 @@ Contains
     Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
     Integer(ipr) :: audit_t0
     Integer(C_INT) :: c_nghl
+    Logical :: vhb_constant_seed
 
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
@@ -1246,11 +1256,18 @@ Contains
     End If
 
     If(.Not. d1s_compact_vhb_seeded) Then
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
-       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
-       Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_vhb_seed', 'H2D', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       d1s_compact_vhb_seeded = .True.
+       vhb_constant_seed = d1s_vhb_arrays_are_constant(h_vhbn, h_vhbp)
+       If(vhb_constant_seed) Then
+          Call gpu_seed_vhb_constants(c_nghl, Real(h_vhbn(1), C_DOUBLE), Real(h_vhbp(1), C_DOUBLE), &
+               d_vhbn_persist, d_vhbp_persist)
+          d1s_compact_vhb_seeded = .True.
+       Else
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
+          Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
+          Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_vhb_seed', 'H2D', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          d1s_compact_vhb_seeded = .True.
+       End If
     End If
 
     If(.Not. hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
@@ -1272,6 +1289,20 @@ Contains
        Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRp_persist)
     End If
   End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays
+
+  Logical Function d1s_vhb_arrays_are_constant(h_vhbn, h_vhbp)
+    Real(pr), Intent(In) :: h_vhbn(:), h_vhbp(:)
+    Real(pr) :: vhbn_tol, vhbp_tol
+
+    d1s_vhb_arrays_are_constant = .False.
+    If(Size(h_vhbn) <= 0 .Or. Size(h_vhbp) /= Size(h_vhbn)) Return
+
+    vhbn_tol = 1.0e-12_pr * Max(1.0_pr, Abs(h_vhbn(1)))
+    vhbp_tol = 1.0e-12_pr * Max(1.0_pr, Abs(h_vhbp(1)))
+    d1s_vhb_arrays_are_constant = &
+         Maxval(Abs(h_vhbn - h_vhbn(1))) <= vhbn_tol .And. &
+         Maxval(Abs(h_vhbp - h_vhbp(1))) <= vhbp_tol
+  End Function d1s_vhb_arrays_are_constant
 
   !----------------------------------------------------------------------------
   ! Keep the small local-field scalar packet resident across repeated field

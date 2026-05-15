@@ -750,6 +750,26 @@ HFB-498 transfer/residency update:
   at `45/45`, and the remaining D2H floor is
   `hfbdiag.final_canonical_packet 0.062 MiB/26x`.
 
+HFB-614 transfer/residency update:
+
+- [x] Added guarded device seeding for compact D1S `vhbn/vhbp` constants.
+  Runtime constancy is required; otherwise the previous audited
+  `state.field_arrays_d1s_compact_vhb_seed` H2D fallback remains active.
+- [x] Validated Cr50 D1S `icou=-4`: solver clean, energy diff `0`, final
+  observable diff `9.999999e-07`, rows `45/45` with the known near-threshold
+  tail, sustained GPU, wall `12.74 s`, max RSS `398044 KB`, H2D/D2H
+  `1.189/1.211 MiB`.
+- [x] Validated Pb208 D1S `icou=-4`: solver clean, energy diff `0`, final
+  observable diff `6.821210e-13`, exact rows `39/39`, sustained GPU,
+  wall `18.84 s`, max RSS `490420 KB`, H2D/D2H `1.326/1.269 MiB`.
+- [x] Confirmed `state.field_arrays_d1s_compact_vhb_seed` is absent from both
+  accepted transfer summaries; dominant remaining transfers are still
+  `D2H densit.ro_dj_bulk` and
+  `H2D state.field_arrays_d1s_compact_no_pair_bulk`.
+- [ ] Do not overstate this as HFB-108 progress beyond cleanup: it removes a
+  one-time seed only. The CPU-authoritative D1S field boundary still dominates
+  the residency blocker.
+
 ## Expected Next Milestones
 
 | Order | Milestone | Success condition | Expected impact if solved |

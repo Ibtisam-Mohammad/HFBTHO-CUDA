@@ -211,6 +211,22 @@ void gpu_pack_density_ro_dj_bulk(int nghl, double* d_ro, double* d_dj, double* d
     CHECK_CUDA(cudaGetLastError());
 }
 
+__global__ void k_seed_vhb_constants(int nghl, double hb0n, double hb0p, double* d_vhbn, double* d_vhbp) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+
+    d_vhbn[idx] = hb0n;
+    d_vhbp[idx] = hb0p;
+}
+
+void gpu_seed_vhb_constants(int nghl, double hb0n, double hb0p, double* d_vhbn, double* d_vhbp) {
+    if (nghl <= 0) return;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_seed_vhb_constants<<<blocks, threads>>>(nghl, hb0n, hb0p, d_vhbn, d_vhbp);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 __global__ void k_unpack_d1s_compact_fields(
     int nghl, const double* d_packet, double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
     double* d_vsn, double* d_vsp, double* d_vrn, double* d_vrp,

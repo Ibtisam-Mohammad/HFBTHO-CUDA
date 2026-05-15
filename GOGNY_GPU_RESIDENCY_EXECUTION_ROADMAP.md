@@ -5120,16 +5120,27 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
-## Latest Source/Evidence Update: HFB-613
+## Latest Source/Evidence Update: HFB-614
 
-HFB-613 removes a hidden repeated H2D transfer from the resident compact no-pair
-D1S device-field path. The 32-double `field.scalars` packet is now cached and
-re-uploaded only when the consumed scalar payload changes. For compact no-pair
-D1S, the dynamic `ala(1:2)` slots are cleared before the cache comparison
-because that field kernel does not consume lambda; this changed the audited
-Cr50 `field.scalars` traffic from `21x/0.005 MiB` during the first audited
-cache attempt to `1x/256 bytes`, while preserving Cr50 `45/45` rows and Pb208
-`39/39` rows.
+HFB-614 removes the remaining one-time compact D1S `vhbn/vhbp` H2D seed when
+those kinetic-field arrays are constant. The implementation checks constancy at
+runtime and uses a small device fill from the scalar `hb0n/hb0p` values; the old
+audited `state.field_arrays_d1s_compact_vhb_seed` H2D path remains as fallback
+for any nonconstant future path. This is physics-preserving for the accepted D1S
+compact paths because `Ctau=0`, so `vhb` reduces to `hb0`.
+
+Validation: Cr50 D1S `icou=-4` stayed `45/45` with the known near-threshold
+tail, final observable diff `9.999999e-07`, sustained GPU, and H2D dropped from
+HFB-613 `1.213 MiB` to `1.189 MiB`. Pb208 D1S `icou=-4` stayed exact
+`39/39`, final observable diff `6.821210e-13`, sustained GPU, and H2D dropped
+from HFB-613 `1.351 MiB` to `1.326 MiB`. In both transfer summaries
+`state.field_arrays_d1s_compact_vhb_seed` is absent.
+
+HFB-613 previously removed hidden repeated H2D scalar traffic from the resident
+compact no-pair D1S device-field path. The 32-double `field.scalars` packet is
+cached and re-uploaded only when the consumed scalar payload changes. For
+compact no-pair D1S, the dynamic `ala(1:2)` slots are cleared before the cache
+comparison because that field kernel does not consume lambda.
 
 The same work rechecked residual-tail threshold promotion. Cr50 with
 `HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-8` is row-clean but gives no
