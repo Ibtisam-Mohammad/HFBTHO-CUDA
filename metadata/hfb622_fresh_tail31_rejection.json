@@ -1,0 +1,107 @@
+{
+  "id": "HFB-622",
+  "date_utc": "2026-05-15",
+  "title": "Reject fresh D1S icou=-4 MIN_ITER=31 tail promotion",
+  "branch": "experimental-symphony-orchestration",
+  "commit_under_test": "b684822aa4eaae6865edcfcafd362352ce810be8",
+  "purpose": "Test whether the lower-transfer D1S Coulomb-Gaussian residual tail boundary at MIN_ITER=31 can be promoted after HFB-621, and prevent stale-binary evidence from contaminating the performance roadmap.",
+  "build": {
+    "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+    "status": "passed",
+    "wall_seconds": 59.13,
+    "max_rss_kb": 588728,
+    "executable_sha256": "42580b085d10118afa7df57a4c3eeb71b88065f58452435f0b735baa6458d114",
+    "known_warnings": [
+      "hfbtho_gpu_kernels.cu(1772): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "fresh_runs": [
+    {
+      "name": "hfb622_fresh_default_control_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit",
+      "environment": {
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds_case": 10.7,
+      "wall_seconds_tool": 14.60,
+      "max_rss_kb": 373016,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "45/45",
+      "row_status": "exact_rows=45",
+      "gpu": "sustained",
+      "gpu_active_percent": 100.0,
+      "gpu_mean_util_percent": 67.3,
+      "gpu_max_memory_mib": 3599,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_time_seconds": 0.048062,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 20x/0.977 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB"
+      ]
+    },
+    {
+      "name": "hfb622_fresh_min31_default_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit",
+      "environment": {
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK": "1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds_case": 11.5,
+      "wall_seconds_tool": 13.71,
+      "max_rss_kb": 373088,
+      "energy": -441.183150,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "49/45",
+      "row_status": "near_threshold_tail:first_mismatch=40,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "gpu": "sustained",
+      "gpu_active_percent": 100.0,
+      "gpu_mean_util_percent": 69.9,
+      "gpu_max_memory_mib": 3677,
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.017,
+      "transfer_time_seconds": 0.049922,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB"
+      ],
+      "rejection_reason": "The one-packet transfer saving changes strict-row behavior and shifts final energy/observables by 1e-6, so it is not publication-promotable."
+    }
+  ],
+  "invalid_scratch_runs": [
+    {
+      "names": [
+        "hfb622_min31_fused_off_20260515",
+        "hfb622_min31_cpu_order_20260515",
+        "hfb622_min31_final_sync_20260515"
+      ],
+      "reason": "These were run before rebuilding after the tracked executable had been restored for the HFB-621 commit. Their executable_sha256 was 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1 and transfer summaries were empty, so they are excluded from physics/performance evidence."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV\" audit_runs/hfb622_fresh_default_control_20260515/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb622_fresh_min31_default_20260515/gpu-audit/cr50_d1s_n08_icou_m4 -g '*.*'",
+    "status": "passed_no_matches"
+  },
+  "conclusion": {
+    "promotion": "Do not lower the source-default D1S residual-tail minimum iteration below 32.",
+    "performance": "MIN_ITER=31 would save one density/field boundary crossing but is not physics-equivalent.",
+    "next_target": "Repair the source-authority difference that makes iteration-31 resident density/local-field feedback non-equivalent; do not continue threshold-only tuning."
+  }
+}

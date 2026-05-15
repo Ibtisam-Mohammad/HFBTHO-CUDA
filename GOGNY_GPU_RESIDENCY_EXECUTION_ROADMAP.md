@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 10:16 UTC
+Last updated: 2026-05-15 10:24 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-621 repairs the default-off fixed-point input
+Latest validation increment: HFB-622 rechecks the tempting D1S `icou=-4`
+lower-transfer tail boundary with a fresh rebuilt executable after HFB-621.
+The source-default Cr50 control remains publication-clean against the HFB-619
+reference (`45/45` exact rows, energy diff `0`, final-observable diff `0`,
+sustained GPU, `H2D/D2H=1.042/1.064 MiB`). The unsafe `MIN_ITER=31`
+probe removes one density/field round trip (`densit.ro_dj_bulk` and
+`state.field_arrays_d1s_compact_no_pair_bulk` drop from `20x/0.977 MiB` each
+to `19x/0.928 MiB` each), but it is row/energy rejected (`49/45`,
+energy/final-observable diff `1.0e-6`, first mismatch row `40`). Therefore
+there is no safe source promotion below the validated HFB-618/HFB-619
+`MIN_ITER=32` floor. Invalid stale-binary HFB-622 scratch probes are explicitly
+excluded from evidence; future performance probes must rebuild before running
+because the tracked executable is restored before commits. The next real target
+is not another boundary-threshold tweak; it is the source-authority difference
+that makes iteration-31 resident density/local-field feedback non-equivalent.
+
+Previous validation increment: HFB-621 repairs the default-off fixed-point input
 trace so device-owned HFBdiag input is no longer misreported from a stale host
 `brin` mirror. The new `device_brin_valid`/`device_brin_idx` fields are emitted
 at `iter_entry`, `brin_pre_hfbdiag`, and `hfbdiag_input` only when
