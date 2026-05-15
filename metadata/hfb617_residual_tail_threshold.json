@@ -1,0 +1,90 @@
+{
+  "id": "HFB-617",
+  "title": "Promote conservative D1S residual-tail threshold and add rkak sync boundary telemetry",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB616_RKAK_SYNC_TRACE with START/END controls to fingerprint the explicit CPU-owned rk/ak host-to-device sync block.",
+    "Registered HFB616 telemetry in the solver environment policy and static policy tests.",
+    "Promoted the HFB596 D1S residual-tail default threshold from 1.0e-10 to 1.0e-6 so the validated Cr50 icou=-4 tail can enter device-field/mirror-none mode at iteration 33 instead of 35 when the residual is already below threshold."
+  ],
+  "validation": {
+    "static": {
+      "unittest": "python3 -m unittest tools.test_gogny_solver_env_policy -q: 131 tests OK",
+      "json": "python3 -m json.tool tools/gogny_solver_env_policy.json: OK",
+      "diff_check": "git diff --check: OK"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:54.05",
+      "max_rss_kb": 588692,
+      "warning": "known CUDA warning: hfbtho_gpu_kernels.cu(1772) iz_abdc declared but never referenced",
+      "executable_sha256": "6763593eea0a75255977644a34bbc53b10e2489a32db2c380c0e6cf3ea96158c"
+    },
+    "runs": [
+      {
+        "name": "hfb616-cr50-rkak-sync-trace-full-window",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "env": {
+          "HFBTHO_HFB616_RKAK_SYNC_TRACE": "1",
+          "HFBTHO_HFB616_RKAK_SYNC_TRACE_START": "1",
+          "HFBTHO_HFB616_RKAK_SYNC_TRACE_END": "60",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "output_root": "audit_runs/hfb616_cr50_rkak_sync_trace_full_window_20260515",
+        "status": "ended_without_errors",
+        "rows": "45/45",
+        "energy_diff": 0,
+        "final_observable_diff": 0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.189,
+        "d2h_mib": 1.211,
+        "interpretation": "No HFB616 marker appeared in the full-window trace while residency logs reported rkak=device throughout, so the active repeated boundary is not the explicit rk/ak host-sync block."
+      },
+      {
+        "name": "hfb617-cr50-default-promoted-threshold",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "env": {
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "output_root": "audit_runs/hfb617_cr50_default_promoted_threshold_20260515",
+        "status": "ended_without_errors",
+        "rows": "45/45",
+        "energy_diff": 0,
+        "final_observable_diff": 1.158469e-10,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.091,
+        "d2h_mib": 1.113,
+        "top_transfer_change": "source-default densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk are 21x/1.025 MiB each",
+        "interpretation": "The promoted source default activates device-field/mirror-none at iteration 33 without the threshold env override."
+      },
+      {
+        "name": "hfb617-cr50-residual-tail-1e-6",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "env": {
+          "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "output_root": "audit_runs/hfb617_cr50_residual_tail_1e6_20260515",
+        "status": "ended_without_errors",
+        "rows": "45/45",
+        "energy_diff": 0,
+        "final_observable_diff": 0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.091,
+        "d2h_mib": 1.113,
+        "top_transfer_change": "densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk drop from 23x/1.123 MiB to 21x/1.025 MiB each",
+        "interpretation": "Residual-gated activation at iteration 33 is row-safe for the Cr50 D1S icou=-4 default reference and removes two repeated density/local-field boundary crossings."
+      }
+    ]
+  },
+  "publication_status": "incremental-performance-progress-not-HFB108-promotion",
+  "remaining_blocker": "Full publication promotion still requires row-safe removal of the repeated density/local-field source-authority boundary before iteration 33 and broader matrix validation beyond the Cr50 icou=-4 preflight."
+}

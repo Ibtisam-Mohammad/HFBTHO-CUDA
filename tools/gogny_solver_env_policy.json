@@ -600,6 +600,11 @@
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."
     },
     {
+      "pattern": "^HFBTHO_HFB616_RKAK_SYNC_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact host/device fingerprint for the accepted CPU-owned HFBdiag rk/ak sync into resident Gogny finite-range consumers; exposes the remaining CPU boundary without changing production defaults."
+    },
+    {
       "pattern": "^HFBTHO_THERMAL_RKAK_[A-Z0-9_]+$",
       "status": "validation-opt-in",
       "note": "Finite-temperature rk/ak validation probes."

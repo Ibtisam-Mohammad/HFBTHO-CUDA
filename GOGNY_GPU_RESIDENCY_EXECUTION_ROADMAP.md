@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 09:15 UTC
+Last updated: 2026-05-15 09:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-615 rejects the no-host-rho/no-host-ak
+Latest validation increment: HFB-617 promotes the HFB-596 residual-gated
+late-tail threshold from `1.0e-10` to `1.0e-6` for the guarded Cr50 D1S
+`icou=-4` path. This advances the device-field/mirror-none tail from iteration
+35 to iteration 33 while preserving exact `45/45` row replay, energy diff `0`,
+and final-observable diff `1.158469e-10` against the accepted default reference.
+The repeated `densit.ro_dj_bulk` and
+`state.field_arrays_d1s_compact_no_pair_bulk` packets drop from `23x/1.123 MiB`
+each to `21x/1.025 MiB` each (`H2D/D2H=1.091/1.113 MiB`). HFB-616 also adds
+default-off `HFBTHO_HFB616_RKAK_SYNC_TRACE` telemetry for the explicit CPU
+`rk/ak` host-sync block; full-window Cr50 tracing emitted no marker while
+`GOGNY_RESIDENCY` reported `rkak=device` throughout, confirming the current hot
+boundary is density/local-field source authority, not `rk/ak` host sync.
+
+Previous validation increment: HFB-615 rejects the no-host-rho/no-host-ak
 final-packet narrowing as a general D1S `icou=-4` default strategy. The first
 Cr50 probe exposed a real CUDA shape bug: compact/no-rho final packets were
 allocated only for `nd >= 3` blocks but the producer/consumer still attempted

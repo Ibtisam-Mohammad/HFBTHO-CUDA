@@ -1468,15 +1468,16 @@ Contains
                                  fixed_point_txn_commit, fixed_point_txn_finish, &
                                  fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index, &
                                  fixed_point_txn_seed_trace_in_range, fixed_point_txn_seed_trace_index, &
+                                 hfb616_rkak_sync_trace_in_range, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
                                  hfb596_d1s_residual_tail_default_update
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
-    Use Iso_C_Binding, Only : C_Int, C_Double
+    Use Iso_C_Binding, Only : C_Int, C_Double, C_Associated
 #if(USE_GPU==1)
     Use HFBTHO_GPU, Only : gpu_debug_last_error, gpu_broyden_last_residual, &
                            gpu_broyden_last_residual_pair, gpu_broyden_latch_report, &
-                           gpu_broyden_latch_config
+                           gpu_broyden_latch_config, gpu_matrix_global_stats_d2h
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
                                  gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
@@ -1510,6 +1511,7 @@ Contains
     Real(pr) :: hfb355_host_brin_at_idx, hfb355_host_brout_minus_brin
     Real(pr) :: trace_prev_etot, trace_delta_etot, trace_delta_n, trace_delta_p, trace_delta_total
     Real(pr) :: trace_res_l2, trace_res_max, trace_res_sum, trace_res_abs_sum, trace_res_diff
+    Real(pr) :: hfb616_value
     Integer(ipr), Parameter :: stop_trace_buffer_capacity = 128
     Real(pr) :: stop_trace_host_residual, stop_trace_host_res_abs
     Integer(ipr) :: trace_res_n, trace_i, stop_trace_i, stop_trace_n, stop_trace_idx
@@ -1518,6 +1520,7 @@ Contains
     Integer(ipr) :: hfb355_trace_start, hfb355_trace_end
     Integer(ipr) :: hfb356_latch_trace_start, hfb356_latch_trace_end
     Integer(ipr) :: fixed_txn_trace_start, fixed_txn_trace_end, fixed_txn_trace_idx, fixed_txn_res_n
+    Integer(ipr) :: hfb616_row, hfb616_col, hfb616_linear
     Integer(ipr) :: hfb350_broyden_size
     Integer(ipr) :: xmix_res_n, xmix_i, xmix_host_idx
     Integer(ipr) :: hfb355_res_n, hfb355_i, hfb355_host_idx
@@ -1540,6 +1543,8 @@ Contains
     Logical :: stop_buffer_brin_ready(stop_trace_buffer_capacity), stop_buffer_fields_ready(stop_trace_buffer_capacity)
     Integer(C_Int) :: stop_device_valid_c, stop_device_iter_c, stop_device_n_c, stop_device_idx_c
     Real(C_Double) :: stop_device_residual_c, stop_device_si_c
+    Real(C_Double) :: hfb616_rk_host_stats(4), hfb616_ak_host_stats(4)
+    Real(C_Double) :: hfb616_rk_dev_stats(4), hfb616_ak_dev_stats(4)
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: launch_gap_trace_enabled
@@ -2438,6 +2443,56 @@ Contains
              Call Flush(6)
           End If
           Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, 'iter')
+          If(hfb616_rkak_sync_trace_in_range(iiter) .And. &
+               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) Then
+             hfb616_rk_host_stats = 0.0_C_Double
+             hfb616_ak_host_stats = 0.0_C_Double
+             hfb616_rk_dev_stats = 0.0_C_Double
+             hfb616_ak_dev_stats = 0.0_C_Double
+             hfb616_linear = 0
+             Do hfb616_col = 1, Size(Main_State%rk, 2)
+                Do hfb616_row = 1, Size(Main_State%rk, 1)
+                   hfb616_linear = hfb616_linear + 1
+                   hfb616_value = Main_State%rk(hfb616_row, hfb616_col)
+                   hfb616_rk_host_stats(1) = hfb616_rk_host_stats(1) + hfb616_value
+                   hfb616_rk_host_stats(2) = hfb616_rk_host_stats(2) + hfb616_value * hfb616_value
+                   hfb616_rk_host_stats(3) = hfb616_rk_host_stats(3) + hfb616_value * Real(hfb616_linear, Kind=pr)
+                   If(Abs(hfb616_value) > Abs(hfb616_rk_host_stats(4))) hfb616_rk_host_stats(4) = hfb616_value
+                End Do
+             End Do
+             hfb616_linear = 0
+             Do hfb616_col = 1, Size(Main_State%ak, 2)
+                Do hfb616_row = 1, Size(Main_State%ak, 1)
+                   hfb616_linear = hfb616_linear + 1
+                   hfb616_value = Main_State%ak(hfb616_row, hfb616_col)
+                   hfb616_ak_host_stats(1) = hfb616_ak_host_stats(1) + hfb616_value
+                   hfb616_ak_host_stats(2) = hfb616_ak_host_stats(2) + hfb616_value * hfb616_value
+                   hfb616_ak_host_stats(3) = hfb616_ak_host_stats(3) + hfb616_value * Real(hfb616_linear, Kind=pr)
+                   If(Abs(hfb616_value) > Abs(hfb616_ak_host_stats(4))) hfb616_ak_host_stats(4) = hfb616_value
+                End Do
+             End Do
+             Call gpu_matrix_global_stats_d2h(Int(Size(Main_State%rk), C_Int), &
+                  Main_State%d_rk, hfb616_rk_dev_stats)
+             Call gpu_matrix_global_stats_d2h(Int(Size(Main_State%ak), C_Int), &
+                  Main_State%d_ak, hfb616_ak_dev_stats)
+             Write(*,'(a,1x,5(a,i0,1x),a,l1)') '[HFB616_RKAK_SYNC_TRACE]', &
+                  'iter=', iiter, 'rk_rows=', Size(Main_State%rk, 1), 'rk_cols=', Size(Main_State%rk, 2), &
+                  'ak_rows=', Size(Main_State%ak, 1), 'ak_cols=', Size(Main_State%ak, 2), &
+                  'rkak_ready=', gpu_state_rkak_is_ready()
+             Write(*,'(a,1x,a,i0,1x,8(a,es23.15,1x))') '[HFB616_RKAK_SYNC_TRACE_RK]', &
+                  'iter=', iiter, &
+                  'host_sum=', hfb616_rk_host_stats(1), 'dev_sum=', hfb616_rk_dev_stats(1), &
+                  'host_sq=', hfb616_rk_host_stats(2), 'dev_sq=', hfb616_rk_dev_stats(2), &
+                  'host_wsum=', hfb616_rk_host_stats(3), 'dev_wsum=', hfb616_rk_dev_stats(3), &
+                  'host_max=', hfb616_rk_host_stats(4), 'dev_max=', hfb616_rk_dev_stats(4)
+             Write(*,'(a,1x,a,i0,1x,8(a,es23.15,1x))') '[HFB616_RKAK_SYNC_TRACE_AK]', &
+                  'iter=', iiter, &
+                  'host_sum=', hfb616_ak_host_stats(1), 'dev_sum=', hfb616_ak_dev_stats(1), &
+                  'host_sq=', hfb616_ak_host_stats(2), 'dev_sq=', hfb616_ak_dev_stats(2), &
+                  'host_wsum=', hfb616_ak_host_stats(3), 'dev_wsum=', hfb616_ak_dev_stats(3), &
+                  'host_max=', hfb616_ak_host_stats(4), 'dev_max=', hfb616_ak_dev_stats(4)
+             Call Flush(6)
+          End If
           If(iter_trace_enabled) Then
              Call system_clock(wct_tmp2,countrate,countmax)
              Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] rkak_sync_end', ' iter=', iiter, &

@@ -895,6 +895,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB513_QP_RKAK_TRACE_RK]", hfbdiag)
         self.assertIn("audit-telemetry", policy_statuses)
 
+    def test_hfb616_rkak_sync_trace_is_audit_telemetry(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB616_RKAK_SYNC_TRACE")
+        }
+        iteration = solver.split("Subroutine iter(lpr,history)", 1)[1].split("End Subroutine iter", 1)[0]
+        self.assertIn("HFBTHO_HFB616_RKAK_SYNC_TRACE", utilities)
+        self.assertIn("HFBTHO_HFB616_RKAK_SYNC_TRACE_START", utilities)
+        self.assertIn("HFBTHO_HFB616_RKAK_SYNC_TRACE_END", utilities)
+        self.assertIn("hfb616_rkak_sync_trace_in_range", iteration)
+        self.assertIn("gpu_matrix_global_stats_d2h", iteration)
+        self.assertIn("[HFB616_RKAK_SYNC_TRACE]", iteration)
+        self.assertIn("[HFB616_RKAK_SYNC_TRACE_RK]", iteration)
+        self.assertIn("[HFB616_RKAK_SYNC_TRACE_AK]", iteration)
+        self.assertIn("audit-telemetry", policy_statuses)
+
     def test_hfb501_icou2_final_packet_reuses_guarded_device_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
@@ -1445,7 +1463,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
         self.assertIn("hfb596_d1s_residual_tail_default_enabled = .True.", utilities)
         self.assertIn("hfb596_d1s_residual_tail_min_iter = 33_ipr", utilities)
-        self.assertIn("hfb596_d1s_residual_tail_threshold = 1.0e-10_pr", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_threshold = 1.0e-6_pr", utilities)
         self.assertIn("HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD", utilities)
         self.assertIn("hfb595_d1s_late_tail_default_is_enabled()", utilities)
         self.assertIn("hfb596_d1s_residual_tail_default_active(iteration)", utilities)

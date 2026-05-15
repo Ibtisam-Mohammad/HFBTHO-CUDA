@@ -148,6 +148,10 @@ Module HFBTHO_utilities
   Logical, Save :: hfb513_qp_rkak_trace_enabled = .False.
   Integer(ipr), Save :: hfb513_qp_rkak_trace_start = 1
   Integer(ipr), Save :: hfb513_qp_rkak_trace_end = 1
+  Logical, Save :: hfb616_rkak_sync_trace_initialized = .False.
+  Logical, Save :: hfb616_rkak_sync_trace_enabled = .False.
+  Integer(ipr), Save :: hfb616_rkak_sync_trace_start = 1
+  Integer(ipr), Save :: hfb616_rkak_sync_trace_end = 1
   Logical, Save :: thermal_rkak_device_build_initialized = .False.
   Logical, Save :: thermal_rkak_device_build_enabled = .False.
   Logical, Save :: thermal_rkak_cpu_arith_enabled = .False.
@@ -404,7 +408,7 @@ Module HFBTHO_utilities
   Logical, Save :: hfb596_d1s_residual_tail_default_initialized = .False.
   Logical, Save :: hfb596_d1s_residual_tail_default_enabled = .True.
   Integer(ipr), Save :: hfb596_d1s_residual_tail_min_iter = 33_ipr
-  Real(pr), Save :: hfb596_d1s_residual_tail_threshold = 1.0e-10_pr
+  Real(pr), Save :: hfb596_d1s_residual_tail_threshold = 1.0e-6_pr
   Integer(ipr), Save :: hfb596_d1s_residual_tail_iter = -1_ipr
   Logical, Save :: hfb596_d1s_residual_tail_ready = .False.
   Logical, Save :: hfb604_d1s_unsafe_early_tail_initialized = .False.
@@ -994,6 +998,33 @@ Contains
          (iteration >= hfb513_qp_rkak_trace_start) .And. &
          (iteration <= hfb513_qp_rkak_trace_end)
   End Function hfb513_qp_rkak_trace_in_range
+  !=======================================================================
+  !> Initialize HFB-616 host-sync rk/ak boundary fingerprint telemetry.
+  !=======================================================================
+  Subroutine init_hfb616_rkak_sync_trace()
+    If(hfb616_rkak_sync_trace_initialized) Return
+    hfb616_rkak_sync_trace_enabled = .False.
+    hfb616_rkak_sync_trace_start = 1
+    hfb616_rkak_sync_trace_end = 1
+    Call load_rkak_golden_logical_env('HFBTHO_HFB616_RKAK_SYNC_TRACE', &
+         hfb616_rkak_sync_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB616_RKAK_SYNC_TRACE_START', &
+         hfb616_rkak_sync_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB616_RKAK_SYNC_TRACE_END', &
+         hfb616_rkak_sync_trace_end)
+    hfb616_rkak_sync_trace_initialized = .True.
+  End Subroutine init_hfb616_rkak_sync_trace
+  !=======================================================================
+  !> True when compact host-sync rk/ak fingerprints should be emitted.
+  !=======================================================================
+  Logical Function hfb616_rkak_sync_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb616_rkak_sync_trace()
+    hfb616_rkak_sync_trace_in_range = hfb616_rkak_sync_trace_enabled .And. &
+         (iteration >= hfb616_rkak_sync_trace_start) .And. &
+         (iteration <= hfb616_rkak_sync_trace_end)
+  End Function hfb616_rkak_sync_trace_in_range
   !=======================================================================
   !> Initialize finite-temperature device-side rk/ak build.
   !=======================================================================
@@ -4062,7 +4093,7 @@ Contains
     Call load_rkak_golden_integer_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER', &
          hfb596_d1s_residual_tail_min_iter)
     If(hfb596_d1s_residual_tail_min_iter < 1) hfb596_d1s_residual_tail_min_iter = Huge(0_ipr)
-    hfb596_d1s_residual_tail_threshold = 1.0e-10_pr
+    hfb596_d1s_residual_tail_threshold = 1.0e-6_pr
     Call load_rkak_golden_real_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD', &
          hfb596_d1s_residual_tail_threshold)
     If(hfb596_d1s_residual_tail_threshold < zero) hfb596_d1s_residual_tail_threshold = zero
