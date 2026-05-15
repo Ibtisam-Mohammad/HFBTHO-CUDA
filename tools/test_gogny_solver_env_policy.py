@@ -1817,7 +1817,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "void gpu_expect_multipole_reductions", 1
         )[0]
         self.assertIn("static double* d_expect_scalar_out_cached", reductions)
+        self.assertIn("static double* h_expect_scalar_out_cached", reductions)
         self.assertIn("d_expect_scalar_out_count_cached < count", helper)
+        self.assertIn("gpu_expect_host_out_buffer((size_t)nout)", reductions)
+        self.assertIn("cudaHostAlloc((void**)&h_expect_scalar_out_cached", reductions)
+        self.assertIn("cudaFreeHost(h_expect_scalar_out_cached)", reductions)
+        self.assertIn("gpu_expect_release_host_out_buffer();", finalizer)
+        self.assertIn("memcpy(out_vals, h_out, out_bytes)", reductions)
         self.assertIn("cudaFree(d_expect_scalar_out_cached)", finalizer)
         self.assertIn("gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1))", expect_body)
         self.assertIn("k_finalize_expect_scalar_reductions", reductions)

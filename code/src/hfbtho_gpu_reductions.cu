@@ -15,6 +15,9 @@ static double* d_density_sums_cached = nullptr;
 static size_t d_density_sums_count_cached = 0;
 static double* d_expect_scalar_out_cached = nullptr;
 static size_t d_expect_scalar_out_count_cached = 0;
+static double* h_expect_scalar_out_cached = nullptr;
+static size_t h_expect_scalar_out_count_cached = 0;
+static bool h_expect_scalar_out_pinned_cached = false;
 static double* d_expect_geff_inv_cached = nullptr;
 static size_t d_expect_geff_inv_count_cached = 0;
 static double* d_expect_local_scalars_cached = nullptr;
@@ -99,6 +102,49 @@ static double* gpu_expect_device_buffer(double** buffer, size_t* capacity,
         *capacity = count;
     }
     return *buffer;
+}
+
+static void gpu_expect_release_host_out_buffer() {
+    if (h_expect_scalar_out_cached == nullptr) return;
+    if (h_expect_scalar_out_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_expect_scalar_out_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: expect scalar host output cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_expect_scalar_out_cached);
+    }
+    h_expect_scalar_out_cached = nullptr;
+    h_expect_scalar_out_count_cached = 0;
+    h_expect_scalar_out_pinned_cached = false;
+}
+
+static double* gpu_expect_host_out_buffer(size_t count) {
+    if (count == 0) return nullptr;
+    if (h_expect_scalar_out_count_cached >= count && h_expect_scalar_out_cached != nullptr) {
+        return h_expect_scalar_out_cached;
+    }
+
+    gpu_expect_release_host_out_buffer();
+    cudaError_t host_err = cudaHostAlloc((void**)&h_expect_scalar_out_cached,
+                                         count * sizeof(double), cudaHostAllocDefault);
+    if (host_err == cudaSuccess) {
+        h_expect_scalar_out_pinned_cached = true;
+        h_expect_scalar_out_count_cached = count;
+        return h_expect_scalar_out_cached;
+    }
+
+    h_expect_scalar_out_cached = (double*)malloc(count * sizeof(double));
+    h_expect_scalar_out_pinned_cached = false;
+    if (h_expect_scalar_out_cached == nullptr) {
+        fprintf(stderr, "CUDA Error: expect scalar host output allocation failed count=%zu pinned_err=%s\n",
+                count, cudaGetErrorString(host_err));
+        h_expect_scalar_out_count_cached = 0;
+        return nullptr;
+    }
+    h_expect_scalar_out_count_cached = count;
+    return h_expect_scalar_out_cached;
 }
 
 static size_t gpu_jx_align8(size_t value) {
@@ -1081,12 +1127,17 @@ static bool gpu_expect_finalize_and_copy(const char* label, int nout, int blocks
 
     const size_t out_offset = (size_t)nout * (size_t)blocks;
     const size_t out_bytes = (size_t)nout * sizeof(double);
+    double* h_out = gpu_expect_host_out_buffer((size_t)nout);
+    double* copy_target = (h_out != nullptr) ? h_out : out_vals;
     double copy_start = gpu_audit_seconds_now_c();
-    cudaError_t copy_err = cudaMemcpy(out_vals, d_out + out_offset, out_bytes, cudaMemcpyDeviceToHost);
+    cudaError_t copy_err = cudaMemcpy(copy_target, d_out + out_offset, out_bytes, cudaMemcpyDeviceToHost);
     if (copy_err != cudaSuccess) {
         fprintf(stderr, "CUDA Error: %s result copy failed: %s\n",
                 label, cudaGetErrorString(copy_err));
         return false;
+    }
+    if (h_out != nullptr) {
+        memcpy(out_vals, h_out, out_bytes);
     }
     if (audit_label != nullptr) {
         gpu_transfer_audit_print_c("D2H", audit_label, out_bytes,
@@ -2015,6 +2066,9 @@ extern "C" {
             cudaFree(d_expect_scalar_out_cached);
             d_expect_scalar_out_cached = nullptr;
             d_expect_scalar_out_count_cached = 0;
+        }
+        if (h_expect_scalar_out_cached != nullptr) {
+            gpu_expect_release_host_out_buffer();
         }
         if (d_expect_geff_inv_cached != nullptr) {
             cudaFree(d_expect_geff_inv_cached);

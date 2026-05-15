@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 12:35 UTC
+Last updated: 2026-05-15 12:40 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-637 changes the remaining accepted
+Latest validation increment: HFB-638 routes the generic GPU expectation
+scalar-reduction D2H result copy through a reusable `cudaHostAlloc` host
+packet with malloc fallback, then copies the tiny result into the original
+Fortran output array. This is a copy-mechanics cleanup only: deterministic
+block-partial reduction order, Coulomb/local/pairing/basic/multipole formulas,
+rows, energies, and final observables are unchanged. Fresh validation after
+rebuild (`0:52.58`, max RSS `590108 KB`, known `iz_abdc` warning only): Cr50
+D1S `icou=2` remains exact against HFB-637 (`26/26`, energy `-441.141157`,
+final-observable diff `0`, sustained GPU, `H2D/D2H=0.025/0.029 MiB`, wrapper
+wall `0:09.08`) and exercises the `expect.coulomb.reductions` packet
+(`26x/0.001 MiB`). Cr50 D1S `icou=-4` remains exact (`45/45`, energy
+`-441.183151`, final-observable diff `0`, sustained GPU,
+`H2D/D2H=1.042/1.064 MiB`, wrapper wall `0:12.02`). Transfer labels/counts
+stay unchanged by design. Marker scans are clean and the env-policy unittest
+suite passed `132` tests. The HFB-108 blocker remains the pre-iteration-32
+`densit.ro_dj_bulk` D2H plus `state.field_arrays_d1s_compact_no_pair_bulk` H2D
+boundary.
+
+Previous validation increment: HFB-637 changes the remaining accepted
 `gamdel.brin_cpu_mix` startup H2D handoff from direct pageable host `brin`
 staging to a reusable `gpu_allocate_pinned_double` packet with allocatable
 fallback. This is a copy-mechanics cleanup only: the CPU Broyden result is

@@ -1,0 +1,85 @@
+{
+  "id": "HFB-638",
+  "title": "Pin generic GPU expectation scalar-result D2H staging",
+  "date_utc": "2026-05-15",
+  "status": "accepted",
+  "branch": "experimental-symphony-orchestration",
+  "source_changes": [
+    "code/src/hfbtho_gpu_reductions.cu: add reusable h_expect_scalar_out_cached cudaHostAlloc host result packet with malloc fallback and finalizer cleanup.",
+    "code/src/hfbtho_gpu_reductions.cu: route gpu_expect_finalize_and_copy D2H into the reusable host packet before copying into the original Fortran output array.",
+    "tools/test_gogny_solver_env_policy.py: assert pinned expectation result staging, host fallback copy, and finalizer release."
+  ],
+  "physics_scope": "Copy-mechanics only. Deterministic block-partial reduction order, Coulomb/basic/pairing/local/multipole formulas, rows, energies, and final observables are unchanged.",
+  "validation": {
+    "unit_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "132 tests OK",
+      "wall_time": "1.521 s"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "pass",
+      "wall_time": "0:52.58",
+      "max_rss_kb": 590108,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb637_pinned_gamdel_brin_icou2_20260515/gpu-audit",
+        "run_dir": "audit_runs/hfb638_pinned_expect_scalar_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -441.141157,
+        "rows": "26/26",
+        "rows_physics_diff_status": 0,
+        "final_observable_diff": "0.000000e+00",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 60.5,
+        "gpu_max_util_pct": 84,
+        "gpu_mem_min_mib": 2489,
+        "gpu_mem_max_mib": 3329,
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 0.025,
+        "transfer_d2h_mib": 0.029,
+        "transfer_time_sec": 0.039202,
+        "expect_coulomb_reductions": "26x/0.001 MiB/0.002293 s",
+        "wrapper_wall_time": "0:09.08",
+        "max_rss_kb": 362784
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb637_pinned_gamdel_brin_cr50_20260515/gpu-audit",
+        "run_dir": "audit_runs/hfb638_pinned_expect_scalar_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -441.183151,
+        "rows": "45/45",
+        "rows_physics_diff_status": 0,
+        "final_observable_diff": "0.000000e+00",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 69.1,
+        "gpu_max_util_pct": 85,
+        "gpu_mem_min_mib": 2489,
+        "gpu_mem_max_mib": 3427,
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 1.042,
+        "transfer_d2h_mib": 1.064,
+        "transfer_time_sec": 0.047983,
+        "wrapper_wall_time": "0:12.02",
+        "max_rss_kb": 374004
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -n \"CUDA Error|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb638_pinned_expect_scalar_icou2_20260515 audit_runs/hfb638_pinned_expect_scalar_cr50_20260515 -g '*.*' || true",
+      "result": "clean"
+    }
+  },
+  "remaining_blocker": "HFB-108 remains blocked by the pre-iteration-32 densit.ro_dj_bulk D2H plus state.field_arrays_d1s_compact_no_pair_bulk H2D CPU field-authority boundary."
+}
