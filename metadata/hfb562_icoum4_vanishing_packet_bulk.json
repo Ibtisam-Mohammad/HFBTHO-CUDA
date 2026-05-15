@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-562",
+  "created_utc": "2026-05-15T01:05:00Z",
+  "title": "Bulk vanishing-pairing D1S icou=-4 final packet publication",
+  "classification": "default-off validation probe; vanishing final-reporting D2H call-count reduction",
+  "physics_basis": {
+    "problem": "HFB-561 bulked paired mode-6 final packets but deliberately left Pb208 on HFB-560 per-block mode-1 final packet publication because the paired layout corrupted vanishing-pairing canonical observables.",
+    "hypothesis": "The D1S icou=-4 vanishing-pairing branch can be bulked separately by decoding the actual mode-1 packet layout: full canonical-density matrix plus four final metadata vectors.",
+    "result": "Accepted as validation-only progress. Pb208 remains energy, rows, and final-observable clean while changing final packet publication from 50 per-block D2H calls to 2 bulk D2H calls.",
+    "interpretation": "The HFB-561 Pb208 failure was a packet-layout mismatch, not a finite-range field error. Separating paired mode 6 and vanishing mode 1 preserves the CPU final observable contract while reducing D2H call count."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Adds HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK as a default-off gate requiring the validated HFB-560 full final packet path."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds small_final_icoum4_vanishing_packet_bulk_chain, mode-1 bulk sizing, and mode-1 host decode for canonical density matrix, particle-number/eigenvalue metadata, and final max-overlap reporting columns."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK as validation-opt-in."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds policy/source regression coverage for the HFB-562 prerequisite, vanishing-pairing guard, packet sizing, and decode hook."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "102 tests passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_default_path_regression",
+        "result": "34 tests passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB562_BUILD_VANISHING_BULK wall=%e maxrss=%M' make -B -C code/src hfbtho_gpu USE_GPU=1",
+      "result": "passed",
+      "wall_seconds": 71.46,
+      "maxrss_kib": 579844,
+      "warnings": "known CUDA unused-variable warning iz_abdc only"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "pb208_coul_exact",
+      "mode": "gpu-audit",
+      "gate": "HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1, HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1, HFBTHO_HFB479_J_DEVICE_RKAK=1, HFBTHO_EXPECT_SKIP_ITER_J=1",
+      "run_dir": "audit_runs/hfb562_pb208_icoum4_vanishing_packet_bulk_20260515/gpu-audit/pb208_coul_exact",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "39/39",
+      "rows_status": "0",
+      "final_observable_diff": 1.614353e-11,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.642,
+      "d2h_mib": 1.823,
+      "wall_seconds": 22.31,
+      "maxrss_kib": 482392,
+      "final_packet_transfer": "D2H hfbdiag.small_final_packet_bulk 0.233 MiB/2x",
+      "comparison_to_hfb560": "HFB-560 Pb208 used D2H hfbdiag.final_canonical_packet 0.233 MiB/50x; HFB-562 preserves bytes but reduces final-packet D2H calls to 2."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "gate": "HFB562 requested without HFB561; paired branch falls back to HFB-560 per-block publication",
+      "run_dir": "audit_runs/hfb562_cr50_icoum4_vanishing_packet_bulk_regression_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": 9.999999e-07,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.699,
+      "d2h_mib": 1.788,
+      "wall_seconds": 15.24,
+      "maxrss_kib": 367816,
+      "final_packet_transfer": "D2H hfbdiag.final_canonical_packet 0.076 MiB/34x"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "gate": "HFB560+HFB561+HFB562 combined",
+      "run_dir": "audit_runs/hfb562_combo_cr50_icoum4_final_packet_bulk_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": 9.999999e-07,
+      "final_packet_transfer": "D2H hfbdiag.small_final_packet_bulk 0.076 MiB/2x"
+    },
+    {
+      "case": "pb208_coul_exact",
+      "mode": "gpu-audit",
+      "gate": "HFB560+HFB561+HFB562 combined",
+      "run_dir": "audit_runs/hfb562_combo_pb208_icoum4_final_packet_bulk_20260515/gpu-audit/pb208_coul_exact",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "39/39",
+      "rows_status": "0",
+      "final_observable_diff": 1.546141e-11,
+      "final_packet_transfer": "D2H hfbdiag.small_final_packet_bulk 0.233 MiB/2x"
+    }
+  ],
+  "accepted_claims": [
+    "HFB-562 reduces vanishing-pairing D1S icou=-4 final packet D2H call count for Pb208 from 50 calls to 2 bulk calls while preserving CPU final observables.",
+    "HFB-561 and HFB-562 compose: paired Cr50 and vanishing Pb208 both use the bulk final packet under the combined validation gates.",
+    "HFB-562 does not claim byte reduction; it reduces final-packet copy/call overhead and keeps the same final-output payload."
+  ],
+  "remaining_blockers": [
+    "Dominant D2H remains densit.ro and densit.dj from the HFB-556 CPU-tail field boundary.",
+    "Full final-output residency still requires moving canonical-output consumers to a coherent device-owned transaction.",
+    "HFB562 is default-off until broader D1S icou=-4 matrix coverage exists."
+  ],
+  "next_steps": [
+    "Return to HFB-312/HFB-556 field-tail residency because final packet call-count overhead is now bulked for both tested paired and vanishing icou=-4 branches.",
+    "Use HFB560+HFB561+HFB562 as the final-packet validation stack when measuring future icou=-4 field-residency changes."
+  ]
+}

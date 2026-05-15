@@ -378,6 +378,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb560_icoum4_full_final_packet_enabled = .False.
   Logical, Save :: hfb561_icoum4_full_packet_bulk_initialized = .False.
   Logical, Save :: hfb561_icoum4_full_packet_bulk_enabled = .False.
+  Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_initialized = .False.
+  Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3684,6 +3686,38 @@ Contains
     Call init_hfb561_icoum4_full_packet_bulk()
     hfb561_icoum4_full_packet_bulk_is_enabled = hfb561_icoum4_full_packet_bulk_enabled
   End Function hfb561_icoum4_full_packet_bulk_is_enabled
+  !=======================================================================
+  !> Initialize HFB-562 bulk publication for D1S icou=-4 vanishing final packet.
+  !>
+  !> This is deliberately separate from HFB-561 because the vanishing-pairing
+  !> final branch uses mode 1, not paired mode 6.
+  !=======================================================================
+  Subroutine init_hfb562_icoum4_vanishing_packet_bulk()
+    Logical :: requested
+
+    If(hfb562_icoum4_vanishing_packet_bulk_initialized) Return
+    requested = .False.
+
+    hfb562_icoum4_vanishing_packet_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK', requested)
+    If(requested .And. hfb560_icoum4_full_final_packet_is_enabled()) Then
+       hfb562_icoum4_vanishing_packet_bulk_enabled = .True.
+    Else If(requested) Then
+       Write(*,'(a)') '[HFB562_ICOUM4_VANISHING_PACKET_BULK_REJECTED] ' // &
+            'HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK was requested but is ignored.'
+       Write(*,'(a)') '[HFB562_ICOUM4_VANISHING_PACKET_BULK_REJECTED] ' // &
+            'Enable the validated HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET path first.'
+       Call Flush(6)
+    End If
+    hfb562_icoum4_vanishing_packet_bulk_initialized = .True.
+  End Subroutine init_hfb562_icoum4_vanishing_packet_bulk
+  !=======================================================================
+  !> True when D1S icou=-4 mode-1 vanishing final packets may be bulk-copied.
+  !=======================================================================
+  Logical Function hfb562_icoum4_vanishing_packet_bulk_is_enabled()
+    Call init_hfb562_icoum4_vanishing_packet_bulk()
+    hfb562_icoum4_vanishing_packet_bulk_is_enabled = hfb562_icoum4_vanishing_packet_bulk_enabled
+  End Function hfb562_icoum4_vanishing_packet_bulk_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================
