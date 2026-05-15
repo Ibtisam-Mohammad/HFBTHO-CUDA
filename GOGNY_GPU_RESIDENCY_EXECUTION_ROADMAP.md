@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-617 promotes the HFB-596 residual-gated
+Latest validation increment: HFB-618 promotes the HFB-596 residual-gated
+late-tail minimum iteration from `33` to `32` while keeping the HFB-617
+threshold `1.0e-6`. Cr50 D1S `icou=-4` with `MIN_ITER=32` is solver-clean
+with exact `45/45` rows, energy diff `0`, final-observable diff
+`1.230433e-09`, sustained GPU, and `H2D/D2H=1.042/1.064 MiB`; the repeated
+`densit.ro_dj_bulk` and `state.field_arrays_d1s_compact_no_pair_bulk` packets
+drop from `21x/1.025 MiB` each to `20x/0.977 MiB` each. The immediately earlier
+Cr50 probe, `MIN_ITER=31`, is rejected at `49/45` rows with
+`near_threshold_tail:first_mismatch=40`, so `32` is the current first safe
+boundary. Source-default validation with rebuilt executable
+`eea543c448cf4f003c483ca335312986f047b2a24985e50757c404732aa9541b` reproduces
+the same Cr50 profile. Pb208 D1S `icou=-4` was also checked against a fresh CPU
+reference and source-default validation replays exact `39/39` rows with energy
+diff `0`, final-observable diff `1.023182e-11`, sustained GPU, and
+`H2D/D2H=1.277/1.220 MiB`.
+
+Previous validation increment: HFB-617 promotes the HFB-596 residual-gated
 late-tail threshold from `1.0e-10` to `1.0e-6` for the guarded Cr50 D1S
 `icou=-4` path. This advances the device-field/mirror-none tail from iteration
 35 to iteration 33 while preserving exact `45/45` row replay, energy diff `0`,

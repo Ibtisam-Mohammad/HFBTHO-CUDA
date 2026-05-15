@@ -1462,7 +1462,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
 
         self.assertIn("hfb596_d1s_residual_tail_default_enabled = .True.", utilities)
-        self.assertIn("hfb596_d1s_residual_tail_min_iter = 33_ipr", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_min_iter = 32_ipr", utilities)
         self.assertIn("hfb596_d1s_residual_tail_threshold = 1.0e-6_pr", utilities)
         self.assertIn("HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD", utilities)
         self.assertIn("hfb595_d1s_late_tail_default_is_enabled()", utilities)

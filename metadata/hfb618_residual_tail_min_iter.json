@@ -1,0 +1,135 @@
+{
+  "id": "HFB-618",
+  "title": "Promote first row-safe D1S residual-tail minimum iteration",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "source_changes": [
+    "Promoted HFB596 D1S residual-tail minimum iteration from 33 to 32.",
+    "Kept the HFB617 residual threshold at 1.0e-6 and preserved the HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER override for future boundary probes."
+  ],
+  "build_validation": {
+    "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+    "status": "passed after source promotion",
+    "wall_time": "0:53.87",
+    "max_rss_kb": 588696,
+    "warning": "known CUDA warning: hfbtho_gpu_kernels.cu(1772) iz_abdc declared but never referenced",
+    "executable_sha256": "eea543c448cf4f003c483ca335312986f047b2a24985e50757c404732aa9541b"
+  },
+  "static_validation": {
+    "unittest": "python3 -m unittest tools.test_gogny_solver_env_policy -q: 131 tests OK",
+    "json_metadata": "python3 -m json.tool metadata/hfb618_residual_tail_min_iter.json: OK",
+    "json_policy": "python3 -m json.tool tools/gogny_solver_env_policy.json: OK",
+    "diff_check": "git diff --check: OK"
+  },
+  "boundary_evidence": [
+    {
+      "name": "hfb618-cr50-residual-tail-min32",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "32",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "output_root": "audit_runs/hfb618_cr50_residual_tail_min32_20260515",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "energy_diff": 0,
+      "final_observable_diff": 1.230433e-09,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "top_transfer_change": "densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk are 20x/0.977 MiB each",
+      "interpretation": "First candidate earlier tail boundary remains exact-row clean for Cr50."
+    },
+    {
+      "name": "hfb618-cr50-residual-tail-min31",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "output_root": "audit_runs/hfb618_cr50_residual_tail_min31_20260515",
+      "status": "ended_without_errors",
+      "rows": "49/45",
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.017,
+      "rejection": "near_threshold_tail:first_mismatch=40,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "interpretation": "MIN_ITER=31 is not promotable; MIN_ITER=32 is the current first row-safe boundary."
+    },
+    {
+      "name": "hfb618-pb208-residual-tail-min32-cpu-ref",
+      "case": "pb208_coul_exact",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny",
+      "env": {
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "32",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "output_root": "audit_runs/hfb618_pb208_residual_tail_min32_cpu_ref_20260515",
+      "status": "ended_without_errors",
+      "rows": "39/39",
+      "energy_diff": 0,
+      "final_observable_diff": 1.182343e-11,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.277,
+      "d2h_mib": 1.220,
+      "interpretation": "The same MIN_ITER=32 boundary is row-clean for a heavy D1S Coulomb-Gaussian reference."
+    }
+  ],
+  "source_default_validation": [
+    {
+      "name": "hfb618-cr50-default-min32",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "output_root": "audit_runs/hfb618_cr50_default_min32_20260515",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "energy_diff": 0,
+      "final_observable_diff": 1.230433e-09,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 77.2,
+      "top_transfer_change": "source-default densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk are 20x/0.977 MiB each"
+    },
+    {
+      "name": "hfb618-pb208-default-min32-cpu-ref",
+      "case": "pb208_coul_exact",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny",
+      "env": {
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+      },
+      "output_root": "audit_runs/hfb618_pb208_default_min32_cpu_ref_20260515",
+      "status": "ended_without_errors",
+      "rows": "39/39",
+      "energy_diff": 0,
+      "final_observable_diff": 1.023182e-11,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.277,
+      "d2h_mib": 1.220,
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 74.6,
+      "top_transfer_change": "source-default densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk are 20x/0.977 MiB each"
+    }
+  ],
+  "error_scan": "rg -n \"CUDA|cuSOLVER|fatal|NaN|SIGSEGV|STOP|ERROR\" on source-default Cr50 and Pb208 run directories returned no matches.",
+  "publication_status": "incremental-performance-progress-not-HFB108-promotion",
+  "remaining_blocker": "MIN_ITER=31 is still row-rejected; full residency still requires resolving the density/local-field source-authority divergence before iteration 32."
+}
