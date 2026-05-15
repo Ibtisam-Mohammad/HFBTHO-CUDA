@@ -1,0 +1,53 @@
+{
+  "id": "HFB-570",
+  "title": "Reject D1S no-pair device spin-orbit reconstruction as a strict default",
+  "date_utc": "2026-05-15",
+  "decision": "rejected-no-source-default",
+  "physics_summary": {
+    "candidate": "For Cr50/Pb208 D1S icou=-4 no-local-pairing tail iterations, upload only CPU vn/vp and reconstruct vsn/vsp on device from resident ro and Crdj.",
+    "cpu_formula_check": "At the active Cr50 tail iteration, CPU vsn/vsp matched Crdj(0)*(rho_n+rho_p) +/- Crdj(1)*(rho_n-rho_p) exactly within the diagnostic print: vsn=0 and vsp=0 max formula difference.",
+    "rejection_reason": "The algebra is physically correct for this D1S no-pair envelope, but recomputing the spin-orbit field on CUDA changes the strict convergence tail. This is a CPU/GPU floating-point source-order sensitivity and is not acceptable for publication-promotable default behavior."
+  },
+  "runs": {
+    "cr50_unconditional_default": {
+      "run_dir": "audit_runs/hfb570_cr50_spin_orbit_device_default_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "43/45",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.845,
+      "d2h_mib": 1.650,
+      "decision": "rejected"
+    },
+    "cr50_residual_gated": {
+      "run_dir": "audit_runs/hfb570_cr50_spin_orbit_device_gated_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "38/45",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 1.333,
+      "d2h_mib": 1.404,
+      "decision": "rejected"
+    },
+    "cr50_tail_gated": {
+      "run_dir": "audit_runs/hfb570_cr50_spin_orbit_device_tailgated_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "38/45",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 1.333,
+      "d2h_mib": 1.404,
+      "decision": "rejected"
+    },
+    "cr50_formula_diagnostic": {
+      "run_dir": "audit_runs/hfb570_cr50_formula_diff_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "rows": "38/45",
+      "row_status": "near_threshold_tail",
+      "diagnostic": "[HFB570_SPIN_ORBIT_FORMULA_DIFF] iter=12 vsn=0 vsp=0",
+      "decision": "confirms formula; still rejected"
+    }
+  },
+  "source_outcome": {
+    "kept": "No HFB570 device spin-orbit reconstruction code or environment switch is kept in source.",
+    "related_safe_change": "The residency trace now emits field_source=cpu_field_h2d/device_field/host_field so HFB556 CPU-tail H2D boundaries are not misread as device-owned field physics.",
+    "next_valid_performance_path": "Do not halve the compact field H2D by recomputing CPU tail fields on CUDA unless strict tail equivalence is demonstrated. The next real residency target remains eliminating the CPU-tail local-field source boundary itself, not partially recomputing its spin-orbit subfield."
+  }
+}

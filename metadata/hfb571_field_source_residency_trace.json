@@ -1,0 +1,53 @@
+{
+  "id": "HFB-571",
+  "title": "Separate Gogny field readiness from field physics source in residency trace",
+  "date_utc": "2026-05-15",
+  "status": "accepted-diagnostic",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 adds field_source to [GOGNY_RESIDENCY] gamdel trace lines.",
+    "field_source=device_field means the local field arrays were produced by the device field owner.",
+    "field_source=cpu_field_h2d means CPU local fields were copied to device for resident packing, which is the current HFB556 Coulomb-Gaussian tail boundary.",
+    "field_source=host_field means neither device field ownership nor the compact CPU-field H2D path is active."
+  ],
+  "reason": "Before this change, tail iterations printed field_path=device because the pack consumed resident device buffers, even though the local-field physics source was CPU and required densit.ro_dj_bulk D2H plus state.field_arrays_d1s_compact_no_pair_bulk H2D. That wording hid the real residency blocker and made burst interpretation ambiguous.",
+  "validation": {
+    "static_policy": {
+      "command": "python -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "106 tests passed",
+      "wall_sec": 1.25,
+      "maxrss_kb": 26740
+    },
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu -j2",
+      "result": "passed",
+      "wall_sec": 45.44,
+      "maxrss_kb": 578844,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc unused"
+    },
+    "cr50_d1s_n08_icou_m4": {
+      "run_dir": "audit_runs/hfb571_cr50_field_source_trace_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb568_cr50_final_brin_d2d_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "energy_diff": 0,
+      "final_observable_diff": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.699,
+      "d2h_mib": 1.748,
+      "field_source_boundary": "iterations 12 onward report field_source=cpu_field_h2d"
+    },
+    "pb208_coul_exact": {
+      "run_dir": "audit_runs/hfb571_pb208_field_source_trace_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb568_pb208_final_brin_d2d_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "39/39",
+      "energy_diff": 0,
+      "final_observable_diff": "4.320100e-12",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.642,
+      "d2h_mib": 1.611,
+      "field_source_boundary": "iterations 12 onward report field_source=cpu_field_h2d"
+    }
+  },
+  "next_performance_implication": "The burst/transfer blocker is not a hidden CPU fallback in pack; it is the explicit CPU local-field source in the HFB556 tail. Future speedup work must replace the full CPU-tail field source with a strict-equivalent device field owner, not just reduce individual copied subfields."
+}

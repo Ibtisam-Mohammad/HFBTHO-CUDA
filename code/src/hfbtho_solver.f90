@@ -14702,6 +14702,7 @@ Contains
     Logical :: device_no_mixing_final_canonical_device_brin
     Logical :: device_no_mixing_final_canonical_nocoul_brin
     Logical :: device_no_mixing_final_canonical_icoum4_brin
+    Character(Len=24) :: gogny_field_source_label
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
     Logical :: read_wel_broyden_trace_active
@@ -17157,9 +17158,18 @@ Contains
 	    If(debug_solver >= 1) Call get_CPU_time('broyden',1)
 
 	    If(gogny_residency_trace_enabled_local) Then
-	       Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', &
+	       If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
+	            (compact_d1s_field_sync_active .Or. compact_d1s_no_pair_field_sync_active)) Then
+	          gogny_field_source_label = 'cpu_field_h2d'
+	       Else If(gogny_fields_device_authoritative) Then
+	          gogny_field_source_label = 'device_field'
+	       Else
+	          gogny_field_source_label = 'host_field'
+	       End If
+	       Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', &
 	            'gamdel_iter=', iiter, &
 	            'field_path=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
+	            'field_source=', Trim(gogny_field_source_label), &
 	            'pack_fallback=', Trim(Merge('yes', 'no ', used_cpu_pack_fallback)), &
 	            'brout_d2h_for_cpu_mix=', Trim(Merge('yes', 'no ', brout_d2h_for_cpu_mix)), &
 	            'brin_h2d_after_cpu_mix=', Trim(Merge('yes', 'no ', brin_h2d_after_cpu_mix)), &

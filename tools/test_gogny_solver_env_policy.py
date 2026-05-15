@@ -316,6 +316,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("state.field_arrays_d1s_compact_no_pair', 'H2D'", gpu_state)
         self.assertIn("HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK", policy)
 
+    def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("gogny_field_source_label", solver)
+        self.assertIn("field_source=", solver)
+        self.assertIn("cpu_field_h2d", solver)
+        self.assertIn("device_field", solver)
+        self.assertIn("host_field", solver)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
