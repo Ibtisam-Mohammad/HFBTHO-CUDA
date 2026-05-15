@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 16:43 UTC
+Last updated: 2026-05-15 16:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -5759,7 +5759,34 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
-## Latest Source/Evidence Update: HFB-656
+## Latest Source/Evidence Update: HFB-657
+
+HFB-657 promotes the final no-mixing `brout -> brin` handoff to D2D for the
+small D1S no-Coulomb HFB-655/HFB-656 source-default final envelope. This removes
+the one-shot final `gamdel.brout_no_mixing` D2H publication. It does not change
+iterative Broyden, field, density, or residual ownership; the guard is explicitly
+finite-range D1S, `icou=0`, non-Coulomb-Gaussian, `n00<=12`, zero-temperature,
+unconstrained, nonblocking, no WEL/restart, no projection-like runtime, no
+`DO_FITT`, no collective/fission, no canonical-wavefunction final path, and no
+forced CPU density.
+
+Validation: Cr50 D1S no-Coulomb remains solver-clean with energy diff `0`,
+final-observable diff `9.999999e-07`, and the known near-threshold row tail
+`60/62`. D2H drops from HFB-656 `1.686 MiB` to `1.660 MiB`; the
+`gamdel.brout_no_mixing` label is absent and `[HFB657_SMALL_NOCOUL_FINAL_BRIN_D2D]`
+appears once. The win is not the full `0.041 MiB` removed packet because
+`hfbdiag.pn_eval` increases to `459x/0.068 MiB`, so this is narrow final
+handoff residency progress. The Cr50 `icou=-4` guard remains `45/45`,
+H2D/D2H `1.042/1.064 MiB`, and emits no HFB657 marker. Policy tests pass
+(`139` tests), `git diff --check` passes, and the GPU build passes (`92.44 s`,
+max RSS `594452 KB`, known `iz_abdc` warning only).
+
+HFB-108 remains blocked. The dominant no-Coulomb transfer is still the
+pre-iteration-32 CPU-authoritative density/field boundary:
+`D2H:densit.ro_dj_bulk 31x/1.514 MiB` plus
+`H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 31x/0.757 MiB`.
+
+## Prior Source/Evidence Update: HFB-656
 
 HFB-656 promotes final-only small D1S no-Coulomb `expect(lpr=1)` residency
 under the existing HFB-655 source-default envelope. This deliberately does not

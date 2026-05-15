@@ -1,0 +1,122 @@
+{
+  "id": "HFB-657",
+  "title": "Promote small-D1S no-Coulomb final no-mixing brin D2D under the HFB-655 envelope",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "commit_base": "2b05e6b4ee2e4ca7670c2d0a35daa3da19fbb2d4",
+  "classification": {
+    "type": "source_default_final_no_mixing_residency",
+    "physics_neutral": true,
+    "residency_byte_reduction": true,
+    "publication_promotable": false,
+    "hfb108_unblocked": false
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Added a final-only small-D1S no-Coulomb source-default no-mixing brout-to-brin D2D handoff under the HFB-655 final packet envelope."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Kept the guard self-contained on finite-range D1S, icou=0, not Coulomb-Gaussian, n00<=12, zero-temperature, no blocking/WEL/projection/constraints, no DO_FITT, no collective/fission, and no forced CPU density."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added static coverage for the HFB-657 final-only marker and no-Coulomb guard."
+    }
+  ],
+  "physics_contract": [
+    "Only the final no-mixing brin=brout handoff is changed; iterative Broyden, density, field, and residual source authority are unchanged.",
+    "The change is enabled only when the HFB-655/HFB-656 final packet and final expect envelope is active, so final canonical/reporting consumers already use device packets or GPU reductions.",
+    "The HFB-657 marker is forbidden outside the no-Coulomb D1S path; the icou=-4 guard confirms no marker leakage after the gate fix.",
+    "This removes a host publication boundary, not the dominant pre-iteration-32 density/field CPU boundary."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB657_REBUILD wall=%e maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall_time_sec": 92.44,
+      "max_rss_kb": 594452,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu(1952) iz_abdc declared but never referenced"
+      ]
+    },
+    "policy_tests": {
+      "command": "/usr/bin/time -f 'HFB657_POLICY_FINAL wall=%e maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 139,
+      "wall_time_sec": 3.58,
+      "max_rss_kb": 27664
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "Accepted HFB-657 source-default final no-mixing brin D2D path.",
+        "command": "/usr/bin/time -f 'HFB657_FIX_NOCOUL wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb657-fix-cr50-nocoul-final-brin-d2d -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/hfbtho.out --output-root audit_runs/hfb657_fix_cr50_nocoul_final_brin_d2d_20260515 --timeout-sec 300 --sample-interval 1.0",
+        "run_dir": "audit_runs/hfb657_fix_cr50_nocoul_final_brin_d2d_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 13.1,
+        "wall_time_sec": 18.56,
+        "max_rss_kb": 364196,
+        "energy": -542.724908,
+        "energy_diff_vs_cpu": 0.0,
+        "final_observable_diff_vs_cpu": 9.999999e-07,
+        "observable_compare_overall_max_abs_diff": 1.0e-06,
+        "rows": "60/62",
+        "rows_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 92.3,
+        "gpu_mean_util_pct": 61.5,
+        "gpu_memory_mib": "2836-3709",
+        "h2d_mib": 0.805,
+        "d2h_mib": 1.660,
+        "transfer_time_sec": 0.091835,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.514 MiB/31x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.757 MiB/31x",
+          "D2H:hfbdiag.pn_eval:0.068 MiB/459x"
+        ],
+        "removed_transfer": "D2H:gamdel.brout_no_mixing absent",
+        "marker_scan": "HFB657 marker appears once in hfbtho.out; no CUDA/cuSOLVER/NaN/fatal/error markers; hfbtho.out reports HFBTHO_SOLVER ended without errors."
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "purpose": "Adjacent Coulomb-Gaussian guard proving HFB-657 does not leak into icou=-4.",
+        "run_dir": "audit_runs/hfb657_fix_cr50_icoum4_guard_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 10.4,
+        "wall_time_sec": 15.14,
+        "max_rss_kb": 373660,
+        "energy": -441.183151,
+        "energy_diff_vs_reference": 0.0,
+        "final_observable_diff_vs_reference": 9.999999e-07,
+        "rows": "45/45",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.042,
+        "d2h_mib": 1.064,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.076 MiB/2x"
+        ],
+        "marker_scan": "No HFB657 marker; no CUDA/cuSOLVER/NaN/fatal/error markers; hfbtho.out reports HFBTHO_SOLVER ended without errors."
+      }
+    ]
+  },
+  "accepted_claims": [
+    "The final small-D1S no-Coulomb gamdel.brout_no_mixing D2H publication is removed under the HFB-655/HFB-656 source-default final envelope.",
+    "Cr50 no-Coulomb total D2H drops from HFB-656 1.686 MiB to 1.660 MiB while energy, final observables, and the known 60/62 near-threshold row-tail classification are unchanged.",
+    "The adjacent Cr50 D1S icou=-4 guard remains 45/45 and shows no HFB657 marker leakage."
+  ],
+  "non_claims": [
+    "Does not make HFB-108 publication-promotable.",
+    "Does not reduce the pre-iteration-32 density/field CPU boundary.",
+    "Does not remove the startup gamdel.brin_cpu_mix H2D seed.",
+    "Does not claim coverage for blocking, finite temperature, WEL/restart, constraints, projection, fission, THO, or non-D1S forces."
+  ],
+  "next_step": "Remaining no-Coulomb hot-loop residency work is the pre-iteration-32 densit.ro_dj_bulk/compact-field boundary. One-shot startup gamdel.brin_cpu_mix is still present but smaller than the density boundary."
+}

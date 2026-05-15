@@ -15068,17 +15068,20 @@ Contains
                                  hfb584_d1s_tail_final_brin_d2d_is_enabled, &
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  hfb643_d1s_tail_cpu_order_pack_is_enabled, &
-                                 hfb594_icoum4_final_packet_default_is_enabled
+                                 hfb594_icoum4_final_packet_default_is_enabled, &
+                                 hfb655_small_nocoul_final_packet_default_is_enabled, &
+                                 force_cpu_densit_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,wct_gogny,lambdaMax, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
-                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
-	                       iLST,PNP_is_on,AMP_is_on,skyrme,icou,canonical_wavefunctions, &
-	                       keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T, &
-                       hb0n,hb0p,rho_c,pairing_regularization,pwi,ala,facECM
+	                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
+		                       iLST,PNP_is_on,AMP_is_on,skyrme,icou,canonical_wavefunctions, &
+		                       keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T, &
+	                       hb0n,hb0p,rho_c,pairing_regularization,pwi,ala,facECM,DO_FITT, &
+	                       collective_inertia,fission_fragments
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use, Intrinsic :: Iso_C_Binding, Only : C_PTR, C_NULL_PTR, C_Associated, C_F_POINTER, C_INT
 
@@ -15115,9 +15118,10 @@ Contains
     Logical :: fields_synced_for_pack
     Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
     Logical :: device_no_mixing_brin_copy
-    Logical :: device_no_mixing_final_canonical_device_brin
-    Logical :: device_no_mixing_final_canonical_nocoul_brin
-    Logical :: device_no_mixing_final_canonical_icoum4_brin
+	    Logical :: device_no_mixing_final_canonical_device_brin
+	    Logical :: device_no_mixing_final_canonical_nocoul_brin
+	    Logical :: device_no_mixing_final_canonical_nocoul_default_brin
+	    Logical :: device_no_mixing_final_canonical_icoum4_brin
     Logical :: device_no_mixing_final_canonical_hfb584_brin
     Character(Len=24) :: gogny_field_source_label
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
@@ -17019,9 +17023,18 @@ Contains
             (thermal_gogny_device_residency_active .And. thermal_device_ft_is_enabled() .And. &
             thermal_device_alambda_is_enabled()))
 
+       device_no_mixing_final_canonical_nocoul_default_brin = finite_range .And. &
+            (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+            (n00 <= 12) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
+            (.Not. canonical_wavefunctions) .And. (.Not. pairing_regularization) .And. &
+            (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+            (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+            (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled())
+
        device_no_mixing_final_canonical_nocoul_brin = (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
             (((n00 > 12) .And. gamdel_large_hfbdiag_enabled_local .And. &
             gogny_large_gpu_field_runtime_is_active()) .Or. &
+            device_no_mixing_final_canonical_nocoul_default_brin .Or. &
             ((n00 <= 12) .And. hfb471_small_nocoul_field_takeover_is_enabled() .And. &
             hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
             hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
@@ -17071,13 +17084,20 @@ Contains
 	          ! device brin, so the full host brin mirror is not refreshed.
           Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
           Call gpu_state_mark_brin_ready()
-          If(device_no_mixing_final_canonical_hfb584_brin) Then
-             Do iw=lout,lfile
-                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB584_D1S_TAIL_FINAL_BRIN_D2D]', &
-                     'iter=', iiter, 'source=resident_final_no_mixing_brin'
-                Flush(iw)
-             End Do
-          End If
+	          If(device_no_mixing_final_canonical_hfb584_brin) Then
+	             Do iw=lout,lfile
+	                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB584_D1S_TAIL_FINAL_BRIN_D2D]', &
+	                     'iter=', iiter, 'source=resident_final_no_mixing_brin'
+	                Flush(iw)
+	             End Do
+	          End If
+	          If(device_no_mixing_final_canonical_nocoul_default_brin) Then
+	             Do iw=lout,lfile
+	                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB657_SMALL_NOCOUL_FINAL_BRIN_D2D]', &
+	                     'iter=', iiter, 'source=hfb655_final_packet_default'
+	                Flush(iw)
+	             End Do
+	          End If
        Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)

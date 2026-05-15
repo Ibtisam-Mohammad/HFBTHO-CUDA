@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-656",
-  "updated_utc": "2026-05-15T16:43:00Z",
+  "latest_issue": "HFB-657",
+  "updated_utc": "2026-05-15T16:45:00Z",
+  "latest_hfb657_evidence": {
+    "metadata": "metadata/hfb657_small_nocoul_final_brin_d2d_default.json",
+    "classification": "HFB-657 promotes the final no-mixing brout-to-brin D2D handoff for small-D1S no-Coulomb runs under the HFB-655/HFB-656 final-only source-default envelope.",
+    "summary": "HFB-657 keeps the final brin=brout no-mixing handoff on device for the scoped small D1S no-Coulomb final packet/default path, removing the explicit D2H gamdel.brout_no_mixing publication without changing iterative Broyden, field, density, or residual source authority. The guard is self-contained on finite-range D1S, icou=0, not Coulomb-Gaussian, n00<=12, zero temperature, no blocking/WEL/projection/constraints, no DO_FITT, no collective/fission, no canonical-wavefunction final path, and no forced CPU density. Policy tests pass 139 tests, git diff --check passes, and the GPU build passes in 92.44 s with max RSS 594452 KB and only the known iz_abdc warning. Cr50 D1S no-Coulomb remains solver-clean with energy diff 0, final observable diff 9.999999e-07, sustained GPU, and the known 60/62 near-threshold row tail; D2H drops from HFB-656 1.686 MiB to 1.660 MiB and gamdel.brout_no_mixing is absent. The icou=-4 guard remains 45/45 with H2D/D2H 1.042/1.064 MiB and no HFB657 marker leakage. HFB-108 remains blocked by strict row-tail behavior and the pre-iteration-32 density/field authority boundary."
+  },
   "latest_hfb656_evidence": {
     "metadata": "metadata/hfb656_small_nocoul_final_expect_default.json",
     "classification": "HFB-656 promotes final-only small-D1S no-Coulomb expect(lpr=1) mirror-none residency under the already scoped HFB-655 source-default envelope, without touching non-final field authority.",

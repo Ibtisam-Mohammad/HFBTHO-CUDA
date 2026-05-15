@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 16:43 UTC
+Last updated: 2026-05-15 16:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -422,7 +422,7 @@ These are planning targets after correctness, not guarantees.
 | Path | Current reality | Plausible target |
 |---|---|---|
 | Large even-even D1S no-Coulomb | Real sustained speedup on promoted large cases. | 3x to 4x class if HFBdiag orchestration, phase2 kernels, and one-shot boundaries improve. |
-| Small D1S no-Coulomb | HFB-656 removes the final `expect(lpr=1)` density mirror under the safe HFB-655 final-only envelope; Cr50 D2H is now 1.686 MiB, dominated by pre-iteration-32 `densit.ro_dj_bulk`, and strict rows remain `60/62`. | 1.2x to 2x class after coherent fixed-point density/field ownership and no repeated density D2H. |
+| Small D1S no-Coulomb | HFB-657 removes the final `gamdel.brout_no_mixing` D2H under the safe HFB-655/HFB-656 final-only envelope; Cr50 D2H is now 1.660 MiB, dominated by pre-iteration-32 `densit.ro_dj_bulk`, and strict rows remain `60/62`. | 1.2x to 2x class after coherent fixed-point density/field ownership and no repeated density D2H. |
 | Small D1S `icou=2` | Promoted branch-limited; speed is case-dependent. | Modest speedup; broader evidence matters more than tiny-case timing. |
 | Coulomb-Gaussian branches | Pb208 branch-local evidence is useful; Cr50 `icou=-4` blocks promotion. | 1.1x to 2x class after field, expect, residual, and Broyden ownership are coherent. |
 | Finite temperature | Correctness slices exist, but thermal loop remains CPU-coupled. | 1.5x to 3x class for larger thermal cases after occupations and entropy/free energy are resident. |
