@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 04:52 UTC
+Last updated: 2026-05-15 04:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,17 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-588 fuses D1S no-pair compact-field unpack
+Latest validation increment: HFB-589 applies the HFB-588 launch-fusion pattern
+to the retained non-no-pair compact D1S field-sync variant. The compact paired
+path now stages `vn/vp/dvn/dvp/vsn/vsp` through one six-column packet and uses
+one unpack/zero kernel for the 14 inactive local-field arrays. Current
+Cr50/Pb208 D1S `icou=-4` production evidence uses the HFB555/HFB564 no-pair
+path, so HFB-589 is source-level readiness and no-regression evidence for the
+active path rather than a current transfer-byte reduction. Cr50 remains exact
+at `45/45`, sustained, and `H2D/D2H=1.683/1.791 MiB`; Pb208 full-chain remains
+exact at `39/39`, sustained, and `1.448/1.366 MiB`.
+
+Previous validation increment: HFB-588 fuses D1S no-pair compact-field unpack
 with the zeroing of 16 inactive local-field arrays. The previous HFB564 bulk
 path copied `vn/vp/vsn/vsp`, unpacked them on device, then launched 16 separate
 `gpu_zero_matrix()` calls for fields that are physically zero in the no-pair
@@ -3677,6 +3687,8 @@ Immediate next milestone:
   and zero-kernel write from the Gogny finite-range field zero path.
 - [x] HFB-588: fuse D1S no-pair compact-field unpack with inactive local-field
   zeroing, removing 16 separate zero launches per compact no-pair field sync.
+- [x] HFB-589: pack the retained non-no-pair compact D1S field-sync variant
+  and fuse its inactive local-field zeroing into the compact unpack kernel.
 - [x] HFB-418: close the resident local-pack Lipkin-Nogami p-h term gap under
   existing source guards.
 - [x] HFB-419: trim finite-temperature fallback brout seed upload to packed HFB

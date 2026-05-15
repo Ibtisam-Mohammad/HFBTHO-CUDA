@@ -1,0 +1,105 @@
+{
+  "id": "HFB-589",
+  "title": "Pack D1S compact paired local fields and fuse inactive-field zeroing",
+  "date_utc": "2026-05-15",
+  "status": "accepted-source-level-residency-performance-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gpu_state.f90 adds a persistent six-column D1S compact-field packet for vn/vp/dvn/dvp/vsn/vsp.",
+    "code/src/hfbtho_gpu_kernels.cu adds gpu_unpack_d1s_compact_fields(), which unpacks the six active fields and zeroes the 14 inactive local-field arrays in one launch.",
+    "code/src/hfbtho_gpu_bridge.f90 exposes the fused compact-field unpack/zero kernel through the Fortran/C ABI.",
+    "tools/test_gogny_solver_env_policy.py adds a structural guard that the compact paired-field path uses the packet/fused kernel and no longer carries per-array zero calls."
+  ],
+  "physics_scope": {
+    "functional": "D1S Coulomb-Gaussian compact field sync when local zero-range pairing fields are not classified as inactive",
+    "methodology": "Preserve CPU field authority and the same active field values while replacing six separate H2D field copies plus 14 zero launches with one packed H2D copy and one unpack/zero launch.",
+    "why_safe": "The CPU still computes the active local fields consumed by the resident pack. The derivative/tensor arrays zeroed by the fused kernel are the same arrays already zeroed by gpu_zero_matrix() in the compact D1S path.",
+    "active_default_note": "The current Cr50/Pb208 D1S icou=-4 validation envelope uses the HFB555/HFB564 no-pair path, so runtime evidence below is no-regression evidence for the active production path. The new compact paired-field path is covered by source inspection, unit guard, and GPU build ABI validation.",
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not remove CPU field authority or the no-pair field packet.",
+      "This does not change H2D/D2H bytes in the current no-pair Cr50/Pb208 default evidence."
+    ]
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 117 tests in 1.460s OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -j2",
+      "result": "passed",
+      "wall_time_sec": 44.52,
+      "max_rss_kb": 583796,
+      "known_warning": "hfbtho_gpu_kernels.cu(1726): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runtime_validation": {
+    "cr50_default_no_pair_no_regression": {
+      "run_dir": "audit_runs/hfb589_cr50_compact_field_packet_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb588_cr50_fused_no_pair_zeroes_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.7,
+      "wall_time_sec": 14.21,
+      "max_rss_kb": 397072,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.7,
+      "gpu_mean_util_pct": 60.2,
+      "gpu_max_util_pct": 79,
+      "gpu_memory_mib": "2480-3455",
+      "h2d_mib": 1.683,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log or hfbtho.out; solver ended without errors."
+    },
+    "pb208_fullchain_no_pair_no_regression": {
+      "run_dir": "audit_runs/hfb589_pb208_fullchain_compact_field_packet_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb588_pb208_fullchain_fused_no_pair_zeroes_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.4,
+      "wall_time_sec": 19.80,
+      "max_rss_kb": 488556,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "2.273737e-13",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 75.7,
+      "gpu_max_util_pct": 98,
+      "gpu_memory_mib": "2480-4505",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log or hfbtho.out; solver ended without errors."
+    }
+  },
+  "scientific_interpretation": [
+    "HFB589 prepares the non-no-pair compact D1S path for the same launch/burst discipline already applied to the no-pair path in HFB588.",
+    "It is a source-level performance cleanup for a retained compact D1S variant, not a claim that the current no-pair production path reduced transfer bytes.",
+    "The active Cr50 and Pb208 no-pair validation paths remain strict-row and final-observable clean after the added packet buffer and ABI change.",
+    "The dominant publication blocker remains row-safe removal of densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk."
+  ],
+  "next_steps": [
+    "Find or construct a physically meaningful D1S icou=-4 case with nonzero local zero-range pairing couplings if the compact paired-field path is to be promoted beyond source-level readiness.",
+    "Continue primary C5/C13 work on the CPU field-authority boundary for the active no-pair D1S path.",
+    "Do not count HFB589 as transfer-byte progress for Cr50/Pb208 no-pair; count it as launch/API cleanup for the compact paired-field variant."
+  ]
+}

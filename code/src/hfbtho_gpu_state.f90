@@ -9,7 +9,7 @@ Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
   Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, &
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
-       gpu_unpack_d1s_no_pair_fields, &
+       gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
        gpu_seed_geometry_cache_last_copy_bytes_c => gpu_seed_geometry_cache_last_copy_bytes, &
@@ -34,6 +34,7 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_srfi_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_sfir_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_d1s_ro_dj_mirror_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_d1s_compact_field_bulk_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
 
   ! Persistent device pointers for packing inputs
@@ -67,6 +68,8 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_vSRFIp_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_vSFIRp_persist = C_NULL_PTR
   Logical, Save :: d1s_compact_vhb_seeded = .False.
+  Real(pr), Allocatable, Save :: d1s_compact_field_bulk_host(:)
+  Integer(ipr), Save :: d1s_compact_field_bulk_nghl = 0_ipr
   Real(pr), Allocatable, Save :: d1s_no_pair_field_bulk_host(:)
   Integer(ipr), Save :: d1s_no_pair_field_bulk_nghl = 0_ipr
 
@@ -315,6 +318,7 @@ Contains
     Call gpu_allocate_matrices(nghl, 2_4, d_srfi_persist)
     Call gpu_allocate_matrices(nghl, 2_4, d_sfir_persist)
     Call gpu_allocate_matrices(nghl, 4_4, d_d1s_ro_dj_mirror_persist)
+    Call gpu_allocate_matrices(nghl, 6_4, d_d1s_compact_field_bulk_persist)
     Call gpu_allocate_matrices(nghl, 4_4, d_d1s_no_pair_field_bulk_persist)
     
     ! Allocate skyrme fields
@@ -361,7 +365,7 @@ Contains
     wdcori_ready = .False.
     mesh_ready = .False.
     If (gogny_residency_trace_is_enabled()) Then
-       bytes_total = Int(nghl, i8) * 50_i8 * 8_i8
+       bytes_total = Int(nghl, i8) * 64_i8 * 8_i8
        mib = Real(bytes_total, Kind=pr) / (1024.0_pr * 1024.0_pr)
        Write(*,'(a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
             'owner=', 'persistent_density_field_mesh', 'nghl=', Int(nghl, i8), 'bytes=', bytes_total, 'mib=', mib
@@ -1111,13 +1115,26 @@ Contains
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
 
+    If((.Not. Allocated(d1s_compact_field_bulk_host)) .Or. &
+         d1s_compact_field_bulk_nghl /= Size(h_vn)) Then
+       If(Allocated(d1s_compact_field_bulk_host)) Deallocate(d1s_compact_field_bulk_host)
+       Allocate(d1s_compact_field_bulk_host(6*Size(h_vn)))
+       d1s_compact_field_bulk_nghl = Size(h_vn)
+    End If
+    d1s_compact_field_bulk_host(1:Size(h_vn)) = h_vn
+    d1s_compact_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
+    d1s_compact_field_bulk_host(2*Size(h_vn)+1:3*Size(h_vn)) = h_dvn
+    d1s_compact_field_bulk_host(3*Size(h_vn)+1:4*Size(h_vn)) = h_dvp
+    d1s_compact_field_bulk_host(4*Size(h_vn)+1:5*Size(h_vn)) = h_vsn
+    d1s_compact_field_bulk_host(5*Size(h_vn)+1:6*Size(h_vn)) = h_vsp
+
     Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vn, d_vn_persist)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vp, d_vp_persist)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_dvn, d_dvn_persist)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_dvp, d_dvp_persist)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsn, d_vsn_persist)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsp, d_vsp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 6_C_INT, d1s_compact_field_bulk_host, d_d1s_compact_field_bulk_persist)
+    Call gpu_unpack_d1s_compact_fields(c_nghl, d_d1s_compact_field_bulk_persist, &
+         d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, d_vsn_persist, d_vsp_persist, &
+         d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, d_vdn_persist, d_vdp_persist, &
+         d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+         d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
     Call gpu_transfer_audit_end('state.field_arrays_d1s_compact', 'H2D', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
 
     If(.Not. d1s_compact_vhb_seeded) Then
@@ -1128,20 +1145,6 @@ Contains
        d1s_compact_vhb_seeded = .True.
     End If
 
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRn_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIp_persist)
-    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRp_persist)
   End Subroutine gpu_state_sync_d1s_compact_field_arrays
 
   !----------------------------------------------------------------------------
@@ -1561,6 +1564,7 @@ Contains
     Call gpu_free(d_srfi_persist)
     Call gpu_free(d_sfir_persist)
     Call gpu_free(d_d1s_ro_dj_mirror_persist)
+    Call gpu_free(d_d1s_compact_field_bulk_persist)
     Call gpu_free(d_d1s_no_pair_field_bulk_persist)
     
     Call gpu_free(d_vn_persist)
@@ -1621,6 +1625,7 @@ Contains
     d_srfi_persist = C_NULL_PTR
     d_sfir_persist = C_NULL_PTR
     d_d1s_ro_dj_mirror_persist = C_NULL_PTR
+    d_d1s_compact_field_bulk_persist = C_NULL_PTR
     d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
     d_vn_persist = C_NULL_PTR
     d_vp_persist = C_NULL_PTR
@@ -1681,6 +1686,8 @@ Contains
     wdcori_ready = .False.
     mesh_ready = .False.
     d1s_compact_vhb_seeded = .False.
+    d1s_compact_field_bulk_nghl = 0_ipr
+    If(Allocated(d1s_compact_field_bulk_host)) Deallocate(d1s_compact_field_bulk_host)
     d1s_no_pair_field_bulk_nghl = 0_ipr
     If(Allocated(d1s_no_pair_field_bulk_host)) Deallocate(d1s_no_pair_field_bulk_host)
   End Subroutine gpu_state_free

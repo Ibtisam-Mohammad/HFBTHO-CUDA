@@ -66,6 +66,18 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ro, d_dj, d_packet
         End Subroutine gpu_pack_density_ro_dj_bulk
 
+        Subroutine gpu_unpack_d1s_compact_fields(nghl, d_packet, d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp, &
+             d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_d1s_compact_fields")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_packet, d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp
+            Type(C_Ptr), Value :: d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_unpack_d1s_compact_fields
+
         Subroutine gpu_unpack_d1s_no_pair_fields(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp, &
              d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
              d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &

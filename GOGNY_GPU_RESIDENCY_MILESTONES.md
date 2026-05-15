@@ -187,6 +187,12 @@ full-chain remains exact at `39/39`; audited transfer bytes stay
 `1.683/1.791 MiB` and `1.448/1.366 MiB`, respectively. The performance gain is
 launch/burst cleanup: 528 separate zero launches are removed from the Cr50 run
 and 368 from the Pb208 full-chain run.
+HFB-589 applies the same packet/unpack/zero discipline to the retained
+non-no-pair compact D1S field-sync variant: `vn/vp/dvn/dvp/vsn/vsp` are copied
+as one six-column packet and the 14 inactive local-field arrays are zeroed in
+the unpack kernel. Current Cr50/Pb208 D1S `icou=-4` production evidence uses
+the no-pair path, so HFB-589 is source-level readiness and no-regression
+evidence for the active path, not a transfer-byte reduction claim.
 
 ## Source Of Truth
 

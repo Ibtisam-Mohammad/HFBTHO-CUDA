@@ -195,6 +195,55 @@ void gpu_pack_density_ro_dj_bulk(int nghl, double* d_ro, double* d_dj, double* d
     CHECK_CUDA(cudaGetLastError());
 }
 
+__global__ void k_unpack_d1s_compact_fields(
+    int nghl, const double* d_packet, double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+    double* d_vsn, double* d_vsp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+
+    d_vn[idx] = d_packet[idx];
+    d_vp[idx] = d_packet[nghl + idx];
+    d_dvn[idx] = d_packet[2 * nghl + idx];
+    d_dvp[idx] = d_packet[3 * nghl + idx];
+    d_vsn[idx] = d_packet[4 * nghl + idx];
+    d_vsp[idx] = d_packet[5 * nghl + idx];
+    d_vrn[idx] = 0.0;
+    d_vrp[idx] = 0.0;
+    d_vzn[idx] = 0.0;
+    d_vzp[idx] = 0.0;
+    d_vdn[idx] = 0.0;
+    d_vdp[idx] = 0.0;
+    d_vSZFIn[idx] = 0.0;
+    d_vSFIZn[idx] = 0.0;
+    d_vSRFIn[idx] = 0.0;
+    d_vSFIRn[idx] = 0.0;
+    d_vSZFIp[idx] = 0.0;
+    d_vSFIZp[idx] = 0.0;
+    d_vSRFIp[idx] = 0.0;
+    d_vSFIRp[idx] = 0.0;
+}
+
+void gpu_unpack_d1s_compact_fields(
+    int nghl, double* d_packet, double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+    double* d_vsn, double* d_vsp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    if (nghl <= 0) return;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_unpack_d1s_compact_fields<<<blocks, threads>>>(nghl, d_packet,
+        d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp, d_vrn, d_vrp,
+        d_vzn, d_vzp, d_vdn, d_vdp, d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 __global__ void k_unpack_d1s_no_pair_fields(
     int nghl, const double* d_packet, double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
     double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,

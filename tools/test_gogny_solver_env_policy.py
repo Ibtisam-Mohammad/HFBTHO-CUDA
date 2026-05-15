@@ -1211,7 +1211,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", compact_field_sync)
         self.assertIn("d1s_compact_vhb_seeded", compact_field_sync)
         self.assertIn("Int(c_nghl, i8) * 6_i8 * 8_i8", compact_field_sync)
-        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)", compact_field_sync)
+        self.assertIn("Call gpu_unpack_d1s_compact_fields", compact_field_sync)
+        self.assertIn("d_d1s_compact_field_bulk_persist", compact_field_sync)
+        self.assertNotIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)", compact_field_sync)
         self.assertNotIn("h_vrn", compact_field_sync)
         self.assertIn("'state.field_arrays_d1s_compact_no_pair', 'H2D'", compact_no_pair_sync)
         self.assertIn("Int(c_nghl, i8) * 4_i8 * 8_i8", compact_no_pair_sync)
@@ -1340,6 +1342,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)", fallback_zero_branch)
         self.assertIn("d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp", bridge)
         self.assertIn("d_dvn[idx] = 0.0;", kernels)
+        self.assertIn("d_vSFIRp[idx] = 0.0;", kernels)
+
+    def test_hfb589_d1s_compact_unpack_fuses_inactive_field_zeroes(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        sync = state.split("Subroutine gpu_state_sync_d1s_compact_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_field_arrays", 1
+        )[0]
+        self.assertIn("d_d1s_compact_field_bulk_persist", state)
+        self.assertIn("Allocate(d1s_compact_field_bulk_host(6*Size(h_vn)))", sync)
+        self.assertIn("Call gpu_copy_matrix_h2d(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", sync)
+        self.assertIn("Call gpu_unpack_d1s_compact_fields", sync)
+        self.assertNotIn("Call gpu_zero_matrix", sync)
+        self.assertIn("Subroutine gpu_unpack_d1s_compact_fields", bridge)
+        self.assertIn("void gpu_unpack_d1s_compact_fields", kernels)
+        self.assertIn("d_dvn[idx] = d_packet[2 * nghl + idx];", kernels)
         self.assertIn("d_vSFIRp[idx] = 0.0;", kernels)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
