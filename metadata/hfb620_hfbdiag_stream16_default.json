@@ -1,0 +1,154 @@
+{
+  "id": "HFB-620",
+  "title": "Retune small-D1S HFBdiag default to 16 streams",
+  "created_utc": "2026-05-15T10:01:56Z",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "change": "Changed the HFBdiag queue-all default stream count from 24 to 16 while preserving the HFBTHO_HFBDIAG_BATCH_STREAMS override and MAX_STREAMS clamp."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated the source-policy regression to require the 16-stream default."
+    }
+  ],
+  "physics_scope": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "reference_root": "audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit",
+    "claim": "This is a HFBdiag orchestration/default-policy speed retune only. It does not change HFB matrix construction, cuSOLVER arithmetic, quasiparticle metadata algebra, density, field, residual, or Broyden physics."
+  },
+  "pre_change_env_sweep": [
+    {
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=4",
+      "run_dir": "audit_runs/hfb620_cr50_stream4_notrace_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_elapsed_sec": 10.6,
+      "time_wall_sec": 13.62,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    },
+    {
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=8",
+      "run_dir": "audit_runs/hfb620_cr50_stream8_notrace_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_elapsed_sec": 10.2,
+      "time_wall_sec": 11.62,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    },
+    {
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=12",
+      "run_dir": "audit_runs/hfb620_cr50_stream12_notrace_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_elapsed_sec": 10.0,
+      "time_wall_sec": 12.81,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    },
+    {
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=16",
+      "run_dir": "audit_runs/hfb620_cr50_stream16_notrace_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_elapsed_sec": 9.8,
+      "time_wall_sec": 11.2,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    },
+    {
+      "setting": "HFBTHO_HFBDIAG_BATCH_STREAMS=24",
+      "run_dir": "audit_runs/hfb620_cr50_stream24_notrace_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_elapsed_sec": 9.9,
+      "time_wall_sec": 12.6,
+      "rows": "45/45",
+      "energy": -441.183151,
+      "gpu": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    }
+  ],
+  "profile_comparison": {
+    "stream16": {
+      "run_dir": "audit_runs/hfb620_cr50_stream16_profile_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_elapsed_sec": 11.5,
+      "hfb314_iter_total_wall_sec": 9.799,
+      "hfb314_hfbdiag_driver_wall_sec": 6.97,
+      "hfb314_hfbdiag_total_wall_sec": 5.343267,
+      "hfb314_hfbdiag_host_submit_sec": 5.23951,
+      "hfb314_hfbdiag_device_path_sec": 1.833618,
+      "rows": "45/45",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    },
+    "stream24": {
+      "run_dir": "audit_runs/hfb620_cr50_stream24_profile_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_elapsed_sec": 12.6,
+      "hfb314_iter_total_wall_sec": 10.964,
+      "hfb314_hfbdiag_driver_wall_sec": 8.188,
+      "hfb314_hfbdiag_total_wall_sec": 5.577689,
+      "hfb314_hfbdiag_host_submit_sec": 5.461152,
+      "hfb314_hfbdiag_device_path_sec": 1.81345,
+      "rows": "45/45",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064
+    },
+    "interpretation": "The 16-stream point reduces HFBdiag driver wall and host-submit overhead while preserving the exact row, final-observable, and transfer envelope. The device-path time is statistically similar; the improvement is orchestration, not altered finite-range physics."
+  },
+  "post_change_validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "pass",
+      "wall_sec": 54.26,
+      "max_rss_kb": 588636,
+      "known_warning": "hfbtho_gpu_kernels.cu(1772): variable iz_abdc was declared but never referenced",
+      "executable_sha256": "ef62a6574a02850873c1c68c0419c034ebc070bfb18e6feee59736fb2c0106a1"
+    },
+    "tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "pass",
+        "tests": 131
+      }
+    ],
+    "default16_cr50_icou_m4": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb620-cr50-default16-validation -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe <absolute hfbtho_gpu> --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb619_cr50_min31_clamped_20260515/gpu-audit --output-root audit_runs/hfb620_cr50_default16_validation_20260515 --timeout-sec 600 --sample-interval 0.5",
+      "run_dir": "audit_runs/hfb620_cr50_default16_validation_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 10.2,
+      "time_wall_sec": 11.62,
+      "max_rss_kb": 371164,
+      "energy": -441.183151,
+      "energy_diff": 0,
+      "final_observable_diff": 0,
+      "rows": "45/45",
+      "row_status": 0,
+      "gpu": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 69.8,
+      "gpu_mem_delta_mib": 939,
+      "gpu_burst_count": 2,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.0MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    }
+  },
+  "residency_status_after_change": {
+    "dominant_remaining_transfers": [
+      "D2H densit.ro_dj_bulk 20x/0.977 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB"
+    ],
+    "remaining_blocker": "The pre-iteration-32 D1S density/field fixed-point boundary is still CPU-authoritative. HFB-620 does not claim full Gogny residency or HFB-108 publication promotion."
+  }
+}

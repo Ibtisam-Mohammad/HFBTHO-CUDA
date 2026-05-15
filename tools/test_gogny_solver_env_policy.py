@@ -2103,7 +2103,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "static bool hfbdiag_batch_queue_all_enabled()", 1
         )[0]
         self.assertIn("const char* env = getenv(\"HFBTHO_HFBDIAG_BATCH_STREAMS\")", stream_count)
-        self.assertIn("int requested = 24;", stream_count)
+        self.assertIn("int requested = 16;", stream_count)
         self.assertIn("requested = atoi(env);", stream_count)
 
     def test_hfbdiag_cusolver_devinfo_is_not_prezeroed_per_block(self) -> None:

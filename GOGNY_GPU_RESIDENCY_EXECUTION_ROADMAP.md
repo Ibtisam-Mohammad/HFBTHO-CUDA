@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 09:45 UTC
+Last updated: 2026-05-15 10:01 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-619 enforces the HFB-618 residual-tail
+Latest validation increment: HFB-620 retunes the HFBdiag queue-all default from
+`24` to `16` streams for the current small-D1S default path, while preserving
+the `HFBTHO_HFBDIAG_BATCH_STREAMS` override for campaign-pinned profiles. A
+fresh current-binary Cr50 D1S `icou=-4` stream sweep keeps exact `45/45` rows,
+energy `-441.183151`, sustained GPU, and identical `H2D/D2H=1.042/1.064 MiB`
+for all tested counts. The best no-profile point is stream16 (`9.8 s` solver
+elapsed, `11.20 s` `/usr/bin/time` wall) versus stream24 (`9.9 s`, `12.60 s`).
+The profiled control confirms the improvement is HFBdiag orchestration rather
+than physics arithmetic: stream16 reduces `hfb314_hfbdiag_driver_wall` from
+`8.188 s` to `6.970 s`, `hfb314_hfbdiag_total_wall` from `5.577689 s` to
+`5.343267 s`, and `hfb314_iter_total_wall` from `10.964 s` to `9.799 s`, with
+the same row/transfer envelope. This is a default performance retune only; the
+dominant remaining residency blocker is still the pre-iteration-32
+`densit.ro_dj_bulk` / `state.field_arrays_d1s_compact_no_pair_bulk`
+fixed-point boundary.
+
+Previous validation increment: HFB-619 enforces the HFB-618 residual-tail
 boundary in source. Explicit requests for
 `HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER < 32` are now clamped to the
 validated iteration-32 floor unless
