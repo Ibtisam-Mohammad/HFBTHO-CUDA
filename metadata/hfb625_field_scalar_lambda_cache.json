@@ -1,0 +1,92 @@
+{
+  "id": "HFB-625",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "purpose": "Remove repeated local-field scalar H2D packets caused only by lambda feedback changing unused scalar slots.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "summary": "Normalize field-scalar packet slots 18 and 19 unconditionally before cache comparison/upload because CUDA local-field kernels do not consume ala(1:2)."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Update the HFB613 scalar-cache source assertion to require unconditional lambda-slot normalization rather than compact-only guarding."
+    }
+  ],
+  "physics_assumption": "The local-field CUDA kernel reads scalar indices 1-17 and 20-23 from the 1-based Fortran packet. Slots 18 and 19 carry ala(1:2) but are not consumed by the field kernels, so zeroing them for cache comparison/device storage does not change field arithmetic.",
+  "build": {
+    "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+    "status": 0,
+    "wall_time_sec": 53.33,
+    "max_rss_kb": 591600,
+    "executable_sha256": "36d6f44bf6c0c7f23354baeaf4640e4b4a1ffa1a54c0eea9971c5e2fcbadb7e2",
+    "known_warnings": [
+      "hfbtho_gpu_kernels.cu(1772): iz_abdc declared but never referenced"
+    ]
+  },
+  "tests": [
+    {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": 0,
+      "tests": 131,
+      "wall_time_sec": 1.60,
+      "max_rss_kb": 28440
+    }
+  ],
+  "accepted_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "run_dir": "audit_runs/hfb625_field_scalar_cache_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "reference_root": "audit_runs/hfb624_force_fullpacket_icou2_20260515/gpu-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 62.8,
+      "gpu_memory_mib": "2444-3285",
+      "solver_elapsed_sec": 5.3,
+      "wrapper_wall_sec": 7.96,
+      "max_rss_kb": 361852,
+      "transfer_h2d_mib": 0.025,
+      "transfer_d2h_mib": 0.029,
+      "field_scalars_before": "25x/0.006 MiB in audit_runs/hfb624_force_fullpacket_icou2_20260515",
+      "field_scalars_after": "1x/0.000 MiB"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "run_dir": "audit_runs/hfb625_field_scalar_cache_icoum4_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb624_force_fullpacket_cr50_20260515/gpu-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": 0,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 69.3,
+      "gpu_memory_mib": "2444-3383",
+      "solver_elapsed_sec": 9.9,
+      "wrapper_wall_sec": 12.72,
+      "max_rss_kb": 372928,
+      "transfer_h2d_mib": 1.042,
+      "transfer_d2h_mib": 1.064,
+      "field_scalars_after": "1x/0.000 MiB"
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV\" audit_runs/hfb625_field_scalar_cache_icou2_20260515 audit_runs/hfb625_field_scalar_cache_icoum4_20260515 -g '*.*'",
+    "matches": 0
+  },
+  "remaining_hot_blockers": [
+    "Cr50 D1S icou=-4 still has D2H densit.ro_dj_bulk 20x/0.977 MiB.",
+    "Cr50 D1S icou=-4 still has H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB.",
+    "Broyden beta/work and gamma synchronization remain small and CPU-factorization-owned."
+  ]
+}

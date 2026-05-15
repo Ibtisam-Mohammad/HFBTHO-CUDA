@@ -1306,26 +1306,23 @@ Contains
 
   !----------------------------------------------------------------------------
   ! Keep the small local-field scalar packet resident across repeated field
-  ! launches.  The compact no-pair D1S kernel does not consume lambda, so those
-  ! dynamic slots are normalized before comparing/copying.
+  ! launches.  The CUDA local-field kernels do not consume the lambda slots, so
+  ! normalize them before comparing/copying; otherwise lambda feedback dirties
+  ! an invariant field packet every iteration.
   !----------------------------------------------------------------------------
   Subroutine gpu_state_sync_field_scalars(h_scalars, compact_no_pair_d1s)
     Real(pr), Intent(In) :: h_scalars(:)
     Logical, Intent(In), Optional :: compact_no_pair_d1s
     Real(pr) :: scalar_packet(32)
     Integer(ipr) :: audit_t0, ncopy
-    Logical :: compact_no_pair_active, copy_required
+    Logical :: copy_required
 
     scalar_packet = 0.0_pr
     ncopy = Min(Size(h_scalars), Size(scalar_packet))
     If(ncopy > 0) scalar_packet(1:ncopy) = h_scalars(1:ncopy)
 
-    compact_no_pair_active = .False.
-    If(Present(compact_no_pair_d1s)) compact_no_pair_active = compact_no_pair_d1s
-    If(compact_no_pair_active) Then
-       scalar_packet(18) = 0.0_pr
-       scalar_packet(19) = 0.0_pr
-    End If
+    scalar_packet(18) = 0.0_pr
+    scalar_packet(19) = 0.0_pr
 
     If(.Not. C_Associated(d_field_scalars_persist)) Then
        Call gpu_allocate_matrices(32_C_INT, 1_C_INT, d_field_scalars_persist)

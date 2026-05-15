@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 10:43 UTC
+Last updated: 2026-05-15 10:53 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-624 packetizes the Gogny finite-range force
+Latest validation increment: HFB-625 broadens the HFB-613 resident local-field
+scalar cache by normalizing unused lambda slots for every CUDA local-field
+scalar packet, not just the compact no-pair D1S path. The CUDA field kernels do
+not consume scalar slots `18/19` (`ala(1:2)`), so changing lambda feedback no
+longer dirties an invariant field-scalar packet. Fresh validation after rebuild
+(`0:53.33`, max RSS `591600 KB`, known `iz_abdc` warning only): Cr50 D1S
+`icou=2` remains exact against HFB-624 (`26/26` rows, energy diff `0`,
+final-observable diff `0`, sustained GPU) while `field.scalars` drops from
+`25x/0.006 MiB` to `1x/0.000 MiB` and total H2D drops from `0.031` to
+`0.025 MiB`. The Cr50 D1S `icou=-4` gate remains exact against HFB-624
+(`45/45` rows, energy diff `0`, final-observable diff `0`, sustained GPU,
+`H2D/D2H=1.042/1.064 MiB`). Marker scans over both runs found no
+CUDA/GPU/fatal/NaN signatures, and the env-policy unittest suite passed
+`131` tests after updating its scalar-cache assertion.
+
+Previous validation increment: HFB-624 packetizes the Gogny finite-range force
 constant cache on device. The CUDA cache now allocates one contiguous
 `Wg/Bg/Hg/Mg/V_coul` packet, aliases the existing kernel pointers into that
 packet, and updates it with one audited `H2D:gogny.force.constants` transfer
