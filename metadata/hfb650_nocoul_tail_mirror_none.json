@@ -1,0 +1,133 @@
+{
+  "id": "HFB-650",
+  "title": "Extend late-tail D1S mirror-none field ownership to guarded no-Coulomb small cases",
+  "date_utc": "2026-05-15",
+  "classification": "source-default-late-tail-residency-performance",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Allows the existing HFB581 late-tail mirror-none device-field owner to cover D1S icou=0 no-Coulomb small-basis cases, using the same compact no-pair field contract as the D1S icou=-4 tail."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Switches non-final D1S no-Coulomb tail expect calls to densit_host_mirror_none only for n00<=12, zero local pairing couplings, and the established HFB556/HFB581 late-tail gate. Final reporting remains on the conservative D1S local no-tau mirror."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds structural coverage for the icou=0/icou=-4 HFB581 field-owner envelope and the n00<=12 non-final no-Coulomb mirror-none guard."
+    }
+  ],
+  "physics_scope": {
+    "force": "D1S",
+    "coulomb": "icou=0 no-Coulomb plus unchanged icou=-4 regression coverage",
+    "basis_scope": "n00<=12 for the new no-Coulomb mirror-none branch",
+    "temperature": "zero-temperature only",
+    "pairing": "local pairing couplings CpV0(0)=CpV0(1)=0",
+    "method": "The CPU-field no-Coulomb fallback keeps early/mid iterations conservative. After the validated late-tail residual gate, non-final density is kept resident and local no-pair fields are produced on device from the compact ro/dj density contract. Final/reporting density mirroring is not promoted in this change.",
+    "excluded": [
+      "large-basis no-Coulomb HFB581 mirror-none",
+      "finite-temperature no-Coulomb",
+      "WEL/restart",
+      "constraints",
+      "blocking",
+      "projection-like runtime",
+      "pairing regularization",
+      "TMR pairing",
+      "non-D1S Gogny force families"
+    ]
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "137 tests passed",
+      "wall": "0:02.62",
+      "max_rss_kb": 29352
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:19.22",
+      "max_rss_kb": 592412,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu(1893) unused variable iz_abdc"
+      ]
+    }
+  },
+  "runs": {
+    "cr50_d1s_n08_nocoul_gpu_audit": {
+      "root": "audit_runs/hfb650_nocoul_tail_mirror_none_guarded_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "56/no-reference",
+      "cpu_compare_rows": "56/62",
+      "cpu_compare_delta_energy": 0.0,
+      "gpu_shape": "sustained",
+      "active10_pct": 95.2,
+      "h2d_mib": 9.63,
+      "d2h_mib": 2.525,
+      "transfer_time_sec": 0.090012,
+      "solver_elapsed_sec": 11.5,
+      "wrapper_wall": "0:15.19",
+      "max_rss_kb": 366704,
+      "markers": "HFB581_D1S_TAIL_MIRROR_NONE emitted for iterations 32 through 54."
+    },
+    "cr50_d1s_n08_icou_m4_regression": {
+      "root": "audit_runs/hfb650_icoum4_regression_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "baseline": "audit_runs/hfb597_cr50_default_miniter33_20260515",
+      "energy": -441.183151,
+      "delta_energy": 0.0,
+      "rows": "45/45",
+      "gpu_shape": "sustained",
+      "active10_pct": 94.7,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "solver_elapsed_sec": 10.4,
+      "wrapper_wall": "0:14.56",
+      "max_rss_kb": 373076
+    },
+    "zr100_n20_gogny_nocoul_guard_smoke": {
+      "root": "audit_runs/hfb650_zr100_nocoul_guard_20260515",
+      "case": "zr100_n20_gogny_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -17985.740788,
+      "rows": "41/no-reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 861.752,
+      "d2h_mib": 89.301,
+      "solver_elapsed_sec": 202.5,
+      "wrapper_wall": "3:15.78",
+      "max_rss_kb": 953760,
+      "guard_check": "No HFB581_D1S_TAIL_MIRROR_NONE marker was emitted; only the pre-existing HFB580 field-refresh marker appeared."
+    }
+  },
+  "comparison": {
+    "hfb649_to_hfb650_d2h_reduction_mib": 1.172,
+    "hfb649_to_hfb650_d2h_reduction_percent": 31.7,
+    "hfb649_to_hfb650_total_transfer_reduction_percent": 8.8,
+    "densit_ro_dj_bulk_before": "56 copies, 2.734 MiB",
+    "densit_ro_dj_bulk_after": "32 copies, 1.562 MiB",
+    "removed_boundary": "Late-tail non-final D1S no-Coulomb ro/dj host mirror after HFB581 field ownership becomes active.",
+    "remaining_boundaries": [
+      "Early/mid densit.ro_dj_bulk D2H before the late-tail gate",
+      "state.field_arrays_d1s_compact_no_pair_bulk H2D before field ownership starts",
+      "hfbdiag.qp_vu_eval D2H",
+      "one final gamdel.brout_no_mixing D2H"
+    ],
+    "cpu_compare": "Final printed energy and components match the CPU anchor at printed precision, but the known strict no-Coulomb row mismatch remains 56/62."
+  },
+  "negative_checks": {
+    "marker_scan": "No CUDA error, CUSOLVER Error, GPU_STAGE_ERROR, GPU_ERROR, NaN, fatal, ERROR STOP, or STOP markers found under the HFB650 Cr50 no-Coulomb, Cr50 icou=-4, or Zr100 no-Coulomb audit roots.",
+    "publication_status": "Not promoted. This is a real late-tail D2H reduction, but HFB-108 remains blocked by strict small no-Coulomb row mismatch and small-case GPU runtime still slower than CPU."
+  },
+  "conclusion": [
+    "This is source-default residency progress for the guarded small D1S no-Coulomb path.",
+    "The change removes late-tail non-final ro/dj D2H without changing final printed physics for the Cr50 validation case.",
+    "The next substantive blocker is still coherent early/mid finite-range field/expect ownership or fixed-point transaction repair, not additional final-reporting shortcuts."
+  ]
+}

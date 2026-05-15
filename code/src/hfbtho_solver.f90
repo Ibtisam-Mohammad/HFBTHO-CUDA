@@ -13896,8 +13896,10 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
-    hfb581_d1s_tail_mirror_none_field_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
-         (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+    hfb581_d1s_tail_mirror_none_field_active = finite_range .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. &
+         ((coulomb_gaussian .And. (icou == -4)) .Or. ((.Not. coulomb_gaussian) .And. (icou == 0))) .And. &
+         hfb581_d1s_tail_mirror_none_active(iiter) .And. &
          hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. &
@@ -25214,7 +25216,14 @@ Contains
     Else If(d1s_nocoul_local_density_mirror_active) Then
        ! D1S no-Coulomb has Ctau=0 in the local EDF; tau is only consumed by
        ! kinetic reporting, which is supplied below from resident device tau.
-       If(d1s_nocoul_no_tau_kinetic_active) Then
+       If((n00 <= 12) .And. (.Not. lpr) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+            hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+            (CpV0(0) == zero) .And. (CpV0(1) == zero)) Then
+          ! The late-tail no-Coulomb field owner uses the same compact no-pair
+          ! local density contract as the accepted D1S tail, while final
+          ! reporting remains on the conservative ro/dj mirror until promoted.
+          Call set_densit_host_mirror_mode(densit_host_mirror_none)
+       Else If(d1s_nocoul_no_tau_kinetic_active) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
        Else
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)

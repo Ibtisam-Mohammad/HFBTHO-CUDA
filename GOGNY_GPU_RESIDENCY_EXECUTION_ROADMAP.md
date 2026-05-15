@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 14:34 UTC
+Last updated: 2026-05-15 14:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-649 removes the remaining D1S no-Coulomb
+Latest validation increment: HFB-650 extends the accepted late-tail HFB581
+mirror-none/device-field owner to the small D1S no-Coulomb `icou=0` path under
+the same conservative physics envelope: `n00<=12`, zero temperature, no
+constraints/blocking/WEL/projection-like runtime, inactive local pairing
+couplings, and non-final `expect` calls only. The field owner now admits D1S
+`icou=0` as well as the existing D1S `icou=-4` case, but final/reporting
+no-Coulomb density mirrors stay on the conservative D1S local no-tau path until
+separately validated. Policy tests pass (`137` tests, wall `0:02.62`, max RSS
+`29352 KB`) and the clean GPU rebuild passes (`1:19.22`, max RSS `592412 KB`,
+known `iz_abdc` warning only). The Cr50 D1S no-Coulomb audit remains
+solver-clean and energy/component exact against the CPU anchor at printed
+precision (`delta_energy=0`), while D2H drops from HFB-649 `3.697 MiB` to
+`2.525 MiB`; specifically `densit.ro_dj_bulk` falls from `56x/2.734 MiB` to
+`32x/1.562 MiB`. H2D remains `9.630 MiB`, GPU use is sustained, and the
+known row mismatch is unchanged (`56/62`), so this is real late-tail residency
+progress but not HFB-108 promotion. Adjacent Cr50 D1S `icou=-4` regression
+stays exact (`45/45`, `delta_energy=0`, `H2D/D2H=1.042/1.064 MiB`). A large
+Zr100 no-Coulomb guard smoke runs cleanly (`202.5 s`, sustained GPU) and emits
+no HFB581 mirror-none marker, confirming the new branch is confined to the
+small-basis path; its remaining transfer table exposes the separate large-case
+blocker (`expect_fr.rk/ak` H2D and `gamdel.brout_cpu_fallback_mix` D2H), not
+this small-tail mirror.
+
+Previous validation increment: HFB-649 removes the remaining D1S no-Coulomb
 host `tau` mirror in the same guarded zero-temperature `icou=0` CPU-field
 fallback. The physics basis is explicit: D1S prints `Ctau(0)=Ctau(1)=0` and
 the local `rho_tau` energy is zero in the CPU anchor, so host `tau` is not a
