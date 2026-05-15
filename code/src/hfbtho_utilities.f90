@@ -407,6 +407,8 @@ Module HFBTHO_utilities
   Real(pr), Save :: hfb596_d1s_residual_tail_threshold = 1.0e-10_pr
   Integer(ipr), Save :: hfb596_d1s_residual_tail_iter = -1_ipr
   Logical, Save :: hfb596_d1s_residual_tail_ready = .False.
+  Logical, Save :: hfb604_d1s_unsafe_early_tail_initialized = .False.
+  Logical, Save :: hfb604_d1s_unsafe_early_tail_ok = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3918,11 +3920,13 @@ Contains
   !=======================================================================
   Logical Function hfb580_d1s_tail_device_field_active(iteration)
     Integer(ipr), Intent(In) :: iteration
+    Integer(ipr) :: guarded_start
 
     Call init_hfb580_d1s_tail_device_field()
+    guarded_start = hfb580_d1s_tail_device_field_start
+    If(guarded_start < 35_ipr .And. (.Not. hfb604_d1s_unsafe_early_tail_ok_is_enabled())) guarded_start = 35_ipr
     hfb580_d1s_tail_device_field_active = (hfb580_d1s_tail_device_field_enabled .Or. &
-         hfb595_d1s_late_tail_default_is_enabled()) .And. &
-         iteration >= hfb580_d1s_tail_device_field_start
+         hfb595_d1s_late_tail_default_is_enabled()) .And. iteration >= guarded_start
     hfb580_d1s_tail_device_field_active = hfb580_d1s_tail_device_field_active .Or. &
          hfb596_d1s_residual_tail_default_active(iteration)
   End Function hfb580_d1s_tail_device_field_active
@@ -3951,11 +3955,13 @@ Contains
   !=======================================================================
   Logical Function hfb581_d1s_tail_mirror_none_active(iteration)
     Integer(ipr), Intent(In) :: iteration
+    Integer(ipr) :: guarded_start
 
     Call init_hfb581_d1s_tail_mirror_none()
+    guarded_start = hfb581_d1s_tail_mirror_none_start
+    If(guarded_start < 35_ipr .And. (.Not. hfb604_d1s_unsafe_early_tail_ok_is_enabled())) guarded_start = 35_ipr
     hfb581_d1s_tail_mirror_none_active = (hfb581_d1s_tail_mirror_none_enabled .Or. &
-         hfb595_d1s_late_tail_default_is_enabled()) .And. &
-         iteration >= hfb581_d1s_tail_mirror_none_start
+         hfb595_d1s_late_tail_default_is_enabled()) .And. iteration >= guarded_start
     hfb581_d1s_tail_mirror_none_active = hfb581_d1s_tail_mirror_none_active .Or. &
          hfb596_d1s_residual_tail_default_active(iteration)
   End Function hfb581_d1s_tail_mirror_none_active
@@ -4066,7 +4072,8 @@ Contains
   Logical Function hfb596_d1s_residual_tail_default_is_enabled()
     Call init_hfb596_d1s_residual_tail_default()
     hfb596_d1s_residual_tail_default_is_enabled = hfb596_d1s_residual_tail_default_enabled .And. &
-         hfb595_d1s_late_tail_default_is_enabled()
+         hfb595_d1s_late_tail_default_is_enabled() .And. &
+         (.Not. hfb604_d1s_early_tail_probe_guarded())
   End Function hfb596_d1s_residual_tail_default_is_enabled
   !=======================================================================
   !> Update the residual-gated late-tail readiness for the current iteration.
@@ -4091,6 +4098,35 @@ Contains
     hfb596_d1s_residual_tail_default_active = hfb596_d1s_residual_tail_default_is_enabled() .And. &
          hfb596_d1s_residual_tail_ready .And. (iteration == hfb596_d1s_residual_tail_iter)
   End Function hfb596_d1s_residual_tail_default_active
+  !=======================================================================
+  !> True only when explicitly allowing pre-START=35 D1S tail takeover probes.
+  !>
+  !> HFB-601/HFB-604 show that unguarded early HFB-580/HFB-581 activation can
+  !> reduce transfers while perturbing the finite-range fixed-point trajectory.
+  !> Keep those probes available for diagnosis, but do not let a publication
+  !> run silently enter the rejected early-tail path.
+  !=======================================================================
+  Subroutine init_hfb604_d1s_unsafe_early_tail()
+    If(hfb604_d1s_unsafe_early_tail_initialized) Return
+
+    hfb604_d1s_unsafe_early_tail_ok = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK', &
+         hfb604_d1s_unsafe_early_tail_ok)
+    hfb604_d1s_unsafe_early_tail_initialized = .True.
+  End Subroutine init_hfb604_d1s_unsafe_early_tail
+  !=======================================================================
+  Logical Function hfb604_d1s_unsafe_early_tail_ok_is_enabled()
+    Call init_hfb604_d1s_unsafe_early_tail()
+    hfb604_d1s_unsafe_early_tail_ok_is_enabled = hfb604_d1s_unsafe_early_tail_ok
+  End Function hfb604_d1s_unsafe_early_tail_ok_is_enabled
+  !=======================================================================
+  Logical Function hfb604_d1s_early_tail_probe_guarded()
+    Call init_hfb580_d1s_tail_device_field()
+    Call init_hfb581_d1s_tail_mirror_none()
+    hfb604_d1s_early_tail_probe_guarded = (.Not. hfb604_d1s_unsafe_early_tail_ok_is_enabled()) .And. &
+         ((hfb580_d1s_tail_device_field_enabled .And. hfb580_d1s_tail_device_field_start < 35_ipr) .Or. &
+         (hfb581_d1s_tail_mirror_none_enabled .And. hfb581_d1s_tail_mirror_none_start < 35_ipr))
+  End Function hfb604_d1s_early_tail_probe_guarded
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================
@@ -4151,16 +4187,27 @@ Contains
   !> disable the cutoff and therefore the guarded hybrid default.
   !=======================================================================
   Subroutine init_hfb556_coulgauss_tail_cpu()
+    Integer(ipr), Parameter :: hfb556_safe_tail_start = 12_ipr
+
     If(hfb556_coulgauss_tail_cpu_initialized) Return
 
     If(hfb558_coulgauss_hybrid_is_enabled()) Then
-       hfb556_coulgauss_tail_cpu_start = 12_ipr
+       hfb556_coulgauss_tail_cpu_start = hfb556_safe_tail_start
     Else
        hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
     End If
     Call load_rkak_golden_integer_env('HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START', &
          hfb556_coulgauss_tail_cpu_start)
     If(hfb556_coulgauss_tail_cpu_start < 1) hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
+    If(hfb556_coulgauss_tail_cpu_start > hfb556_safe_tail_start .And. &
+         hfb556_coulgauss_tail_cpu_start < Huge(0_ipr) .And. &
+         (.Not. hfb604_d1s_unsafe_early_tail_ok_is_enabled())) Then
+       Write(*,'(a,i0,a,i0,a)') '[HFB604_D1S_EARLY_TAIL_GUARD] HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=', &
+            hfb556_coulgauss_tail_cpu_start, ' is later than the validated boundary ', &
+            hfb556_safe_tail_start, '; clamping unless HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1.'
+       Call Flush(6)
+       hfb556_coulgauss_tail_cpu_start = hfb556_safe_tail_start
+    End If
     hfb556_coulgauss_tail_cpu_initialized = .True.
   End Subroutine init_hfb556_coulgauss_tail_cpu
   !=======================================================================

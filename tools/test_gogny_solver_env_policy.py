@@ -200,7 +200,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT", utilities)
         self.assertIn("hfb558_coulgauss_hybrid_enabled = .True.", utilities)
         self.assertIn("HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START", utilities)
-        self.assertIn("hfb556_coulgauss_tail_cpu_start = 12_ipr", utilities)
+        self.assertIn("hfb556_safe_tail_start = 12_ipr", utilities)
+        self.assertIn("hfb556_coulgauss_tail_cpu_start = hfb556_safe_tail_start", utilities)
         self.assertIn("hfb556_coulgauss_tail_cpu_is_enabled()", utilities)
         self.assertIn("hfb311_coulgauss_expect_enabled = hfb311_coulgauss_expect_enabled .Or. &", utilities)
         self.assertIn("hfb312_coulgauss_field_enabled = hfb312_coulgauss_field_enabled .Or. &", utilities)
@@ -1369,6 +1370,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb596_d1s_residual_tail_default_update(iiter, si)", solver)
         self.assertIn("hfb596_d1s_residual_tail_default_update", solver)
         self.assertIn("production-or-runner-mode", policy_statuses)
+
+    def test_hfb604_d1s_early_tail_takeover_requires_unsafe_override(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK")
+        }
+
+        self.assertIn("HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK", utilities)
+        self.assertIn("hfb604_d1s_unsafe_early_tail_ok = .False.", utilities)
+        self.assertIn("hfb604_d1s_unsafe_early_tail_ok_is_enabled()", utilities)
+        self.assertIn("hfb604_d1s_early_tail_probe_guarded()", utilities)
+        self.assertIn("If(guarded_start < 35_ipr .And. (.Not. hfb604_d1s_unsafe_early_tail_ok_is_enabled()))", utilities)
+        self.assertIn("hfb556_safe_tail_start = 12_ipr", utilities)
+        self.assertIn("hfb556_coulgauss_tail_cpu_start > hfb556_safe_tail_start", utilities)
+        self.assertIn("[HFB604_D1S_EARLY_TAIL_GUARD]", utilities)
+        self.assertIn("(.Not. hfb604_d1s_early_tail_probe_guarded())", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_default_active(iteration)", utilities)
+        self.assertIn("unsafe-probe", policy_statuses)
 
     def test_hfb585_gogny_constants_copy_is_revision_cached(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")

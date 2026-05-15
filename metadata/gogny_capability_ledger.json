@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-603",
-  "updated_utc": "2026-05-15T07:12:44Z",
+  "latest_issue": "HFB-604",
+  "updated_utc": "2026-05-15T07:32:00Z",
+  "latest_hfb604_evidence": {
+    "metadata": "metadata/hfb604_d1s_unsafe_tail_guard.json",
+    "classification": "HFB-604 guards rejected early D1S icou=-4 tail takeover probes behind an explicit unsafe override so publication/default runs cannot silently enter the low-transfer row-unsafe path.",
+    "summary": "HFB-604 adds HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK, default false. Without this override, explicit HFB580/HFB581 starts below 35 are clamped to 35, HFB596 residual-gated early late-tail default is disabled when an explicit unsafe early-tail probe is requested, and manual HFB556 CPU-tail starts later than the validated boundary 12 are clamped back to 12. Policy tests pass 126 tests, git diff --check passes, and a forced GPU build passes in 51.34 s with max RSS 579448 KB and only the known iz_abdc warning. The guarded Cr50 D1S icou=-4 tail13 request that previously bypassed the guard now emits [HFB604_D1S_EARLY_TAIL_GUARD], remains exact at 45/45 rows with energy/final observable diff 0, sustained GPU, and H2D/D2H 1.213/1.211 MiB. The same request with HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 restores the diagnostic low-transfer path at H2D/D2H 0.065/0.087 MiB but remains row-rejected at 41/45 with near_threshold_tail and final payload diff about 1.0e-06. This is correctness/governance progress, not HFB-108 promotion or a speedup claim."
+  },
   "latest_hfb603_evidence": {
     "metadata": "metadata/hfb603_joined_active_feedback_trace.json",
     "classification": "HFB-603 extends the default-off HFB395 active-feedback trace to join scalar ALambda/Sumnz feedback with brout/brin residual provenance in one record.",

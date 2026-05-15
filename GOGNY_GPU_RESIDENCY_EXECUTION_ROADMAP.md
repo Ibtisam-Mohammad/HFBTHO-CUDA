@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 07:12 UTC
+Last updated: 2026-05-15 07:32 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-603 extends the existing default-off
+Latest validation increment: HFB-604 guards the rejected early D1S `icou=-4`
+tail takeover probes behind an explicit unsafe override. `HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK`
+defaults false. Without that override, explicit HFB580/HFB581 starts below
+`35` are clamped to `35`, HFB596 residual-gated early activation is disabled
+when an explicit unsafe early HFB580/HFB581 probe is requested, and manual
+HFB556 CPU-tail starts later than the validated boundary `12` are clamped back
+to `12`. Static policy tests pass `126` tests, `git diff --check` passes, and
+the forced GPU build passes in `51.34 s` with max RSS `579448 KB` and only the
+known `iz_abdc` warning. The previously bypassing Cr50 D1S `icou=-4` tail13
+request now emits `[HFB604_D1S_EARLY_TAIL_GUARD]`, remains exact at `45/45`
+rows with energy/final observable diff `0`, sustained GPU, and
+`H2D/D2H=1.213/1.211 MiB`. The same request with
+`HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1` restores the diagnostic low-transfer
+path at `H2D/D2H=0.065/0.087 MiB`, but remains row-rejected at `41/45` with
+`near_threshold_tail`. This is correctness/governance progress, not a speedup
+promotion: HFB-108 remains blocked until the fixed-point feedback transaction
+can be made row-equivalent without returning to the HFB556 CPU-tail boundary.
+
+Previous validation increment: HFB-603 extends the existing default-off
 HFB395 active-feedback trace so the same brout/brin residual max and
 selected-point records also carry `inner_n`, `inner_p`, `sumnz_n`,
 `sumnz_p`, `ala_n`, and `ala_p`. This is the missing joined

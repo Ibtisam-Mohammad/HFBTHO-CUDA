@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 07:12 UTC
+Last updated: 2026-05-15 07:32 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -132,6 +132,19 @@ residual max-lane selection, `si`, `ala`, and finally `xmix`. This makes the
 next actionable owner either incoming `brin` seed provenance or Broyden history
 residual save around the first lane-change window, not another field-array
 swap.
+
+HFB-604 closes a safety gap in the diagnostic controls. The rejected early
+D1S tail paths are still useful for source-authority diagnosis, but they must
+not be reachable by publication/default runs. Manual HFB556 starts later than
+the validated CPU-tail boundary `12` now clamp back to `12`, explicit
+HFB580/HFB581 starts below `35` clamp to `35`, and the residual-gated early
+late-tail default is disabled when an explicit unsafe early-tail probe is
+requested, unless `HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1` is set. The
+guarded tail13 composition is exact again at `45/45` rows with
+`H2D/D2H=1.213/1.211 MiB`; the unsafe override restores the low-transfer
+diagnostic at `0.065/0.087 MiB` but remains row-rejected at `41/45`. This
+does not advance HFB-108, but it prevents invalid performance evidence from
+being mistaken for publishable residency progress.
 
 Performance/residency update:
 

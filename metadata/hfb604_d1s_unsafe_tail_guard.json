@@ -1,0 +1,122 @@
+{
+  "issue": "HFB-604",
+  "created_utc": "2026-05-15T07:32:00Z",
+  "title": "Guard rejected early D1S icou=-4 tail takeover probes behind an unsafe override",
+  "classification": "Correctness guard for the Cr50 D1S icou=-4 Coulomb-Gaussian row-tail blocker; no new publication promotion.",
+  "physics_context": {
+    "capability": "D1S, icou=-4, even-even, zero-temperature, no-pair compact Coulomb-Gaussian path",
+    "validated_cpu_boundary": "HFB556 returns to CPU local-field/density authority at iteration 12 in the guarded HFB558 hybrid path.",
+    "unsafe_behavior": "Later HFB556 cutoffs and pre-START=35 HFB580/HFB581 tail takeover reduce host transfers but perturb the near-floor fixed-point trajectory. HFB601-HFB603 show local field values agree at roundoff, while ALambda inner counts, brout/brin residual max lanes, si, ala, and xmix diverge together.",
+    "decision": "Do not allow publication/default runs to silently enter the rejected early-tail path. Keep it available only when HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 is explicitly set."
+  },
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK, default false.",
+    "code/src/hfbtho_utilities.f90 clamps explicit HFB580/HFB581 starts below 35 to 35 unless the unsafe override is set.",
+    "code/src/hfbtho_utilities.f90 disables the HFB596 residual-gated early late-tail default when an explicit unsafe early HFB580/HFB581 probe is requested without override.",
+    "code/src/hfbtho_utilities.f90 clamps manual HFB556 CPU-tail starts later than the validated boundary 12 back to 12 unless the unsafe override is set.",
+    "tools/gogny_solver_env_policy.json classifies HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK as unsafe-probe and documents HFB556 later-than-boundary clamping.",
+    "tools/test_gogny_solver_env_policy.py adds static coverage for the HFB604 guard."
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "result": "126 tests OK",
+        "elapsed_sec": 1.457
+      },
+      {
+        "command": "git diff --check",
+        "result": "pass"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "result": "pass",
+      "elapsed_wall": "0:51.34",
+      "max_rss_kb": 579448,
+      "warning": "Known CUDA warning hfbtho_gpu_kernels.cu(1756): iz_abdc unused."
+    },
+    "runs": [
+      {
+        "name": "guarded_tail13_after_hfb556_clamp",
+        "run_dir": "audit_runs/hfb604_tail13_guarded_after_hfb556_clamp_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "command_summary": "HFB558 disabled, HFB556 start 13 requested, HFB311/HFB312 takeover requested, HFB580/HFB581 start 13 requested, no HFB604 unsafe override.",
+        "wall_time_sec": 13.24,
+        "max_rss_kb": 372396,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "rows_status": "exact_rows=45",
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.2,
+        "gpu_mean_util_pct": 61.3,
+        "gpu_max_util_pct": 79,
+        "gpu_memory_mib": {
+          "min": 2709,
+          "max": 3684,
+          "delta": 975
+        },
+        "transfers_mib": {
+          "h2d": 1.213,
+          "d2h": 1.211
+        },
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.1MiB/23x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.1MiB/23x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ],
+        "guard_message": "[HFB604_D1S_EARLY_TAIL_GUARD] HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13 is later than the validated boundary 12; clamping unless HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1."
+      },
+      {
+        "name": "unsafe_override_tail13_negative_control",
+        "run_dir": "audit_runs/hfb604_tail13_unsafe_override_after_hfb556_clamp_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "command_summary": "Same tail13 request but with HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1.",
+        "wall_time_sec": 12.10,
+        "max_rss_kb": 372080,
+        "solver_status": "ended_without_errors",
+        "rows": "41/45",
+        "rows_status": "near_threshold_tail",
+        "rows_reason": "near_threshold_tail:first_mismatch=33,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+        "energy": -441.183150,
+        "energy_diff": 9.99999997475e-07,
+        "final_observable_diff": 1.0e-06,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 94.4,
+        "gpu_mean_util_pct": 61.1,
+        "gpu_max_util_pct": 78,
+        "gpu_memory_mib": {
+          "min": 2709,
+          "max": 3684,
+          "delta": 975
+        },
+        "transfers_mib": {
+          "h2d": 0.065,
+          "d2h": 0.087
+        },
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+          "D2H:broyden.beta_work_dot_packet:0.0MiB/38x"
+        ]
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|fatal|Fatal|NaN|STOP|GPU_WARN|error|HFB604_D1S_EARLY_TAIL_GUARD\" <guarded and unsafe run dirs>",
+      "result": "No fatal CUDA/cuSOLVER/NaN/STOP/GPU_WARN markers; both runs ended_without_errors. The guarded run emits the expected HFB604 clamp message."
+    }
+  },
+  "interpretation": [
+    "The publication/default path is protected from accidentally using the known row-unsafe tail13 composition.",
+    "The low-transfer tail13 path remains reproducible for diagnosis, but only as an explicit unsafe-probe.",
+    "This is real correctness and governance progress for residency work, not a speedup promotion. HFB-108 remains blocked until the fixed-point feedback transaction can be made row-equivalent without returning to the HFB556 CPU-tail boundary."
+  ],
+  "next_steps": [
+    "Trace incoming brin seed provenance and Broyden residual history save around the first HFB603 lane-change window.",
+    "Do not change local D1S field kernels again unless a same-input field mismatch appears; HFB600-HFB601 already ruled out gross local-field algebra.",
+    "Keep HFB556/HFB580/HFB581 early starts out of campaign runners unless HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 is deliberately set for a rejected diagnostic."
+  ]
+}

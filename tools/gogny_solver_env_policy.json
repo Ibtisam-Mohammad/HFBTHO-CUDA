@@ -122,7 +122,7 @@
     {
       "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
       "status": "production-or-runner-mode",
-      "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary and values below 1 disable the guarded hybrid path."
+      "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary, values below 1 disable the guarded hybrid path, and later-than-boundary manual starts are clamped unless the HFB604 unsafe-probe override is explicitly enabled."
     },
     {
       "pattern": "^HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT$",
@@ -553,6 +553,11 @@
       "pattern": "^HFBTHO_HFB596_D1S_RESIDUAL_TAIL_(DEFAULT|MIN_ITER|THRESHOLD)$",
       "status": "production-or-runner-mode",
       "note": "HFB-596 source-default residual-gated early late-tail activation: composes with HFB-595 and may advance the D1S icou=-4 late-tail chain before START=35 only when the previous residual is below the conservative validated threshold."
+    },
+    {
+      "pattern": "^HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK$",
+      "status": "unsafe-probe",
+      "note": "Explicit opt-in that re-enables rejected early HFB556 and pre-START=35 HFB580/HFB581 D1S tail takeover probes for debugging only; publication paths stay clamped to the validated boundary or residual-gated default."
     },
     {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
