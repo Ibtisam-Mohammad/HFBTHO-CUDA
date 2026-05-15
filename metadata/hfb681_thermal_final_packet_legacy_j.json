@@ -1,0 +1,72 @@
+{
+  "id": "HFB-681",
+  "title": "Repair finite-temperature final packet legacy angular-momentum reporting",
+  "status": "validation-opt-in-corrected-not-promoted",
+  "date_utc": "2026-05-15",
+  "case": "cr50_d1s_n08_temp_t15",
+  "physics_assessment": {
+    "blocker_resolved": "HFB-680 reduced final-canonical transfers but broke final <Jx^2> because legacy finite-temperature J_computeValue consumes zero-temperature host QP-column reporting semantics, not the thermal rk/ak packet.",
+    "method": "Keep the thermal density matrix for canonical projection, but publish zero-temperature rho/ak in the compact host packet and route this HFB-680 opt-in final report through the rk/ak J consumer.",
+    "scope": "Default behavior remains unchanged. The repaired path is still controlled by HFBTHO_HFB680_THERMAL_FINAL_PACKET=1 and is not source-default.",
+    "publication_position": "This is real residency progress for the finite-temperature final-reporting boundary, but broader promotion still needs reference-root comparisons and additional finite-temperature nuclei/temperatures."
+  },
+  "runs": {
+    "default_guard_after_hfb681": {
+      "root": "audit_runs/hfb681_cr50_t15_default_guard_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "energy": -538.912328,
+      "rows": "31/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.367,
+      "final_jx2_from_rho": [3.690686, 9.071121, 12.761807],
+      "final_jx2_from_kappa": [-3.690686, -9.071121, -12.761807],
+      "final_j2": [0.0, 0.0, 0.0]
+    },
+    "opt_in_repaired_packet": {
+      "root": "audit_runs/hfb681_cr50_t15_thermal_packet_legacy_j_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "env": {
+        "HFBTHO_HFB680_THERMAL_FINAL_PACKET": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "energy": -538.912328,
+      "rows": "31/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.346,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 127x 0.276 MiB",
+        "D2H hfbdiag.final_canonical_packet 26x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 28x 0.006 MiB"
+      ],
+      "final_jx2_from_rho": [3.690686, 9.071121, 12.761807],
+      "final_jx2_from_kappa": [-3.690686, -9.071121, -12.761807],
+      "final_j2": [0.0, 0.0, 0.0]
+    },
+    "negative_control_j_from_thermal_rkak": {
+      "root": "audit_runs/hfb681_cr50_t15_thermal_packet_jfromrkak_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "env": {
+        "HFBTHO_HFB680_THERMAL_FINAL_PACKET": "1",
+        "HFBTHO_HFB478_J_FROM_RKAK": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "finding": "Forcing J from thermal rk/ak alone is not equivalent to legacy CPU reporting: final <J^2> becomes [7.541104, 0.200766, 7.741870]."
+    }
+  },
+  "validation": [
+    "make -C code/src gpu: passed in 1:13.03, maxrss_kb=601284; known iz_abdc warning only",
+    "Default guard Cr50 T=1.5: solver ended without errors, sustained GPU, H2D/D2H=0.044/0.367 MiB, final J lines match pre-edit baseline",
+    "Opt-in repaired packet Cr50 T=1.5: solver ended without errors, sustained GPU, H2D/D2H=0.006/0.346 MiB, final J lines match pre-edit baseline",
+    "Negative control HFB680+HFB478: solver ended without errors but final J lines are physically different from legacy output, rejecting a simple J_FROM_RKAK composition fix"
+  ],
+  "next_steps": [
+    "Attach a reference-root comparison for Cr50 T=1.5 so final_observable_diff is computed by the truth-set tool instead of manual line inspection.",
+    "Run at least one additional finite-temperature D1S no-Coulomb case and one temperature variation before considering promotion.",
+    "If those pass, decide whether the repaired packet should become source-default for the finite-temperature final-reporting envelope."
+  ]
+}

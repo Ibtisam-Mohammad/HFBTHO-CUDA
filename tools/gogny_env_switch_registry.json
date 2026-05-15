@@ -153,7 +153,7 @@
     "HFBTHO_HFB680_THERMAL_FINAL_PACKET": {
       "status": "experimental-opt-in",
       "owner": "manual-validation",
-      "note": "Finite-temperature D1S final-canonical thermal rho/kappa packet probe; default-off because Cr50 T=1.5 keeps energy/rows but changes strict final angular-momentum observables."
+      "note": "Finite-temperature D1S final-canonical packet probe. HFB-681 repairs the HFB-680 final-J mismatch for Cr50 T=1.5 under opt-in, but the switch remains default-off pending broader finite-temperature reference-root validation."
     },
     "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR": {
       "status": "rejected-no-go",

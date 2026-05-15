@@ -4104,9 +4104,8 @@ Contains
   !=======================================================================
   !> Initialize HFB-680 finite-temperature final canonical packet probe.
   !>
-  !> This remains default-off because the first thermal rho/kappa packet
-  !> preserves energy/rows but does not yet reproduce strict final angular
-  !> momentum observables.
+  !> This remains default-off until broader finite-temperature evidence covers
+  !> more than the Cr50 T=1.5 final-reporting envelope.
   !=======================================================================
   Subroutine init_hfb680_thermal_final_packet()
     If(hfb680_thermal_final_packet_initialized) Return

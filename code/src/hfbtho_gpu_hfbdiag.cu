@@ -1247,9 +1247,13 @@ __global__ void k_pack_thermal_final_paired_canonical_compact_report_ak_packet_b
     int meta_offset = rho_size + kappa_size;
     int total_size = meta_offset + 9 * nd;
     if (idx >= total_size) return;
+    (void)temper;
 
     int nhfb = 2 * nd;
     if (idx < rho_size) {
+        // The canonical projection above is thermal; this payload preserves
+        // legacy final-reporting J semantics, which historically used QP
+        // columns without thermal occupations.
         int row = 0;
         int rem = idx;
         while (rem > row) {
@@ -1260,13 +1264,9 @@ __global__ void k_pack_thermal_final_paired_canonical_compact_report_ak_packet_b
         double rho = 0.0;
         for (int k = 0; k < nd; ++k) {
             int qp_col = nd + k;
-            double ft = hfbdiag_thermal_ft(d_hfb_eigenvalues[nd + k], temper);
-            double fac1 = 1.0 - ft;
             double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
             double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
-            double u_row = d_hfb_eigenvectors[row + qp_col * nhfb];
-            double u_col = d_hfb_eigenvectors[col + qp_col * nhfb];
-            rho += v_row * fac1 * v_col + u_row * ft * u_col;
+            rho += v_row * v_col;
         }
         d_packet[idx] = 2.0 * rho;
         return;
@@ -1283,14 +1283,10 @@ __global__ void k_pack_thermal_final_paired_canonical_compact_report_ak_packet_b
         double kappa = 0.0;
         for (int k = 0; k < nd; ++k) {
             int qp_col = nd + k;
-            double ft = hfbdiag_thermal_ft(d_hfb_eigenvalues[nd + k], temper);
-            double fac1 = 1.0 - ft;
             double u_row = d_hfb_eigenvectors[row + qp_col * nhfb];
-            double u_col = d_hfb_eigenvectors[col + qp_col * nhfb];
             double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
             double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
-            kappa += u_row * fac1 * v_col + v_row * ft * u_col +
-                v_col * fac1 * u_row + u_col * ft * v_row;
+            kappa += u_row * v_col + v_row * d_hfb_eigenvectors[col + qp_col * nhfb];
         }
         d_packet[idx] = -0.5 * kappa;
         return;

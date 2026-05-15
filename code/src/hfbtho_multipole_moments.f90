@@ -413,6 +413,12 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
          hfb655_small_nocoul_final_packet_default_is_enabled()) j_from_rkak = .True.
+    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. &
+         (icou == 0) .And. (n00 <= 12) .And. switch_on_temperature .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         hfb680_thermal_final_packet_is_enabled()) j_from_rkak = .True.
 
     env_value = ''
     env_length = 0
