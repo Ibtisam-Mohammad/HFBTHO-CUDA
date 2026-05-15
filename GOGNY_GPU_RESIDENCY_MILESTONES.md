@@ -48,7 +48,19 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-672 promotes the isolated HFB-659 small-D1S
+Current update: HFB-674 routes the now-default small-D1S no-Coulomb ro-only
+density mirror through the persistent pinned density staging buffer rather than
+direct pageable `ro` D2H. The Cr50 D1S no-Coulomb default remains solver-clean
+with `62/62` rows, the same near-threshold tail classification, sustained GPU,
+and `H2D/D2H=0.781/0.812 MiB`; the Cr50 `icou=-4` guard remains solver-clean
+and continues to use the accepted `ro_dj_bulk` packet at
+`H2D/D2H=1.042/1.064 MiB`. This is transfer-mechanics cleanup, not a byte
+reduction or HFB-108 promotion. The remaining no-Coulomb blocker is still the
+row-safe source-authoritative device field/feedback owner that can eliminate
+the repeated `densit.ro` D2H and compact field H2D without changing strict
+row/tail behavior.
+
+Previous update: HFB-672 promotes the isolated HFB-659 small-D1S
 no-Coulomb ro-only/spin-device density mirror to source-default. The no-env
 Cr50 D1S no-Coulomb default keeps row-count parity at `62/62`, remains
 solver-clean with sustained GPU, and reduces D2H from `1.544 MiB` to

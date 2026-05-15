@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-672",
-  "updated_utc": "2026-05-15T19:45:00Z",
+  "latest_issue": "HFB-674",
+  "updated_utc": "2026-05-15T19:57:50Z",
+  "latest_hfb674_evidence": {
+    "metadata": "metadata/hfb674_ro_only_density_pinned_staging.json",
+    "classification": "HFB-674 routes the source-default small-D1S no-Coulomb ro-only density mirror through persistent pinned host staging. This is accepted transfer-mechanics cleanup, not a new residency boundary or HFB-108 promotion.",
+    "summary": "HFB-674 changes the D1S density mirror staging cache from a four-column nghl-derived key to an exact nvalues capacity key, then uses that pinned staging buffer for the default ro-only d_ro_persist D2H before scattering ro(:,1:2) on host. Policy tests pass 143 tests, git diff --check passes, and the GPU build passes in 1:13.69 with max RSS 604052 KB plus the known iz_abdc warning. Cr50 D1S no-Coulomb remains solver-clean with energy -542.724909 versus CPU -542.724908, row-count parity 62/62, near-threshold tail unchanged, sustained GPU, and H2D/D2H 0.781/0.812 MiB. The icou=-4 guard remains solver-clean and continues through densit.ro_dj_bulk with H2D/D2H 1.042/1.064 MiB. Transfer bytes are unchanged by design; the remaining blocker is still a row-safe source-authoritative device field/feedback owner that removes repeated densit.ro D2H and compact field H2D without changing strict rows."
+  },
   "latest_hfb672_evidence": {
     "metadata": "metadata/hfb672_hfb659_source_default.json",
     "classification": "HFB-672 promotes the isolated HFB-659 small-D1S no-Coulomb ro-only/spin-device density mirror to source-default after current-source evidence shows it preserves row-count parity while halving density D2H.",

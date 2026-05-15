@@ -29,14 +29,14 @@ Module HFBTHO_Densit_GPU
   Type(C_PTR), Save :: d1s_ro_dj_bulk_mirror_host_ptr = C_NULL_PTR
   Real(pr), Pointer, Save :: d1s_ro_dj_bulk_mirror_host(:) => Null()
   Real(pr), Allocatable, Target, Save :: d1s_ro_dj_bulk_mirror_fallback(:)
-  Integer(ipr), Save :: d1s_ro_dj_bulk_mirror_nghl = 0_ipr
+  Integer(ipr), Save :: d1s_density_mirror_host_nvalues = 0_ipr
 
 Contains
 
   Subroutine ensure_d1s_ro_dj_bulk_mirror_host_packet(nvalues)
     Integer(ipr), Intent(In) :: nvalues
 
-    If(Associated(d1s_ro_dj_bulk_mirror_host) .And. d1s_ro_dj_bulk_mirror_nghl == nvalues / 4_ipr) Return
+    If(Associated(d1s_ro_dj_bulk_mirror_host) .And. d1s_density_mirror_host_nvalues == nvalues) Return
     If(C_Associated(d1s_ro_dj_bulk_mirror_host_ptr)) Then
        Call gpu_free_pinned_double(d1s_ro_dj_bulk_mirror_host_ptr)
        d1s_ro_dj_bulk_mirror_host_ptr = C_NULL_PTR
@@ -51,7 +51,7 @@ Contains
        Allocate(d1s_ro_dj_bulk_mirror_fallback(nvalues))
        d1s_ro_dj_bulk_mirror_host => d1s_ro_dj_bulk_mirror_fallback
     End If
-    d1s_ro_dj_bulk_mirror_nghl = nvalues / 4_ipr
+    d1s_density_mirror_host_nvalues = nvalues
   End Subroutine ensure_d1s_ro_dj_bulk_mirror_host_packet
 
   Subroutine compute_densit_gpu(success)
@@ -830,9 +830,12 @@ Contains
              dj(:,1) = d1s_ro_dj_bulk_mirror_host(2*nghl+1:3*nghl)
              dj(:,2) = d1s_ro_dj_bulk_mirror_host(3*nghl+1:4*nghl)
           Else
+             Call ensure_d1s_ro_dj_bulk_mirror_host_packet(2_ipr*nghl)
              Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, ro)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, d1s_ro_dj_bulk_mirror_host)
              Call gpu_transfer_audit_end('densit.ro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             ro(:,1) = d1s_ro_dj_bulk_mirror_host(1:nghl)
+             ro(:,2) = d1s_ro_dj_bulk_mirror_host(nghl+1:2*nghl)
           End If
        End If
        If(host_mirror_mode /= densit_host_mirror_none .And. host_mirror_mode /= densit_host_mirror_ro_only) Then

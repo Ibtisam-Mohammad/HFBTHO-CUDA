@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-674",
+  "title": "Route default small-D1S no-Coulomb ro-only density D2H through pinned host staging",
+  "timestamp_utc": "2026-05-15T19:57:50Z",
+  "base_commit": "9e51995c4988c8d7ab3238fad12683bfa15d1256",
+  "classification": "Accepted transfer-mechanics cleanup only. This preserves the HFB-672 physics envelope and does not claim a new residency boundary or HFB-108 promotion.",
+  "source_changes": [
+    "code/src/hfbtho_densit_gpu.f90 now caches the D1S density mirror staging buffer by number of values rather than assuming a four-column ro/dj packet.",
+    "The default ro-only small-D1S no-Coulomb mirror path transfers d_ro_persist into the same persistent pinned host staging buffer used by ro/dj bulk, then scatters ro(:,1:2) on host.",
+    "tools/test_gogny_solver_env_policy.py now guards the capacity-based cache and the ro-only pinned-staging transfer destination."
+  ],
+  "physics_scope": {
+    "functional": "D1S",
+    "primary_case": "Cr50 n00=8 no Coulomb",
+    "guard_case": "Cr50 n00=8 icou=-4",
+    "expected_physics_effect": "None. The patch changes host transfer mechanics only; density values, mirror mode, field source authority, finite-range trace products, Broyden feedback, and final observables are unchanged."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "143 tests passed in 1.587 s"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:13.69",
+      "maxrss_kb": 604052,
+      "warnings": ["existing CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced"]
+    },
+    "cr50_d1s_n08_nocoul_default": {
+      "output_root": "audit_runs/hfb674_cr50_nocoul_ro_pinned_default_20260515",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.6,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -9.99999997475e-07,
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.3,
+      "gpu_mean_util_pct": 73.3,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2159-2980",
+      "transfer_h2d_mib": 0.781,
+      "transfer_d2h_mib": 0.812,
+      "transfer_time_sec": 0.057276,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    },
+    "cr50_d1s_n08_icou_m4_guard": {
+      "output_root": "audit_runs/hfb674_cr50_icoum4_ro_pinned_guard_20260515",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.0,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "rows_physics_diff_status": "no_reference",
+      "rows_physics_diff_reason": "missing_reference_output",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 72.0,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2159-3098",
+      "transfer_h2d_mib": 1.042,
+      "transfer_d2h_mib": 1.064,
+      "transfer_time_sec": 0.049269,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.0MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    }
+  },
+  "decision": "Accept. This removes pageable direct ro mirror publication from the now-default ro-only path while keeping the validated HFB-672 row/final behavior. Transfer bytes remain unchanged by design.",
+  "not_a_promotion": [
+    "The repeated densit.ro D2H remains the dominant no-Coulomb D2H boundary.",
+    "The repeated compact no-pair field H2D remains the matching CPU-field-authority boundary.",
+    "HFB-108 remains blocked because mirror-none/source-authoritative no-Coulomb field paths still change strict row/tail behavior."
+  ],
+  "next_action": "Target a row-safe source-authoritative device field/feedback owner for the first small-D1S no-Coulomb iterations instead of additional copy-mechanics cleanup."
+}
