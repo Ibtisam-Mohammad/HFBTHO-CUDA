@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 11:16 UTC
+Last updated: 2026-05-15 12:04 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,33 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-628 packetizes device-J integer cache metadata.
+Latest validation increment: HFB-632 fuses the device-J sparse metadata and
+value cache into one aligned packet. HFB-628 had already combined integer
+row/column/id/ia metadata; HFB-632 removes the remaining separate
+`multipole.jx_cache.val` H2D copy by packing row, column, id, ia, and Jx values
+into one cached `multipole.jx_cache.packet` transfer. The device pointers still
+alias the same logical arrays, and the resident `rk/ak` inputs, reduction
+kernels, final `<Jx^2>` formulas, fields, Broyden path, rows, energies, and
+final observables are unchanged. Validation after rebuild (`0:55.43`, max RSS
+`590720 KB`, known `iz_abdc` warning only): Cr50 D1S `icou=-4` remains exact
+against HFB-630 (`45/45`, energy `-441.183151`, sustained GPU,
+`H2D/D2H=1.042/1.064 MiB`, wrapper wall `0:13.82`), and Cr50 D1S `icou=2`
+remains exact against HFB-628 (`26/26`, energy `-441.141157`, sustained GPU,
+`H2D/D2H=0.025/0.029 MiB`, wrapper wall `0:09.04`). Transfer summaries now
+show `multipole.jx_cache.packet 1x/0.018 MiB` and no separate
+`multipole.jx_cache.val`; marker scans are clean and the env-policy unittest
+suite passed `132` tests.
+
+HFB-632 also removes the duplicate HFB-631 spin-orbit split experiment from
+source. That hypothesis had already been rejected by HFB-570, and the fresh
+HFB-631 run confirmed the same publication failure: Cr50 D1S `icou=-4` H2D
+fell to `0.554 MiB`, but strict rows changed from `45/45` to `43/45`.
+Therefore no device spin-orbit subfield takeover is kept as a source path.
+The remaining HFB-108 blocker is still the repeated pre-iteration-32
+`densit.ro_dj_bulk` / `state.field_arrays_d1s_compact_no_pair_bulk`
+CPU field-authority boundary.
+
+Previous validation increment: HFB-628 packetizes device-J integer cache metadata.
 The device `<J^2>` path previously copied Jx sparse row/column metadata and
 block `id/ia` metadata as separate cache uploads. These integer arrays now use
 one cached `multipole.jx_cache.int_packet` H2D packet, with row/column/id/ia

@@ -1,0 +1,81 @@
+{
+  "id": "HFB-632",
+  "title": "Fuse device-J metadata and value cache into one packet",
+  "date_utc": "2026-05-15",
+  "classification": "accepted_narrow_residency_performance_cleanup",
+  "summary": "The device <Jx^2> sparse cache now uploads row, column, id, ia, and Jx values as one aligned cached H2D packet. The resident rk/ak inputs, reduction kernels, final observable formulas, and fixed-point Gogny physics are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Replaced the separate cached integer packet and value-array device allocation/copy with one aligned metadata/value byte packet. Existing device row/column/id/ia/value pointers alias slices of that packet."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updated static device-J policy coverage to require multipole.jx_cache.packet and to reject a separate multipole.jx_cache.val label in source."
+    }
+  ],
+  "physics_contract": {
+    "changed": false,
+    "reason": "Only cache transport mechanics changed. Sparse Jx values are bitwise copied from the same host cache into the same reduction kernels; rk/ak, density, fields, Broyden, rows, energies, and final observables are unchanged."
+  },
+  "rejected_cleanup": {
+    "id": "HFB-631",
+    "decision": "not_kept_in_source",
+    "reason": "The D1S spin-orbit field split duplicated the already rejected HFB-570 hypothesis. It reduced Cr50 D1S icou=-4 H2D from 1.042 MiB to 0.554 MiB but changed strict rows from 45/45 to 43/45, so it is not publication-promotable."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 132,
+      "wall_time": "0:01.76",
+      "max_rss_kb": 28724
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:55.43",
+      "max_rss_kb": 590720,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "cr50_d1s_icoum4": {
+      "run": "audit_runs/hfb632_jx_cache_packet_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver_clean",
+      "rows": "45/45",
+      "row_status": "0",
+      "energy": -441.183151,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "solver_elapsed_sec": 10.2,
+      "wall_time": "0:13.82",
+      "max_rss_kb": 372140,
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "transfer_change": "multipole.jx_cache.int_packet and multipole.jx_cache.val are replaced by one multipole.jx_cache.packet transfer at 1x/0.018 MiB."
+    },
+    "cr50_d1s_icou2": {
+      "run": "audit_runs/hfb632_jx_cache_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+      "status": "solver_clean",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "solver_elapsed_sec": 5.6,
+      "wall_time": "0:09.04",
+      "max_rss_kb": 364392,
+      "h2d_mib": 0.025,
+      "d2h_mib": 0.029,
+      "transfer_change": "multipole.jx_cache.packet appears 1x/0.018 MiB; the separate value transfer is absent."
+    },
+    "marker_scan": {
+      "status": "clean_no_matches",
+      "patterns": "CUDA Error|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "runs": [
+        "audit_runs/hfb632_jx_cache_packet_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb632_jx_cache_packet_icou2_20260515/gpu-audit/cr50_d1s_n08_icou_p2"
+      ]
+    }
+  },
+  "remaining_blocker": "The accepted path still has the HFB-108 field-authority blocker. For Cr50 D1S icou=-4, repeated densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D remain 20x/0.977 MiB each; removing them requires repairing the fixed-point source-authority trajectory, not another partial field recomputation."
+}
