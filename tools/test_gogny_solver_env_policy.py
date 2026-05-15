@@ -2577,6 +2577,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb641_fixed_point_input_trace_uses_device_global_stats(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        helper = solver.split("Subroutine gogny_fixed_point_input_device_stats_report", 1)[1].split(
+            "End Subroutine gogny_fixed_point_input_device_stats_report", 1
+        )[0]
+
+        self.assertIn("gpu_broyden_residual_triplet_stats_d2h", helper)
+        self.assertIn("[GOGNY_FIXED_POINT_INPUT_DEVICE_STATS]", helper)
+        self.assertIn("HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE", helper)
+        self.assertIn("C_Associated(Main_State%d_brout)", helper)
+        self.assertIn("C_Associated(Main_State%d_brin)", helper)
+        self.assertIn("'label=', Trim(labels(k))", helper)
+        self.assertIn("'idx=', Int(stats(base+7), Kind=ipr)", helper)
+        self.assertIn("Do iw=lout,lfile", helper)
+        self.assertIn("Write(iw,", helper)
+        self.assertIn("Call Flush(lout)", helper)
+        self.assertIn("gogny_fixed_point_input_device_stats_report('iter_entry'", solver)
+        self.assertIn("gogny_fixed_point_input_device_stats_report('brin_pre_hfbdiag'", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

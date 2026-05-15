@@ -2262,30 +2262,34 @@ Contains
 	                End If
 	             End Do
 	             txn_l2 = Sqrt(txn_l2)
-	             Write(*,'(a,1x,a,1x,8(a,i0,1x),11(a,l1,1x),18(a,es24.16,1x),4(a,a,1x))') &
-	                  '[GOGNY_FIXED_POINT_INPUT]', 'stage=iter_entry', &
-	                  'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
-	                  'inner_n=', inner(1), 'inner_p=', inner(2), 'keyblo_n=', keyblo(1), &
-	                  'keyblo_p=', keyblo(2), 'brin_max_idx=', txn_max_idx, &
-	                  'brin_ready_before=', gpu_state_brin_is_ready(), 'brin_h2d_sync=', .False., &
-	                  'rkak_ready=', gpu_state_rkak_is_ready(), 'density_ready=', gpu_state_density_buffers_ready(), &
-	                  'fields_device=', gogny_fields_device_authoritative, 'qp_n_ready=', gpu_state_qp_is_ready(1), &
-	                  'qp_p_ready=', gpu_state_qp_is_ready(2), 'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
-	                  'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
-	                  'device_brin_valid=', txn_device_brin_valid, 'device_brout_valid=', txn_device_brout_valid, &
-	                  'brin_idx=', brin(fixed_txn_trace_idx), 'brout_idx=', brout(fixed_txn_trace_idx), &
-	                  'residual_idx=', brout(fixed_txn_trace_idx)-brin(fixed_txn_trace_idx), &
-	                  'device_brin_idx=', txn_device_brin(1), 'device_brout_idx=', txn_device_brout(1), &
-	                  'device_residual_idx=', txn_device_brout(1) - txn_device_brin(1), &
-	                  'brin_sum=', txn_sum, 'brin_l2=', txn_l2, 'brin_wsum=', txn_wsum, &
-	                  'brin_max_abs=', txn_max_abs, 'brin_max_value=', txn_max_value, &
-	                  'si=', si, 'siold=', siold, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
-	                  'alast_n=', alast(1), 'alast_p=', alast(2), &
-	                  'brin_owner=', Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), &
-	                  'density_owner=', Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
-	                  'field_owner=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
-	                  'sync_marker=', 'none'
-	             Call Flush(6)
+	             Do iw=lout,lfile
+	                Write(iw,'(a,1x,a,1x,8(a,i0,1x),11(a,l1,1x),18(a,es24.16,1x),4(a,a,1x))') &
+	                     '[GOGNY_FIXED_POINT_INPUT]', 'stage=iter_entry', &
+	                     'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
+	                     'inner_n=', inner(1), 'inner_p=', inner(2), 'keyblo_n=', keyblo(1), &
+	                     'keyblo_p=', keyblo(2), 'brin_max_idx=', txn_max_idx, &
+	                     'brin_ready_before=', gpu_state_brin_is_ready(), 'brin_h2d_sync=', .False., &
+	                     'rkak_ready=', gpu_state_rkak_is_ready(), 'density_ready=', gpu_state_density_buffers_ready(), &
+	                     'fields_device=', gogny_fields_device_authoritative, 'qp_n_ready=', gpu_state_qp_is_ready(1), &
+	                     'qp_p_ready=', gpu_state_qp_is_ready(2), 'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
+	                     'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
+	                     'device_brin_valid=', txn_device_brin_valid, 'device_brout_valid=', txn_device_brout_valid, &
+	                     'brin_idx=', brin(fixed_txn_trace_idx), 'brout_idx=', brout(fixed_txn_trace_idx), &
+	                     'residual_idx=', brout(fixed_txn_trace_idx)-brin(fixed_txn_trace_idx), &
+	                     'device_brin_idx=', txn_device_brin(1), 'device_brout_idx=', txn_device_brout(1), &
+	                     'device_residual_idx=', txn_device_brout(1) - txn_device_brin(1), &
+	                     'brin_sum=', txn_sum, 'brin_l2=', txn_l2, 'brin_wsum=', txn_wsum, &
+	                     'brin_max_abs=', txn_max_abs, 'brin_max_value=', txn_max_value, &
+	                     'si=', si, 'siold=', siold, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+	                     'alast_n=', alast(1), 'alast_p=', alast(2), &
+	                     'brin_owner=', Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), &
+	                     'density_owner=', Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
+	                     'field_owner=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
+	                     'sync_marker=', 'none'
+	             End Do
+	             Call Flush(lout)
+	             Call gogny_fixed_point_input_device_stats_report('iter_entry', iiter, fixed_txn_res_n, &
+	                  gpu_state_brin_is_ready())
 	          End Block
 	       End If
 	       fixed_txn_brin_ready_before = gpu_state_brin_is_ready()
@@ -2406,30 +2410,34 @@ Contains
 	                End If
 	             End Do
 	             txn_l2 = Sqrt(txn_l2)
-	             Write(*,'(a,1x,a,1x,8(a,i0,1x),11(a,l1,1x),18(a,es24.16,1x),4(a,a,1x))') &
-	                  '[GOGNY_FIXED_POINT_INPUT]', 'stage=brin_pre_hfbdiag', &
-	                  'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
-	                  'inner_n=', inner(1), 'inner_p=', inner(2), 'keyblo_n=', keyblo(1), &
-	                  'keyblo_p=', keyblo(2), 'brin_max_idx=', txn_max_idx, &
-	                  'brin_ready_before=', fixed_txn_brin_ready_before, 'brin_h2d_sync=', fixed_txn_brin_h2d_sync, &
-	                  'rkak_ready=', gpu_state_rkak_is_ready(), 'density_ready=', gpu_state_density_buffers_ready(), &
-	                  'fields_device=', gogny_fields_device_authoritative, 'qp_n_ready=', gpu_state_qp_is_ready(1), &
-	                  'qp_p_ready=', gpu_state_qp_is_ready(2), 'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
-	                  'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
-	                  'device_brin_valid=', txn_device_brin_valid, 'device_brout_valid=', txn_device_brout_valid, &
-	                  'brin_idx=', brin(fixed_txn_trace_idx), 'brout_idx=', brout(fixed_txn_trace_idx), &
-	                  'residual_idx=', brout(fixed_txn_trace_idx)-brin(fixed_txn_trace_idx), &
-	                  'device_brin_idx=', txn_device_brin(1), 'device_brout_idx=', txn_device_brout(1), &
-	                  'device_residual_idx=', txn_device_brout(1) - txn_device_brin(1), &
-	                  'brin_sum=', txn_sum, 'brin_l2=', txn_l2, 'brin_wsum=', txn_wsum, &
-	                  'brin_max_abs=', txn_max_abs, 'brin_max_value=', txn_max_value, &
-	                  'si=', si, 'siold=', siold, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
-	                  'alast_n=', alast(1), 'alast_p=', alast(2), &
-	                  'brin_owner=', Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), &
-	                  'density_owner=', Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
-	                  'field_owner=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
-	                  'sync_marker=', Trim(Merge('iter.brin_h2d', 'none         ', fixed_txn_brin_h2d_sync))
-	             Call Flush(6)
+	             Do iw=lout,lfile
+	                Write(iw,'(a,1x,a,1x,8(a,i0,1x),11(a,l1,1x),18(a,es24.16,1x),4(a,a,1x))') &
+	                     '[GOGNY_FIXED_POINT_INPUT]', 'stage=brin_pre_hfbdiag', &
+	                     'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
+	                     'inner_n=', inner(1), 'inner_p=', inner(2), 'keyblo_n=', keyblo(1), &
+	                     'keyblo_p=', keyblo(2), 'brin_max_idx=', txn_max_idx, &
+	                     'brin_ready_before=', fixed_txn_brin_ready_before, 'brin_h2d_sync=', fixed_txn_brin_h2d_sync, &
+	                     'rkak_ready=', gpu_state_rkak_is_ready(), 'density_ready=', gpu_state_density_buffers_ready(), &
+	                     'fields_device=', gogny_fields_device_authoritative, 'qp_n_ready=', gpu_state_qp_is_ready(1), &
+	                     'qp_p_ready=', gpu_state_qp_is_ready(2), 'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
+	                     'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
+	                     'device_brin_valid=', txn_device_brin_valid, 'device_brout_valid=', txn_device_brout_valid, &
+	                     'brin_idx=', brin(fixed_txn_trace_idx), 'brout_idx=', brout(fixed_txn_trace_idx), &
+	                     'residual_idx=', brout(fixed_txn_trace_idx)-brin(fixed_txn_trace_idx), &
+	                     'device_brin_idx=', txn_device_brin(1), 'device_brout_idx=', txn_device_brout(1), &
+	                     'device_residual_idx=', txn_device_brout(1) - txn_device_brin(1), &
+	                     'brin_sum=', txn_sum, 'brin_l2=', txn_l2, 'brin_wsum=', txn_wsum, &
+	                     'brin_max_abs=', txn_max_abs, 'brin_max_value=', txn_max_value, &
+	                     'si=', si, 'siold=', siold, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+	                     'alast_n=', alast(1), 'alast_p=', alast(2), &
+	                     'brin_owner=', Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), &
+	                     'density_owner=', Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
+	                     'field_owner=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
+	                     'sync_marker=', Trim(Merge('iter.brin_h2d', 'none         ', fixed_txn_brin_h2d_sync))
+	             End Do
+	             Call Flush(lout)
+	             Call gogny_fixed_point_input_device_stats_report('brin_pre_hfbdiag', iiter, fixed_txn_res_n, &
+	                  gpu_state_brin_is_ready())
 	          End Block
 	       End If
 
@@ -17678,6 +17686,66 @@ Contains
          'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE'
     Call Flush(6)
   End Subroutine gogny_fixed_point_seed_trace_report
+  !=======================================================================
+  !> Report resident device fixed-point input statistics without full vectors.
+  !>
+  !> The fixed-point input trace already prints selected host and device lanes.
+  !> This companion line reports global brout/brin/residual statistics from the
+  !> resident device buffers, avoiding stale host-mirror aggregates in the
+  !> Cr50 D1S icou=-4 tail localization path.
+  !=======================================================================
+  Subroutine gogny_fixed_point_input_device_stats_report(stage, iteration, n, brin_ready)
+    Use HFBTHO, Only : Main_State, inner, Sumnz, ala, alast, si, siold, xmix, bbroyden, lout, lfile
+    Use HFBTHO_GPU_State, Only : gpu_state_density_buffers_ready, gpu_state_qp_is_ready, &
+         gpu_state_qp_scalar_metadata_is_ready, gpu_state_rkak_is_ready
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_broyden_residual_triplet_stats_d2h
+    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+    Character(*), Intent(In) :: stage
+    Integer(ipr), Intent(In) :: iteration, n
+    Logical, Intent(In) :: brin_ready
+
+    Character(Len=8), Dimension(3) :: labels
+    Integer(ipr) :: k, base, iw
+    Real(pr) :: stats(21)
+
+    If(n <= 0) Return
+    stats = zero
+#if(USE_GPU==1)
+    If((.Not. C_Associated(Main_State%d_brout)) .Or. (.Not. C_Associated(Main_State%d_brin))) Return
+    Call gpu_broyden_residual_triplet_stats_d2h(Int(n, C_Int), Main_State%d_brout, Main_State%d_brin, stats)
+    labels = (/ 'brout   ', 'brin    ', 'residual' /)
+    Do iw=lout,lfile
+       Do k = 1, 3
+          base = 7 * (k - 1)
+          Write(iw,'(a,1x,a,a,1x,a,a,1x,7(a,i0,1x),6(a,l1,1x),15(a,es24.16,1x),2(a,a,1x))') &
+               '[GOGNY_FIXED_POINT_INPUT_DEVICE_STATS]', 'stage=', Trim(stage), 'label=', Trim(labels(k)), &
+               'iter=', iteration, 'n=', n, 'idx=', Int(stats(base+7), Kind=ipr), &
+               'inner_n=', inner(1), 'inner_p=', inner(2), &
+               'qp_n_ready=', Merge(1, 0, gpu_state_qp_is_ready(1)), &
+               'qp_p_ready=', Merge(1, 0, gpu_state_qp_is_ready(2)), &
+               'brin_ready=', brin_ready, 'brout_ready=', C_Associated(Main_State%d_brout), &
+               'rkak_ready=', gpu_state_rkak_is_ready(), 'density_ready=', gpu_state_density_buffers_ready(), &
+               'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
+               'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
+               'sum=', stats(base+1), 'l2=', stats(base+2), 'wsum=', stats(base+3), &
+               'max_abs=', stats(base+4), 'max_value=', stats(base+5), &
+               'first_value=', stats(base+6), 'si=', si, 'siold=', siold, 'xmix=', xmix, &
+               'sumnz_n=', Sumnz(1), 'sumnz_p=', Sumnz(2), 'ala_n=', ala(1), 'ala_p=', ala(2), &
+               'alast_n=', alast(1), 'alast_p=', alast(2), 'broyden_label=', bbroyden, &
+               'trace_gate=', 'HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE'
+       End Do
+    End Do
+    Call Flush(lout)
+#else
+    k = 0
+    base = 0
+    labels = (/ 'brout   ', 'brin    ', 'residual' /)
+    Return
+#endif
+  End Subroutine gogny_fixed_point_input_device_stats_report
   !=======================================================================
   !> Default-off trace for one packed Gogny residual point.
   !>

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 12:58 UTC
+Last updated: 2026-05-15 13:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-640 makes the generic
+Latest validation increment: HFB-641 adds a captured, default-off resident
+device fixed-point input statistics trace for the Cr50 D1S `icou=-4` blocker.
+The trace writes to the standard HFBTHO output units and uses the existing
+device triplet-stat kernel, so it avoids copying full Broyden vectors while
+still reporting `brout`, `brin`, and `brout-brin` global statistics. Fresh
+validation after rebuild (`0:55.01`, max RSS `590856 KB`, known `iz_abdc`
+warning only) kept the policy unittest suite green (`133` tests). The traced
+default Cr50 D1S `icou=-4` audit remains exact (`45/45`, energy
+`-441.183151`, final-observable diff `0`, sustained GPU,
+`H2D/D2H=1.042/1.065 MiB`, wrapper wall `0:14.53`). The captured
+iteration-31/32 trace shows the host `brin` mirror is stale in this late window
+(`brin_idx=-40.292781...` while resident `d_brin_idx=-54.372605...`), but the
+resident device state is internally stable between `iter_entry` and
+`brin_pre_hfbdiag`. The unsafe MIN_ITER=31 probe remains rejected (`49/45`,
+near-threshold tail, sustained GPU, `H2D/D2H=0.994/1.017 MiB`) even though its
+resident fixed-point statistics match the exact default path at the traced
+boundary. This classifies the remaining HFB-108 owner as the strict
+row-equivalence tail policy before iteration 32 plus the repeated
+`densit.ro_dj_bulk`/compact-field CPU boundary, not a broken resident `d_brin`
+handoff at iterations 31-32.
+
+Previous validation increment: HFB-640 makes the generic
 `gpu_copy_matrix_h2d_async` helper audit-aware: when
 `HFBTHO_GPU_TRANSFER_AUDIT=1`, it uses an ordered synchronous `cudaMemcpy` so
 the surrounding Fortran transfer timer measures the packed H2D copy; production

@@ -1,0 +1,108 @@
+{
+  "id": "HFB-641",
+  "title": "Captured resident fixed-point input statistics for Cr50 D1S icou=-4",
+  "date_utc": "2026-05-15T13:10:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "6e5a832d9bec22b826d42e6ef9fe405c6b286b74",
+  "classification": "diagnostic_owner_localization",
+  "publication_promotable": false,
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Added default-off GOGNY_FIXED_POINT_INPUT_DEVICE_STATS records using gpu_broyden_residual_triplet_stats_d2h, emitted to lout/lfile so hfbtho.out captures resident brout, brin, and residual global statistics."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added structural coverage for the HFB-641 trace helper, device stats kernel use, captured output unit, guards, and call sites."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Recorded HFB-641 validation and physics conclusion."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MASTER_ROADMAP.md",
+      "summary": "Updated compact roadmap checklist and next target."
+    }
+  ],
+  "validation": {
+    "unit_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 133,
+      "wall_time": "0:02.13",
+      "max_rss_kb": 28620
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_time": "0:55.01",
+      "max_rss_kb": 590856,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(1893): warning #177-D: variable \"iz_abdc\" was declared but never referenced"
+      ]
+    },
+    "default_trace_run": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe code/src/hfbtho_gpu --output-root audit_runs/hfb641_fixed_point_device_stats_trace_iw_20260515 --reference-root audit_runs/hfb640_ordered_async_audit_icoum4_20260515/gpu-audit --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=31 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=32 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1",
+      "status": "passed",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": "0",
+      "energy": -441.183151,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.065,
+      "transfer_time_sec": 0.052206,
+      "wrapper_wall": "0:14.53",
+      "max_rss_kb": 373952,
+      "run_dir": "audit_runs/hfb641_fixed_point_device_stats_trace_iw_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+    },
+    "unsafe_min31_trace_run": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe code/src/hfbtho_gpu --output-root audit_runs/hfb641_fixed_point_device_stats_min31_unsafe_iw_20260515 --reference-root audit_runs/hfb640_ordered_async_audit_icoum4_20260515/gpu-audit --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 --env HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31 --env HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-6 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=31 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=32 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1",
+      "status": "rejected_diagnostic",
+      "solver_status": "ended_without_errors",
+      "rows": "49/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=40,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.017,
+      "transfer_time_sec": 0.080546,
+      "wrapper_wall": "0:16.75",
+      "max_rss_kb": 373416,
+      "run_dir": "audit_runs/hfb641_fixed_point_device_stats_min31_unsafe_iw_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+    }
+  },
+  "trace_findings": {
+    "records_captured": {
+      "iterations": [31, 32],
+      "stages": ["iter_entry", "brin_pre_hfbdiag"],
+      "labels": ["brout", "brin", "residual"],
+      "device_stats_records_per_run": 12
+    },
+    "default_iter31": {
+      "host_brin_idx": -40.292781133968333,
+      "device_brin_idx": -54.37260511093325,
+      "device_brout_idx": 2.0364659292226861e-08,
+      "device_residual_idx": 54.37260513129791,
+      "device_brin_max_idx": 2662,
+      "device_brin_max_abs": 62.26280019889095,
+      "device_residual_max_idx": 2662,
+      "device_residual_max_abs": 62.262800200856098
+    },
+    "default_iter32": {
+      "host_brin_idx": -40.292781133968333,
+      "device_brin_idx": -54.37260510777142,
+      "device_brout_idx": 2.4316676672242465e-08,
+      "device_residual_idx": 54.372605132088097,
+      "device_brin_max_idx": 2662,
+      "device_brin_max_abs": 62.262800198388064,
+      "device_residual_max_idx": 2662,
+      "device_residual_max_abs": 62.262800200522094
+    },
+    "unsafe_min31_comparison": "Resident device statistics at iterations 31 and 32 match the exact default path to the same near-floor scale, but the earlier tail skip changes strict row behavior to 49/45."
+  },
+  "physics_conclusion": "The late host brin mirror is stale and should not be used as the physics owner in this resident path. The resident d_brin/d_brout handoff is stable across iteration entry and pre-HFBdiag for iterations 31-32. The rejected MIN_ITER=31 path is therefore a strict row-tail policy/equivalence problem plus the still-active pre-iteration-32 density/field CPU boundary, not evidence that the resident d_brin handoff is broken.",
+  "next_step": "Use the captured resident stats to design a row-equivalent removal of one more pre-iteration-32 densit.ro_dj_bulk/state.field_arrays_d1s_compact_no_pair_bulk transfer, or formally keep that boundary CPU-owned until a generic fixed-point transaction repair is available."
+}

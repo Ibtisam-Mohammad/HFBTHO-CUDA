@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 11:16 UTC
+Last updated: 2026-05-15 13:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -194,6 +194,15 @@ with `cudaMemcpyAsync` before the curvature kernel. Cr50 D1S `icou=2` remains
 Fresh probes reject disabling fused curvature and reject earlier MIN_ITER=31 /
 field-only start31 tail promotion as fixes for the HFB-108 boundary.
 
+HFB-641 adds a captured resident fixed-point input statistics trace for the
+remaining Cr50 D1S `icou=-4` row-tail blocker. The trace shows the late host
+`brin` mirror is stale, but the resident `d_brin`/`d_brout` statistics are
+stable from iteration entry to pre-HFBdiag at iterations 31-32. The unsafe
+MIN_ITER=31 tail skip still rejects at `49/45`, while the default iteration-32
+boundary remains exact at `45/45`. This keeps the next repair target on
+row-equivalent tail policy and the pre-iteration-32 density/field CPU boundary,
+not on another local-field or resident `d_brin` handoff edit.
+
 HFB-602 reuses the existing QP scalar value trace to check ALambda/Sumnz
 feedback without adding another source path. At iterations `23-24`, default
 and unsafe tail13 scalar feedback differ only at `1e-12` scale. At iterations
@@ -333,7 +342,8 @@ publication claim.
 - [x] HFB-638: make generic GPU expectation scalar-result D2H staging page-locked with malloc fallback.
 - [x] HFB-639: make production fused Broyden gamma-vector H2D ordered-async when transfer auditing is off, and reject fused-off/min31-tail shortcuts.
 - [x] HFB-640: make generic async H2D copies ordered under transfer audit while preserving production async field-packet behavior.
-- [ ] Correlate fixed-point/Broyden feedback traces with the current HFB-626 finding to decide whether the remaining active-feedback owner is incoming brin seed, ALambda feedback, or residual-history save.
+- [x] HFB-641: capture resident fixed-point input statistics in HFBTHO output and classify the MIN_ITER=31 rejection as row-tail policy rather than a broken resident `d_brin` handoff.
+- [ ] Use HFB-641 to decide the next row-equivalent way to remove one more pre-iteration-32 density/field CPU boundary without changing strict rows.
 - [ ] Add expectation/lambda/host-mirror feedback range tracing over the unsafe tail window before changing field kernels again.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
