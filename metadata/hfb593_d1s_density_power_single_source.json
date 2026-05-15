@@ -1,0 +1,158 @@
+{
+  "id": "HFB-593",
+  "title": "Reuse the D1S density-dependent power once per mesh point",
+  "date_utc": "2026-05-15",
+  "status": "accepted-field-and-reduction-kernel-performance-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gpu_field.cu computes rho0_sigma = pow(RHO_0, sigma) once per mesh point in k_field_skyrme and reuses it for all D1S Urhorho density-dependent coefficients.",
+    "code/src/hfbtho_gpu_reductions.cu computes rho0_sigma once per mesh point in k_expect_local_edf_reductions and reuses it for both isoscalar and isovector local EDF density-dependent coefficients.",
+    "tools/test_gogny_solver_env_policy.py adds structural guards that the field and local-EDF kernels use a single density-power source and do not use the rejected explicit round-to-nearest contraction helpers."
+  ],
+  "physics_scope": {
+    "functional": "D1S Gogny local field and local EDF expectation reductions",
+    "methodology": "This is a same-formula cleanup: the D1S density-dependent rho0**sigma value is computed once and reused, matching the CPU calculate_U_parameters() source-authority structure without changing contractions, ownership gates, mirrors, or publication policy.",
+    "why_safe": "The accepted Cr50 and Pb208 validation paths preserve strict row parity, final observables, transfer labels, and solver-clean status. The change removes redundant device pow() evaluations but does not promote HFB312 full field residency.",
+    "performance_effect": "Per mesh point, k_field_skyrme drops four identical pow(RHO_0, sigma) evaluations to one, and k_expect_local_edf_reductions drops two to one. Transfer bytes are intentionally unchanged because the remaining ro/dj mirror and compact field packet are CPU-boundary ownership issues.",
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not repair the full-HFB312 Cr50 row-tail blocker.",
+      "This does not remove densit.ro_dj_bulk or state.field_arrays_d1s_compact_no_pair_bulk from the accepted hybrid path."
+    ]
+  },
+  "rejected_subhypothesis": {
+    "name": "force explicit round-to-nearest multiply/add contractions in the D1S density-dependent field term",
+    "decision": "rejected and removed before the final source set",
+    "reason": "The default Cr50 D1S icou=-4 accepted-path preflight stayed solver-clean but dropped from exact 45/45 rows to 43/45 near-threshold tail rows, so explicit CUDA __dadd_rn/__dmul_rn/__ddiv_rn contraction forcing is not safe as a default field repair.",
+    "run_dir": "audit_runs/hfb593_cr50_rn_field_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+    "result": {
+      "rows": "43/45",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 11.8,
+      "wall_time_sec": 14.93,
+      "max_rss_kb": 394984,
+      "h2d_mib": 1.585,
+      "d2h_mib": 1.693
+    }
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 121 tests in 1.461s OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -j2",
+      "result": "passed",
+      "wall_time_sec": 4.53,
+      "max_rss_kb": 194816
+    }
+  },
+  "runtime_validation": {
+    "cr50_default_path": {
+      "run_dir": "audit_runs/hfb593_cr50_single_power_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb592_cr50_async_field_packets_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 13.3,
+      "wall_time_sec": 16.39,
+      "max_rss_kb": 374720,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 84.6,
+      "gpu_mean_util_pct": 56.5,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2584-3562",
+      "h2d_mib": 1.683,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ],
+      "profile_top": [
+        "hfb314_iter_total_wall 44x 11.427 s",
+        "hfb314_hfbdiag_solve_device 700x 10.392 s",
+        "hfb314_hfbdiag_driver_wall 44x 8.310 s"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log, hfbtho.out, or stderr.log; solver ended without errors."
+    },
+    "pb208_fullchain_opt_in": {
+      "run_dir": "audit_runs/hfb593_pb208_single_power_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb592_pb208_fullchain_async_field_packets_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 22.5,
+      "wall_time_sec": 25.97,
+      "max_rss_kb": 486952,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "3.865352e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 77.3,
+      "gpu_mean_util_pct": 61.3,
+      "gpu_max_util_pct": 95,
+      "gpu_memory_mib": "2494-4614",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ],
+      "profile_top": [
+        "hfb314_iter_total_wall 38x 16.564 s",
+        "hfb314_hfbdiag_solve_device 180x 9.961 s",
+        "hfb314_gamdel_driver_wall 38x 7.681 s"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log, hfbtho.out, or stderr.log; solver ended without errors."
+    },
+    "cr50_full_hfb312_discriminator": {
+      "run_dir": "audit_runs/hfb593_cr50_full312_single_power_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb592_cr50_async_field_packets_20260515/gpu-audit",
+      "status": "ended_without_errors_but_row_rejected",
+      "elapsed_sec": 16.5,
+      "wall_time_sec": 22.71,
+      "max_rss_kb": 369672,
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail:first_mismatch=33,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 93.8,
+      "gpu_mean_util_pct": 48.0,
+      "gpu_max_util_pct": 62,
+      "gpu_memory_mib": "2502-3471",
+      "h2d_mib": 0.047,
+      "d2h_mib": 0.179,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB",
+        "D2H densit.ro_dj_bulk 1x 0.049 MiB",
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ],
+      "profile_top": [
+        "hfb314_iter_total_wall 40x 13.780 s",
+        "hfb314_hfbdiag_driver_wall 40x 10.968 s",
+        "hfb314_hfbdiag_solve_device 618x 9.296 s"
+      ],
+      "classification": "full-HFB312 remains blocked and must not be promoted"
+    }
+  },
+  "scientific_interpretation": [
+    "HFB-593 is a safe local performance cleanup in the D1S density-dependent field/reduction arithmetic: it removes redundant device pow() calls while preserving the accepted strict-row envelopes.",
+    "The rejected round-to-nearest contraction probe is useful negative evidence: the remaining HFB312 blocker is not repaired by locally forcing GPU field multiply/add operation semantics.",
+    "The final full-HFB312 discriminator remains low-transfer but row-rejected at 41/45, so the next correctness target remains upstream fixed-point transaction/source authority, not further cosmetic field arithmetic."
+  ],
+  "next_steps": [
+    "Continue HFB312 blocker work by tracing the first row-sensitive producer after local field construction and before Broyden, with emphasis on brout/brin/residual transaction ownership.",
+    "Do not promote the 0.047/0.179 MiB full-HFB312 discriminator despite its low transfer profile; strict rows still fail.",
+    "Use single-source arithmetic cleanups only when they preserve accepted Cr50/Pb208 strict-row gates."
+  ]
+}

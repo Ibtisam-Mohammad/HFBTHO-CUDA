@@ -1440,6 +1440,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If(d1s_compact_field_bulk_async_pending) Then", free_state)
         self.assertIn("If(d1s_no_pair_field_bulk_async_pending) Then", free_state)
 
+    def test_hfb593_d1s_field_density_power_is_single_source(self) -> None:
+        field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        kernel = field.split("__global__ void k_field_skyrme(", 1)[1].split("extern \"C\" {", 1)[0]
+        local_edf = reductions.split("__global__ void k_expect_local_edf_reductions(", 1)[1].split(
+            "__global__ void k_expect_ro_scalar_reductions", 1
+        )[0]
+
+        self.assertEqual(kernel.count("pow(RHO_0, sigma)"), 1)
+        self.assertIn("double rho0_sigma = pow(RHO_0, sigma);", kernel)
+        self.assertIn("double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;", kernel)
+        self.assertIn("double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;", kernel)
+        self.assertIn("double Urhorho_0_1 = sigma * Cdrho0 * rho0_sigma / (RHO_0 + eps);", kernel)
+        self.assertIn("double Urhorho_1_1 = sigma * Cdrho1 * rho0_sigma / (RHO_0 + eps);", kernel)
+        self.assertNotIn("__dadd_rn", field)
+        self.assertNotIn("__dmul_rn", field)
+        self.assertNotIn("__ddiv_rn", field)
+        self.assertEqual(local_edf.count("pow(RHO_0, sigma)"), 1)
+        self.assertIn("double rho0_sigma = pow(RHO_0, sigma);", local_edf)
+        self.assertIn("double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;", local_edf)
+        self.assertIn("double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;", local_edf)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

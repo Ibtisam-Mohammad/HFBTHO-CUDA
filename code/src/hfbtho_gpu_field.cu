@@ -80,10 +80,13 @@ __global__ void k_field_skyrme(
     // U parameters
     double eps = 2.2204460492503131e-16;
     
-    double Urhorho_0_0 = Crho0 + Cdrho0 * pow(RHO_0, sigma);
-    double Urhorho_1_0 = Crho1 + Cdrho1 * pow(RHO_0, sigma);
-    double Urhorho_0_1 = sigma * Cdrho0 * pow(RHO_0, sigma) / (RHO_0 + eps);
-    double Urhorho_1_1 = sigma * Cdrho1 * pow(RHO_0, sigma) / (RHO_0 + eps);
+    // Reuse the density power exactly once per mesh point, matching the CPU
+    // calculate_U_parameters() source-authority structure.
+    double rho0_sigma = pow(RHO_0, sigma);
+    double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;
+    double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;
+    double Urhorho_0_1 = sigma * Cdrho0 * rho0_sigma / (RHO_0 + eps);
+    double Urhorho_1_1 = sigma * Cdrho1 * rho0_sigma / (RHO_0 + eps);
 
     double Urhotau_0_0 = Ctau0; double Urhotau_1_0 = Ctau1;
     double UrhoDrho_0_0 = Crdr0; double UrhoDrho_1_0 = Crdr1;

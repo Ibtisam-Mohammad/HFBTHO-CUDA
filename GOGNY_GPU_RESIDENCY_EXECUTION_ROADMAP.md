@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 05:17 UTC
+Last updated: 2026-05-15 05:26 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-592 uses the HFB-591 pinned host packets to
+Latest validation increment: HFB-593 makes the D1S density-dependent power a
+single source inside the GPU local-field and local-EDF reduction kernels. The
+field kernel now computes `rho0_sigma = pow(RHO_0, sigma)` once and reuses it
+for all `Urhorho` density-dependent coefficients; the local EDF reduction does
+the same for its isoscalar/isovector energy terms. This removes redundant
+device `pow()` work without changing field ownership, CPU-boundary mirrors, or
+promotion policy. Cr50 default D1S `icou=-4` remains exact at `45/45`, solver
+clean, sustained, and `H2D/D2H=1.683/1.791 MiB`; Pb208 full-chain remains exact
+at `39/39`, solver clean, sustained, and `1.448/1.366 MiB`. The explicit
+full-HFB312 discriminator remains rejected at `41/45` with
+`H2D/D2H=0.047/0.179 MiB`, so HFB-108 remains blocked. A tested
+round-to-nearest contraction-forcing sub-hypothesis was rejected because it
+changed the accepted Cr50 path to `43/45`.
+
+Previous validation increment: HFB-592 uses the HFB-591 pinned host packets to
 enqueue compact D1S field H2D uploads asynchronously on the default CUDA stream.
 The subsequent unpack kernel remains ordered after the copy, and per-packet
 pending flags synchronize before host-buffer reuse/free to prevent overwriting a

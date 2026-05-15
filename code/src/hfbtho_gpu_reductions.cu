@@ -1236,8 +1236,9 @@ __global__ void k_expect_local_edf_reductions(int nghl, const double* d_ro, cons
         double JabJba_0 = 2.0 * (SFIZ_0*SZFI_0 + SFIR_0*SRFI_0);
         double JabJba_1 = 2.0 * (SFIZ_1*SZFI_1 + SFIR_1*SRFI_1);
 
-        double Urhorho_0_0 = Crho0 + Cdrho0 * pow(RHO_0, sigma);
-        double Urhorho_1_0 = Crho1 + Cdrho1 * pow(RHO_0, sigma);
+        double rho0_sigma = pow(RHO_0, sigma);
+        double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;
+        double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;
 
         local[0] += (Ctau0*RHO_0*TAU_0 + Ctau1*RHO_1*TAU_1) * whl;
         local[1] += (Urhorho_0_0*RHO_0*RHO_0 + Urhorho_1_0*RHO_1*RHO_1) * whl;
