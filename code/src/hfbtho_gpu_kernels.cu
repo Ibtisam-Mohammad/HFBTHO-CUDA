@@ -3669,7 +3669,8 @@ void gpu_launch_gogny_kernel(
     int* d_ib_zrls, int* d_i_zrls, int* d_id, int* d_ia, int* d_nzz, int* d_nzzx, int* d_nrr, int* d_nll, int* d_nss, int* d_noo,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_allibro,
     long long max_vr_idx, int icou, double e2charg, double* h_V_g_coul,
-    double* h_Wg, double* h_Bg, double* h_Hg, double* h_Mg
+    double* h_Wg, double* h_Bg, double* h_Hg, double* h_Mg,
+    int deterministic_override
 ) {
     double* d_V_g_coul_local = NULL;
     int sync_debug = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG") != NULL;
@@ -3701,8 +3702,10 @@ void gpu_launch_gogny_kernel(
     int use_phase2_compact = hfb329_phase2_compact_enabled() &&
         ensure_gogny_phase2_compact_cache(ntx, nzx, nbx, map_zmax, map_rmax, map_lmax,
                                           n_rlx_cutoff, d_nz, d_nr, d_nl, d_ns, d_ib_zrls);
-    int use_phase2_deterministic = hfb342_phase2_deterministic_enabled();
-    int use_phase1_deterministic = hfb512_phase1_deterministic_enabled();
+    int use_phase2_deterministic =
+        hfb342_phase2_deterministic_enabled() || deterministic_override;
+    int use_phase1_deterministic =
+        hfb512_phase1_deterministic_enabled() || deterministic_override;
     int use_hfb343_zrho_trace = hfb343_zrho_trace_enabled(iteration) &&
         ensure_hfb343_zrho_trace_buffers();
     int use_hfb377_phase2_shadow = hfb377_phase2_shadow_enabled(iteration);

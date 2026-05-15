@@ -138,7 +138,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2", kernels)
         self.assertIn("hfb342_phase2_deterministic_enabled", kernels)
-        self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", kernels)
+        self.assertIn("use_phase2_deterministic =", kernels)
+        self.assertIn("hfb342_phase2_deterministic_enabled() || deterministic_override", kernels)
         self.assertIn("k_phase2_gamma_deterministic", kernels)
         self.assertIn("k_phase2_gamma<<<", kernels)
 
@@ -157,7 +158,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
         self.assertIn("HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1", kernels)
         self.assertIn("hfb512_phase1_deterministic_enabled", kernels)
-        self.assertIn("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", kernels)
+        self.assertIn("use_phase1_deterministic =", kernels)
+        self.assertIn("hfb512_phase1_deterministic_enabled() || deterministic_override", kernels)
         self.assertIn("k_phase1_zrho_deterministic_owner", kernels)
         self.assertIn("k_phase1_zrho<<<", kernels)
         self.assertIn("validation-opt-in", statuses)
