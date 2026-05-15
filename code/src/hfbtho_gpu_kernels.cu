@@ -195,6 +195,28 @@ void gpu_pack_density_ro_dj_bulk(int nghl, double* d_ro, double* d_dj, double* d
     CHECK_CUDA(cudaGetLastError());
 }
 
+__global__ void k_unpack_d1s_no_pair_fields(
+    int nghl, const double* d_packet, double* d_vn, double* d_vp, double* d_vsn, double* d_vsp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+
+    d_vn[idx] = d_packet[idx];
+    d_vp[idx] = d_packet[nghl + idx];
+    d_vsn[idx] = d_packet[2 * nghl + idx];
+    d_vsp[idx] = d_packet[3 * nghl + idx];
+}
+
+void gpu_unpack_d1s_no_pair_fields(
+    int nghl, double* d_packet, double* d_vn, double* d_vp, double* d_vsn, double* d_vsp
+) {
+    if (nghl <= 0) return;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_unpack_d1s_no_pair_fields<<<blocks, threads>>>(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_ptr) {
     size_t size = (size_t)nvals * sizeof(double);
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));

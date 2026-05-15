@@ -121,7 +121,20 @@ path. Cr50 now defaults to `H2D/D2H=1.681/1.791 MiB` at `45/45` rows; Pb208
 defaults to `1.564/2.007 MiB` at exact `39/39` rows. The opt-out switch
 `HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0` restores the HFB-557
 CPU-field-authoritative profile. This is hybrid default performance progress,
-not HFB312 full field residency or HFB-108 promotion.
+not HFB312 full field residency or HFB-108 promotion. HFB-560 through HFB-562
+then make the guarded D1S `icou=-4` final-canonical packet complete enough for
+paired and vanishing-pairing final observables, with Cr50 and Pb208 matching
+the HFB558/HFB560 baselines while reducing final-packet publication to two bulk
+D2H calls. HFB-563 fuses the accepted tail `ro/dj` density mirror into one
+packed D2H packet under default-off validation, preserving CPU field authority
+and matching HFB562 at Cr50 `45/45` and Pb208 `39/39`. HFB-564 makes the same
+copy-mechanics cleanup source-default on the opposite side of that boundary:
+the CPU-authoritative no-pair local fields `vn/vp/vsn/vsp` are copied as one
+H2D packet and unpacked on device instead of four H2D calls; Cr50 remains
+`45/45` with zero final-observable drift against HFB563, and Pb208 remains
+`39/39` with `4.55e-13` final-observable drift. HFB-564 is not HFB312 full
+field residency; the real blocker remains replacing the CPU field producer
+without changing the fixed-point row trajectory.
 This is real C3/C5/C13 residency progress, but HFB-108 remains blocked by
 C2/C5 strict-row source authority.
 

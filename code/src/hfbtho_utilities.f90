@@ -382,6 +382,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_enabled = .False.
   Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_initialized = .False.
   Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.
+  Logical, Save :: hfb564_d1s_no_pair_field_bulk_initialized = .False.
+  Logical, Save :: hfb564_d1s_no_pair_field_bulk_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3742,6 +3744,29 @@ Contains
     Call init_hfb563_d1s_ro_dj_bulk_mirror()
     hfb563_d1s_ro_dj_bulk_mirror_is_enabled = hfb563_d1s_ro_dj_bulk_mirror_enabled
   End Function hfb563_d1s_ro_dj_bulk_mirror_is_enabled
+  !=======================================================================
+  !> Initialize HFB-564 fused D1S no-pair local-field upload.
+  !>
+  !> CPU local fields remain authoritative, but the four active no-pair field
+  !> arrays are copied as one host packet and unpacked on device. The switch is
+  !> source-default because it is a copy-mechanics replacement, not a physics
+  !> owner change; setting the env to false restores the previous four-copy path.
+  !=======================================================================
+  Subroutine init_hfb564_d1s_no_pair_field_bulk()
+    If(hfb564_d1s_no_pair_field_bulk_initialized) Return
+
+    hfb564_d1s_no_pair_field_bulk_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK', &
+         hfb564_d1s_no_pair_field_bulk_enabled)
+    hfb564_d1s_no_pair_field_bulk_initialized = .True.
+  End Subroutine init_hfb564_d1s_no_pair_field_bulk
+  !=======================================================================
+  !> True when D1S no-pair local fields may use one packed H2D transfer.
+  !=======================================================================
+  Logical Function hfb564_d1s_no_pair_field_bulk_is_enabled()
+    Call init_hfb564_d1s_no_pair_field_bulk()
+    hfb564_d1s_no_pair_field_bulk_is_enabled = hfb564_d1s_no_pair_field_bulk_enabled
+  End Function hfb564_d1s_no_pair_field_bulk_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

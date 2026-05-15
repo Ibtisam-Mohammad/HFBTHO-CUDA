@@ -155,6 +155,11 @@
       "note": "HFB-563 default-off fused D1S local-no-tau density mirror; preserves CPU local-field authority while packing ro and dj into one D2H transfer."
     },
     {
+      "pattern": "^HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-564 source-default fused D1S no-pair local-field upload; preserves CPU field authority while replacing four active field H2D copies with one packet plus device unpack."
+    },
+    {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
       "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."

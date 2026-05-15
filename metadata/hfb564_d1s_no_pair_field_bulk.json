@@ -1,0 +1,88 @@
+{
+  "ticket": "HFB-564",
+  "title": "Fuse source-default D1S no-pair local-field H2D upload",
+  "status": "validated-source-default",
+  "date_utc": "2026-05-15",
+  "physics_position": {
+    "authority": "CPU local-field construction remains authoritative in the HFB-558/HFB-556 Coulomb-Gaussian tail.",
+    "change": "The active no-pair local fields vn, vp, vsn, and vsp are packed on host, copied once to a device staging buffer, and unpacked into the existing resident field buffers.",
+    "non_change": "No field formula, density mirror, finite-range Gogny kernel, Broyden state, HFBdiag path, or final observable definition changes."
+  },
+  "gate": {
+    "env": "HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK",
+    "default": "on",
+    "opt_out": "Set HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK=0 to restore the previous four-copy path.",
+    "scope": "gpu_state_sync_d1s_compact_no_pair_field_arrays only"
+  },
+  "implementation": {
+    "cuda_kernel": "gpu_unpack_d1s_no_pair_fields",
+    "device_buffer": "d_d1s_no_pair_field_bulk_persist",
+    "host_packet": "d1s_no_pair_field_bulk_host",
+    "audit_label": "state.field_arrays_d1s_compact_no_pair_bulk",
+    "replaces": "Four per-call gpu_copy_matrix_h2d calls for vn/vp/vsn/vsp with one bulk H2D plus one device unpack launch.",
+    "bytes": "unchanged relative to the four active field arrays",
+    "vhb_seed": "Unchanged; vhbn/vhbp remain a one-time seed packet."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB564_BUILD wall=%e maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu -j2",
+      "result": "pass",
+      "wall_sec": 45.81,
+      "maxrss_kb": 578844
+    },
+    "unit_policy": {
+      "commands": [
+        "python -m unittest tools.test_gogny_solver_env_policy -q",
+        "PYTHONPATH=tools python -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_default_path_regression -q",
+        "git diff --check"
+      ],
+      "result": "pass",
+      "counts": {
+        "env_policy_tests": 104,
+        "validation_default_path_tests": 34
+      }
+    },
+    "cr50_d1s_n08_icou_m4": {
+      "command": "python tools/gpu_serial_run.py --name hfb564-cr50-field-bulk-default -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb563_cr50_ro_dj_bulk_ref_20260515/gpu-audit --output-root audit_runs/hfb564_cr50_field_bulk_default_20260515 --sample-interval 1",
+      "result": "pass",
+      "wall_sec": 13.86,
+      "solver_elapsed_sec": 11.3,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "45/45 exact",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 1.699,
+      "transfer_d2h_mib": 1.788,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.7MiB/34x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.6MiB/33x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_hfb563=0.000e+00",
+      "error_scan": "No CUDA Error, GPU_ERROR, GPU_STAGE_ERROR, NaN/nan, FATAL/fatal markers."
+    },
+    "pb208_coul_exact": {
+      "command": "python tools/gpu_serial_run.py --name hfb564-pb208-field-bulk-default -- env HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb563_pb208_ro_dj_bulk_20260515/gpu-audit --output-root audit_runs/hfb564_pb208_field_bulk_default_20260515 --sample-interval 1",
+      "result": "pass",
+      "wall_sec": 20.96,
+      "solver_elapsed_sec": 18.4,
+      "energy_diff": 0.0,
+      "final_observable_diff": 4.547474e-13,
+      "rows": "39/39 exact",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 1.642,
+      "transfer_d2h_mib": 1.823,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.4MiB/28x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.3MiB/27x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.2MiB/2x"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_hfb563=4.547e-13",
+      "error_scan": "No CUDA Error, GPU_ERROR, GPU_STAGE_ERROR, NaN/nan, FATAL/fatal markers."
+    }
+  },
+  "next": [
+    "HFB-564 reduces copy-call overhead but does not reduce bytes; the remaining accepted-tail byte traffic is the CPU field-authority boundary itself.",
+    "Next source work should target row-safe HFB312 fixed-point source authority using a narrow trace or transaction-owner repair, not another host-packet repack."
+  ]
+}

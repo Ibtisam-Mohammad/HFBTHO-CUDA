@@ -66,6 +66,13 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ro, d_dj, d_packet
         End Subroutine gpu_pack_density_ro_dj_bulk
 
+        Subroutine gpu_unpack_d1s_no_pair_fields(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp) &
+             Bind(C, Name="gpu_unpack_d1s_no_pair_fields")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_packet, d_vn, d_vp, d_vsn, d_vsp
+        End Subroutine gpu_unpack_d1s_no_pair_fields
+
         Subroutine gpu_get_vector_segment_d2h(offset, nvals, d_data, h_data) Bind(C, Name="gpu_get_vector_segment_d2h")
             Use Iso_C_Binding
             Integer(C_Int), Value :: offset, nvals

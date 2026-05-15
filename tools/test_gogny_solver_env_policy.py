@@ -278,6 +278,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("densit.ro_dj_bulk", densit_gpu)
         self.assertIn("HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR", policy)
 
+    def test_hfb564_d1s_no_pair_field_bulk_is_source_default_and_packed(self) -> None:
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK", utilities)
+        self.assertIn("hfb564_d1s_no_pair_field_bulk_enabled = .True.", utilities)
+        self.assertIn("hfb564_d1s_no_pair_field_bulk_is_enabled()", gpu_state)
+        self.assertIn("gpu_unpack_d1s_no_pair_fields", gpu_bridge)
+        self.assertIn("k_unpack_d1s_no_pair_fields", kernels)
+        self.assertIn("state.field_arrays_d1s_compact_no_pair_bulk", gpu_state)
+        self.assertIn("state.field_arrays_d1s_compact_no_pair', 'H2D'", gpu_state)
+        self.assertIn("HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK", policy)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
