@@ -376,6 +376,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb559_icoum4_compact_final_packet_enabled = .False.
   Logical, Save :: hfb560_icoum4_full_final_packet_initialized = .False.
   Logical, Save :: hfb560_icoum4_full_final_packet_enabled = .False.
+  Logical, Save :: hfb561_icoum4_full_packet_bulk_initialized = .False.
+  Logical, Save :: hfb561_icoum4_full_packet_bulk_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3650,6 +3652,38 @@ Contains
     Call init_hfb560_icoum4_full_final_packet()
     hfb560_icoum4_full_final_packet_is_enabled = hfb560_icoum4_full_final_packet_enabled
   End Function hfb560_icoum4_full_final_packet_is_enabled
+  !=======================================================================
+  !> Initialize HFB-561 bulk publication for the HFB-560 full packet.
+  !>
+  !> This removes per-block mode-6 D2H calls only after HFB-560 has established
+  !> the full canonical payload and device-J authority contract.
+  !=======================================================================
+  Subroutine init_hfb561_icoum4_full_packet_bulk()
+    Logical :: requested
+
+    If(hfb561_icoum4_full_packet_bulk_initialized) Return
+    requested = .False.
+
+    hfb561_icoum4_full_packet_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK', requested)
+    If(requested .And. hfb560_icoum4_full_final_packet_is_enabled()) Then
+       hfb561_icoum4_full_packet_bulk_enabled = .True.
+    Else If(requested) Then
+       Write(*,'(a)') '[HFB561_ICOUM4_FULL_PACKET_BULK_REJECTED] ' // &
+            'HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK was requested but is ignored.'
+       Write(*,'(a)') '[HFB561_ICOUM4_FULL_PACKET_BULK_REJECTED] ' // &
+            'Enable the validated HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET path first.'
+       Call Flush(6)
+    End If
+    hfb561_icoum4_full_packet_bulk_initialized = .True.
+  End Subroutine init_hfb561_icoum4_full_packet_bulk
+  !=======================================================================
+  !> True when HFB-560 mode-6 final packets may be copied in one bulk D2H.
+  !=======================================================================
+  Logical Function hfb561_icoum4_full_packet_bulk_is_enabled()
+    Call init_hfb561_icoum4_full_packet_bulk()
+    hfb561_icoum4_full_packet_bulk_is_enabled = hfb561_icoum4_full_packet_bulk_enabled
+  End Function hfb561_icoum4_full_packet_bulk_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

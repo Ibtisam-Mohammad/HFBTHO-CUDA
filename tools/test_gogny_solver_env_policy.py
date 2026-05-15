@@ -235,6 +235,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_icoum4_full_packet_chain)", solver)
         self.assertIn("HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET", policy)
 
+    def test_hfb561_icoum4_full_packet_bulk_requires_hfb560(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK", utilities)
+        self.assertIn("hfb560_icoum4_full_final_packet_is_enabled()", utilities)
+        self.assertIn("[HFB561_ICOUM4_FULL_PACKET_BULK_REJECTED]", utilities)
+        self.assertIn("small_final_icoum4_full_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &", solver)
+        self.assertIn("hfb561_icoum4_full_packet_bulk_is_enabled()", solver)
+        self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", solver)
+        self.assertIn("nd*nd + nd*(nd+1)/2 + 7*nd", solver)
+        self.assertIn("allhfb(ib)%arr(n1,nd+n2)", solver)
+        self.assertIn("HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK", policy)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

@@ -140,6 +140,11 @@
       "note": "HFB-560 full D1S icou=-4 final-canonical packet probe; requires HFB-479 device-J and skipped iterative host-J ownership to preserve final canonical observables."
     },
     {
+      "pattern": "^HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK$",
+      "status": "validation-opt-in",
+      "note": "HFB-561 bulk D1S icou=-4 paired mode-6 final packet publication; requires the validated HFB-560 full final packet path and falls back for vanishing-pairing final branches."
+    },
+    {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
       "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."
