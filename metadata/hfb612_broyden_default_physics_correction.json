@@ -1,0 +1,165 @@
+{
+  "id": "HFB-612",
+  "title": "Restore row-promotable default Broyden path",
+  "date_utc": "2026-05-15T08:36:00Z",
+  "summary": "HFB-612 changes the HFB607 CPU-order Broyden reduction switch from source-default-on to default-off. The CPU-order path remains available as an explicit diagnostic/runner mode, but the default returns to the row-exact GPU Broyden method because the HFB607/HFB611 serial CPU-order path is slower and Cr50 D1S icou=-4 row-nonpromotable.",
+  "changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Changed the fallback default for HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT from 1 to 0 while preserving explicit HFB607/HFB511 opt-in behavior."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Updated policy notes so HFB607/HFB608/HFB609/HFB610/HFB611 are documented as explicit CPU-order diagnostic/runner controls rather than silent source-default behavior."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a static assertion that the HFB607 CPU-order default is off."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Recorded HFB612 validation, interpretation, and remaining density/field boundary blocker."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Marked the Broyden default correction as completed in the milestone checklist."
+    }
+  ],
+  "physics_rationale": {
+    "problem": "The CPU-order Broyden path introduced by HFB607 reduced selected brin/ALambda split diagnostics, but the actual Cr50 D1S icou=-4 publication preflight stayed row-nonpromotable at 42/45 and incurred a large serial packet wait.",
+    "decision": "Do not keep a row-nonpromotable numerical-method variant as the silent default. Preserve it as an explicit diagnostic path while restoring the prior row-exact GPU Broyden method as default.",
+    "not_a_shortcut": "No row tolerance relaxation, nucleus-specific branch, finite-range physics substitution, fallback promotion, or CPU-vector Broyden takeover was introduced. The change removes a bad default and keeps the diagnostic path opt-in."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "passed",
+        "tests": 127,
+        "wall_seconds": 1.62
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_seconds": 52.09,
+      "max_rss_kb": 580172,
+      "warnings": [
+        "hfbtho_gpu_kernels.cu(1756): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "name": "hfb612_default_broyden_correction_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "env": {
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "reference_root": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny",
+        "solver_status": "ended_without_errors",
+        "wall_seconds_tool": 12.37,
+        "elapsed_seconds_case": 9.6,
+        "max_rss_kb": 373692,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=0",
+        "gpu": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 94.4,
+        "gpu_mean_util_pct": 70.0,
+        "max_gpu_memory_mb": 3688,
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.211,
+        "transfer_time_sec": 0.047236,
+        "top_transfers": [
+          "D2H densit.ro_dj_bulk 23x 1.1 MiB",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.1 MiB",
+          "D2H hfbdiag.small_final_packet_bulk 2x 0.1 MiB"
+        ]
+      },
+      {
+        "name": "hfb612_explicit_cpu_order_control_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "env": {
+          "HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT": "1",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "reference_root": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny",
+        "solver_status": "ended_without_errors",
+        "wall_seconds_tool": 11.64,
+        "elapsed_seconds_case": 8.7,
+        "max_rss_kb": 366884,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "row_reason": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+        "gpu": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 93.8,
+        "gpu_mean_util_pct": 66.5,
+        "max_gpu_memory_mb": 3694,
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.217,
+        "transfer_time_sec": 1.453202,
+        "control_result": "Explicit CPU-order path remains available but remains row-nonpromotable and slow."
+      },
+      {
+        "name": "hfb612_default_broyden_correction_icou_p2_20260515",
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "env": {
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "solver_status": "ended_without_errors",
+        "wall_seconds_tool": 7.03,
+        "elapsed_seconds_case": 5.3,
+        "max_rss_kb": 362580,
+        "energy": -441.141157,
+        "rows": "26/0",
+        "row_status": "no_reference",
+        "gpu": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 88.9,
+        "gpu_mean_util_pct": 59.6,
+        "max_gpu_memory_mb": 3590,
+        "h2d_mib": 0.025,
+        "d2h_mib": 0.029,
+        "transfer_time_sec": 0.035557,
+        "note": "Independent Coulomb-substitution smoke control; no local archived CPU reference was available in this workspace."
+      }
+    ],
+    "marker_scan": {
+      "logs": [
+        "audit_runs/hfb612_default_broyden_correction_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "audit_runs/hfb612_default_broyden_correction_icou_p2_20260515/gpu-audit/cr50_d1s_n08_icou_p2",
+        "audit_runs/hfb612_explicit_cpu_order_control_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+      ],
+      "status": "passed",
+      "markers_absent": [
+        "CUDA",
+        "GPU_ERROR",
+        "FATAL",
+        "fatal",
+        "NaN",
+        "nan",
+        "cuSOLVER",
+        "SIGSEGV"
+      ]
+    }
+  },
+  "remaining_blocker": "HFB-108 remains blocked by the repeated CPU-authoritative density/field boundary: D2H densit.ro_dj_bulk and H2D state.field_arrays_d1s_compact_no_pair_bulk. The default Broyden path is corrected, but full Gogny residency still requires replacing or safely eliminating that CPU field authority boundary."
+}

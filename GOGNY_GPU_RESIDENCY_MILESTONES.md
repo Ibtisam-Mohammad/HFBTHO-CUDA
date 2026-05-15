@@ -570,6 +570,14 @@ HFB-511 GPU-resident Broyden scalar-reduction probe:
   produced one exact `42/42` repeat but failed to reproduce (`70/47`), and
   HFB-509 CPU-order `rk/ak` arithmetic still split (`42/38`). No metadata-batch
   guard or CPU arithmetic fallback is accepted as a repair.
+- [x] HFB-612 corrects the Broyden source default after the HFB607/HFB611
+  CPU-order path proved slower and Cr50 D1S `icou=-4` row-nonpromotable. The
+  explicit CPU-order path remains available through
+  `HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=1` or
+  `HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1`, but the default returns to the
+  row-exact GPU Broyden method: Cr50 `icou=-4` is `45/45`, energy diff `0`,
+  H2D/D2H `1.213/1.211 MiB`, and transfer audit time `0.047236 s`; the explicit
+  CPU-order control remains `42/45` with transfer audit time `1.453202 s`.
 - [ ] Next source target is the QP/HFBdiag-to-`rk/ak` transaction: add
   low-perturbation fingerprints of QP eigenvalue/eigenvector-derived `rk/ak`
   columns before finite-range Gogny at iteration 1, then repair the confirmed

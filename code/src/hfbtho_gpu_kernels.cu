@@ -6072,7 +6072,7 @@ static int hfb511_broyden_serial_reductions_enabled() {
     }
     if (read_wel_broyden_trace_env_true("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS")) return 0;
     return read_wel_broyden_trace_env_bool_default(
-        "HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT", 1);
+        "HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT", 0);
 }
 
 static int hfb529_broyden_parallel_reductions_enabled() {

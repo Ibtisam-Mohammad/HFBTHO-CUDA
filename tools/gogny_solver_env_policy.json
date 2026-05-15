@@ -502,32 +502,32 @@
     {
       "pattern": "^HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS$",
       "status": "production-or-runner-mode",
-      "note": "Explicit GPU-resident CPU-order Broyden reduction override. Source default is enabled by HFB607; setting this to 0 opts out and setting it to 1 forces the CPU-order path. Active vectors stay on device."
+      "note": "Explicit GPU-resident CPU-order Broyden reduction override. Setting this to 1 forces the CPU-order path for diagnosis/regression isolation; active vectors stay on device."
     },
     {
       "pattern": "^HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT$",
       "status": "production-or-runner-mode",
-      "note": "HFB-607 source-default GPU-resident CPU-order Broyden reductions for norm/beta/work/curvature; set to 0 for regression isolation. Active vectors stay on device and only small scalar/matrix/work packets return to host."
+      "note": "HFB-607 GPU-resident CPU-order Broyden reduction switch. Default is off after HFB-612 because the path is Cr50 D1S icou=-4 row-nonpromotable; set to 1 only for diagnostic comparisons. Active vectors stay on device and only small scalar/matrix/work packets return to host."
     },
     {
       "pattern": "^HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM$",
       "status": "production-or-runner-mode",
-      "note": "HFB-608 source-default production optimization for HFB607 CPU-order Broyden normalization; computes the serial df norm and df/dv scaling in one device kernel when no diagnostic requires host norm publication, with opt-out for regression isolation."
+      "note": "HFB-608 optimization used when the explicit HFB607/HFB511 CPU-order Broyden path is active; computes the serial df norm and df/dv scaling in one device kernel when no diagnostic requires host norm publication, with opt-out for regression isolation."
     },
     {
       "pattern": "^HFBTHO_HFB609_BROYDEN_SERIAL_BETA_WORK_PACKET$",
       "status": "production-or-runner-mode",
-      "note": "HFB-609 source-default production optimization for HFB607 CPU-order Broyden reductions; computes beta and work dot products in one serial CPU-order device kernel and returns one small host packet, with opt-out for regression isolation."
+      "note": "HFB-609 optimization used when the explicit HFB607/HFB511 CPU-order Broyden path is active; computes beta and work dot products in one serial CPU-order device kernel and returns one small host packet, with opt-out for regression isolation."
     },
     {
       "pattern": "^HFBTHO_HFB610_BROYDEN_SERIAL_CURVATURE_DEFERRED_PACKET$",
       "status": "production-or-runner-mode",
-      "note": "HFB-610 source-default production optimization for HFB607 CPU-order Broyden curvature; computes the serial CPU-order curvature decision on device and returns it in the deferred si/mix packet when no diagnostic requires host curvature publication."
+      "note": "HFB-610 optimization used when the explicit HFB607/HFB511 CPU-order Broyden path is active; computes the serial CPU-order curvature decision on device and returns it in the deferred si/mix packet when no diagnostic requires host curvature publication."
     },
     {
       "pattern": "^HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS$",
       "status": "production-or-runner-mode",
-      "note": "HFB-611 source-default production optimization for the HFB609 packet; runs independent beta/work dot products concurrently while preserving serial CPU-order summation inside each dot product."
+      "note": "HFB-611 optimization used when the explicit HFB607/HFB511 CPU-order Broyden path is active; runs independent beta/work dot products concurrently while preserving serial CPU-order summation inside each dot product."
     },
     {
       "pattern": "^HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS$",

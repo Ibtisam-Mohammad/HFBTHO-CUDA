@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 08:23 UTC
+Last updated: 2026-05-15 08:36 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-611 makes the HFB609 fused beta/work packet
+Latest validation increment: HFB-612 corrects the default Broyden method after
+the HFB607/HFB611 CPU-order path proved non-promotable as a source default. The
+CPU-order kernels and packets remain available through
+`HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=1` or explicit
+`HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1`, but the silent default is restored
+to the previous row-exact GPU Broyden path. This is a physics-governance and
+performance correction: default Cr50 D1S `icou=-4` returns to `45/45` rows with
+energy diff `0`, final-observable diff `9.999999e-07`, sustained GPU,
+`H2D/D2H=1.213/1.211 MiB`, and transfer audit time `0.047236 s`; the explicit
+CPU-order control remains the known rejected envelope at `42/45`,
+`H2D/D2H=1.213/1.217 MiB`, and transfer audit time `1.453202 s`. Cr50 D1S
+`icou=2` remains solver-clean with energy `-441.141157`, `26` rows, sustained
+GPU, and `H2D/D2H=0.025/0.029 MiB`. Build validation passes in `52.09 s` with
+max RSS `580172 KB` and only the known `iz_abdc` warning; static policy tests
+pass `127` tests, and marker scans find no CUDA/cuSOLVER/fatal/NaN/SIGSEGV
+markers. Interpretation: HFB612 is real default-path performance/correctness
+progress, not HFB108 promotion; the repeated `densit.ro_dj_bulk` and
+`state.field_arrays_d1s_compact_no_pair_bulk` CPU field boundary remains the
+dominant full-residency blocker.
+
+Previous validation increment: HFB-611 makes the HFB609 fused beta/work packet
 faster without changing the CPU-order Broyden method. The default-on
 `HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS` path runs independent
 beta/work dot products concurrently on the GPU, while each dot product still

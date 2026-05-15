@@ -718,6 +718,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB610_BROYDEN_SERIAL_CURVATURE_DEFERRED_PACKET", kernels)
         self.assertIn("HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS", kernels)
         self.assertIn("read_wel_broyden_trace_env_bool_default", kernels)
+        self.assertIn('"HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT", 0', kernels)
         self.assertIn('getenv("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS")', kernels)
         self.assertIn('read_wel_broyden_trace_env_true("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS")', kernels)
         self.assertNotIn("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS\") &&\n           read_wel_broyden_debug_bridge_enabled", kernels)
