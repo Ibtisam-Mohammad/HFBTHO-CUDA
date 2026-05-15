@@ -4372,9 +4372,8 @@ __global__ void k_broyden_serial_beta_work_packet(const double* df,
     if (df == NULL || vout == NULL || packet == NULL ||
         n <= 0 || m <= 0 || iter_used <= 0) return;
 
-    for (int i = 0; i < m * m + iter_used; ++i) {
-        packet[i] = 0.0;
-    }
+    const int beta_count = iter_used * (iter_used + 1) / 2;
+    int beta_offset = 0;
 
     for (int i = 0; i < iter_used; ++i) {
         const double* df_i = df + (size_t)i * n;
@@ -4384,15 +4383,14 @@ __global__ void k_broyden_serial_beta_work_packet(const double* df,
             for (int k = 0; k < n; ++k) {
                 sum += df_j[k] * df_i[k];
             }
-            packet[i + (size_t)j * m] = sum;
-            packet[j + (size_t)i * m] = sum;
+            packet[beta_offset++] = sum;
         }
 
         double work_sum = 0.0;
         for (int k = 0; k < n; ++k) {
             work_sum += df_i[k] * vout[k];
         }
-        packet[(size_t)m * (size_t)m + i] = work_sum;
+        packet[(size_t)beta_count + i] = work_sum;
     }
 }
 
@@ -4427,8 +4425,7 @@ __global__ void k_broyden_serial_beta_work_packet_parallel_dots(const double* df
         for (int k = 0; k < n; ++k) {
             sum += df_j[k] * df_i[k];
         }
-        packet[i + (size_t)j * m] = sum;
-        packet[j + (size_t)i * m] = sum;
+        packet[task] = sum;
     } else if (task < beta_count + iter_used) {
         int i = task - beta_count;
         const double* df_i = df + (size_t)i * n;
@@ -4436,7 +4433,7 @@ __global__ void k_broyden_serial_beta_work_packet_parallel_dots(const double* df
         for (int k = 0; k < n; ++k) {
             work_sum += df_i[k] * vout[k];
         }
-        packet[(size_t)m * (size_t)m + i] = work_sum;
+        packet[(size_t)beta_count + i] = work_sum;
     }
 }
 
@@ -5253,13 +5250,12 @@ static int broyden_serial_beta_work_packet_host(int n, int m, int iter_used,
         h_beta_out == NULL || h_work_out == NULL ||
         d_packet_work == NULL || h_packet_out == NULL) return 0;
 
-    const size_t packet_count = (size_t)m * (size_t)m + (size_t)iter_used;
+    const size_t beta_count = (size_t)iter_used * (size_t)(iter_used + 1) / 2;
+    const size_t work_offset = beta_count;
+    const size_t packet_count = beta_count + (size_t)iter_used;
     cudaError_t err;
     if (hfb611_broyden_serial_packet_parallel_dots_is_enabled()) {
-        err = cudaMemset(d_packet_work, 0, packet_count * sizeof(double));
-        if (err != cudaSuccess) return 0;
-        int beta_count = iter_used * (iter_used + 1) / 2;
-        int task_count = beta_count + iter_used;
+        int task_count = (int)packet_count;
         k_broyden_serial_beta_work_packet_parallel_dots<<<task_count, 1>>>(
             df, vout, n, m, iter_used, d_packet_work);
     } else {
@@ -5285,11 +5281,17 @@ static int broyden_serial_beta_work_packet_host(int n, int m, int iter_used,
         return 0;
     }
 
-    for (int i = 0; i < m * m; ++i) {
-        h_beta_out[i] = h_packet_out[i];
+    for (int i = 0; i < m * m; ++i) h_beta_out[i] = 0.0;
+    size_t pair_offset = 0;
+    for (int i = 0; i < iter_used; ++i) {
+        for (int j = i; j < iter_used; ++j) {
+            double value = h_packet_out[pair_offset++];
+            h_beta_out[i + (size_t)j * m] = value;
+            h_beta_out[j + (size_t)i * m] = value;
+        }
     }
     for (int i = 0; i < iter_used; ++i) {
-        h_work_out[i] = h_packet_out[(size_t)m * (size_t)m + i];
+        h_work_out[i] = h_packet_out[work_offset + (size_t)i];
     }
     return 1;
 }

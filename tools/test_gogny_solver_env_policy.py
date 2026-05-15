@@ -711,6 +711,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb511.broyden_serial_beta_matrix", kernels)
         self.assertIn("hfb511.broyden_serial_work_vector", kernels)
         self.assertIn("hfb609.broyden_serial_beta_work_packet", kernels)
+        self.assertIn("const size_t beta_count = (size_t)iter_used * (size_t)(iter_used + 1) / 2", kernels)
+        self.assertIn("const size_t packet_count = beta_count + (size_t)iter_used", kernels)
         self.assertIn("hfb610.broyden_serial_si_mix_packet_deferred", kernels)
         self.assertIn("HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT", kernels)
         self.assertIn("HFBTHO_HFB608_BROYDEN_SERIAL_DEVICE_NORM", kernels)

@@ -276,7 +276,7 @@ A case or capability is promoted only when all items are true:
 
 ## Active Critical Path
 
-Current owner: HFB-554, following HFB-553.
+Current owner: HFB-629, following HFB-628.
 
 HFB-346 finding:
 
@@ -325,6 +325,26 @@ HFB-554 checklist:
 - [ ] Next source target remains row-safe HFB312 field/source authority; do not
   spend more work on superficial HFBdiag host polling or density/Gogny atomic
   ordering without new trace evidence.
+
+HFB-629 checklist:
+
+- [x] Re-test the first rejected HFB580 tail-31 device-field takeover point with
+  field shadow enabled. Same-input local fields remain roundoff-close
+  (`vn <= 2.85e-14`, `vp <= 4.27e-14`, spin-orbit <= `3.56e-15`), but strict
+  rows still reject, so HFB312 remains a fixed-point source-authority problem.
+- [x] Reject replacing the D1S device density power `pow(RHO_0, sigma)` with
+  `exp(log(RHO_0) * sigma)`: the Cr50 tail-31 probe worsens to `202/45` rows
+  and much slower runtime, so that source change was reverted.
+- [x] Compact the HFB-609 serial Broyden beta/work packet to active
+  upper-triangular beta entries plus active work entries and reconstruct the
+  symmetric host beta matrix after D2H.
+- [x] Validate that the default Cr50 D1S `icou=-4` path remains exact
+  (`45/45`, sustained GPU, `H2D/D2H=1.042/1.064 MiB`).
+- [x] Validate both HFB511 serial-reduction packet implementations exercise the
+  compact packet and remain solver-clean; keep them rejected for promotion
+  because they remain near-threshold-tail at `42/45`.
+- [ ] Next source target remains the coherent HFB312 transaction owner, not
+  local field formula substitution or Broyden serial-reduction promotion.
 
 HFB-553 checklist:
 

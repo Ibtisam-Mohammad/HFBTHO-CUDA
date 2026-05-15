@@ -1,0 +1,99 @@
+{
+  "id": "HFB-629",
+  "date_utc": "2026-05-15",
+  "title": "Compact serial Broyden beta/work packet and reject D1S exp-log field power",
+  "classification": "source-level transfer cleanup for diagnostic Broyden path; HFB312 field-authority blocker remains open",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "The HFB-609 serial beta/work packet now transfers only upper-triangular active beta entries plus active work entries, and reconstructs the symmetric host beta matrix after D2H."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Static policy coverage now asserts the compact serial beta/work packet shape."
+    }
+  ],
+  "rejected_hypotheses": [
+    {
+      "hypothesis": "Changing the compact D1S GPU local-field density power from pow(RHO_0, sigma) to exp(log(RHO_0) * sigma) might better match the CPU field arithmetic and allow a tail-31 device-field takeover.",
+      "result": "Rejected. The Cr50 D1S icou=-4 unsafe tail-31 probe worsened from the previous 49/45 near-threshold-tail class to 202/45 rows and 47.2 s elapsed, so the source change was reverted."
+    },
+    {
+      "hypothesis": "The row-safe HFB312 blocker is a gross compact local-field formula error.",
+      "result": "Rejected again. HFB580 field shadow at iteration 31 reports max local-field deltas of 2.842171e-14 for vn, 4.263256e-14 for vp, 3.552714e-15 for vsn/vsp, and zero for vhbn/vhbp, while strict rows still reject at 49/45. The remaining blocker is near-floor fixed-point source authority/trajectory sensitivity, not a large local-field physics error."
+    }
+  ],
+  "validation": [
+    {
+      "command": "/usr/bin/time -v python3 -m unittest tools/test_gogny_solver_env_policy.py",
+      "status": "pass",
+      "elapsed_wall": "0:02.53",
+      "max_rss_kb": 28456,
+      "tests": 132
+    },
+    {
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    {
+      "command": "/usr/bin/time -v make -B -C code/src all USE_GPU=1 -j2",
+      "status": "pass",
+      "elapsed_wall": "1:07.43",
+      "max_rss_kb": 590608,
+      "warnings": "Known hfbtho_gpu_kernels.cu iz_abdc unused warning only."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "default gpu-audit",
+      "output_root": "audit_runs/hfb629_default_after_compact_broyden_packet_20260515",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "rows": "45/45",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "max_rss_kb": 398508,
+      "interpretation": "Promoted default path remains strict-row exact; HFB-629 does not alter default physics."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1",
+      "output_root": "audit_runs/hfb629_serial_broyden_compact_packet_20260515",
+      "status": "ended_without_errors",
+      "elapsed_sec": 9.4,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "packet_label": "hfb609.broyden_serial_beta_work_packet",
+      "packet_count": 39,
+      "packet_mib": 0.009,
+      "max_rss_kb": 366264,
+      "interpretation": "Compact serial packet path is exercised and solver-clean, but the CPU-order serial Broyden probe remains rejected for publication because strict rows are not exact."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1 HFBTHO_HFB611_BROYDEN_SERIAL_PACKET_PARALLEL_DOTS=0",
+      "output_root": "audit_runs/hfb629_serial_broyden_compact_packet_single_kernel_20260515",
+      "status": "ended_without_errors",
+      "elapsed_sec": 10.4,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "packet_label": "hfb609.broyden_serial_beta_work_packet",
+      "packet_count": 39,
+      "packet_mib": 0.009,
+      "max_rss_kb": 368612,
+      "interpretation": "The compact packet also works through the single-kernel serial packet implementation."
+    }
+  ],
+  "next_steps": [
+    "Do not promote tail-31 HFB580/HFB581 device-field takeover; the validated default remains residual-gated at iteration 32 or later.",
+    "Do not pursue exp-log or global fmad changes for D1S field parity; they worsen or destabilize strict rows.",
+    "Continue HFB312 repair at the fixed-point transaction/source-authority level: resident field, finite-range pack, expectation feedback, and Broyden seed/residual ownership must be made coherent before removing the remaining CPU ro/dj field boundary."
+  ]
+}
