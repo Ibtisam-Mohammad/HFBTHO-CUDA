@@ -24807,7 +24807,7 @@ Contains
     Logical :: coulg_expect_takeover_active
     Logical :: coulg_full_device_density_active
     Logical :: coulg_d1s_local_density_mirror_active, d1s_nocoul_local_density_mirror_active
-    Logical :: coulg_d1s_no_tau_kinetic_active
+    Logical :: coulg_d1s_no_tau_kinetic_active, d1s_nocoul_no_tau_kinetic_active
     Logical :: large_gogny_final_expect_active
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: thermal_hfbdiag_densit_gpu_active
@@ -25092,6 +25092,7 @@ Contains
                                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
     coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active
+    d1s_nocoul_no_tau_kinetic_active = d1s_nocoul_local_density_mirror_active
     coulg_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
                                  coulg_expect_takeover_active .And. hfb312_coulgauss_field_is_enabled() .And. &
                                  (.Not. hfb556_coulgauss_field_tail_cpu_active(iiter)) .And. &
@@ -25211,9 +25212,13 @@ Contains
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
        End If
     Else If(d1s_nocoul_local_density_mirror_active) Then
-       ! D1S no-Coulomb CPU fields need the local rho/tau/divJ subset; the
-       ! derivative, tensor, and inactive local-pairing mirrors are not inputs.
-       Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
+       ! D1S no-Coulomb has Ctau=0 in the local EDF; tau is only consumed by
+       ! kinetic reporting, which is supplied below from resident device tau.
+       If(d1s_nocoul_no_tau_kinetic_active) Then
+          Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
+       Else
+          Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
+       End If
     Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
@@ -25694,7 +25699,7 @@ Contains
     End Do !ihli
     End If
 #ifdef USE_GPU
-    If(coulg_d1s_no_tau_kinetic_active) Then
+    If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active) Then
        Block
           Use Iso_C_Binding, Only : C_Int, C_Double
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist

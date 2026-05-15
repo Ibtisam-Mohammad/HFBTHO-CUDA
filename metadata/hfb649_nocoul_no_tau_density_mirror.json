@@ -1,0 +1,150 @@
+{
+  "id": "HFB-649",
+  "title": "Remove no-Coulomb D1S host tau mirror with resident kinetic reductions",
+  "date_utc": "2026-05-15",
+  "classification": "source-default-copy-mechanics-performance",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Extends the guarded D1S icou=0 no-Coulomb density mirror to use densit_host_mirror_d1s_local_no_tau. Kinetic reporting is then supplied from resident device ro/tau through gpu_expect_basic_reductions, matching the established D1S icou=-4 no-tau pattern."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds structural coverage that the no-Coulomb D1S no-tau kinetic branch remains guarded and uses the resident kinetic reduction before tau is omitted from the host mirror."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Records the HFB-649 validation result, transfer reduction, and remaining publication blocker."
+    }
+  ],
+  "physics_scope": {
+    "force": "D1S",
+    "coulomb": "icou=0 no-Coulomb",
+    "temperature": "zero-temperature only",
+    "retained_host_density_inputs": [
+      "ro",
+      "dj"
+    ],
+    "device_owned_reporting_inputs": [
+      "tau for kinetic energy through gpu_expect_basic_reductions"
+    ],
+    "removed_host_density_mirrors": [
+      "tau",
+      "dro",
+      "aka when CpV0(0)=CpV0(1)=0",
+      "nablar",
+      "nablaz",
+      "szfi",
+      "sfiz",
+      "srfi",
+      "sfir"
+    ],
+    "excluded": [
+      "WEL/restart",
+      "constraints",
+      "blocking",
+      "projection-like runtime",
+      "pairing regularization",
+      "TMR pairing",
+      "finite temperature",
+      "non-D1S Gogny force families"
+    ],
+    "method": "CPU finite-range/local fields remain authoritative. For D1S no-Coulomb the local Ctau couplings and rho_tau energy are zero, so tau is removed from the host mirror only after kinetic reporting is recomputed from resident device tau."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "137 tests passed",
+      "wall": "0:02.53",
+      "max_rss_kb": 29416
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:20.47",
+      "max_rss_kb": 591960,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu(1893) unused variable iz_abdc"
+      ]
+    }
+  },
+  "runs": {
+    "baseline_hfb648_gpu_audit": {
+      "root": "audit_runs/hfb648_nocoul_local_density_mirror_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "56/no-reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 95.7,
+      "h2d_mib": 9.63,
+      "d2h_mib": 5.064,
+      "solver_elapsed_sec": 12.4,
+      "wrapper_wall": "0:15.26"
+    },
+    "candidate_default_gpu_audit": {
+      "root": "audit_runs/hfb649_nocoul_no_tau_density_mirror_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "56/no-reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 88.9,
+      "h2d_mib": 9.63,
+      "d2h_mib": 3.697,
+      "transfer_time_sec": 0.099929,
+      "solver_elapsed_sec": 11.6,
+      "wrapper_wall": "0:12.54",
+      "max_rss_kb": 367172
+    },
+    "cpu_anchor": {
+      "root": "audit_runs/hfb647_cpu_anchor_20260515",
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "cpu-gogny",
+      "status": "ended_without_errors",
+      "energy": -542.724908,
+      "rows": "62/no-reference",
+      "solver_elapsed_sec": 6.5,
+      "wrapper_wall": "0:07.60"
+    }
+  },
+  "comparison": {
+    "hfb648_to_hfb649_d2h_reduction_mib": 1.367,
+    "hfb648_to_hfb649_d2h_reduction_percent": 27.0,
+    "hfb647_to_hfb649_d2h_reduction_mib": 12.304,
+    "hfb647_to_hfb649_d2h_reduction_percent": 76.9,
+    "hfb647_to_hfb649_total_transfer_reduction_percent": 48.0,
+    "removed_boundary": "Repeated densit.tau D2H mirror in the D1S icou=0 CPU-field fallback.",
+    "remaining_boundary": "Packed ro/dj D2H, hfbdiag.qp_vu_eval D2H, and compact D1S field H2D remain. CPU finite-range field authority and strict row-tail behavior remain publication blockers.",
+    "cpu_compare": "GPU and CPU final printed energies match exactly in the truth-set summary; rows remain different at 56/62."
+  },
+  "printed_component_check": {
+    "cpu_anchor": {
+      "kinetic_energy": "481.323414 429.640259 910.963672",
+      "rho_tau": "0.000000",
+      "finite_range_direct": -2787.080053,
+      "finite_range_exchange": -143.505594,
+      "finite_range_total": -2930.585647,
+      "finite_range_pairing": -12.433015
+    },
+    "candidate": {
+      "kinetic_energy": "481.323414 429.640259 910.963672",
+      "rho_tau": "0.000000",
+      "finite_range_direct": -2787.080053,
+      "finite_range_exchange": -143.505594,
+      "finite_range_total": -2930.585647,
+      "finite_range_pairing": -12.433015
+    }
+  },
+  "negative_checks": {
+    "marker_scan": "No CUDA error, CUSOLVER Error, GPU_STAGE_ERROR, GPU_ERROR, NaN, fatal, ERROR STOP, or STOP markers found under audit_runs/hfb649_nocoul_no_tau_density_mirror_20260515.",
+    "publication_status": "Not promoted. The known strict no-Coulomb row-tail mismatch remains 56/62 and the small fallback remains slower than CPU."
+  },
+  "conclusion": [
+    "This is real source-default D2H residency progress for the guarded D1S no-Coulomb fallback.",
+    "It preserves printed kinetic and finite-range components against the CPU anchor.",
+    "The next substantive blocker is not more local-density mirror trimming; it is coherent row-clean finite-range field/expect ownership or a proven row-tail source repair."
+  ]
+}

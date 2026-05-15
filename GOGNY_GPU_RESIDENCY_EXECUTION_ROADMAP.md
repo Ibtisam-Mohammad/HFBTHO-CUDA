@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 14:28 UTC
+Last updated: 2026-05-15 14:34 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-648 narrows the D1S no-Coulomb density mirror
+Latest validation increment: HFB-649 removes the remaining D1S no-Coulomb
+host `tau` mirror in the same guarded zero-temperature `icou=0` CPU-field
+fallback. The physics basis is explicit: D1S prints `Ctau(0)=Ctau(1)=0` and
+the local `rho_tau` energy is zero in the CPU anchor, so host `tau` is not a
+local-field input; kinetic energy is recomputed from resident device `ro/tau`
+with the already validated `gpu_expect_basic_reductions` path before reporting.
+The Cr50 D1S no-Coulomb default `gpu-audit` run remains solver-clean, energy
+exact to the CPU summary (`-542.724908`, `delta_energy=0`), and the printed
+kinetic energy plus finite-range direct/exchange/total/pairing lines match the
+CPU anchor at printed precision. Transfer improves from HFB-648
+`H2D/D2H=9.630/5.064 MiB` to `9.630/3.697 MiB`; the density mirror is now one
+packed `densit.ro_dj_bulk=56x/2.734 MiB` D2H, with `tau` absent from the
+transfer summary. Policy tests pass (`137` tests, wall `0:02.53`, max RSS
+`29416 KB`), and a clean GPU rebuild passes (`1:20.47`, max RSS `591960 KB`,
+known `iz_abdc` warning only). HFB-108 remains blocked because the strict
+no-Coulomb row-tail mismatch is still `56/62` and this small CPU-field fallback
+is still slower than CPU (`11.6 s` vs `6.5 s`), but the D2H fallback boundary
+has been reduced by `76.90%` relative to HFB-647.
+
+Previous validation increment: HFB-648 narrows the D1S no-Coulomb density mirror
 inside the same zero-temperature `icou=0` CPU-field fallback guarded by
 HFB-647. The CPU finite-range/local-field path remains authoritative, but the
 GPU density mirror now keeps only `ro/tau/dj`, which are the local-density and
