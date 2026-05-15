@@ -150,6 +150,11 @@
       "owner": "profile_extra_env",
       "note": "Small-D1S no-Coulomb compact no-pair field-owner validation probe; stable-core emits it only for preflight-blocked resident audit cases, not promotion evidence."
     },
+    "HFBTHO_HFB680_THERMAL_FINAL_PACKET": {
+      "status": "experimental-opt-in",
+      "owner": "manual-validation",
+      "note": "Finite-temperature D1S final-canonical thermal rho/kappa packet probe; default-off because Cr50 T=1.5 keeps energy/rows but changes strict final angular-momentum observables."
+    },
     "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR": {
       "status": "rejected-no-go",
       "owner": "source-rejected",

@@ -924,6 +924,39 @@ __global__ void k_build_paired_canonical_density_block(
     d_rho[idx] = 2.0 * rho;
 }
 
+__device__ __forceinline__ double hfbdiag_thermal_ft(double eqp, double temper) {
+    if (temper <= 1.0e-12) return 0.0;
+    return 0.5 * (1.0 - tanh(0.5 * eqp / temper));
+}
+
+__global__ void k_build_thermal_paired_canonical_density_block(
+    int nd,
+    double temper,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_rho
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = nd * nd;
+    if (idx >= total) return;
+
+    int row = idx % nd;
+    int col = idx / nd;
+    int nhfb = 2 * nd;
+    double rho = 0.0;
+    for (int k = 0; k < nd; ++k) {
+        int qp_col = nd + k;
+        double ft = hfbdiag_thermal_ft(d_eigenvalues[nd + k], temper);
+        double fac1 = 1.0 - ft;
+        double v_row = d_eigenvectors[(nd + row) + qp_col * nhfb];
+        double v_col = d_eigenvectors[(nd + col) + qp_col * nhfb];
+        double u_row = d_eigenvectors[row + qp_col * nhfb];
+        double u_col = d_eigenvectors[col + qp_col * nhfb];
+        rho += v_row * fac1 * v_col + u_row * ft * u_col;
+    }
+    d_rho[idx] = 2.0 * rho;
+}
+
 __global__ void k_project_canonical_ekdk_from_brin_hfbdiag(
     int nd,
     int ibro_start,
@@ -1145,6 +1178,119 @@ __global__ void k_pack_final_paired_canonical_compact_report_ak_packet_block(
             double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
             double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
             kappa += u_row * v_col + v_row * u_col;
+        }
+        d_packet[idx] = -0.5 * kappa;
+        return;
+    }
+
+    int meta = idx - meta_offset;
+    int k = meta % nd;
+    int group = meta / nd;
+    int qp_col = nd + k;
+    if (group == 0) {
+        d_packet[meta_offset + k] = d_can_eigenvalues[k];
+    } else if (group == 1) {
+        d_packet[meta_offset + nd + k] = d_can_ekdk[k];
+    } else if (group == 2) {
+        d_packet[meta_offset + 2 * nd + k] = d_can_ekdk[nd + k];
+    } else if (group == 3) {
+        double best = 0.0;
+        int best_n = 0;
+        for (int n = 0; n < nd; ++n) {
+            double val = fabs(d_can_eigenvectors[n + k * nd]);
+            if (val > best) {
+                best = val;
+                best_n = n;
+            }
+        }
+        d_packet[meta_offset + 3 * nd + k] = best;
+        d_packet[meta_offset + 4 * nd + k] = (double)(best_n + 1);
+    } else if (group == 5) {
+        double pn = 0.0;
+        for (int n = 0; n < nd; ++n) {
+            double v = d_hfb_eigenvectors[(nd + n) + qp_col * nhfb];
+            pn += v * v;
+        }
+        d_packet[meta_offset + 5 * nd + k] = pn;
+    } else if (group == 6) {
+        d_packet[meta_offset + 6 * nd + k] = d_hfb_eigenvalues[nd + k];
+    } else if (group == 7) {
+        double best = 0.0;
+        int best_n = 0;
+        for (int n = 0; n < nd; ++n) {
+            double u = fabs(d_hfb_eigenvectors[n + qp_col * nhfb]);
+            double v = fabs(d_hfb_eigenvectors[(nd + n) + qp_col * nhfb]);
+            double val = fmax(u, v);
+            if (val > best) {
+                best = val;
+                best_n = n;
+            }
+        }
+        d_packet[meta_offset + 7 * nd + k] = best;
+        d_packet[meta_offset + 8 * nd + k] = (double)(best_n + 1);
+    }
+}
+
+__global__ void k_pack_thermal_final_paired_canonical_compact_report_ak_packet_block(
+    int nd,
+    double temper,
+    const double* d_hfb_eigenvectors,
+    const double* d_hfb_eigenvalues,
+    const double* d_can_eigenvectors,
+    const double* d_can_eigenvalues,
+    const double* d_can_ekdk,
+    double* d_packet
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int rho_size = nd * (nd + 1) / 2;
+    int kappa_size = rho_size;
+    int meta_offset = rho_size + kappa_size;
+    int total_size = meta_offset + 9 * nd;
+    if (idx >= total_size) return;
+
+    int nhfb = 2 * nd;
+    if (idx < rho_size) {
+        int row = 0;
+        int rem = idx;
+        while (rem > row) {
+            rem -= (row + 1);
+            ++row;
+        }
+        int col = rem;
+        double rho = 0.0;
+        for (int k = 0; k < nd; ++k) {
+            int qp_col = nd + k;
+            double ft = hfbdiag_thermal_ft(d_hfb_eigenvalues[nd + k], temper);
+            double fac1 = 1.0 - ft;
+            double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
+            double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
+            double u_row = d_hfb_eigenvectors[row + qp_col * nhfb];
+            double u_col = d_hfb_eigenvectors[col + qp_col * nhfb];
+            rho += v_row * fac1 * v_col + u_row * ft * u_col;
+        }
+        d_packet[idx] = 2.0 * rho;
+        return;
+    }
+
+    if (idx < meta_offset) {
+        int rem = idx - rho_size;
+        int row = 0;
+        while (rem > row) {
+            rem -= (row + 1);
+            ++row;
+        }
+        int col = rem;
+        double kappa = 0.0;
+        for (int k = 0; k < nd; ++k) {
+            int qp_col = nd + k;
+            double ft = hfbdiag_thermal_ft(d_hfb_eigenvalues[nd + k], temper);
+            double fac1 = 1.0 - ft;
+            double u_row = d_hfb_eigenvectors[row + qp_col * nhfb];
+            double u_col = d_hfb_eigenvectors[col + qp_col * nhfb];
+            double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
+            double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
+            kappa += u_row * fac1 * v_col + v_row * ft * u_col +
+                v_col * fac1 * u_row + u_col * ft * v_row;
         }
         d_packet[idx] = -0.5 * kappa;
         return;
@@ -1852,6 +1998,7 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     double al,
     double* d_brin,
     int packet_mode,
+    double thermal_temperature,
     int* info
 ) {
     if (cusolverH == NULL) {
@@ -1866,9 +2013,9 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
         ((packet_mode == 1 || packet_mode == 2 || packet_mode == 6) ?
          ((size_t)nd * (size_t)nd) :
          ((size_t)nd * (size_t)(nd + 1) / 2));
-    size_t kappa_size = (packet_mode == 6 || packet_mode == 7) ?
+    size_t kappa_size = (packet_mode == 6 || packet_mode == 7 || packet_mode == 8) ?
         ((size_t)nd * (size_t)(nd + 1) / 2) : 0;
-    size_t packet_size = (packet_mode == 7) ?
+    size_t packet_size = (packet_mode == 7 || packet_mode == 8) ?
         (matrix_size + kappa_size + (size_t)9 * (size_t)nd) :
         ((packet_mode == 2 || packet_mode == 6) ?
         (matrix_size + kappa_size + (size_t)7 * (size_t)nd) :
@@ -1879,7 +2026,7 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
           (matrix_size + (size_t)4 * (size_t)nd))));
     if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
         !ensure_hfbdiag_qp_vu_cols(packet_size) ||
-        ((packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 || packet_mode == 7) &&
+        ((packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 || packet_mode == 7 || packet_mode == 8) &&
          !ensure_hfbdiag_canonical_scratch((size_t)nd * nd, (size_t)nd, (size_t)2 * nd))) {
         *info = -4;
         return;
@@ -1927,11 +2074,17 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
     if (*info != 0) return;
 
-    if (packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 || packet_mode == 7) {
+    if (packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 || packet_mode == 7 || packet_mode == 8) {
         blocks = (nd * nd + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
-        k_build_paired_canonical_density_block<<<blocks, threads>>>(
-            nd, d_hfbdiag_A_cached, d_hfbdiag_canonical_A_cached);
+        if (packet_mode == 8) {
+            k_build_thermal_paired_canonical_density_block<<<blocks, threads>>>(
+                nd, thermal_temperature, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+                d_hfbdiag_canonical_A_cached);
+        } else {
+            k_build_paired_canonical_density_block<<<blocks, threads>>>(
+                nd, d_hfbdiag_A_cached, d_hfbdiag_canonical_A_cached);
+        }
         launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: paired canonical density build launch failed: %s\n",
@@ -1974,7 +2127,12 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
 
         blocks = ((int)packet_size + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
-        if (packet_mode == 7) {
+        if (packet_mode == 8) {
+            k_pack_thermal_final_paired_canonical_compact_report_ak_packet_block<<<blocks, threads>>>(
+                nd, thermal_temperature, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+                d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_W_cached,
+                d_hfbdiag_canonical_ekdk_cached, d_hfbdiag_qp_vu_cols_cached);
+        } else if (packet_mode == 7) {
             k_pack_final_paired_canonical_compact_report_ak_packet_block<<<blocks, threads>>>(
                 nd, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
                 d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_W_cached,

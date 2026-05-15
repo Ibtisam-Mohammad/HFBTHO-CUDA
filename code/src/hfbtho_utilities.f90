@@ -406,6 +406,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb662_small_nocoul_compact_field_enabled = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_initialized = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_enabled = .False.
+  Logical, Save :: hfb680_thermal_final_packet_initialized = .False.
+  Logical, Save :: hfb680_thermal_final_packet_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
   Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 40_ipr
@@ -4099,6 +4101,28 @@ Contains
     Call init_hfb676_small_nocoul_rho_power_field()
     hfb676_small_nocoul_rho_power_field_is_enabled = hfb676_small_nocoul_rho_power_field_enabled
   End Function hfb676_small_nocoul_rho_power_field_is_enabled
+  !=======================================================================
+  !> Initialize HFB-680 finite-temperature final canonical packet probe.
+  !>
+  !> This remains default-off because the first thermal rho/kappa packet
+  !> preserves energy/rows but does not yet reproduce strict final angular
+  !> momentum observables.
+  !=======================================================================
+  Subroutine init_hfb680_thermal_final_packet()
+    If(hfb680_thermal_final_packet_initialized) Return
+
+    hfb680_thermal_final_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB680_THERMAL_FINAL_PACKET', &
+         hfb680_thermal_final_packet_enabled)
+    hfb680_thermal_final_packet_initialized = .True.
+  End Subroutine init_hfb680_thermal_final_packet
+  !=======================================================================
+  !> True when HFB-680 thermal final canonical packet probe is requested.
+  !=======================================================================
+  Logical Function hfb680_thermal_final_packet_is_enabled()
+    Call init_hfb680_thermal_final_packet()
+    hfb680_thermal_final_packet_is_enabled = hfb680_thermal_final_packet_enabled
+  End Function hfb680_thermal_final_packet_is_enabled
   !=======================================================================
   !> Initialize HFB-662 small-D1S no-Coulomb compact no-pair field probe.
   !>

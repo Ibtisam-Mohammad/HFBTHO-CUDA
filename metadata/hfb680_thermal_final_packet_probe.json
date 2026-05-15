@@ -1,0 +1,84 @@
+{
+  "id": "HFB-680",
+  "title": "Finite-temperature final-canonical thermal packet probe",
+  "status": "validation-opt-in-not-promoted",
+  "date_utc": "2026-05-15",
+  "case": "cr50_d1s_n08_temp_t15",
+  "physics_assessment": {
+    "default_guard": "Default behavior remains strict-equivalent to the pre-edit run for Cr50 D1S T=1.5.",
+    "opt_in_probe": "The thermal rho/kappa final-canonical packet preserves final energy and iteration rows but changes strict final angular-momentum observables, so it is not production-promotable.",
+    "failed_invariant": "<J^2> = 2*<Jx^2> changes from [0.0, 0.0, 0.0] to [0.000288, 0.000537, 0.000825] under HFBTHO_HFB680_THERMAL_FINAL_PACKET=1.",
+    "hypothesis": "The packet uses finite-temperature rho/kappa formulas but still does not reproduce the exact CPU final-report observable path, likely at the canonical-report/rho-kappa handoff rather than the SCF trajectory."
+  },
+  "source_changes": [
+    "Added thermal-temperature plumbing to the final-canonical packet bridge.",
+    "Added CUDA mode 8 thermal paired canonical density/rho/kappa packet kernels.",
+    "Added HFBTHO_HFB680_THERMAL_FINAL_PACKET as a default-off validation switch.",
+    "Policy-labeled the switch as validation-opt-in/experimental-opt-in."
+  ],
+  "runs": {
+    "pre_edit_baseline": {
+      "root": "audit_runs/hfb680_cr50_t15_thermal_baseline_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "energy": -538.912328,
+      "rows": "31/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.367,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 153x 0.355 MiB",
+        "H2D canonical.hfbcan_projection 34x 0.038 MiB",
+        "D2H canonical.ekdk_projection 34x 0.005 MiB"
+      ]
+    },
+    "default_guard_after_source_change": {
+      "root": "audit_runs/hfb680_cr50_t15_thermal_default_guard_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "energy": -538.912328,
+      "rows": "31/0",
+      "direct_rows_vs_pre_edit": "0",
+      "component_diff_vs_pre_edit": 0.0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.367,
+      "final_j2": [0.0, 0.0, 0.0]
+    },
+    "opt_in_probe": {
+      "root": "audit_runs/hfb680_cr50_t15_thermal_packet_optin_20260515/gpu-audit/cr50_d1s_n08_temp_t15",
+      "env": {
+        "HFBTHO_HFB680_THERMAL_FINAL_PACKET": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "energy": -538.912328,
+      "rows": "31/0",
+      "direct_rows_vs_pre_edit": "0",
+      "component_diff_vs_pre_edit": 0.0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.006,
+      "transfer_d2h_mib": 0.346,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 127x 0.276 MiB",
+        "D2H hfbdiag.final_canonical_packet 26x 0.062 MiB",
+        "H2D canonical.hfbcan_projection 8x <0.001 MiB"
+      ],
+      "final_jx2_from_rho": [0.000263, 0.000489, 0.000752],
+      "final_jx2_from_kappa": [-0.000119, -0.00022, -0.000339],
+      "final_j2": [0.000288, 0.000537, 0.000825]
+    }
+  },
+  "validation": [
+    "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry: 150 tests passed in 4.737s",
+    "make -C code/src gpu: passed in 1:15.30, maxrss_kb=601108; known iz_abdc warning only",
+    "Default guard Cr50 T=1.5 run: solver ended without errors, sustained GPU, direct rows vs pre-edit baseline pass",
+    "Opt-in packet Cr50 T=1.5 run: solver ended without errors and reduced transfer volume, but strict final angular-momentum observables changed"
+  ],
+  "next_steps": [
+    "Localize whether the HFB-680 angular-momentum discrepancy is in thermal rho, thermal kappa, canonical projection metadata, or final report consumption.",
+    "Add a one-block thermal rho/kappa CPU-vs-GPU packet shadow before any promotion attempt.",
+    "Only enable the packet by default after strict final observables, not only energy/rows, match CPU/pre-edit output."
+  ]
+}

@@ -719,12 +719,14 @@ Module HFBTHO_GPU
 	            Integer(C_Int), Intent(Out) :: info
 	        End Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c
 
-	        Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, packet_mode, info) &
+	        Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
+	             packet_mode, thermal_temperature, info) &
 	             Bind(C, Name="gpu_diagonalize_brin_block_final_canonical_packet_cached_device")
 	            Use Iso_C_Binding
 	            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, packet_mode
 	            Real(C_Double), Value :: al
 	            Type(C_Ptr), Value :: d_brin
+	            Real(C_Double), Value :: thermal_temperature
 	            Integer(C_Int), Intent(Out) :: info
 	        End Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c
 
@@ -1348,7 +1350,7 @@ Contains
 	    ! ------------------------------------------------------------------
 	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
 	         h_rho, h_pn, h_qp_eval, h_vkmax, h_numax, info, packet_mode, &
-	         h_ak, h_can_orbitals, h_can_evvk, h_can_ek, h_can_dk, h_can_ovmax, h_can_numax)
+	         h_ak, h_can_orbitals, h_can_evvk, h_can_ek, h_can_dk, h_can_ovmax, h_can_numax, thermal_temperature)
 	      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
 	      Implicit None
 	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
@@ -1360,9 +1362,11 @@ Contains
 	      Real(8), Intent(Out), Optional :: h_ak(nd,nd)
 	      Real(8), Intent(Out), Optional :: h_can_orbitals(nd,nd), h_can_evvk(nd), h_can_ek(nd), h_can_dk(nd)
 	      Real(8), Intent(Out), Optional :: h_can_ovmax(nd), h_can_numax(nd)
+	      Real(8), Intent(In), Optional :: thermal_temperature
 
 	      Type(C_Ptr) :: d_packet
 	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_info
+	      Real(C_Double) :: c_thermal_temperature
 	      Integer :: audit_t0, matrix_size, kappa_size, packet_size, i, j, idx, meta_offset
 	      Type(C_Ptr), Save :: h_packet_flat_ptr = C_NULL_PTR
 	      Integer, Save :: h_packet_flat_capacity = 0
@@ -1375,9 +1379,11 @@ Contains
 	      c_nhhpp = Int(nhhpp, C_Int)
 	      c_packet_mode = 0_C_Int
 	      If(Present(packet_mode)) c_packet_mode = Int(packet_mode, C_Int)
+	      c_thermal_temperature = 0.0_C_Double
+	      If(Present(thermal_temperature)) c_thermal_temperature = Real(thermal_temperature, C_Double)
 
 	      Call gpu_diagonalize_brin_block_final_canonical_packet_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
-	           Real(al, C_Double), d_brin, c_packet_mode, c_info)
+	           Real(al, C_Double), d_brin, c_packet_mode, c_thermal_temperature, c_info)
 	      info = Int(c_info)
 
 	      If (info /= 0) Return
@@ -1390,8 +1396,8 @@ Contains
 	         matrix_size = nd*(nd+1)/2
 	      End If
 	      kappa_size = 0
-	      If(c_packet_mode == 6_C_Int .Or. c_packet_mode == 7_C_Int) kappa_size = nd*(nd+1)/2
-	      If(c_packet_mode == 7_C_Int) Then
+	      If(c_packet_mode == 6_C_Int .Or. c_packet_mode == 7_C_Int .Or. c_packet_mode == 8_C_Int) kappa_size = nd*(nd+1)/2
+	      If(c_packet_mode == 7_C_Int .Or. c_packet_mode == 8_C_Int) Then
 	         packet_size = matrix_size + kappa_size + 9*nd
 	      Else If(c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then
 	         packet_size = matrix_size + kappa_size + 7*nd
@@ -1445,7 +1451,7 @@ Contains
 		         meta_offset = meta_offset + nd
 		         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
 		         Return
-	      Else If(c_packet_mode == 7_C_Int) Then
+	      Else If(c_packet_mode == 7_C_Int .Or. c_packet_mode == 8_C_Int) Then
 	         h_rho(1:nd,1:nd) = 0.0_8
 	         idx = 0
 	         Do i = 1, nd
@@ -1571,14 +1577,16 @@ Contains
 	    ! caller-owned device buffer for later bulk publication.
 	    ! ------------------------------------------------------------------
 	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet_to_device(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
-	         packet_mode, d_packet_all, packet_offset, info)
+	         packet_mode, d_packet_all, packet_offset, info, thermal_temperature)
 	      Implicit None
 	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp, packet_mode, packet_offset
 	      Real(8), Intent(In) :: al
 	      Type(C_Ptr), Intent(In) :: d_brin, d_packet_all
 	      Integer, Intent(Out) :: info
+	      Real(8), Intent(In), Optional :: thermal_temperature
 
 	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_packet_offset, c_info
+	      Real(C_Double) :: c_thermal_temperature
 	      Integer :: matrix_size, kappa_size, packet_size
 
 	      c_nd = Int(nd, C_Int)
@@ -1587,9 +1595,11 @@ Contains
 	      c_nhhpp = Int(nhhpp, C_Int)
 	      c_packet_mode = Int(packet_mode, C_Int)
 	      c_packet_offset = Int(packet_offset, C_Int)
+	      c_thermal_temperature = 0.0_C_Double
+	      If(Present(thermal_temperature)) c_thermal_temperature = Real(thermal_temperature, C_Double)
 
 	      Call gpu_diagonalize_brin_block_final_canonical_packet_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
-	           Real(al, C_Double), d_brin, c_packet_mode, c_info)
+	           Real(al, C_Double), d_brin, c_packet_mode, c_thermal_temperature, c_info)
 	      info = Int(c_info)
 	      If(info /= 0) Return
 
@@ -1601,8 +1611,8 @@ Contains
 	         matrix_size = nd*(nd+1)/2
 	      End If
 	      kappa_size = 0
-	      If(c_packet_mode == 6_C_Int .Or. c_packet_mode == 7_C_Int) kappa_size = nd*(nd+1)/2
-	      If(c_packet_mode == 7_C_Int) Then
+	      If(c_packet_mode == 6_C_Int .Or. c_packet_mode == 7_C_Int .Or. c_packet_mode == 8_C_Int) kappa_size = nd*(nd+1)/2
+	      If(c_packet_mode == 7_C_Int .Or. c_packet_mode == 8_C_Int) Then
 	         packet_size = matrix_size + kappa_size + 9*nd
 	      Else If(c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then
 	         packet_size = matrix_size + kappa_size + 7*nd

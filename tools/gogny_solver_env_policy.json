@@ -205,6 +205,11 @@
       "note": "HFB-676 default-off small-D1S no-Coulomb probe; uploads one CPU-authoritative rho0**sigma packet and forms the compact no-pair local field from resident ro/dj on device. It must remain opt-in until strict-row evidence proves it can replace the two-column CPU tUr packet."
     },
     {
+      "pattern": "^HFBTHO_HFB680_THERMAL_FINAL_PACKET$",
+      "status": "validation-opt-in",
+      "note": "HFB-680 default-off finite-temperature D1S final-canonical packet probe. It reduces post-convergence full QP-column/HFB canonical transfers, but first Cr50 T=1.5 evidence preserves energy/rows while changing strict final angular-momentum observables, so it is not a production default."
+    },
+    {
       "pattern": "^HFBTHO_HFB566_BROYDEN_FINAL_STREAM_SYNC$",
       "status": "production-or-runner-mode",
       "note": "HFB-566 source-default Broyden final synchronization narrowing; waits only the default Broyden stream after gpu_broyden_update, with env opt-out restoring cudaDeviceSynchronize."

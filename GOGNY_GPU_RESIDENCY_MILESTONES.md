@@ -965,6 +965,12 @@ Finite temperature:
 
 - Pre/post-`ALambda` occupations, entropy, free energy, thermal densities,
   pairing collapse, and chemical-potential trajectory.
+- HFB-680 added a default-off finite-temperature final-canonical packet probe
+  for Cr50 D1S T=1.5. It reduces post-convergence transfer volume
+  (`H2D=0.044->0.006 MiB`, `D2H=0.367->0.346 MiB`) but is **not promoted**:
+  strict final angular-momentum observables change under opt-in. Default
+  behavior remains the pre-edit full-column path until rho/kappa packet shadows
+  reproduce final observables, not only energy and iteration rows.
 
 Blocking:
 
