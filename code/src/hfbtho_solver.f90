@@ -13764,9 +13764,7 @@ Contains
           gpu_scalars(26) = Cnrho(0); gpu_scalars(27) = Cnrho(1)
           gpu_scalars(28) = Cjdr(0); gpu_scalars(29) = Cjdr(1)
 
-          If(.Not. C_Associated(d_field_scalars_persist)) &
-             Call gpu_allocate_matrices(32_4, 1_4, d_field_scalars_persist)
-          Call gpu_copy_matrix_h2d(32_4, 1_4, gpu_scalars, d_field_scalars_persist)
+          Call gpu_state_sync_field_scalars(gpu_scalars, hfb312_d1s_compact_no_pair_field_active)
 
           If (.Not. C_Associated(d_vn_persist)) Then
              Write(*,*) "[GPU_FATAL] Field persist pointers not allocated!"
@@ -15530,9 +15528,7 @@ Contains
              field_scalars(27) = Real(Cnrho(1), C_Double)
              field_scalars(28) = Real(Cjdr(0), C_Double)
              field_scalars(29) = Real(Cjdr(1), C_Double)
-             If(.Not. C_Associated(d_field_scalars_persist)) &
-                Call gpu_allocate_matrices(32_C_Int, 1_C_Int, d_field_scalars_persist)
-             Call gpu_copy_matrix_h2d(32_C_Int, 1_C_Int, field_scalars, d_field_scalars_persist)
+             Call gpu_state_sync_field_scalars(field_scalars, .False.)
              Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
@@ -15600,9 +15596,7 @@ Contains
              field_scalars(27) = Real(Cnrho(1), C_Double)
              field_scalars(28) = Real(Cjdr(0), C_Double)
              field_scalars(29) = Real(Cjdr(1), C_Double)
-             If(.Not. C_Associated(d_field_scalars_persist)) &
-                Call gpu_allocate_matrices(32_C_Int, 1_C_Int, d_field_scalars_persist)
-             Call gpu_copy_matrix_h2d(32_C_Int, 1_C_Int, field_scalars, d_field_scalars_persist)
+             Call gpu_state_sync_field_scalars(field_scalars, .True.)
              Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &

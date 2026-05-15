@@ -92,6 +92,8 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_extfield0_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_extfield1_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_field_scalars_persist = C_NULL_PTR
+  Logical, Save :: field_scalars_cache_valid = .False.
+  Real(pr), Save :: field_scalars_cache(32) = 0.0_pr
 
   ! Persistent quasiparticle buffers for the density kernel
   Type(C_PTR), Save, Public :: d_RVqpN_persist = C_NULL_PTR
@@ -1272,6 +1274,44 @@ Contains
   End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays
 
   !----------------------------------------------------------------------------
+  ! Keep the small local-field scalar packet resident across repeated field
+  ! launches.  The compact no-pair D1S kernel does not consume lambda, so those
+  ! dynamic slots are normalized before comparing/copying.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_sync_field_scalars(h_scalars, compact_no_pair_d1s)
+    Real(pr), Intent(In) :: h_scalars(:)
+    Logical, Intent(In), Optional :: compact_no_pair_d1s
+    Real(pr) :: scalar_packet(32)
+    Integer(ipr) :: audit_t0, ncopy
+    Logical :: compact_no_pair_active, copy_required
+
+    scalar_packet = 0.0_pr
+    ncopy = Min(Size(h_scalars), Size(scalar_packet))
+    If(ncopy > 0) scalar_packet(1:ncopy) = h_scalars(1:ncopy)
+
+    compact_no_pair_active = .False.
+    If(Present(compact_no_pair_d1s)) compact_no_pair_active = compact_no_pair_d1s
+    If(compact_no_pair_active) Then
+       scalar_packet(18) = 0.0_pr
+       scalar_packet(19) = 0.0_pr
+    End If
+
+    If(.Not. C_Associated(d_field_scalars_persist)) Then
+       Call gpu_allocate_matrices(32_C_INT, 1_C_INT, d_field_scalars_persist)
+       field_scalars_cache_valid = .False.
+    End If
+
+    copy_required = (.Not. field_scalars_cache_valid) .Or. Any(scalar_packet /= field_scalars_cache)
+    If(copy_required) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_matrix_h2d(32_C_INT, 1_C_INT, scalar_packet, d_field_scalars_persist)
+       Call gpu_transfer_audit_end('field.scalars', 'H2D', 32_i8 * 8_i8, audit_t0)
+       field_scalars_cache = scalar_packet
+       field_scalars_cache_valid = .True.
+    End If
+  End Subroutine gpu_state_sync_field_scalars
+
+  !----------------------------------------------------------------------------
   ! Ensure the local-pack HO geometry is resident before gpu_launch_pack_skyrme().
   ! These arrays are basis geometry, not iteration fields, so they should be
   ! copied once per basis size and then reused by every resident pack.
@@ -1707,6 +1747,8 @@ Contains
     d_extfield0_persist = C_NULL_PTR
     d_extfield1_persist = C_NULL_PTR
     d_field_scalars_persist = C_NULL_PTR
+    field_scalars_cache_valid = .False.
+    field_scalars_cache = 0.0_pr
     d_RVqpN_persist = C_NULL_PTR
     d_RVqpP_persist = C_NULL_PTR
     d_RUqpN_persist = C_NULL_PTR

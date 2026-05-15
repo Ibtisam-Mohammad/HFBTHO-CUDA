@@ -5120,6 +5120,25 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
+## Latest Source/Evidence Update: HFB-613
+
+HFB-613 removes a hidden repeated H2D transfer from the resident compact no-pair
+D1S device-field path. The 32-double `field.scalars` packet is now cached and
+re-uploaded only when the consumed scalar payload changes. For compact no-pair
+D1S, the dynamic `ala(1:2)` slots are cleared before the cache comparison
+because that field kernel does not consume lambda; this changed the audited
+Cr50 `field.scalars` traffic from `21x/0.005 MiB` during the first audited
+cache attempt to `1x/256 bytes`, while preserving Cr50 `45/45` rows and Pb208
+`39/39` rows.
+
+The same work rechecked residual-tail threshold promotion. Cr50 with
+`HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-8` is row-clean but gives no
+transfer improvement; `1.05e-8` saves one density/field packet but regresses to
+`46/45` rows. Therefore threshold tuning remains rejected as a publication
+route. The hard HFB-108 blocker remains the CPU-authoritative field boundary:
+`D2H densit.ro_dj_bulk` followed by
+`H2D state.field_arrays_d1s_compact_no_pair_bulk`.
+
 | Path | Current reality | Plausible target |
 |---|---|---|
 | Large D1S no-Coulomb | Real promoted speedups: Zr100 about 2.8x, Sn120 about 3.1x. | 3x to 4x after HFBdiag, kernel, and one-shot boundary cleanup. |

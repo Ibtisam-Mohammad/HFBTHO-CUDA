@@ -578,6 +578,13 @@ HFB-511 GPU-resident Broyden scalar-reduction probe:
   row-exact GPU Broyden method: Cr50 `icou=-4` is `45/45`, energy diff `0`,
   H2D/D2H `1.213/1.211 MiB`, and transfer audit time `0.047236 s`; the explicit
   CPU-order control remains `42/45` with transfer audit time `1.453202 s`.
+- [x] HFB-613 caches the resident 32-double GPU local-field scalar packet.
+  Compact no-pair D1S clears unused lambda slots before the cache comparison,
+  reducing audited `field.scalars` traffic from the first audited cache attempt
+  (`21x/0.005 MiB`) to `1x/256 bytes`. Cr50 `icou=-4` remains `45/45`, Pb208
+  remains `39/39`, and the residual-tail threshold recheck is still not
+  promotable: `1.0e-8` has no transfer gain, while `1.05e-8` changes Cr50 rows
+  to `46/45`.
 - [ ] Next source target is the QP/HFBdiag-to-`rk/ak` transaction: add
   low-perturbation fingerprints of QP eigenvalue/eigenvector-derived `rk/ak`
   columns before finite-range Gogny at iteration 1, then repair the confirmed

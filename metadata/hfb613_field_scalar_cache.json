@@ -1,0 +1,141 @@
+{
+  "id": "HFB-613",
+  "title": "Cache resident GPU local-field scalar packet for compact no-pair D1S paths",
+  "date_utc": "2026-05-15T08:46:00Z",
+  "summary": "HFB-613 makes the GPU local-field scalar packet resident across repeated field launches when the 32-double scalar payload is unchanged. For the compact no-pair D1S device-field path, lambda slots are explicitly zeroed before the cache comparison because that kernel never consumes lambda; this removes repeated hidden H2D scalar traffic without changing the finite-range field calculation.",
+  "changes": [
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "summary": "Added gpu_state_sync_field_scalars(), an exact scalar-packet cache around d_field_scalars_persist. The packet is uploaded only after allocation or when a consumed scalar changes. Compact no-pair D1S clears unused lambda entries before comparing/copying."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Routed field() and the resident Gamdel field-refresh paths through the shared scalar-cache helper so all writers of d_field_scalars_persist have one coherent ownership method."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a static regression test that the field scalar packet is cached, audited, invalidated after allocation, and normalizes unused compact no-pair lambda slots."
+    }
+  ],
+  "physics_rationale": {
+    "safe_scope": "The cache preserves the exact GPU scalar payload used by the kernel. For compact no-pair D1S, CpV0 is zero and the compact kernel does not use ala(1:2); zeroing those dynamic slots avoids false cache misses while preserving all consumed field inputs.",
+    "not_a_shortcut": "No row tolerance relaxation, nucleus-specific branch, CPU residual substitution, Broyden method change, or early-tail promotion was introduced.",
+    "remaining_authority_boundary": "This does not remove the dominant CPU-authoritative density/field boundary. The repeated D2H densit.ro_dj_bulk and H2D state.field_arrays_d1s_compact_no_pair_bulk packets remain the main HFB-108 blocker."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "passed",
+        "tests": 128,
+        "wall_seconds": 1.62
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src all USE_GPU=1 -j2",
+      "status": "passed",
+      "wall_seconds": 42.64,
+      "max_rss_kb": 581440
+    },
+    "accepted_runs": [
+      {
+        "name": "hfb613_shared_field_scalar_cache_cr50_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb606_cpu_producer_trace_iter31_20260515/cpu-gogny",
+        "env": {
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "solver_status": "ended_without_errors",
+        "wall_seconds_tool": 12.18,
+        "elapsed_seconds_case": 9.7,
+        "max_rss_kb": 373556,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=0",
+        "gpu": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 88.9,
+        "gpu_mean_util_pct": 67.6,
+        "max_gpu_memory_mb": 3688,
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.211,
+        "transfer_time_sec": 0.047135,
+        "field_scalars_transfer": "H2D field.scalars 1x 256 bytes",
+        "field_scalars_baseline_after_initial_audit": "Before lambda-slot normalization, the same source change emitted field.scalars 21x/0.005 MiB on this run; after normalization it emits 1x/0.000 MiB.",
+        "top_transfers": [
+          "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+          "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+        ]
+      },
+      {
+        "name": "hfb613_shared_field_scalar_cache_pb208_20260515",
+        "case": "pb208_coul_exact",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb598_pb208_default_compact_field_active_20260515/gpu-audit",
+        "env": {
+          "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+          "HFBTHO_GPU_TRANSFER_AUDIT": "1"
+        },
+        "solver_status": "ended_without_errors",
+        "wall_seconds_tool": 18.76,
+        "elapsed_seconds_case": 17.1,
+        "max_rss_kb": 491984,
+        "energy": -1648.700670,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.094947e-13,
+        "rows": "39/39",
+        "row_status": "0",
+        "row_reason": "exact_rows=39",
+        "gpu": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.0,
+        "gpu_mean_util_pct": 72.3,
+        "max_gpu_memory_mb": 4738,
+        "h2d_mib": 1.351,
+        "d2h_mib": 1.269,
+        "transfer_time_sec": 0.093618,
+        "field_scalars_transfer": "H2D field.scalars 1x 256 bytes",
+        "top_transfers": [
+          "D2H densit.ro_dj_bulk 21x 1.025 MiB",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 21x 1.025 MiB",
+          "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+        ]
+      }
+    ],
+    "rejected_probes": [
+      {
+        "name": "hfb613_tail_probe_cr50_start33_thr1e8_rebuilt_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "result": "safe_but_no_improvement",
+        "rows": "45/45",
+        "h2d_mib": 1.213,
+        "d2h_mib": 1.211,
+        "interpretation": "Residual threshold 1.0e-8 does not advance the Cr50 late-tail boundary."
+      },
+      {
+        "name": "hfb613_tail_probe_cr50_start33_thr1p05e8_rebuilt_20260515",
+        "case": "cr50_d1s_n08_icou_m4",
+        "result": "rejected_not_promotable",
+        "rows": "46/45",
+        "h2d_mib": 1.164,
+        "d2h_mib": 1.162,
+        "interpretation": "Residual threshold 1.05e-8 saves one density/field packet but changes strict-row behavior. It must remain rejected."
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -n \"CUDA|GPU_ERROR|FATAL|fatal|NaN|nan|cuSOLVER|SIGSEGV\" audit_runs/hfb613_shared_field_scalar_cache_cr50_20260515/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb613_shared_field_scalar_cache_pb208_20260515/gpu-audit/pb208_coul_exact audit_runs/hfb613_tail_probe_cr50_start33_thr1e8_rebuilt_20260515/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb613_tail_probe_cr50_start33_thr1p05e8_rebuilt_20260515/gpu-audit/cr50_d1s_n08_icou_m4 -g '*.*'",
+      "status": "passed_no_matches"
+    }
+  },
+  "remaining_blocker": "The next real HFB-108 performance step is still row-safe replacement of the CPU field-authority boundary. Threshold tuning cannot be promoted for Cr50 because the first useful threshold already changes strict-row behavior."
+}

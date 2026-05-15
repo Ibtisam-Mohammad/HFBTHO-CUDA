@@ -1364,6 +1364,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active", solver)
         self.assertIn("[HFB581_D1S_TAIL_MIRROR_NONE]", solver)
 
+    def test_hfb613_gpu_field_scalar_packet_is_cached(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("Subroutine gpu_state_sync_field_scalars", state)
+        self.assertIn("field_scalars_cache_valid", state)
+        self.assertIn("field_scalars_cache(32)", state)
+        self.assertIn("Any(scalar_packet /= field_scalars_cache)", state)
+        self.assertIn("'field.scalars', 'H2D'", state)
+        self.assertIn("If(compact_no_pair_active) Then", state)
+        self.assertIn("scalar_packet(18) = 0.0_pr", state)
+        self.assertIn("scalar_packet(19) = 0.0_pr", state)
+        self.assertIn("field_scalars_cache_valid = .False.", state)
+        self.assertIn("field_scalars_cache = scalar_packet", state)
+        self.assertIn("Call gpu_state_sync_field_scalars(gpu_scalars, hfb312_d1s_compact_no_pair_field_active)", solver)
+        self.assertIn("Call gpu_state_sync_field_scalars(field_scalars, .True.)", solver)
+
     def test_hfb582_d1s_final_mirror_none_probe_composes_with_hfb581_and_gpu_expect(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
