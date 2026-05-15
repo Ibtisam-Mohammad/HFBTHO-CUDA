@@ -1,0 +1,79 @@
+{
+  "id": "HFB-582",
+  "title": "Gate final D1S mirror-none density after late-tail HFB581 ownership",
+  "date_utc": "2026-05-15",
+  "status": "accepted-validation-opt-in-final-only",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds default-off HFBTHO_HFB582_D1S_FINAL_MIRROR_NONE.",
+    "code/src/hfbtho_solver.f90 lets final/reporting expect(lpr=1) use densit_host_mirror_none only when HFB581 is already active, the HFB556 tail boundary is active, GPU expect ownership is active, and local pairing couplings are zero.",
+    "tools/gogny_solver_env_policy.json classifies HFB582 as validation-opt-in, not a production default.",
+    "tools/test_gogny_solver_env_policy.py checks the default-off policy, HFB581 composition, GPU expect guard, and HFB582 marker."
+  ],
+  "physics_classification": {
+    "accepted_boundary": "HFB582 does not alter the fixed-point iteration trajectory. It affects only the final/reporting expect(lpr=1) density mirror after the HFB581 late-tail mirror-none boundary is already active.",
+    "guarded_envelope": "D1S, icou=-4, n00<=12, zero temperature, no constraints, no blocking, no projection, no collective inertia, no fission fragments, no WEL restart takeover, no local pairing couplings, active HFB556 tail boundary, active HFB581 late-tail mirror-none, and active GPU expect ownership.",
+    "risk_model": "Because final/reporting observables are publication-sensitive, the probe stays default-off until broader final-observable and component validation is available beyond Cr50/Pb208."
+  },
+  "validation": {
+    "static_policy": {
+      "commands": [
+        "git diff --check",
+        "python3 -m json.tool tools/gogny_solver_env_policy.json >/tmp/hfbtho_policy.json",
+        "python3 -m unittest tools.test_gogny_solver_env_policy -q"
+      ],
+      "result": "passed before evidence update; 112 unit tests"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 70.62,
+      "maxrss_kb": 583600,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc unused"
+    },
+    "cr50_final_mirror_none_accepted": {
+      "run_dir": "audit_runs/hfb582_cr50_final_mirror_none_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "1.624255e-08",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 57.1,
+      "gpu_max_util_pct": 76,
+      "gpu_memory_mib": "2498-3473",
+      "h2d_mib": 1.457,
+      "d2h_mib": 1.501,
+      "density_mirror_before_hfb581": "D2H densit.ro_dj_bulk 29x 1.416 MiB",
+      "density_mirror_after_hfb582": "D2H densit.ro_dj_bulk 28x 1.367 MiB",
+      "hfb582_marker": "[HFB582_D1S_FINAL_MIRROR_NONE] iter=43 gpu_expect=T source=final_expect_resident_density"
+    },
+    "pb208_final_mirror_none_accepted": {
+      "run_dir": "audit_runs/hfb582_pb208_final_mirror_none_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb579_pb208_plan_cache_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.4,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "3.183231e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 70.6,
+      "gpu_max_util_pct": 99,
+      "gpu_memory_mib": "2498-4523",
+      "h2d_mib": 1.399,
+      "d2h_mib": 1.317,
+      "density_mirror_before_hfb581": "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+      "density_mirror_after_hfb582": "D2H densit.ro_dj_bulk 22x 1.074 MiB",
+      "hfb582_marker": "[HFB582_D1S_FINAL_MIRROR_NONE] iter=37 gpu_expect=T source=final_expect_resident_density"
+    }
+  },
+  "next_steps": [
+    "Keep HFB582 default-off until broader final-component validation exists.",
+    "The remaining dominant transfers are the pre-HFB581 tail ro/dj D2H and field-array H2D traffic; removing them requires solving the early/mid fixed-point row-sensitivity blocker.",
+    "Use start sweeps and fixed-point transaction traces to locate the first row-sensitive producer before promoting any earlier mirror-none policy."
+  ]
+}

@@ -392,6 +392,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb581_d1s_tail_mirror_none_initialized = .False.
   Logical, Save :: hfb581_d1s_tail_mirror_none_enabled = .False.
   Integer(ipr), Save :: hfb581_d1s_tail_mirror_none_start = 12_ipr
+  Logical, Save :: hfb582_d1s_final_mirror_none_initialized = .False.
+  Logical, Save :: hfb582_d1s_final_mirror_none_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3878,6 +3880,29 @@ Contains
     hfb581_d1s_tail_mirror_none_active = hfb581_d1s_tail_mirror_none_enabled .And. &
          iteration >= hfb581_d1s_tail_mirror_none_start
   End Function hfb581_d1s_tail_mirror_none_active
+  !=======================================================================
+  !> Initialize HFB-582 D1S final/reporting mirror-none probe.
+  !>
+  !> This composes only with HFB-581: after the accepted late-tail mirror-none
+  !> boundary is active, the final expect(lpr=1) call may keep density on the
+  !> device instead of doing one last ro/dj mirror.  It is default-off until
+  !> final-observable parity is revalidated.
+  !=======================================================================
+  Subroutine init_hfb582_d1s_final_mirror_none()
+    If(hfb582_d1s_final_mirror_none_initialized) Return
+
+    hfb582_d1s_final_mirror_none_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB582_D1S_FINAL_MIRROR_NONE', &
+         hfb582_d1s_final_mirror_none_enabled)
+    hfb582_d1s_final_mirror_none_initialized = .True.
+  End Subroutine init_hfb582_d1s_final_mirror_none
+  !=======================================================================
+  !> True when HFB-582 final/reporting mirror-none probing is requested.
+  !=======================================================================
+  Logical Function hfb582_d1s_final_mirror_none_is_enabled()
+    Call init_hfb582_d1s_final_mirror_none()
+    hfb582_d1s_final_mirror_none_is_enabled = hfb582_d1s_final_mirror_none_enabled
+  End Function hfb582_d1s_final_mirror_none_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

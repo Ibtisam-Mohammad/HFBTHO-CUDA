@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 03:53 UTC
+Last updated: 2026-05-15 03:59 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-581 adds a stronger default-off D1S `icou=-4`
+Latest validation increment: HFB-582 adds a final/reporting mirror-none probe
+that composes with HFB-581. It is default-off and does not alter the
+fixed-point iteration; it only allows final `expect(lpr=1)` to keep density
+resident when HFB-581 late-tail mirror-none, the HFB556 tail boundary, GPU
+expect ownership, and the zero-local-pairing guard are all active. Cr50 with
+HFB-581 `START=40` remains exact at `45/45`, preserves final observables
+(`1.624255e-08`), and removes the final `densit.ro_dj_bulk` mirror
+(`29x/1.416 MiB -> 28x/1.367 MiB`); total D2H drops from HFB581 `1.550 MiB`
+to `1.501 MiB`. Pb208 with HFB-581 `START=34` remains exact at `39/39`,
+preserves final observables (`3.183231e-12`), and removes the final
+`densit.ro_dj_bulk` mirror (`23x/1.123 MiB -> 22x/1.074 MiB`); total D2H
+drops from HFB581 `1.366 MiB` to `1.317 MiB`. Treat HFB-582 as real final
+boundary residency progress, not a default or publication promotion.
+
+Previous validation increment: HFB-581 adds a stronger default-off D1S `icou=-4`
 late-tail mirror-none probe. After an explicit late start, and only inside the
 same no-pair accepted HFB556 tail boundary, `expect` no longer mirrors CPU
 `ro/dj` and `field()` takes the resident-density local-field/pack path while

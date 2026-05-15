@@ -23642,6 +23642,7 @@ Contains
 	                                 hfb312_coulgauss_field_is_enabled, &
 	                                 hfb556_coulgauss_field_tail_cpu_active, &
 	                                 hfb581_d1s_tail_mirror_none_active, &
+	                                 hfb582_d1s_final_mirror_none_is_enabled, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -24085,9 +24086,19 @@ Contains
        ! HFB-550/HFB-554: kinetic energy gets its tau contribution from
        ! resident device reductions, so the host tau mirror is not a physics
        ! input for the compact D1S icou=-4 path.
-       If((.Not. lpr) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+       If(hfb581_d1s_tail_mirror_none_active(iiter) .And. &
             hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+            ((.Not. lpr) .Or. (lpr .And. hfb582_d1s_final_mirror_none_is_enabled() .And. &
+            coulg_expect_takeover_active)) .And. &
             (CpV0(0) == zero) .And. (CpV0(1) == zero)) Then
+          If(lpr .And. hfb582_d1s_final_mirror_none_is_enabled()) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a)') '[HFB582_D1S_FINAL_MIRROR_NONE]', &
+                     'iter=', iiter, 'gpu_expect=', coulg_expect_takeover_active, &
+                     'source=final_expect_resident_density'
+                Flush(iw)
+             End Do
+          End If
           Call set_densit_host_mirror_mode(densit_host_mirror_none)
        Else If(coulg_d1s_no_tau_kinetic_active) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)

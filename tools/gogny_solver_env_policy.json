@@ -530,6 +530,11 @@
       "note": "Default-off stronger D1S icou=-4 no-pair late-tail probe: after START, remove the CPU ro/dj density mirror and let field() refresh local fields from resident densities while skipping the CPU field loop."
     },
     {
+      "pattern": "^HFBTHO_HFB582_D1S_FINAL_MIRROR_NONE$",
+      "status": "validation-opt-in",
+      "note": "Default-off HFB581-composed D1S icou=-4 final/reporting probe: when late-tail mirror-none and GPU expect ownership are already active, keep final expect(lpr=1) density resident instead of doing one last ro/dj mirror."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."
