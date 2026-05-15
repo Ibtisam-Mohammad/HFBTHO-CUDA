@@ -26,10 +26,33 @@ Module HFBTHO_Densit_GPU
   Logical, Save :: gogny_densit_trace_enabled = .False.
   Integer(ipr), Save :: gogny_densit_trace_start = 1_ipr
   Integer(ipr), Save :: gogny_densit_trace_end = Huge(0_ipr)
-  Real(pr), Allocatable, Save :: d1s_ro_dj_bulk_mirror_host(:)
+  Type(C_PTR), Save :: d1s_ro_dj_bulk_mirror_host_ptr = C_NULL_PTR
+  Real(pr), Pointer, Save :: d1s_ro_dj_bulk_mirror_host(:) => Null()
+  Real(pr), Allocatable, Target, Save :: d1s_ro_dj_bulk_mirror_fallback(:)
   Integer(ipr), Save :: d1s_ro_dj_bulk_mirror_nghl = 0_ipr
 
 Contains
+
+  Subroutine ensure_d1s_ro_dj_bulk_mirror_host_packet(nvalues)
+    Integer(ipr), Intent(In) :: nvalues
+
+    If(Associated(d1s_ro_dj_bulk_mirror_host) .And. d1s_ro_dj_bulk_mirror_nghl == nvalues / 4_ipr) Return
+    If(C_Associated(d1s_ro_dj_bulk_mirror_host_ptr)) Then
+       Call gpu_free_pinned_double(d1s_ro_dj_bulk_mirror_host_ptr)
+       d1s_ro_dj_bulk_mirror_host_ptr = C_NULL_PTR
+    End If
+    If(Allocated(d1s_ro_dj_bulk_mirror_fallback)) Deallocate(d1s_ro_dj_bulk_mirror_fallback)
+    Nullify(d1s_ro_dj_bulk_mirror_host)
+
+    Call gpu_allocate_pinned_double(Int(nvalues, C_INT), d1s_ro_dj_bulk_mirror_host_ptr)
+    If(C_Associated(d1s_ro_dj_bulk_mirror_host_ptr)) Then
+       Call C_F_POINTER(d1s_ro_dj_bulk_mirror_host_ptr, d1s_ro_dj_bulk_mirror_host, [nvalues])
+    Else
+       Allocate(d1s_ro_dj_bulk_mirror_fallback(nvalues))
+       d1s_ro_dj_bulk_mirror_host => d1s_ro_dj_bulk_mirror_fallback
+    End If
+    d1s_ro_dj_bulk_mirror_nghl = nvalues / 4_ipr
+  End Subroutine ensure_d1s_ro_dj_bulk_mirror_host_packet
 
   Subroutine compute_densit_gpu(success)
     !--------------------------------------------------------------------------
@@ -788,12 +811,7 @@ Contains
        If(host_mirror_mode /= densit_host_mirror_none) Then
           ! 6. Retrieve the host mirror needed by the active CPU path.
           If(d1s_ro_dj_bulk_mirror_active) Then
-             If((.Not. Allocated(d1s_ro_dj_bulk_mirror_host)) .Or. &
-                  d1s_ro_dj_bulk_mirror_nghl /= nghl) Then
-                If(Allocated(d1s_ro_dj_bulk_mirror_host)) Deallocate(d1s_ro_dj_bulk_mirror_host)
-                Allocate(d1s_ro_dj_bulk_mirror_host(4*nghl))
-                d1s_ro_dj_bulk_mirror_nghl = nghl
-             End If
+             Call ensure_d1s_ro_dj_bulk_mirror_host_packet(4_ipr*nghl)
              If(.Not. C_Associated(d_d1s_ro_dj_mirror_persist)) &
                 Call gpu_allocate_matrices(c_nghl, 4, d_d1s_ro_dj_mirror_persist)
              Call gpu_pack_density_ro_dj_bulk(c_nghl, d_ro_persist, d_dj_persist, d_d1s_ro_dj_mirror_persist)

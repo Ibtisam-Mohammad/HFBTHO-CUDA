@@ -8,6 +8,7 @@
 Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
   Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, &
+       gpu_allocate_pinned_double, gpu_free_pinned_double, &
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
@@ -68,9 +69,13 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_vSRFIp_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_vSFIRp_persist = C_NULL_PTR
   Logical, Save :: d1s_compact_vhb_seeded = .False.
-  Real(pr), Allocatable, Save :: d1s_compact_field_bulk_host(:)
+  Type(C_PTR), Save :: d1s_compact_field_bulk_host_ptr = C_NULL_PTR
+  Real(pr), Pointer, Save :: d1s_compact_field_bulk_host(:) => Null()
+  Real(pr), Allocatable, Target, Save :: d1s_compact_field_bulk_fallback(:)
   Integer(ipr), Save :: d1s_compact_field_bulk_nghl = 0_ipr
-  Real(pr), Allocatable, Save :: d1s_no_pair_field_bulk_host(:)
+  Type(C_PTR), Save :: d1s_no_pair_field_bulk_host_ptr = C_NULL_PTR
+  Real(pr), Pointer, Save :: d1s_no_pair_field_bulk_host(:) => Null()
+  Real(pr), Allocatable, Target, Save :: d1s_no_pair_field_bulk_fallback(:)
   Integer(ipr), Save :: d1s_no_pair_field_bulk_nghl = 0_ipr
 
   ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
@@ -1098,6 +1103,48 @@ Contains
     Call gpu_transfer_audit_end('state.field_arrays', 'H2D', Int(c_nghl, i8) * 22_i8 * 8_i8, audit_t0)
   End Subroutine gpu_state_sync_field_arrays
 
+  Subroutine gpu_state_ensure_d1s_compact_field_host_packet(nvalues)
+    Integer(ipr), Intent(In) :: nvalues
+
+    If(Associated(d1s_compact_field_bulk_host) .And. d1s_compact_field_bulk_nghl == nvalues / 6_ipr) Return
+    If(C_Associated(d1s_compact_field_bulk_host_ptr)) Then
+       Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)
+       d1s_compact_field_bulk_host_ptr = C_NULL_PTR
+    End If
+    If(Allocated(d1s_compact_field_bulk_fallback)) Deallocate(d1s_compact_field_bulk_fallback)
+    Nullify(d1s_compact_field_bulk_host)
+
+    Call gpu_allocate_pinned_double(Int(nvalues, C_INT), d1s_compact_field_bulk_host_ptr)
+    If(C_Associated(d1s_compact_field_bulk_host_ptr)) Then
+       Call C_F_POINTER(d1s_compact_field_bulk_host_ptr, d1s_compact_field_bulk_host, [nvalues])
+    Else
+       Allocate(d1s_compact_field_bulk_fallback(nvalues))
+       d1s_compact_field_bulk_host => d1s_compact_field_bulk_fallback
+    End If
+    d1s_compact_field_bulk_nghl = nvalues / 6_ipr
+  End Subroutine gpu_state_ensure_d1s_compact_field_host_packet
+
+  Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet(nvalues)
+    Integer(ipr), Intent(In) :: nvalues
+
+    If(Associated(d1s_no_pair_field_bulk_host) .And. d1s_no_pair_field_bulk_nghl == nvalues / 4_ipr) Return
+    If(C_Associated(d1s_no_pair_field_bulk_host_ptr)) Then
+       Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)
+       d1s_no_pair_field_bulk_host_ptr = C_NULL_PTR
+    End If
+    If(Allocated(d1s_no_pair_field_bulk_fallback)) Deallocate(d1s_no_pair_field_bulk_fallback)
+    Nullify(d1s_no_pair_field_bulk_host)
+
+    Call gpu_allocate_pinned_double(Int(nvalues, C_INT), d1s_no_pair_field_bulk_host_ptr)
+    If(C_Associated(d1s_no_pair_field_bulk_host_ptr)) Then
+       Call C_F_POINTER(d1s_no_pair_field_bulk_host_ptr, d1s_no_pair_field_bulk_host, [nvalues])
+    Else
+       Allocate(d1s_no_pair_field_bulk_fallback(nvalues))
+       d1s_no_pair_field_bulk_host => d1s_no_pair_field_bulk_fallback
+    End If
+    d1s_no_pair_field_bulk_nghl = nvalues / 4_ipr
+  End Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet
+
   !----------------------------------------------------------------------------
   ! Synchronize the D1S local-field subset that is nonzero in the current
   ! zero-temperature HO Gogny path. The CPU field loop remains the strict-row
@@ -1114,12 +1161,7 @@ Contains
 
     If(.Not. C_Associated(d_d1s_compact_field_bulk_persist)) &
        Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)
-    If((.Not. Allocated(d1s_compact_field_bulk_host)) .Or. &
-         d1s_compact_field_bulk_nghl /= Size(h_vn)) Then
-       If(Allocated(d1s_compact_field_bulk_host)) Deallocate(d1s_compact_field_bulk_host)
-       Allocate(d1s_compact_field_bulk_host(6*Size(h_vn)))
-       d1s_compact_field_bulk_nghl = Size(h_vn)
-    End If
+    Call gpu_state_ensure_d1s_compact_field_host_packet(6_ipr*Size(h_vn))
     d1s_compact_field_bulk_host(1:Size(h_vn)) = h_vn
     d1s_compact_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
     d1s_compact_field_bulk_host(2*Size(h_vn)+1:3*Size(h_vn)) = h_dvn
@@ -1163,12 +1205,7 @@ Contains
     If(hfb564_d1s_no_pair_field_bulk_is_enabled()) Then
        If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
           Call gpu_allocate_matrices(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)
-       If((.Not. Allocated(d1s_no_pair_field_bulk_host)) .Or. &
-            d1s_no_pair_field_bulk_nghl /= Size(h_vn)) Then
-          If(Allocated(d1s_no_pair_field_bulk_host)) Deallocate(d1s_no_pair_field_bulk_host)
-          Allocate(d1s_no_pair_field_bulk_host(4*Size(h_vn)))
-          d1s_no_pair_field_bulk_nghl = Size(h_vn)
-       End If
+       Call gpu_state_ensure_d1s_no_pair_field_host_packet(4_ipr*Size(h_vn))
        d1s_no_pair_field_bulk_host(1:Size(h_vn)) = h_vn
        d1s_no_pair_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
        d1s_no_pair_field_bulk_host(2*Size(h_vn)+1:3*Size(h_vn)) = h_vsn
@@ -1688,9 +1725,15 @@ Contains
     mesh_ready = .False.
     d1s_compact_vhb_seeded = .False.
     d1s_compact_field_bulk_nghl = 0_ipr
-    If(Allocated(d1s_compact_field_bulk_host)) Deallocate(d1s_compact_field_bulk_host)
+    If(C_Associated(d1s_compact_field_bulk_host_ptr)) Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)
+    d1s_compact_field_bulk_host_ptr = C_NULL_PTR
+    If(Allocated(d1s_compact_field_bulk_fallback)) Deallocate(d1s_compact_field_bulk_fallback)
+    Nullify(d1s_compact_field_bulk_host)
     d1s_no_pair_field_bulk_nghl = 0_ipr
-    If(Allocated(d1s_no_pair_field_bulk_host)) Deallocate(d1s_no_pair_field_bulk_host)
+    If(C_Associated(d1s_no_pair_field_bulk_host_ptr)) Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)
+    d1s_no_pair_field_bulk_host_ptr = C_NULL_PTR
+    If(Allocated(d1s_no_pair_field_bulk_fallback)) Deallocate(d1s_no_pair_field_bulk_fallback)
+    Nullify(d1s_no_pair_field_bulk_host)
   End Subroutine gpu_state_free
 
 End Module HFBTHO_GPU_State

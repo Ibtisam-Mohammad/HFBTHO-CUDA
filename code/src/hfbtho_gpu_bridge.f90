@@ -19,6 +19,17 @@ Module HFBTHO_GPU
             Type(C_Ptr), Intent(Out) :: d_ptr
         End Subroutine gpu_allocate_matrices
 
+        Subroutine gpu_allocate_pinned_double(size, h_ptr) Bind(C, Name="gpu_allocate_pinned_double")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Type(C_Ptr), Intent(Out) :: h_ptr
+        End Subroutine gpu_allocate_pinned_double
+
+        Subroutine gpu_free_pinned_double(h_ptr) Bind(C, Name="gpu_free_pinned_double")
+            Use Iso_C_Binding
+            Type(C_Ptr), Value :: h_ptr
+        End Subroutine gpu_free_pinned_double
+
         Subroutine gpu_copy_matrix_h2d(rows, cols, h_data, d_data) Bind(C, Name="gpu_copy_matrix_h2d")
             Use Iso_C_Binding
             Integer(C_Int), Value :: rows, cols

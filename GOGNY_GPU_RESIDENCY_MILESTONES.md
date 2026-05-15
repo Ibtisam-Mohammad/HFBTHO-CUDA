@@ -199,6 +199,12 @@ the no-pair field packet until the owning path asks for them. Cr50 and Pb208
 remain exact, while `persistent_density_field_mesh` trace returns to
 `50*nghl*8` bytes (`640000` bytes for `nghl=1600`). This is memory/allocation
 cleanup, not transfer-byte progress.
+HFB-591 moves the remaining accepted D1S CPU-boundary packet staging to
+persistent page-locked host buffers. The `densit.ro_dj_bulk` mirror packet and
+the compact field-upload packets keep the same bytes and CPU authority, but no
+longer rely on pageable temporary Fortran packet buffers when CUDA pinned host
+allocation is available. Cr50 and Pb208 strict rows remain exact. This is
+transfer-mechanics cleanup, not full residency or HFB-108 promotion.
 
 ## Source Of Truth
 

@@ -1,0 +1,106 @@
+{
+  "id": "HFB-591",
+  "title": "Pin D1S CPU-boundary packet staging",
+  "date_utc": "2026-05-15",
+  "status": "accepted-transfer-mechanics-performance-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu adds gpu_allocate_pinned_double() and gpu_free_pinned_double() wrappers around cudaHostAlloc/cudaFreeHost.",
+    "code/src/hfbtho_gpu_bridge.f90 exposes the pinned host allocation helpers to Fortran.",
+    "code/src/hfbtho_densit_gpu.f90 stages the D1S ro/dj bulk D2H mirror through a reusable pinned host packet with ordinary allocatable fallback.",
+    "code/src/hfbtho_gpu_state.f90 stages paired and no-pair D1S compact field H2D packets through reusable pinned host packets with fallback and cleanup in gpu_state_free().",
+    "tools/test_gogny_solver_env_policy.py adds structural guards for the pinned packet staging path."
+  ],
+  "physics_scope": {
+    "functional": "D1S compact CPU-boundary density/field packet staging for Gogny GPU runs",
+    "methodology": "Keep CPU field authority and packet contents unchanged, but replace pageable temporary Fortran packet buffers with persistent page-locked host staging where CUDA supports it.",
+    "why_safe": "No density, local-field, finite-range, HFBdiag, Broyden, stop, or observable arithmetic is changed. The same D2H ro/dj packet and H2D compact field packet are copied; only the host memory allocator backing those packets changes.",
+    "performance_effect": "This does not reduce transfer bytes or counts. It removes pageable host staging from the dominant accepted CPU-boundary packets, reducing transfer-path overhead risk and creating a safe base for future asynchronous packet copies.",
+    "fallback": "If cudaHostAlloc fails, the code falls back to ordinary Fortran allocatable packet buffers rather than changing physics behavior.",
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not remove densit.ro_dj_bulk or state.field_arrays_d1s_compact_no_pair_bulk.",
+      "This is not full GPU residency; it is a transfer-mechanics cleanup for the current strict-row CPU-boundary path."
+    ]
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 119 tests in 1.397s OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -j2",
+      "result": "passed",
+      "wall_time_sec": 44.51,
+      "max_rss_kb": 583224,
+      "known_warning": "hfbtho_gpu_kernels.cu(1742): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runtime_validation": {
+    "cr50_default_path": {
+      "run_dir": "audit_runs/hfb591_cr50_pinned_packets_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb590_cr50_lazy_packet_scratch_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.3,
+      "wall_time_sec": 13.72,
+      "max_rss_kb": 373776,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 59.5,
+      "gpu_max_util_pct": 77,
+      "gpu_memory_mib": "2480-3455",
+      "h2d_mib": 1.683,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log or hfbtho.out; solver ended without errors."
+    },
+    "pb208_fullchain_opt_in": {
+      "run_dir": "audit_runs/hfb591_pb208_fullchain_pinned_packets_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb590_pb208_fullchain_lazy_packet_scratch_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 18.0,
+      "wall_time_sec": 20.54,
+      "max_rss_kb": 490496,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "5.002221e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.4,
+      "gpu_mean_util_pct": 71.3,
+      "gpu_max_util_pct": 97,
+      "gpu_memory_mib": "2480-4505",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ],
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found in run.log or hfbtho.out; solver ended without errors."
+    }
+  },
+  "scientific_interpretation": [
+    "HFB-591 is accepted because it preserves the current CPU-authoritative D1S field boundary exactly while improving the transfer staging substrate.",
+    "Strict row parity and final-observable parity are preserved on the Cr50 discriminator and the Pb208 full-chain validation.",
+    "The dominant publication blocker is unchanged: the accepted path still mirrors ro/dj to CPU and uploads compact CPU fields back to the GPU."
+  ],
+  "next_steps": [
+    "Continue C5/C13 work on replacing the CPU field authority boundary rather than adding more packet wrappers.",
+    "Use the pinned packet buffers as the safe prerequisite if a future HFB step makes the boundary copies asynchronous.",
+    "Do not promote HFB-581/HFB-582 manual late-tail probes as defaults until the start policy is capability-based rather than iteration-index based."
+  ]
+}

@@ -1354,7 +1354,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "End Subroutine gpu_state_sync_d1s_compact_field_arrays", 1
         )[0]
         self.assertIn("d_d1s_compact_field_bulk_persist", state)
-        self.assertIn("Allocate(d1s_compact_field_bulk_host(6*Size(h_vn)))", sync)
+        self.assertIn("Call gpu_state_ensure_d1s_compact_field_host_packet(6_ipr*Size(h_vn))", sync)
         self.assertIn("Call gpu_copy_matrix_h2d(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", sync)
         self.assertIn("Call gpu_unpack_d1s_compact_fields", sync)
         self.assertNotIn("Call gpu_zero_matrix", sync)
@@ -1384,6 +1384,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_allocate_matrices(c_nghl, 4, d_d1s_ro_dj_mirror_persist)", densit)
         self.assertIn("Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", compact_sync)
         self.assertIn("Call gpu_allocate_matrices(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)", no_pair_sync)
+
+    def test_hfb591_d1s_boundary_packets_use_pinned_host_staging(self) -> None:
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("Subroutine gpu_allocate_pinned_double", bridge)
+        self.assertIn("void gpu_allocate_pinned_double", kernels)
+        self.assertIn("cudaHostAlloc", kernels)
+        self.assertIn("cudaFreeHost", kernels)
+        self.assertIn("ensure_d1s_ro_dj_bulk_mirror_host_packet", densit)
+        self.assertIn("Call gpu_allocate_pinned_double(Int(nvalues, C_INT), d1s_ro_dj_bulk_mirror_host_ptr)", densit)
+        self.assertIn("Call C_F_POINTER(d1s_ro_dj_bulk_mirror_host_ptr, d1s_ro_dj_bulk_mirror_host", densit)
+        self.assertIn("d1s_ro_dj_bulk_mirror_fallback", densit)
+        self.assertIn("gpu_state_ensure_d1s_compact_field_host_packet", state)
+        self.assertIn("gpu_state_ensure_d1s_no_pair_field_host_packet", state)
+        self.assertIn("Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)", state)
+        self.assertIn("Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)", state)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")

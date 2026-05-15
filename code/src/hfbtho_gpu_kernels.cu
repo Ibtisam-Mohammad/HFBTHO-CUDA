@@ -156,6 +156,22 @@ void gpu_free(void* ptr) {
     if (ptr) CHECK_CUDA(cudaFree(ptr));
 }
 
+void gpu_allocate_pinned_double(int size, double** ptr) {
+    size_t sz = (size_t)size * sizeof(double);
+    *ptr = NULL;
+    if (size <= 0) return;
+    cudaError_t err = cudaHostAlloc((void**)ptr, sz, cudaHostAllocDefault);
+    if (err != cudaSuccess) {
+        printf("[GPU_ALLOC_ERROR] pinned_double size=%d bytes=%zu err=%s\n",
+               size, sz, cudaGetErrorString(err));
+        *ptr = NULL;
+    }
+}
+
+void gpu_free_pinned_double(void* ptr) {
+    if (ptr) CHECK_CUDA(cudaFreeHost(ptr));
+}
+
 void gpu_copy_integers_h2d(int size, int* h_ptr, int* d_ptr) {
     size_t sz = (size_t)size * sizeof(int);
     // DEBUG PRINT
