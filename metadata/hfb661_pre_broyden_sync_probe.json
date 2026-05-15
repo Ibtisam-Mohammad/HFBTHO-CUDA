@@ -2,8 +2,8 @@
   "schema_version": 1,
   "issue": "HFB-661",
   "created_utc": "2026-05-15T17:45:00Z",
-  "classification": "source-level validation-only Gogny fixed-point ordering probe",
-  "summary": "HFB-661 adds a default-off no-D2H default-stream synchronization immediately before GPU Broyden consumes resident brout/brin in the HFB-659/HFB-660 small-D1S no-Coulomb ro-only validation envelope. The probe tests whether the HFB-395 diagnostic snapshot stabilization was exposing an ordering boundary rather than requiring a host copy. It improves the untraced Cr50 D1S no-Coulomb opt-in tail from HFB-660 68/62 to 60/62 while preserving the reduced D2H shape, but it remains validation-only because strict row parity is still 60/62 versus CPU 62/62 and the xmix trajectory first differs at row 29.",
+  "classification": "default-off diagnostic rejected; no publication or performance promotion",
+  "summary": "HFB-661 adds a default-off no-D2H default-stream synchronization immediately before GPU Broyden consumes resident brout/brin in the HFB-659/HFB-660 small-D1S no-Coulomb ro-only validation envelope. The probe tests whether the HFB-395 diagnostic snapshot stabilization was exposing an ordering boundary rather than requiring a host copy. Clean evidence rejects that hypothesis: the Cr50 D1S no-Coulomb opt-in run remains 60/62 versus CPU 62, with unchanged H2D/D2H 0.805/0.836 MiB and worse elapsed time. The apparent 68/62 to 60/62 improvement was a stale comparator against pre-cleanhead HFB-660 evidence; current HFB-660 already has the same 60/62 tail.",
   "source_changes": [
     "code/src/hfbtho_utilities.f90 adds HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC as a default-false validation-opt-in switch.",
     "code/src/hfbtho_solver.f90 calls gpu_default_stream_synchronize() immediately before GPU Broyden only when the HFB-659/HFB-660 ro-only no-Coulomb central-field packet is active.",
@@ -13,19 +13,19 @@
   "build": {
     "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
     "status": "passed",
-    "wall_time_sec": 54.95,
-    "max_rss_kb": 601624,
+    "wall_time_sec": 83.53,
+    "max_rss_kb": 601804,
     "known_warnings": [
-      "make clock-skew warning from workspace timestamps",
       "hfbtho_gpu_kernels.cu(1973): warning #177-D: variable iz_abdc was declared but never referenced"
-    ]
+    ],
+    "executable_sha256": "b39db303d54344944f45d9418ff846f0af7076c026376dd2d4670e3a2210f972"
   },
   "static_checks": [
     {
-      "command": "python tools/test_gogny_solver_env_policy.py",
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
       "status": "passed",
       "tests": 140,
-      "wall_time_sec": 2.153
+      "wall_time_sec": 2.26
     },
     {
       "command": "python -m json.tool tools/gogny_solver_env_policy.json",
@@ -46,13 +46,11 @@
     "row_compare": "metadata/hfb661_pre_broyden_sync_rows.json",
     "observable_compare": "metadata/hfb661_pre_broyden_sync_observables.txt",
     "hfb661_opt_in": {
-      "command": "/usr/bin/time -v python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb661_pre_broyden_sync_nocoul_20260515 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.25 --env HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1 --env HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC=1",
-      "suite_summary": "audit_runs/hfb661_pre_broyden_sync_nocoul_20260515/suite_summary.tsv",
-      "run_dir": "audit_runs/hfb661_pre_broyden_sync_nocoul_20260515/gpu-audit/cr50_d1s_n08_nocoul",
+      "command": "python3 tools/gpu_serial_run.py --name hfb661-cr50-nocoul-ro-only-spin-tur-packet-pre-broyden-sync -- env HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1 HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --output-root audit_runs/hfb661_cr50_nocoul_ro_only_spin_tur_packet_pre_broyden_sync_20260515 --sample-interval 0.2",
+      "suite_summary": "audit_runs/hfb661_cr50_nocoul_ro_only_spin_tur_packet_pre_broyden_sync_20260515/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb661_cr50_nocoul_ro_only_spin_tur_packet_pre_broyden_sync_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
       "status": "ended_without_errors",
-      "wall_time_sec": 16.19,
-      "solver_elapsed_sec": 14.0,
-      "max_rss_kb": 363856,
+      "solver_elapsed_sec": 14.3,
       "energy": -542.724908,
       "row_compare_vs_cpu": "60/62 near-threshold tail",
       "matching_prefix_rows": 29,
@@ -63,23 +61,23 @@
       "overall_final_observable_max_abs_diff": 1.0e-06,
       "gpu_shape": "sustained",
       "gpu_active_pct": 100.0,
-      "gpu_active10_pct": 93.6,
-      "gpu_mean_util_pct": 76.4,
-      "gpu_memory_mib": "3149-4765",
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 84.6,
+      "gpu_memory_mib": "3935-4765",
       "h2d_mib": 0.805,
       "d2h_mib": 0.836,
-      "transfer_time_sec": 0.070177,
+      "transfer_time_sec": 0.107196,
       "top_transfer_1": "D2H:densit.ro:0.8MiB/31x",
       "top_transfer_2": "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.8MiB/31x",
       "top_transfer_3": "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
     },
     "hfb660_comparator": {
-      "suite_summary": "audit_runs/hfb660_cr50_nocoul_ro_only_spin_rn_direct_20260515/suite_summary.tsv",
-      "rows": "68/62 near-threshold tail",
-      "solver_elapsed_sec": 15.4,
+      "suite_summary": "audit_runs/hfb660_cleanhead_cr50_nocoul_ro_only_spin_tur_packet_20260515/suite_summary.tsv",
+      "rows": "60/62 near-threshold tail",
+      "solver_elapsed_sec": 11.3,
       "h2d_mib": 0.805,
-      "d2h_mib": 0.838,
-      "transfer_time_sec": 0.985489
+      "d2h_mib": 0.836,
+      "transfer_time_sec": 0.054857
     },
     "icou_m4_leak_guard": {
       "command": "/usr/bin/time -v python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb661_icoum4_sync_leak_guard_20260515 --reference-root audit_runs/hfb605_cpu_max_history_31_35_guarded_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.25 --env HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE=1 --env HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC=1",
@@ -101,8 +99,8 @@
     }
   },
   "physics_assessment": {
-    "accepted": "The ordering hypothesis is supported: a no-copy default-stream wait reproduces the HFB-395 stabilization direction without adding the HFB-395 diagnostic D2H snapshot and without changing final printed physics observables beyond the existing 1.0e-6 tolerance envelope.",
-    "not_promotable": "The candidate is still not strict-row equivalent. CPU converges after 60 iterations, the HFB-661 candidate converges after 58 iterations, and the first xmix mismatch remains at row 29. This cannot be promoted for HFB-108.",
-    "next_hypothesis": "The remaining blocker is a fixed-point source-authority transaction, not only stream ordering. The next useful source-level work is to eliminate the repeated densit.ro host mirror by making the small-D1S no-Coulomb CPU-boundary field packet fully device-owned, or to make the Broyden residual/mix decision consume one coherent resident transaction with deterministic CPU-equivalent ordering."
+    "rejected": "The ordering hypothesis is rejected. A no-copy default-stream wait before GPU Broyden does not change the current clean-head HFB-660 row tail or transfer footprint and increases elapsed time.",
+    "not_promotable": "The candidate is not strict-row equivalent. CPU has 62 normalized rows, the HFB-661 candidate remains at 60 rows, and the first xmix mismatch remains at row 29. This cannot be promoted for HFB-108.",
+    "next_hypothesis": "The remaining blocker is a fixed-point source-authority transaction, not stream ordering. The next useful source-level work is to eliminate the repeated densit.ro host mirror by making the small-D1S no-Coulomb CPU-boundary field packet fully device-owned, or to make the Broyden residual/mix decision consume one coherent resident transaction with deterministic CPU-equivalent ordering."
   }
 }

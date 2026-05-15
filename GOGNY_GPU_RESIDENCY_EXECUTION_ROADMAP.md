@@ -5769,26 +5769,21 @@ stream immediately before GPU Broyden consumes resident `brout/brin`.  This adds
 no host physics snapshot and no new density mirror; it tests whether the HFB-395
 active-feedback trace stabilization was exposing an ordering boundary.
 
-Evidence: policy tests pass (`140` tests), JSON policy validation passes,
-`git diff --check` passes, and the GPU build passes (`54.95 s`, max RSS
-`601624 KB`, known `iz_abdc` warning plus workspace clock-skew warning).  The
+Evidence: policy tests pass (`140` tests), `git diff --check` passes, and the
+GPU build passes (`1:23.53`, max RSS `601804 KB`, known `iz_abdc` warning). The
 HFB-661 opt-in Cr50 D1S no-Coulomb run is solver-clean, energy `-542.724908`,
 sustained GPU, H2D/D2H `0.805/0.836 MiB`, and keeps the dominant transfer shape
 at `D2H:densit.ro:0.8MiB/31x` plus
 `H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.8MiB/31x`.
-Compared with HFB-660 (`68/62`, D2H `0.838 MiB`), the untraced opt-in row tail
-improves to `60/62`.  Final observable comparison against the CPU anchor has
-overall max absolute difference `1.0e-06`.  The Cr50 D1S `icou=-4` leak guard
-remains solver-clean at `45/45`, energy diff `0`, final observable diff
-`9.999999e-07`, and H2D/D2H `1.042/1.064 MiB`.
+Rows remain `60/62`, which is unchanged from current clean-head HFB-660; the
+older `68/62` comparator was stale pre-cleanhead evidence. Elapsed time worsens
+to `14.3 s`. Final observable comparison against the CPU anchor has overall max
+absolute difference `1.0e-06`.
 
-Current interpretation: HFB-661 is real source-level ordering/residency progress
-because it recovers the HFB-395 stabilization direction without diagnostic D2H.
-It is still not promotable: CPU converges after `60`, the candidate converges
-after `58`, and the first `xmix` mismatch remains row `29`.  The remaining
-blocker is a coherent fixed-point transaction owner.  The next source target
-should either remove the repeated `densit.ro` host mirror by making the
-small-D1S no-Coulomb local-field packet device-owned, or make the resident
+Current interpretation: HFB-661 rejects a missing pre-Broyden stream wait as the
+remaining blocker. It is not promotable and not a performance path. The next
+source target should either remove the repeated `densit.ro` host mirror by making
+the small-D1S no-Coulomb local-field packet device-owned, or make the resident
 Broyden residual/mix decision consume one deterministic CPU-equivalent packet.
 
 ## Prior Source/Evidence Update: HFB-660
@@ -5805,20 +5800,20 @@ validation-opt-in envelope, not a new default.
 Evidence: default-off Cr50 D1S no-Coulomb remains solver-clean with the known
 near-threshold trajectory (`60/62` against CPU `62`) and H2D/D2H
 `0.805/1.593 MiB`.  The HFB-660 opt-in run is solver-clean, energy
-`-542.724908`, sustained GPU, H2D/D2H `0.805/0.838 MiB`, and keeps the dominant
+`-542.724908`, sustained GPU, H2D/D2H `0.805/0.836 MiB`, and keeps the dominant
 D2H replacement from `D2H:densit.ro_dj_bulk` to `D2H:densit.ro`.  The row tail
-improves from HFB-659 `69/62` to `68/62`; the rejected intermediate probe that
+returns from HFB-659 `69/62` to the current default `60/62`; the rejected intermediate probe that
 reconstructed isoscalar/isovector components from the neutron/proton packet
 worsened to `72/62`.  The Cr50 D1S `icou=-4` opt-in leak guard remains
 solver-clean at `45/45`, energy diff `0`, final observable diff
 `9.999999e-07`, H2D/D2H `1.042/1.064 MiB`.  Policy tests pass (`140` tests)
-and the fresh GPU build passes (`8.11 s`, max RSS `203904 KB`, known `iz_abdc`
-warning only).
+and the clean-head GPU build passes (`1:52.30`, max RSS `602040 KB`, known
+`iz_abdc` plus workspace clock-skew warnings).
 
 Current interpretation: HFB-660 confirms that local-field arithmetic order is a
-real contributor to the HFB-659 row tail, but not the full blocker.  The first
-xmix value mismatch remains at row 29 and the candidate converges after `66`
-iterations versus CPU `60`.  Next work should move upstream to the fixed-point
+real contributor to the HFB-659 extra row tail, but not the full blocker. The
+first xmix value mismatch remains at row 29 and the candidate inherits the
+current default `60/62` CPU/GPU tail. Next work should move upstream to the fixed-point
 residual/Broyden source-authority boundary or implement a fully device-owned
 local-field producer rather than layering more CPU-boundary packet corrections.
 
@@ -5830,7 +5825,7 @@ HFB-659 adds a default-off small-D1S no-Coulomb probe for the remaining
 local-no-tau path, leaves resident `dj` on device, restores the omitted central
 spin-orbit field contribution during the HFB-653 no-pair field unpack, and
 repairs local-EDF scalar reporting from resident GPU reductions.  The opt-in
-path cuts D2H from `1.593 MiB` to `0.838 MiB` but remains unpromoted because it
+path cuts D2H from `1.593 MiB` to `0.836 MiB` but remains unpromoted because it
 changes the near-threshold Broyden/xmix tail to `69/62`.
 
 ## Prior Source/Evidence Update: HFB-658

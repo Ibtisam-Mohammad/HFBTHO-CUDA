@@ -42,7 +42,7 @@
       "final_si": 0.0,
       "final_xmix": 0.22,
       "label": "hfb661",
-      "path": "audit_runs/hfb661_pre_broyden_sync_nocoul_20260515/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+      "path": "audit_runs/hfb661_cr50_nocoul_ro_only_spin_tur_packet_pre_broyden_sync_20260515/gpu-audit/cr50_d1s_n08_nocoul_data/thoout.dat",
       "rows": 60
     }
   ],

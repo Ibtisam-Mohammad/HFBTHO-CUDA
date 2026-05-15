@@ -52,14 +52,14 @@ Current publication-ready default GPU cases:
 Latest engineering increment:
 
 HFB-661 adds a default-off, no-D2H pre-Broyden stream-order probe on top of the
-HFB-659/HFB-660 small-D1S no-Coulomb ro-only density mirror path.  The hook waits
+HFB-659/HFB-660 small-D1S no-Coulomb ro-only density mirror path. The hook waits
 on the default stream immediately before resident GPU Broyden consumes
 `brout/brin`, and only when the scoped HFB-660 isoscalar field packet is active.
-This reproduces the HFB-395 snapshot stabilization direction without diagnostic
-host copies: Cr50 D1S no-Coulomb improves from HFB-660 `68/62` rows to `60/62`
-while preserving low D2H (`0.836 MiB`, dominated by `D2H:densit.ro`).  It is
-still validation-only, not HFB-108 promotion evidence, because strict CPU row
-parity remains unresolved and the first `xmix` mismatch is still row 29.
+Clean evidence rejects this as the remaining blocker: Cr50 D1S no-Coulomb stays
+at the current HFB-660 `60/62` row tail with the same low H2D/D2H
+`0.805/0.836 MiB`, while elapsed time worsens. It is not HFB-108 promotion
+evidence and not a performance path; the next target remains the
+density/local-field/fixed-point authority boundary.
 
 ## Single Method
 
@@ -422,7 +422,7 @@ These are planning targets after correctness, not guarantees.
 | Path | Current reality | Plausible target |
 |---|---|---|
 | Large even-even D1S no-Coulomb | Real sustained speedup on promoted large cases. | 3x to 4x class if HFBdiag orchestration, phase2 kernels, and one-shot boundaries improve. |
-| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-661 shows the ro-only/device-spin packet plus pre-Broyden ordering wait can keep D2H near `0.836 MiB` and restore the row count to `60/62`, but strict CPU row parity and the row-29 `xmix` split remain. | 1.2x to 2x class after the ro-only/device-spin or full fixed-point owner becomes trajectory-equivalent enough to promote. |
+| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-660 shows the ro-only/device-spin packet can cut D2H to `0.836 MiB` without HFB-659's extra tail, but it still inherits the default `60/62` versus CPU `62` mismatch. HFB-661 rejects pre-Broyden stream ordering as that mismatch. | 1.2x to 2x class after the ro-only/device-spin or full fixed-point owner becomes trajectory-equivalent enough to promote. |
 | Small D1S `icou=2` | Promoted branch-limited; speed is case-dependent. | Modest speedup; broader evidence matters more than tiny-case timing. |
 | Coulomb-Gaussian branches | Pb208 branch-local evidence is useful; Cr50 `icou=-4` blocks promotion. | 1.1x to 2x class after field, expect, residual, and Broyden ownership are coherent. |
 | Finite temperature | Correctness slices exist, but thermal loop remains CPU-coupled. | 1.5x to 3x class for larger thermal cases after occupations and entropy/free energy are resident. |
