@@ -399,6 +399,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_enabled = .False.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_initialized = .False.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .False.
+  Logical, Save :: hfb661_d1s_pre_broyden_sync_initialized = .False.
+  Logical, Save :: hfb661_d1s_pre_broyden_sync_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_enabled = .False.
   Integer(ipr), Save :: hfb580_d1s_tail_device_field_start = 40_ipr
@@ -4000,6 +4002,29 @@ Contains
     Call init_hfb659_d1s_ro_only_spin_device()
     hfb659_d1s_ro_only_spin_device_is_enabled = hfb659_d1s_ro_only_spin_device_enabled
   End Function hfb659_d1s_ro_only_spin_device_is_enabled
+  !=======================================================================
+  !> Initialize HFB-661 pre-Broyden stream-order probe for HFB-659/HFB-660.
+  !>
+  !> This default-off probe inserts a no-D2H default-stream wait immediately
+  !> before GPU Broyden consumes resident brout/brin in the ro-only no-Coulomb
+  !> validation path.  It tests whether the HFB-395 snapshot improvement is an
+  !> ordering boundary rather than a diagnostic-copy artifact.
+  !=======================================================================
+  Subroutine init_hfb661_d1s_pre_broyden_sync()
+    If(hfb661_d1s_pre_broyden_sync_initialized) Return
+
+    hfb661_d1s_pre_broyden_sync_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC', &
+         hfb661_d1s_pre_broyden_sync_enabled)
+    hfb661_d1s_pre_broyden_sync_initialized = .True.
+  End Subroutine init_hfb661_d1s_pre_broyden_sync
+  !=======================================================================
+  !> True when the default-off HFB-661 pre-Broyden stream wait is requested.
+  !=======================================================================
+  Logical Function hfb661_d1s_pre_broyden_sync_is_enabled()
+    Call init_hfb661_d1s_pre_broyden_sync()
+    hfb661_d1s_pre_broyden_sync_is_enabled = hfb661_d1s_pre_broyden_sync_enabled
+  End Function hfb661_d1s_pre_broyden_sync_is_enabled
   !=======================================================================
   !> Initialize HFB-580 D1S tail device-field refresh probe.
   !>

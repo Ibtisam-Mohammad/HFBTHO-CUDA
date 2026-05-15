@@ -5759,7 +5759,39 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
-## Latest Source/Evidence Update: HFB-660
+## Latest Source/Evidence Update: HFB-661
+
+HFB-661 adds a default-off pre-Broyden stream-order probe for the
+HFB-659/HFB-660 small-D1S no-Coulomb ro-only validation envelope.  The source
+change is intentionally narrow: when the HFB-660 isoscalar field packet is ready
+and `HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC=1`, the solver waits on the default GPU
+stream immediately before GPU Broyden consumes resident `brout/brin`.  This adds
+no host physics snapshot and no new density mirror; it tests whether the HFB-395
+active-feedback trace stabilization was exposing an ordering boundary.
+
+Evidence: policy tests pass (`140` tests), JSON policy validation passes,
+`git diff --check` passes, and the GPU build passes (`54.95 s`, max RSS
+`601624 KB`, known `iz_abdc` warning plus workspace clock-skew warning).  The
+HFB-661 opt-in Cr50 D1S no-Coulomb run is solver-clean, energy `-542.724908`,
+sustained GPU, H2D/D2H `0.805/0.836 MiB`, and keeps the dominant transfer shape
+at `D2H:densit.ro:0.8MiB/31x` plus
+`H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.8MiB/31x`.
+Compared with HFB-660 (`68/62`, D2H `0.838 MiB`), the untraced opt-in row tail
+improves to `60/62`.  Final observable comparison against the CPU anchor has
+overall max absolute difference `1.0e-06`.  The Cr50 D1S `icou=-4` leak guard
+remains solver-clean at `45/45`, energy diff `0`, final observable diff
+`9.999999e-07`, and H2D/D2H `1.042/1.064 MiB`.
+
+Current interpretation: HFB-661 is real source-level ordering/residency progress
+because it recovers the HFB-395 stabilization direction without diagnostic D2H.
+It is still not promotable: CPU converges after `60`, the candidate converges
+after `58`, and the first `xmix` mismatch remains row `29`.  The remaining
+blocker is a coherent fixed-point transaction owner.  The next source target
+should either remove the repeated `densit.ro` host mirror by making the
+small-D1S no-Coulomb local-field packet device-owned, or make the resident
+Broyden residual/mix decision consume one deterministic CPU-equivalent packet.
+
+## Prior Source/Evidence Update: HFB-660
 
 HFB-660 refines the default-off HFB-659 small-D1S no-Coulomb ro-only density
 mirror probe.  The solver now captures the CPU-boundary central field as

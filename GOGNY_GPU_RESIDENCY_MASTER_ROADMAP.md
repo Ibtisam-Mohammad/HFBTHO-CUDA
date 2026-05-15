@@ -51,17 +51,15 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-660 refines the default-off HFB-659 small-D1S no-Coulomb probe.  Instead of
-adding the missing resident `dj` central spin-current term after a host
-neutron/proton packet has already been formed, the solver now captures the
-CPU-boundary central field in isoscalar/isovector form and lets the device add
-the spin-current correction with explicit round-to-nearest arithmetic before the
-final neutron/proton transform.  The residency win is preserved:
-Cr50 D1S no-Coulomb D2H remains `0.838 MiB` versus the default-off
-`1.593 MiB`, replacing `D2H:densit.ro_dj_bulk` with `D2H:densit.ro`.  The
-strict-row tail improves from HFB-659 `69/62` to HFB-660 `68/62`, but it still
-diverges from CPU at the Broyden/xmix tail and is not HFB-108 promotion
-evidence.
+HFB-661 adds a default-off, no-D2H pre-Broyden stream-order probe on top of the
+HFB-659/HFB-660 small-D1S no-Coulomb ro-only density mirror path.  The hook waits
+on the default stream immediately before resident GPU Broyden consumes
+`brout/brin`, and only when the scoped HFB-660 isoscalar field packet is active.
+This reproduces the HFB-395 snapshot stabilization direction without diagnostic
+host copies: Cr50 D1S no-Coulomb improves from HFB-660 `68/62` rows to `60/62`
+while preserving low D2H (`0.836 MiB`, dominated by `D2H:densit.ro`).  It is
+still validation-only, not HFB-108 promotion evidence, because strict CPU row
+parity remains unresolved and the first `xmix` mismatch is still row 29.
 
 ## Single Method
 
@@ -424,7 +422,7 @@ These are planning targets after correctness, not guarantees.
 | Path | Current reality | Plausible target |
 |---|---|---|
 | Large even-even D1S no-Coulomb | Real sustained speedup on promoted large cases. | 3x to 4x class if HFBdiag orchestration, phase2 kernels, and one-shot boundaries improve. |
-| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-660 proves a default-off ro-only/device-spin isoscalar packet repair can cut D2H to `0.838 MiB`, but it still changes the near-threshold Broyden/xmix tail to `68/62`. | 1.2x to 2x class after the ro-only/device-spin or full fixed-point owner becomes trajectory-equivalent enough to promote. |
+| Small D1S no-Coulomb | HFB-658 is the safe default at D2H `1.593 MiB` and rows `60/62`; HFB-661 shows the ro-only/device-spin packet plus pre-Broyden ordering wait can keep D2H near `0.836 MiB` and restore the row count to `60/62`, but strict CPU row parity and the row-29 `xmix` split remain. | 1.2x to 2x class after the ro-only/device-spin or full fixed-point owner becomes trajectory-equivalent enough to promote. |
 | Small D1S `icou=2` | Promoted branch-limited; speed is case-dependent. | Modest speedup; broader evidence matters more than tiny-case timing. |
 | Coulomb-Gaussian branches | Pb208 branch-local evidence is useful; Cr50 `icou=-4` blocks promotion. | 1.1x to 2x class after field, expect, residual, and Broyden ownership are coherent. |
 | Finite temperature | Correctness slices exist, but thermal loop remains CPU-coupled. | 1.5x to 3x class for larger thermal cases after occupations and entropy/free energy are resident. |

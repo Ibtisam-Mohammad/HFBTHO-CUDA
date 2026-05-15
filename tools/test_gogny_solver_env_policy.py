@@ -404,8 +404,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
         self.assertIn("HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE", utilities)
         self.assertIn("hfb659_d1s_ro_only_spin_device_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC", utilities)
+        self.assertIn("hfb661_d1s_pre_broyden_sync_enabled = .False.", utilities)
         self.assertIn("densit_host_mirror_d1s_local_ro_only_spin_device = 6_ipr", utilities)
         self.assertIn("hfb659_d1s_ro_only_spin_device_is_enabled()", solver)
+        self.assertIn("hfb661_d1s_pre_broyden_sync_is_enabled()", solver)
+        self.assertIn("Call gpu_default_stream_synchronize()", solver)
         self.assertIn("hfb653_d1s_spin_orbit_device_unpack_is_enabled()", solver)
         self.assertIn("gpu_expect_takeover_active = gpu_expect_takeover_active .Or. &", solver)
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)", solver)
@@ -428,7 +432,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("double t0 = __dadd_rn(vn, t_ur0);", kernels)
         self.assertIn("vn = __dadd_rn(vn, __dadd_rn(t_ur0, t_ur1));", kernels)
         self.assertIn("vp = __dadd_rn(vp, __dadd_rn(t_ur0, -t_ur1));", kernels)
+        hfb661_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC")
+        }
         self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertEqual(hfb661_statuses, {"validation-opt-in"})
 
     def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

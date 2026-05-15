@@ -1,0 +1,148 @@
+# cpu: audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat
+# hfb661: audit_runs/hfb661_pre_broyden_sync_nocoul_20260515/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat
+
+sum_canonical_ev2:
+  cpu          -735.833402
+  hfb661       -735.833402   max|diff|=1.575e-08
+
+requested_part_numbers:
+  cpu          26.000000, 24.000000, 50.000000
+  hfb661       26.000000, 24.000000, 50.000000   max|diff|=0.000e+00
+
+unproj_part_numbers:
+  cpu          26.000000, 24.000000, 50.000000
+  hfb661       26.000000, 24.000000, 50.000000   max|diff|=0.000e+00
+
+basis_lengths:
+  cpu          1.762234, 1.762234, 1.762234
+  hfb661       1.762234, 1.762234, 1.762234   max|diff|=0.000e+00
+
+lambda_ala:
+  cpu          -12.175927, -14.869942
+  hfb661       -12.175927, -14.869942   max|diff|=0.000e+00
+
+lambda_alast:
+  cpu          -12.175927, -14.869942
+  hfb661       -12.175927, -14.869942   max|diff|=0.000e+00
+
+delta_pwi:
+  cpu          1.800054, 2.082898, 60.000000
+  hfb661       1.800054, 2.082898, 60.000000   max|diff|=0.000e+00
+
+pairing_energy:
+  cpu          -12.433015
+  hfb661       -12.433015   max|diff|=0.000e+00
+
+rms_radius:
+  cpu          3.519819, 3.482276, 3.501849
+  hfb661       3.519819, 3.482276, 3.501849   max|diff|=0.000e+00
+
+charge_radius_r0:
+  cpu          3.578054, 4.420838
+  hfb661       3.578054, 4.420838   max|diff|=0.000e+00
+
+beta2:
+  cpu          -0.000000, -0.000000, -0.000000
+  hfb661       -0.000000, -0.000000, -0.000000   max|diff|=0.000e+00
+
+quadrupole:
+  cpu          -0.000000, -0.000000, -0.000000
+  hfb661       -0.000000, -0.000000, -0.000000   max|diff|=0.000e+00
+
+hexadecapole:
+  cpu          -0.000000, -0.000000, -0.000000
+  hfb661       -0.000000, -0.000000, -0.000000   max|diff|=0.000e+00
+
+jx2_rho:
+  cpu          6.968840, 9.067034, 16.035874
+  hfb661       6.968840, 9.067034, 16.035874   max|diff|=0.000e+00
+
+jx2_kappa:
+  cpu          -6.968840, -9.067034, -16.035874
+  hfb661       -6.968840, -9.067034, -16.035874   max|diff|=0.000e+00
+
+j2:
+  cpu          0.000000, -0.000000, -0.000000
+  hfb661       0.000000, -0.000000, -0.000000   max|diff|=0.000e+00
+
+kinetic_energy:
+  cpu          481.323414, 429.640259, 910.963672
+  hfb661       481.323414, 429.640259, 910.963672   max|diff|=0.000e+00
+
+volume_energy:
+  cpu          1535.471666
+  hfb661       1535.471665   max|diff|=1.000e-06
+
+rho_tau:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+rho_rho:
+  cpu          1535.471666
+  hfb661       1535.471665   max|diff|=1.000e-06
+
+surface_energy:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+rho_delta_rho:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+nabla_rho_sq:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+spin_orbit_energy:
+  cpu          -46.141584
+  hfb661       -46.141584   max|diff|=0.000e+00
+
+rho_nabla_j:
+  cpu          -46.141584
+  hfb661       -46.141584   max|diff|=0.000e+00
+
+nabla_rho_j:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+finite_range_direct:
+  cpu          -2787.080053
+  hfb661       -2787.080053   max|diff|=0.000e+00
+
+finite_range_exchange:
+  cpu          -143.505594
+  hfb661       -143.505594   max|diff|=0.000e+00
+
+finite_range_total:
+  cpu          -2930.585647
+  hfb661       -2930.585647   max|diff|=0.000e+00
+
+finite_range_pairing:
+  cpu          -12.433015
+  hfb661       -12.433015   max|diff|=0.000e+00
+
+coulomb_total:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+coulomb_direct:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+coulomb_exchange:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+coulomb_pairing:
+  cpu          0.000000
+  hfb661       0.000000   max|diff|=0.000e+00
+
+entropy:
+  cpu          0.000000, 0.000000, 0.000000
+  hfb661       0.000000, 0.000000, 0.000000   max|diff|=0.000e+00
+
+total_energy:
+  cpu          -542.724908
+  hfb661       -542.724908   max|diff|=0.000e+00
+
+overall_max_abs_diff_vs_cpu=1.000e-06

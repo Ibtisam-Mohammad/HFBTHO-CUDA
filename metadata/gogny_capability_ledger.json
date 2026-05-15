@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-660",
-  "updated_utc": "2026-05-15T17:35:00Z",
+  "latest_issue": "HFB-661",
+  "updated_utc": "2026-05-15T17:45:00Z",
+  "latest_hfb661_evidence": {
+    "metadata": "metadata/hfb661_pre_broyden_sync_probe.json",
+    "classification": "HFB-661 adds a default-off no-D2H pre-Broyden stream-order probe for the HFB-659/HFB-660 small-D1S no-Coulomb ro-only validation envelope; it is validation-only and not publication-promotable.",
+    "summary": "HFB-661 introduces HFBTHO_HFB661_D1S_PRE_BROYDEN_SYNC, default false. When the HFB-660 isoscalar field packet is active, the solver waits on the default GPU stream immediately before resident GPU Broyden consumes brout/brin. This tests the HFB-395 ordering hypothesis without diagnostic host snapshots. Policy tests pass 140 tests, JSON policy validation and git diff --check pass, and the GPU build passes in 54.95 s with max RSS 601624 KB plus the known iz_abdc warning and workspace clock-skew warning. The HFB-661 opt-in Cr50 D1S no-Coulomb run is solver-clean, sustained GPU, energy -542.724908, H2D/D2H 0.805/0.836 MiB, and improves the HFB-660 opt-in tail from 68/62 to 60/62 while preserving the reduced D2H density mirror shape. Final observables compare against the CPU anchor with overall max absolute difference 1.0e-06. The icou=-4 leak guard remains clean at 45/45 with energy diff 0, final observable diff 9.999999e-07, and H2D/D2H 1.042/1.064 MiB. HFB-108 remains blocked because strict row parity is still 60/62 versus CPU 62/62, the candidate converges after 58 iterations versus CPU 60, and the first xmix mismatch remains row 29. The next source target is a coherent fixed-point transaction owner: remove the repeated densit.ro host mirror with a device-owned small-D1S local-field packet, or make Broyden residual/mix decisions consume one deterministic resident packet."
+  },
   "latest_hfb660_evidence": {
     "metadata": "metadata/hfb660_small_nocoul_iso_spin_packet_probe.json",
     "classification": "HFB-660 refines the default-off HFB-659 small-D1S no-Coulomb ro-only density mirror path with an isoscalar/isovector central-field packet and explicit round-to-nearest device spin repair; it is validation-only and not publication-promotable.",

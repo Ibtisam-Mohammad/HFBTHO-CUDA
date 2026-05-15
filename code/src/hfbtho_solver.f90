@@ -15105,6 +15105,7 @@ Contains
                                  hfb643_d1s_tail_cpu_order_pack_is_enabled, &
                                  hfb594_icoum4_final_packet_default_is_enabled, &
                                  hfb655_small_nocoul_final_packet_default_is_enabled, &
+                                 hfb661_d1s_pre_broyden_sync_is_enabled, &
                                  force_cpu_densit_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
@@ -17558,6 +17559,13 @@ Contains
             (.Not. Any(nkblo_INI /= 0)) .And. gpu_state_brin_is_ready()
 
        If(finite_range .And. allow_gogny_gpu_broyden) Then
+          If(hfb661_d1s_pre_broyden_sync_is_enabled() .And. hfb659_field_tur_ready) Then
+             Block
+                Use HFBTHO_GPU, Only : gpu_default_stream_synchronize
+
+                Call gpu_default_stream_synchronize()
+             End Block
+          End If
           If(hfb354_trace_active) Then
              Call hfb354_capture_device_points(Main_State%d_brout, hfb354_points, hfb354_point_count, &
                   hfb354_brout_pre, hfb354_brout_pre_valid)
