@@ -13937,6 +13937,7 @@ Contains
          hfb662_small_nocoul_compact_field_is_enabled() .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
+    Call set_gogny_small_nocoul_compact_field_runtime_active(hfb662_small_nocoul_compact_field_active)
     block_wel_device_field_active = (n00 <= 12) .And. finite_range .And. wel_file_read_attempted .And. &
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. &
@@ -14320,8 +14321,6 @@ Contains
              End Do
              hfb662_small_nocoul_compact_field_reported = .True.
           End If
-          If(hfb662_small_nocoul_compact_field_active) &
-             Call set_gogny_small_nocoul_compact_field_runtime_active(.True.)
        End Block
        If(.Not. do_large_gogny_field_shadow) Then
           ! Skip CPU loop

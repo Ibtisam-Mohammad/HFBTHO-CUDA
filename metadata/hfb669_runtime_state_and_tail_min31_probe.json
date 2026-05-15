@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-669",
+  "date_utc": "2026-05-15",
+  "purpose": "Make compact no-Coulomb field runtime ownership explicit at the source active-condition point and test whether a one-iteration earlier D1S residual-tail handoff is promotable.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "set_gogny_small_nocoul_compact_field_runtime_active now receives hfb662_small_nocoul_compact_field_active immediately after that active condition is computed",
+      "removed the later .True. side-effect assignment from the reporting/device-field block",
+      "added policy tests that preserve tail-gated HFB-471 ownership and prevent deterministic Gogny producer injection through the small no-Coulomb audit runner profile"
+    ],
+    "physics_boundary": "No field-ownership promotion is made by this source change. HFB-471 remains gated by hfb581_d1s_tail_mirror_none_active(iiter)."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "142 tests OK",
+      "elapsed_sec": 10.36
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:25.27",
+      "maxrss_kb": 603492,
+      "known_warning": "hfbtho_gpu_kernels.cu(1973): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": [
+    {
+      "label": "cr50_nocoul_source_final",
+      "output_root": "audit_runs/hfb669_cr50_nocoul_runtime_state_final_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.1,
+      "energy": -542.724908,
+      "rows": "66/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.805,
+      "d2h_mib": 1.594,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:1.5MiB/31x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.8MiB/31x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "decision": "safe source cleanup; no performance promotion by itself"
+    },
+    {
+      "label": "cr50_nocoul_residual_tail_min31_probe",
+      "output_root": "audit_runs/hfb669_cr50_nocoul_residual_tail_min31_20260515",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.4,
+      "energy": -542.724908,
+      "rows": "61/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.781,
+      "d2h_mib": 1.544,
+      "decision": "promising no-Coulomb transfer reduction, but still near-threshold and not yet globally promotable"
+    },
+    {
+      "label": "cr50_icoum4_residual_tail_min31_smoke",
+      "output_root": "audit_runs/hfb669_cr50_icoum4_residual_tail_min31_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "env": [
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.6,
+      "energy": -441.183150,
+      "rows": "49/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.994,
+      "d2h_mib": 1.017,
+      "decision": "solver-clean smoke only; no CPU row reference, so do not promote global HFB-596 min_iter=31"
+    },
+    {
+      "label": "cr50_icoum4_default_tail_smoke",
+      "output_root": "audit_runs/hfb669_cr50_icoum4_default_tail_20260515",
+      "case": "cr50_d1s_n08_icou_m4",
+      "env": [
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.4,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "decision": "comparison smoke for icou=-4; min_iter=31 changes the unreferenced tail enough that global promotion remains blocked"
+    }
+  ],
+  "next_target": "Implement a no-Coulomb-specific residual-tail handoff, or produce CPU-referenced icou=-4 evidence, before changing the shared HFB-596 default below iteration 32."
+}

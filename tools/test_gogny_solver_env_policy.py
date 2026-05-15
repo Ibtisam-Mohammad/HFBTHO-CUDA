@@ -469,6 +469,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &", solver)
         self.assertIn("hfb662_small_nocoul_compact_field_active) .And. &", solver)
         self.assertIn("[HFB662_SMALL_NOCOUL_COMPACT_FIELD]", solver)
+        self.assertIn(
+            "Call set_gogny_small_nocoul_compact_field_runtime_active(hfb662_small_nocoul_compact_field_active)",
+            solver,
+        )
+        self.assertNotIn("Call set_gogny_small_nocoul_compact_field_runtime_active(.True.)", solver)
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("gogny_small_nocoul_compact_field_runtime_is_active())", gogny)
+        self.assertNotIn("compact_field_deterministic_override", gogny)
+
+    def test_small_nocoul_audit_profile_does_not_force_deterministic_gogny_producers(self) -> None:
+        truth_set = (ROOT / "tools" / "gogny_truth_set.py").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV", truth_set)
+        profile_src = truth_set.split("SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV = (", 1)[1].split(")\n\n", 1)[0]
+        self.assertNotIn("HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2", profile_src)
+        self.assertNotIn("HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1", profile_src)
 
     def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
