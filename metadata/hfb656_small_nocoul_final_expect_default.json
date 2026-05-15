@@ -1,0 +1,116 @@
+{
+  "id": "HFB-656",
+  "title": "Promote small-D1S no-Coulomb final expect mirror-none under the HFB-655 envelope",
+  "date_utc": "2026-05-15",
+  "branch": "experimental-symphony-orchestration",
+  "commit_base": "289c4b00d5ebb6e1702a3483c42242af49fb2be5",
+  "classification": {
+    "type": "source_default_final_expect_residency",
+    "physics_neutral": true,
+    "residency_byte_reduction": true,
+    "publication_promotable": false,
+    "hfb108_unblocked": false
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Decoupled final small-D1S no-Coulomb expect(lpr=1) residency from the rejected HFB-471/HFB-473 field/expect takeover chain by adding a HFB-655 source-default final-only envelope."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added static coverage that the HFB-655 default now also owns final expect mirror-none residency."
+    }
+  ],
+  "physics_contract": [
+    "Only final expect(lpr=1) is changed; non-final density/field source authority and the fixed-point trajectory are not altered.",
+    "The gate is limited to even-even, zero-temperature, unconstrained, nonblocking, no-WEL, no-projection, non-collective, non-fission, non-DO_FITT small D1S no-Coulomb runs with standard pairing behavior.",
+    "The final coordinate-space expectation values are computed by the existing GPU reductions, while finite-range trace products keep the existing host/device source selected by the field authority state.",
+    "This removes the final density mirror packet; it does not promote earlier HFB-471/HFB-113 small no-Coulomb field takeover and does not repair the known Cr50 row-tail mismatch."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB656_BUILD wall=%e maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall_time_sec": 78.93,
+      "max_rss_kb": 597876,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu(1952) iz_abdc declared but never referenced"
+      ]
+    },
+    "policy_tests": {
+      "command": "/usr/bin/time -f 'HFB656_POLICY wall=%e maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "passed",
+      "tests": 139,
+      "wall_time_sec": 2.99,
+      "max_rss_kb": 22320
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "purpose": "Accepted HFB-656 source-default final expect mirror-none path.",
+        "command": "/usr/bin/time -f 'HFB656_CR50_NOCOUL_REF wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb656-cr50-nocoul-final-expect-default-ref -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb647_cpu_anchor_20260515/cpu-gogny/cr50_d1s_n08_nocoul/hfbtho.out --output-root audit_runs/hfb656_cr50_nocoul_final_expect_default_ref_20260515 --timeout-sec 300 --sample-interval 1.0",
+        "run_dir": "audit_runs/hfb656_cr50_nocoul_final_expect_default_ref_20260515/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 12.3,
+        "wall_time_sec": 14.69,
+        "max_rss_kb": 363736,
+        "energy": -542.724908,
+        "energy_diff_vs_cpu": 0.0,
+        "final_observable_diff_vs_cpu": 9.999999e-07,
+        "observable_compare_overall_max_abs_diff": 1.0e-06,
+        "rows": "60/62",
+        "rows_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 66.8,
+        "gpu_memory_mib": "2427-3247",
+        "h2d_mib": 0.805,
+        "d2h_mib": 1.686,
+        "transfer_time_sec": 0.123985,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:1.514 MiB/31x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.757 MiB/31x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x"
+        ],
+        "marker_scan": "No CUDA/cuSOLVER/NaN/fatal/error markers; hfbtho.out reports HFBTHO_SOLVER ended without errors."
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "purpose": "Adjacent Coulomb-Gaussian guard; HFB-656 must not disturb the exact icou=-4 path.",
+        "run_dir": "audit_runs/hfb656_cr50_icoum4_guard_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "ended_without_errors",
+        "solver_elapsed_sec": 10.9,
+        "wall_time_sec": 13.21,
+        "max_rss_kb": 371588,
+        "energy": -441.183151,
+        "rows": "45/45",
+        "final_observable_diff_vs_reference": 9.999999e-07,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.042,
+        "d2h_mib": 1.064,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.076 MiB/2x"
+        ],
+        "marker_scan": "No CUDA/cuSOLVER/NaN/fatal/error markers; hfbtho.out reports HFBTHO_SOLVER ended without errors."
+      }
+    ]
+  },
+  "accepted_claims": [
+    "The final Cr50 small-D1S no-Coulomb density mirror is removed: densit.ro_dj_bulk falls from HFB-655 32x/1.562 MiB to 31x/1.514 MiB.",
+    "Total D2H drops from HFB-655 1.735 MiB to 1.686 MiB while total energy, final observables, and the known 60/62 near-threshold row-tail classification are unchanged.",
+    "The adjacent Cr50 D1S icou=-4 guard remains 45/45 with unchanged transfer totals."
+  ],
+  "non_claims": [
+    "Does not make HFB-108 publication-promotable.",
+    "Does not reduce the pre-iteration-32 density/field CPU boundary.",
+    "Does not enable HFB-471/HFB-473 small no-Coulomb field takeover.",
+    "Does not claim coverage for blocking, finite temperature, WEL/restart, constraints, projection, fission, THO, or non-D1S forces."
+  ],
+  "next_step": "The remaining real small-D1S no-Coulomb blocker is pre-iteration-32 density/field source authority: densit.ro_dj_bulk 31x plus matching compact field upload 31x."
+}

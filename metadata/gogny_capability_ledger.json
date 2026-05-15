@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-655",
-  "updated_utc": "2026-05-15T16:26:00Z",
+  "latest_issue": "HFB-656",
+  "updated_utc": "2026-05-15T16:43:00Z",
+  "latest_hfb656_evidence": {
+    "metadata": "metadata/hfb656_small_nocoul_final_expect_default.json",
+    "classification": "HFB-656 promotes final-only small-D1S no-Coulomb expect(lpr=1) mirror-none residency under the already scoped HFB-655 source-default envelope, without touching non-final field authority.",
+    "summary": "HFB-656 decouples final small-D1S no-Coulomb expect residency from the rejected HFB-471/HFB-473 field/expect takeover chain. The HFB-655 default envelope now lets final expect(lpr=1) use the existing GPU coordinate-space reductions with densit_host_mirror_none, removing the final density mirror while keeping finite-range trace-product source selection unchanged. Policy tests pass 139 tests, git diff --check passes, and the GPU build passes in 78.93 s with max RSS 597876 KB and only the known iz_abdc warning. Cr50 D1S no-Coulomb remains solver-clean with energy diff 0, final observable diff 9.999999e-07, sustained GPU, and the known 60/62 near-threshold row tail; D2H drops from HFB-655 1.735 MiB to 1.686 MiB and densit.ro_dj_bulk drops from 32x/1.562 MiB to 31x/1.514 MiB. The Cr50 icou=-4 guard remains 45/45 with H2D/D2H 1.042/1.064 MiB. HFB-108 remains blocked by strict row-tail behavior and the pre-iteration-32 density/field authority boundary."
+  },
   "latest_hfb655_evidence": {
     "metadata": "metadata/hfb655_small_nocoul_final_reporting_default.json",
     "classification": "HFB-655 promotes a final-reporting-only source default for small D1S no-Coulomb runs, removing final HFBdiag QP-column publication without enabling the rejected small no-Coulomb field/expect takeover chain.",

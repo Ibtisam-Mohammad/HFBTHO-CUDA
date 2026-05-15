@@ -24870,7 +24870,7 @@ Contains
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, small_gogny_expect_takeover_active
     Logical :: small_nocoul_expect_ro_mirror_active, small_nocoul_expect_mirror_none_active
-    Logical :: small_nocoul_final_expect_active
+    Logical :: small_nocoul_final_expect_active, small_nocoul_final_expect_source_default
     Logical :: icou2_expect_scalar_takeover_active, icou2_field_takeover_active
     Logical :: icou2_coulomb_cache_active
     Logical :: icou2_zero_hartree_cache_active
@@ -25120,6 +25120,17 @@ Contains
                                  (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
                                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
+    small_nocoul_final_expect_source_default = basis == 1 .And. (n00 <= 12) .And. lpr .And. finite_range .And. &
+                                 Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+                                 hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
+                                 (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+                                 (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. &
+                                 (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+                                 (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+                                 (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+                                 (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled())
+    small_nocoul_final_expect_active = small_nocoul_final_expect_active .Or. &
+                                 small_nocoul_final_expect_source_default
     small_nocoul_expect_mirror_none_active = small_nocoul_expect_mirror_none_active .Or. small_nocoul_final_expect_active
     icou2_expect_scalar_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &

@@ -301,6 +301,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &", solver)
         self.assertIn("hfb655_small_nocoul_final_packet_default_is_enabled() .And. &", solver)
         self.assertIn("small_final_nocoul_packet_default_chain", solver)
+        self.assertIn("small_nocoul_final_expect_source_default = basis == 1 .And. (n00 <= 12) .And. lpr", solver)
+        self.assertIn("small_nocoul_final_expect_active = small_nocoul_final_expect_active .Or. &", solver)
         self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. &", solver)
         self.assertIn("hfb655_small_nocoul_final_packet_default_is_enabled()) j_from_rkak = .True.", multipole)
         self.assertIn("production-or-runner-mode", policy_statuses)

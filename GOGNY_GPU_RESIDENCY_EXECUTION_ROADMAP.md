@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 16:08 UTC
+Last updated: 2026-05-15 16:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -5759,7 +5759,32 @@ Constraints, fission, projection, and THO must match:
 
 Correctness comes first. These are planning targets after strict physics gates:
 
-## Latest Source/Evidence Update: HFB-655
+## Latest Source/Evidence Update: HFB-656
+
+HFB-656 promotes final-only small D1S no-Coulomb `expect(lpr=1)` residency
+under the existing HFB-655 source-default envelope. This deliberately does not
+enable the rejected HFB-471/HFB-473 non-final field/expect takeover. The change
+only lets final `expect` use the existing GPU coordinate-space reductions with
+`densit_host_mirror_none`; finite-range trace products keep the existing
+host/device source selected by the field-authority state, and the fixed-point
+trajectory is unchanged.
+
+Validation: Cr50 D1S no-Coulomb remains solver-clean with energy diff `0`,
+final-observable diff `9.999999e-07`, and the known near-threshold row tail
+`60/62`. D2H drops from HFB-655 `1.735 MiB` to `1.686 MiB`;
+`densit.ro_dj_bulk` drops from `32x/1.562 MiB` to `31x/1.514 MiB`, proving the
+one removed packet is the final `expect` mirror. The Cr50 `icou=-4` guard
+remains `45/45` with H2D/D2H `1.042/1.064 MiB`. Policy tests pass (`139`
+tests), `git diff --check` passes, and the GPU build passes (`78.93 s`, max RSS
+`597876 KB`, known `iz_abdc` warning only).
+
+HFB-108 remains blocked. The dominant no-Coulomb transfer is now the
+pre-iteration-32 CPU-authoritative density/field boundary:
+`D2H:densit.ro_dj_bulk 31x/1.514 MiB` plus
+`H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 31x/0.757 MiB`.
+Earlier starts are still governed by the HFB-601/HFB-604 row-safety evidence.
+
+## Prior Source/Evidence Update: HFB-655
 
 HFB-655 promotes a source-default, opt-out
 `HFBTHO_HFB655_SMALL_NOCOUL_FINAL_PACKET_DEFAULT` path for small D1S
