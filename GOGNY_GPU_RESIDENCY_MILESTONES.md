@@ -8,7 +8,7 @@ This file is retained as the previous concise tracker. New state changes should
 be summarized in the execution roadmap and backed by `metadata/hfbNNN_*.json`
 evidence.
 
-Last updated: 2026-05-14
+Last updated: 2026-05-15
 
 This is the canonical day-to-day tracker for the Gogny GPU-residency effort.
 Keep the long historical narrative in `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -152,6 +152,15 @@ one-shot `gamdel.brout_no_mixing` D2H in Cr50 and Pb208, reducing Cr50 D2H
 row-clean but shows a small final-observable drift (`1.64e-08`) from the final
 canonical projection side path, so HFB-568 is validation-opt-in evidence only,
 not a default or HFB-108 publication promotion.
+HFB-584 revisits that final no-mixing handoff after the validated
+HFB-581/HFB-582 late-tail mirror-none boundary and makes the method fail-closed
+unless the HFB-560/561/562 final-packet chain is active. A no-final-packet
+Cr50 control keeps `gamdel.brout_no_mixing` present, while the full-chain
+Cr50 run remains exact at `45/45` and reduces D2H from HFB-583
+`1.257 MiB` to `1.211 MiB`; Pb208 remains exact at `39/39` and transfer-neutral
+at `H2D/D2H=1.448/1.366 MiB`. HFB-584 is narrow validation-opt-in final-boundary
+residency progress only; the repeated `ro/dj` mirror and CPU field-authority
+blocker remain the dominant C5/C13 work.
 This is real C3/C5/C13 residency progress, but HFB-108 remains blocked by
 C2/C5 strict-row source authority.
 

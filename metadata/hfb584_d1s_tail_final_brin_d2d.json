@@ -1,0 +1,132 @@
+{
+  "id": "HFB-584",
+  "title": "Gate D1S icou=-4 tail final brin D2D behind the validated final-packet chain",
+  "date_utc": "2026-05-15",
+  "status": "accepted-validation-opt-in-narrow-residency-progress",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds default-off HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D.",
+    "code/src/hfbtho_solver.f90 keeps the final no-mixing brout->brin handoff on device only when HFB581 late-tail mirror-none, HFB582 final mirror-none, HFB556 tail CPU boundary, and the HFB560/HFB561/HFB562 icou=-4 final-packet chain are all active.",
+    "tools/gogny_solver_env_policy.json registers the new switch as validation-opt-in.",
+    "tools/test_gogny_solver_env_policy.py checks the fail-closed composition and the D2D handoff marker."
+  ],
+  "physics_scope": {
+    "functional": "D1S",
+    "coulomb_branch": "icou=-4 Coulomb-Gaussian",
+    "envelope": "n00<=12, even-even, zero temperature, no constraints, no blocking, no projection, no collective inertia, no fission fragments, no WEL restart takeover, non-canonical wavefunctions",
+    "methodology": "Capability-gated composition only; no nucleus-specific branch is introduced.",
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not solve the HFB312/HFB551 fixed-point row-source authority blocker.",
+      "This does not remove the remaining hot-loop ro/dj density D2H or compact field H2D traffic.",
+      "This does not make HFB580/HFB581/HFB582/HFB584 production defaults."
+    ]
+  },
+  "static_validation": {
+    "json_policy": "python3 -m json.tool tools/gogny_solver_env_policy.json >/tmp/hfbtho_policy_hfb584.json",
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 113 tests in 1.315s OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_time_sec": 70.70,
+      "max_rss_kb": 583360,
+      "known_warning": "hfbtho_gpu_kernels.cu(1653): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "controls": {
+    "cr50_no_finalpacket_fail_closed": {
+      "run_dir": "audit_runs/hfb584_cr50_no_finalpacket_control_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "env": [
+        "HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE=1",
+        "HFBTHO_HFB582_D1S_FINAL_MIRROR_NONE=1",
+        "HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D=1"
+      ],
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "energy_diff": 0,
+      "final_observable_diff": "1.633475e-08",
+      "h2d_mib": 1.195,
+      "d2h_mib": 1.254,
+      "gpu_shape": "sustained",
+      "marker": "absent",
+      "expected_remaining_transfer": "D2H gamdel.brout_no_mixing 1x 0.041 MiB",
+      "interpretation": "The HFB584 switch is fail-closed unless the full final-packet chain is present."
+    },
+    "earlier_no_fullchain_probe_rejected_as_evidence": {
+      "cr50_run_dir": "audit_runs/hfb584_cr50_tail_final_brin_d2d_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "pb208_run_dir": "audit_runs/hfb584_pb208_tail_final_brin_d2d_20260515/gpu-audit/pb208_coul_exact",
+      "reason": "The probe omitted the HFB560/HFB561/HFB562/HFB568 final-packet gate stack used by the HFB583 comparison evidence. Pb208 then fell back from hfbdiag.small_final_packet_bulk to hfbdiag.qp_vu_eval, so it is an apples-to-oranges rejected control, not accepted performance evidence."
+    }
+  },
+  "accepted_runs": {
+    "cr50_fullchain_rebuild": {
+      "run_dir": "audit_runs/hfb584_cr50_tail_final_brin_d2d_fullchain_rebuild_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "wall_time_sec": 13.05,
+      "max_rss_kb": 371376,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "1.647197e-08",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 62.9,
+      "gpu_max_util_pct": 76,
+      "gpu_memory_mib": "2502-3473",
+      "h2d_mib": 1.213,
+      "d2h_mib": 1.211,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+      ],
+      "marker": "[HFB584_D1S_TAIL_FINAL_BRIN_D2D] iter=43 source=resident_final_no_mixing_brin",
+      "comparison_to_hfb583": "HFB583 Cr50 default-start full-chain evidence was H2D/D2H 1.213/1.257 MiB with D2H gamdel.brout_no_mixing present; HFB584 keeps H2D unchanged and reduces D2H to 1.211 MiB while preserving exact rows."
+    },
+    "pb208_fullchain_rebuild": {
+      "run_dir": "audit_runs/hfb584_pb208_tail_final_brin_d2d_fullchain_rebuild_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb579_pb208_plan_cache_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.2,
+      "wall_time_sec": 19.29,
+      "max_rss_kb": 488332,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "1.818989e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 70.9,
+      "gpu_max_util_pct": 99,
+      "gpu_memory_mib": "2498-4523",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ],
+      "marker": "[HFB584_D1S_TAIL_FINAL_BRIN_D2D] iter=37 source=resident_final_no_mixing_brin",
+      "comparison_to_hfb583": "HFB583 Pb208 default-start full-chain evidence was H2D/D2H 1.448/1.366 MiB; HFB584 is neutral on aggregate transfer and preserves the final-packet path."
+    }
+  },
+  "scientific_interpretation": [
+    "HFB584 is a safe narrow final no-mixing residency improvement only when the final-canonical packet producer is already authoritative.",
+    "The fail-closed control is important: without HFB560/HFB561/HFB562, enabling HFB584 alone no longer takes over the final brin handoff.",
+    "Cr50 gains by removing the final gamdel.brout_no_mixing host copy and using the compact final packet path; Pb208 was already at the same packet floor and remains neutral.",
+    "The remaining dominant traffic is still hot-loop D2H densit.ro_dj_bulk and H2D state.field_arrays_d1s_compact_no_pair_bulk, which are tied to the unresolved CPU field-authority boundary."
+  ],
+  "next_steps": [
+    "Keep HFB584 default-off until broader final-packet and repeat evidence exists.",
+    "Do not chase more one-shot final transfers before addressing the repeated ro/dj density mirror and field upload.",
+    "Next high-value performance/residency target remains a row-safe capability policy or repair for earlier HFB581 activation/HFB312 field authority, not a nucleus-specific cutoff."
+  ]
+}

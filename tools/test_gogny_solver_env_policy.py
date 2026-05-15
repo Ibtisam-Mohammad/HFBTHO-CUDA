@@ -276,7 +276,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb568_icoum4_final_brin_d2d_is_enabled() .And. &", solver)
         self.assertIn("hfb560_icoum4_full_final_packet_is_enabled() .And. &", solver)
         self.assertIn("hfb561_icoum4_full_packet_bulk_is_enabled() .And. &", solver)
-        self.assertIn("hfb562_icoum4_vanishing_packet_bulk_is_enabled()))", solver)
+        self.assertIn("hfb562_icoum4_vanishing_packet_bulk_is_enabled()", solver)
         self.assertIn("HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D", policy)
 
     def test_hfb563_d1s_ro_dj_bulk_mirror_is_default_on_and_packed(self) -> None:
@@ -1271,6 +1271,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB582_D1S_FINAL_MIRROR_NONE]", solver)
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_none)", solver)
 
+    def test_hfb584_d1s_tail_final_brin_d2d_composes_with_hfb581_and_hfb582(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D", policy)
+        self.assertIn("hfb584_d1s_tail_final_brin_d2d_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D", utilities)
+        self.assertIn("hfb584_d1s_tail_final_brin_d2d_is_enabled", utilities)
+        self.assertIn("hfb584_d1s_tail_final_brin_d2d_is_enabled", solver)
+        self.assertIn("device_no_mixing_final_canonical_hfb584_brin", solver)
+        self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter)", solver)
+        self.assertIn("hfb582_d1s_final_mirror_none_is_enabled()", solver)
+        self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
+        self.assertIn("hfb560_icoum4_full_final_packet_is_enabled() .And. &", solver)
+        self.assertIn("hfb561_icoum4_full_packet_bulk_is_enabled() .And. &", solver)
+        self.assertIn("hfb562_icoum4_vanishing_packet_bulk_is_enabled()", solver)
+        self.assertIn("[HFB584_D1S_TAIL_FINAL_BRIN_D2D]", solver)
+        self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)", solver)
+        self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
@@ -1509,14 +1530,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb568_icoum4_final_brin_d2d_is_enabled() .And. &", final_refresh)
         self.assertIn("hfb560_icoum4_full_final_packet_is_enabled() .And. &", final_refresh)
         self.assertIn("hfb561_icoum4_full_packet_bulk_is_enabled() .And. &", final_refresh)
-        self.assertIn("hfb562_icoum4_vanishing_packet_bulk_is_enabled()))", final_refresh)
+        self.assertIn("hfb562_icoum4_vanishing_packet_bulk_is_enabled()", final_refresh)
+        self.assertIn("device_no_mixing_final_canonical_hfb584_brin", final_refresh)
+        self.assertIn("hfb584_d1s_tail_final_brin_d2d_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter) .And. &", final_refresh)
+        self.assertIn("hfb582_d1s_final_mirror_none_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb560_icoum4_full_final_packet_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb561_icoum4_full_packet_bulk_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb562_icoum4_vanishing_packet_bulk_is_enabled()", final_refresh)
         self.assertIn("(.Not. canonical_wavefunctions)", final_refresh)
         self.assertIn("HFBTHO_HFB475_SMALL_NOCOUL_NO_MIXING_D2D", utilities)
         self.assertIn("HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D", utilities)
         self.assertIn("HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D", utilities)
+        self.assertIn("HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D", utilities)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D")}
         self.assertIn("validation-opt-in", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D")}
+        self.assertIn("validation-opt-in", statuses)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D")}
         self.assertIn("validation-opt-in", statuses)
         self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int)", final_branch)
         self.assertNotIn("Call gpu_get_matrix_d2h(Int(Size(brin), C_Int)", final_branch)

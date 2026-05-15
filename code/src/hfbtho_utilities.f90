@@ -394,6 +394,8 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: hfb581_d1s_tail_mirror_none_start = 35_ipr
   Logical, Save :: hfb582_d1s_final_mirror_none_initialized = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_enabled = .False.
+  Logical, Save :: hfb584_d1s_tail_final_brin_d2d_initialized = .False.
+  Logical, Save :: hfb584_d1s_tail_final_brin_d2d_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3881,6 +3883,13 @@ Contains
          iteration >= hfb581_d1s_tail_mirror_none_start
   End Function hfb581_d1s_tail_mirror_none_active
   !=======================================================================
+  !> True when HFB-581 late-tail mirror-none probing is requested.
+  !=======================================================================
+  Logical Function hfb581_d1s_tail_mirror_none_is_enabled()
+    Call init_hfb581_d1s_tail_mirror_none()
+    hfb581_d1s_tail_mirror_none_is_enabled = hfb581_d1s_tail_mirror_none_enabled
+  End Function hfb581_d1s_tail_mirror_none_is_enabled
+  !=======================================================================
   !> Initialize HFB-582 D1S final/reporting mirror-none probe.
   !>
   !> This composes only with HFB-581: after the accepted late-tail mirror-none
@@ -3903,6 +3912,28 @@ Contains
     Call init_hfb582_d1s_final_mirror_none()
     hfb582_d1s_final_mirror_none_is_enabled = hfb582_d1s_final_mirror_none_enabled
   End Function hfb582_d1s_final_mirror_none_is_enabled
+  !=======================================================================
+  !> Initialize HFB-584 D1S tail final no-mixing brout->brin D2D probe.
+  !>
+  !> This composes after HFB-581/HFB-582 and the validated icou=-4 final-packet
+  !> chain.  The hot-loop fixed point is not changed; only the final no-mixing
+  !> brin refresh remains device-owned.
+  !=======================================================================
+  Subroutine init_hfb584_d1s_tail_final_brin_d2d()
+    If(hfb584_d1s_tail_final_brin_d2d_initialized) Return
+
+    hfb584_d1s_tail_final_brin_d2d_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D', &
+         hfb584_d1s_tail_final_brin_d2d_enabled)
+    hfb584_d1s_tail_final_brin_d2d_initialized = .True.
+  End Subroutine init_hfb584_d1s_tail_final_brin_d2d
+  !=======================================================================
+  !> True when the HFB-581/HFB-582 final no-mixing brin may remain resident.
+  !=======================================================================
+  Logical Function hfb584_d1s_tail_final_brin_d2d_is_enabled()
+    Call init_hfb584_d1s_tail_final_brin_d2d()
+    hfb584_d1s_tail_final_brin_d2d_is_enabled = hfb584_d1s_tail_final_brin_d2d_enabled
+  End Function hfb584_d1s_tail_final_brin_d2d_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

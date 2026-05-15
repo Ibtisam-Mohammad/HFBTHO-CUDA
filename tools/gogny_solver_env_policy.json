@@ -535,6 +535,11 @@
       "note": "Default-off HFB581-composed D1S icou=-4 final/reporting probe: when late-tail mirror-none and GPU expect ownership are already active, keep final expect(lpr=1) density resident instead of doing one last ro/dj mirror."
     },
     {
+      "pattern": "^HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D$",
+      "status": "validation-opt-in",
+      "note": "Default-off HFB581/HFB582 plus HFB560/HFB561/HFB562-composed D1S icou=-4 final no-mixing brout-to-brin device handoff; removes final gamdel.brout_no_mixing D2H only when the validated final-packet chain is active, without changing the hot-loop fixed-point trajectory."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."

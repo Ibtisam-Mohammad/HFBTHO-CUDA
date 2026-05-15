@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 04:08 UTC
+Last updated: 2026-05-15 04:22 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-583 changes only the validation-opt-in default
+Latest validation increment: HFB-584 adds a default-off D1S `icou=-4` final
+no-mixing `brout -> brin` D2D handoff that is fail-closed unless HFB-581,
+HFB-582, the HFB556 tail boundary, and the HFB-560/561/562 final-packet chain
+are all active. A rebuilt Cr50 no-final-packet control keeps
+`gamdel.brout_no_mixing` present and has no HFB584 marker, proving the new gate
+does not silently take over without the packet producer. With the full chain,
+Cr50 remains exact at `45/45`, preserves final observables (`1.647197e-08`),
+keeps sustained GPU, and reduces transfer from the HFB-583 full-chain baseline
+`H2D/D2H=1.213/1.257 MiB` to `1.213/1.211 MiB`; Pb208 remains exact at `39/39`
+with final observables clean (`1.818989e-12`) and stays neutral at
+`1.448/1.366 MiB`. Treat HFB-584 as narrow validation-opt-in final-boundary
+residency progress, not a production default or HFB-108 promotion.
+
+Previous validation increment: HFB-583 changes only the validation-opt-in default
 starts for the late-tail D1S probes. HFB-580 now defaults to `START=40`, the
 validated conservative Cr50 start for device-field refresh alone. HFB-581 now
 defaults to `START=35`, the fresh-binary common Cr50/Pb208 safe boundary for

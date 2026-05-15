@@ -14721,6 +14721,11 @@ Contains
                                  hfb487_small_nocoul_scalar_metadata_is_enabled, &
                                  hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb580_d1s_tail_device_field_is_enabled, hfb580_d1s_tail_device_field_active
+    Use HFBTHO_utilities, Only : hfb560_icoum4_full_final_packet_is_enabled, &
+                                 hfb561_icoum4_full_packet_bulk_is_enabled, &
+                                 hfb562_icoum4_vanishing_packet_bulk_is_enabled, &
+                                 hfb581_d1s_tail_mirror_none_active, hfb582_d1s_final_mirror_none_is_enabled, &
+                                 hfb584_d1s_tail_final_brin_d2d_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -14769,6 +14774,7 @@ Contains
     Logical :: device_no_mixing_final_canonical_device_brin
     Logical :: device_no_mixing_final_canonical_nocoul_brin
     Logical :: device_no_mixing_final_canonical_icoum4_brin
+    Logical :: device_no_mixing_final_canonical_hfb584_brin
     Character(Len=24) :: gogny_field_source_label
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
@@ -14842,6 +14848,7 @@ Contains
     device_no_mixing_final_canonical_device_brin = .False.
     device_no_mixing_final_canonical_nocoul_brin = .False.
     device_no_mixing_final_canonical_icoum4_brin = .False.
+    device_no_mixing_final_canonical_hfb584_brin = .False.
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
@@ -16473,13 +16480,22 @@ Contains
             hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
             hfb483_small_nocoul_final_brin_d2d_is_enabled()))))
 
+       device_no_mixing_final_canonical_hfb584_brin = hfb584_d1s_tail_final_brin_d2d_is_enabled() .And. &
+            hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+            hfb582_d1s_final_mirror_none_is_enabled() .And. &
+            hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+            hfb560_icoum4_full_final_packet_is_enabled() .And. &
+            hfb561_icoum4_full_packet_bulk_is_enabled() .And. &
+            hfb562_icoum4_vanishing_packet_bulk_is_enabled()
+
 	       device_no_mixing_final_canonical_icoum4_brin = coulomb_gaussian .And. (icou == -4) .And. &
 	            (n00 <= 12) .And. (.Not. canonical_wavefunctions) .And. &
 	            (hfb336_coulgauss_icoum4_resident_is_enabled() .Or. &
 	            (hfb568_icoum4_final_brin_d2d_is_enabled() .And. &
 	            hfb560_icoum4_full_final_packet_is_enabled() .And. &
 	            hfb561_icoum4_full_packet_bulk_is_enabled() .And. &
-	            hfb562_icoum4_vanishing_packet_bulk_is_enabled()))
+	            hfb562_icoum4_vanishing_packet_bulk_is_enabled()) .Or. &
+             device_no_mixing_final_canonical_hfb584_brin)
 
        device_no_mixing_final_canonical_device_brin = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
             gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
@@ -16501,6 +16517,13 @@ Contains
 	          ! device brin, so the full host brin mirror is not refreshed.
           Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
           Call gpu_state_mark_brin_ready()
+          If(device_no_mixing_final_canonical_hfb584_brin) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB584_D1S_TAIL_FINAL_BRIN_D2D]', &
+                     'iter=', iiter, 'source=resident_final_no_mixing_brin'
+                Flush(iw)
+             End Do
+          End If
        Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
