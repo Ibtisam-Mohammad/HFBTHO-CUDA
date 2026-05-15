@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-596",
-  "updated_utc": "2026-05-15T05:55:00Z",
+  "latest_issue": "HFB-597",
+  "updated_utc": "2026-05-15T06:08:00Z",
+  "latest_hfb597_evidence": {
+    "metadata": "metadata/hfb597_d1s_residual_tail_min_iter33.json",
+    "classification": "HFB-597 lowers the residual-gated D1S icou=-4 late-tail source-default minimum iteration from 34 to 33 while preserving the HFB-596 si <= 1.0e-10 residual criterion and the HFB-595 START=35 fallback.",
+    "summary": "HFB-597 changes the HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER source default to 33 and updates the policy assertion. Policy tests pass 124 tests, git diff --check passes, and a forced GPU build passes in 57.20 s with the known iz_abdc unused warning. Opt-in probes with MIN_ITER=33 show Pb208 remains solver-clean and exact at 39/39 with HFB581 starting at iter 33 and H2D/D2H 1.350/1.268 MiB, while Cr50 remains solver-clean and exact at 45/45 with HFB581 still starting at iter 35 and H2D/D2H 1.213/1.211 MiB. Source-default rebuilt runs reproduce those results: Pb208 39/39, sustained GPU, H2D/D2H 1.350/1.268 MiB with density/field packets reduced to 21 copies; Cr50 45/45, sustained GPU, unchanged 1.213/1.211 MiB and 23 density/field packets. The full-HFB312 discriminator remains rejected at 41/45 with H2D/D2H 0.065/0.176 MiB, so HFB-108 remains blocked."
+  },
   "latest_hfb596_evidence": {
     "metadata": "metadata/hfb596_d1s_residual_tail_default.json",
     "classification": "HFB-596 adds a residual-gated source-default early late-tail criterion that advances HFB-595 before START=35 only when the previous fixed-point residual is already below 1.0e-10.",

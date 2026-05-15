@@ -1,0 +1,164 @@
+{
+  "id": "HFB-597",
+  "title": "Lower residual-gated D1S late-tail minimum iteration to 33",
+  "date_utc": "2026-05-15",
+  "status": "accepted-residual-gated-late-tail-min-iter33-default",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 changes the HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER source default from 34 to 33.",
+    "tools/test_gogny_solver_env_policy.py updates the source-default policy assertion to require min_iter=33."
+  ],
+  "physics_scope": {
+    "functional": "D1S Gogny with Coulomb-Gaussian icou=-4 inside the same HFB-595/HFB-596 guarded even-even zero-temperature publication envelope",
+    "methodology": "HFB-597 preserves the HFB-596 residual-gated method rather than introducing a nucleus-specific branch. The late-tail mirror-none chain can start at iteration 33 only when the previous fixed-point residual is already at or below 1.0e-10 and HFB-595 remains enabled. Otherwise the HFB-595 START=35 fallback is retained.",
+    "why_safe": "The HFB-596 decision traces showed Pb208 was already below threshold at the iteration-32 decision point for a next start at 33, while Cr50 was not. HFB-597 validates that source-default min_iter=33 starts Pb208 at iteration 33 but leaves Cr50 at iteration 35.",
+    "performance_effect": "Pb208 default D1S icou=-4 advances the late-tail chain by one more iteration relative to HFB-596, reducing densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk from 22 copies to 21 copies each and total transfer from 1.399/1.317 MiB to 1.350/1.268 MiB. Cr50 remains unchanged at the HFB-595/HFB-596 23-copy, 1.213/1.211 MiB profile.",
+    "non_claims": [
+      "This is not full HFB312 field residency.",
+      "This does not promote HFB-108.",
+      "This does not change the residual threshold from 1.0e-10.",
+      "This does not remove the HFB-595 START=35 fallback.",
+      "This does not broaden late-tail residency to finite temperature, blocking, constraints, WEL, projection, fission fragments, collective inertia, non-D1S forces, or non-icou=-4 variants."
+    ]
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 124 tests in 2.736s OK before the forced source-default rebuild; repeated after evidence update before commit."
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed before the forced source-default rebuild; repeated after evidence update before commit."
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -B -j2",
+      "result": "passed",
+      "wall_time_sec": 57.20,
+      "max_rss_kb": 581444,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc unused"
+    }
+  },
+  "opt_in_pre_source_default_probes": {
+    "pb208_miniter33_probe": {
+      "run_dir": "audit_runs/hfb597_pb208_miniter33_probe_20260515/gpu-audit/pb208_coul_exact",
+      "env": "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=33",
+      "reference_root": "audit_runs/hfb596_pb208_residual_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "wall_time_sec": 21.09,
+      "max_rss_kb": 489120,
+      "energy_diff": 0,
+      "final_observable_diff": "1.818989e-12",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.350,
+      "d2h_mib": 1.268,
+      "markers": "HFB581 starts at iter=33; HFB584 and HFB582 fire at final iter=37.",
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found."
+    },
+    "cr50_miniter33_probe": {
+      "run_dir": "audit_runs/hfb597_cr50_miniter33_probe_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "env": "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=33",
+      "reference_root": "audit_runs/hfb596_cr50_residual_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "wall_time_sec": 14.68,
+      "max_rss_kb": 373744,
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.213,
+      "d2h_mib": 1.211,
+      "markers": "HFB581 still starts at iter=35, not iter=33.",
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found."
+    }
+  },
+  "runtime_validation": {
+    "pb208_default_path": {
+      "run_dir": "audit_runs/hfb597_pb208_default_miniter33_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb596_pb208_residual_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 19.1,
+      "wall_time_sec": 22.58,
+      "max_rss_kb": 488828,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "1.818989e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.7,
+      "gpu_mean_util_pct": 68.9,
+      "gpu_max_util_pct": 98,
+      "gpu_memory_mib": "2654-4604",
+      "h2d_mib": 1.350,
+      "d2h_mib": 1.268,
+      "transfer_change_vs_hfb596": "H2D 1.399 -> 1.350 MiB and D2H 1.317 -> 1.268 MiB",
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 21x 1.025 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 21x 1.025 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ],
+      "markers": "HFB581 starts at iter=33; HFB584 and HFB582 fire at final iter=37.",
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found."
+    },
+    "cr50_default_path": {
+      "run_dir": "audit_runs/hfb597_cr50_default_miniter33_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb596_cr50_residual_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 13.3,
+      "wall_time_sec": 16.64,
+      "max_rss_kb": 373196,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.3,
+      "gpu_mean_util_pct": 53.8,
+      "gpu_max_util_pct": 72,
+      "gpu_memory_mib": "2726-3547",
+      "h2d_mib": 1.213,
+      "d2h_mib": 1.211,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+      ],
+      "markers": "HFB581 starts at iter=35, not iter=33.",
+      "log_error_check": "No CUDA/cuSOLVER/fatal/NaN/error markers were found."
+    },
+    "cr50_full_hfb312_discriminator": {
+      "run_dir": "audit_runs/hfb597_cr50_full312_discriminator_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb594_cr50_default_final_packet_20260515/gpu-audit",
+      "status": "ended_without_errors_but_row_rejected",
+      "elapsed_sec": 11.8,
+      "wall_time_sec": 15.32,
+      "max_rss_kb": 373660,
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail:first_mismatch=33,row_delta=4,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.065,
+      "d2h_mib": 0.176,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB",
+        "D2H densit.ro_dj_bulk 1x 0.049 MiB",
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ],
+      "classification": "Full-HFB312 remains blocked and must not be promoted."
+    }
+  },
+  "scientific_interpretation": [
+    "HFB-597 is a small but real accepted default-path residency improvement: one additional safe Pb208 late-tail iteration becomes fully resident under the same residual criterion.",
+    "Cr50 is the important negative control: lowering min_iter to 33 does not force an unsafe early start because the residual gate remains closed until the previously validated START=35 boundary.",
+    "The remaining dominant accepted-path transfers are still the density mirror and compact field upload at the CPU-field-authoritative boundary; HFB-597 does not solve the mid-iteration source-authority blocker."
+  ],
+  "next_steps": [
+    "Use the min_iter=33 gate as the current accepted late-tail default while continuing first-producer/source-authority analysis for full HFB312.",
+    "Do not lower the residual threshold or minimum iteration again without broader strict-row evidence across additional D1S Coulomb-Gaussian nuclei.",
+    "Target the remaining density/field boundary with a coherent transaction model rather than per-nucleus or per-iteration shortcuts."
+  ]
+}

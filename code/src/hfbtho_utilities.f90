@@ -402,7 +402,7 @@ Module HFBTHO_utilities
   Logical, Save :: hfb595_d1s_late_tail_default_enabled = .True.
   Logical, Save :: hfb596_d1s_residual_tail_default_initialized = .False.
   Logical, Save :: hfb596_d1s_residual_tail_default_enabled = .True.
-  Integer(ipr), Save :: hfb596_d1s_residual_tail_min_iter = 34_ipr
+  Integer(ipr), Save :: hfb596_d1s_residual_tail_min_iter = 33_ipr
   Real(pr), Save :: hfb596_d1s_residual_tail_threshold = 1.0e-10_pr
   Integer(ipr), Save :: hfb596_d1s_residual_tail_iter = -1_ipr
   Logical, Save :: hfb596_d1s_residual_tail_ready = .False.
@@ -4032,7 +4032,7 @@ Contains
     hfb596_d1s_residual_tail_default_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_DEFAULT', &
          hfb596_d1s_residual_tail_default_enabled)
-    hfb596_d1s_residual_tail_min_iter = 34_ipr
+    hfb596_d1s_residual_tail_min_iter = 33_ipr
     Call load_rkak_golden_integer_env('HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER', &
          hfb596_d1s_residual_tail_min_iter)
     If(hfb596_d1s_residual_tail_min_iter < 1) hfb596_d1s_residual_tail_min_iter = Huge(0_ipr)
