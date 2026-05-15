@@ -3055,6 +3055,7 @@ Contains
 	                                           hfb490_small_nocoul_norho_packet_is_enabled, &
 	                                           hfb523_icoum4_min_final_packet_is_enabled, &
 	                                           hfb559_icoum4_compact_final_packet_is_enabled, &
+	                                           hfb560_icoum4_full_final_packet_is_enabled, &
 	                                           hfb286_icou2_expect_scalar_takeover_is_enabled, &
 	                                           hfb288_icou2_field_takeover_is_enabled, &
 	                                           hfb289_icou2_coulomb_cache_is_enabled, &
@@ -3165,6 +3166,7 @@ Contains
 					                       small_final_nocoul_metadata_chain, small_final_icou2_metadata_chain, &
 					                       small_final_nocoul_packet_chain, small_final_icou2_packet_chain, &
 					                       small_final_icoum4_device_chain, small_final_icoum4_compact_default_chain, &
+					                       small_final_icoum4_full_packet_chain, &
 					                       small_final_icoum4_metadata_chain, &
 			                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
@@ -3401,6 +3403,7 @@ Contains
 		    small_final_nocoul_packet_chain = .False.
 		    small_final_icou2_packet_chain = .False.
 		    small_final_icoum4_compact_default_chain = .False.
+		    small_final_icoum4_full_packet_chain = .False.
 		    small_final_icoum4_metadata_chain = .False.
 		    small_final_icoum4_device_chain = .False.
 	    large_final_canonical_packet_block = .False.
@@ -4203,6 +4206,8 @@ Contains
 		            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 		            (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 		            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
+		       small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
+		            hfb560_icoum4_full_final_packet_is_enabled()
 		       small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 		            (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 		       small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -4735,6 +4740,8 @@ Contains
 			                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 			                  (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 			                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
+			             small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
+			                  hfb560_icoum4_full_final_packet_is_enabled()
 			             small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			                  (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 			             small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -4779,11 +4786,13 @@ Contains
 		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 		             small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		                  (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-		                  hfb474_small_nocoul_final_canonical_packet_is_enabled()
+		                  hfb474_small_nocoul_final_canonical_packet_is_enabled()) .Or. &
+		                  small_final_icoum4_full_packet_chain)
 			             small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
 			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			                  (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
@@ -6257,6 +6266,8 @@ Contains
 			               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 			               (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 			               (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
+			          small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &
+			               hfb560_icoum4_full_final_packet_is_enabled()
 			          small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			               (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled()
 			          small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
@@ -6301,11 +6312,13 @@ Contains
 		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 		          small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		               finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		               (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-		               hfb474_small_nocoul_final_canonical_packet_is_enabled()
+		               hfb474_small_nocoul_final_canonical_packet_is_enabled()) .Or. &
+		               small_final_icoum4_full_packet_chain)
 			          small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
 			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			               (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &

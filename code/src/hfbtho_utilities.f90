@@ -374,6 +374,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_enabled = .False.
+  Logical, Save :: hfb560_icoum4_full_final_packet_initialized = .False.
+  Logical, Save :: hfb560_icoum4_full_final_packet_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3596,6 +3598,58 @@ Contains
     Call init_hfb559_icoum4_compact_final_packet()
     hfb559_icoum4_compact_final_packet_is_enabled = hfb559_icoum4_compact_final_packet_enabled
   End Function hfb559_icoum4_compact_final_packet_is_enabled
+  !=======================================================================
+  !> Initialize HFB-560 full final-canonical packet for D1S icou=-4.
+  !>
+  !> Unlike HFB-559's compact packet probe, this packet keeps canonical-orbital
+  !> payload needed by final canonical observables while still avoiding broad
+  !> HFB QP-column publication. It is valid only with resident device-J.
+  !=======================================================================
+  Subroutine init_hfb560_icoum4_full_final_packet()
+    Character(Len=32) :: j_value
+    Integer :: j_length, j_status
+    Logical :: requested, j_device_rkak, iter_j_skipped
+
+    If(hfb560_icoum4_full_final_packet_initialized) Return
+    j_value = ''
+    j_length = 0
+    j_status = 0
+    requested = .False.
+    j_device_rkak = .False.
+    iter_j_skipped = .False.
+
+    hfb560_icoum4_full_final_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET', requested)
+    If(requested) Then
+       iter_j_skipped = expect_skip_iter_j_is_enabled()
+       Call Get_Environment_Variable('HFBTHO_HFB479_J_DEVICE_RKAK', j_value, Length=j_length, Status=j_status)
+       If(j_status == 0 .And. j_length > 0) Then
+          Select Case(Trim(AdjustL(j_value)))
+          Case('1','true','TRUE','True','yes','YES','Yes','on','ON','On')
+             j_device_rkak = .True.
+          Case Default
+             j_device_rkak = .False.
+          End Select
+       End If
+    End If
+    If(requested .And. j_device_rkak .And. iter_j_skipped) Then
+       hfb560_icoum4_full_final_packet_enabled = .True.
+    Else If(requested) Then
+       Write(*,'(a)') '[HFB560_ICOUM4_FULL_FINAL_PACKET_REJECTED] ' // &
+            'HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET was requested but is ignored.'
+       Write(*,'(a)') '[HFB560_ICOUM4_FULL_FINAL_PACKET_REJECTED] ' // &
+            'Enable HFBTHO_HFB479_J_DEVICE_RKAK=1 and HFBTHO_EXPECT_SKIP_ITER_J=1 first.'
+       Call Flush(6)
+    End If
+    hfb560_icoum4_full_final_packet_initialized = .True.
+  End Subroutine init_hfb560_icoum4_full_final_packet
+  !=======================================================================
+  !> True when D1S icou=-4 may use the full canonical final packet.
+  !=======================================================================
+  Logical Function hfb560_icoum4_full_final_packet_is_enabled()
+    Call init_hfb560_icoum4_full_final_packet()
+    hfb560_icoum4_full_final_packet_is_enabled = hfb560_icoum4_full_final_packet_enabled
+  End Function hfb560_icoum4_full_final_packet_is_enabled
   !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================

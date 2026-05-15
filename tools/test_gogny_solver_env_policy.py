@@ -222,6 +222,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb559_icoum4_compact_final_packet_is_enabled())", solver)
         self.assertIn("HFBTHO_HFB559_ICOUM4_COMPACT_FINAL_PACKET", policy)
 
+    def test_hfb560_icoum4_full_final_packet_requires_device_j(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET", utilities)
+        self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", utilities)
+        self.assertIn("HFBTHO_EXPECT_SKIP_ITER_J=1", utilities)
+        self.assertIn("[HFB560_ICOUM4_FULL_FINAL_PACKET_REJECTED]", utilities)
+        self.assertIn("small_final_icoum4_full_packet_chain = small_final_icoum4_compact_default_chain .And. &", solver)
+        self.assertIn("hfb560_icoum4_full_final_packet_is_enabled()", solver)
+        self.assertIn("small_final_icoum4_full_packet_chain)", solver)
+        self.assertIn("HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET", policy)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
@@ -658,7 +671,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", hfbdiag)
         self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain", hfbdiag)
         self.assertIn("small_final_icou2_metadata_chain = &\n\t\t\t            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain", hfbdiag)
-        self.assertIn("small_final_icoum4_device_chain .Or. small_final_icou2_packet_chain .Or. &", hfbdiag)
+        self.assertIn("small_final_icoum4_device_chain .Or. &", hfbdiag)
+        self.assertIn("small_final_icou2_packet_chain) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &", hfbdiag)
 

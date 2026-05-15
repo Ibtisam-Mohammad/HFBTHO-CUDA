@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-560",
+  "created_utc": "2026-05-15T00:45:00Z",
+  "title": "Validate D1S icou=-4 full final-canonical packet with device-J authority",
+  "classification": "default-off validation probe; real final-reporting residency progress",
+  "physics_basis": {
+    "problem": "HFB-559 showed that the compact D1S icou=-4 final packet can preserve energy and rows but corrupt final observables when canonical-orbital payload or J authority is incomplete. Pb208 exposed this as a large final canonical observable error while Cr50 exposed J sensitivity without device-J.",
+    "hypothesis": "Route the guarded D1S icou=-4 compact-default envelope through the existing full final-canonical packet mode when resident device-J is explicitly enabled and iterative host-J reporting is skipped. This should avoid broad final QP-column publication while preserving canonical orbitals, lambda_alast, and final J observables.",
+    "result": "Accepted as validation-only progress. Cr50 and Pb208 both match CPU energy, final observables, and final rows under the HFB-560 plus HFB-479/EXPECT_SKIP_ITER_J composition.",
+    "interpretation": "The compact packet failure was not a finite-range field error; it was a final publication payload/authority error. The full packet is the correct conservative next boundary because it narrows final HFBdiag transfers without deleting canonical observables that CPU output still consumes."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Adds HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET as a default-off gate that fail-closes unless HFBTHO_HFB479_J_DEVICE_RKAK=1 and HFBTHO_EXPECT_SKIP_ITER_J=1 are active."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds an explicit small_final_icoum4_full_packet_chain and routes only that D1S icou=-4 envelope into final canonical packet mode 6."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET as validation-opt-in."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds policy coverage for the HFB-560 gate, prerequisite markers, and solver routing."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb559_icoum4_compact_final_packet_is_hybrid_scoped tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb560_icoum4_full_final_packet_requires_device_j tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_large_final_canonical_uses_qp_column_bridge",
+        "result": "3 tests passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB560_BUILD_FULL_PACKET wall=%e maxrss=%M' make -B -C code/src hfbtho_gpu USE_GPU=1",
+      "result": "passed",
+      "wall_seconds": 72.22,
+      "maxrss_kib": 577240,
+      "warnings": "known CUDA unused-variable warning iz_abdc only"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "gate": "HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 with HFBTHO_HFB479_J_DEVICE_RKAK=1 and HFBTHO_EXPECT_SKIP_ITER_J=1",
+      "run_dir": "audit_runs/hfb560_cr50_icoum4_full_packet_device_j_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": 9.999999e-07,
+      "observable_spot_checks": {
+        "sum_canonical_ev2_abs_diff": 1.117e-08,
+        "lambda_alast_abs_diff": 0.0,
+        "jx2_abs_diff": 0.0
+      },
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.699,
+      "d2h_mib": 1.788,
+      "wall_seconds": 12.14,
+      "maxrss_kib": 367820,
+      "top_transfers": [
+        "H2D state.field_arrays_d1s_compact_no_pair 1.611 MiB/33x",
+        "D2H densit.ro 0.830 MiB/34x",
+        "D2H densit.dj 0.830 MiB/34x",
+        "D2H hfbdiag.final_canonical_packet 0.076 MiB/34x"
+      ]
+    },
+    {
+      "case": "pb208_coul_exact",
+      "mode": "gpu-audit",
+      "gate": "HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 with HFBTHO_HFB479_J_DEVICE_RKAK=1 and HFBTHO_EXPECT_SKIP_ITER_J=1",
+      "run_dir": "audit_runs/hfb560_pb208_icoum4_full_packet_device_j_20260515/gpu-audit/pb208_coul_exact",
+      "solver_status": "ended_without_errors",
+      "energy_diff_mev": 0.0,
+      "rows": "39/39",
+      "rows_status": "0",
+      "final_observable_diff": 1.455192e-11,
+      "observable_spot_checks": {
+        "sum_canonical_ev2_abs_diff": 1.455e-11,
+        "lambda_alast_abs_diff": 0.0,
+        "jx2_abs_diff": 0.0
+      },
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.642,
+      "d2h_mib": 1.823,
+      "wall_seconds": 19.86,
+      "maxrss_kib": 485736,
+      "top_transfers": [
+        "H2D state.field_arrays_d1s_compact_no_pair 1.318 MiB/27x",
+        "D2H densit.ro 0.684 MiB/28x",
+        "D2H densit.dj 0.684 MiB/28x",
+        "D2H hfbdiag.final_canonical_packet 0.233 MiB/50x"
+      ]
+    }
+  ],
+  "accepted_claims": [
+    "HFB-560 resolves the HFB-559 compact-packet final-observable failure by restoring full canonical payload while keeping resident device-J authority.",
+    "The final hfbdiag.qp_vu_eval publication path is avoided for the tested D1S icou=-4 Cr50 and Pb208 gates; remaining final publication is the narrower full canonical packet.",
+    "This is not a full-residency or default-promotion claim because the dominant D2H transfers remain densit.ro and densit.dj from the HFB-556 CPU-tail field boundary."
+  ],
+  "remaining_blockers": [
+    "D1S icou=-4 full field residency is still blocked by the HFB-312/HFB-556 row-tail source-authority boundary.",
+    "HFB-560 is default-off until a broader matrix covers more nuclei and variants.",
+    "The full packet still publishes canonical data to host for final output; eliminating that requires moving final observable/output consumers to a coherent device-owned transaction."
+  ],
+  "next_steps": [
+    "Broaden HFB-560 to the D1S icou=-4 truth-set cases before any promotion discussion.",
+    "Measure same-build baseline versus HFB-560 to quantify final hfbdiag.qp_vu_eval removal separately from density-tail D2H.",
+    "Continue the HFB-312/HFB-556 field-residency repair because it is the main remaining transfer and strict-row blocker."
+  ]
+}
