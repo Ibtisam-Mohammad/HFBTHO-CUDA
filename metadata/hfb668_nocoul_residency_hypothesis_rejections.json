@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-668",
+  "case": "cr50_d1s_n08_nocoul_data",
+  "date_utc": "2026-05-15",
+  "purpose": "Classify candidate fixes for the small-D1S no-Coulomb Gogny GPU residency blocker without promoting unsafe row behavior.",
+  "source_decision": {
+    "accepted": [
+      "Keep HFB-471 small no-Coulomb field takeover gated by hfb581_d1s_tail_mirror_none_active(iiter).",
+      "Publish compact-field runtime-active state before the field branch so deterministic override state is current when the compact field owner is active."
+    ],
+    "rejected": [
+      "Do not make HFB-471 active for all iiter > 0; that is the known early-owner row-drift path.",
+      "Do not force deterministic Gogny phase1/phase2 through the small no-Coulomb audit runner profile; source-owned deterministic override remains the only acceptable composition point."
+    ]
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "142 tests OK",
+      "elapsed_sec": 2.225
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:20.31",
+      "maxrss_kb": 602880,
+      "known_warning": "hfbtho_gpu_kernels.cu(1973): warning #177-D: variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": [
+    {
+      "label": "tail_gated_runtime_active_cleanup",
+      "output_root": "audit_runs/hfb668_cr50_nocoul_tail_runtime_active_source_final_20260515",
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 32.1,
+      "energy": -542.724908,
+      "rows": "66/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "bursty",
+      "h2d_mib": 0.805,
+      "d2h_mib": 1.594,
+      "decision": "safe boundary retained; not publication-promotable because strict rows still differ in the near-threshold tail"
+    },
+    {
+      "label": "unsafe_early_owner_low_transfer",
+      "output_root": "audit_runs/hfb668_cr50_nocoul_unsafe_early_untraced_20260515",
+      "env": [
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE=1",
+        "HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START=1",
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "energy": -542.724908,
+      "rows": "51/62",
+      "row_status": "rows_mismatch",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.048,
+      "d2h_mib": 0.613,
+      "decision": "rejected despite excellent transfers; convergence trajectory is not the CPU/baseline trajectory"
+    },
+    {
+      "label": "unsafe_early_owner_hfb607_cpu_order_broyden",
+      "output_root": "audit_runs/hfb668_cr50_nocoul_unsafe_early_hfb607_20260515",
+      "env": [
+        "HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.6,
+      "energy": -542.724908,
+      "rows": "78/62",
+      "row_status": "rows_mismatch",
+      "h2d_mib": 0.049,
+      "d2h_mib": 0.621,
+      "decision": "rejected; CPU-order GPU Broyden reductions worsen the row tail"
+    },
+    {
+      "label": "unsafe_early_owner_hfb643_cpu_order_pack",
+      "output_root": "audit_runs/hfb668_cr50_nocoul_unsafe_early_hfb643_20260515",
+      "env": [
+        "HFBTHO_HFB643_D1S_TAIL_CPU_ORDER_PACK=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 43.8,
+      "energy": -542.724908,
+      "rows": "72/62",
+      "row_status": "rows_mismatch",
+      "h2d_mib": 0.049,
+      "d2h_mib": 0.620,
+      "decision": "rejected; CPU-order local pack is slower and does not restore strict row behavior"
+    },
+    {
+      "label": "stable_core_profile_deterministic_check",
+      "output_root": "audit_runs/hfb668_cr50_stable_core_deterministic_profile_20260515",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.3,
+      "energy": -542.725626,
+      "rows": "99/53",
+      "row_status": "skip_policy",
+      "h2d_mib": 0.899,
+      "d2h_mib": 0.099,
+      "decision": "not promotion evidence; manifest disables row comparison and uses data/outputs/reference_extracted/run_000005"
+    },
+    {
+      "label": "manual_profile_env_without_deterministic",
+      "output_root": "audit_runs/hfb668_cr50_small_nocoul_profile_no_deterministic_20260515",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.3,
+      "energy": -542.725626,
+      "rows": "103/53",
+      "row_status": "rows_mismatch",
+      "h2d_mib": 0.899,
+      "d2h_mib": 0.100,
+      "decision": "deterministic phase1/phase2 runner flags are not the cause of the profile drift; profile remains blocked"
+    }
+  ],
+  "next_target": "Localize why the strict CPU trajectory requires the early CPU field/density mirror even though the unsafe resident path has low transfer volume; do not promote early device ownership until row/tail behavior is solved against the 62-row CPU baseline."
+}
