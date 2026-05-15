@@ -5772,13 +5772,13 @@ Validation: Cr50 D1S no-Coulomb remains solver-clean with energy diff `0`,
 final-observable diff `9.999999e-07`, overall observable max diff `1.0e-06`,
 and the known near-threshold row tail `60/62`. D2H drops from HFB-657
 `1.660 MiB` to `1.593 MiB`; transfer audit time drops from `0.091835 s` to
-`0.056910 s`; `hfbdiag.pn_eval` is absent. GPU telemetry is sustained with
-active10 `100%`, mean utilization `67.3%`, and memory `2795-4473 MiB`. The
+`0.063421 s`; `hfbdiag.pn_eval` is absent. GPU telemetry is sustained with
+active10 `100%`, mean utilization `70.0%`, and memory `2821-3647 MiB`. The
 Cr50 `icou=-4` guard remains solver-clean at `45/45`, H2D/D2H
 `1.042/1.064 MiB`, no `hfbdiag.pn_eval`, no no-Coulomb marker leakage, and
 overall observable max diff `1.0e-06`. Policy tests pass (`139` tests),
-`git diff --check` passes, and the fresh GPU build is validated after one
-transient gfortran module-temp deletion retry.
+`git diff --check` passes, and the fresh GPU build passes (`169.10 s`, max RSS
+`576032 KB`, known `iz_abdc` warning only).
 
 HFB-108 remains blocked. The dominant no-Coulomb transfer is still the
 pre-iteration-32 CPU-authoritative density/field boundary:
