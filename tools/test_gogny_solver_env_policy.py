@@ -1292,6 +1292,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)", solver)
         self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
 
+    def test_hfb585_gogny_constants_copy_is_revision_cached(self) -> None:
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("gogny_gpu_constants_host_revision", gogny)
+        self.assertIn("gogny_gpu_constants_copied_revision", gogny)
+        self.assertIn("gogny_gpu_constants_copied_revision = -1", gogny)
+        self.assertIn("gogny_gpu_constants_host_revision = gogny_gpu_constants_host_revision + 1", gogny)
+        self.assertIn("constants_resident = C_Associated(Main_State%d_nz)", gogny)
+        self.assertIn("If(constants_resident .And. &", gogny)
+        self.assertIn("gogny_gpu_constants_copied_revision == gogny_gpu_constants_host_revision", gogny)
+        self.assertIn("gogny_gpu_constants_nzx == nzx", gogny)
+        self.assertIn("gogny_gpu_constants_copied_revision = gogny_gpu_constants_host_revision", gogny)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

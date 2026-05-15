@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 04:22 UTC
+Last updated: 2026-05-15 04:33 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-584 adds a default-off D1S `icou=-4` final
+Latest validation increment: HFB-585 caches static Gogny GPU constants between
+duplicate setup callers. `gpu_copy_gogny_constants()` now tracks a host
+matrix-element revision and a copied device signature, invalidates on
+finite-range allocation reset and WEL/blocking reseed, and returns early only
+when the required device pointers and basis dimensions are still resident.
+This is common infrastructure, not a force/path fallback. Cr50 default
+`icou=-4` remains exact at `45/45` with sustained GPU and
+`H2D/D2H=1.683/1.791 MiB`; the full late-tail validation chain remains exact
+on Cr50 at `45/45`, `1.213/1.211 MiB`, and Pb208 at `39/39`,
+`1.448/1.366 MiB`. The hot-loop transfer floor is unchanged because the
+remaining repeated packets are still the CPU field-authority `ro/dj` density
+mirror and compact field upload.
+
+Previous validation increment: HFB-584 adds a default-off D1S `icou=-4` final
 no-mixing `brout -> brin` D2D handoff that is fail-closed unless HFB-581,
 HFB-582, the HFB556 tail boundary, and the HFB-560/561/562 final-packet chain
 are all active. A rebuilt Cr50 no-final-packet control keeps

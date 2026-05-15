@@ -1,0 +1,126 @@
+{
+  "id": "HFB-585",
+  "title": "Cache static Gogny GPU constants between duplicate copy callers",
+  "date_utc": "2026-05-15",
+  "status": "accepted-source-level-residency-performance-cleanup",
+  "source_changes": [
+    "code/src/hfbtho_gogny.f90 adds a host matrix-element revision and copied-device signature for gpu_copy_gogny_constants().",
+    "code/src/hfbtho_gogny.f90 invalidates the copied signature when finite-range allocation resets matrix elements or when the WEL/blocking reseed path deliberately clears device constants.",
+    "code/src/hfbtho_gogny.f90 returns early from gpu_copy_gogny_constants() only when the required device pointers are resident and nzx/nrx/nlx/nbx/ntx/nttx match the copied signature.",
+    "tools/test_gogny_solver_env_policy.py adds structural coverage for the revision cache and invalidation guard."
+  ],
+  "physics_scope": {
+    "functional": "all Gogny finite-range GPU paths using gpu_copy_gogny_constants()",
+    "methodology": "Cache immutable basis and finite-range matrix-element constants after the host matrix-element revision has been copied to device.",
+    "why_safe": "The cached objects are static within a matrix-element revision. The cache does not change density, field, finite-range, Broyden, stop, or final-observable arithmetic.",
+    "non_claims": [
+      "This is not HFB-108 publication promotion.",
+      "This does not solve the HFB312/HFB551 strict-row fixed-point source-authority blocker.",
+      "This does not remove the remaining hot-loop ro/dj density D2H or compact field H2D traffic.",
+      "This is not a nucleus-specific path or a physics fallback."
+    ]
+  },
+  "static_validation": {
+    "policy_unittest_before_runtime": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "Ran 113 tests in 1.401s OK"
+    },
+    "diff_check_before_runtime": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make all USE_GPU=1 -j2",
+      "result": "passed",
+      "wall_time_sec": 39.78,
+      "max_rss_kb": 583924
+    }
+  },
+  "runtime_validation": {
+    "cr50_default_path": {
+      "run_dir": "audit_runs/hfb585_cr50_default_gogny_constants_cache_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb564_cr50_field_bulk_default_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "wall_time_sec": 13.53,
+      "max_rss_kb": 370032,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "1.621913e-08",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 61.0,
+      "gpu_max_util_pct": 77,
+      "gpu_memory_mib": "2480-3455",
+      "h2d_mib": 1.683,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 34x 1.660 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 33x 1.611 MiB",
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB"
+      ]
+    },
+    "cr50_fullchain_opt_in": {
+      "run_dir": "audit_runs/hfb585_cr50_gogny_constants_cache_fullchain_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb584_cr50_tail_final_brin_d2d_fullchain_rebuild_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.4,
+      "wall_time_sec": 13.89,
+      "max_rss_kb": 371160,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": "0.000000e+00",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 61.8,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2480-3455",
+      "h2d_mib": 1.213,
+      "d2h_mib": 1.211,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+      ]
+    },
+    "pb208_fullchain_opt_in": {
+      "run_dir": "audit_runs/hfb585_pb208_gogny_constants_cache_fullchain_20260515/gpu-audit/pb208_coul_exact",
+      "reference_root": "audit_runs/hfb584_pb208_tail_final_brin_d2d_fullchain_rebuild_20260515/gpu-audit",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.4,
+      "wall_time_sec": 19.75,
+      "max_rss_kb": 488476,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "1.818989e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 72.0,
+      "gpu_max_util_pct": 99,
+      "gpu_memory_mib": "2480-4505",
+      "h2d_mib": 1.448,
+      "d2h_mib": 1.366,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk 23x 1.123 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 23x 1.123 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.233 MiB"
+      ]
+    }
+  },
+  "scientific_interpretation": [
+    "HFB585 is real source-level residency/performance cleanup because static Gogny matrix-element and basis constants no longer get freed and recopied when multiple valid setup callers request the same host revision.",
+    "The runtime comparisons preserve strict rows and final observables on both the default Cr50 path and the late-tail full-chain Cr50/Pb208 validation path.",
+    "Hot-loop transfer totals are intentionally unchanged because the change targets static finite-range setup/reseed traffic, while the measured remaining hot-loop owners are still densit.ro_dj_bulk and state.field_arrays_d1s_compact_no_pair_bulk."
+  ],
+  "next_steps": [
+    "Keep the cache enabled as common infrastructure; it is capability-based and does not introduce a fallback.",
+    "Do not use the rejected HFB580 START=34 field-only probe as a promotion path; Cr50 row parity fails.",
+    "Return to the main C5 blocker: identify and repair the row-safe fixed-point source authority that prevents earlier removal of the ro/dj density mirror and compact field upload."
+  ]
+}

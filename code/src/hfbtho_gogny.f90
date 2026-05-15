@@ -183,6 +183,14 @@ Module HFBTHO_Gogny
 #endif
   logical, Public, Save :: matrix_elements_calculated !< Logical flag that informs if matrix elements have been calculated
   Integer(ipr), Private, Save :: nzx_on_gpu = -1 !< Tracks the Basis Size (nzx) currently loaded on GPU
+  Integer(ipr), Private, Save :: gogny_gpu_constants_host_revision = 0
+  Integer(ipr), Private, Save :: gogny_gpu_constants_copied_revision = -1
+  Integer(ipr), Private, Save :: gogny_gpu_constants_nzx = -1
+  Integer(ipr), Private, Save :: gogny_gpu_constants_nrx = -1
+  Integer(ipr), Private, Save :: gogny_gpu_constants_nlx = -1
+  Integer(ipr), Private, Save :: gogny_gpu_constants_nbx = -1
+  Integer(ipr), Private, Save :: gogny_gpu_constants_ntx = -1
+  Integer(ipr), Private, Save :: gogny_gpu_constants_nttx = -1
   Logical, Private, Save :: block_residual_broyden_constants_reseeded = .False.
 
   ! Private variables
@@ -270,6 +278,10 @@ Contains
     gogny_fields_device_authoritative = .False.
 
     matrix_elements_calculated = .False.
+#if(USE_GPU==1)
+    gogny_gpu_constants_copied_revision = -1
+    nzx_on_gpu = -1
+#endif
 
 #if(USE_GPU==1)
     ! Array allocations moved to gpu_copy_gogny_constants to ensure they are properly sized
@@ -3507,6 +3519,7 @@ Contains
     End If
 
 #ifdef USE_GPU
+    gogny_gpu_constants_host_revision = gogny_gpu_constants_host_revision + 1
     Call gpu_copy_gogny_constants()
 #endif
 
@@ -6082,6 +6095,7 @@ Contains
                        nzx, nrx, nlx
 
     Logical :: block_residual_broyden_constant_reseed
+    Logical :: constants_resident
 
     If(numberCons > 0) Return
 
@@ -6123,11 +6137,32 @@ Contains
        d_Zblock = C_NULL_PTR
        d_NBlock = C_NULL_PTR
        nzx_on_gpu = -1
+       gogny_gpu_constants_copied_revision = -1
        block_residual_broyden_constants_reseeded = .True.
        Write(*,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
             'stage=gogny_constants action=reseed_device_constants_without_stale_free'
        Call Flush(6)
     End If
+
+    constants_resident = C_Associated(Main_State%d_nz) .And. C_Associated(Main_State%d_nr) .And. &
+         C_Associated(Main_State%d_nl) .And. C_Associated(Main_State%d_ns) .And. &
+         C_Associated(Main_State%d_id) .And. C_Associated(Main_State%d_ia)
+    If(Associated(allibro)) constants_resident = constants_resident .And. C_Associated(Main_State%d_allibro)
+    If(Allocated(VzGogny)) constants_resident = constants_resident .And. C_Associated(d_VzGogny)
+    If(Allocated(VrGogny)) constants_resident = constants_resident .And. C_Associated(d_VrGogny)
+    If(Allocated(ib_zrls)) constants_resident = constants_resident .And. C_Associated(d_ib_zrls)
+    If(Allocated(i_zrls)) constants_resident = constants_resident .And. C_Associated(d_i_zrls)
+    If(Allocated(Zblock)) constants_resident = constants_resident .And. C_Associated(d_Zblock)
+    If(Allocated(NBlock)) constants_resident = constants_resident .And. C_Associated(d_NBlock)
+    If(Associated(nzz)) constants_resident = constants_resident .And. C_Associated(Main_State%d_nzz) .And. &
+         C_Associated(Main_State%d_nzzx) .And. C_Associated(Main_State%d_nrr) .And. &
+         C_Associated(Main_State%d_nll) .And. C_Associated(Main_State%d_nss) .And. &
+         C_Associated(Main_State%d_noo)
+    If(constants_resident .And. &
+         gogny_gpu_constants_copied_revision == gogny_gpu_constants_host_revision .And. &
+         gogny_gpu_constants_nzx == nzx .And. gogny_gpu_constants_nrx == nrx .And. &
+         gogny_gpu_constants_nlx == nlx .And. gogny_gpu_constants_nbx == nbx .And. &
+         gogny_gpu_constants_ntx == ntx .And. gogny_gpu_constants_nttx == nttx) Return
     
     ! [FIX] Allocate and copy SP Constants and Blocks to GPU here, since they are fully initialized
     Block
@@ -6402,6 +6437,13 @@ Contains
     End If
 
      nzx_on_gpu = nzx
+     gogny_gpu_constants_copied_revision = gogny_gpu_constants_host_revision
+     gogny_gpu_constants_nzx = nzx
+     gogny_gpu_constants_nrx = nrx
+     gogny_gpu_constants_nlx = nlx
+     gogny_gpu_constants_nbx = nbx
+     gogny_gpu_constants_ntx = ntx
+     gogny_gpu_constants_nttx = nttx
      ! Write(*,*) "[GPU] nzx_on_gpu updated to:", nzx_on_gpu
 
   End Subroutine gpu_copy_gogny_constants
