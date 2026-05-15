@@ -1355,7 +1355,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("d_d1s_compact_field_bulk_persist", state)
         self.assertIn("Call gpu_state_ensure_d1s_compact_field_host_packet(6_ipr*Size(h_vn))", sync)
-        self.assertIn("Call gpu_copy_matrix_h2d(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", sync)
+        self.assertIn("Call gpu_copy_matrix_h2d_async(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", sync)
         self.assertIn("Call gpu_unpack_d1s_compact_fields", sync)
         self.assertNotIn("Call gpu_zero_matrix", sync)
         self.assertIn("Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", sync)
@@ -1403,6 +1403,42 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_state_ensure_d1s_no_pair_field_host_packet", state)
         self.assertIn("Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)", state)
         self.assertIn("Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)", state)
+
+    def test_hfb592_d1s_compact_field_packets_enqueue_async_h2d_safely(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        compact_sync = state.split("Subroutine gpu_state_sync_d1s_compact_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_field_arrays", 1
+        )[0]
+        no_pair_sync = state.split("Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1
+        )[0]
+        compact_ensure = state.split("Subroutine gpu_state_ensure_d1s_compact_field_host_packet", 1)[1].split(
+            "End Subroutine gpu_state_ensure_d1s_compact_field_host_packet", 1
+        )[0]
+        no_pair_ensure = state.split("Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet", 1)[1].split(
+            "End Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet", 1
+        )[0]
+        free_state = state.split("Subroutine gpu_state_free()", 1)[1].split("End Subroutine gpu_state_free", 1)[0]
+
+        self.assertIn("Subroutine gpu_copy_matrix_h2d_async", bridge)
+        self.assertIn("Subroutine gpu_default_stream_synchronize", bridge)
+        self.assertIn("void gpu_copy_matrix_h2d_async", kernels)
+        self.assertIn("cudaMemcpyAsync", kernels)
+        self.assertIn("void gpu_default_stream_synchronize", kernels)
+        self.assertIn("cudaStreamSynchronize(0)", kernels)
+        self.assertIn("Call gpu_copy_matrix_h2d_async(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", compact_sync)
+        self.assertIn("d1s_compact_field_bulk_async_pending = .True.", compact_sync)
+        self.assertIn("Call gpu_copy_matrix_h2d_async(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host", no_pair_sync)
+        self.assertIn("d1s_no_pair_field_bulk_async_pending = .True.", no_pair_sync)
+        self.assertIn("If(d1s_compact_field_bulk_async_pending) Then", compact_ensure)
+        self.assertIn("If(d1s_no_pair_field_bulk_async_pending) Then", no_pair_ensure)
+        self.assertIn("Call gpu_default_stream_synchronize()", compact_ensure)
+        self.assertIn("Call gpu_default_stream_synchronize()", no_pair_ensure)
+        self.assertIn("If(d1s_compact_field_bulk_async_pending) Then", free_state)
+        self.assertIn("If(d1s_no_pair_field_bulk_async_pending) Then", free_state)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")

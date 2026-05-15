@@ -205,6 +205,12 @@ the compact field-upload packets keep the same bytes and CPU authority, but no
 longer rely on pageable temporary Fortran packet buffers when CUDA pinned host
 allocation is available. Cr50 and Pb208 strict rows remain exact. This is
 transfer-mechanics cleanup, not full residency or HFB-108 promotion.
+HFB-592 uses those pinned compact D1S field packets for asynchronous H2D enqueue
+on the default CUDA stream. The unpack kernel remains ordered after the copy,
+and pending flags synchronize before packet reuse/free, preserving packet
+lifetime. Cr50 and Pb208 strict rows remain exact with unchanged transfer bytes.
+This is host-stall/enqueue cleanup for the current CPU-authoritative boundary,
+not a physics-source promotion.
 
 ## Source Of Truth
 

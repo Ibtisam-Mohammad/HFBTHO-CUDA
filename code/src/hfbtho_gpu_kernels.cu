@@ -850,6 +850,20 @@ void gpu_copy_matrix_h2d(int rows, int cols, double* h_ptr, double* d_ptr) {
     CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice));
 }
 
+void gpu_copy_matrix_h2d_async(int rows, int cols, double* h_ptr, double* d_ptr) {
+    size_t size = (size_t)rows * cols * sizeof(double);
+    if (h_ptr == NULL || d_ptr == NULL) {
+        printf("[GPU_COPY_ERROR] H2D async matrix rows=%d cols=%d bytes=%zu h_ptr=%p d_ptr=%p\n",
+               rows, cols, size, (void*)h_ptr, (void*)d_ptr);
+        return;
+    }
+    CHECK_CUDA(cudaMemcpyAsync(d_ptr, h_ptr, size, cudaMemcpyHostToDevice, 0));
+}
+
+void gpu_default_stream_synchronize() {
+    CHECK_CUDA(cudaStreamSynchronize(0));
+}
+
 void gpu_copy_matrix_d2d(int rows, int cols, double* d_src, double* d_dst) {
     size_t size = (size_t)rows * cols * sizeof(double);
     if (d_src == NULL || d_dst == NULL) {

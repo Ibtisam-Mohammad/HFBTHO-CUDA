@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 05:11 UTC
+Last updated: 2026-05-15 05:17 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,17 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-591 moves the remaining accepted D1S
+Latest validation increment: HFB-592 uses the HFB-591 pinned host packets to
+enqueue compact D1S field H2D uploads asynchronously on the default CUDA stream.
+The subsequent unpack kernel remains ordered after the copy, and per-packet
+pending flags synchronize before host-buffer reuse/free to prevent overwriting a
+packet while DMA may still be pending. Cr50 remains exact at `45/45`,
+sustained, and `H2D/D2H=1.683/1.791 MiB`; Pb208 full-chain remains exact at
+`39/39`, sustained, and `1.448/1.366 MiB`. This is enqueue/host-stall cleanup
+for the current strict-row CPU-boundary path, not transfer-byte reduction and
+not full-residency promotion.
+
+Previous validation increment: HFB-591 moves the remaining accepted D1S
 CPU-boundary packet staging to persistent page-locked host buffers, with
 ordinary allocatable fallback if `cudaHostAlloc` is unavailable. This covers
 the `densit.ro_dj_bulk` D2H packet and both compact D1S field H2D packet
@@ -3713,6 +3723,8 @@ Immediate next milestone:
   only in the paths that actually consume them.
 - [x] HFB-591: stage accepted D1S CPU-boundary ro/dj and compact-field packets
   through reusable pinned host buffers with safe pageable fallback.
+- [x] HFB-592: enqueue accepted compact D1S field packet H2D asynchronously
+  from pinned staging with explicit host-buffer lifetime guards.
 - [x] HFB-418: close the resident local-pack Lipkin-Nogami p-h term gap under
   existing source guards.
 - [x] HFB-419: trim finite-temperature fallback brout seed upload to packed HFB

@@ -9,6 +9,7 @@ Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
   Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, &
        gpu_allocate_pinned_double, gpu_free_pinned_double, &
+       gpu_copy_matrix_h2d_async, gpu_default_stream_synchronize, &
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
@@ -73,10 +74,12 @@ Module HFBTHO_GPU_State
   Real(pr), Pointer, Save :: d1s_compact_field_bulk_host(:) => Null()
   Real(pr), Allocatable, Target, Save :: d1s_compact_field_bulk_fallback(:)
   Integer(ipr), Save :: d1s_compact_field_bulk_nghl = 0_ipr
+  Logical, Save :: d1s_compact_field_bulk_async_pending = .False.
   Type(C_PTR), Save :: d1s_no_pair_field_bulk_host_ptr = C_NULL_PTR
   Real(pr), Pointer, Save :: d1s_no_pair_field_bulk_host(:) => Null()
   Real(pr), Allocatable, Target, Save :: d1s_no_pair_field_bulk_fallback(:)
   Integer(ipr), Save :: d1s_no_pair_field_bulk_nghl = 0_ipr
+  Logical, Save :: d1s_no_pair_field_bulk_async_pending = .False.
 
   ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
   ! We will normalize in-place, so these point to the same memory.
@@ -1106,6 +1109,10 @@ Contains
   Subroutine gpu_state_ensure_d1s_compact_field_host_packet(nvalues)
     Integer(ipr), Intent(In) :: nvalues
 
+    If(d1s_compact_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_compact_field_bulk_async_pending = .False.
+    End If
     If(Associated(d1s_compact_field_bulk_host) .And. d1s_compact_field_bulk_nghl == nvalues / 6_ipr) Return
     If(C_Associated(d1s_compact_field_bulk_host_ptr)) Then
        Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)
@@ -1127,6 +1134,10 @@ Contains
   Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet(nvalues)
     Integer(ipr), Intent(In) :: nvalues
 
+    If(d1s_no_pair_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_no_pair_field_bulk_async_pending = .False.
+    End If
     If(Associated(d1s_no_pair_field_bulk_host) .And. d1s_no_pair_field_bulk_nghl == nvalues / 4_ipr) Return
     If(C_Associated(d1s_no_pair_field_bulk_host_ptr)) Then
        Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)
@@ -1170,7 +1181,8 @@ Contains
     d1s_compact_field_bulk_host(5*Size(h_vn)+1:6*Size(h_vn)) = h_vsp
 
     Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nghl, 6_C_INT, d1s_compact_field_bulk_host, d_d1s_compact_field_bulk_persist)
+    Call gpu_copy_matrix_h2d_async(c_nghl, 6_C_INT, d1s_compact_field_bulk_host, d_d1s_compact_field_bulk_persist)
+    d1s_compact_field_bulk_async_pending = .True.
     Call gpu_unpack_d1s_compact_fields(c_nghl, d_d1s_compact_field_bulk_persist, &
          d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, d_vsn_persist, d_vsp_persist, &
          d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, d_vdn_persist, d_vdp_persist, &
@@ -1212,7 +1224,8 @@ Contains
        d1s_no_pair_field_bulk_host(3*Size(h_vn)+1:4*Size(h_vn)) = h_vsp
 
        Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_matrix_h2d(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
+       Call gpu_copy_matrix_h2d_async(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
+       d1s_no_pair_field_bulk_async_pending = .True.
        Call gpu_unpack_d1s_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &
             d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
             d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
@@ -1725,11 +1738,19 @@ Contains
     mesh_ready = .False.
     d1s_compact_vhb_seeded = .False.
     d1s_compact_field_bulk_nghl = 0_ipr
+    If(d1s_compact_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_compact_field_bulk_async_pending = .False.
+    End If
     If(C_Associated(d1s_compact_field_bulk_host_ptr)) Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)
     d1s_compact_field_bulk_host_ptr = C_NULL_PTR
     If(Allocated(d1s_compact_field_bulk_fallback)) Deallocate(d1s_compact_field_bulk_fallback)
     Nullify(d1s_compact_field_bulk_host)
     d1s_no_pair_field_bulk_nghl = 0_ipr
+    If(d1s_no_pair_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_no_pair_field_bulk_async_pending = .False.
+    End If
     If(C_Associated(d1s_no_pair_field_bulk_host_ptr)) Call gpu_free_pinned_double(d1s_no_pair_field_bulk_host_ptr)
     d1s_no_pair_field_bulk_host_ptr = C_NULL_PTR
     If(Allocated(d1s_no_pair_field_bulk_fallback)) Deallocate(d1s_no_pair_field_bulk_fallback)

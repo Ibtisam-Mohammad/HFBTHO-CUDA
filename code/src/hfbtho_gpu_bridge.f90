@@ -37,6 +37,17 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_data
         End Subroutine gpu_copy_matrix_h2d
 
+        Subroutine gpu_copy_matrix_h2d_async(rows, cols, h_data, d_data) Bind(C, Name="gpu_copy_matrix_h2d_async")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Real(C_Double), Intent(In) :: h_data(*)
+            Type(C_Ptr), Value :: d_data
+        End Subroutine gpu_copy_matrix_h2d_async
+
+        Subroutine gpu_default_stream_synchronize() Bind(C, Name="gpu_default_stream_synchronize")
+            Use Iso_C_Binding
+        End Subroutine gpu_default_stream_synchronize
+
         Subroutine gpu_copy_matrix_d2d(rows, cols, d_src, d_dst) Bind(C, Name="gpu_copy_matrix_d2d")
             Use Iso_C_Binding
             Integer(C_Int), Value :: rows, cols
