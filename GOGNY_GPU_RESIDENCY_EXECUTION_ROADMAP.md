@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 23:59 UTC
+Last updated: 2026-05-15 01:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,12 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+Latest validation increment: HFB-568 removes the final no-mixing
+`gamdel.brout_no_mixing` D2H on the D1S `icou=-4` path when the HFB-560/561/562
+final-packet chain is explicitly enabled. Cr50 remains row-clean with lower D2H
+but has a small final-observable drift (`1.64e-08`), while Pb208 is clean to
+`2.73e-12`; therefore HFB-568 is validation-opt-in only, not a default or
+publication promotion.
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
 
@@ -93,6 +99,39 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-568 adds a default-off D1S `icou=-4` final no-mixing brout-to-brin D2D
+probe. It is gated behind the accepted final-packet publication chain:
+`HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1`,
+`HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1`, and
+`HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1`. If any of that chain is absent,
+the switch fail-closes and the previous host brin refresh remains authoritative.
+This keeps the method capability-based rather than nucleus-specific.
+
+- Static/build checks: `tools.test_gogny_solver_env_policy` passed `105` tests
+  in `1.69 s`; GPU build passed in `48.13 s`; default-path validation/hygiene
+  tests passed `34` tests in `4.12 s`.
+- Cr50 D1S `icou=-4`
+  (`audit_runs/hfb568_cr50_final_brin_d2d_20260515`): solver-clean, `45/45`
+  rows, energy diff `0`, sustained GPU, `H2D/D2H=1.699/1.748 MiB`. This removes
+  `D2H:gamdel.brout_no_mixing:0.041 MiB/1x` versus HFB-567, but introduces tiny
+  final canonical projection traffic and a small final-observable drift
+  `1.635794e-08`.
+- Pb208 D1S `icou=-4`
+  (`audit_runs/hfb568_pb208_final_brin_d2d_20260515`): solver-clean, exact
+  `39/39` rows, energy diff `0`, sustained GPU, `H2D/D2H=1.642/1.611 MiB`. This
+  removes `D2H:gamdel.brout_no_mixing:0.212 MiB/1x` versus HFB-567, with final
+  observable diff `2.728484e-12` and no canonical projection transfer labels.
+
+Conclusion: HFB-568 is real C5/C13 transfer/residency progress but remains
+validation-opt-in. It is not HFB-108 promotion evidence because Cr50 is not
+final-observable exact and because the dominant accepted-path hot-loop transfers
+still come from CPU local-field authority (`densit.ro_dj_bulk` D2H and compact
+no-pair field H2D). The next physics-critical step remains repairing HFB-312
+full field source authority so the `ro/dj` mirror and field upload can be
+removed together.
+
+## Previous Increment
 
 HFB-558 makes the validated D1S `icou=-4` early-device/tail-CPU hybrid source
 default. `HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT` is default-on and can be set

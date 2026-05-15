@@ -150,6 +150,11 @@
       "note": "HFB-562 bulk D1S icou=-4 vanishing-pairing mode-1 final packet publication; requires the validated HFB-560 full final packet path."
     },
     {
+      "pattern": "^HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D$",
+      "status": "validation-opt-in",
+      "note": "HFB-568 D1S icou=-4 final no-mixing brout-to-brin device handoff probe; requires the validated HFB-560/561/562 final-packet chain so final canonical reporting does not depend on a refreshed host brin mirror."
+    },
+    {
       "pattern": "^HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR$",
       "status": "production-or-runner-mode",
       "note": "HFB-563 source-default fused D1S local-no-tau density mirror; preserves CPU local-field authority while packing ro and dj into one D2H transfer, with env opt-out for regression isolation."

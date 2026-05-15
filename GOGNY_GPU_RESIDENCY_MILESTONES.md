@@ -145,6 +145,13 @@ publication. Cr50 remains `45/45` and Pb208 remains `39/39`; the audited
 from about `7.28s` to `0.002s` on Pb208. This reduces CPU/GPU burst
 serialization but does not change transfer bytes or solve HFB312 field
 authority.
+HFB-568 adds a default-off D1S `icou=-4` final no-mixing brout-to-brin D2D
+probe gated behind the HFB-560/561/562 final-packet chain. It removes the
+one-shot `gamdel.brout_no_mixing` D2H in Cr50 and Pb208, reducing Cr50 D2H
+`1.788 -> 1.748 MiB` and Pb208 D2H `1.823 -> 1.611 MiB`. Cr50 remains
+row-clean but shows a small final-observable drift (`1.64e-08`) from the final
+canonical projection side path, so HFB-568 is validation-opt-in evidence only,
+not a default or HFB-108 publication promotion.
 This is real C3/C5/C13 residency progress, but HFB-108 remains blocked by
 C2/C5 strict-row source authority.
 

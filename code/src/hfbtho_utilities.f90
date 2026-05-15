@@ -380,6 +380,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb561_icoum4_full_packet_bulk_enabled = .False.
   Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_initialized = .False.
   Logical, Save :: hfb562_icoum4_vanishing_packet_bulk_enabled = .False.
+  Logical, Save :: hfb568_icoum4_final_brin_d2d_initialized = .False.
+  Logical, Save :: hfb568_icoum4_final_brin_d2d_enabled = .False.
   Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_initialized = .False.
   Logical, Save :: hfb563_d1s_ro_dj_bulk_mirror_enabled = .False.
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_initialized = .False.
@@ -3722,6 +3724,41 @@ Contains
     Call init_hfb562_icoum4_vanishing_packet_bulk()
     hfb562_icoum4_vanishing_packet_bulk_is_enabled = hfb562_icoum4_vanishing_packet_bulk_enabled
   End Function hfb562_icoum4_vanishing_packet_bulk_is_enabled
+  !=======================================================================
+  !> Initialize HFB-568 final no-mixing brout->brin D2D for D1S icou=-4.
+  !>
+  !> This intentionally composes only after both accepted HFB-561/HFB-562
+  !> bulk final-packet branches are active; otherwise the host brin mirror may
+  !> still be needed by final canonical reporting.
+  !=======================================================================
+  Subroutine init_hfb568_icoum4_final_brin_d2d()
+    Logical :: requested
+
+    If(hfb568_icoum4_final_brin_d2d_initialized) Return
+    requested = .False.
+
+    hfb568_icoum4_final_brin_d2d_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D', requested)
+    If(requested .And. hfb560_icoum4_full_final_packet_is_enabled() .And. &
+         hfb561_icoum4_full_packet_bulk_is_enabled() .And. &
+         hfb562_icoum4_vanishing_packet_bulk_is_enabled()) Then
+       hfb568_icoum4_final_brin_d2d_enabled = .True.
+    Else If(requested) Then
+       Write(*,'(a)') '[HFB568_ICOUM4_FINAL_BRIN_D2D_REJECTED] ' // &
+            'HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D was requested but is ignored.'
+       Write(*,'(a)') '[HFB568_ICOUM4_FINAL_BRIN_D2D_REJECTED] ' // &
+            'Enable the validated HFBTHO_HFB560/561/562 final-packet chain first.'
+       Call Flush(6)
+    End If
+    hfb568_icoum4_final_brin_d2d_initialized = .True.
+  End Subroutine init_hfb568_icoum4_final_brin_d2d
+  !=======================================================================
+  !> True when D1S icou=-4 final no-mixing brin may remain device-owned.
+  !=======================================================================
+  Logical Function hfb568_icoum4_final_brin_d2d_is_enabled()
+    Call init_hfb568_icoum4_final_brin_d2d()
+    hfb568_icoum4_final_brin_d2d_is_enabled = hfb568_icoum4_final_brin_d2d_enabled
+  End Function hfb568_icoum4_final_brin_d2d_is_enabled
   !=======================================================================
   !> Initialize HFB-563 fused D1S local ro/dj mirror.
   !>

@@ -1,0 +1,96 @@
+{
+  "id": "HFB-568",
+  "title": "Probe D1S icou=-4 final no-mixing brout-to-brin device handoff after full final-packet publication",
+  "date_utc": "2026-05-15",
+  "decision": "accepted-validation-opt-in",
+  "scope": {
+    "env": "HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D",
+    "new_default": false,
+    "physics_authority": "The fixed-point field, density, Broyden, stop, and row-producing hot loop are unchanged. The probe only replaces the final no-mixing host brout->brin refresh with a device-to-device copy when final reporting is protected by the validated HFB-560/561/562 D1S icou=-4 final-packet chain.",
+    "residency_change": "For D1S icou=-4, no-mixing final brin remains device-owned under the existing canonical/reporting envelope instead of copying the full brout vector D2H for host brin=brout."
+  },
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds default-off HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D and fail-closes unless HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET, HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK, and HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK are active.",
+    "code/src/hfbtho_solver.f90 allows the final canonical no-mixing D2D branch for D1S icou=-4 through either the older HFB336 full-resident gate or the new HFB568 plus HFB560/561/562 final-packet gate.",
+    "tools/gogny_solver_env_policy.json registers HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D as validation-opt-in.",
+    "tools/test_gogny_solver_env_policy.py asserts the HFB568 gate, fail-close behavior, and D2D/no-D2H final branch wiring."
+  ],
+  "validation": [
+    {
+      "name": "environment policy tests",
+      "command": "python -m unittest tools.test_gogny_solver_env_policy -q",
+      "status": "pass",
+      "tests": 105,
+      "wall_sec": 1.69,
+      "maxrss_kb": 25680
+    },
+    {
+      "name": "gpu build",
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu -j2",
+      "status": "pass",
+      "wall_sec": 48.13,
+      "maxrss_kb": 579496
+    },
+    {
+      "name": "validation/default-path tests",
+      "command": "PYTHONPATH=tools python -m unittest tools.test_gogny_default_path_regression tools.test_gogny_validation_hygiene -q",
+      "status": "pass",
+      "tests": 34,
+      "wall_sec": 4.12,
+      "maxrss_kb": 22912
+    },
+    {
+      "name": "Cr50 D1S icou=-4 final brin D2D probe",
+      "command": "python tools/gpu_serial_run.py --name hfb568-cr50-final-brin-d2d -- env HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D=1 HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb567_cr50_broyden_defer_si_20260515/gpu-audit --output-root audit_runs/hfb568_cr50_final_brin_d2d_20260515 --sample-interval 1",
+      "status": "pass-validation",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.635794e-08,
+      "gpu_shape": "sustained",
+      "wall_sec": 13.42,
+      "solver_elapsed_sec": 10.6,
+      "h2d_mib": 1.699,
+      "d2h_mib": 1.748,
+      "baseline_h2d_mib": 1.699,
+      "baseline_d2h_mib": 1.788,
+      "removed_transfer": "D2H:gamdel.brout_no_mixing:0.041MiB/1x",
+      "new_transfer": "Tiny canonical projection traffic: H2D canonical.hfbcan_projection 8 calls and D2H canonical.ekdk_projection 8 calls, both rounded to 0.000 MiB.",
+      "run_dir": "audit_runs/hfb568_cr50_final_brin_d2d_20260515/gpu-audit/cr50_d1s_n08_icou_m4"
+    },
+    {
+      "name": "Pb208 D1S icou=-4 final brin D2D probe",
+      "command": "python tools/gpu_serial_run.py --name hfb568-pb208-final-brin-d2d -- env HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D=1 HFBTHO_HFB560_ICOUM4_FULL_FINAL_PACKET=1 HFBTHO_HFB561_ICOUM4_FULL_PACKET_BULK=1 HFBTHO_HFB562_ICOUM4_VANISHING_PACKET_BULK=1 HFBTHO_HFB479_J_DEVICE_RKAK=1 HFBTHO_EXPECT_SKIP_ITER_J=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb567_pb208_broyden_defer_si_20260515/gpu-audit --output-root audit_runs/hfb568_pb208_final_brin_d2d_20260515 --sample-interval 1",
+      "status": "pass-validation",
+      "solver_status": "ended_without_errors",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.728484e-12,
+      "gpu_shape": "sustained",
+      "wall_sec": 18.51,
+      "solver_elapsed_sec": 18.5,
+      "h2d_mib": 1.642,
+      "d2h_mib": 1.611,
+      "baseline_h2d_mib": 1.642,
+      "baseline_d2h_mib": 1.823,
+      "removed_transfer": "D2H:gamdel.brout_no_mixing:0.212MiB/1x",
+      "new_transfer": "No canonical projection traffic observed in the transfer summary.",
+      "run_dir": "audit_runs/hfb568_pb208_final_brin_d2d_20260515/gpu-audit/pb208_coul_exact"
+    }
+  ],
+  "interpretation": [
+    "The intended full brout D2H final no-mixing copy is removed in both Cr50 and Pb208, and total D2H decreases by the expected brout size.",
+    "Pb208 is clean at the current comparison precision, but Cr50 introduces a small final observable difference through final canonical projection after host brin is no longer refreshed.",
+    "Because Cr50 is not exact and because HFB547 previously found this class of brin-D2D handoff can move canonical projection work, HFB568 is validation-opt-in evidence rather than a source-default promotion."
+  ],
+  "non_claims": [
+    "This does not solve HFB312 full field source authority.",
+    "This does not remove the dominant accepted-path ro/dj density mirror or compact no-pair field upload.",
+    "This does not unblock HFB108 publication promotion."
+  ],
+  "next_steps": [
+    "If this path is to be promoted, first make the final canonical ek/dk projection numerically identical to the host-brin path for Cr50 or prove that the observed 1.6e-08 difference is below the formal publication tolerance.",
+    "Keep HFB568 out of production/default campaign profiles while the Cr50 final-observable drift remains classified.",
+    "Prioritize the main HFB312 row-safe source-authority repair because it is the only route to remove the dominant ro/dj and compact field transfers."
+  ]
+}

@@ -3058,6 +3058,7 @@ Contains
 	                                           hfb560_icoum4_full_final_packet_is_enabled, &
 	                                           hfb561_icoum4_full_packet_bulk_is_enabled, &
 	                                           hfb562_icoum4_vanishing_packet_bulk_is_enabled, &
+	                                           hfb568_icoum4_final_brin_d2d_is_enabled, &
 	                                           hfb286_icou2_expect_scalar_takeover_is_enabled, &
 	                                           hfb288_icou2_field_takeover_is_enabled, &
 	                                           hfb289_icou2_coulomb_cache_is_enabled, &
@@ -16337,8 +16338,12 @@ Contains
             hfb483_small_nocoul_final_brin_d2d_is_enabled()))))
 
 	       device_no_mixing_final_canonical_icoum4_brin = coulomb_gaussian .And. (icou == -4) .And. &
-	            (n00 <= 12) .And. hfb336_coulgauss_icoum4_resident_is_enabled() .And. &
-	            (.Not. canonical_wavefunctions)
+	            (n00 <= 12) .And. (.Not. canonical_wavefunctions) .And. &
+	            (hfb336_coulgauss_icoum4_resident_is_enabled() .Or. &
+	            (hfb568_icoum4_final_brin_d2d_is_enabled() .And. &
+	            hfb560_icoum4_full_final_packet_is_enabled() .And. &
+	            hfb561_icoum4_full_packet_bulk_is_enabled() .And. &
+	            hfb562_icoum4_vanishing_packet_bulk_is_enabled()))
 
        device_no_mixing_final_canonical_device_brin = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
             gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
