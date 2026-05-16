@@ -6350,3 +6350,27 @@ Default behavior is guarded: no-Coulomb remains `62/62` with H2D/D2H
 `0.779/0.812 MiB`, and Cr50 `icou=-4` remains exact `45/45` with H2D/D2H
 `1.041/1.064 MiB`. Next work should not tune cutoffs; it should repair or
 replace the central-field producer.
+
+## Latest Follow-Up: HFB-706 CPU-tUr0 Relation Probe
+
+HFB-706 narrows the one-column hypothesis: instead of uploading
+`rho0**sigma` and reconstructing both central fields, it uploads the
+CPU-authoritative `tUr0` column and derives the D1S `tUr1` relation on device
+from resident `ro`, then adds the resident `CrdJ*dj` spin-current central
+piece. The path is guarded by
+`HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD`; cutoff
+`HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER` is validation-only.
+
+This is the best one-column transfer result so far but is still not
+promotable. All-active Cr50 D1S no-Coulomb is solver-clean, sustained GPU,
+and reduces H2D to `0.413 MiB` from the default `0.779 MiB`, but rows are
+`61/62`. Cutoffs do not restore row parity: `1 -> 63/62`, `10 -> 74/62`,
+`28 -> 55/62`.
+
+Physics correction: the prior HFB-705 `vn/vp` shadow mismatch compared a
+pre-spin host mirror (`dj=0` by construction) against a post-spin resident
+device field. That shadow alone should not be used as a finite-range physics
+rejection. The row evidence still rejects HFB-705/HFB-706 promotion. The next
+useful target is not more cutoff tuning; it is a coherent row-stable device
+owner for the density-dependent central-field transaction or acceptance that
+the two CPU `tUr` columns remain the publication-safe boundary for this branch.

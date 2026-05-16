@@ -522,25 +522,32 @@ Preferred commit rhythm:
 3. Roadmap status update.
 4. Cleanup commit if temporary traces or generated files need removal.
 
-## Latest Increment: HFB-705
+## Latest Increment: HFB-706
 
-HFB-705 tested a stricter version of the HFB-676 one-column
-`rho0**sigma` idea: use the smaller rho-power packet only before a configured
-pre-tail cutoff, then fall back to the accepted CPU `tUr0/tUr1` packet for the
-row-sensitive tail. The source gate is default-off and policy-listed as
+HFB-706 tests a narrower one-column field packet than HFB-676: upload the
+CPU-authoritative D1S isoscalar central field `tUr0`, derive `tUr1` on device
+from resident `ro`, and then add the resident spin-current `CrdJ*dj` central
+term. The path is default-off under
+`HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD`; the optional
+`HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER` cutoff is also
 validation-only.
 
-The hypothesis is rejected. Cutoffs `1,10,24,25,26,27,28` all changed the
-Cr50 D1S no-Coulomb strict row trajectory, even though H2D dropped as low as
-`0.438 MiB`. A new field-shadow hook shows the root problem: at iteration 1,
-the rho-power device path matches `vsn/vsp/vhb*` exactly but differs in the
-central fields by `max|d_vn|=7.05` and `max|d_vp|=6.27`. The default guard
-still passes (`62/62`, H2D/D2H `0.779/0.812 MiB`), and the `icou=-4` guard
-still passes exactly (`45/45`, H2D/D2H `1.041/1.064 MiB`).
+The result is real performance/residency progress but not publication
+promotion. The all-active Cr50 D1S no-Coulomb probe reduces H2D from
+`0.779 MiB` to `0.413 MiB` and keeps the final energy at `-542.724908`, but
+strict rows are `61/62` with a near-threshold tail. Cutoffs do not repair the
+fixed point: `MAX_ITER=1` gives `63/62`, `10` gives `74/62`, and `28` gives
+`55/62`.
 
-This means the remaining small-D1S no-Coulomb transfer floor cannot be solved
-by cutoff tuning of the one-column rho-power packet. The next valid target is
-the central-field producer itself: either make the device central-field formula
-CPU-equivalent under the HFBTHO D1S functional, or replace the whole
-density/field/residual handoff with one coherent device-owned fixed-point
-transaction.
+Important correction to the HFB-705 interpretation: the earlier
+`hfb676_rho_vn/vp` field-shadow mismatch is not by itself a valid physics
+rejection in the ro-only/spin-device path, because the host mirror deliberately
+sets `dj=0` and the device path adds resident `CrdJ*dj`. HFB-705 remains
+rejected by strict-row cutoff evidence, but future shadows must compare
+pre-spin to pre-spin or post-spin to post-spin.
+
+The current conclusion is that a one-column field replacement is not enough
+for publication-grade row parity. To remove the remaining small-D1S
+no-Coulomb field H2D, either both CPU `tUr` columns must remain authoritative,
+or the full density-dependent central-field transaction must become a coherent
+device-owned fixed-point producer with row-stable arithmetic.

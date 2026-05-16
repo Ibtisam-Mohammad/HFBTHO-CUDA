@@ -16,6 +16,7 @@ Module HFBTHO_GPU_State
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
        gpu_unpack_d1s_no_pair_fields_device_spin, &
        gpu_unpack_d1s_no_pair_fields_rho_power_device_spin, &
+       gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
        gpu_seed_geometry_cache_last_copy_bytes_c => gpu_seed_geometry_cache_last_copy_bytes, &
@@ -1502,6 +1503,50 @@ Contains
     Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_rho_power', 'H2D', &
          Int(c_nghl, i8) * 8_i8, audit_t0)
   End Subroutine gpu_state_sync_d1s_compact_no_pair_rho_power_field
+
+  !----------------------------------------------------------------------------
+  ! HFB-706: upload only the CPU-authoritative D1S tUr0 density field and derive
+  ! the algebraically linked tUr1 field on device from resident ro.  This keeps
+  ! the dominant isoscalar CPU arithmetic while testing whether one-column H2D
+  ! can replace the accepted two-column tUr0/tUr1 packet.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(h_tur0, crdj0, crdj1)
+    Real(pr), Intent(In) :: h_tur0(:)
+    Real(pr), Intent(In) :: crdj0, crdj1
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+
+    c_nghl = Int(Size(h_tur0), C_INT)
+    Call gpu_state_ensure_capacity(c_nghl)
+    If(d1s_no_pair_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_no_pair_field_bulk_async_pending = .False.
+    End If
+    If(C_Associated(d_d1s_no_pair_field_bulk_persist) .And. d1s_no_pair_field_bulk_cols < 1_C_INT) Then
+       Call gpu_free(d_d1s_no_pair_field_bulk_persist)
+       d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+       d1s_no_pair_field_bulk_cols = 0_C_INT
+    End If
+    If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+       Call gpu_allocate_matrices(c_nghl, 1_C_INT, d_d1s_no_pair_field_bulk_persist)
+    If(C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+       d1s_no_pair_field_bulk_cols = Max(d1s_no_pair_field_bulk_cols, 1_C_INT)
+    Call gpu_state_ensure_d1s_no_pair_field_host_packet(Size(h_tur0))
+    d1s_no_pair_field_bulk_host(1:Size(h_tur0)) = h_tur0
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d_async(c_nghl, 1_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
+    d1s_no_pair_field_bulk_async_pending = .True.
+    Call gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, &
+         d_field_scalars_persist, d_ro_persist, d_dj_persist, Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &
+         d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+         d_vhbn_persist, d_vhbp_persist, &
+         d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+         d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
+         d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+    Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_tur0_relation', 'H2D', &
+         Int(c_nghl, i8) * 8_i8, audit_t0)
+  End Subroutine gpu_state_sync_d1s_compact_no_pair_tur0_relation_field
 
   !----------------------------------------------------------------------------
   ! Keep the small local-field scalar packet resident across repeated field

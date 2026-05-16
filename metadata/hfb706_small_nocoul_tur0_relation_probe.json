@@ -1,0 +1,158 @@
+{
+  "issue": "HFB-706",
+  "title": "Small D1S no-Coulomb one-column CPU-tUr0 relation field probe",
+  "date_utc": "2026-05-16",
+  "classification": "validation-opt-in only; not publication-promotable",
+  "source_retained": true,
+  "default_behavior_changed": false,
+  "env": {
+    "field": "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD",
+    "cutoff": "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER"
+  },
+  "hypothesis": "For the guarded small D1S no-Coulomb ro-only/spin-device path, keep CPU authority for the dominant isoscalar central field tUr0, upload that one column, and derive the D1S isovector central field tUr1 on device from resident ro. If HFB-676 row drift was dominated by GPU tUr0 reconstruction, this should reduce the accepted two-column field H2D while staying closer to strict rows.",
+  "implementation": {
+    "utilities": "Adds default-off HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD and an optional HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER cutoff.",
+    "solver": "Uses HFB-706 only inside the existing small D1S no-Coulomb compact no-pair envelope, with D1S local-coupling guards Crho=0, Cdrho(0)+Cdrho(1)=0, and Ctau=0. HFB-706 takes precedence over HFB-676/HFB-705 only when explicitly enabled.",
+    "gpu_state": "Adds gpu_state_sync_d1s_compact_no_pair_tur0_relation_field and audited label state.field_arrays_d1s_compact_no_pair_tur0_relation.",
+    "cuda": "Adds gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin. The kernel uploads one CPU tUr0 column, derives tUr1_density = tUr0 * (-2*rho1) / ((2+sigma)*rho0 - sigma*rho1^2/rho0), then adds the resident spin-current CrdJ*dj central contribution and forms vn/vp/vsn/vsp/vhbn/vhbp."
+  },
+  "physics_note": {
+    "hfb705_shadow_reinterpretation": "The HFB-705 hfb676_rho_vn/vp shadow mismatch is not by itself a valid finite-range physics rejection in the ro-only/spin-device path, because the host mirror deliberately sets dj=0 and the device path adds the resident CrdJ*dj central spin-current term. HFB-705 remains rejected by strict-row cutoff evidence, but future field shadows must compare pre-spin to pre-spin or post-spin to post-spin.",
+    "hfb706_result": "CPU tUr0 authority removes most of the HFB-676 central reconstruction drift, improving all-active row behavior from the HFB-676/HFB-678 58-76 row spread to 61/62, but the remaining device-derived tUr1 relation still changes the near-threshold convergence row."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "result": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && python3 -m json.tool tools/gogny_env_switch_registry.json >/dev/null",
+        "result": "pass"
+      }
+    ],
+    "unit_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 149,
+      "elapsed_sec": 1.839
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "pass",
+      "elapsed": "1:21.18",
+      "maxrss_kb": 634676,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    }
+  },
+  "runs": [
+    {
+      "name": "default_guard",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb706_cr50_nocoul_default_guard_20260516",
+      "env": "default",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "elapsed_sec": 12.6,
+      "wrapper_elapsed": "0:14.38",
+      "wrapper_maxrss_kb": 393212,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "final_observable_diff": 0.000001,
+      "h2d_mib": 0.779,
+      "d2h_mib": 0.812,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 87.5,
+      "gpu_mean_max_util_pct": "68.6/84",
+      "gpu_mem_mib_min_max": "2188/3009",
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    },
+    {
+      "name": "tur0_relation_all",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb706_cr50_nocoul_tur0_relation_all_20260516",
+      "env": "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD=1",
+      "solver_status": "ended_without_errors",
+      "rows": "61/62",
+      "row_status": "near_threshold_tail:first_mismatch=32,row_delta=1,tail_si=2e-08,final_payload_diff=9.99999997475e-07",
+      "elapsed_sec": 11.6,
+      "wrapper_elapsed": "0:13.54",
+      "wrapper_maxrss_kb": 366292,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "final_observable_diff": 0.000001,
+      "h2d_mib": 0.413,
+      "d2h_mib": 0.812,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 95.5,
+      "gpu_mean_max_util_pct": "73.8/85",
+      "gpu_mem_mib_min_max": "2188/3009",
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_tur0_relation:0.4MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    },
+    {
+      "name": "tur0_relation_max1",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb706_cr50_nocoul_tur0_relation_max1_20260516",
+      "env": "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD=1,HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER=1",
+      "solver_status": "ended_without_errors",
+      "rows": "63/62",
+      "elapsed_sec": 11.8,
+      "wrapper_elapsed": "0:14.19",
+      "wrapper_maxrss_kb": 368336,
+      "energy": -542.724908,
+      "h2d_mib": 0.768,
+      "d2h_mib": 0.812,
+      "gpu_shape": "sustained"
+    },
+    {
+      "name": "tur0_relation_max10",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb706_cr50_nocoul_tur0_relation_max10_20260516",
+      "env": "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD=1,HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER=10",
+      "solver_status": "ended_without_errors",
+      "rows": "74/62",
+      "elapsed_sec": 14.6,
+      "wrapper_elapsed": "0:16.55",
+      "wrapper_maxrss_kb": 366268,
+      "energy": -542.724908,
+      "h2d_mib": 0.658,
+      "d2h_mib": 0.815,
+      "gpu_shape": "sustained"
+    },
+    {
+      "name": "tur0_relation_max28",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb706_cr50_nocoul_tur0_relation_max28_20260516",
+      "env": "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD=1,HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER=28",
+      "solver_status": "ended_without_errors",
+      "rows": "55/62",
+      "elapsed_sec": 10.3,
+      "wrapper_elapsed": "0:12.67",
+      "wrapper_maxrss_kb": 366540,
+      "energy": -542.724909,
+      "h2d_mib": 0.438,
+      "d2h_mib": 0.810,
+      "gpu_shape": "sustained"
+    }
+  ],
+  "decision": {
+    "status": "retain_validation_only",
+    "promotion": "rejected_not_promotable",
+    "reason": "The all-active one-column tUr0 relation path cuts H2D from 0.779 MiB to 0.413 MiB and preserves final energy, but strict rows are 61/62. Cutoff variants do not repair row parity and can worsen the tail.",
+    "best_current_use": "Localization evidence: tUr0 CPU authority is closer to the accepted two-column packet than HFB-676 rho-power, so the remaining one-column error is tied to the derived tUr1 relation or to mixed source-authority handoff.",
+    "next_target": "Stop tuning one-column field cutoffs. To remove the remaining field H2D without row drift, either keep both tUr columns CPU-authoritative or move the entire D1S local density-dependent central-field transaction onto a deterministic device-owned fixed-point path with a publication-grade row policy."
+  }
+}

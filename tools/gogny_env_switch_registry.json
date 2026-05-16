@@ -160,6 +160,16 @@
       "owner": "source-validation",
       "note": "Iteration cutoff for HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_PRETAIL; default source value is 28 until validation evidence chooses otherwise."
     },
+    "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "One-column small-D1S no-Coulomb field probe: CPU-authoritative tUr0 plus device-derived D1S tUr1 relation. Validation-only until strict rows match the accepted tUr0/tUr1 packet."
+    },
+    "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Iteration cutoff for HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD; used to test whether pre-tail use can keep strict-row parity while reducing the hot-loop field H2D packet."
+    },
     "HFBTHO_HFB680_THERMAL_FINAL_PACKET": {
       "status": "promoted-branch-limited",
       "owner": "source-default-opt-out",

@@ -408,6 +408,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb662_small_nocoul_compact_field_enabled = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_initialized = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_enabled = .False.
+  Logical, Save :: hfb706_small_nocoul_tur0_relation_field_initialized = .False.
+  Logical, Save :: hfb706_small_nocoul_tur0_relation_field_enabled = .False.
+  Integer(ipr), Save :: hfb706_small_nocoul_tur0_relation_max_iter = Huge(0_ipr)
   Logical, Save :: hfb705_small_nocoul_rho_power_pretail_initialized = .False.
   Logical, Save :: hfb705_small_nocoul_rho_power_pretail_enabled = .False.
   Integer(ipr), Save :: hfb705_small_nocoul_rho_power_max_iter = 28_ipr
@@ -4138,6 +4141,45 @@ Contains
     Call init_hfb676_small_nocoul_rho_power_field()
     hfb676_small_nocoul_rho_power_field_is_enabled = hfb676_small_nocoul_rho_power_field_enabled
   End Function hfb676_small_nocoul_rho_power_field_is_enabled
+  !=======================================================================
+  !> Initialize HFB-706 one-column tUr0 relation compact-field probe.
+  !>
+  !> This default-off probe keeps CPU authority for the dominant isoscalar
+  !> central field tUr0 and derives the D1S isovector central field on device
+  !> from resident ro. It tests whether HFB-676 row drift is dominated by the
+  !> GPU reconstruction of tUr0 rather than by the compact-field transaction.
+  !=======================================================================
+  Subroutine init_hfb706_small_nocoul_tur0_relation_field()
+    If(hfb706_small_nocoul_tur0_relation_field_initialized) Return
+
+    hfb706_small_nocoul_tur0_relation_field_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD', &
+         hfb706_small_nocoul_tur0_relation_field_enabled)
+    hfb706_small_nocoul_tur0_relation_max_iter = Huge(0_ipr)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER', &
+         hfb706_small_nocoul_tur0_relation_max_iter)
+    If(hfb706_small_nocoul_tur0_relation_max_iter < 1_ipr) hfb706_small_nocoul_tur0_relation_max_iter = 0_ipr
+    hfb706_small_nocoul_tur0_relation_field_initialized = .True.
+  End Subroutine init_hfb706_small_nocoul_tur0_relation_field
+  !=======================================================================
+  !> True when the small no-Coulomb compact field should use CPU tUr0 plus
+  !> the D1S algebraic tUr1 relation on device.
+  !=======================================================================
+  Logical Function hfb706_small_nocoul_tur0_relation_field_is_enabled()
+    Call init_hfb706_small_nocoul_tur0_relation_field()
+    hfb706_small_nocoul_tur0_relation_field_is_enabled = hfb706_small_nocoul_tur0_relation_field_enabled
+  End Function hfb706_small_nocoul_tur0_relation_field_is_enabled
+  !=======================================================================
+  !> True while HFB-706 may use the one-column CPU tUr0 packet.
+  !=======================================================================
+  Logical Function hfb706_small_nocoul_tur0_relation_field_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb706_small_nocoul_tur0_relation_field()
+    hfb706_small_nocoul_tur0_relation_field_active = &
+         hfb706_small_nocoul_tur0_relation_field_enabled .And. &
+         (iteration >= 1_ipr) .And. (iteration <= hfb706_small_nocoul_tur0_relation_max_iter)
+  End Function hfb706_small_nocoul_tur0_relation_field_active
   !=======================================================================
   !> Initialize HFB-705 pre-tail rho-power hybrid probe.
   !>

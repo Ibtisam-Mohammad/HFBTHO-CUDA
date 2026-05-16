@@ -10,6 +10,14 @@ evidence.
 
 Last updated: 2026-05-16
 
+Latest compact update: HFB-706 retests the one-column CPU-`tUr0` idea in the
+accepted ro-only/spin-device field path. Unlike the earlier pruned scratch
+variant, HFB-706 keeps final energy correct and reduces Cr50 D1S no-Coulomb
+H2D to `0.413 MiB`, but it is still not promotable because rows are `61/62`.
+Cutoffs `1`, `10`, and `28` do not restore row parity. Treat HFB-706 as
+localization evidence: one-column field packets are close, but not strict-row
+safe enough for publication.
+
 This is the canonical day-to-day tracker for the Gogny GPU-residency effort.
 Keep the long historical narrative in `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 and detailed run evidence in `metadata/hfbNNN_*.json`. This file should stay

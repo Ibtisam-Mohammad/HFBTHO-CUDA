@@ -15636,6 +15636,8 @@ Contains
                                  hfb655_small_nocoul_final_packet_default_is_enabled, &
                                  hfb661_d1s_pre_broyden_sync_is_enabled, &
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
+                                 hfb706_small_nocoul_tur0_relation_field_is_enabled, &
+                                 hfb706_small_nocoul_tur0_relation_field_active, &
                                  hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb705_small_nocoul_rho_power_pretail_active, &
                                  force_cpu_densit_is_enabled, &
@@ -15729,6 +15731,7 @@ Contains
     Logical :: block_field_buffer_owner_requested, block_field_buffer_owner_active
     Logical :: hfb580_d1s_tail_device_field_density_ready
     Logical :: hfb676_small_nocoul_rho_power_field_active
+    Logical :: hfb706_small_nocoul_tur0_relation_field_now
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Logical :: residual_point_trace_active
@@ -15798,6 +15801,7 @@ Contains
     read_wel_broyden_size = 0
     hfb642_host_pack_device_broyden_bridge = .False.
     hfb676_small_nocoul_rho_power_field_active = .False.
+    hfb706_small_nocoul_tur0_relation_field_now = .False.
     gogny_gpu_shadow_requested = .False.
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
@@ -16634,18 +16638,38 @@ Contains
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
             (.Not. block_residual_broyden_requested)) Then
           If(compact_d1s_no_pair_field_sync_active) Then
+             hfb706_small_nocoul_tur0_relation_field_now = &
+                  hfb706_small_nocoul_tur0_relation_field_active(iiter) .And. &
+                  hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
+                  Size(hfb659_field_tur0) == nghl .And. &
+                  ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                  (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+                  (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+                  (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr)
              hfb676_small_nocoul_rho_power_field_active = hfb676_small_nocoul_rho_power_field_is_enabled() .And. &
                   hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                   Size(hfb676_field_rho0_sigma) == nghl .And. &
-                  ((.Not. coulomb_gaussian) .And. (icou == 0))
+                  ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                  (.Not. hfb706_small_nocoul_tur0_relation_field_now)
              If(hfb705_small_nocoul_rho_power_pretail_is_enabled()) Then
                 hfb676_small_nocoul_rho_power_field_active = &
                      hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                      Size(hfb676_field_rho0_sigma) == nghl .And. &
                      ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                     (.Not. hfb706_small_nocoul_tur0_relation_field_now) .And. &
                      hfb705_small_nocoul_rho_power_pretail_active(iiter)
              End If
-             If(hfb676_small_nocoul_rho_power_field_active) Then
+             If(hfb706_small_nocoul_tur0_relation_field_now) Then
+                field_scalars = 0.0_C_Double
+                field_scalars(5) = Real(Ctau(0), C_Double)
+                field_scalars(6) = Real(Ctau(1), C_Double)
+                field_scalars(11) = Real(hb0n, C_Double)
+                field_scalars(12) = Real(hb0p, C_Double)
+                field_scalars(14) = Real(sigma, C_Double)
+                field_scalars(16) = Real(facECM, C_Double)
+                Call gpu_state_sync_field_scalars(field_scalars, .True.)
+                Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
+             Else If(hfb676_small_nocoul_rho_power_field_active) Then
                 field_scalars = 0.0_C_Double
                 field_scalars(1) = Real(Crho(0), C_Double)
                 field_scalars(2) = Real(Crho(1), C_Double)
@@ -17381,23 +17405,44 @@ Contains
           Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays, gpu_state_sync_d1s_compact_field_arrays, &
                                        gpu_state_sync_d1s_compact_no_pair_field_arrays, &
                                        gpu_state_sync_field_scalars, &
-                                       gpu_state_sync_d1s_compact_no_pair_rho_power_field
+                                       gpu_state_sync_d1s_compact_no_pair_rho_power_field, &
+                                       gpu_state_sync_d1s_compact_no_pair_tur0_relation_field
           Real(C_Double) :: field_scalars(32)
 
           If((.Not. fields_synced_for_pack) .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
              If(compact_d1s_no_pair_field_sync_active) Then
+                hfb706_small_nocoul_tur0_relation_field_now = &
+                     hfb706_small_nocoul_tur0_relation_field_active(iiter) .And. &
+                     hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
+                     Size(hfb659_field_tur0) == nghl .And. &
+                     ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                     (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+                     (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+                     (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr)
                 hfb676_small_nocoul_rho_power_field_active = hfb676_small_nocoul_rho_power_field_is_enabled() .And. &
                      hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                      Size(hfb676_field_rho0_sigma) == nghl .And. &
-                     ((.Not. coulomb_gaussian) .And. (icou == 0))
+                     ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                     (.Not. hfb706_small_nocoul_tur0_relation_field_now)
                 If(hfb705_small_nocoul_rho_power_pretail_is_enabled()) Then
                    hfb676_small_nocoul_rho_power_field_active = &
                         hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                         Size(hfb676_field_rho0_sigma) == nghl .And. &
                         ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                        (.Not. hfb706_small_nocoul_tur0_relation_field_now) .And. &
                         hfb705_small_nocoul_rho_power_pretail_active(iiter)
                 End If
-                If(hfb676_small_nocoul_rho_power_field_active) Then
+                If(hfb706_small_nocoul_tur0_relation_field_now) Then
+                   field_scalars = 0.0_C_Double
+                   field_scalars(5) = Real(Ctau(0), C_Double)
+                   field_scalars(6) = Real(Ctau(1), C_Double)
+                   field_scalars(11) = Real(hb0n, C_Double)
+                   field_scalars(12) = Real(hb0p, C_Double)
+                   field_scalars(14) = Real(sigma, C_Double)
+                   field_scalars(16) = Real(facECM, C_Double)
+                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
+                   Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
+                Else If(hfb676_small_nocoul_rho_power_field_active) Then
                    field_scalars = 0.0_C_Double
                    field_scalars(1) = Real(Crho(0), C_Double)
                    field_scalars(2) = Real(Crho(1), C_Double)

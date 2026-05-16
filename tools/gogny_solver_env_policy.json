@@ -206,6 +206,11 @@
       "note": "HFB-676 default-off small-D1S no-Coulomb probe; uploads one CPU-authoritative rho0**sigma packet and forms the compact no-pair local field from resident ro/dj on device. It must remain opt-in until strict-row evidence proves it can replace the two-column CPU tUr packet."
     },
     {
+      "pattern": "^HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_(FIELD|MAX_ITER)$",
+      "status": "validation-opt-in",
+      "note": "HFB-706 default-off small-D1S no-Coulomb probe; uploads the CPU-authoritative tUr0 field and derives the D1S tUr1 relation from resident ro on device, optionally only through a configured iteration cutoff. It is a one-column transfer-reduction experiment and must not be promoted without strict-row evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_(PRETAIL|MAX_ITER)$",
       "status": "validation-opt-in",
       "note": "HFB-705 default-off small-D1S no-Coulomb hybrid probe; uses the one-column HFB-676 rho0**sigma packet only before a configured iteration cutoff, then falls back to the accepted CPU tUr0/tUr1 packet for the row-sensitive tail."

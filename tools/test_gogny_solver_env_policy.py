@@ -481,6 +481,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("double rho0_sigma = d_rho0_sigma[idx];", kernels)
         self.assertEqual(policy_statuses, {"validation-opt-in"})
 
+    def test_hfb706_small_nocoul_tur0_relation_field_is_opt_in_one_column_probe(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD")
+        }
+
+        self.assertIn("HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD", utilities)
+        self.assertIn("HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER", utilities)
+        self.assertIn("hfb706_small_nocoul_tur0_relation_field_enabled = .False.", utilities)
+        self.assertIn("hfb706_small_nocoul_tur0_relation_field_active(iiter)", solver)
+        self.assertIn("gpu_state_sync_d1s_compact_no_pair_tur0_relation_field", solver)
+        self.assertIn("state.field_arrays_d1s_compact_no_pair_tur0_relation", gpu_state)
+        self.assertIn("Int(c_nghl, i8) * 8_i8", gpu_state)
+        self.assertIn("gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin", bridge)
+        self.assertIn("k_unpack_d1s_no_pair_fields_tur0_relation_device_spin", kernels)
+        self.assertIn("tur1_density = __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);", kernels)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_hfb705_small_nocoul_rho_power_pretail_hybrid_is_opt_in(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
