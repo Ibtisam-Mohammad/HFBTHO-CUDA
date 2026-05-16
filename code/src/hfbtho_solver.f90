@@ -3223,6 +3223,7 @@ Contains
 	                                           hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled, &
 	                                           hfb752_force_family_static_alambda_pair_bulk_is_enabled, &
 	                                           hfb754_force_family_packet_source_default_is_enabled, &
+	                                           hfb755_force_family_builtin_source_default_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3362,6 +3363,8 @@ Contains
                hfb748_force_family_device_scalar_norm_active, hfb748_force_family_device_scalar_norm_pass, &
                hfb750_force_family_canonical_norm_qp_bulk_active, &
                hfb754_force_family_packet_source_default, &
+               hfb755_force_family_builtin_family, hfb755_force_family_chain_source_default, &
+               hfb755_force_family_chain_active, &
                hfb752_force_family_static_alambda_pair_bulk_pass, &
                gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
@@ -3536,8 +3539,22 @@ Contains
     takeover_blocks = 0
     use_device_hfb_build = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
+         (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
+    hfb755_force_family_chain_source_default = hfb755_force_family_builtin_source_default_is_enabled() .And. &
+         finite_range .And. hfb755_force_family_builtin_family .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. (debug_solver < 2)
+    hfb755_force_family_chain_active = hfb742_force_family_trajectory_probe_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default
     non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
-         (.Not. wel_file_read_attempted) .And. (.Not. hfb742_force_family_trajectory_probe_is_enabled())
+         (.Not. wel_file_read_attempted) .And. (.Not. hfb742_force_family_trajectory_probe_is_enabled()) .And. &
+         (.Not. hfb755_force_family_chain_source_default)
     large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -4108,8 +4125,9 @@ Contains
        Call Flush(6)
     End If
     hfb744_force_family_scalar_host_packet_active = use_device_hfb_build .And. (icanon == 0) .And. &
-         hfb742_force_family_trajectory_probe_is_enabled() .And. &
-         hfb744_force_family_scalar_host_packet_is_enabled() .And. &
+         hfb755_force_family_chain_active .And. &
+         (hfb744_force_family_scalar_host_packet_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default) .And. &
          finite_range .And. (Trim(skyrme) /= 'D1S') .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
@@ -4124,10 +4142,12 @@ Contains
        Call Flush(6)
     End If
     hfb745_force_family_scalar_host_packet_bulk_active = hfb744_force_family_scalar_host_packet_active .And. &
-         hfb745_force_family_scalar_host_packet_bulk_is_enabled()
+         (hfb745_force_family_scalar_host_packet_bulk_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default)
     hfb745_force_family_scalar_host_packet_bulk_ready = .False.
     hfb746_force_family_scalar_pair_bulk_active = hfb745_force_family_scalar_host_packet_bulk_active .And. &
-         hfb746_force_family_scalar_pair_bulk_is_enabled()
+         (hfb746_force_family_scalar_pair_bulk_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default)
 	    If(hfb745_force_family_scalar_host_packet_bulk_active .And. gogny_residency_trace_enabled_local) Then
 	       Write(*,'(a,4(a,i0,1x),6(a,l1,1x))') '[HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK]', &
 	            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
@@ -4146,9 +4166,10 @@ Contains
 	            'pair_bulk=', hfb746_force_family_scalar_pair_bulk_is_enabled(), &
 	            'use_device=', use_device_hfb_build
 	       Call Flush(6)
-	    End If
+    End If
     hfb754_force_family_packet_source_default = use_device_hfb_build .And. &
-         hfb754_force_family_packet_source_default_is_enabled() .And. &
+         (hfb754_force_family_packet_source_default_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default) .And. &
          finite_range .And. (Trim(skyrme) /= 'D1S') .And. (icou == 0) .And. &
          (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
@@ -4181,11 +4202,15 @@ Contains
        Call Flush(6)
     End If
     hfb747_force_family_final_packet_active = use_device_hfb_build .And. (icanon /= 0) .And. &
-         hfb742_force_family_trajectory_probe_is_enabled() .And. &
-         hfb744_force_family_scalar_host_packet_is_enabled() .And. &
-         hfb745_force_family_scalar_host_packet_bulk_is_enabled() .And. &
-         hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &
-         hfb747_force_family_final_packet_is_enabled() .And. &
+         hfb755_force_family_chain_active .And. &
+         (hfb744_force_family_scalar_host_packet_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default) .And. &
+         (hfb745_force_family_scalar_host_packet_bulk_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default) .And. &
+         (hfb746_force_family_scalar_pair_bulk_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default) .And. &
+         (hfb747_force_family_final_packet_is_enabled() .Or. &
+         hfb755_force_family_chain_source_default) .And. &
          finite_range .And. (Trim(skyrme) /= 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
          (n00 <= 12) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
@@ -26397,7 +26422,8 @@ Contains
 	                                 hfb744_force_family_scalar_host_packet_is_enabled, &
 	                                 hfb745_force_family_scalar_host_packet_bulk_is_enabled, &
 	                                 hfb746_force_family_scalar_pair_bulk_is_enabled, &
-	                                 hfb747_force_family_final_packet_is_enabled
+	                                 hfb747_force_family_final_packet_is_enabled, &
+	                                 hfb755_force_family_builtin_source_default_is_enabled
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
@@ -26476,6 +26502,8 @@ Contains
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: non_d1s_builtin_force_cpu_boundary
     Logical :: hfb753_force_family_iter_j_source_default
+    Logical :: hfb755_force_family_builtin_family
+    Logical :: hfb755_force_family_chain_source_default
     Logical :: gogny_finite_coulomb_trace_ready
     Logical :: thermal_hfbdiag_densit_gpu_active
     Logical :: read_wel_full_device_loop_active
@@ -26492,21 +26520,30 @@ Contains
 #endif
 
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
+         (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
     large_d1s_nocoul_expect_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (.Not. coulomb_gaussian) .And. (icou == 0) .And. densit_gpu_large_is_enabled() .And. &
          (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb755_force_family_chain_source_default = hfb755_force_family_builtin_source_default_is_enabled() .And. &
+         finite_range .And. hfb755_force_family_builtin_family .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+         (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         (.Not. force_cpu_densit_is_enabled())
     hfb753_force_family_iter_j_source_default = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
          (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
          (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
-         hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         ((hfb742_force_family_trajectory_probe_is_enabled() .And. &
          hfb744_force_family_scalar_host_packet_is_enabled() .And. &
          hfb745_force_family_scalar_host_packet_bulk_is_enabled() .And. &
          hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &
-         hfb747_force_family_final_packet_is_enabled()
+         hfb747_force_family_final_packet_is_enabled()) .Or. hfb755_force_family_chain_source_default)
     average_J=.True.
     ! <J^2> is a reporting observable and is not used to drive the
     ! self-consistent iteration. Keep historical behavior by default; allow an
@@ -26549,7 +26586,8 @@ Contains
     End If
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
-         (.Not. wel_file_read_attempted) .And. (.Not. hfb742_force_family_trajectory_probe_is_enabled())
+         (.Not. wel_file_read_attempted) .And. (.Not. hfb742_force_family_trajectory_probe_is_enabled()) .And. &
+         (.Not. hfb755_force_family_chain_source_default)
     thermal_hfbdiag_densit_gpu_active = basis == 1 .And. switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          finite_range .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &

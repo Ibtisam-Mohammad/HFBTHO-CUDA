@@ -499,11 +499,15 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
          (iLST == 0) .And. (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
          (.Not. canonical_wavefunctions) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
-         (kindhfb >= 0) .And. hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         (kindhfb >= 0) .And. &
+         ((hfb742_force_family_trajectory_probe_is_enabled() .And. &
          hfb744_force_family_scalar_host_packet_is_enabled() .And. &
          hfb745_force_family_scalar_host_packet_bulk_is_enabled() .And. &
          hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &
-         hfb747_force_family_final_packet_is_enabled()) Then
+         hfb747_force_family_final_packet_is_enabled()) .Or. &
+         (hfb755_force_family_builtin_source_default_is_enabled() .And. &
+         ((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p') .Or. &
+         (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N'))))) Then
        j_from_rkak = .True.
        j_device_rkak = .True.
     End If

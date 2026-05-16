@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 16:35 UTC
+Last updated: 2026-05-16 16:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-754 makes the accepted HFB748-HFB752
+Latest validation increment: HFB-755 promotes the row-clean built-in
+D1/D1p/D1N no-Coulomb source chain to guarded default behavior for small
+even-even, zero-temperature, no-WEL/no-blocking/no-constraint/no-projection
+runs while keeping CPU finite-range field/Broyden authority intact. The
+default-on switch `HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT` can be
+set to `0` to restore the conservative CPU-boundary fallback. An intermediate
+no-env attempt was rejected because final `<Jx^2>` stayed zero: the final-J
+owner still depended on the old explicit HFB747 env chain. HFB-755 repairs that
+by routing final `J_computeValue()` through the same device `rk/ak` path under
+the full guarded HFB755 runtime envelope. Fresh no-env Cr50 D1/D1p/D1N
+no-Coulomb runs are exact against CPU (`24/24`, `24/24`, `28/28`) with
+final-observable max diff `1.933e-12`, `1.023e-12`, and `0`; H2D/D2H is
+`1.726/8.240`, `1.726/8.239`, and `1.889/9.339 MiB`; GPU sampling is
+sustained. The remaining dominant transfer owner is still
+`densit.full_bulk_with_norm_sums`, followed by final-canonical QP publication
+and CPU `brin` mixing. Evidence:
+`metadata/hfb755_force_family_builtin_default.json`.
+
+Previous validation increment: HFB-754 makes the accepted HFB748-HFB752
 packetization source-default inside the already explicit
 HFB742/HFB744/HFB745/HFB746/HFB747 non-D1S force-family diagnostic chain. A
 current-source reduced-env Cr50 D1 control with only HFB742-HFB747 enabled was

@@ -491,6 +491,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled = .False.
   Logical, Save :: hfb752_force_family_static_alambda_pair_bulk_initialized = .False.
   Logical, Save :: hfb752_force_family_static_alambda_pair_bulk_enabled = .False.
+  Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
+  Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .True.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5174,6 +5176,25 @@ Contains
          hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &
          hfb747_force_family_final_packet_is_enabled()
   End Function hfb754_force_family_packet_source_default_is_enabled
+  !=======================================================================
+  !> Initialize guarded default-on built-in non-D1S force-family GPU chain.
+  !=======================================================================
+  Subroutine init_hfb755_force_family_builtin_source_default()
+    If(hfb755_force_family_builtin_source_default_initialized) Return
+
+    hfb755_force_family_builtin_source_default_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT', &
+         hfb755_force_family_builtin_source_default_enabled)
+    hfb755_force_family_builtin_source_default_initialized = .True.
+  End Subroutine init_hfb755_force_family_builtin_source_default
+  !=======================================================================
+  !> True unless the guarded D1/D1p/D1N built-in default is explicitly disabled.
+  !=======================================================================
+  Logical Function hfb755_force_family_builtin_source_default_is_enabled()
+    Call init_hfb755_force_family_builtin_source_default()
+    hfb755_force_family_builtin_source_default_is_enabled = &
+         hfb755_force_family_builtin_source_default_enabled
+  End Function hfb755_force_family_builtin_source_default_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

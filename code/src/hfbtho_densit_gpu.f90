@@ -6,13 +6,14 @@
 !------------------------------------------------------------------------------
 Module HFBTHO_Densit_GPU
   Use, Intrinsic :: IEEE_ARITHMETIC
-  Use UNEDF, Only : CpV0
+  Use UNEDF, Only : CpV0, finite_range, coulomb_gaussian
   Use HFBTHO_utilities
   Use HFBTHO_GPU
   Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                      bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                      Main_State, &
-                     switch_on_temperature, &
+                     switch_on_temperature, wel_file_read_attempted, nkblo_INI, n00, icou, skyrme, &
+                     DO_FITT, kindhfb, collective_inertia, fission_fragments, &
                      RVqpN, RVqpP, RUqpN, RUqpP, KpwiP, KpwiN, &
                      KqpN, KqpP, REqpN, REqpP, fn_T, fp_T, ala, &
                      tz, &
@@ -137,6 +138,7 @@ Contains
     Logical :: d1s_ro_only_spin_device_active
     Logical :: d1s_ro_dj_bulk_mirror_active
     Logical :: full_density_mirror_bulk_active
+    Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
@@ -776,6 +778,15 @@ Contains
        End If
 
        host_mirror_mode = get_densit_host_mirror_mode()
+       hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
+            (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
+       hfb755_force_family_full_density_bulk_default = &
+            hfb755_force_family_builtin_source_default_is_enabled() .And. &
+            finite_range .And. hfb755_force_family_builtin_family .And. (icou == 0) .And. &
+            (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+            (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. DO_FITT) .And. &
+            (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
        d1s_local_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
             host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
             host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
@@ -788,7 +799,8 @@ Contains
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
-            hfb754_force_family_packet_source_default_is_enabled())
+            hfb754_force_family_packet_source_default_is_enabled() .Or. &
+            hfb755_force_family_full_density_bulk_default)
        
        ! 4. Reduce normalization scalars on the device. On normal production
        ! paths the GPU also applies the normalization before the scalar D2H
@@ -924,7 +936,8 @@ Contains
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
-            hfb754_force_family_packet_source_default_is_enabled())
+            hfb754_force_family_packet_source_default_is_enabled() .Or. &
+            hfb755_force_family_full_density_bulk_default)
        If(host_mirror_mode /= densit_host_mirror_none .And. .Not. density_mirror_fused_with_sums) Then
           ! 6. Retrieve the host mirror needed by the active CPU path.
           If(d1s_ro_dj_bulk_mirror_active) Then

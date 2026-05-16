@@ -3980,6 +3980,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb752_force_family_static_alambda_pair_bulk_is_enabled() .Or. &", solver)
         self.assertIn("hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &", densit)
 
+    def test_hfb755_builtin_force_family_chain_is_guarded_source_default(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        moments = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT")
+        }
+
+        self.assertIn("hfb755_force_family_builtin_source_default_enabled = .True.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT'",
+            utilities,
+        )
+        self.assertIn("hfb755_force_family_chain_source_default", solver)
+        self.assertIn("hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1')", solver)
+        self.assertIn("(.Not. hfb755_force_family_chain_source_default)", solver)
+        self.assertIn("hfb755_force_family_chain_active", solver)
+        self.assertIn("hfb755_force_family_full_density_bulk_default", densit)
+        self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", densit)
+        self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", moments)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
     def test_hfb753_force_family_iter_j_is_source_default_under_existing_probe_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

@@ -824,6 +824,11 @@
       "pattern": "^HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK$",
       "status": "unsafe-probe",
       "note": "Default-off HFB752 diagnostic that preserves small non-D1S zero-pairing static scalar and ALambda selected-energy semantics while replacing the HFB751 static-plus-pair readbacks with one five-scalar D2H packet; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT$",
+      "status": "production-or-runner-mode",
+      "note": "Default-on, guarded D1/D1p/D1N no-Coulomb source-default chain. Setting this to 0 restores the conservative CPU-boundary fallback for this built-in force-family envelope."
     }
   ]
 }
