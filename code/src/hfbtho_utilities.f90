@@ -479,6 +479,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb745_force_family_scalar_host_packet_bulk_enabled = .False.
   Logical, Save :: hfb746_force_family_scalar_pair_bulk_initialized = .False.
   Logical, Save :: hfb746_force_family_scalar_pair_bulk_enabled = .False.
+  Logical, Save :: hfb747_force_family_final_packet_initialized = .False.
+  Logical, Save :: hfb747_force_family_final_packet_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5040,6 +5042,24 @@ Contains
     Call init_hfb746_force_family_scalar_pair_bulk()
     hfb746_force_family_scalar_pair_bulk_is_enabled = hfb746_force_family_scalar_pair_bulk_enabled
   End Function hfb746_force_family_scalar_pair_bulk_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family final canonical packet diagnostic
+  !=======================================================================
+  Subroutine init_hfb747_force_family_final_packet()
+    If(hfb747_force_family_final_packet_initialized) Return
+
+    hfb747_force_family_final_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET', &
+         hfb747_force_family_final_packet_enabled)
+    hfb747_force_family_final_packet_initialized = .True.
+  End Subroutine init_hfb747_force_family_final_packet
+  !=======================================================================
+  !> True only for unsafe HFB747 non-D1S final-canonical packet runs
+  !=======================================================================
+  Logical Function hfb747_force_family_final_packet_is_enabled()
+    Call init_hfb747_force_family_final_packet()
+    hfb747_force_family_final_packet_is_enabled = hfb747_force_family_final_packet_enabled
+  End Function hfb747_force_family_final_packet_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

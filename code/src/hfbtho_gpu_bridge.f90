@@ -837,12 +837,12 @@ Module HFBTHO_GPU
 	        End Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c
 
 	        Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
-	             packet_mode, thermal_temperature, info) &
+	             packet_mode, thermal_temperature, info, d_Vqp, d_Uqp, uv_offset, d_pn_all, d_qp_eval_all, qp_offset) &
 	             Bind(C, Name="gpu_diagonalize_brin_block_final_canonical_packet_cached_device")
 	            Use Iso_C_Binding
-	            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, packet_mode
+	            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, packet_mode, uv_offset, qp_offset
 	            Real(C_Double), Value :: al
-	            Type(C_Ptr), Value :: d_brin
+	            Type(C_Ptr), Value :: d_brin, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all
 	            Real(C_Double), Value :: thermal_temperature
 	            Integer(C_Int), Intent(Out) :: info
 	        End Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c
@@ -1551,7 +1551,8 @@ Contains
 	    ! ------------------------------------------------------------------
 	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
 	         h_rho, h_pn, h_qp_eval, h_vkmax, h_numax, info, packet_mode, &
-	         h_ak, h_can_orbitals, h_can_evvk, h_can_ek, h_can_dk, h_can_ovmax, h_can_numax, thermal_temperature)
+	         h_ak, h_can_orbitals, h_can_evvk, h_can_ek, h_can_dk, h_can_ovmax, h_can_numax, thermal_temperature, &
+	         d_Vqp, d_Uqp, uv_offset, d_pn_all, d_qp_eval_all, qp_offset)
 	      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
 	      Implicit None
 	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
@@ -1564,9 +1565,12 @@ Contains
 	      Real(8), Intent(Out), Optional :: h_can_orbitals(nd,nd), h_can_evvk(nd), h_can_ek(nd), h_can_dk(nd)
 	      Real(8), Intent(Out), Optional :: h_can_ovmax(nd), h_can_numax(nd)
 	      Real(8), Intent(In), Optional :: thermal_temperature
+	      Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all
+	      Integer, Intent(In), Optional :: uv_offset, qp_offset
 
-	      Type(C_Ptr) :: d_packet
+	      Type(C_Ptr) :: d_packet, d_Vqp_arg, d_Uqp_arg, d_pn_all_arg, d_qp_eval_all_arg
 	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_info
+	      Integer(C_Int) :: c_uv_offset, c_qp_offset
 	      Real(C_Double) :: c_thermal_temperature
 	      Integer :: audit_t0, rho_prefix_size, matrix_size, kappa_size, packet_size, i, j, idx, meta_offset
 	      Type(C_Ptr), Save :: h_packet_flat_ptr = C_NULL_PTR
@@ -1582,9 +1586,25 @@ Contains
 	      If(Present(packet_mode)) c_packet_mode = Int(packet_mode, C_Int)
 	      c_thermal_temperature = 0.0_C_Double
 	      If(Present(thermal_temperature)) c_thermal_temperature = Real(thermal_temperature, C_Double)
+	      d_Vqp_arg = C_NULL_PTR
+	      d_Uqp_arg = C_NULL_PTR
+	      d_pn_all_arg = C_NULL_PTR
+	      d_qp_eval_all_arg = C_NULL_PTR
+	      c_uv_offset = -1_C_Int
+	      c_qp_offset = -1_C_Int
+	      If(Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset) .And. &
+	           Present(d_pn_all) .And. Present(d_qp_eval_all) .And. Present(qp_offset)) Then
+	         d_Vqp_arg = d_Vqp
+	         d_Uqp_arg = d_Uqp
+	         d_pn_all_arg = d_pn_all
+	         d_qp_eval_all_arg = d_qp_eval_all
+	         c_uv_offset = Int(uv_offset, C_Int)
+	         c_qp_offset = Int(qp_offset, C_Int)
+	      End If
 
 	      Call gpu_diagonalize_brin_block_final_canonical_packet_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
-	           Real(al, C_Double), d_brin, c_packet_mode, c_thermal_temperature, c_info)
+	           Real(al, C_Double), d_brin, c_packet_mode, c_thermal_temperature, c_info, &
+	           d_Vqp_arg, d_Uqp_arg, c_uv_offset, d_pn_all_arg, d_qp_eval_all_arg, c_qp_offset)
 	      info = Int(c_info)
 
 	      If (info /= 0) Return
@@ -1826,15 +1846,20 @@ Contains
 	    ! caller-owned device buffer for later bulk publication.
 	    ! ------------------------------------------------------------------
 	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet_to_device(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
-	         packet_mode, d_packet_all, packet_offset, info, thermal_temperature)
+	         packet_mode, d_packet_all, packet_offset, info, thermal_temperature, &
+	         d_Vqp, d_Uqp, uv_offset, d_pn_all, d_qp_eval_all, qp_offset)
 	      Implicit None
 	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp, packet_mode, packet_offset
 	      Real(8), Intent(In) :: al
 	      Type(C_Ptr), Intent(In) :: d_brin, d_packet_all
 	      Integer, Intent(Out) :: info
 	      Real(8), Intent(In), Optional :: thermal_temperature
+	      Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all
+	      Integer, Intent(In), Optional :: uv_offset, qp_offset
 
+	      Type(C_Ptr) :: d_Vqp_arg, d_Uqp_arg, d_pn_all_arg, d_qp_eval_all_arg
 	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_packet_offset, c_info
+	      Integer(C_Int) :: c_uv_offset, c_qp_offset
 	      Real(C_Double) :: c_thermal_temperature
 	      Integer :: rho_prefix_size, matrix_size, kappa_size, packet_size
 
@@ -1846,9 +1871,25 @@ Contains
 	      c_packet_offset = Int(packet_offset, C_Int)
 	      c_thermal_temperature = 0.0_C_Double
 	      If(Present(thermal_temperature)) c_thermal_temperature = Real(thermal_temperature, C_Double)
+	      d_Vqp_arg = C_NULL_PTR
+	      d_Uqp_arg = C_NULL_PTR
+	      d_pn_all_arg = C_NULL_PTR
+	      d_qp_eval_all_arg = C_NULL_PTR
+	      c_uv_offset = -1_C_Int
+	      c_qp_offset = -1_C_Int
+	      If(Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset) .And. &
+	           Present(d_pn_all) .And. Present(d_qp_eval_all) .And. Present(qp_offset)) Then
+	         d_Vqp_arg = d_Vqp
+	         d_Uqp_arg = d_Uqp
+	         d_pn_all_arg = d_pn_all
+	         d_qp_eval_all_arg = d_qp_eval_all
+	         c_uv_offset = Int(uv_offset, C_Int)
+	         c_qp_offset = Int(qp_offset, C_Int)
+	      End If
 
 	      Call gpu_diagonalize_brin_block_final_canonical_packet_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
-	           Real(al, C_Double), d_brin, c_packet_mode, c_thermal_temperature, c_info)
+	           Real(al, C_Double), d_brin, c_packet_mode, c_thermal_temperature, c_info, &
+	           d_Vqp_arg, d_Uqp_arg, c_uv_offset, d_pn_all_arg, d_qp_eval_all_arg, c_qp_offset)
 	      info = Int(c_info)
 	      If(info /= 0) Return
 

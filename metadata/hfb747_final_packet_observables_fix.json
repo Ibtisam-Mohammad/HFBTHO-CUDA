@@ -1,0 +1,112 @@
+{
+  "issue": "HFB-747",
+  "title": "Default-off non-D1S no-Coulomb final packet with full final-observable parity",
+  "created_utc": "2026-05-16T15:10:00Z",
+  "base_commit": "9d7a269aae5e44636d555f9a2b1617b0fb5cf8e8",
+  "classification": "source-level residency progress; default-off unsafe probe, not broad publication promotion",
+  "source_change": {
+    "new_gate": "HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET",
+    "gate_status": "default-off unsafe-probe",
+    "active_scope": "non-D1S finite-range, no Coulomb, n00<=12, even-even, zero temperature, no WEL/restart special handling, no constraints/blocking/projection/canonical-wavefunction output/collective/fission/LN",
+    "requires_prior_force_family_gates": [
+      "HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE",
+      "HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET",
+      "HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK",
+      "HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK"
+    ],
+    "implemented": [
+      "Extends the small final-canonical packet to guarded non-D1S no-Coulomb final passes.",
+      "Keeps norm-improvement/ALambda on the proven full-QP path for non-D1S; the compact packet is final-pass only.",
+      "Publishes final packet QP columns/metadata to resident device buffers when the active tuple buffers exist.",
+      "Synchronizes final packet rk/ak back to device state and marks Gogny fields non-authoritative after host final observable use.",
+      "Computes HFB747 final Jx^2 from packet rk/ak instead of stale host QP arrays.",
+      "Recomputes canonical report quantities from packet density plus the original HFB field for HFB747 instead of trusting compact scalar projections.",
+      "Removes the temporary all-block CPU-shadow DSYEVD diagnostic from the production HFB747 path."
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "make -C code/src gpu",
+      "status": "passed",
+      "notes": "Known CUDA warning only: hfbtho_gpu_kernels.cu(2367) unused iz_abdc."
+    },
+    "policy_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "passed",
+      "tests": 180
+    },
+    "hfb747_cr50_d1_nocoul": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb747_final_packet_observables_fix_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1",
+      "status": "passed",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.3,
+      "energy": -366.444089,
+      "reference_energy": -366.444089,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "rows_status": 0,
+      "rows_reason": "exact_rows=24",
+      "final_observable_diff": 6.821210e-13,
+      "observable_notes": "Jx^2 rho/kappa, Sum canonical e_v*V^2_k, finite-range direct/exchange/total/pairing, lambda, radii, multipoles, entropy, and total energy match CPU within printed precision/roundoff.",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 60.0,
+      "gpu_max_util_pct": 72.0,
+      "transfer_h2d_mib": 1.726,
+      "transfer_d2h_mib": 10.389,
+      "top_transfers": [
+        "D2H:hfb746.force_family_scalar.pair_bulk:2.296 MiB/912x",
+        "D2H:hfbdiag.qp_vu_eval:1.577 MiB/680x",
+        "H2D:gamdel.brin_cpu_mix:0.937 MiB/23x"
+      ],
+      "eliminated_transfer": "D2H:hfbdiag.full_eigenvectors no longer appears with HFB747 enabled.",
+      "diagnostic_leakage": {
+        "hfb747_packet_cpu_shadow_present": false,
+        "j_device_rkak_fallback_present": false
+      }
+    },
+    "hfb746_default_off_control": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb747_observables_fix_hfb746_control_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1",
+      "status": "passed",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.5,
+      "energy": -366.444089,
+      "reference_energy": -366.444089,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "final_observable_diff": 9.999999e-07,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.940,
+      "transfer_d2h_mib": 12.054,
+      "hfb747_markers_present": false,
+      "top_transfer_1": "D2H:hfbdiag.full_eigenvectors:3.2MiB/714x"
+    }
+  },
+  "performance_delta_vs_hfb746_control": {
+    "d2h_mib_before": 12.054,
+    "d2h_mib_after": 10.389,
+    "d2h_reduction_mib": 1.665,
+    "d2h_reduction_pct": 13.8,
+    "h2d_mib_before": 0.940,
+    "h2d_mib_after": 1.726,
+    "total_transfer_mib_before": 12.994,
+    "total_transfer_mib_after": 12.115,
+    "total_transfer_reduction_pct": 6.8,
+    "elapsed_sec_before": 15.5,
+    "elapsed_sec_after": 15.3,
+    "speed_note": "Wall-time improvement is small for this n00=8 preflight because remaining D2H and CPU/GPU synchronization dominate."
+  },
+  "remaining_blockers": [
+    "HFB746 force-family scalar pair bulk remains the top D2H label: 912 small D2H calls / 2.296 MiB.",
+    "ALambda/full-QP path still emits hfbdiag.qp_vu_eval: 680 D2H calls / 1.577 MiB. HFB747 deliberately leaves this path untouched for non-D1S correctness.",
+    "Final/iterative density mirrors still emit ro/tau/dro/dj/aka/nablar/nablaz/spin-density D2H labels at 24 calls each.",
+    "HFB747 is validated only on the focused Cr50 D1 no-Coulomb preflight and must remain default-off until broader non-D1S, Coulomb, finite-temperature, blocking, constraints, restart/WEL, and larger-basis gates pass."
+  ],
+  "decision": {
+    "hfb108_publication_campaign_allowed": false,
+    "default_promotion_claim": false,
+    "accepted_progress": "A guarded non-D1S no-Coulomb final-packet path now removes final full-eigenvector D2H while preserving all checked final observables against CPU for the focused Cr50 D1 preflight.",
+    "next_physics_safe_target": "Eliminate or batch the HFB746 pair-bulk and ALambda qp_vu_eval traffic without changing particle-number trajectory, final rk/ak, canonical reports, Jx^2, finite-range components, or strict row behavior."
+  }
+}

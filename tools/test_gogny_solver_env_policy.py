@@ -1301,7 +1301,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
         self.assertIn("(Abs(ept(it)) < 0.0001_pr)", hfbdiag)
         self.assertIn("small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &", hfbdiag)
-        self.assertIn("(nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &", hfbdiag)
+        self.assertIn("(nd > 0) .And. finite_range .And. gogny_small_final_force_ok .And. &", hfbdiag)
         self.assertNotIn("(nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &\n\t\t\t                  small_final_icou2_vanishing_device_chain", hfbdiag)
         self.assertIn("small_final_icou2_vanishing_device_chain .And. &", hfbdiag)
         self.assertIn("small_final_icou2_metadata_chain = &\n\t\t\t            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain", hfbdiag)
@@ -1309,7 +1309,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
         self.assertIn("If(nd > 0) Then", hfbdiag)
         self.assertIn("Else If(small_final_canonical_vanishing_packet_chain) Then", hfbdiag)
-        self.assertIn("Else If(nd >= 3) Then", hfbdiag)
+        self.assertIn("Else If((nd >= 3) .Or. hfb747_force_family_final_packet_active) Then", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd", hfbdiag)
         self.assertIn("If(small_final_canonical_vanishing_packet_chain) final_canonical_packet_mode = 5", hfbdiag)
         self.assertIn("small_final_canonical_packet_entry_size = 6*nd", hfbdiag)
@@ -3104,7 +3104,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("thermal_temperature=Merge(temper, zero, &", bulk_call_body)
         self.assertIn("thermal_final_canonical_compact_ak_packet_chain .Or. &", bulk_call_body)
         self.assertIn("thermal_final_canonical_full_ak_packet_chain .Or. &", bulk_call_body)
-        self.assertIn("thermal_final_canonical_full_noak_packet_chain))", bulk_call_body)
+        self.assertIn("thermal_final_canonical_full_noak_packet_chain), &", bulk_call_body)
+        self.assertIn("d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active", bulk_call_body)
+        self.assertIn("d_pn_all=d_qp_pn_active, d_qp_eval_all=d_qp_eval_active", bulk_call_body)
         self.assertIn("Integer(ipr), Save :: small_final_packet_bulk_capacity = 0", solver)
         self.assertIn("small_final_packet_bulk_host_capacity", solver)
         self.assertIn("Type(C_PTR), Save :: d_small_final_packet_bulk = C_NULL_PTR", solver)
@@ -3824,6 +3826,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb746_force_family_scalar_pair_bulk_active", solver)
         self.assertIn("hfb746.force_family_scalar.pair_bulk", solver)
         self.assertIn("HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
+
+    def test_hfb747_force_family_final_packet_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        moments = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET")
+        }
+
+        self.assertIn("hfb747_force_family_final_packet_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET'",
+            utilities,
+        )
+        self.assertIn("hfb747_force_family_final_packet_active", solver)
+        self.assertIn("gogny_small_final_force_ok = (Trim(skyrme) == 'D1S') .Or. hfb747_force_family_final_packet_active", solver)
+        self.assertIn("(.Not. hfb747_force_family_final_packet_active) .And. &", solver)
+        self.assertIn("((nd >= 3) .Or. hfb747_force_family_final_packet_active) .And. &", solver)
+        self.assertIn("If(hfb747_force_family_final_packet_active) Then", solver)
+        self.assertIn("hfb747_force_family_final_packet_is_enabled()", moments)
+        self.assertIn("(Trim(skyrme) /= 'D1S')", moments)
+        self.assertIn("j_device_rkak = .True.", moments)
+        self.assertIn("HFB747_FORCE_FAMILY_FINAL_PACKET", solver)
+        self.assertNotIn("HFB747_PACKET_CPU_SHADOW", solver)
         self.assertIn("unsafe-probe", policy_statuses)
 
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:

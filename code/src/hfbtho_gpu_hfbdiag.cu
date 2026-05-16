@@ -1174,12 +1174,10 @@ __global__ void k_pack_final_paired_canonical_compact_report_ak_packet_block(
         for (int k = 0; k < nd; ++k) {
             int qp_col = nd + k;
             double u_row = d_hfb_eigenvectors[row + qp_col * nhfb];
-            double u_col = d_hfb_eigenvectors[col + qp_col * nhfb];
-            double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
             double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
-            kappa += u_row * v_col + v_row * u_col;
+            kappa += u_row * v_col;
         }
-        d_packet[idx] = -0.5 * kappa;
+        d_packet[idx] = -kappa;
         return;
     }
 
@@ -2182,7 +2180,13 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     double* d_brin,
     int packet_mode,
     double thermal_temperature,
-    int* info
+    int* info,
+    double* d_Vqp,
+    double* d_Uqp,
+    int uv_offset,
+    double* d_pn_all,
+    double* d_qp_eval_all,
+    int qp_offset
 ) {
     if (cusolverH == NULL) {
         gpu_solver_init();
@@ -2264,6 +2268,23 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
 
     CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
     if (*info != 0) return;
+
+    if (d_Vqp != nullptr && d_Uqp != nullptr &&
+        d_pn_all != nullptr && d_qp_eval_all != nullptr &&
+        uv_offset >= 0 && qp_offset >= 0) {
+        blocks = (nd * nd + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_extract_vu_and_store_qp_metadata_block<<<blocks, threads>>>(
+            nd, qp_offset, uv_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+            d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: final-canonical packet QP publish launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *info = -14;
+            return;
+        }
+    }
 
     if (packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 ||
         packet_mode == 7 || packet_mode == 8 || packet_mode == 10 || packet_mode == 11) {

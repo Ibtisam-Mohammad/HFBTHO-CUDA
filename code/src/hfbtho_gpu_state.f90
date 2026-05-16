@@ -685,6 +685,18 @@ Contains
     qp_scalar_metadata_ready(it) = .True.
   End Subroutine gpu_state_mark_qp_scalar_metadata_ready
 
+  Subroutine gpu_state_mark_qp_device_published(it, scalar_metadata_ready)
+    Integer(ipr), Intent(In) :: it
+    Logical, Intent(In), Optional :: scalar_metadata_ready
+
+    If (it < 1 .Or. it > 2) Return
+    qp_ready(it) = .True.
+    qp_structure_ready(it) = .True.
+    If(Present(scalar_metadata_ready)) Then
+       qp_scalar_metadata_ready(it) = scalar_metadata_ready
+    End If
+  End Subroutine gpu_state_mark_qp_device_published
+
   Subroutine gpu_state_mark_qp_active_tuple_dirty(it)
     Integer(ipr), Intent(In) :: it
 

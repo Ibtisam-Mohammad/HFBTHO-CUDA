@@ -794,6 +794,11 @@
       "pattern": "^HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK$",
       "status": "unsafe-probe",
       "note": "Default-off HFB746 diagnostic that packs the HFB745 non-D1S force-family pn/Eqp scalar host packet on device and copies it with one paired D2H; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB747 diagnostic that extends the small no-Coulomb final-canonical packet to non-D1S Gogny force-family runs after HFB746; not promotion evidence until CPU parity is broad."
     }
   ]
 }

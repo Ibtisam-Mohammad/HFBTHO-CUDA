@@ -414,7 +414,8 @@ Contains
     Use HFBTHO, Only : nb,id,ia,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,ept,nbx,Main_State,icou,skyrme, &
                        n00,switch_on_temperature,wel_file_read_attempted,nkblo_INI,DO_FITT, &
-                       collective_inertia,fission_fragments
+                       collective_inertia,fission_fragments,kindhfb,iLST,PNP_is_on,AMP_is_on, &
+                       canonical_wavefunctions,iproj_INI
     Use UNEDF, Only : finite_range,coulomb_gaussian
 #if(USE_GPU==1)
     Use, Intrinsic :: ISO_C_BINDING, Only : C_INT, C_DOUBLE, C_ASSOCIATED
@@ -491,6 +492,20 @@ Contains
          hfb680_thermal_final_packet_is_enabled()) Then
        j_from_rkak = .True.
        j_thermal_packet_cancel_guard = .True.
+    End If
+    If(finite_range .And. (Trim(skyrme) /= 'D1S') .And. (.Not. coulomb_gaussian) .And. &
+         (icou == 0) .And. (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
+         (iLST == 0) .And. (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. canonical_wavefunctions) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         hfb744_force_family_scalar_host_packet_is_enabled() .And. &
+         hfb745_force_family_scalar_host_packet_bulk_is_enabled() .And. &
+         hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &
+         hfb747_force_family_final_packet_is_enabled()) Then
+       j_from_rkak = .True.
+       j_device_rkak = .True.
     End If
 
     env_value = ''
