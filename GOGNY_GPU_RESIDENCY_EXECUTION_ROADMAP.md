@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 09:26 UTC
+Last updated: 2026-05-16 09:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-722 makes the density-normalization scalar
+Latest validation increment: HFB-723 removes the CPU decision point between
+density-sum reduction and density normalization on the normal Gogny GPU density
+path. The new `gpu_sum_and_normalize_density_pair` wrapper reduces raw
+`ro/dro` sums, computes the same `piu=2*tz/s` factors on device, applies the
+pair-density normalization on device, and only then copies the four raw sums
+back to host for existing `DNFactor`, `Sumnz`, `varmas`, `drhoi`, and reporting
+bookkeeping. The device validity flag now mirrors the Fortran guard:
+normalization is skipped unless `s` and `sd` are finite and `Abs(s)>Tiny`.
+Explicit density point-trace diagnostics keep the old sum-then-host-factor path
+so raw-density trace evidence remains comparable. Audited Cr50 D1S no-Coulomb
+remains `62/62` with the accepted near-threshold tail and
+`H2D/D2H=0.798/0.817 MiB`; Cr50 D1S `icou=-4` remains exact at `45/45` with
+`1.041/1.103 MiB`; Cr50 D1S T=1.5 remains exact at `31/31` with
+`0.022/0.040 MiB`. Default production-style runs remain sustained and
+solver-clean (`11.7s`, `9.6s`, `5.8s`). This is source-order/device-ownership
+progress, not a transfer-byte breakthrough: `densit.normalize_sums_device_norm_packet`
+still copies the four host bookkeeping scalars, and HFB-108 remains blocked by
+the repeated `densit.ro`/`densit.ro_dj_bulk` D2H plus compact no-pair field H2D
+fixed-point boundary.
+
+Previous validation increment: HFB-722 makes the density-normalization scalar
 copy explicit and reusable. `gpu_sum_density_columns` now lands its four
 normalization scalars in a cached pinned host packet, then publishes them to
 the existing Fortran output buffer without changing the density reduction

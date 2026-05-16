@@ -627,6 +627,17 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: sums_out(*)
         End Subroutine gpu_sum_density_columns
 
+        Subroutine gpu_sum_and_normalize_density_pair(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, sums_out) &
+             Bind(C, Name="gpu_sum_and_normalize_density_pair")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
+             Real(C_Double), Value :: tz_n, tz_p
+             Real(C_Double), Intent(Out) :: sums_out(*)
+        End Subroutine gpu_sum_and_normalize_density_pair
+
         Subroutine gpu_max_abs_matrix(n, d_values, max_abs_out) Bind(C, Name="gpu_max_abs_matrix")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n

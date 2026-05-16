@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-722 makes the density-normalization scalar D2H
+Latest compact update: HFB-723 removes the CPU round-trip between density-sum
+reduction and density normalization on the normal Gogny GPU density path. A new
+combined CUDA wrapper computes the raw normalization sums, derives the same
+`piu` factors on device, applies density normalization on device, and only then
+copies the four raw sums back for existing host bookkeeping. The device guard
+mirrors the Fortran normalization guard by requiring finite `s` and `sd` and
+`Abs(s)>Tiny`; explicit density point-trace diagnostics keep the old
+sum-before-normalize path so raw-density evidence remains comparable. Cr50 D1S
+no-Coulomb remains `62/62`, Cr50 D1S `icou=-4` remains exact at `45/45`, and
+Cr50 D1S T=1.5 remains exact at `31/31`; default production-style runs remain
+solver-clean (`11.7s`, `9.6s`, and `5.8s`, respectively). This is real
+source-order residency progress, but not a byte-count breakthrough: the four
+host bookkeeping scalars are still copied and HFB-108 remains blocked by
+repeated density/local-field fixed-point traffic.
+
+Previous compact update: HFB-722 makes the density-normalization scalar D2H
 packet explicit and reusable. `gpu_sum_density_columns` now copies its four
 normalization scalars through a cached pinned host packet and audits the hidden
 copy as `densit.normalize_sums_packet`; `gpu_max_abs_matrix` reuses the same

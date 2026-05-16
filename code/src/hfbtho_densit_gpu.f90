@@ -92,7 +92,7 @@ Contains
     Logical :: d1s_local_mirror_active, d1s_local_no_tau_mirror_active
     Logical :: d1s_ro_only_spin_device_active
     Logical :: d1s_ro_dj_bulk_mirror_active
-    Logical :: densit_pair_launch
+    Logical :: densit_pair_launch, density_normalized_on_device
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
@@ -120,6 +120,7 @@ Contains
     Real(pr) :: qp_trace_scalar(1)
 
     success = .False.
+    density_normalized_on_device = .False.
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
     trace_env_value = ''
     trace_env_len = 0
@@ -728,8 +729,18 @@ Contains
                 d_id, d_ia, d_ns, c_n_RVqp_n, c_n_RVqp_p, Int(dim_QHLA_1, C_Int))
        End If
        
-       ! 4. Reduce normalization scalars on the device
-       Call gpu_sum_density_columns(c_nghl, d_ro_persist, d_dro_persist, density_sums)
+       ! 4. Reduce normalization scalars on the device. On normal production
+       ! paths the GPU also applies the normalization before the scalar D2H
+       ! readback, avoiding a CPU round-trip between reduction and scaling.
+       If(gogny_densit_point_trace) Then
+          Call gpu_sum_density_columns(c_nghl, d_ro_persist, d_dro_persist, density_sums)
+       Else
+          Call gpu_sum_and_normalize_density_pair(c_nghl, d_ro_persist, d_tau_persist, d_dro_persist, &
+               d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, &
+               d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
+               Real(tz(1), C_Double), Real(tz(2), C_Double), density_sums)
+          density_normalized_on_device = .True.
+       End If
        If(gogny_densit_point_trace) Then
           Write(*,'(a,1x,4(a,es24.16,1x),3(a,i0,1x))') '[GOGNY_DENSIT_SUMS]', &
                'sum_ro_n=', density_sums(1), 'sum_ro_p=', density_sums(2), &
@@ -798,9 +809,11 @@ Contains
        End Do
 
        ! Normalize both isospin columns in one launch using the same piu factors.
-       Call gpu_normalize_density_pair(d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
-            d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
-            d_wdcori_persist, trace_norm_piu(1), trace_norm_piu(2), c_nghl)
+       If(.Not. density_normalized_on_device) Then
+          Call gpu_normalize_density_pair(d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
+               d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
+               d_wdcori_persist, trace_norm_piu(1), trace_norm_piu(2), c_nghl)
+       End If
        
        DNFactor(3) = DNFactor(1) + DNFactor(2)
        

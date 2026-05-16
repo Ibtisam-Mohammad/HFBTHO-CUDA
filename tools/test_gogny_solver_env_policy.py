@@ -2530,6 +2530,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMemcpy(sums_out", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_density_sum_device_normalize_removes_cpu_roundtrip_on_default_path(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_sum_and_normalize_density_pair(", 1)[1].split(
+            "void gpu_max_abs_matrix", 1
+        )[0]
+        self.assertIn("Subroutine gpu_sum_and_normalize_density_pair", bridge)
+        self.assertIn("Call gpu_sum_and_normalize_density_pair", densit)
+        self.assertIn("density_normalized_on_device = .True.", densit)
+        self.assertIn("If(gogny_densit_point_trace) Then", densit)
+        self.assertIn("If(.Not. density_normalized_on_device) Then", densit)
+        self.assertIn("k_finalize_density_columns_and_norm_factors", reductions)
+        self.assertIn("k_normalize_density_pair_from_device_factors", reductions)
+        self.assertIn("isfinite(sd_n)", reductions)
+        self.assertIn("isfinite(sd_p)", reductions)
+        self.assertIn("densit.normalize_sums_device_norm_packet", body)
+        self.assertLess(
+            body.index("k_normalize_density_pair_from_device_factors"),
+            body.index("cudaMemcpy(h_out, d_density_sums_cached + 4 * blocks"),
+        )
+        self.assertIn("d_density_sums_cached + 4 * blocks + 4", body)
+        self.assertNotIn("cudaDeviceSynchronize()", body)
+
     def test_qp_static_zero_temp_reductions_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_static_zero_temp_reductions(", 1)[1].split(

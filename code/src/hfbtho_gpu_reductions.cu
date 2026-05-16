@@ -6,6 +6,7 @@
 #include <time.h>
 #include <stdint.h>
 #include <string.h>
+#include <float.h>
 
 static double* d_last_bound_enb_cached = nullptr;
 static size_t d_last_bound_enb_size_cached = 0;
@@ -1523,6 +1524,72 @@ __global__ void k_finalize_density_columns(int partial_count, const double* d_pa
         sum += partial[i];
     }
     d_out[4 * partial_count + col] = sum;
+}
+
+__global__ void k_finalize_density_columns_and_norm_factors(int partial_count, const double* d_partials,
+                                                            double tz_n, double tz_p, double* d_out) {
+    int lane = threadIdx.x;
+    if (partial_count <= 0) return;
+
+    if (lane < 4) {
+        const double* partial = d_partials + lane * partial_count;
+        double sum = 0.0;
+        for (int i = 0; i < partial_count; ++i) {
+            sum += partial[i];
+        }
+        d_out[4 * partial_count + lane] = sum;
+    }
+    __syncthreads();
+
+    if (lane == 4) {
+        const double sum_ro_n = d_out[4 * partial_count];
+        const double sum_ro_p = d_out[4 * partial_count + 1];
+        const double sum_dro_n = d_out[4 * partial_count + 2];
+        const double sum_dro_p = d_out[4 * partial_count + 3];
+        const double s_n = 2.0 * sum_ro_n;
+        const double s_p = 2.0 * sum_ro_p;
+        const double sd_n = 4.0 * sum_dro_n;
+        const double sd_p = 4.0 * sum_dro_p;
+        const bool valid_n = isfinite(s_n) && isfinite(sd_n) && (fabs(s_n) > DBL_MIN);
+        const bool valid_p = isfinite(s_p) && isfinite(sd_p) && (fabs(s_p) > DBL_MIN);
+        d_out[4 * partial_count + 4] = valid_n ? ((2.0 * tz_n) / s_n) : 0.0;
+        d_out[4 * partial_count + 5] = valid_p ? ((2.0 * tz_p) / s_p) : 0.0;
+        d_out[4 * partial_count + 6] = (valid_n && valid_p) ? 1.0 : 0.0;
+    }
+}
+
+__global__ void k_normalize_density_pair_from_device_factors(
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    const double* d_wdcori, const double* d_norm_factors, int nghl
+) {
+    if (d_norm_factors[2] < 0.5) return;
+
+    int global_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = 2 * nghl;
+    if (global_idx >= total) return;
+
+    int local_idx = global_idx;
+    double piu = d_norm_factors[0];
+    if (global_idx >= nghl) {
+        local_idx = global_idx - nghl;
+        piu = d_norm_factors[1];
+    }
+
+    double factor = d_wdcori[local_idx] * piu;
+    d_ro[global_idx] *= factor;
+    d_tau[global_idx] *= factor;
+    d_aka[global_idx] *= (0.5 * factor);
+    d_szfi[global_idx] *= factor;
+    d_sfiz[global_idx] *= factor;
+    d_srfi[global_idx] *= factor;
+    d_sfir[global_idx] *= factor;
+
+    double factor2 = 2.0 * factor;
+    d_dro[global_idx] *= factor2;
+    d_dj[global_idx] *= factor2;
+    d_nablar[global_idx] *= factor2;
+    d_nablaz[global_idx] *= factor2;
 }
 
 __global__ void k_max_abs_values(int n, const double* d_values, double* d_out) {
@@ -3086,6 +3153,82 @@ extern "C" {
             return;
         }
         gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+        memcpy(sums_out, h_out, out_bytes);
+    }
+
+    void gpu_sum_and_normalize_density_pair(int nghl,
+                                            double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+                                            double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
+                                            double* d_srfi, double* d_sfir, double* d_wdcori,
+                                            double tz_n, double tz_p, double* sums_out) {
+        if (sums_out == nullptr) return;
+        sums_out[0] = 0.0;
+        sums_out[1] = 0.0;
+        sums_out[2] = 0.0;
+        sums_out[3] = 0.0;
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+        double* h_out = gpu_density_scalar_host_out_buffer(4);
+        if (h_out == nullptr) return;
+
+        const size_t required_count = (size_t)(4 * blocks + 7);
+        if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
+            if (d_density_sums_cached != nullptr) {
+                cudaFree(d_density_sums_cached);
+                d_density_sums_cached = nullptr;
+                d_density_sums_count_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_sums_cached, required_count * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair scratch allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+            d_density_sums_count_cached = required_count;
+        }
+
+        k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair sum launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+        k_finalize_density_columns_and_norm_factors<<<1, 7>>>(blocks, d_density_sums_cached, tz_n, tz_p,
+                                                              d_density_sums_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair finalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+
+        const int total = 2 * nghl;
+        int norm_blocks = (total + threads - 1) / threads;
+        if (norm_blocks < 1) norm_blocks = 1;
+        k_normalize_density_pair_from_device_factors<<<norm_blocks, threads>>>(
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_wdcori, d_density_sums_cached + 4 * blocks + 4, nghl);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair normalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+
+        const size_t out_bytes = 4 * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + 4 * blocks,
+                                          out_bytes, cudaMemcpyDeviceToHost);
+        if (copy_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair result copy failed: %s\n",
+                    cudaGetErrorString(copy_err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_device_norm_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         memcpy(sums_out, h_out, out_bytes);
     }
