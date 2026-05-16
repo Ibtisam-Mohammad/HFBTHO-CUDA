@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 19:19 UTC
+Last updated: 2026-05-16 19:34 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-768 promotes the guarded HFB106 built-in
+Latest validation increment: HFB-769 removes the guarded HFB106 built-in
+D1/D1p/D1N force-family density mirror now that HFB-768 makes the local-field
+producer device-authoritative in the same no-Coulomb zero-coupling envelope.
+The default HFB106 opt-in path now uses `densit_host_mirror_none`, computes
+expectation scalars and final observables from resident GPU reductions, and
+keeps HFB-768 shadow mode plus `HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE=0` and
+`HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0` as explicit regression exits. Cr50
+D1/D1p/D1N HFB106 opt-ins remain exact against CPU (`24/24`, `24/24`, `28/28`)
+with final-observable max diff `2.797e-11`, `3.809e-11`, and `1.262e-10`.
+H2D/D2H is now `0.429/0.143`, `0.429/0.142`, and `0.429/0.149 MiB`;
+`densit.ro_dj_bulk_with_norm_sums` is absent and the only repeated density
+D2H is the tiny `densit.normalize_sums_device_norm_packet` scalar packet
+(`0.001 MiB`). HFB-769 opt-out restores `D2H=1.315 MiB`; HFB-768 device-field
+opt-out restores `H2D/D2H=0.990/1.315 MiB` and the compact field upload,
+confirming the new mirror-none path is isolated behind upstream device-field
+authority. Remaining top ownership boundaries are final-only `rk/ak` H2D,
+final HFBdiag packets, tiny deferred `si`, READ/WEL,
+blocking/finite-temperature/constraint/Coulomb variants, and broader nuclei.
+Evidence: `metadata/hfb769_force_family_mirror_none.json`.
+
+Previous validation increment: HFB-768 promotes the guarded HFB106 built-in
 D1/D1p/D1N force-family local-field producer to device ownership inside the
 same no-Coulomb force-family `ro/dj` density envelope. The default path now
 launches `gpu_launch_field_skyrme_d1s_no_pair_compact()` from resident density,
@@ -5946,6 +5966,20 @@ Immediate next milestone:
   label is absent and the new
   `state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed` label
   carries `0.562`, `0.562`, and `0.659 MiB`.
+- [x] HFB-768: promote the guarded HFB106 D1/D1p/D1N force-family local-field
+  producer to device ownership after the HFB-767 compact field inputs are
+  resident. Cr50 D1/D1p/D1N HFB106 opt-ins remain exact; total H2D/D2H becomes
+  `0.429/1.315`, `0.429/1.314`, and `0.429/1.516 MiB`, and the repeated
+  `state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed` H2D
+  label is absent. Shadow mode and `HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0`
+  preserve CPU-authoritative regression paths.
+- [x] HFB-769: remove the guarded HFB106 D1/D1p/D1N force-family `ro/dj`
+  density mirror once HFB-768 device fields own the local-field producer.
+  Cr50 D1/D1p/D1N HFB106 opt-ins remain exact; total H2D/D2H becomes
+  `0.429/0.143`, `0.429/0.142`, and `0.429/0.149 MiB`, and
+  `densit.ro_dj_bulk_with_norm_sums` is absent from the accepted roots. The
+  only repeated density D2H left is the tiny normalization scalar packet, and
+  `HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE=0` restores the prior ro/dj mirror.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

@@ -4102,11 +4102,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
         self.assertIn("HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW", solver)
         self.assertIn("HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD", solver)
+        self.assertIn("HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE", solver)
         self.assertIn("hfb768_force_family_field_shadow_active", solver)
         self.assertIn("hfb768_force_family_device_field_active", solver)
         self.assertIn("hfb768_force_family_field_envelope", solver)
         self.assertIn("hfb768_force_family_compact_field_active", solver)
         self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_force_family_ro_dj", solver)
+        self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_none", solver)
         self.assertIn("gogny_large_gpu_field_shadow_in_range(iiter)", solver)
         self.assertIn(
             "hfb312_d1s_compact_no_pair_field_active .Or. hfb768_force_family_compact_field_active",
@@ -4122,6 +4124,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("source=compact_no_pair_device_shadow_cpu_field_authoritative", solver)
         self.assertIn("[HFB768_FORCE_FAMILY_DEVICE_FIELD]", solver)
         self.assertIn("source=compact_no_pair_device_field_cpu_loop_skipped", solver)
+
+    def test_hfb769_force_family_mirror_none_removes_ro_dj_density_boundary(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE", solver)
+        self.assertIn("hfb769_force_family_mirror_none_enabled = .True.", solver)
+        self.assertIn("hfb769_force_family_mirror_none_active = hfb769_force_family_mirror_none_enabled .And. &", solver)
+        self.assertIn("hfb768_force_family_device_field_enabled_expect .And. &", solver)
+        self.assertIn("(.Not. hfb768_force_family_field_shadow_requested_expect) .And. &", solver)
+        self.assertIn("force_family_ro_dj_density_active", solver)
+        self.assertIn("gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb769_force_family_mirror_none_active", solver)
+        self.assertIn("hfb769_force_family_mirror_none_active = hfb769_force_family_mirror_none_active .And. &", solver)
+        self.assertIn("Else If(hfb769_force_family_mirror_none_active) Then", solver)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_none)", solver)
+        self.assertIn("[HFB769_FORCE_FAMILY_MIRROR_NONE]", solver)
+        self.assertIn("source=resident_density_no_host_ro_dj", solver)
+        self.assertIn("hfb769_force_family_mirror_none_enabled .And. hfb768_force_family_device_field_enabled .And. &", solver)
+        self.assertIn("(.Not. hfb768_force_family_field_shadow_active) .And. &", solver)
 
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

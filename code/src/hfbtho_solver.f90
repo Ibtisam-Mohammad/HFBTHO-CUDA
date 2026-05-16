@@ -15015,6 +15015,7 @@ Contains
     Logical :: hfb768_force_family_compact_field_active
     Logical :: hfb768_force_family_field_envelope
     Logical :: hfb768_force_family_device_field_enabled
+    Logical :: hfb769_force_family_mirror_none_enabled
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb670_small_nocoul_residual_tail_now
@@ -15054,6 +15055,7 @@ Contains
     hfb768_force_family_compact_field_active = .False.
     hfb768_force_family_field_envelope = .False.
     hfb768_force_family_device_field_enabled = .True.
+    hfb769_force_family_mirror_none_enabled = .True.
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
@@ -15338,12 +15340,28 @@ Contains
           hfb768_force_family_device_field_enabled = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb769_force_family_mirror_none_enabled = .False.
+       Case('1','t','T','y','Y')
+          hfb769_force_family_mirror_none_enabled = .True.
+       End Select
+    End If
     hfb768_force_family_field_envelope = &
          finite_range .And. (n00 <= 12) .And. &
          ((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p') .Or. &
           (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')) .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
-         (get_densit_host_mirror_mode() == densit_host_mirror_force_family_ro_dj) .And. &
+         ((get_densit_host_mirror_mode() == densit_host_mirror_force_family_ro_dj) .Or. &
+         (hfb769_force_family_mirror_none_enabled .And. hfb768_force_family_device_field_enabled .And. &
+         (.Not. hfb768_force_family_field_shadow_active) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none))) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
@@ -26757,6 +26775,10 @@ Contains
     Logical :: hfb106_d1_device_field_requested_expect, hfb106_d1p_device_field_requested_expect
     Logical :: hfb106_d1n_device_field_requested_expect, hfb106_force_family_device_field_requested_expect
     Logical :: force_family_ro_dj_density_active
+    Logical :: hfb768_force_family_device_field_enabled_expect
+    Logical :: hfb768_force_family_field_shadow_requested_expect
+    Logical :: hfb769_force_family_mirror_none_enabled
+    Logical :: hfb769_force_family_mirror_none_active
     Character(Len=32) :: hfb106_env_value
     Character(Len=48) :: hfb106_final_rkak_label
 #ifdef USE_GPU
@@ -26865,6 +26887,10 @@ Contains
     hfb106_d1n_device_field_requested_expect = .False.
     hfb106_force_family_device_field_requested_expect = .False.
     force_family_ro_dj_density_active = .False.
+    hfb768_force_family_device_field_enabled_expect = .True.
+    hfb768_force_family_field_shadow_requested_expect = .False.
+    hfb769_force_family_mirror_none_enabled = .True.
+    hfb769_force_family_mirror_none_active = .False.
     hfb106_final_rkak_label = 'hfb106.final_expect_rkak'
     hfb659_ro_only_spin_device_active = .False.
     hfb106_env_value = ''
@@ -26960,6 +26986,43 @@ Contains
     If(hfb106_d1n_final_field_requested) Then
        hfb106_d1_final_field_refresh_active = .True.
        hfb106_final_rkak_label = 'hfb106.d1n.final_expect_rkak'
+    End If
+    hfb106_env_value = ''
+    hfb106_env_length = 0
+    hfb106_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', hfb106_env_value, &
+         Length=hfb106_env_length, Status=hfb106_env_status)
+    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
+       Select Case(hfb106_env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb768_force_family_field_shadow_requested_expect = .True.
+       End Select
+    End If
+    hfb106_env_value = ''
+    hfb106_env_length = 0
+    hfb106_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', hfb106_env_value, &
+         Length=hfb106_env_length, Status=hfb106_env_status)
+    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
+       Select Case(hfb106_env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb768_force_family_device_field_enabled_expect = .False.
+       Case('1','t','T','y','Y')
+          hfb768_force_family_device_field_enabled_expect = .True.
+       End Select
+    End If
+    hfb106_env_value = ''
+    hfb106_env_length = 0
+    hfb106_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', hfb106_env_value, &
+         Length=hfb106_env_length, Status=hfb106_env_status)
+    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
+       Select Case(hfb106_env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb769_force_family_mirror_none_enabled = .False.
+       Case('1','t','T','y','Y')
+          hfb769_force_family_mirror_none_enabled = .True.
+       End Select
     End If
     hfb106_force_family_device_field_requested_expect = hfb106_d1_device_field_requested_expect .Or. &
          hfb106_d1p_device_field_requested_expect .Or. hfb106_d1n_device_field_requested_expect
@@ -27111,6 +27174,10 @@ Contains
                                  (Abs(CJ(0)) <= 1.0e-12_pr) .And. (Abs(CJ(1)) <= 1.0e-12_pr) .And. &
                                  (Abs(Cnrho(0)) <= 1.0e-12_pr) .And. (Abs(Cnrho(1)) <= 1.0e-12_pr) .And. &
                                  (Abs(Cjdr(0)) <= 1.0e-12_pr) .And. (Abs(Cjdr(1)) <= 1.0e-12_pr)
+    hfb769_force_family_mirror_none_active = hfb769_force_family_mirror_none_enabled .And. &
+                                 hfb768_force_family_device_field_enabled_expect .And. &
+                                 (.Not. hfb768_force_family_field_shadow_requested_expect) .And. &
+                                 force_family_ro_dj_density_active
     hfb671_small_nocoul_ro_only_spin_default_active = &
                                  d1s_nocoul_no_tau_kinetic_active .And. (.Not. lpr) .And. (n00 <= 12) .And. &
                                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
@@ -27157,9 +27224,12 @@ Contains
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. icou2_expect_scalar_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. coulg_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb769_force_family_mirror_none_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
     large_gogny_expect_takeover_active = large_gogny_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
+    hfb769_force_family_mirror_none_active = hfb769_force_family_mirror_none_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
 #endif
     If(expect_trace_enabled) Then
        Write(*,'(a,2(a,i0,1x),3(a,l1,1x))') '[EXPECT_TRACE] begin', ' basis=', basis, ' n00=', n00, &
@@ -27269,6 +27339,8 @@ Contains
        Else
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
        End If
+    Else If(hfb769_force_family_mirror_none_active) Then
+       Call set_densit_host_mirror_mode(densit_host_mirror_none)
     Else If(force_family_ro_dj_density_active) Then
        Call set_densit_host_mirror_mode(densit_host_mirror_force_family_ro_dj)
     Else If(gpu_expect_takeover_active) Then
@@ -27285,6 +27357,15 @@ Contains
        Call set_densit_host_mirror_mode(densit_host_mirror_none)
     Else
        Call set_densit_host_mirror_mode(densit_host_mirror_full)
+    End If
+    If(hfb769_force_family_mirror_none_active .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none)) Then
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB769_FORCE_FAMILY_MIRROR_NONE]', &
+               'iter=', iiter, 'force=', Trim(skyrme), &
+               'source=resident_density_no_host_ro_dj'
+          Flush(iw)
+       End Do
     End If
     hfb659_ro_only_spin_device_active = hfb659_ro_only_spin_device_requested .And. &
          hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &

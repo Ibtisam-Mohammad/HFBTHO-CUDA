@@ -1,0 +1,236 @@
+{
+  "id": "HFB-769",
+  "title": "Remove guarded force-family density mirror after device-field ownership",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "The guarded HFB106 D1/D1p/D1N no-Coulomb force-family device-field path now keeps density resident through expect/field ownership. Once HFB-768 device local fields are enabled and shadow mode is off, expect selects densit_host_mirror_none, uses resident GPU reductions for coordinate-space observables, and removes the repeated ro/dj density D2H mirror.",
+  "physics_envelope": {
+    "forces": [
+      "D1",
+      "D1p",
+      "D1P",
+      "D1N"
+    ],
+    "conditions": [
+      "finite_range",
+      "n00 <= 12",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "HFB106 D1/D1p/D1N device-field request active",
+      "HFB755 force-family source-default chain active",
+      "HFB768 device-field owner enabled",
+      "HFB768 force-family field shadow not requested",
+      "zero temperature",
+      "no READ/WEL",
+      "no constraints",
+      "no blocking",
+      "no pairing regularization",
+      "use_TMR_pairing == 0",
+      "no projection-like runtime",
+      "no DO_FITT",
+      "no collective inertia",
+      "no fission fragments",
+      "kindhfb >= 0",
+      "zero omitted local EDF and pairing couplings: Ctau, CpV0, CpV1, CrDr, CJ, Cnrho, Cjdr"
+    ],
+    "resident_expect_contract": "Kinetic, local EDF, pairing, ro-scalar, multipole, and finite-range final observables are supplied by existing resident GPU reductions or resident Gogny device fields; the CPU coordinate-space loop is skipped in the accepted envelope.",
+    "regression_exits": [
+      "HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE=0 restores the prior ro/dj density mirror.",
+      "HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0 disables mirror-none because CPU field authority still needs host ro/dj.",
+      "HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW=1 keeps CPU field authority and blocks mirror-none."
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": "Adds HFB-769 mirror-none gating in expect(), reads the HFB-768 device/shadow switches for consistency, ORs the force-family path into GPU expect takeover, selects densit_host_mirror_none only when HFB-768 device fields own the local-field producer, and allows the HFB-768 field envelope to run from mirror-none density."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "details": "Registers HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE as a production/runner opt-out switch."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": "Adds structural coverage for HFB-769 default-on gating, HFB-768 dependency, shadow protection, mirror-none selection, marker emission, and field-envelope compatibility."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "details": "Updates the compact tracker and force-family capability board with HFB-769 evidence."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": "Updates the active roadmap, checklist, and remaining force-family ownership blockers."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 198,
+        "elapsed_sec": 2.184
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed": "1:19.84",
+      "max_rss_kb": 675744,
+      "warnings": [
+        "hfbtho_gpu_kernels.cu(2421): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb769_d1_force_family_mirror_none_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": "2.796696e-11",
+        "elapsed_solver_sec": 15.8,
+        "wall_time": "0:17.79",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.3,
+        "gpu_mean_util_pct": 66.0,
+        "gpu_max_util_pct": 78,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.429,
+        "d2h_mib": 0.143,
+        "transfer_time_sec": 0.641794,
+        "top_transfers": [
+          "H2D:hfb106.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.final_expect_rkak.ak:0.2MiB/1x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ],
+        "repeated_density_transfer": "D2H:densit.normalize_sums_device_norm_packet:0.001MiB/24x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb769_d1p_force_family_mirror_none_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": "3.808509e-11",
+        "elapsed_solver_sec": 15.0,
+        "wall_time": "0:16.80",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.0,
+        "gpu_max_util_pct": 77,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.429,
+        "d2h_mib": 0.142,
+        "transfer_time_sec": 0.629984,
+        "top_transfers": [
+          "H2D:hfb106.d1p.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.d1p.final_expect_rkak.ak:0.2MiB/1x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ],
+        "repeated_density_transfer": "D2H:densit.normalize_sums_device_norm_packet:0.001MiB/24x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb769_d1n_force_family_mirror_none_20260516",
+        "status": 0,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": "1.261924e-10",
+        "elapsed_solver_sec": 16.2,
+        "wall_time": "0:17.68",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.4,
+        "gpu_mean_util_pct": 67.8,
+        "gpu_max_util_pct": 78,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.429,
+        "d2h_mib": 0.149,
+        "transfer_time_sec": 0.675585,
+        "top_transfers": [
+          "H2D:hfb106.d1n.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.d1n.final_expect_rkak.ak:0.2MiB/1x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ],
+        "repeated_density_transfer": "D2H:densit.normalize_sums_device_norm_packet:0.001MiB/28x"
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb769_d1_force_family_mirror_none_optout_20260516",
+        "env": "HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE=0",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": "2.796696e-11",
+        "h2d_mib": 0.429,
+        "d2h_mib": 1.315,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:1.2MiB/24x",
+          "H2D:hfb106.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.final_expect_rkak.ak:0.2MiB/1x"
+        ],
+        "purpose": "Confirms HFB-769 opt-out restores the prior ro/dj density D2H boundary."
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb769_d1_force_family_hfb768_device_optout_20260516",
+        "env": "HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": "4.240519e-11",
+        "h2d_mib": 0.990,
+        "d2h_mib": 1.315,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:1.2MiB/24x",
+          "H2D:state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed:0.6MiB/23x",
+          "H2D:hfb106.final_expect_rkak.rk:0.2MiB/1x"
+        ],
+        "purpose": "Confirms mirror-none is not active when the upstream HFB-768 device-field owner is disabled."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|Traceback|Error Stop|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb769_d1_force_family_mirror_none_20260516 audit_runs/hfb769_d1p_force_family_mirror_none_20260516 audit_runs/hfb769_d1n_force_family_mirror_none_20260516 audit_runs/hfb769_d1_force_family_mirror_none_optout_20260516 audit_runs/hfb769_d1_force_family_hfb768_device_optout_20260516 -g '*.*'",
+      "status": "pass",
+      "matches": 0
+    }
+  },
+  "delta_from_hfb768": {
+    "d1_d2h_mib": {
+      "before": 1.315,
+      "after": 0.143,
+      "removed_mib": 1.172
+    },
+    "d1p_d2h_mib": {
+      "before": 1.314,
+      "after": 0.142,
+      "removed_mib": 1.172
+    },
+    "d1n_d2h_mib": {
+      "before": 1.516,
+      "after": 0.149,
+      "removed_mib": 1.367
+    },
+    "removed_label": "densit.ro_dj_bulk_with_norm_sums",
+    "replacement_label": "densit.normalize_sums_device_norm_packet"
+  },
+  "remaining_boundaries": [
+    "Final-only HFB106 rk/ak H2D remains the largest H2D label.",
+    "Final HFBdiag small packet D2H remains.",
+    "Tiny deferred Broyden si publication remains.",
+    "READ/WEL, blocking, finite temperature, constraints, Coulomb variants, and larger nuclei are not promoted by this evidence."
+  ],
+  "publication_assessment": "This is real full-residency progress for the guarded HFB106 D1/D1p/D1N no-Coulomb force-family path: both the repeated local-field H2D and the repeated ro/dj density D2H are removed while preserving CPU row/final parity. It is still not an all-Gogny publication promotion because evidence is limited to Cr50 HFB106 force-family opt-ins and final/reporting, READ/WEL, blocking, finite-temperature, constraint, Coulomb, and broader-nucleus paths remain outside the envelope."
+}
