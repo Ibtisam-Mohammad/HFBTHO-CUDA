@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 13:50 UTC
+Last updated: 2026-05-16 13:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,18 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-745 makes the HFB-744 compact scalar
+Latest validation increment: HFB-746 packs the HFB-745 non-D1S scalar host
+packet into one paired D2H per hfbdiag pass. It reuses the existing GPU
+metadata-pair helper, preserves HFB-745 scalar semantics, and changes only
+packet orchestration. Reference-checked Cr50 D1/D1p/D1N no-Coulomb runs remain
+exact (`24/24`, `24/24`, `28/28`) with the same compact byte totals
+`H2D/D2H=0.940/12.054`, `0.940/11.963`, and `1.103/13.463 MiB`. The scalar
+transfer labels collapse from separate HFB-745 `pn_bulk` and `eval_bulk` to
+one `hfb746.force_family_scalar.pair_bulk`, and transfer time improves slightly
+to `0.585/0.589/0.728 s`. This is still default-off and unpromoted. Evidence:
+`metadata/hfb746_force_family_scalar_pair_bulk.json`.
+
+Previous validation increment: HFB-745 makes the HFB-744 compact scalar
 host-packet diagnostic a real performance improvement by changing only scalar
 copy granularity. An attempted metadata-batch version is rejected (`status=-11`)
 because it removes per-block host eigenvector publication still implicitly
@@ -5553,6 +5564,12 @@ Immediate next milestone:
   `15.5/15.0/17.7 s`. The metadata-batch sub-hypothesis is rejected by a late
   segfault, so the hidden host-eigenvector dependency must be mapped before
   removing `hfbdiag.full_eigenvectors`.
+- [x] HFB-746: pack the HFB-745 `pn/Eqp` scalar arrays into one paired device
+  packet and one D2H per hfbdiag pass. Cr50 D1/D1p/D1N remain exact, scalar
+  packet labels collapse to `hfb746.force_family_scalar.pair_bulk`, and
+  transfer time drops slightly to `0.585/0.589/0.728 s`. This is the cleanest
+  current default-off scalar-host-packet diagnostic, but it still leaves the
+  host scalar loop and `hfbdiag.full_eigenvectors` boundary.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

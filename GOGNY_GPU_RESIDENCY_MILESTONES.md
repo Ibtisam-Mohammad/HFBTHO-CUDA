@@ -10,7 +10,16 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-745 bulk-copies the HFB-744 non-D1S force-family
+Latest compact update: HFB-746 packs the HFB-745 non-D1S force-family
+`pn/Eqp` scalar host packet into one paired D2H per hfbdiag pass. Cr50
+D1/D1p/D1N remain exact against CPU (`24/24`, `24/24`, `28/28`) with unchanged
+compact byte totals; the scalar transfer labels collapse to
+`hfb746.force_family_scalar.pair_bulk`, and transfer time improves slightly to
+`0.585/0.589/0.728 s`. This is default-off packet cleanup on the diagnostic
+path, not force-family promotion. Evidence:
+`metadata/hfb746_force_family_scalar_pair_bulk.json`.
+
+Previous compact update: HFB-745 bulk-copies the HFB-744 non-D1S force-family
 compact scalar host packet while preserving HFB-744 diagonalization semantics.
 The rejected first attempt let HFB-744 use metadata-batch HFBdiag and crashed
 late (`status=-11`), proving that the current diagnostic still has a hidden

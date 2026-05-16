@@ -3808,6 +3808,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK", solver)
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb746_force_family_scalar_pair_bulk_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK")
+        }
+
+        self.assertIn("hfb746_force_family_scalar_pair_bulk_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK'",
+            utilities,
+        )
+        self.assertIn("hfb746_force_family_scalar_pair_bulk_active", solver)
+        self.assertIn("hfb746.force_family_scalar.pair_bulk", solver)
+        self.assertIn("HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
+
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

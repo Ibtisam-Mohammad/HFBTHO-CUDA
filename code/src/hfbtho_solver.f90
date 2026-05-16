@@ -3215,6 +3215,7 @@ Contains
 	                                           hfb743_force_family_scalar_cpu_order_is_enabled, &
 	                                           hfb744_force_family_scalar_host_packet_is_enabled, &
 	                                           hfb745_force_family_scalar_host_packet_bulk_is_enabled, &
+	                                           hfb746_force_family_scalar_pair_bulk_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3347,7 +3348,8 @@ Contains
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
     Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active, &
                hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active, &
-               hfb745_force_family_scalar_host_packet_bulk_active, hfb745_force_family_scalar_host_packet_bulk_ready
+               hfb745_force_family_scalar_host_packet_bulk_active, hfb745_force_family_scalar_host_packet_bulk_ready, &
+               hfb746_force_family_scalar_pair_bulk_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -4106,17 +4108,29 @@ Contains
     hfb745_force_family_scalar_host_packet_bulk_active = hfb744_force_family_scalar_host_packet_active .And. &
          hfb745_force_family_scalar_host_packet_bulk_is_enabled()
     hfb745_force_family_scalar_host_packet_bulk_ready = .False.
-    If(hfb745_force_family_scalar_host_packet_bulk_active .And. gogny_residency_trace_enabled_local) Then
-       Write(*,'(a,4(a,i0,1x),5(a,l1,1x))') '[HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK]', &
-            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
-            'scalar_host_packet=', hfb744_force_family_scalar_host_packet_is_enabled(), &
+    hfb746_force_family_scalar_pair_bulk_active = hfb745_force_family_scalar_host_packet_bulk_active .And. &
+         hfb746_force_family_scalar_pair_bulk_is_enabled()
+	    If(hfb745_force_family_scalar_host_packet_bulk_active .And. gogny_residency_trace_enabled_local) Then
+	       Write(*,'(a,4(a,i0,1x),6(a,l1,1x))') '[HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK]', &
+	            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+	            'scalar_host_packet=', hfb744_force_family_scalar_host_packet_is_enabled(), &
             'bulk=', hfb745_force_family_scalar_host_packet_bulk_is_enabled(), &
+            'pair_bulk=', hfb746_force_family_scalar_pair_bulk_is_enabled(), &
             'takeover=', takeover_enabled, 'qp_sync=', qpvec_device_sync_enabled, &
-            'use_device=', use_device_hfb_build
-       Call Flush(6)
-    End If
-    block_hfbdiag_wel_active_tuple_store = block_hfbdiag_wel_active_tuple_store .And. &
-         use_device_hfb_build .And. qpvec_device_sync_enabled
+	            'use_device=', use_device_hfb_build
+	       Call Flush(6)
+	    End If
+	    If(hfb746_force_family_scalar_pair_bulk_active .And. gogny_residency_trace_enabled_local) Then
+	       Write(*,'(a,4(a,i0,1x),4(a,l1,1x))') '[HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK]', &
+	            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+	            'scalar_host_packet=', hfb744_force_family_scalar_host_packet_is_enabled(), &
+	            'bulk=', hfb745_force_family_scalar_host_packet_bulk_is_enabled(), &
+	            'pair_bulk=', hfb746_force_family_scalar_pair_bulk_is_enabled(), &
+	            'use_device=', use_device_hfb_build
+	       Call Flush(6)
+	    End If
+	    block_hfbdiag_wel_active_tuple_store = block_hfbdiag_wel_active_tuple_store .And. &
+	         use_device_hfb_build .And. qpvec_device_sync_enabled
     block_hfbdiag_wel_lambda_history_store = block_hfbdiag_wel_lambda_history_store .And. &
          block_hfbdiag_wel_active_tuple_store
     block_hfbdiag_wel_active_tuple_alambda = block_hfbdiag_wel_active_tuple_alambda .And. &
@@ -6816,21 +6830,54 @@ Contains
 		            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
 		          hfb745_force_family_scalar_host_packet_bulk_count = qpmeta_diag_offset
 		          If(hfb745_force_family_scalar_host_packet_bulk_count > 0) Then
-		             Allocate(hfb745_force_family_scalar_host_pn(hfb745_force_family_scalar_host_packet_bulk_count), &
-		                  hfb745_force_family_scalar_host_eval(hfb745_force_family_scalar_host_packet_bulk_count))
-		             hfb745_force_family_scalar_host_pn = zero
-		             hfb745_force_family_scalar_host_eval = zero
-		             Call gpu_transfer_audit_begin(audit_t0)
-		             Call gpu_get_matrix_d2h(Int(hfb745_force_family_scalar_host_packet_bulk_count, C_Int), 1_C_Int, &
-		                  d_qp_pn_active, hfb745_force_family_scalar_host_pn)
-		             Call gpu_transfer_audit_end('hfb745.force_family_scalar.pn_bulk', 'D2H', &
-		                  Int(hfb745_force_family_scalar_host_packet_bulk_count, i8) * 8_i8, audit_t0)
-		             Call gpu_transfer_audit_begin(audit_t0)
-		             Call gpu_get_matrix_d2h(Int(hfb745_force_family_scalar_host_packet_bulk_count, C_Int), 1_C_Int, &
-		                  d_qp_eval_active, hfb745_force_family_scalar_host_eval)
-		             Call gpu_transfer_audit_end('hfb745.force_family_scalar.eval_bulk', 'D2H', &
-		                  Int(hfb745_force_family_scalar_host_packet_bulk_count, i8) * 8_i8, audit_t0)
-		             hfb745_force_family_scalar_host_packet_bulk_ready = .True.
+			             Allocate(hfb745_force_family_scalar_host_pn(hfb745_force_family_scalar_host_packet_bulk_count), &
+			                  hfb745_force_family_scalar_host_eval(hfb745_force_family_scalar_host_packet_bulk_count))
+			             hfb745_force_family_scalar_host_pn = zero
+			             hfb745_force_family_scalar_host_eval = zero
+			             If(hfb746_force_family_scalar_pair_bulk_active) Then
+			                Allocate(small_final_metadata_pair(2*hfb745_force_family_scalar_host_packet_bulk_count))
+			                small_final_metadata_pair = zero
+			                If(C_Associated(d_small_final_metadata_pair) .And. &
+			                     small_final_metadata_pair_capacity < 2*hfb745_force_family_scalar_host_packet_bulk_count) Then
+			                   Call gpu_free(d_small_final_metadata_pair)
+			                   d_small_final_metadata_pair = C_NULL_PTR
+			                   small_final_metadata_pair_capacity = 0
+			                End If
+			                If(.Not. C_Associated(d_small_final_metadata_pair)) Then
+			                   Call gpu_allocate_matrices(Int(2*hfb745_force_family_scalar_host_packet_bulk_count, C_Int), &
+			                        1_C_Int, d_small_final_metadata_pair)
+			                   If(C_Associated(d_small_final_metadata_pair)) &
+			                        small_final_metadata_pair_capacity = 2*hfb745_force_family_scalar_host_packet_bulk_count
+			                End If
+			                If(C_Associated(d_small_final_metadata_pair)) Then
+			                   Call gpu_pack_small_final_metadata_pair(Int(hfb745_force_family_scalar_host_packet_bulk_count, C_Int), &
+			                        d_qp_pn_active, d_qp_eval_active, d_small_final_metadata_pair)
+			                   Call gpu_transfer_audit_begin(audit_t0)
+			                   Call gpu_get_matrix_d2h(Int(2*hfb745_force_family_scalar_host_packet_bulk_count, C_Int), 1_C_Int, &
+			                        d_small_final_metadata_pair, small_final_metadata_pair)
+			                   Call gpu_transfer_audit_end('hfb746.force_family_scalar.pair_bulk', 'D2H', &
+			                        Int(2*hfb745_force_family_scalar_host_packet_bulk_count, i8) * 8_i8, audit_t0)
+			                   hfb745_force_family_scalar_host_pn(1:hfb745_force_family_scalar_host_packet_bulk_count) = &
+			                        small_final_metadata_pair(1:hfb745_force_family_scalar_host_packet_bulk_count)
+			                   hfb745_force_family_scalar_host_eval(1:hfb745_force_family_scalar_host_packet_bulk_count) = &
+			                        small_final_metadata_pair(hfb745_force_family_scalar_host_packet_bulk_count+1: &
+			                        2*hfb745_force_family_scalar_host_packet_bulk_count)
+			                End If
+			             End If
+			             If(.Not. hfb746_force_family_scalar_pair_bulk_active .Or. &
+			                  (.Not. C_Associated(d_small_final_metadata_pair))) Then
+			                Call gpu_transfer_audit_begin(audit_t0)
+			                Call gpu_get_matrix_d2h(Int(hfb745_force_family_scalar_host_packet_bulk_count, C_Int), 1_C_Int, &
+			                     d_qp_pn_active, hfb745_force_family_scalar_host_pn)
+			                Call gpu_transfer_audit_end('hfb745.force_family_scalar.pn_bulk', 'D2H', &
+			                     Int(hfb745_force_family_scalar_host_packet_bulk_count, i8) * 8_i8, audit_t0)
+			                Call gpu_transfer_audit_begin(audit_t0)
+			                Call gpu_get_matrix_d2h(Int(hfb745_force_family_scalar_host_packet_bulk_count, C_Int), 1_C_Int, &
+			                     d_qp_eval_active, hfb745_force_family_scalar_host_eval)
+			                Call gpu_transfer_audit_end('hfb745.force_family_scalar.eval_bulk', 'D2H', &
+			                     Int(hfb745_force_family_scalar_host_packet_bulk_count, i8) * 8_i8, audit_t0)
+			             End If
+			             hfb745_force_family_scalar_host_packet_bulk_ready = .True.
 		             If(gogny_residency_trace_enabled_local) Then
 		                Write(*,'(a,6(a,i0,1x),a,l1,4(a,es24.16,1x))') &
 		                     '[HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK_READY]', &

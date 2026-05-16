@@ -1,0 +1,155 @@
+{
+  "id": "HFB-746",
+  "title": "Pack the non-D1S force-family pn/Eqp scalar host packet into one D2H",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "context": {
+    "parent": "HFB-745",
+    "summary": "HFB-745 made the HFB-744 compact scalar host packet performant by bulk-copying pn and Eqp separately. HFB-746 reuses the existing GPU metadata-pair pack helper to copy both scalar arrays as one paired packet.",
+    "physics_position": "This change does not alter the HFB trajectory, scalar semantics, or host publication contract. It only reduces packet orchestration overhead while preserving the CPU-compatible pn/Eqp boundary."
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "changes": [
+      "Added HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK as a default-off unsafe probe layered on HFB745.",
+      "When enabled, HFB746 packs resident d_qp_pn_active and d_qp_eval_active into the existing d_small_final_metadata_pair device buffer via gpu_pack_small_final_metadata_pair.",
+      "The host copies one hfb746.force_family_scalar.pair_bulk packet and splits it back into the HFB745 host pn/Eqp arrays consumed by the existing scalar loop.",
+      "If the device pair buffer is unavailable, the code falls back to the HFB745 two-copy path."
+    ],
+    "policy": "HFB746 is labelled unsafe-probe. It is packet cleanup on the diagnostic path, not production force-family promotion."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 179,
+        "elapsed_sec": 2.115
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+        "status": "pass",
+        "elapsed": "1:17.52",
+        "maxrss_kb": 646924,
+        "warning": "Known CUDA warning: hfbtho_gpu_kernels.cu(2367) unused iz_abdc"
+      }
+    ],
+    "reference_checked_hfb746": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb746_force_family_scalar_pair_bulk_ref_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-7,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 15.5,
+        "wrapper_elapsed": "0:15.31",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.940,
+        "d2h_mib": 12.054,
+        "transfer_time_sec": 0.585162,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb746.force_family_scalar.pair_bulk 2.3 MiB/912x",
+          "H2D:gamdel.brin_cpu_mix 0.9 MiB/23x"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb746_force_family_scalar_pair_bulk_ref_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.831495e-10,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 15.0,
+        "wrapper_elapsed": "0:16.74",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.940,
+        "d2h_mib": 11.963,
+        "transfer_time_sec": 0.589209,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb746.force_family_scalar.pair_bulk 2.2 MiB/876x",
+          "H2D:gamdel.brin_cpu_mix 0.9 MiB/23x"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb746_force_family_scalar_pair_bulk_ref_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.583800e-11,
+        "rows": "28/28",
+        "row_status": 0,
+        "elapsed_sec": 17.4,
+        "wrapper_elapsed": "0:19.03",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.103,
+        "d2h_mib": 13.463,
+        "transfer_time_sec": 0.727870,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb746.force_family_scalar.pair_bulk 2.6 MiB/1045x",
+          "H2D:gamdel.brin_cpu_mix 1.1 MiB/27x"
+        ]
+      }
+    ],
+    "delta_against_hfb745": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "hfb745_transfer_time_sec": 0.641034,
+        "hfb746_transfer_time_sec": 0.585162,
+        "hfb745_scalar_labels": "hfb745.force_family_scalar.pn_bulk + hfb745.force_family_scalar.eval_bulk",
+        "hfb746_scalar_labels": "hfb746.force_family_scalar.pair_bulk"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "hfb745_transfer_time_sec": 0.613135,
+        "hfb746_transfer_time_sec": 0.589209,
+        "hfb745_scalar_labels": "hfb745.force_family_scalar.pn_bulk + hfb745.force_family_scalar.eval_bulk",
+        "hfb746_scalar_labels": "hfb746.force_family_scalar.pair_bulk"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "hfb745_transfer_time_sec": 0.752671,
+        "hfb746_transfer_time_sec": 0.727870,
+        "hfb745_scalar_labels": "hfb745.force_family_scalar.pn_bulk + hfb745.force_family_scalar.eval_bulk",
+        "hfb746_scalar_labels": "hfb746.force_family_scalar.pair_bulk"
+      }
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "classification": "unsafe diagnostic packet cleanup",
+    "performance_position": "HFB746 keeps HFB745 correctness and D2H byte volume, halves the scalar D2H packet count, and gives a small transfer-time reduction. It does not change the major remaining residency blockers.",
+    "remaining_boundary": "The next meaningful step is not more host-packet packing; it is replacing host scalar publication and mapping the hfbdiag.full_eigenvectors dependency."
+  },
+  "next_steps": [
+    "Keep HFB746 default-off and use it as the cleanest current non-D1S scalar-host-packet diagnostic.",
+    "Trace which host consumer still forces hfbdiag.full_eigenvectors under HFB745/HFB746 before retrying metadata-batch diagonalization.",
+    "Implement a device-owned active scalar tuple for erhfb/drhfb/uk/sumnz/eqpmin/alnorm to eliminate the pn/Eqp scalar D2H boundary."
+  ]
+}

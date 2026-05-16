@@ -477,6 +477,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb744_force_family_scalar_host_packet_enabled = .False.
   Logical, Save :: hfb745_force_family_scalar_host_packet_bulk_initialized = .False.
   Logical, Save :: hfb745_force_family_scalar_host_packet_bulk_enabled = .False.
+  Logical, Save :: hfb746_force_family_scalar_pair_bulk_initialized = .False.
+  Logical, Save :: hfb746_force_family_scalar_pair_bulk_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5020,6 +5022,24 @@ Contains
     Call init_hfb745_force_family_scalar_host_packet_bulk()
     hfb745_force_family_scalar_host_packet_bulk_is_enabled = hfb745_force_family_scalar_host_packet_bulk_enabled
   End Function hfb745_force_family_scalar_host_packet_bulk_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family paired scalar bulk diagnostic
+  !=======================================================================
+  Subroutine init_hfb746_force_family_scalar_pair_bulk()
+    If(hfb746_force_family_scalar_pair_bulk_initialized) Return
+
+    hfb746_force_family_scalar_pair_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK', &
+         hfb746_force_family_scalar_pair_bulk_enabled)
+    hfb746_force_family_scalar_pair_bulk_initialized = .True.
+  End Subroutine init_hfb746_force_family_scalar_pair_bulk
+  !=======================================================================
+  !> True only for unsafe HFB746 paired pn/Eqp scalar packet runs
+  !=======================================================================
+  Logical Function hfb746_force_family_scalar_pair_bulk_is_enabled()
+    Call init_hfb746_force_family_scalar_pair_bulk()
+    hfb746_force_family_scalar_pair_bulk_is_enabled = hfb746_force_family_scalar_pair_bulk_enabled
+  End Function hfb746_force_family_scalar_pair_bulk_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================
