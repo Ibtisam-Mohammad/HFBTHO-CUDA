@@ -1778,6 +1778,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("for (int N1 = 1; N1 <= nd; ++N1)", pack)
         self.assertIn("for (int N2 = 1; N2 <= N1; ++N2)", pack)
 
+    def test_hfb704_d1s_compensated_pack_probe_is_default_off(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = POLICY.read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK", policy)
+        self.assertIn("hfb704_d1s_tail_compensated_pack_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK", utilities)
+        self.assertIn("hfb704_d1s_tail_compensated_pack_is_enabled", solver)
+        self.assertIn("hfb704_d1s_tail_compensated_pack_active", solver)
+        self.assertIn("coulomb_gaussian .And. (icou == -4)", solver)
+        self.assertIn("Call gpu_launch_pack_skyrme_compensated", solver)
+        self.assertIn("[HFB704_D1S_TAIL_COMPENSATED_PACK]", solver)
+        self.assertIn('Bind(C, Name="gpu_launch_pack_skyrme_compensated")', bridge)
+        self.assertIn("__global__ void k_pack_skyrme_compensated", pack)
+        self.assertIn("__device__ __forceinline__ void kahan_add", pack)
+        self.assertIn("k_pack_skyrme_compensated<<<blocks, threads>>>", pack)
+
     def test_hfb644_d1s_pack_equivalence_trace_is_default_off_and_selected_lane(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         policy = POLICY.read_text(encoding="utf-8")

@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-704",
+  "title": "Reject compensated D1S icou=-4 local-pack accumulation as HFB-108 repair",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "26597595b2a6c7b7fd1aa30ab13cd3f549a44545",
+  "hypothesis": "The Cr50 D1S icou=-4 min-31 row-tail split might be caused by ordinary per-lane Gauss-point accumulation roundoff in the resident GPU local-pack kernel.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_pack_skyrme.cu",
+      "summary": "Added a default-off k_pack_skyrme_compensated kernel that uses Kahan compensation for per-lane Gauss-point local-pack accumulation."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added the Fortran C binding for gpu_launch_pack_skyrme_compensated."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Routed the guarded D1S icou=-4 tail through the compensated pack kernel only when HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK=1."
+    },
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Added the default-off HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK opt-in."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Registered HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK as a validation-only, default-off probe."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added static coverage for the HFB-704 opt-in, policy entry, solver gate, bridge binding, CUDA kernel, marker, and Kahan helper."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "status": "pass"
+      },
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      }
+    ],
+    "unit": [
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 147,
+        "elapsed_sec": 1.80,
+        "max_rss_kb": 29320
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 158,
+        "elapsed_sec": 2.15,
+        "max_rss_kb": 37068
+      }
+    ],
+    "build": {
+      "command": "make -C code/src gpu",
+      "status": "pass",
+      "elapsed_sec": 79.17,
+      "max_rss_kb": 632840,
+      "notes": "Known CUDA iz_abdc unused-variable warning only."
+    }
+  },
+  "runs": [
+    {
+      "name": "default_guard",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb704_cr50_icoum4_default_guard_20260516",
+      "reference_root": "audit_runs/hfb703_cr50_icoum4_large_tiny_guard_20260516/gpu-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.7,
+      "wrapper_elapsed": "0:11.54",
+      "max_rss_kb": 397344,
+      "current_energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "45/45",
+      "rows_physics_diff_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 68.1,
+      "gpu_max_util_pct": 84,
+      "gpu_memory_mib_min": 2188,
+      "gpu_memory_mib_max": 3127,
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 0,
+      "transfer_h2d_mib": 1.041,
+      "transfer_d2h_mib": 1.064,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:0.977MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.076MiB/2x"
+      ],
+      "marker_scan": "No HFB704 marker and no fatal GPU/solver markers."
+    },
+    {
+      "name": "compensated_min31",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb704_cr50_icoum4_compensated_min31_scoped_20260516",
+      "reference_root": "audit_runs/hfb704_cr50_icoum4_default_guard_20260516/gpu-audit",
+      "executable_sha256": "77a4aea4d80c0417e1ba5e1c1679563613106c302a92a3c19519631944acc617",
+      "environment": {
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK": "1",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER": "31",
+        "HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD": "1.0e-6",
+        "HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.6,
+      "wrapper_elapsed": "0:12.71",
+      "max_rss_kb": 373912,
+      "current_energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "50/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=35,row_delta=5,tail_si=5e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 69.8,
+      "gpu_max_util_pct": 86,
+      "gpu_memory_mib_min": 2188,
+      "gpu_memory_mib_max": 3127,
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 0,
+      "transfer_h2d_mib": 0.992,
+      "transfer_d2h_mib": 1.017,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:0.928MiB/19x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.928MiB/19x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.076MiB/2x"
+      ],
+      "activation": "HFB704_D1S_TAIL_COMPENSATED_PACK markers present from iteration 31 through final iteration.",
+      "fatal_marker_scan": "No CUDA Error, GPU_ERROR, CUSOLVER Error, fatal, ERRORS IN HFBTHO_SOLVER, or error_flag markers observed."
+    }
+  ],
+  "conclusion": {
+    "decision": "rejected_not_promotable",
+    "publication_effect": "No HFB-108 promotion. HFB-704 must remain default-off and validation-only.",
+    "reason": "The lower-transfer compensated run still changes the strict row trajectory and final payload at the 1e-6 tail scale.",
+    "next_target": "Trace and repair the upstream iteration-31 fixed-point source-authority/seed feedback handoff rather than changing local-pack summation order alone."
+  }
+}

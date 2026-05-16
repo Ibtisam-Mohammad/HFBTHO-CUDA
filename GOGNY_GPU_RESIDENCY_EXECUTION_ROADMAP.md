@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 03:03 UTC
+Last updated: 2026-05-16 05:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-699 extends the HFB-698 tiny final full-packet
+Latest validation increment: HFB-704 adds a default-off D1S `icou=-4`
+compensated local-pack discriminator and classifies it as rejected. The explicit
+unsafe min-31 run activates `[HFB704_D1S_TAIL_COMPENSATED_PACK]` from iteration
+`31`, preserves sustained GPU activity, and saves exactly one hot-loop
+density/field boundary (`20x` to `19x` for both `densit.ro_dj_bulk` D2H and
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D). It is not promotable:
+strict rows move to `50/45` with
+`near_threshold_tail:first_mismatch=35,row_delta=5` and final-observable drift
+`1.0e-6`. The default guard without the probe remains exact at `45/45` against
+HFB-703. This means the HFB-108 repair is not Kahan-style per-lane pack
+summation; the next source target is the upstream fixed-point
+source-authority/seed handoff that makes iteration-31 resident density/local
+field feedback non-equivalent.
+
+Previous validation increment: HFB-699 extends the HFB-698 tiny final full-packet
 cleanup to the guarded D1S `icou=2` packet owner. Cr50 `icou=2` remains exact
 against the pre-change GPU reference (`26/26`, `delta_energy=0`, sustained GPU,
 `H2D/D2H=0.024/0.029 MiB`, wrapper `0:07.76`) while removing final-only

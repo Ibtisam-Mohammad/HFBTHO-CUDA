@@ -621,6 +621,11 @@
       "note": "Default-off D1S icou=-4 no-pair tail discriminator: keep HFB581 device field ownership and replace the generic one-thread-per-element GPU local pack with a GPU kernel whose loop topology follows the original CPU local-pack order, using explicit RN add/multiply for the validation path."
     },
     {
+      "pattern": "^HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK$",
+      "status": "validation-opt-in",
+      "note": "Default-off D1S icou=-4 no-pair tail discriminator: keep HFB581 device field ownership and replace the generic one-thread-per-element GPU local pack with compensated per-lane Gauss-point accumulation. Not promotion evidence unless strict rows and components pass."
+    },
+    {
       "pattern": "^HFBTHO_HFB644_D1S_PACK_EQUIV_TRACE(_START|_END|_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off HFB643 companion trace: for one selected D1S icou=-4 packed lane, copy resident no-pair device fields and selected rk/brout scalars, recompute the CPU local-pack scalar on host scratch using those device inputs, and report the CPU-vs-device delta. Not promotion evidence."

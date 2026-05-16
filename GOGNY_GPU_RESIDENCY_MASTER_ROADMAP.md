@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-16 04:58 UTC
+Last updated: 2026-05-16 05:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -50,6 +50,22 @@ Current publication-ready default GPU cases:
 - `ni56_d1s_n08_icou_p2`
 
 Latest engineering increment:
+
+HFB-704 adds and rejects a default-off compensated local-pack discriminator for
+the Cr50 D1S `icou=-4` C5 tail. The probe keeps the HFB-581 resident
+density/field owner and changes only the per-lane Gauss-point local-pack
+summation to compensated accumulation. It activates correctly from iteration
+`31` under the explicit unsafe min-31 envelope and removes one density/field
+round trip (`densit.ro_dj_bulk` and
+`state.field_arrays_d1s_compact_no_pair_bulk` drop from `20x/0.977 MiB` to
+`19x/0.928 MiB`), but strict rows remain rejected (`50/45`,
+`near_threshold_tail:first_mismatch=35`) with `1.0e-6` final-observable drift.
+This rejects simple compensated per-lane pack summation as the HFB-108 repair.
+The accepted default guard remains exact at `45/45`; the blocker remains the
+iteration-31 fixed-point source-authority handoff, not isolated local-pack
+roundoff.
+
+Previous engineering increment:
 
 HFB-703 removes the HFB-702 tiny final-canonical tail copies for the promoted
 large zero-temperature even-even D1S no-Coulomb envelope. The same generic

@@ -420,6 +420,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb642_d1s_tail_device_field_host_pack_enabled = .False.
   Logical, Save :: hfb643_d1s_tail_cpu_order_pack_initialized = .False.
   Logical, Save :: hfb643_d1s_tail_cpu_order_pack_enabled = .False.
+  Logical, Save :: hfb704_d1s_tail_compensated_pack_initialized = .False.
+  Logical, Save :: hfb704_d1s_tail_compensated_pack_enabled = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_initialized = .False.
   Logical, Save :: hfb582_d1s_final_mirror_none_enabled = .False.
   Logical, Save :: hfb584_d1s_tail_final_brin_d2d_initialized = .False.
@@ -4306,6 +4308,26 @@ Contains
     Call init_hfb643_d1s_tail_cpu_order_pack()
     hfb643_d1s_tail_cpu_order_pack_is_enabled = hfb643_d1s_tail_cpu_order_pack_enabled
   End Function hfb643_d1s_tail_cpu_order_pack_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-704 compensated local-pack diagnostic path.
+  !>
+  !> This is a default-off probe for the D1S icou=-4 tail. It keeps the same
+  !> resident field ownership as HFB-581 but changes only the per-lane local-pack
+  !> summation to use compensated accumulation over Gauss points.
+  !=======================================================================
+  Subroutine init_hfb704_d1s_tail_compensated_pack()
+    If(hfb704_d1s_tail_compensated_pack_initialized) Return
+
+    hfb704_d1s_tail_compensated_pack_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB704_D1S_TAIL_COMPENSATED_PACK', &
+         hfb704_d1s_tail_compensated_pack_enabled)
+    hfb704_d1s_tail_compensated_pack_initialized = .True.
+  End Subroutine init_hfb704_d1s_tail_compensated_pack
+  !=======================================================================
+  Logical Function hfb704_d1s_tail_compensated_pack_is_enabled()
+    Call init_hfb704_d1s_tail_compensated_pack()
+    hfb704_d1s_tail_compensated_pack_is_enabled = hfb704_d1s_tail_compensated_pack_enabled
+  End Function hfb704_d1s_tail_compensated_pack_is_enabled
   !=======================================================================
   !> Initialize HFB-582 D1S final/reporting mirror-none probe.
   !>
