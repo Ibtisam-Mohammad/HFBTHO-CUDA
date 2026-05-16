@@ -1,0 +1,91 @@
+{
+  "issue": "HFB-710",
+  "title": "Small D1S no-Coulomb late-tail Broyden device-gamma classification",
+  "date_utc": "2026-05-16",
+  "classification": "validation opt-in only; not production source default",
+  "source_retained": true,
+  "default_behavior_changed": false,
+  "env": {
+    "opt_in": "HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA=1",
+    "start_override": "HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA_START=<iteration>",
+    "compiled_default_start": 54
+  },
+  "hypothesis": "The global HFB-691 Broyden device-gamma path was too aggressive for small D1S no-Coulomb. A late-tail-only activation might remove some repeated Broyden beta/gamma packets while preserving the CPU-gamma fixed-point trajectory.",
+  "physics_decision": {
+    "result": "Do not promote.",
+    "reason": "The start=32 source-default attempt changed the strict row trajectory to 54/62. The start=54 opt-in matches the HFB-708 GPU reference, but the transfer gain is negligible and the boundary is empirical rather than a feature-complete physics capability.",
+    "methodology": "Publication defaults must be capability based and row-safe. A hand-picked late-tail boundary is acceptable only as a diagnostic until broader evidence proves a deterministic device-owned fixed-point transaction."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_utilities.f90",
+      "summary": "Defines HFB-710 disabled by default with compiled diagnostic start iteration 54."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Keeps the late-tail device-gamma predicate wired, but it can only activate through the explicit HFB-710 opt-in environment switch."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "summary": "Marks the HFB-710 environment family as validation-opt-in."
+    },
+    {
+      "file": "tools/gogny_env_switch_registry.json",
+      "summary": "Marks both HFB-710 switches as experimental opt-in/manual validation."
+    }
+  ],
+  "evidence": [
+    {
+      "name": "rejected_start32_source_default_probe",
+      "run": "audit_runs/hfb710_cr50_nocoul_tail_gamma_default_20260516",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb708_cr50_nocoul_min_final_default_20260516/gpu-audit",
+      "rows": "54/62",
+      "row_status": "near_threshold_tail",
+      "energy": -542.724908,
+      "solver_status": "ended_without_errors",
+      "h2d_mib": 0.796,
+      "d2h_mib": 0.763,
+      "interpretation": "Not promotable because strict row behavior changed despite clean final observables."
+    },
+    {
+      "name": "accepted_diagnostic_start54_probe",
+      "run": "audit_runs/hfb710_cr50_nocoul_tail_gamma_optin54_20260516",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb708_cr50_nocoul_min_final_default_20260516/gpu-audit",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb710_cr50_nocoul_tail_gamma_optin54_20260516 --reference-root audit_runs/hfb708_cr50_nocoul_min_final_default_20260516/gpu-audit --timeout-sec 240 --sample-interval 0.5 --env HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA=1",
+      "rows": "62/62",
+      "row_status": "exact_rows=62_vs_hfb708_gpu_reference",
+      "energy": -542.724909,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "solver_elapsed_sec": 12.0,
+      "wrapper_elapsed": "0:13.42",
+      "wrapper_maxrss_kb": 367312,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_max_util_pct": "72.2/85",
+      "gpu_mem_mib_min_max": "2188/3030",
+      "gpu_burst_count": 1,
+      "h2d_mib": 0.797,
+      "d2h_mib": 0.770,
+      "transfer_delta_vs_hfb708": {
+        "broyden_beta_work_dot_packet": "59x/0.015 MiB -> 52x/0.013 MiB",
+        "broyden_gamma_vector": "59x/0.003 MiB -> 52x/0.003 MiB",
+        "total_d2h": "0.771 MiB -> 0.770 MiB",
+        "total_h2d": "0.798 MiB -> 0.797 MiB"
+      },
+      "interpretation": "Useful diagnostic only. The gain is too small and too boundary-specific for source-default promotion."
+    }
+  ],
+  "validation": {
+    "unit_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 152
+    },
+    "marker_scan": "No CUDA/cuSOLVER/NaN/fatal/error markers beyond solver-ended lines in the accepted opt-in probe."
+  },
+  "next_step": "Do not tune HFB-710 further for publication. Focus on a deterministic device-owned density/local-field/Broyden transaction that can remove repeated densit.ro and compact field transfers without row drift."
+}

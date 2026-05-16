@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-708 promotes a bounded small-D1S no-Coulomb
+Latest compact update: HFB-711 promotes the final/reporting-only tiny
+canonical packet cleanup for small-D1S no-Coulomb. The HFB-708 minimal final
+packet now owns paired `nd<3` final canonical blocks, removing the remaining
+zero-MiB `hfbdiag.qp_vu_eval`, `canonical.hfbcan_projection`, and
+`canonical.ekdk_projection` labels from the no-env Cr50 no-Coulomb run while
+preserving `62/62` rows against the CPU reference and sustained GPU behavior
+(`H2D/D2H=0.798/0.772 MiB`). The HFB-708 opt-out restores the HFB-655 compact
+packet (`0.812 MiB` D2H) and the tiny labels. Cr50 `icou=-4` remains exact at
+`45/45`. HFB-710 late-tail Broyden device-gamma is explicitly classified as
+validation-opt-in, not source default: start `32` row-regressed, and start `54`
+is only a tiny diagnostic packet reduction. The blocker remains the hot-loop
+`densit.ro` D2H and compact no-pair field H2D fixed-point boundary.
+
+Previous compact update: HFB-708 promotes a bounded small-D1S no-Coulomb
 final/reporting-only packet narrowing. Inside the HFB-655 final-packet
 envelope, and only when resident `rk/ak` are available, the source default now
 omits final host `rho/ak` publication and makes final `<Jx^2>` device-owned.

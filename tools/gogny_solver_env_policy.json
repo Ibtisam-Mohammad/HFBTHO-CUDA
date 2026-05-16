@@ -171,6 +171,11 @@
       "note": "HFB-708 source-default small-D1S no-Coulomb final-reporting minimal packet; only active inside the HFB-655 final-reporting envelope when resident rk/ak are available."
     },
     {
+      "pattern": "^HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA(_START)?$",
+      "status": "validation-opt-in",
+      "note": "HFB-710 bounded diagnostic for small-D1S no-Coulomb late-tail Broyden device-gamma. Start=32 changed strict rows; start=54 matched the HFB-708 GPU reference with negligible transfer gain, so it is not production default."
+    },
+    {
       "pattern": "^HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D$",
       "status": "validation-opt-in",
       "note": "HFB-568 D1S icou=-4 final no-mixing brout-to-brin device handoff probe; requires the validated HFB-560/561/562 final-packet chain so final canonical reporting does not depend on a refreshed host brin mirror."

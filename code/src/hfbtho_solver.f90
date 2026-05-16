@@ -4526,7 +4526,8 @@ Contains
 	       small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 	            (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-	            (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
+	            (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
+	            small_final_nocoul_min_packet_default_chain) .And. &
 	            (.Not. canonical_wavefunctions) .And. &
 	            (.Not. gogny_qp_producer_trace_active)
 	       large_final_canonical_tiny_full_packet_bulk = large_final_canonical_qp_columns .And. &
@@ -5212,7 +5213,8 @@ Contains
 			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			                  (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 			                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-			                  (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
+			                  (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
+			                  small_final_nocoul_min_packet_default_chain) .And. &
 			                  (.Not. canonical_wavefunctions) .And. C_Associated(d_small_final_packet_bulk) .And. &
 			                  (.Not. gogny_qp_producer_trace_active)
 			             large_final_canonical_tiny_full_packet_bulk = large_final_canonical_report_only_packet_bulk .And. &
@@ -6959,7 +6961,8 @@ Contains
 			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			               (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 			               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-			               (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
+			               (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
+			               small_final_nocoul_min_packet_default_chain) .And. &
 			               (.Not. canonical_wavefunctions) .And. &
 			               small_final_canonical_packet_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
 			          large_final_canonical_tiny_full_packet_bulk = large_final_canonical_report_only_packet_bulk .And. &
@@ -15665,6 +15668,8 @@ Contains
                                  hfb707_small_nocoul_tur_relation_stats_in_range, &
                                  hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb705_small_nocoul_rho_power_pretail_active, &
+                                 hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled, &
+                                 hfb710_small_nocoul_tail_broyden_device_gamma_start_iter, &
                                  force_cpu_densit_is_enabled, &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled, &
                                  hfb288_icou2_field_takeover_is_enabled, &
@@ -15740,6 +15745,7 @@ Contains
     Logical :: thermal_gogny_device_residency_active
     Logical :: large_nocoul_broyden_device_gamma_active
     Logical :: icou2_broyden_device_gamma_active
+    Logical :: small_nocoul_tail_broyden_device_gamma_active
     Logical :: thermal_broyden_device_gamma_active
     Logical :: compact_d1s_field_sync_active
     Logical :: compact_d1s_no_pair_field_sync_active
@@ -15826,6 +15832,7 @@ Contains
     thermal_broyden_device_gamma_active = .False.
     large_nocoul_broyden_device_gamma_active = .False.
     icou2_broyden_device_gamma_active = .False.
+    small_nocoul_tail_broyden_device_gamma_active = .False.
     read_wel_broyden_size = 0
     hfb642_host_pack_device_broyden_bridge = .False.
     hfb676_small_nocoul_rho_power_field_active = .False.
@@ -15925,8 +15932,19 @@ Contains
          hfb290_icou2_zero_hartree_cache_is_enabled() .And. hfb291_icou2_device_coulomb_is_enabled() .And. &
          hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
          hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. hfb300_icou2_final_expect_is_enabled()
+    small_nocoul_tail_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature) .And. &
+         hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled() .And. &
+         (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
+         hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled() .And. &
+         (iiter >= hfb710_small_nocoul_tail_broyden_device_gamma_start_iter())
     thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active .Or. &
-         large_nocoul_broyden_device_gamma_active .Or. icou2_broyden_device_gamma_active
+         large_nocoul_broyden_device_gamma_active .Or. icou2_broyden_device_gamma_active .Or. &
+         small_nocoul_tail_broyden_device_gamma_active
     compact_d1s_field_sync_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (((coulomb_gaussian .And. (n00 <= 12) .And. (icou == -4)) .Or. &
          ((.Not. coulomb_gaussian) .And. (icou == 0)))) .And. &

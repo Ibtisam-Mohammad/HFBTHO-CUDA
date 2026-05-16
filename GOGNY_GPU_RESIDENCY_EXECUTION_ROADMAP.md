@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 06:45 UTC
+Last updated: 2026-05-16 07:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-708 promotes a bounded small D1S no-Coulomb
+Latest validation increment: HFB-711 extends the HFB-708 small D1S no-Coulomb
+minimal final packet to paired tiny `nd<3` final canonical blocks. This is a
+source-default final/reporting-only cleanup: density mirrors, finite-range
+local fields, Broyden, stop policy, and the fixed-point iteration trajectory
+are unchanged. Cr50 D1S no-Coulomb validates against the CPU reference at
+`62/62` rows with the same `near_threshold_tail` classification, sustained GPU,
+`H2D/D2H=0.798/0.772 MiB`, wrapper `0:13.74`, and no remaining
+`hfbdiag.qp_vu_eval`, `canonical.hfbcan_projection`, or
+`canonical.ekdk_projection` transfer labels. The HFB-708 opt-out restores the
+HFB-655 compact packet (`H2D/D2H=0.779/0.812 MiB`) and the tiny labels; the
+Cr50 D1S `icou=-4` guard remains exact (`45/45`, `delta_energy=0`,
+`H2D/D2H=1.041/1.064 MiB`). HFB-710 late-tail Broyden device-gamma is now
+explicitly validation-opt-in, not source default: start `32` changed strict
+rows to `54/62`, while opt-in start `54` matches the HFB-708 GPU reference but
+saves only seven tiny beta/gamma packets and about `0.001 MiB` total transfer.
+The next full-residency target remains the row-safe device-owned
+density/local-field/Broyden transaction that removes repeated `densit.ro` D2H
+and compact field H2D without row drift.
+
+Previous validation increment: HFB-708 promotes a bounded small D1S no-Coulomb
 final/reporting-only minimal packet as source default. It layers only on the
 HFB-655 final-packet envelope, requires resident `rk/ak`, and keeps the
 finite-range density/local-field fixed-point boundary unchanged. Cr50 D1S

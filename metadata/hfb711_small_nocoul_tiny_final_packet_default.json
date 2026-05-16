@@ -1,0 +1,141 @@
+{
+  "issue": "HFB-711",
+  "title": "Small D1S no-Coulomb tiny final canonical packet source default",
+  "date_utc": "2026-05-16",
+  "classification": "production source default; final/reporting-only residency cleanup",
+  "default_behavior_changed": true,
+  "source_retained": true,
+  "hypothesis": "The HFB-708 small-D1S no-Coulomb minimal final packet already owns final canonical publication when resident rk/ak are ready. Therefore the same final-only owner can safely route paired tiny nd<3 canonical blocks through packet mode 11, removing the remaining zero-byte final QP/projection transfer labels without changing density, finite-range fields, Broyden, stop policy, or iteration trajectory.",
+  "implementation": {
+    "solver": "Extends small_final_canonical_tiny_full_packet_chain from the HFB-698/HFB-699 icou=-4/icou=2 owners to also admit small_final_nocoul_min_packet_default_chain.",
+    "policy": "Adds regression coverage that HFB-708's no-Coulomb minimal packet is one of the legal tiny final-packet owners and that HFB-710 remains validation opt-in."
+  },
+  "physics_boundary": {
+    "accepted": "Zero-temperature finite-range D1S, final/reporting-only canonical blocks, paired tiny nd<3 blocks at decode/production, non-canonical-wavefunction mode, and only inside the HFB-708 minimal final-packet envelope with resident rk/ak ready.",
+    "unchanged": "No density mirror, finite-range field, Coulomb, Broyden, stop policy, lambda policy, occupation formula, or hot fixed-point feedback behavior is changed.",
+    "reason": "The packet carries the paired canonical orbitals and ek/dk metadata needed by Canonical. For final-only tiny blocks this is equivalent to the existing host projection path but avoids separate projection transfer labels."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "result": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json && python3 -m json.tool tools/gogny_env_switch_registry.json",
+        "result": "pass"
+      }
+    ],
+    "unit_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 152,
+      "elapsed_sec": 1.783
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 -j1 -B hfbtho_gpu",
+      "result": "pass",
+      "elapsed": "1:19.45",
+      "maxrss_kb": 633972,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    }
+  },
+  "runs": [
+    {
+      "name": "cr50_nocoul_tiny_final_default",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb711_cr50_nocoul_tiny_final_default_20260516",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb711_cr50_nocoul_tiny_final_default_20260516 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.5",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -0.000001,
+      "final_observable_diff": 0.000001,
+      "solver_elapsed_sec": 12.2,
+      "wrapper_elapsed": "0:13.74",
+      "wrapper_maxrss_kb": 363780,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.2,
+      "gpu_mean_max_util_pct": "70.9/85",
+      "gpu_mem_mib_min_max": "2188/3009",
+      "gpu_burst_count": 2,
+      "h2d_mib": 0.798,
+      "d2h_mib": 0.772,
+      "removed_transfer_labels_vs_hfb708": [
+        "D2H hfbdiag.qp_vu_eval 8x",
+        "H2D canonical.hfbcan_projection 8x",
+        "D2H canonical.ekdk_projection 8x"
+      ],
+      "top_transfers": [
+        "D2H:densit.ro:0.732 MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x",
+        "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.023 MiB/2x",
+        "H2D:multipole.jx_cache.packet:0.018 MiB/1x"
+      ]
+    },
+    {
+      "name": "cr50_nocoul_tiny_final_optout",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb711_cr50_nocoul_tiny_final_optout_20260516",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb711_cr50_nocoul_tiny_final_optout_20260516 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.5 --env HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT=0",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "solver_elapsed_sec": 12.0,
+      "wrapper_elapsed": "0:13.63",
+      "wrapper_maxrss_kb": 366512,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.2,
+      "gpu_mean_max_util_pct": "73.3/85",
+      "gpu_mem_mib_min_max": "2188/3009",
+      "gpu_burst_count": 2,
+      "h2d_mib": 0.779,
+      "d2h_mib": 0.812,
+      "interpretation": "Opting out of HFB-708 disables the HFB-711 tiny no-Coulomb owner and restores the HFB-655 compact final packet profile, including the tiny final QP/projection labels."
+    },
+    {
+      "name": "cr50_icoum4_guard",
+      "case": "cr50_d1s_n08_icou_m4",
+      "run": "audit_runs/hfb711_cr50_icoum4_guard_20260516",
+      "reference_root": "audit_runs/hfb708_cr50_icoum4_guard_20260516/gpu-audit",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb711_cr50_icoum4_guard_20260516 --reference-root audit_runs/hfb708_cr50_icoum4_guard_20260516/gpu-audit --timeout-sec 240 --sample-interval 0.5",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": "exact_rows=45",
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "solver_elapsed_sec": 9.6,
+      "wrapper_elapsed": "0:11.61",
+      "wrapper_maxrss_kb": 374100,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.9,
+      "gpu_mean_max_util_pct": "69.2/86",
+      "gpu_mem_mib_min_max": "2188/3135",
+      "gpu_burst_count": 2,
+      "h2d_mib": 1.041,
+      "d2h_mib": 1.064,
+      "interpretation": "The existing icou=-4 guarded final-packet path is unchanged."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"fatal|error|nan|cuda|cusolver|HFB710|HFB711|BROYDEN_DEVICE_GAMMA\" <HFB-711 run directories> -S",
+    "result": "No failure markers were found; only solver-ended lines appear in default, opt-out, and icou=-4 guard runs."
+  },
+  "decision": {
+    "status": "promoted_bounded_final_reporting_default",
+    "performance_delta": "Removes the remaining tiny final-only hfbdiag/canonical projection labels from the HFB-708 small no-Coulomb path. Total bytes are essentially unchanged because the labels were already zero-MiB rounded; D2H is 0.772 MiB vs HFB-708 0.771 MiB.",
+    "publication_scope": "Safe source-default final/reporting cleanup only. This does not unblock HFB-108.",
+    "remaining_blocker": "Dominant traffic remains repeated hot-loop D2H densit.ro 30x/0.732 MiB and H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB. The next real full-residency milestone is a row-safe device-owned density/local-field/Broyden transaction."
+  }
+}

@@ -354,6 +354,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb655_small_nocoul_final_packet_default_enabled = .True.
   Logical, Save :: hfb708_small_nocoul_min_final_packet_default_initialized = .False.
   Logical, Save :: hfb708_small_nocoul_min_final_packet_default_enabled = .True.
+  Logical, Save :: hfb710_small_nocoul_tail_broyden_device_gamma_initialized = .False.
+  Logical, Save :: hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .False.
+  Integer(ipr), Save :: hfb710_small_nocoul_tail_broyden_device_gamma_start = 54
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3590,6 +3593,34 @@ Contains
     Call init_hfb708_small_nocoul_min_final_packet_default()
     hfb708_small_nocoul_min_final_packet_default_is_enabled = hfb708_small_nocoul_min_final_packet_default_enabled
   End Function hfb708_small_nocoul_min_final_packet_default_is_enabled
+  !=======================================================================
+  !> Initialize validation-only small-D1S no-Coulomb late-tail Broyden
+  !> device-gamma.  This path is not source default because earlier tail
+  !> activation changed strict row behavior; env opt-in keeps it diagnostic.
+  !=======================================================================
+  Subroutine init_hfb710_small_nocoul_tail_broyden_device_gamma()
+    If(hfb710_small_nocoul_tail_broyden_device_gamma_initialized) Return
+
+    hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .False.
+    hfb710_small_nocoul_tail_broyden_device_gamma_start = 54
+    Call load_rkak_golden_logical_env('HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA', &
+         hfb710_small_nocoul_tail_broyden_device_gamma_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA_START', &
+         hfb710_small_nocoul_tail_broyden_device_gamma_start)
+    hfb710_small_nocoul_tail_broyden_device_gamma_initialized = .True.
+  End Subroutine init_hfb710_small_nocoul_tail_broyden_device_gamma
+  !=======================================================================
+  Logical Function hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled()
+    Call init_hfb710_small_nocoul_tail_broyden_device_gamma()
+    hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled = &
+         hfb710_small_nocoul_tail_broyden_device_gamma_enabled
+  End Function hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled
+  !=======================================================================
+  Integer(ipr) Function hfb710_small_nocoul_tail_broyden_device_gamma_start_iter()
+    Call init_hfb710_small_nocoul_tail_broyden_device_gamma()
+    hfb710_small_nocoul_tail_broyden_device_gamma_start_iter = &
+         hfb710_small_nocoul_tail_broyden_device_gamma_start
+  End Function hfb710_small_nocoul_tail_broyden_device_gamma_start_iter
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

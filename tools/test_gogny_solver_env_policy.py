@@ -333,8 +333,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk)", solver)
         self.assertIn("small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &", solver)
         self.assertIn("small_final_nocoul_min_packet_default_chain .Or. &", solver)
+        self.assertIn(
+            "small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &",
+            solver,
+        )
         self.assertIn("If(hfb708_small_nocoul_min_final_packet_default_is_enabled()) j_device_rkak = .True.", multipole)
         self.assertIn("production-or-runner-mode", policy_statuses)
+
+    def test_hfb710_small_nocoul_tail_device_gamma_stays_validation_opt_in(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA")
+        }
+
+        self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .False.", utilities)
+        self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_start = 54", utilities)
+        self.assertIn("HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA", utilities)
+        self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled()", solver)
+        self.assertIn("iiter >= hfb710_small_nocoul_tail_broyden_device_gamma_start_iter()", solver)
+        self.assertIn("small_nocoul_tail_broyden_device_gamma_active", solver)
+        self.assertIn("validation-opt-in", policy_statuses)
+        self.assertNotIn("production-or-runner-mode", policy_statuses)
 
     def test_hfb568_icoum4_final_brin_d2d_requires_full_packet_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1581,6 +1602,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             self.assertIn("(nd < 3)", guarded_tiny_body)
             self.assertIn("small_final_icoum4_final_packet_default_chain", guarded_tiny_body)
             self.assertIn("small_final_icou2_packet_chain", guarded_tiny_body)
+            self.assertIn("small_final_nocoul_min_packet_default_chain", guarded_tiny_body)
             self.assertNotIn("small_final_icoum4_min_packet_default_chain", guarded_tiny_body)
             self.assertTrue(
                 "C_Associated(d_small_final_packet_bulk)" in guarded_tiny_body
@@ -3173,7 +3195,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
         self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)", solver)
         self.assertIn(
-            "(small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &",
+            "(small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &",
             solver,
         )
         self.assertIn("unsafe-probe", policy_statuses)

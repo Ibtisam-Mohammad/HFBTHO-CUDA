@@ -280,6 +280,16 @@
       "owner": "source_default",
       "note": "Small-D1S no-Coulomb final-reporting minimal rho/ak packet default layered on HFB-655; env=0 restores the HFB-655 compact rho/ak packet."
     },
+    "HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Small-D1S no-Coulomb late-tail Broyden device-gamma diagnostic. Disabled by default because start=32 changed strict rows and start=54 only gave negligible packet reduction on Cr50."
+    },
+    "HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA_START": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Start iteration for HFB-710 late-tail Broyden device-gamma diagnostic; default 54 is retained only for explicit validation probes."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",
