@@ -1,0 +1,140 @@
+{
+  "hfb": 767,
+  "title": "Reconstruct HFB106 force-family spin-orbit fields from resident ro",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-767 reduces the repeated HFB106 force-family local-field packet from four columns to two by uploading only CPU-authoritative vn/vp, reconstructing vsn/vsp on device from resident ro and Crdj, and preserving the HFB-766 constant-vhbn/vhbp device seed. This keeps the central fields CPU-owned while eliminating the repeated spin-orbit field H2D columns.",
+  "physics_classification": {
+    "accepted_scope": "Built-in Cr50 D1, D1p, and D1N no-Coulomb, zero-temperature, even-even HFB106 device-field opt-ins.",
+    "guard": "The two-column path is entered only from the accepted HFB106 force-family compact-no-pair field path after omitted derivative, tensor, surface-spin, and local-pairing fields are exactly zero, vhbn/vhbp are proven constant, the run is no-Coulomb/non-Gaussian, the existing source-default spin-orbit device-unpack switch is enabled, and resident ro is associated. Otherwise HFB-766's four-column constant-vhb packet or HFB-763's six-column fallback remains available.",
+    "method": "gpu_state_sync_force_family_compact_no_pair_field_arrays now calls the existing gpu_unpack_d1s_no_pair_fields_device_spin kernel for the force-family HFB106 no-Coulomb envelope with add_central_spin=0 and packet_is_iso=0. The CUDA kernel computes vsn/vsp as Crdj(0)*(ro_n+ro_p) +/- Crdj(1)*(ro_n-ro_p) from resident density, matching the CPU pUDj contraction for this zero-coupling force-family envelope. The central vn/vp fields remain CPU-produced and mirrored.",
+    "publication_scope": "Accepted as a guarded performance/residency cleanup for explicit HFB106 force-family opt-ins. It is not full field-source residency: vn/vp remain CPU-produced, the ro/dj density host mirror remains, final rk/ak one-shot H2D remains, scalar stop publication remains, and READ/WEL/finite-temperature/blocking/constraints/projection variants remain outside scope."
+  },
+  "source_changes": [
+    "Extended gpu_state_sync_force_family_compact_no_pair_field_arrays to accept Crdj(0), Crdj(1), and an explicit device-spin-unpack guard.",
+    "Added a two-column force-family packet path for vn/vp when resident ro and constant vhbn/vhbp are available.",
+    "Reused gpu_unpack_d1s_no_pair_fields_device_spin with central-spin repair disabled to reconstruct vsn/vsp from resident ro.",
+    "Kept HFB-766 four-column and HFB-763 six-column fallbacks for guard misses.",
+    "Added structural regression coverage for the guarded force-family spin device-unpack path."
+  ],
+  "validation": {
+    "commands": {
+      "diff_check": "git diff --check",
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb767_d1_force_family_spin_vhb_seed_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb767_d1p_force_family_spin_vhb_seed_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1P_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1P_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb767_d1n_force_family_spin_vhb_seed_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1N_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1N_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "fatal_scan": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK|GPU_ERROR|GPU_WARN\" audit_runs/hfb767_d1_force_family_spin_vhb_seed_20260516 audit_runs/hfb767_d1p_force_family_spin_vhb_seed_20260516 audit_runs/hfb767_d1n_force_family_spin_vhb_seed_20260516 -S"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 196,
+      "wall_seconds": 2.397
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:20.37",
+      "maxrss_kb": 674528,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb767_d1_force_family_spin_vhb_seed_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.5,
+        "wall_seconds": 17.27,
+        "maxrss_kb": 363244,
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.240519e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.5,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2196,
+        "H2D_MiB": 0.990,
+        "D2H_MiB": 1.315,
+        "transfer_time_sec": 0.642377,
+        "previous_hfb766_H2D_MiB": 1.552,
+        "h2d_drop_mib": 0.562,
+        "h2d_drop_percent": 36.2,
+        "field_packet_label": "H2D:state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed:0.562MiB/23x",
+        "replaced_label": "state.field_arrays_force_family_compact_no_pair_vhb_seed absent"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb767_d1p_force_family_spin_vhb_seed_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.1,
+        "wall_seconds": 17.19,
+        "maxrss_kb": 360024,
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.081357e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 66.9,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2196,
+        "H2D_MiB": 0.990,
+        "D2H_MiB": 1.314,
+        "transfer_time_sec": 0.638528,
+        "previous_hfb766_H2D_MiB": 1.552,
+        "h2d_drop_mib": 0.562,
+        "h2d_drop_percent": 36.2,
+        "field_packet_label": "H2D:state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed:0.562MiB/23x",
+        "replaced_label": "state.field_arrays_force_family_compact_no_pair_vhb_seed absent"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb767_d1n_force_family_spin_vhb_seed_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.5,
+        "wall_seconds": 19.61,
+        "maxrss_kb": 359820,
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.388116e-10,
+        "rows": "28/28",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.7,
+        "gpu_mean_util_pct": 68.6,
+        "gpu_max_util_pct": 79,
+        "gpu_max_mem_mib": 2196,
+        "H2D_MiB": 1.088,
+        "D2H_MiB": 1.516,
+        "transfer_time_sec": 0.728520,
+        "previous_hfb766_H2D_MiB": 1.747,
+        "h2d_drop_mib": 0.659,
+        "h2d_drop_percent": 37.7,
+        "field_packet_label": "H2D:state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed:0.659MiB/27x",
+        "replaced_label": "state.field_arrays_force_family_compact_no_pair_vhb_seed absent"
+      }
+    ],
+    "fatal_scan": {
+      "status": "passed",
+      "matches": 0
+    }
+  },
+  "remaining_boundaries": [
+    "The largest hot-loop owner is now densit.ro_dj_bulk_with_norm_sums.",
+    "The HFB106 central local fields vn/vp remain CPU-produced and mirrored through the two-column force-family field packet.",
+    "Final rk/ak one-shot H2D remains.",
+    "The tiny broyden.si_mix_packet_deferred scalar publication remains.",
+    "READ/WEL, finite-temperature force families, blocking, constraints, and projection-like paths remain unpromoted."
+  ],
+  "next_hypothesis": "After HFB-767, the next high-value source target is the ro/dj density D2H mirror or a guarded shadow for device-producing vn/vp from resident ro/dj and field scalars. The ro/dj path is now the largest transfer owner, but removing it safely requires moving its CPU consumers or validating a full resident local-field producer."
+}

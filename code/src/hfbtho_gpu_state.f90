@@ -1338,19 +1338,53 @@ Contains
   ! opt-ins still use CPU-produced local fields, but the omitted derivative,
   ! tensor, and local pairing arrays are guarded as exactly zero by the caller.
   !----------------------------------------------------------------------------
-  Subroutine gpu_state_sync_force_family_compact_no_pair_field_arrays(h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp)
+  Subroutine gpu_state_sync_force_family_compact_no_pair_field_arrays(h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp, &
+       crdj0, crdj1, allow_device_spin_unpack)
     Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
+    Real(pr), Intent(In) :: crdj0, crdj1
+    Logical, Intent(In) :: allow_device_spin_unpack
     Integer(ipr) :: audit_t0
     Integer(C_INT) :: c_nghl
-    Logical :: vhb_constant_seed
+    Logical :: vhb_constant_seed, device_spin_unpack
 
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
     vhb_constant_seed = d1s_vhb_arrays_are_constant(h_vhbn, h_vhbp)
+    device_spin_unpack = allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+         C_Associated(d_ro_persist)
 
     If(d1s_no_pair_field_bulk_async_pending) Then
        Call gpu_default_stream_synchronize()
        d1s_no_pair_field_bulk_async_pending = .False.
+    End If
+    If(vhb_constant_seed .And. device_spin_unpack) Then
+       If(C_Associated(d_d1s_no_pair_field_bulk_persist) .And. d1s_no_pair_field_bulk_cols < 2_C_INT) Then
+          Call gpu_free(d_d1s_no_pair_field_bulk_persist)
+          d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+          d1s_no_pair_field_bulk_cols = 0_C_INT
+       End If
+       If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+          Call gpu_allocate_matrices(c_nghl, 2_C_INT, d_d1s_no_pair_field_bulk_persist)
+       If(C_Associated(d_d1s_no_pair_field_bulk_persist)) d1s_no_pair_field_bulk_cols = 2_C_INT
+
+       Call gpu_state_ensure_d1s_no_pair_field_host_packet(2_ipr*Size(h_vn))
+       d1s_no_pair_field_bulk_host(1:Size(h_vn)) = h_vn
+       d1s_no_pair_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
+
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_matrix_h2d_async(c_nghl, 2_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
+       d1s_no_pair_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled
+       Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &
+            d_dj_persist, 0_C_INT, 0_C_INT, Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &
+            d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+            d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+            d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
+            d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+       Call gpu_seed_vhb_constants(c_nghl, Real(h_vhbn(1), C_DOUBLE), Real(h_vhbp(1), C_DOUBLE), &
+            d_vhbn_persist, d_vhbp_persist)
+       Call gpu_transfer_audit_end('state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed', 'H2D', &
+            Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+       Return
     End If
     If(vhb_constant_seed) Then
        If(C_Associated(d_d1s_no_pair_field_bulk_persist) .And. d1s_no_pair_field_bulk_cols < 4_C_INT) Then

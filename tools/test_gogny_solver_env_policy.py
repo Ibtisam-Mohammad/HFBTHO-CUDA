@@ -4081,6 +4081,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("state.field_arrays_force_family_compact_no_pair_bulk", state)
         self.assertIn("Int(c_nghl, i8) * 6_i8 * 8_i8", state)
 
+    def test_hfb767_hfb106_force_family_spin_device_unpack_is_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("device_spin_unpack = allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &", state)
+        self.assertIn("If(vhb_constant_seed .And. device_spin_unpack) Then", state)
+        self.assertIn("Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &", state)
+        self.assertIn("d_dj_persist, 0_C_INT, 0_C_INT, Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &", state)
+        self.assertIn("state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed", state)
+        self.assertIn("Int(c_nghl, i8) * 2_i8 * 8_i8", state)
+        self.assertIn("Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0))", solver)
+
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

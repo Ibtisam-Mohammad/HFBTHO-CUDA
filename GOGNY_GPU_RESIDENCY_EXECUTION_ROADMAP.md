@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 18:30 UTC
+Last updated: 2026-05-16 19:01 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-764 compacts the HFB106 built-in
+Latest validation increment: HFB-767 narrows the HFB106 built-in
+D1/D1p/D1N force-family field upload to CPU-produced `vn/vp` only under the
+same no-Coulomb explicit device-field opt-in envelope. The solver now passes
+`Crdj(0:1)` and a no-Coulomb force-family device-spin guard into the compact
+field sync; when resident `ro` is available, CUDA reconstructs `vsn/vsp` from
+`ro` and `Crdj`, then seeds constant `vhbn/vhbp` on device. If any guard is
+missing, the HFB-766 four-column constant-vhb packet and HFB-763 six-column
+zero-omission packet remain as fallbacks. Cr50 D1/D1p/D1N HFB106 opt-ins remain
+exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff
+`4.241e-11`, `4.081e-11`, and `1.388e-10`. H2D/D2H is now `0.990/1.315`,
+`0.990/1.314`, and `1.088/1.516 MiB`; the repeated field upload is
+`state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed`
+(`0.562`, `0.562`, and `0.659 MiB`). Remaining top ownership boundaries are
+`densit.ro_dj_bulk_with_norm_sums`, CPU-produced `vn/vp`, final `rk/ak`, tiny
+deferred `si`, READ/WEL, and broader variants. Evidence:
+`metadata/hfb767_force_family_spin_vhb_seed.json`.
+
+Previous validation increment: HFB-764 compacts the HFB106 built-in
 D1/D1p/D1N device-field opt-in density mirror without changing finite-range
 physics authority. The accepted path selects a new
 `densit_host_mirror_force_family_ro_dj` mode only under the HFB755
@@ -5902,6 +5919,14 @@ Immediate next milestone:
   label is absent, the new `state.field_arrays_force_family_compact_no_pair_vhb_seed`
   label carries `1.123`, `1.123`, and `1.318 MiB`, and total H2D/D2H becomes
   `1.552/1.315`, `1.552/1.314`, and `1.747/1.516 MiB`.
+- [x] HFB-767: reconstruct HFB106 D1/D1p/D1N force-family `vsn/vsp` on device
+  from resident `ro` and `Crdj` while uploading only CPU-produced `vn/vp` and
+  seeding constant `vhbn/vhbp`. Cr50 D1/D1p/D1N HFB106 opt-ins remain exact;
+  total H2D/D2H becomes `0.990/1.315`, `0.990/1.314`, and `1.088/1.516 MiB`.
+  The old four-column `state.field_arrays_force_family_compact_no_pair_vhb_seed`
+  label is absent and the new
+  `state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed` label
+  carries `0.562`, `0.562`, and `0.659 MiB`.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default
