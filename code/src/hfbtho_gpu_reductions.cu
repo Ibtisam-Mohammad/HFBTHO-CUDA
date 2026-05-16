@@ -2355,6 +2355,77 @@ __global__ void k_qp_static_zero_temp_reductions(int kl, const double* d_pn_all,
     }
 }
 
+__global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nth,
+                                                   const double* d_pn_all,
+                                                   const double* d_qp_eval_all,
+                                                   double* d_out) {
+    extern __shared__ double sdata[];
+    double* s_sum = sdata;
+    double* s_min_eval = &sdata[blockDim.x];
+    double* s_min_alnorm = &sdata[2 * blockDim.x];
+
+    const int tid = threadIdx.x;
+    double local_sum = 0.0;
+    double local_min_eval = 1.0e300;
+    double local_min_alnorm = 0.0;
+
+    for (int i = tid; i < kl; i += blockDim.x) {
+        const double pn = d_pn_all[i];
+        const double eqp = d_qp_eval_all[i];
+        local_sum += pn;
+        if (pn > 1.0e-4 && eqp < local_min_eval) {
+            local_min_eval = eqp;
+            local_min_alnorm = pn;
+        }
+    }
+
+    if (tid == 0) {
+        const int nth_next = (nth < kl) ? (nth + 1) : nth;
+        double best[LAST_BOUND_INSERT_MAX_NTH];
+        for (int i = 0; i < nth_next; ++i) {
+            best[i] = 1.0e300;
+        }
+
+        for (int i = 0; i < kl; ++i) {
+            const double eqp = d_qp_eval_all[i];
+            const double pn = d_pn_all[i];
+            const double value = eqp * (1.0 - 2.0 * pn) + al_ref;
+            if (value < best[nth_next - 1]) {
+                int pos = nth_next - 1;
+                while (pos > 0 && value < best[pos - 1]) {
+                    best[pos] = best[pos - 1];
+                    --pos;
+                }
+                best[pos] = value;
+            }
+        }
+        d_out[3] = best[nth - 1];
+        d_out[4] = best[nth_next - 1];
+    }
+
+    s_sum[tid] = local_sum;
+    s_min_eval[tid] = local_min_eval;
+    s_min_alnorm[tid] = local_min_alnorm;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            s_sum[tid] += s_sum[tid + offset];
+            if (s_min_eval[tid + offset] < s_min_eval[tid]) {
+                s_min_eval[tid] = s_min_eval[tid + offset];
+                s_min_alnorm[tid] = s_min_alnorm[tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        d_out[0] = s_sum[0];
+        d_out[1] = s_min_eval[0];
+        d_out[2] = s_min_alnorm[0];
+    }
+}
+
 __global__ void k_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double al_ref, double al_curr,
                                                  const double* d_pn_all, const double* d_qp_eval_all,
                                                  double* d_sn_out, double* d_dez_out) {
@@ -4799,6 +4870,49 @@ extern "C" {
         out_vals[0] = sum_pn;
         out_vals[1] = emin;
         out_vals[2] = alnorm;
+    }
+
+    void gpu_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nth,
+                                              double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        out_vals[1] = 1.0e300;
+        out_vals[2] = 0.0;
+        out_vals[3] = 0.0;
+        out_vals[4] = 0.0;
+        if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+        if (nth > kl) nth = kl;
+        const int nth_next = (nth < kl) ? (nth + 1) : nth;
+        if (kl > 256 || nth_next > LAST_BOUND_INSERT_MAX_NTH) return;
+
+        const size_t count = 5;
+        if (!gpu_qp_static_reduction_buffers(count)) return;
+
+        k_qp_static_zero_temp_alambda_pair<<<1, 256, 3 * 256 * sizeof(double)>>>(
+            kl, al_ref, nth, d_pn_all, d_qp_eval_all, d_qp_static_reduction_out_cached);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp ALambda pair launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_static_reduction_out_cached,
+                         d_qp_static_reduction_out_cached,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp ALambda pair result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfb752.static_alambda_pair_bulk",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        for (int i = 0; i < 5; ++i) {
+            out_vals[i] = h_qp_static_reduction_out_cached[i];
+        }
     }
 
     void gpu_qp_static_zero_temp_reductions_segment(int offset, int n, double* d_pn_all, double* d_qp_eval_all, double* out_vals) {

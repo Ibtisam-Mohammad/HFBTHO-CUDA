@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-751 collapses the non-D1S zero-pairing ALambda
+Latest compact update: HFB-752 fuses the remaining small non-D1S zero-pairing
+static scalar packet and ALambda selected-energy pair into one five-scalar D2H
+packet on the HFB748/HFB751 force-family norm path. Cr50 D1/D1p/D1N
+no-Coulomb remain exact against CPU (`24/24`, `24/24`, `28/28`) with
+final-observable max diff `1.933e-12`, `1.023e-12`, and `0`; H2D/D2H totals
+remain `1.726/8.242`, `1.726/8.240`, and `1.889/9.341 MiB`. On Cr50 D1, the
+old `hfbdiag.qp_static_zero_temp_reduction_packet` +
+`hfb751.alambda_zero_pairing_pair_bulk` path was `1732` calls / `0.180 s`;
+the new `hfb752.static_alambda_pair_bulk` path is `866` calls / `0.084 s`, and
+total audited transfer time drops from HFB751 `0.709 s` to `0.609 s`.
+Evidence: `metadata/hfb752_static_alambda_pair_bulk.json`.
+
+Previous compact update: HFB-751 collapses the non-D1S zero-pairing ALambda
 selected-energy publication from two scalar D2H readback streams into one
 paired packet on the HFB748 force-family norm path. Cr50 D1/D1p/D1N
 no-Coulomb remain exact against CPU (`24/24`, `24/24`, `28/28`) with

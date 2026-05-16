@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 16:00 UTC
+Last updated: 2026-05-16 16:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-751 adds a default-off zero-pairing ALambda
+Latest validation increment: HFB-752 adds a default-off fused static-scalar and
+ALambda selected-energy packet for the small non-D1S zero-pairing
+normalization path. It keeps the HFB751 physics formula and static metadata
+semantics, but computes `sum_pn`, `emin`, `alnorm`, `e_ntz`, and `e_ntz_next`
+in one CUDA launch and one five-scalar D2H packet when `kl <= 256` and
+`ntz+1 <= 128`. Cr50 D1/D1p/D1N no-Coulomb remain exact against CPU (`24/24`,
+`24/24`, `28/28`) with final-observable max diff `1.933e-12`, `1.023e-12`,
+and `0`; H2D/D2H totals stay `1.726/8.242`, `1.726/8.240`, and
+`1.889/9.341 MiB`. The useful increment is synchronization topology: the old
+HFB751 static-plus-pair path is `1732/1660/1982` D2H calls and
+`0.180/0.176/0.216 s` for D1/D1p/D1N, while HFB752 is `866/830/991` D2H calls
+and `0.084/0.082/0.097 s`. Total audited transfer time drops from HFB751
+`0.709/0.695/0.813 s` to HFB752 `0.609/0.608/0.705 s`. This is still
+packetization under the CPU field/density boundary, not promotion. Evidence:
+`metadata/hfb752_static_alambda_pair_bulk.json`.
+
+Previous validation increment: HFB-751 adds a default-off zero-pairing ALambda
 nth/nth+1 pair packet for the non-D1S force-family normalization path. The
 physics formula is unchanged for built-in non-D1S zero pairing:
 `al=0.5*(e_ntz+e_ntz_next)` with both selected energies taken from the same

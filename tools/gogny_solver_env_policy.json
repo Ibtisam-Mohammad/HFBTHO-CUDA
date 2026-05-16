@@ -819,6 +819,11 @@
       "pattern": "^HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK$",
       "status": "unsafe-probe",
       "note": "Default-off HFB751 diagnostic that preserves non-D1S zero-pairing ALambda nth/nth+1 semantics while replacing two scalar D2H readbacks with one paired packet on the HFB748 force-family normalization path; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB752 diagnostic that preserves small non-D1S zero-pairing static scalar and ALambda selected-energy semantics while replacing the HFB751 static-plus-pair readbacks with one five-scalar D2H packet; not promotion evidence."
     }
   ]
 }

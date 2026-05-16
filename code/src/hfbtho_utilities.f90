@@ -489,6 +489,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb750_force_family_canonical_norm_qp_bulk_enabled = .False.
   Logical, Save :: hfb751_force_family_zero_pairing_alambda_pair_bulk_initialized = .False.
   Logical, Save :: hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled = .False.
+  Logical, Save :: hfb752_force_family_static_alambda_pair_bulk_initialized = .False.
+  Logical, Save :: hfb752_force_family_static_alambda_pair_bulk_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5141,6 +5143,25 @@ Contains
     hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled = &
          hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled
   End Function hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family static+ALambda pair packet
+  !=======================================================================
+  Subroutine init_hfb752_force_family_static_alambda_pair_bulk()
+    If(hfb752_force_family_static_alambda_pair_bulk_initialized) Return
+
+    hfb752_force_family_static_alambda_pair_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK', &
+         hfb752_force_family_static_alambda_pair_bulk_enabled)
+    hfb752_force_family_static_alambda_pair_bulk_initialized = .True.
+  End Subroutine init_hfb752_force_family_static_alambda_pair_bulk
+  !=======================================================================
+  !> True only for unsafe HFB752 fused static+ALambda pair packet runs
+  !=======================================================================
+  Logical Function hfb752_force_family_static_alambda_pair_bulk_is_enabled()
+    Call init_hfb752_force_family_static_alambda_pair_bulk()
+    hfb752_force_family_static_alambda_pair_bulk_is_enabled = &
+         hfb752_force_family_static_alambda_pair_bulk_enabled
+  End Function hfb752_force_family_static_alambda_pair_bulk_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

@@ -1,0 +1,154 @@
+{
+  "hfb": 752,
+  "title": "Default-off non-D1S static scalar and ALambda pair fusion",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-752 preserves the small non-D1S zero-pairing normalization semantics but fuses the HFB751 static zero-temperature scalar reduction and nth/nth+1 ALambda selected-energy readback into one five-scalar D2H packet. This reduces synchronization count and audited transfer time without changing the dominant host-density or CPU Broyden boundaries.",
+  "physics_assumption": "The fused packet computes the same sum_pn, minimum occupied quasiparticle energy, alnorm, e_ntz, and e_ntz_next from resident device pn/eval metadata. The chemical potential remains al=0.5*(e_ntz+e_ntz_next) for the same zero-pairing non-D1S branch.",
+  "gate": {
+    "env": "HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK",
+    "default": false,
+    "policy": "unsafe-probe",
+    "active_when": [
+      "HFB748 force-family device-scalar normalization pass is active",
+      "HFB751 zero-pairing pair packet gate is enabled",
+      "HFB752 env is explicitly enabled",
+      "the branch is non-D1S zero pairing",
+      "kl <= 256 and ntz+1 <= 128, matching the validated one-block small-basis packet envelope"
+    ]
+  },
+  "source_changes": [
+    "Added hfb752_force_family_static_alambda_pair_bulk_is_enabled() and policy/test coverage.",
+    "Added gpu_qp_static_zero_temp_alambda_pair_metadata() and CUDA entry point gpu_qp_static_zero_temp_alambda_pair().",
+    "Added a one-block CUDA kernel that preserves the existing static reduction order for kl <= 256 and computes e_ntz/e_ntz_next in the same launch.",
+    "Changed only the HFB748/HFB751 zero-pairing force-family normalization path to use the fused packet and skip the later ALambda readback."
+  ],
+  "validation": {
+    "commands": {
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "small_d1": "python3 tools/gpu_serial_run.py --name hfb752_cr50_d1 --log-root audit_runs/hfb752_static_alambda_pair_bulk_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb752_static_alambda_pair_bulk_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1 --env HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK=1",
+      "d1p": "python3 tools/gpu_serial_run.py --name hfb752_cr50_d1p --log-root audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1 --env HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK=1",
+      "d1n": "python3 tools/gpu_serial_run.py --name hfb752_cr50_d1n --log-root audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1 --env HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK=1"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 185,
+      "elapsed_seconds": 2.548
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:23.42",
+      "maxrss_kb": 658992,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb752_static_alambda_pair_bulk_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 16.8,
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.932676e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 51.6,
+        "gpu_max_util_pct": 70,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.242,
+        "transfer_time_sec": 0.608991,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.3,
+        "energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.023182e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 57.0,
+        "gpu_max_util_pct": 71,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.240,
+        "transfer_time_sec": 0.607606,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.4,
+        "energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 60.4,
+        "gpu_max_util_pct": 73,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.889,
+        "D2H_MiB": 9.341,
+        "transfer_time_sec": 0.704859,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.5MiB/28x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:1.1MiB/27x"
+      }
+    ],
+    "fatal_marker_scan": {
+      "status": "passed",
+      "patterns": "STOP|NaN|CUDA Error|fatal|CUSOLVER|SIGSEGV",
+      "roots": [
+        "audit_runs/hfb752_static_alambda_pair_bulk_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "audit_runs/hfb752_static_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul"
+      ]
+    }
+  },
+  "transfer_delta_vs_hfb751": {
+    "cr50_d1": {
+      "old_labels": "hfbdiag.qp_static_zero_temp_reduction_packet + hfb751.alambda_zero_pairing_pair_bulk",
+      "old_call_count": 1732,
+      "old_MiB": 0.033,
+      "old_time_sec": 0.179752,
+      "new_label": "hfb752.static_alambda_pair_bulk",
+      "new_call_count": 866,
+      "new_MiB": 0.033,
+      "new_time_sec": 0.083820,
+      "transfer_time_sec_before": 0.709126,
+      "transfer_time_sec_after": 0.608991
+    },
+    "cr50_d1p": {
+      "old_call_count": 1660,
+      "old_time_sec": 0.176499,
+      "new_call_count": 830,
+      "new_time_sec": 0.081686,
+      "transfer_time_sec_before": 0.694599,
+      "transfer_time_sec_after": 0.607606
+    },
+    "cr50_d1n": {
+      "old_call_count": 1982,
+      "old_time_sec": 0.216304,
+      "new_call_count": 991,
+      "new_time_sec": 0.096921,
+      "transfer_time_sec_before": 0.813270,
+      "transfer_time_sec_after": 0.704859
+    },
+    "interpretation": "Bytes are intentionally unchanged because the same five scalar values are still published. The improvement is replacing two D2H synchronizations and two launches with one fused packet in the validated small-basis zero-pairing branch."
+  },
+  "remaining_boundaries": [
+    "Full density host publication remains the dominant D2H owner.",
+    "CPU Broyden/mixing still owns gamdel.brin_cpu_mix H2D.",
+    "Final rk/ak packet uploads remain under HFB747.",
+    "This is not a publication promotion or full density/field residency change."
+  ]
+}

@@ -3133,7 +3133,7 @@ Contains
   !> density matrix and pairing tensor in configuration space.
   !=======================================================================
   Subroutine hfbdiag(it,icanon)
-    Use UNEDF, Only : finite_range, coulomb_gaussian
+    Use UNEDF, Only : finite_range, coulomb_gaussian, CpV0
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
     Use HFBTHO_multipole_moments, Only : numberCons, thermal_packet_device_j_reset, &
@@ -3221,6 +3221,7 @@ Contains
 	                                           hfb748_force_family_device_scalar_norm_is_enabled, &
 	                                           hfb750_force_family_canonical_norm_qp_bulk_is_enabled, &
 	                                           hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled, &
+	                                           hfb752_force_family_static_alambda_pair_bulk_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3359,6 +3360,7 @@ Contains
                hfb746_force_family_scalar_pair_bulk_active, hfb747_force_family_final_packet_active, &
                hfb748_force_family_device_scalar_norm_active, hfb748_force_family_device_scalar_norm_pass, &
                hfb750_force_family_canonical_norm_qp_bulk_active, &
+               hfb752_force_family_static_alambda_pair_bulk_pass, &
                gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3392,6 +3394,7 @@ Contains
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
 	                VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
 	                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
+	                hfb752_e_ntz, hfb752_e_ntz_next, &
 	                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
 	                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign, &
 	                block_device_alambda_pre_al, &
@@ -3576,8 +3579,11 @@ Contains
 	    thermal_device_alambda_active = .False.
 	    zero_temp_static_alambda_fused_allowed = .False.
 	    zero_temp_static_alambda_fused_ready = .False.
+	    hfb752_force_family_static_alambda_pair_bulk_pass = .False.
 	    zero_temp_static_alambda_fused_status = 2_ipr
 	    zero_temp_static_alambda_fused_al_start = zero
+	    hfb752_e_ntz = zero
+	    hfb752_e_ntz_next = zero
 	    thermal_static_alambda_fused_allowed = .False.
 	    thermal_static_alambda_fused_ready = .False.
 	    thermal_static_alambda_fused_status = 1_ipr
@@ -9203,9 +9209,28 @@ Contains
 	             If(.Not. zero_temp_static_alambda_fused_ready) al = zero_temp_static_alambda_fused_al_start
 	          End If
 	          If(.Not. zero_temp_static_alambda_fused_ready) Then
-		          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
-	             If(hfb743_force_family_scalar_cpu_order_active) Then
-	                Call ALambda_gpu_zero_temp(al, it, kl, al_ref_hfb, d_qp_pn_active, d_qp_eval_active, 0_ipr, .True.)
+	             hfb752_force_family_static_alambda_pair_bulk_pass = .False.
+	             If(hfb748_force_family_device_scalar_norm_pass .And. &
+	                  hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() .And. &
+	                  hfb752_force_family_static_alambda_pair_bulk_is_enabled() .And. &
+	                  (CpV0(it-1) == zero) .And. (Trim(skyrme) /= 'D1S') .And. (kl <= 256_ipr)) Then
+	                ntz = Int(tz(it) + 0.1_pr)
+	                ntz = ntz/2
+	                hfb752_force_family_static_alambda_pair_bulk_pass = (ntz > 0_ipr) .And. &
+	                     (ntz < kl) .And. (ntz + 1_ipr <= 128_ipr)
+	             End If
+	             If(hfb752_force_family_static_alambda_pair_bulk_pass) Then
+	                Call gpu_qp_static_zero_temp_alambda_pair_metadata(kl, al_ref_hfb, ntz, &
+	                     d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm, &
+	                     hfb752_e_ntz, hfb752_e_ntz_next)
+	                al = half*(hfb752_e_ntz + hfb752_e_ntz_next)
+	                zero_temp_static_alambda_fused_status = 0_ipr
+	                zero_temp_static_alambda_fused_ready = .True.
+	             Else
+		            Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
+	                If(hfb743_force_family_scalar_cpu_order_active) Then
+	                   Call ALambda_gpu_zero_temp(al, it, kl, al_ref_hfb, d_qp_pn_active, d_qp_eval_active, 0_ipr, .True.)
+	                End If
 	             End If
 	          End If
 	          emin = gpu_emin
