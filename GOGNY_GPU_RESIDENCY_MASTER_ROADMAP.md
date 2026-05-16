@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-16 03:14 UTC
+Last updated: 2026-05-16 03:40 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -51,17 +51,16 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-700 promotes HFB-691 Broyden device gamma into a second guarded source
-default: zero-temperature even-even D1S `icou=2` runs now use the device
-beta/work/gamma path when the already promoted Coulomb/expect/final packet
-chain is active. Cr50 `icou=2` remains exact against HFB-699 (`26/26`) and
-removes `broyden.beta_work_dot_packet` plus `broyden.gamma_vector` from the
-default transfer summary (`H2D/D2H=0.023/0.024 MiB`). Ca48 `icou=2` also
-remains exact (`34/34`, `H2D/D2H=0.023/0.017 MiB`). The explicit env opt-out
-restores the old beta/gamma packets while remaining exact, and Cr50 `icou=-4`
-stays excluded (`45/45`, beta/gamma packets still present). This is a real
-resident Broyden transfer reduction inside the already promoted `icou=2`
-envelope; it does not repair the HFB-108 Coulomb-Gaussian tail blocker.
+HFB-701 extends the HFB-691 Broyden device gamma default to the large
+zero-temperature even-even D1S no-Coulomb envelope. Zr100 N20 remains exact
+(`46/46`, `energy=-1096.280225`) and Sn120 N20 remains exact (`94/94`,
+`energy=-1385.166935`) with `broyden.beta_work_dot_packet` and
+`broyden.gamma_vector` absent by default. Zr100 transfer is now
+`H2D/D2H=0.016/0.245 MiB`; Sn120 is `0.016/0.206 MiB`. The Cr50
+Coulomb-Gaussian guard remains exact (`45/45`) and still uses the historical
+beta/gamma packets, so the previously rejected `icou=-4` path is not promoted.
+This is a real resident Broyden transfer reduction for promoted large
+no-Coulomb cases; it does not repair the HFB-108 Coulomb-Gaussian tail blocker.
 
 ## Single Method
 

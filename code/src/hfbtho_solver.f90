@@ -15637,6 +15637,7 @@ Contains
     Logical :: projection_like_runtime
     Logical :: gamdel_large_d1s_nocoul_source_default, gamdel_large_hfbdiag_enabled_local
     Logical :: thermal_gogny_device_residency_active
+    Logical :: large_nocoul_broyden_device_gamma_active
     Logical :: icou2_broyden_device_gamma_active
     Logical :: thermal_broyden_device_gamma_active
     Logical :: compact_d1s_field_sync_active
@@ -15719,6 +15720,7 @@ Contains
     read_wel_upstream_trace_active = .False.
     read_wel_feedback_trace_active = .False.
     thermal_broyden_device_gamma_active = .False.
+    large_nocoul_broyden_device_gamma_active = .False.
     icou2_broyden_device_gamma_active = .False.
     read_wel_broyden_size = 0
     hfb642_host_pack_device_broyden_bridge = .False.
@@ -15791,6 +15793,14 @@ Contains
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. wel_file_read_attempted)
     gamdel_large_hfbdiag_enabled_local = hfbdiag_gpu_large_is_enabled() .Or. gamdel_large_d1s_nocoul_source_default
+    large_nocoul_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature) .And. &
+         gamdel_large_hfbdiag_enabled_local .And. gogny_gpu_broyden_is_enabled() .And. &
+         (n00 > 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0)
     thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature .And. &
          thermal_hfbdiag_gpu_is_enabled() .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
@@ -15808,7 +15818,8 @@ Contains
          hfb290_icou2_zero_hartree_cache_is_enabled() .And. hfb291_icou2_device_coulomb_is_enabled() .And. &
          hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
          hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. hfb300_icou2_final_expect_is_enabled()
-    thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active .Or. icou2_broyden_device_gamma_active
+    thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active .Or. &
+         large_nocoul_broyden_device_gamma_active .Or. icou2_broyden_device_gamma_active
     compact_d1s_field_sync_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (((coulomb_gaussian .And. (n00 <= 12) .And. (icou == -4)) .Or. &
          ((.Not. coulomb_gaussian) .And. (icou == 0)))) .And. &

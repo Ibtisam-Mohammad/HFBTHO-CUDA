@@ -1031,13 +1031,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("Subroutine gpu_broyden_device_gamma_context(active)", bridge)
+        self.assertIn("large_nocoul_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature)", solver)
+        self.assertIn("gamdel_large_hfbdiag_enabled_local .And. gogny_gpu_broyden_is_enabled() .And. &", solver)
+        self.assertIn("(n00 > 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And.", solver)
         self.assertIn("icou2_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature)", solver)
         self.assertIn("(Trim(skyrme) == 'D1S') .And. (icou == 2) .And.", solver)
         self.assertIn("hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &", solver)
         self.assertIn("hfb288_icou2_field_takeover_is_enabled() .And. hfb289_icou2_coulomb_cache_is_enabled() .And. &", solver)
         self.assertIn("hfb300_icou2_final_expect_is_enabled()", solver)
         self.assertIn(
-            "thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active .Or. icou2_broyden_device_gamma_active",
+            "large_nocoul_broyden_device_gamma_active .Or. icou2_broyden_device_gamma_active",
             solver,
         )
         self.assertIn("Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))", solver)
@@ -1328,7 +1331,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled()", solver)
         self.assertIn(
-            "thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active .Or. icou2_broyden_device_gamma_active",
+            "large_nocoul_broyden_device_gamma_active .Or. icou2_broyden_device_gamma_active",
             solver,
         )
         self.assertIn("(Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian)", solver)

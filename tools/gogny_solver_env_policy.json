@@ -588,7 +588,7 @@
     {
       "pattern": "^HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA$",
       "status": "promoted-guarded-d1s-limited",
-      "note": "Source-default only through solver-provided guarded D1S contexts: finite-temperature even-even no-Coulomb and zero-temperature even-even icou=2 with the promoted Coulomb/expect/final packet chain active. cuBLAS writes beta/work to device memory, a stabilized Cholesky solve produces gamma on device, and the fused curvature kernel consumes gamma without the beta/work D2H packet or gamma H2D upload. Env=0 disables the guarded default; env=1 remains a manual validation override and is not globally promotable because Cr50 D1S icou=-4 rejects unrestricted use."
+      "note": "Source-default only through solver-provided guarded D1S contexts: large zero-temperature even-even no-Coulomb, finite-temperature even-even no-Coulomb, and zero-temperature even-even icou=2 with the promoted Coulomb/expect/final packet chain active. cuBLAS writes beta/work to device memory, a stabilized Cholesky solve produces gamma on device, and the fused curvature kernel consumes gamma without the beta/work D2H packet or gamma H2D upload. Env=0 disables the guarded default; env=1 remains a manual validation override and is not globally promotable because Cr50 D1S icou=-4 rejects unrestricted use."
     },
     {
       "pattern": "^HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS$",

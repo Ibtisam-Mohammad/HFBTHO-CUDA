@@ -6127,6 +6127,45 @@ promoted `icou=2` and thermal envelopes. It is not HFB-108 promotion and does
 not reduce the dominant Cr50 `icou=-4` `densit.ro_dj_bulk` /
 `state.field_arrays_d1s_compact_no_pair_bulk` boundary.
 
+## Latest Follow-Up: HFB-701 Large No-Coulomb Broyden Gamma
+
+HFB-701 extends the same HFB-691 device gamma Broyden source default to the
+large zero-temperature even-even D1S no-Coulomb envelope. The guard requires
+`n00 > 12`, `icou == 0`, no Coulomb-Gaussian branch, no temperature, no
+READ/WEL, no blocking, no constraints, no projection-like runtime, no pairing
+regularization or TMR pairing, no fit, no collective inertia, and no fission
+fragments. It also requires the existing large HFBdiag path and GPU Broyden
+control to be active.
+
+Validation:
+
+- Policy/build: `PYTHONPATH=tools python3 -m unittest
+  tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py`
+  passes `157/157` in `0:02.05`; GPU rebuild passes in `1:19.89`, max RSS
+  `626068 KB`, with only the known CUDA `iz_abdc` warning.
+- Zr100 N20 D1S no-Coulomb opt-in:
+  `HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=1` against HFB-654 is exact `46/46`,
+  `energy=-1096.280225`, sustained GPU, `H2D/D2H=0.016/0.245 MiB`.
+- Sn120 N20 D1S no-Coulomb opt-in:
+  `HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=1` against HFB-651 is exact `94/94`,
+  `energy=-1385.166935`, sustained GPU, `H2D/D2H=0.016/0.206 MiB`.
+- Zr100 N20 default after source promotion is exact `46/46` against the
+  opt-in reference, sustained GPU, `H2D/D2H=0.016/0.245 MiB`, with
+  `broyden.beta_work_dot_packet` and `broyden.gamma_vector` absent.
+- Sn120 N20 default after source promotion is exact `94/94` against the
+  opt-in reference, sustained GPU, `H2D/D2H=0.016/0.206 MiB`, with
+  `broyden.beta_work_dot_packet` and `broyden.gamma_vector` absent.
+- Cr50 D1S `icou=-4` guard regression remains exact `45/45`,
+  `H2D/D2H=1.041/1.064 MiB`, and the historical beta/gamma packets remain
+  present.
+- Cr50 D1S `icou=2` regression remains exact `26/26`,
+  `H2D/D2H=0.023/0.024 MiB`.
+
+This is accepted as a real Broyden residency cleanup for promoted large
+no-Coulomb D1S cases. It reduces repeated Broyden beta/work D2H and gamma H2D
+traffic without changing the fixed-point rows. It is not a repair for the
+small Coulomb-Gaussian HFB-108 blocker.
+
 ## Evidence Required For Every Claim
 
 Record all of this before claiming correctness, residency, or speedup:
