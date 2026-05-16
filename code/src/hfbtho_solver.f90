@@ -3222,6 +3222,7 @@ Contains
 	                                           hfb750_force_family_canonical_norm_qp_bulk_is_enabled, &
 	                                           hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled, &
 	                                           hfb752_force_family_static_alambda_pair_bulk_is_enabled, &
+	                                           hfb772_force_family_zero_pairing_norm_shortcut_is_enabled, &
 	                                           hfb754_force_family_packet_source_default_is_enabled, &
 	                                           hfb755_force_family_builtin_source_default_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
@@ -3363,13 +3364,14 @@ Contains
                hfb748_force_family_device_scalar_norm_active, hfb748_force_family_device_scalar_norm_pass, &
                hfb750_force_family_canonical_norm_qp_bulk_active, &
                hfb758_force_family_final_norm_scalar_metadata_pass, &
-               hfb759_force_family_active_scalar_metadata_pass, &
-               hfb754_force_family_packet_source_default, &
-               hfb755_force_family_builtin_family, hfb755_force_family_chain_source_default, &
-               hfb755_force_family_chain_active, &
-               hfb756_force_family_final_rkak_device_publish, &
-               hfb752_force_family_static_alambda_pair_bulk_pass, &
-               gogny_small_final_force_ok
+	               hfb759_force_family_active_scalar_metadata_pass, &
+	               hfb754_force_family_packet_source_default, &
+	               hfb755_force_family_builtin_family, hfb755_force_family_chain_source_default, &
+	               hfb755_force_family_chain_active, &
+	               hfb756_force_family_final_rkak_device_publish, &
+	               hfb752_force_family_static_alambda_pair_bulk_pass, &
+	               hfb772_force_family_zero_pairing_norm_shortcut_active, &
+	               gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -3403,8 +3405,9 @@ Contains
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
 	                VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
 	                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
-	                hfb752_e_ntz, hfb752_e_ntz_next, &
-	                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
+		                hfb752_e_ntz, hfb752_e_ntz_next, &
+		                hfb772_force_family_original_sumnz, &
+		                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
 	                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign, &
 	                block_device_alambda_pre_al, &
 	                    thermal_trace_max_v, thermal_trace_max_u, thermal_trace_max_ft, thermal_trace_delta, &
@@ -4185,17 +4188,28 @@ Contains
          (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
          (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
          (.Not. fission_fragments) .And. (kindhfb >= 0)
-    hfb748_force_family_device_scalar_norm_active = hfb746_force_family_scalar_pair_bulk_active .And. &
-         (hfb748_force_family_device_scalar_norm_is_enabled() .Or. &
-         hfb754_force_family_packet_source_default) .And. &
-         finite_range .And. (Trim(skyrme) /= 'D1S') .And. (icou == 0) .And. &
-         (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+	    hfb748_force_family_device_scalar_norm_active = hfb746_force_family_scalar_pair_bulk_active .And. &
+	         (hfb748_force_family_device_scalar_norm_is_enabled() .Or. &
+	         hfb754_force_family_packet_source_default) .And. &
+	         finite_range .And. (Trim(skyrme) /= 'D1S') .And. (icou == 0) .And. &
+	         (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
-         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
-         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
-         (.Not. fission_fragments) .And. (kindhfb >= 0)
-    hfb748_force_family_device_scalar_norm_pass = .False.
+	         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+	         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+	         (.Not. fission_fragments) .And. (kindhfb >= 0)
+	    hfb772_force_family_zero_pairing_norm_shortcut_active = &
+	         hfb772_force_family_zero_pairing_norm_shortcut_is_enabled() .And. &
+	         hfb748_force_family_device_scalar_norm_active .And. &
+	         hfb755_force_family_chain_source_default .And. &
+	         (.Not. hfbdiag_trace_enabled_local) .And. &
+	         (.Not. gogny_qp_scalar_value_trace_active) .And. &
+	         (.Not. gogny_qp_reduction_trace_active) .And. &
+	         (.Not. gogny_qp_producer_trace_active) .And. &
+	         (.Not. block_hfbdiag_wel_trace_active) .And. &
+	         (.Not. block_hfbdiag_wel_qp_bridge_trace) .And. &
+	         (CpV0(it-1) == zero) .And. (Abs(si) <= 1.0e-8_pr)
+	    hfb748_force_family_device_scalar_norm_pass = .False.
     hfb750_force_family_canonical_norm_qp_bulk_active = .False.
     hfb758_force_family_final_norm_scalar_metadata_pass = .False.
     hfb759_force_family_active_scalar_metadata_pass = .False.
@@ -9372,12 +9386,27 @@ Contains
 	                End If
 	             End If
 	          End If
-	          emin = gpu_emin
-	          alnorm = gpu_alnorm
-	          sumnz(it) = two*gpu_sum_pn - tz(it)
-	          eqpmin(it)=emin
-	          klmax(it)=kl
-	          Call gpu_state_mark_qp_scalar_metadata_ready(it)
+		          emin = gpu_emin
+		          alnorm = gpu_alnorm
+		          sumnz(it) = two*gpu_sum_pn - tz(it)
+		          If(hfb772_force_family_zero_pairing_norm_shortcut_active .And. &
+		               hfb752_force_family_static_alambda_pair_bulk_pass .And. norm_to_improve) Then
+		             hfb772_force_family_original_sumnz = sumnz(it)
+		             sumnz(it) = zero
+		             If(gogny_residency_trace_enabled_local) Then
+		                Write(*,'(a,5(a,i0,1x),6(a,es24.16,1x))') &
+		                     '[HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT]', &
+		                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, 'ntz=', ntz, &
+		                     'old_sumnz=', hfb772_force_family_original_sumnz, &
+		                     'al=', al, 'al_ref=', al_ref_hfb, &
+		                     'last_bound=', hfb752_e_ntz, 'next_bound=', hfb752_e_ntz_next, &
+		                     'sitest=', sitest
+		                Call Flush(6)
+		             End If
+		          End If
+		          eqpmin(it)=emin
+		          klmax(it)=kl
+		          Call gpu_state_mark_qp_scalar_metadata_ready(it)
 	       Else If(thermal_device_alambda_active .Or. thermal_final_canonical_scalar_metadata_pass) Then
 	          thermal_static_alambda_fused_allowed = switch_on_temperature .And. (iparenti(it) == 0) .And. &
 	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &

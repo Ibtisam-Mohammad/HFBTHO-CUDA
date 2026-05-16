@@ -4190,6 +4190,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D]", solver)
         self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
 
+    def test_hfb772_force_family_zero_pairing_norm_shortcut_is_guarded_and_opt_out(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT")
+        }
+
+        self.assertIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("hfb772_force_family_zero_pairing_norm_shortcut_enabled = .True.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT'",
+            utilities,
+        )
+        self.assertIn("hfb772_force_family_zero_pairing_norm_shortcut_is_enabled", solver)
+        self.assertIn("hfb772_force_family_zero_pairing_norm_shortcut_active = &", solver)
+        self.assertIn("hfb748_force_family_device_scalar_norm_active .And. &", solver)
+        self.assertIn("hfb755_force_family_chain_source_default .And. &", solver)
+        self.assertIn("(CpV0(it-1) == zero) .And. (Abs(si) <= 1.0e-8_pr)", solver)
+        self.assertIn("hfb752_force_family_static_alambda_pair_bulk_pass .And. norm_to_improve", solver)
+        self.assertIn("hfb772_force_family_original_sumnz = sumnz(it)", solver)
+        self.assertIn("sumnz(it) = zero", solver)
+        self.assertIn("[HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT]", solver)
+
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

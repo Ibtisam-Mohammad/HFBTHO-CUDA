@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 19:50 UTC
+Last updated: 2026-05-16 20:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-771 keeps the final no-mixing HFB106
+Latest validation increment: HFB-772 removes redundant converged-tail
+zero-pairing HFBdiag norm-improvement attempts in the guarded HFB106
+D1/D1p/D1N force-family no-Coulomb path. The accepted shortcut only fires after
+the HFB752 static ALambda pair-bound packet has selected the target Fermi
+interval and the outer fixed point is already converged (`Abs(si) <= 1.0e-8`),
+so early trajectory-defining norm attempts remain unchanged. Cr50 D1/D1p/D1N
+HFB106 opt-ins remain exact against CPU (`24/24`, `24/24`, `28/28`) with
+final-observable max diff `3.524e-12`, `1.791e-10`, and `2.724e-10`. Solver
+time improves from HFB-771 `16.2 -> 13.4 s`, `15.0 -> 13.5 s`, and
+`17.4 -> 15.4 s`; `hfb752.static_alambda_pair_bulk` drops `952 -> 800`,
+`916 -> 802`, and `1085 -> 933`. The D1 opt-out
+`HFBTHO_HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT=0` restores
+`hfb752=952`, `D2H=0.102 MiB`, and no HFB-772 markers. An unrestricted probe
+was rejected because it cut D1 to `4.5 s` but changed strict trajectory rows.
+Remaining top ownership/performance boundaries are final HFBdiag packet
+publication, `densit.normalize_sums_device_norm_packet` synchronization, the
+pre-converged `hfb752` scalar packet sequence, the initial `gamdel.brin_cpu_mix`
+seed, `multipole.jx_cache.packet`, READ/WEL, blocking/finite-temperature/
+constraint/Coulomb variants, and broader nuclei. Evidence:
+`metadata/hfb772_force_family_zero_pairing_norm_shortcut.json`.
+
+Previous validation increment: HFB-771 keeps the final no-mixing HFB106
 force-family `brout -> brin` handoff on device once the HFB-768/HFB-769/HFB-770
 residency chain is active. The accepted path emits
 `[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D]` and removes both

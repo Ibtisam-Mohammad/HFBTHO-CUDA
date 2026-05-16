@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-771 keeps the final no-mixing HFB106 force-family
+Latest compact update: HFB-772 removes redundant converged-tail HFBdiag
+zero-pairing norm-improvement attempts in the guarded HFB106 D1/D1p/D1N
+force-family no-Coulomb path. The shortcut fires only after the HFB752 static
+ALambda pair-bound packet has selected the Fermi interval and the outer fixed
+point is already converged (`Abs(si) <= 1.0e-8`), preserving strict row
+identity while reducing late-loop packet churn. Cr50 D1/D1p/D1N HFB106 opt-ins
+remain exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max
+diff `3.524e-12`, `1.791e-10`, and `2.724e-10`. Solver time improves from the
+HFB-771 evidence `16.2 -> 13.4 s`, `15.0 -> 13.5 s`, and `17.4 -> 15.4 s`;
+`hfb752.static_alambda_pair_bulk` drops `952 -> 800`, `916 -> 802`, and
+`1085 -> 933`. D1 opt-out
+`HFBTHO_HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT=0` restores
+`hfb752=952`, `D2H=0.102 MiB`, and no HFB-772 markers. An unrestricted probe
+was explicitly rejected because it changed strict trajectory rows despite a
+near-identical final result. Evidence:
+`metadata/hfb772_force_family_zero_pairing_norm_shortcut.json`.
+
+Previous compact update: HFB-771 keeps the final no-mixing HFB106 force-family
 `brout -> brin` handoff on device after HFB-768/HFB-769/HFB-770 have made the
 final density, field, and `rk/ak` consumers resident. The accepted path emits
 `[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D]` and removes both
