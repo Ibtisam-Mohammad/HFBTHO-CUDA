@@ -4103,6 +4103,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW", solver)
         self.assertIn("HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD", solver)
         self.assertIn("HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE", solver)
+        self.assertIn("HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE", solver)
         self.assertIn("hfb768_force_family_field_shadow_active", solver)
         self.assertIn("hfb768_force_family_device_field_active", solver)
         self.assertIn("hfb768_force_family_field_envelope", solver)
@@ -4142,6 +4143,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("source=resident_density_no_host_ro_dj", solver)
         self.assertIn("hfb769_force_family_mirror_none_enabled .And. hfb768_force_family_device_field_enabled .And. &", solver)
         self.assertIn("(.Not. hfb768_force_family_field_shadow_active) .And. &", solver)
+
+    def test_hfb770_force_family_final_rkak_reuses_resident_device_owner(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE")
+        }
+
+        self.assertIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE", solver)
+        self.assertIn("hfb770_force_family_final_rkak_reuse_enabled = .True.", solver)
+        self.assertIn(
+            "hfb770_force_family_final_rkak_reuse_active = hfb770_force_family_final_rkak_reuse_enabled .And. &",
+            solver,
+        )
+        self.assertIn("hfb106_d1_final_field_refresh_active .And. &", solver)
+        self.assertIn("hfb769_force_family_mirror_none_active", solver)
+        self.assertIn("gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &", solver)
+        self.assertIn("C_Associated(Main_State%d_ak)", solver)
+        self.assertIn("If(hfb770_final_rkak_reused) Then", solver)
+        self.assertIn("hfb106_final_rkak_source = 'resident_final_rkak'", solver)
+        self.assertIn("[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE]", solver)
+        self.assertIn("Trim(hfb106_final_rkak_label)", solver)
+        self.assertIn("hfb106_final_rkak_source = 'device_field_expect_rkak_sync'", solver)
 
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

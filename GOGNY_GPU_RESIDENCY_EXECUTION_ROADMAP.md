@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 19:34 UTC
+Last updated: 2026-05-16 19:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-769 removes the guarded HFB106 built-in
+Latest validation increment: HFB-770 removes the final-only HFB106 built-in
+force-family `rk/ak` host-to-device refresh when HFB-756 has already published
+final resident device `rk/ak` and the HFB-769 mirror-none envelope is active.
+The solver now emits `[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE]`, labels the
+HFB106 final field source as `resident_final_rkak`, and falls back to the old
+`gpu_state_sync_rkak_host_to_device` path if resident `rk/ak` are not ready or
+`HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE=0` is set. Cr50 D1/D1p/D1N HFB106
+opt-ins remain exact against CPU (`24/24`, `24/24`, `28/28`) with
+final-observable max diff `2.797e-11`, `3.809e-11`, and `1.262e-10`.
+H2D/D2H is now `0.105/0.143`, `0.105/0.142`, and `0.105/0.149 MiB`;
+`hfb106.*.final_expect_rkak.{rk,ak}` is absent in accepted runs. The HFB-770
+opt-out restores D1 `H2D=0.429 MiB` with the old final `rk/ak` labels,
+confirming the change is isolated and reversible. Remaining top ownership
+boundaries are final HFBdiag packets, final `brout/brin` handoff, static
+ALambda scalar packets, tiny density-normalization packets,
+`multipole.jx_cache.packet`, READ/WEL, blocking/finite-temperature/constraint/
+Coulomb variants, and broader nuclei. Evidence:
+`metadata/hfb770_force_family_final_rkak_reuse.json`.
+
+Previous validation increment: HFB-769 removes the guarded HFB106 built-in
 D1/D1p/D1N force-family density mirror now that HFB-768 makes the local-field
 producer device-authoritative in the same no-Coulomb zero-coupling envelope.
 The default HFB106 opt-in path now uses `densit_host_mirror_none`, computes

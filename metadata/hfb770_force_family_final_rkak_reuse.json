@@ -1,0 +1,269 @@
+{
+  "id": "HFB-770",
+  "title": "Reuse resident force-family final rk/ak in HFB106 final expect",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "The guarded HFB106 D1/D1p/D1N no-Coulomb force-family final expect path now reuses resident device rk/ak when HFB-756 has already published final rk/ak on device. The previous final HFB106 host-to-device rk/ak sync remains the fallback and is restored by HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE=0.",
+  "physics_envelope": {
+    "forces": [
+      "D1",
+      "D1p",
+      "D1P",
+      "D1N"
+    ],
+    "conditions": [
+      "finite_range",
+      "n00 <= 12",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "HFB106 D1/D1p/D1N device-field request active",
+      "HFB755 force-family source-default chain active",
+      "HFB768 device-field owner enabled",
+      "HFB769 mirror-none density owner active",
+      "HFB768 force-family field shadow not requested",
+      "HFB-756 final rk/ak device publication marked ready",
+      "Main_State%d_rk and Main_State%d_ak associated",
+      "zero temperature",
+      "no READ/WEL",
+      "no constraints",
+      "no blocking",
+      "no pairing regularization",
+      "use_TMR_pairing == 0",
+      "no projection-like runtime",
+      "no DO_FITT",
+      "no collective inertia",
+      "no fission fragments",
+      "kindhfb >= 0",
+      "zero omitted local EDF and pairing couplings: Ctau, CpV0, CpV1, CrDr, CJ, Cnrho, Cjdr"
+    ],
+    "resident_final_contract": "HFB-770 does not rebuild rk/ak or change finite-range physics. It only skips the redundant final host rk/ak upload when the existing HFB-756 device producer has already populated resident rk/ak and the HFB-769 all-resident expect/field envelope is active.",
+    "regression_exits": [
+      "HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE=0 restores the prior final HFB106 rk/ak H2D sync.",
+      "If resident rk/ak are not marked ready or either device pointer is not associated, the old gpu_state_sync_rkak_host_to_device path executes.",
+      "HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE=0, HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0, or HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW=1 block HFB-770 by blocking the upstream all-resident force-family envelope."
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": "Adds HFB-770 final-rkak reuse gating in expect(), reads the HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE opt-out, checks gpu_state_rkak_is_ready plus associated device rk/ak pointers, emits an HFB770 marker, and leaves the previous HFB106 final rk/ak sync as fallback."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "details": "Registers HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE as a production/runner opt-out switch within the guarded HFB769 envelope."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": "Adds structural coverage for HFB-770 gating, resident rk/ak readiness checks, marker emission, source labeling, and fallback sync retention."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "details": "Updates the compact tracker with HFB-770 evidence and remaining force-family ownership boundaries."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": "Updates the active roadmap with HFB-770 evidence, transfer deltas, and remaining next targets."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 199,
+        "elapsed_sec": 2.155
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed": "1:20.76",
+      "max_rss_kb": 675628,
+      "warnings": [
+        "hfbtho_gpu_kernels.cu(2421): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb770_d1_force_family_final_rkak_reuse_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "2.796696e-11",
+        "elapsed_solver_sec": 15.6,
+        "wall_time": "0:17.44",
+        "max_rss_kb": 361536,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.3,
+        "gpu_mean_util_pct": 65.4,
+        "gpu_max_util_pct": 77,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2196,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.105,
+        "d2h_mib": 0.143,
+        "transfer_time_sec": 0.626858,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+          "D2H:gamdel.brout_no_mixing:0.0MiB/1x"
+        ],
+        "markers": [
+          "[HFB756_FINAL_PACKET_RKAK_PUBLISH] iter=22 it=1 device_publish=T host_sync=F",
+          "[HFB756_FINAL_PACKET_RKAK_PUBLISH] iter=22 it=2 device_publish=T host_sync=F",
+          "[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE] iter=22 force=D1 source=resident_final_rkak rkak_ready=T",
+          "[HFB106_D1_FINAL_FIELD] iter=22 source=resident_final_rkak authoritative=T"
+        ],
+        "removed_transfers": [
+          "H2D:hfb106.final_expect_rkak.rk",
+          "H2D:hfb106.final_expect_rkak.ak"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb770_d1p_force_family_final_rkak_reuse_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "3.808509e-11",
+        "elapsed_solver_sec": 15.0,
+        "wall_time": "0:16.79",
+        "max_rss_kb": 361788,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.1,
+        "gpu_mean_util_pct": 66.4,
+        "gpu_max_util_pct": 78,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2196,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.105,
+        "d2h_mib": 0.142,
+        "transfer_time_sec": 0.625044,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+          "D2H:gamdel.brout_no_mixing:0.0MiB/1x"
+        ],
+        "markers": [
+          "[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE] iter=22 force=D1p source=resident_final_rkak rkak_ready=T",
+          "[HFB106_D1P_FINAL_FIELD] iter=22 force=D1p source=resident_final_rkak authoritative=T"
+        ],
+        "removed_transfers": [
+          "H2D:hfb106.d1p.final_expect_rkak.rk",
+          "H2D:hfb106.d1p.final_expect_rkak.ak"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb770_d1n_force_family_final_rkak_reuse_20260516",
+        "status": 0,
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "1.261924e-10",
+        "elapsed_solver_sec": 17.3,
+        "wall_time": "0:17.20",
+        "max_rss_kb": 363680,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.6,
+        "gpu_mean_util_pct": 68.0,
+        "gpu_max_util_pct": 78,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2196,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.105,
+        "d2h_mib": 0.149,
+        "transfer_time_sec": 0.723907,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "D2H:hfb752.static_alambda_pair_bulk:0.0MiB/1085x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x"
+        ],
+        "markers": [
+          "[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE] iter=26 force=D1N source=resident_final_rkak rkak_ready=T",
+          "[HFB106_D1N_FINAL_FIELD] iter=26 force=D1N source=resident_final_rkak authoritative=T"
+        ],
+        "removed_transfers": [
+          "H2D:hfb106.d1n.final_expect_rkak.rk",
+          "H2D:hfb106.d1n.final_expect_rkak.ak"
+        ]
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb770_d1_force_family_final_rkak_reuse_optout_20260516",
+        "env": "HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE=0",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "2.796696e-11",
+        "elapsed_solver_sec": 15.3,
+        "wall_time": "0:15.16",
+        "max_rss_kb": 360148,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.7,
+        "gpu_mean_util_pct": 66.3,
+        "gpu_max_util_pct": 78,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2196,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.429,
+        "d2h_mib": 0.143,
+        "transfer_time_sec": 0.621484,
+        "top_transfers": [
+          "H2D:hfb106.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.final_expect_rkak.ak:0.2MiB/1x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ],
+        "purpose": "Confirms HFB-770 opt-out restores the prior final HFB106 rk/ak H2D boundary."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|Traceback|Error Stop|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb770_d1_force_family_final_rkak_reuse_20260516 audit_runs/hfb770_d1p_force_family_final_rkak_reuse_20260516 audit_runs/hfb770_d1n_force_family_final_rkak_reuse_20260516 audit_runs/hfb770_d1_force_family_final_rkak_reuse_optout_20260516 -g '*.*'",
+      "status": "pass",
+      "matches": 0
+    }
+  },
+  "delta_from_hfb769": {
+    "d1_h2d_mib": {
+      "before": 0.429,
+      "after": 0.105,
+      "removed_mib": 0.324
+    },
+    "d1p_h2d_mib": {
+      "before": 0.429,
+      "after": 0.105,
+      "removed_mib": 0.324
+    },
+    "d1n_h2d_mib": {
+      "before": 0.429,
+      "after": 0.105,
+      "removed_mib": 0.324
+    },
+    "d2h_mib": {
+      "d1_before_after": "0.143 -> 0.143",
+      "d1p_before_after": "0.142 -> 0.142",
+      "d1n_before_after": "0.149 -> 0.149"
+    },
+    "interpretation": "The final-only 0.324 MiB rk/ak host upload is removed without changing row parity, final observables, or D2H ownership. Remaining force-family boundaries are final HFBdiag packets, brin/brout final handoff, static ALambda scalar packets, tiny density normalization packets, multipole Jx cache publication, and broader variants outside the even-even zero-temperature no-Coulomb HFB106 envelope."
+  }
+}
