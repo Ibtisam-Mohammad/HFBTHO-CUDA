@@ -3715,6 +3715,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("(.Not. non_d1s_builtin_force_cpu_boundary) .And. &", solver)
 
+    def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("hfb106_force_family_geometry_seed_active", solver)
+        self.assertIn("hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested", solver)
+        self.assertIn("hfb106_d1n_device_field_requested) .And. (iLST == 0)", solver)
+        self.assertIn("Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int)", solver)
+        self.assertIn("Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt)", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

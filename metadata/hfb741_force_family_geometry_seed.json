@@ -1,0 +1,138 @@
+{
+  "id": "HFB-741",
+  "title": "Seed HFB106 force-family local-pack geometry from compact HO nodes",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "context": {
+    "parent": "HFB-740",
+    "summary": "After HFB-740 restored CPU-authoritative HFBdiag/density for built-in non-D1S force families, the HFB106 D1/D1p/D1N device-field opt-ins became parity-clean but still paid a large one-time full local-pack geometry upload.",
+    "physics_position": "The QHLA/FI1R/FI1Z/FI2D/y local-pack geometry is HO basis geometry, not force-dependent physics. Seeding it from Gauss nodes/weights and basis quantum numbers reuses the accepted HFB542 method and should not alter Gogny force constants or the self-consistent trajectory."
+  },
+  "source_change": {
+    "file": "code/src/hfbtho_solver.f90",
+    "changes": [
+      "Inside gamdel(), detect explicit HFB106 D1/D1p/D1N device-field opt-ins.",
+      "Before gpu_state_ensure_pack_geometry() can upload full QHLA/FI* arrays, seed missing device geometry buffers with gpu_state_seed_pack_geometry_ho_from_nodes().",
+      "Scope the seed to the HFB106 force-family opt-in and iLST==0 only; guarded defaults do not activate the new seed."
+    ]
+  },
+  "regression_test": {
+    "file": "tools/test_gogny_solver_env_policy.py",
+    "test": "test_hfb741_hfb106_force_family_geometry_uses_compact_seed"
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 173,
+        "elapsed_sec": 2.247
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+        "status": "pass",
+        "elapsed": "1:20.74",
+        "maxrss_kb": 642056,
+        "warning": "Known CUDA warning: hfbtho_gpu_kernels.cu(2367) unused iz_abdc"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "HFB106 D1 device-field opt-in with compact geometry seed",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb741_d1_hfb106_geometry_seed_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 16.7,
+        "wrapper_elapsed": "0:19.78",
+        "gpu_shape": "sustained",
+        "h2d_mib_before_hfb740": 17.724,
+        "h2d_mib_after": 9.658,
+        "d2h_mib_after": 0.938,
+        "geometry_transfer_after": "H2D:state.pack_geometry_ho_nodes_seed 0.003 MiB/1x",
+        "removed_labels": [
+          "state.pack_geometry.qhla",
+          "state.pack_geometry.fi2d",
+          "state.pack_geometry.fi1z",
+          "state.pack_geometry.fi1r"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "mode": "HFB106 D1p device-field opt-in with compact geometry seed",
+        "reference": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb741_d1p_hfb106_geometry_seed_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 16.2,
+        "wrapper_elapsed": "0:19.14",
+        "gpu_shape": "sustained",
+        "h2d_mib_before_hfb740": 17.724,
+        "h2d_mib_after": 9.658,
+        "d2h_mib_after": 0.938,
+        "geometry_transfer_after": "H2D:state.pack_geometry_ho_nodes_seed 0.003 MiB/1x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "mode": "HFB106 D1N device-field opt-in with compact geometry seed",
+        "reference": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb741_d1n_hfb106_geometry_seed_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "elapsed_sec": 18.9,
+        "wrapper_elapsed": "0:21.97",
+        "gpu_shape": "sustained",
+        "h2d_mib_before_hfb740": 19.346,
+        "h2d_mib_after": 11.281,
+        "d2h_mib_after": 1.101,
+        "geometry_transfer_after": "H2D:state.pack_geometry_ho_nodes_seed 0.003 MiB/1x"
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "guarded default control",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb741_d1_guarded_control_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 16.3,
+        "wrapper_elapsed": "0:17.67",
+        "gpu_shape": "sustained",
+        "h2d_mib": 8.395,
+        "d2h_mib": 0.0,
+        "geometry_seed_label_present": false
+      }
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "classification": "validation-opt-in transfer reduction for force-family field diagnostics",
+    "not_default_residency": true,
+    "reason": "The change preserves CPU parity and removes about 8.1 MiB of one-time geometry H2D from HFB106 D1/D1p/D1N runs. It does not address the repeated iter.rk/iter.ak H2D, gamdel.brout_cpu_mix D2H, or CPU Broyden/mixing boundary."
+  },
+  "next_steps": [
+    "Treat the remaining HFB106 transfer surface as the true force-family transaction boundary: rk/ak producer ownership, brout/brin feedback, and Broyden mixing must be solved coherently.",
+    "Do not promote HFB106 as a default path until the repeated CPU feedback transfers disappear without row or final-observable drift.",
+    "Use D1/D1p/D1N compact-geometry parity as a low-risk foundation for later force-family device-field diagnostics."
+  ]
+}

@@ -15775,7 +15775,7 @@ Contains
   Subroutine gamdel(WoodsSaxon,DoMixing)
     Use UNEDF, Only : finite_range,coulomb_gaussian,Crho,Cdrho,Ctau,CpV0,CpV1,CExPar,Crdr,Crdj,CJ,Cnrho,Cjdr, &
                       sigma,use_TMR_pairing
-    Use HFBTHO_Gauss, Only : nghl
+    Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl
     Use HFBTHO_multipole_moments, Only : multLag, numberCons
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
@@ -15851,7 +15851,7 @@ Contains
 		                       iLST,PNP_is_on,AMP_is_on,skyrme,icou,canonical_wavefunctions, &
 		                       keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T, &
 	                       hb0n,hb0p,rho_c,pairing_regularization,pwi,ala,facECM,DO_FITT, &
-	                       collective_inertia,fission_fragments
+	                       collective_inertia,fission_fragments,bz,bp,nz,nr,nl,ntx
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use, Intrinsic :: Iso_C_Binding, Only : C_PTR, C_NULL_PTR, C_Associated, C_F_POINTER, C_INT
 
@@ -16544,6 +16544,7 @@ Contains
        Logical :: hfb643_d1s_tail_cpu_order_pack_active, hfb704_d1s_tail_compensated_pack_active
        Logical :: hfb644_pack_trace_active, hfb644_pack_idx_valid, hfb644_device_rk_valid
        Logical :: hfb645_scan_active, hfb644_duplicate
+       Logical :: hfb106_force_family_geometry_seed_active
        Integer(ipr) :: hfb644_idx, hfb644_lane0, hfb644_local_idx, hfb644_ib, hfb644_nd
        Integer(ipr) :: hfb644_n1, hfb644_n2, hfb644_ja1, hfb644_ja2, hfb644_n12
        Integer(ipr) :: hfb644_points(24), hfb645_points(16), hfb644_point_count, hfb645_point_count
@@ -16565,6 +16566,9 @@ Contains
        c_ala2p = Real(ala2(2), C_Double)
        hfb643_d1s_tail_cpu_order_pack_active = .False.
        hfb704_d1s_tail_compensated_pack_active = .False.
+       hfb106_force_family_geometry_seed_active = &
+            (hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
+             hfb106_d1n_device_field_requested) .And. (iLST == 0)
        pack_trace_target_idx = 1_C_Int
        If(block_broyden_pair_point_trace_requested) &
             pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
@@ -16591,6 +16595,13 @@ Contains
        End If
 
        If(finite_range .And. allow_gpu_skyrme_pack) Then
+          If(hfb106_force_family_geometry_seed_active .And. &
+             ((.Not. C_Associated(d_QHLA_persist)) .Or. (.Not. C_Associated(d_FI2D_persist)) .Or. &
+              (.Not. C_Associated(d_FI1Z_persist)) .Or. (.Not. C_Associated(d_FI1R_persist)) .Or. &
+              (.Not. C_Associated(d_y_opt_persist)))) Then
+             Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
+                  bz, bp, xh, wh, xl, wl, nz, nr, nl)
+          End If
           Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt)
        End If
 

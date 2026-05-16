@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 12:45 UTC
+Last updated: 2026-05-16 13:00 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-740 repairs the built-in non-D1S
+Latest validation increment: HFB-741 removes the full one-time local-pack
+geometry upload from the parity-clean HFB106 D1/D1p/D1N force-family diagnostic
+path. The code now seeds QHLA/FI1R/FI1Z/FI2D/y on device from compact HO Gauss
+nodes and basis quantum numbers before `gpu_state_ensure_pack_geometry()` can
+fall back to full host-array uploads, and only for explicit HFB106 force-family
+field opt-ins. Cr50 D1/D1p/D1N no-Coulomb HFB106 runs remain exact against CPU
+(`24/24`, `24/24`, `28/28`) while H2D drops from HFB-740
+`17.724/17.724/19.346 MiB` to `9.658/9.658/11.281 MiB`. The guarded D1 default
+control remains exact and unchanged at `H2D/D2H=8.395/0.000 MiB`; no geometry
+seed is emitted outside the opt-in. This is transfer cleanup for a diagnostic
+path, not force-family default residency, because repeated `iter.rk/iter.ak`,
+`gamdel.brin_cpu_mix`, and `gamdel.brout_cpu_mix` transfers remain. Evidence:
+`metadata/hfb741_force_family_geometry_seed.json`.
+
+Previous validation increment: HFB-740 repairs the built-in non-D1S
 force-family CPU fallback boundary. HFB-739 correctly rejected D1/D1p/D1N
 residency shortcuts, but fresh evidence showed the guarded `gpu-audit` fallback
 was still not conservative: generic GPU HFBdiag/density trajectory ownership
