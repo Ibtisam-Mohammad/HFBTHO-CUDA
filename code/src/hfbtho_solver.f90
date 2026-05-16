@@ -3372,6 +3372,7 @@ Contains
                hfb775_force_family_noak_final_packet_active, &
                hfb752_force_family_static_alambda_pair_bulk_pass, &
 	               hfb772_force_family_zero_pairing_norm_shortcut_active, &
+	               hfb776_force_family_final_norm_shortcut_active, &
 	               gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3617,6 +3618,7 @@ Contains
 	    thermal_static_alambda_fused_al_start = zero
     hfb756_force_family_final_rkak_device_publish = .False.
     hfb775_force_family_noak_final_packet_active = .False.
+    hfb776_force_family_final_norm_shortcut_active = .False.
     hfb756_force_family_final_rkak_blocks = 0
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Keep fixed-point diagnostics available for the device-capable Gaussian
@@ -4248,6 +4250,18 @@ Contains
          hfb754_force_family_packet_source_default) .And. &
          (.Not. hfbdiag_trace_enabled_local) .And. &
          (.Not. gogny_qp_producer_trace_active)
+    hfb776_force_family_final_norm_shortcut_active = &
+         hfb772_force_family_zero_pairing_norm_shortcut_is_enabled() .And. &
+         hfb750_force_family_canonical_norm_qp_bulk_active .And. &
+         hfb755_force_family_chain_source_default .And. &
+         hfb754_force_family_packet_source_default .And. &
+         (.Not. hfbdiag_trace_enabled_local) .And. &
+         (.Not. gogny_qp_scalar_value_trace_active) .And. &
+         (.Not. gogny_qp_reduction_trace_active) .And. &
+         (.Not. gogny_qp_producer_trace_active) .And. &
+         (.Not. block_hfbdiag_wel_trace_active) .And. &
+         (.Not. block_hfbdiag_wel_qp_bridge_trace) .And. &
+         (CpV0(it-1) == zero) .And. (Abs(si) <= 1.0e-8_pr)
     gogny_small_final_force_ok = (Trim(skyrme) == 'D1S') .Or. hfb747_force_family_final_packet_active
     If(hfb747_force_family_final_packet_active .And. gogny_residency_trace_enabled_local) Then
        Write(*,'(a,5(a,i0,1x),6(a,l1,1x))') '[HFB747_FORCE_FAMILY_FINAL_PACKET]', &
@@ -9417,13 +9431,26 @@ Contains
 		          emin = gpu_emin
 		          alnorm = gpu_alnorm
 		          sumnz(it) = two*gpu_sum_pn - tz(it)
-		          If(hfb772_force_family_zero_pairing_norm_shortcut_active .And. &
+		          If((hfb772_force_family_zero_pairing_norm_shortcut_active .Or. &
+		               hfb776_force_family_final_norm_shortcut_active) .And. &
 		               hfb752_force_family_static_alambda_pair_bulk_pass .And. norm_to_improve) Then
 		             hfb772_force_family_original_sumnz = sumnz(it)
 		             sumnz(it) = zero
-		             If(gogny_residency_trace_enabled_local) Then
+		             If(hfb772_force_family_zero_pairing_norm_shortcut_active .And. &
+		                  gogny_residency_trace_enabled_local) Then
 		                Write(*,'(a,5(a,i0,1x),6(a,es24.16,1x))') &
 		                     '[HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT]', &
+		                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, 'ntz=', ntz, &
+		                     'old_sumnz=', hfb772_force_family_original_sumnz, &
+		                     'al=', al, 'al_ref=', al_ref_hfb, &
+		                     'last_bound=', hfb752_e_ntz, 'next_bound=', hfb752_e_ntz_next, &
+		                     'sitest=', sitest
+		                Call Flush(6)
+		             End If
+		             If(hfb776_force_family_final_norm_shortcut_active .And. &
+		                  gogny_residency_trace_enabled_local) Then
+		                Write(*,'(a,5(a,i0,1x),6(a,es24.16,1x))') &
+		                     '[HFB776_FORCE_FAMILY_FINAL_NORM_SHORTCUT]', &
 		                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, 'ntz=', ntz, &
 		                     'old_sumnz=', hfb772_force_family_original_sumnz, &
 		                     'al=', al, 'al_ref=', al_ref_hfb, &

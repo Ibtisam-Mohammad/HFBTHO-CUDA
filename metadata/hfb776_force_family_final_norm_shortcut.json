@@ -1,0 +1,165 @@
+{
+  "id": "HFB-776",
+  "title": "Skip redundant final-canonical force-family norm packets after converged zero-pairing bound selection",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "30f66246b3a17c9dbf3d9a9aa8f0174ad6f0f22d",
+  "problem": {
+    "summary": "After HFB-775, the largest repeated D2H time owner in the accepted D1/D1p/D1N source-default path was hfb752.static_alambda_pair_bulk. Most of this remains trajectory-defining, but a small final-canonical tail repeated after convergence and after final packet publication.",
+    "physics_requirement": "Do not change active fixed-point rows, final canonical occupations, particle-number normalization, final observables, or resident device rk/ak ownership. Only final-canonical norm-improvement churn after the static ALambda pair-bound packet and converged zero-pairing guard may be skipped.",
+    "performance_symptom": "HFB-775 Cr50 D1/D1p/D1N retained 800, 802, and 933 hfb752.static_alambda_pair_bulk D2H packets, with 0.078960, 0.077924, and 0.090818 s audited in that label."
+  },
+  "change": {
+    "source_files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py",
+      "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+    ],
+    "method": [
+      "Added hfb776_force_family_final_norm_shortcut_active for the source-default force-family final-canonical HFB750/HFB758 path.",
+      "The guard requires the HFB772 opt-out to be enabled, HFB750 final canonical norm QP bulk to be active for the current pass, HFB754/HFB755 source-default force-family ownership, zero pairing, already-converged Abs(si) <= 1e-8, and inactive scalar/QP/HFBdiag traces.",
+      "When active, the existing HFB772 post-HFB752 sumnz reset is also applied to the final-canonical norm-improvement pass after the static ALambda pair-bound packet has selected the Fermi interval.",
+      "The HFB776 predicate is computed only after hfb750_force_family_canonical_norm_qp_bulk_active is recomputed for the current pass; the policy test asserts this ordering to avoid stale-state activation.",
+      "The active fixed-point icanon==0 path remains controlled by HFB772; HFB776 does not broaden the shortcut to pre-converged or trajectory-forming norm loops."
+    ],
+    "physics_shortcut": true,
+    "guard": "D1/D1p/D1P/D1N finite-range no-Coulomb HFB755/HFB754 source-default final-canonical path with HFB750 active, HFB752 static ALambda pair packet already executed, CpV0(it-1)==0, Abs(si)<=1e-8, and diagnostic producer traces inactive. The existing HFBTHO_HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT opt-out disables this path as well."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": 0
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": 0,
+        "tests": 203,
+        "elapsed": "0:02.58",
+        "max_rss_kb": 32232
+      },
+      {
+        "command": "python3 -m json.tool metadata/hfb776_force_family_final_norm_shortcut.json",
+        "status": 0
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": 0,
+      "elapsed": "1:19.92",
+      "max_rss_kb": 677096,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "run_dir": "audit_runs/hfb776_d1_final_norm_shortcut_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 6.025402e-12,
+        "elapsed_sec": 13.0,
+        "wall_time": "0:12.71",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 64.5,
+        "gpu_max_util_pct": 78,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.108720,
+        "hfb752_packets": {
+          "old_count": 800,
+          "new_count": 762,
+          "old_seconds": 0.078960,
+          "new_seconds": 0.073952,
+          "old_mib": 0.031,
+          "new_mib": 0.029
+        },
+        "hfb776_markers": 2
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "run_dir": "audit_runs/hfb776_d1p_final_norm_shortcut_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.834906e-10,
+        "elapsed_sec": 12.9,
+        "wall_time": "0:12.14",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 94.7,
+        "gpu_mean_util_pct": 65.5,
+        "gpu_max_util_pct": 77,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.106552,
+        "hfb752_packets": {
+          "old_count": 802,
+          "new_count": 764,
+          "old_seconds": 0.077924,
+          "new_seconds": 0.074020,
+          "old_mib": 0.031,
+          "new_mib": 0.029
+        },
+        "hfb776_markers": 2
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "run_dir": "audit_runs/hfb776_d1n_final_norm_shortcut_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.718252e-10,
+        "elapsed_sec": 15.1,
+        "wall_time": "0:17.36",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 68.4,
+        "gpu_max_util_pct": 81,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.080,
+        "transfer_time_sec": 0.122567,
+        "hfb752_packets": {
+          "old_count": 933,
+          "new_count": 895,
+          "old_seconds": 0.090818,
+          "new_seconds": 0.083852,
+          "old_mib": 0.036,
+          "new_mib": 0.034
+        },
+        "hfb776_markers": 2
+      }
+    ]
+  },
+  "conclusion": {
+    "accepted": true,
+    "reason": "The final-canonical shortcut is restricted to the already-converged zero-pairing source-default path, all three built-in non-D1S force smokes finish status 0 with exact strict rows, and final-observable diffs stay at the accepted HFB-775/HFB-740 scale.",
+    "impact": "Removes 38 final-canonical HFB752 packets per Cr50 D1/D1p/D1N no-Coulomb smoke, reducing total D2H to 0.075, 0.075, and 0.080 MiB and audited transfer time to 0.108720, 0.106552, and 0.122567 s.",
+    "remaining_boundaries": [
+      "pre-converged hfb752.static_alambda_pair_bulk remains the dominant trajectory-defining D2H time owner and should not be skipped without a device-side lambda feedback replacement",
+      "hfbdiag.small_final_packet_bulk remains the largest D2H payload by volume at 0.043 MiB",
+      "gamdel.brin_cpu_mix remains the largest H2D payload at 0.041 MiB",
+      "multipole.jx_cache.packet remains a one-shot H2D boundary",
+      "READ/WEL, blocking, finite temperature, constraints, Coulomb variants, and broader nuclei remain outside this accepted source-default envelope"
+    ]
+  }
+}

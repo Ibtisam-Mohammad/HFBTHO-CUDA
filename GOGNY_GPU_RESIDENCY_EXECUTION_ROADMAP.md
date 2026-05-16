@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 21:00 UTC
+Last updated: 2026-05-16 21:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-775 reduces force-family final-reporting D2H
+Latest validation increment: HFB-776 removes redundant final-canonical
+force-family HFB752 norm-improvement packets after the static ALambda
+pair-bound packet has already selected the Fermi interval. The guard is narrow:
+HFB750 final canonical norm QP bulk must be active for the current pass,
+HFB754/HFB755 source-default force-family ownership must be active, pairing is
+zero, diagnostics/producers are inactive, and the fixed point is already
+converged with `Abs(si) <= 1.0e-8`; the existing HFB772 opt-out disables it.
+Cr50 D1/D1p/D1N no-ambient source-default runs exit status `0`, remain exact
+against CPU (`24/24`, `24/24`, `28/28`), and retain final-observable max diff
+`6.025e-12`, `1.835e-10`, and `2.718e-10`. `hfb752.static_alambda_pair_bulk`
+drops from HFB-775 `800/802/933` packets to `762/764/895`; total D2H is now
+`0.075`, `0.075`, and `0.080 MiB`, with sustained GPU sampling and audited
+transfer time `0.1087`, `0.1066`, and `0.1226 s`. Remaining top force-family
+boundaries are the trajectory-defining pre-converged HFB752 scalar packets,
+the final HFBdiag packet payload, the initial `gamdel.brin_cpu_mix` seed,
+`multipole.jx_cache`, READ/WEL, blocking/finite-temperature/constraint/Coulomb
+variants, and broader nuclei. Evidence:
+`metadata/hfb776_force_family_final_norm_shortcut.json`.
+
+Previous validation increment: HFB-775 reduces force-family final-reporting D2H
 without changing publication observables. The accepted HFB755/HFB747
 D1/D1p/D1N no-Coulomb path now uses final packet mode 3, carrying host rho/rk
 plus compact final metadata while omitting redundant host ak; HFB-756 still
@@ -6117,6 +6136,18 @@ Immediate next milestone:
   shell variables. Cr50 D1/D1p/D1N no-ambient runs remain exact at HFB-772
   transfer levels; `HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT=0`
   restores the conservative host-sync path.
+- [x] HFB-774: defer force-family density-normalization scalar publication
+  until after the required `expect_basic` synchronization. Cr50 D1/D1p/D1N
+  remain exact and density-normalization audited wait drops to about
+  `0.0025/0.0026/0.0028 s`.
+- [x] HFB-775: narrow the source-default force-family final HFBdiag packet to
+  rho/rk plus metadata, omitting redundant host ak while preserving final
+  canonical publication observables. Cr50 D1/D1p/D1N remain exact and
+  `hfbdiag.small_final_packet_bulk` drops to `0.043 MiB`.
+- [x] HFB-776: skip final-canonical zero-pairing norm-improvement churn after
+  the HFB752 static ALambda pair-bound packet in the already-converged
+  source-default path. Cr50 D1/D1p/D1N remain exact and
+  `hfb752.static_alambda_pair_bulk` drops to `762/764/895` packets.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

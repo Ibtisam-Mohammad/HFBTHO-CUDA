@@ -4269,12 +4269,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb772_force_family_zero_pairing_norm_shortcut_is_enabled", solver)
         self.assertIn("hfb772_force_family_zero_pairing_norm_shortcut_active = &", solver)
         self.assertIn("hfb748_force_family_device_scalar_norm_active .And. &", solver)
+        self.assertIn("hfb776_force_family_final_norm_shortcut_active = &", solver)
+        self.assertIn("hfb750_force_family_canonical_norm_qp_bulk_active .And. &", solver)
+        self.assertIn("hfb754_force_family_packet_source_default .And. &", solver)
+        self.assertLess(
+            solver.index(
+                "hfb750_force_family_canonical_norm_qp_bulk_active = hfb747_force_family_final_packet_active .And. &"
+            ),
+            solver.index("hfb776_force_family_final_norm_shortcut_active = &"),
+        )
         self.assertIn("hfb755_force_family_chain_source_default .And. &", solver)
         self.assertIn("(CpV0(it-1) == zero) .And. (Abs(si) <= 1.0e-8_pr)", solver)
+        self.assertIn("hfb772_force_family_zero_pairing_norm_shortcut_active .Or. &", solver)
         self.assertIn("hfb752_force_family_static_alambda_pair_bulk_pass .And. norm_to_improve", solver)
         self.assertIn("hfb772_force_family_original_sumnz = sumnz(it)", solver)
         self.assertIn("sumnz(it) = zero", solver)
         self.assertIn("[HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT]", solver)
+        self.assertIn("[HFB776_FORCE_FAMILY_FINAL_NORM_SHORTCUT]", solver)
 
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
