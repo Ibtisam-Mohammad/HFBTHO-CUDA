@@ -25991,6 +25991,7 @@ Contains
     Logical :: large_gogny_final_expect_active
     Logical :: large_d1s_nocoul_expect_source_default
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
+    Logical :: gogny_finite_coulomb_trace_ready
     Logical :: thermal_hfbdiag_densit_gpu_active
     Logical :: read_wel_full_device_loop_active
     Logical :: read_wel_feedback_trace_active
@@ -27005,9 +27006,44 @@ Contains
        Write(*,'(a)') '[EXPECT_TRACE] finite_range_trace_start'
        Call Flush(6)
     End If
+    gogny_finite_coulomb_trace_ready = .False.
     If(finite_range) Then
 #if(USE_GPU==1)
-       If(gogny_fields_device_authoritative) Then
+       If(gogny_fields_device_authoritative .And. coulomb_gaussian .And. (.Not. expect_trace_enabled)) Then
+          Block
+             Use Iso_C_Binding
+             Use HFBTHO_GPU_State
+             Use HFBTHO_GPU, Only: gpu_launch_gogny_finite_coulomb_traces
+
+             Integer(C_Int) :: coul_trace_do_dir, coul_trace_do_exc
+             Real(C_Double) :: trace_vals(12)
+
+             If(.Not. gpu_state_rkak_is_ready()) Then
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_fr_coul_g')
+             End If
+
+             coul_trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)
+             coul_trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)
+
+             Call gpu_launch_gogny_finite_coulomb_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  coul_trace_do_dir, coul_trace_do_exc, Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+                  d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, Main_State%d_rk, Main_State%d_ak, trace_vals)
+
+             e_gamma_fr_dir = Real(trace_vals(1), pr) * 0.5_pr
+             e_gamma_fr_exc = Real(trace_vals(2), pr) * 0.5_pr
+             delrho1 = Real(trace_vals(3), pr)
+             delrho2 = Real(trace_vals(4), pr)
+             delkap1 = Real(trace_vals(5), pr)
+             delkap2 = Real(trace_vals(6), pr)
+             If(coul_trace_do_dir /= 0_C_Int) ecodi = Real(trace_vals(7), pr) * 0.5_pr
+             If(coul_trace_do_exc /= 0_C_Int) ecoex = Real(trace_vals(8), pr) * 0.5_pr
+             cdelrho1 = Real(trace_vals(9), pr)
+             cdelrho2 = Real(trace_vals(10), pr)
+             cdelkap1 = Real(trace_vals(11), pr)
+             cdelkap2 = Real(trace_vals(12), pr)
+             gogny_finite_coulomb_trace_ready = .True.
+          End Block
+       Else If(gogny_fields_device_authoritative) Then
           Block
              Use Iso_C_Binding
              Use HFBTHO_GPU_State
@@ -27164,7 +27200,9 @@ Contains
     End If
     If(coulomb_gaussian) Then
 #if(USE_GPU==1)
-       If(gogny_fields_device_authoritative) Then
+       If(gogny_finite_coulomb_trace_ready) Then
+          Continue
+       Else If(gogny_fields_device_authoritative) Then
           Block
              Use Iso_C_Binding
              Use HFBTHO_GPU_State

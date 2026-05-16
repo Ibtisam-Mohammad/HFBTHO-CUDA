@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 10:51 UTC
+Last updated: 2026-05-16 11:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-731 fuses the Coulomb-Gaussian trace-product
+Latest validation increment: HFB-732 fuses the finite-range and
+Coulomb-Gaussian trace packets into one all-trace packet when both branches are
+active in the GPU-authoritative expectation path. The new wrapper reuses the
+same accepted finite-range and Coulomb `k_trace_product`/`k_trace_product_2`
+kernels and copies one twelve-double packet with audit label
+`gogny.trace_finite_coulomb_packet`. Cr50 D1S `icou=-4` remains exact against
+HFB-731 at `45/45`, sustained GPU, `energy_diff=0`, and
+`final_observable_diff=0`; HFB-731's `44`
+`gogny.trace_finite_range_packet` plus `44`
+`gogny.trace_coulomb_gaussian_packet` copies are replaced by `44`
+`gogny.trace_finite_coulomb_packet` copies. No-Coulomb and finite-temperature
+controls remain exact against their HFB-730 references (`62/62` and `31/31`).
+A fresh current CPU-vs-GPU no-Coulomb preflight also shows the current default
+GPU path is still not publication-clean: it is `62/62` rows but
+`near_threshold_tail:first_mismatch=30` with `final_observable_diff=1e-6`.
+The tested HFB-607 CPU-order Broyden switch worsened that case to `78/62`, so
+it remains rejected as a repair. HFB-108 remains blocked by near-threshold row
+parity and density/local-field/Broyden ownership, not by trace packet
+orchestration.
+
+Previous validation increment: HFB-731 fuses the Coulomb-Gaussian trace-product
 completion packets on the GPU-authoritative Coulomb-Gaussian expectation path.
 The wrapper preserves the original `icou` direct/exchange predicates
 (`icou==-1 or <=-3` for direct; `icou==-2 or <=-4` for exchange), always

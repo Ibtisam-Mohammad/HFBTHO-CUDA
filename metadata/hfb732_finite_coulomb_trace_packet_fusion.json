@@ -1,0 +1,198 @@
+{
+  "id": "HFB-732",
+  "title": "Fuse finite-range and Coulomb-Gaussian Gogny trace packets",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "80fffac006b148b358cf5a697314ed40d386c5a4",
+  "executable_sha256": "c4ee6482fb5c92fd32cc672c9f2f21cd63353fa8f02aa8bf734cbc974e0d7c51",
+  "scope": {
+    "changed": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py",
+      "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "GOGNY_GPU_RESIDENCY_MILESTONES.md"
+    ],
+    "physics_boundary": "GPU-authoritative expectation traces when finite_range and coulomb_gaussian are both active",
+    "not_changed": [
+      "trace-product kernels and arithmetic",
+      "finite-range-only trace packet path",
+      "Coulomb-Gaussian-only trace packet path",
+      "density normalization and density mirror ownership",
+      "local-field construction ownership",
+      "Broyden residual/mixing ownership"
+    ]
+  },
+  "implementation": {
+    "wrapper": "gpu_launch_gogny_finite_coulomb_traces",
+    "bridge": "Subroutine gpu_launch_gogny_finite_coulomb_traces",
+    "solver_path": "finite_range && coulomb_gaussian && gogny_fields_device_authoritative && !expect_trace_enabled",
+    "method": "Launch the existing accepted finite-range and Coulomb-Gaussian trace kernels and copy one twelve-double host packet instead of two six-double packets.",
+    "audit_label": "gogny.trace_finite_coulomb_packet",
+    "icou_predicates_preserved": {
+      "coulomb_direct": "icou == -1 .Or. icou <= -3",
+      "coulomb_exchange": "icou == -2 .Or. icou <= -4"
+    },
+    "diagnostic_guard": "The fast path is disabled when EXPECT_TRACE timing is active so the existing finite-range and Coulomb timing sections remain interpretable.",
+    "correctness_argument": "The patch changes only packet orchestration. It preserves the accepted trace kernels, scalar half-factors, icou direct/exchange predicates, and host sign conventions for delrho/cdelrho."
+  },
+  "build_and_policy": {
+    "policy_tests": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "171 tests passed",
+      "elapsed": "0:02.57",
+      "maxrss_kb": 30828
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:18.26",
+      "maxrss_kb": 640656,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+      ]
+    }
+  },
+  "validation_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "variant": "even-even zero-temperature Coulomb-Gaussian icou=-4",
+      "reference_root": "audit_runs/hfb731_cr50_icoum4_coul_trace_fused_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb732_cr50_icoum4_finite_coul_trace_fused_20260516",
+      "wrapper_elapsed": "0:13.10",
+      "solver_elapsed_sec": 10.4,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": 0,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 68.1,
+      "gpu_max_util_pct": 86,
+      "gpu_min_mem_mib": 2200,
+      "gpu_max_mem_mib": 3138,
+      "transfer_h2d_mib": 1.041,
+      "transfer_d2h_mib": 1.098,
+      "transfer_time_sec": 0.924575,
+      "trace_before_hfb731": {
+        "gogny.trace_finite_range_packet": {
+          "count": 44,
+          "seconds": 0.003367
+        },
+        "gogny.trace_coulomb_gaussian_packet": {
+          "count": 44,
+          "seconds": 0.003422
+        }
+      },
+      "trace_after": {
+        "gogny.trace_finite_coulomb_packet": {
+          "count": 44,
+          "mib": 0.004,
+          "seconds": 0.003826
+        }
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "variant": "even-even zero-temperature no-Coulomb control",
+      "reference_root": "audit_runs/hfb730_cr50_nocoul_fr_trace_fused_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb732_cr50_nocoul_combined_trace_control_20260516",
+      "wrapper_elapsed": "0:14.62",
+      "solver_elapsed_sec": 12.1,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.798,
+      "transfer_d2h_mib": 0.812
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "variant": "even-even finite-temperature T=1.5 no-Coulomb control",
+      "reference_root": "audit_runs/hfb730_cr50_t15_fr_trace_fused_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb732_cr50_t15_combined_trace_control_20260516",
+      "wrapper_elapsed": "0:07.71",
+      "solver_elapsed_sec": 6.1,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "rows_physics_diff_status": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.022,
+      "transfer_d2h_mib": 0.045
+    }
+  ],
+  "fresh_cpu_gpu_preflight": {
+    "case": "cr50_d1s_n08_nocoul_data",
+    "cpu_root": "audit_runs/hfb732_cr50_nocoul_current_cpu_20260516",
+    "gpu_root": "audit_runs/hfb732_cr50_nocoul_current_gpu_vs_cpu_20260516",
+    "cpu": {
+      "solver_status": "ended_without_errors",
+      "wrapper_elapsed": "0:07.94",
+      "solver_elapsed_sec": 5.9,
+      "energy": -542.724908,
+      "rows": 62
+    },
+    "gpu": {
+      "solver_status": "ended_without_errors",
+      "wrapper_elapsed": "0:15.02",
+      "solver_elapsed_sec": 12.8,
+      "energy": -542.724909,
+      "energy_diff": -9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.798,
+      "transfer_d2h_mib": 0.812
+    },
+    "interpretation": "The current default small no-Coulomb GPU path is close but not publication-clean against fresh CPU rows; HFB-108 remains blocked."
+  },
+  "rejected_hypothesis": {
+    "name": "Use HFB-607 CPU-order Broyden reductions as the no-Coulomb row-tail repair",
+    "command": "HFBTHO_HFB607_BROYDEN_CPU_ORDER_REDUCTIONS_DEFAULT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb732_cr50_nocoul_current_cpu_20260516/cpu-gogny --output-root audit_runs/hfb732_cr50_nocoul_hfb607_cpuorder_broyden_20260516",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "78/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "energy_diff": -9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "transfer_d2h_mib": 0.830,
+      "transfer_time_sec": 3.961697
+    },
+    "interpretation": "Do not promote HFB-607 as the row-tail repair for the small no-Coulomb publication gate; it worsens row count and transfer time."
+  },
+  "fatal_marker_scan": {
+    "command": "rg -n \"CUDA Error|STOP:|NaN|Inf|did not converge|Traceback|ERROR|fatal\" audit_runs/hfb732_* || true",
+    "result": "no CUDA/cuSOLVER/fatal/NaN/error markers in the accepted HFB-732 validation roots"
+  },
+  "assessment": {
+    "progress": "The accepted finite_range+coulomb_gaussian trace surface now has one D2H trace packet per expectation call instead of two.",
+    "publication_status": "not promotable by itself",
+    "why_not_publication": [
+      "fresh CPU-vs-GPU no-Coulomb still has near-threshold row mismatch",
+      "dominant density/local-field fixed-point D2H/H2D traffic remains",
+      "density-normalization scalar completion remains",
+      "Broyden row-tail repair remains unresolved"
+    ],
+    "next_targets": [
+      "locate the first producer of the current no-Coulomb CPU/GPU near-threshold row drift",
+      "repair density/local-field ownership only after row-drift provenance is understood",
+      "avoid promoting HFB-607/HFB-691 Broyden device-gamma/CPU-order variants without broad row-clean evidence"
+    ]
+  }
+}

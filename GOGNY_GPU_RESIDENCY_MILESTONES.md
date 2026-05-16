@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-731 applies the HFB-730 packet method to the separate
+Latest compact update: HFB-732 fuses HFB-730 finite-range trace packets and
+HFB-731 Coulomb-Gaussian trace packets into one all-trace packet for
+GPU-authoritative `finite_range && coulomb_gaussian` expectation calls. Cr50
+D1S `icou=-4` remains exact against HFB-731 at `45/45` with zero energy and
+final-observable drift; `44` `gogny.trace_finite_range_packet` plus `44`
+`gogny.trace_coulomb_gaussian_packet` copies are replaced by `44`
+`gogny.trace_finite_coulomb_packet` copies. No-Coulomb and finite-temperature
+controls remain exact against HFB-730. A fresh current CPU-vs-GPU no-Coulomb
+check still reports `near_threshold_tail:first_mismatch=30`, and the HFB-607
+CPU-order Broyden hypothesis worsens rows to `78/62`, so this milestone is a
+trace-orchestration speedup, not HFB-108 publication promotion.
+
+Previous compact update: HFB-731 applies the HFB-730 packet method to the separate
 Coulomb-Gaussian trace block. The wrapper preserves the original `icou`
 direct/exchange predicates and always computes the two Coulomb delta traces
 with the same accepted trace kernels, then copies one six-scalar
