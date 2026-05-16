@@ -3102,6 +3102,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         d2h_idx = solver.index("hfbdiag.thermal_min_final_packet_bulk")
         self.assertLess(capture_idx, d2h_idx)
 
+    def test_hfb715_weakpair_thermal_min_packet_probe_stays_rejected(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("If(Abs(ept(it)) >= 0.0001_pr) Then", solver)
+        self.assertNotIn("thermal_final_canonical_noak_min_packet_chain", solver)
+        self.assertNotIn("gpu_compact_thermal_noak_packet_d2d", bridge)
+        self.assertNotIn("k_compact_thermal_noak_packet", kernels)
+
     def test_hfb484_small_final_metadata_fuses_pn_eval_copy(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

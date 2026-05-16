@@ -6480,3 +6480,24 @@ Validated evidence against HFB-713:
 This is a scoped but real residency improvement for paired finite-temperature
 D1S reporting. It is not a weak-pair compact-packet repair and does not change
 the remaining zero-temperature density-dependent central-field blocker.
+
+## Latest Follow-Up: HFB-715 Weak-Pair Packet Narrowing Rejected
+
+HFB-715 tested whether the HFB-713/HFB-714 ordering also allows Ca48
+finite-temperature weak-pair/no-AK final packets to drop more host payload.
+Both tested variants are rejected:
+
+- A 9-group compact-report packet reduced Ca48 T=0.5 weak-pair D2H to
+  `0.024 MiB`, but final observables failed badly: `Sum canonical e_v*V^2_k`
+  changed from `-713.651572` to `391.767725`, lambdas changed by hundreds of
+  MeV, and entropy changed from `0.564821` total to `228.618497`.
+- A no-rho packet that retained canonical orbitals and metadata reduced D2H to
+  `0.057 MiB`, but still failed final canonical reporting; total entropy became
+  `406.136205`.
+
+Rows, energy, radii, finite-range components, and final J stayed clean in both
+probes, so the rejected owner is specifically final canonical
+rho/lambda/entropy reporting. The source has been reverted to the HFB-714
+behavior: weak-pair thermal cases keep `hfbdiag.small_final_packet_bulk`, while
+only paired `Abs(ept)>=1e-4` thermal cases use
+`hfbdiag.thermal_min_final_packet_bulk`.

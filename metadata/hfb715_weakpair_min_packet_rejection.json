@@ -1,0 +1,48 @@
+{
+  "id": "HFB-715",
+  "title": "Reject weak-pair finite-temperature final-packet rho narrowing",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit_for_probe": "3f0bbd2980f257cf71a40b499aab8cb266a001c7",
+  "classification": "rejected-no-go; source reverted",
+  "hypothesis": "After HFB-713 moved final <Jx^2> to the resident thermal final packet, the weak-pair/no-AK finite-temperature packet might also be narrowed before host D2H. Two variants were tested: a 9-group compact-report packet that replaced orbitals with max-amplitude metadata, and a no-rho packet that retained orbitals plus seven metadata groups.",
+  "physics_result": {
+    "decision": "Do not promote either weak-pair narrowing.",
+    "reason": "Both variants preserved rows, energy, radii, finite-range components, and final J, but corrupted final canonical reporting: Sum canonical e_v*V^2_k, lambda/alast, and entropy changed by hundreds to over a thousand in parsed final observables. Weak-pair finite-temperature final reporting still depends on the full final-packet rho contract, not only on device final-J or canonical-orbital metadata."
+  },
+  "probes": [
+    {
+      "name": "ca48_weakpair_9_group_noak_min_packet",
+      "run": "audit_runs/hfb715_ca48_weakpair_noak_min_packet_20260516",
+      "reference_root": "audit_runs/hfb714_ca48_weakpair_thermal_min_regression_20260516/gpu-audit",
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "result": "rejected; solver clean; rows=34/34; energy_diff=0; D2H=0.024 MiB; final_observable_diff=1.105419e+03",
+      "observable_failures": "Sum canonical e_v*V^2_k changed -713.651572 -> 391.767725; lambda changed (-6.871683,-20.478783) -> (-410.091006,-646.527062); entropy changed (0.433658,0.131163,0.564821) -> (113.368292,115.250205,228.618497)"
+    },
+    {
+      "name": "ca48_weakpair_no_rho_orbital_packet",
+      "run": "audit_runs/hfb715_ca48_weakpair_noak_norho_packet_20260516",
+      "reference_root": "audit_runs/hfb714_ca48_weakpair_thermal_min_regression_20260516/gpu-audit",
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "result": "rejected; solver clean; rows=34/34; energy_diff=0; D2H=0.057 MiB; final_observable_diff=7.908920e+02",
+      "observable_failures": "Entropy changed (0.433658,0.131163,0.564821) -> (202.494580,203.641625,406.136205); canonical sums and lambdas also failed despite exact radii, finite-range components, and final J"
+    }
+  ],
+  "accepted_source_state": [
+    "No weak-pair/no-AK minimal packet source path remains after this probe.",
+    "The HFB-714 paired thermal compact-min packet remains guarded by Abs(ept)>=1e-4.",
+    "Ca48 weak-pair finite-temperature cases must continue using hfbdiag.small_final_packet_bulk until the final canonical rho/entropy contract is understood and moved to a correct device-owned producer."
+  ],
+  "validation": [
+    {
+      "name": "static_policy_tests_after_revert",
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "155 tests passed in 2.199s"
+    }
+  ],
+  "next_steps": [
+    "Do not retry weak-pair packet narrowing by deleting rho or replacing orbitals with max-amplitude metadata.",
+    "If weak-pair transfer must be reduced, first identify the exact final canonical rho/entropy/lambda consumer and create a resident device-owned equivalent.",
+    "For near-term performance, prioritize the zero-temperature density/local-field authority boundary or already row-safe large/positive-Coulomb envelopes."
+  ]
+}

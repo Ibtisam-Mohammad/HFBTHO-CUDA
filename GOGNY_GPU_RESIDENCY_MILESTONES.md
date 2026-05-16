@@ -21,6 +21,10 @@ MiB`) and Cr50 T=3.0 (`29/29`, `0.022/0.024 MiB`), reducing paired thermal
 D2H from `0.064 MiB` to `0.024 MiB`. Ca48 weak-pair thermal remains exact
 (`34/34`, `0.022/0.077 MiB`) without taking the compact-min label, and
 zero-temperature Cr50 no-Coulomb remains exact (`62/62`, `0.798/0.772 MiB`).
+HFB-715 confirms that this guard is necessary: two Ca48 weak-pair narrowing
+probes reduced D2H to `0.024 MiB` and `0.057 MiB`, respectively, but both
+corrupted final canonical sums, lambdas, and entropy. Weak-pair final packet
+rho remains a required publication-safe boundary.
 
 Previous compact update: HFB-713 adds a correct finite-temperature final-J
 device owner by reducing directly from the resident HFB-680 thermal final
