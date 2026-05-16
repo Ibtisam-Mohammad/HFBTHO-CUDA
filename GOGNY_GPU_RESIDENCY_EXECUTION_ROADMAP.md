@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-746 packs the HFB-745 non-D1S scalar host
+Latest validation increment: HFB-748 removes the repeated HFB746 paired
+`pn/Eqp` D2H during non-D1S no-Coulomb force-family norm-improvement passes,
+while deliberately keeping the final non-norm host packet for downstream host
+publication. The first HFB-748 hypothesis was rejected because it used the
+paired BCS-style GPU ALambda solve on a built-in zero-pairing non-D1S branch
+(`energy=-424.073144`, `25/24`). The accepted path preserves the original CPU
+zero-pairing ALambda semantics by selecting the sorted nth and nth+1 reference
+single-particle energies from resident PN/Eqp metadata on device. Reference
+checked Cr50 D1/D1p/D1N no-Coulomb runs remain exact (`24/24`, `24/24`,
+`28/28`) with overall observable max diff `1.933e-12`, `1.023e-12`, and `0`.
+For Cr50 D1, total D2H drops from the default-off HFB747 control
+`10.389 MiB` to `8.242 MiB`; `hfb746.force_family_scalar.pair_bulk` drops from
+`912` calls / `2.296 MiB` to `46` calls / `0.116 MiB`, replaced by small
+device scalar packets (`hfbdiag.qp_static_zero_temp_reduction_packet`
+`0.020 MiB` and zero-pairing nth packets `0.013 MiB`). D1p/D1N show the same
+pattern at `H2D/D2H=1.726/8.240 MiB` and `1.889/9.341 MiB`. This is still
+default-off and unpromoted: final scalar publication, final QP V/U D2H, density
+mirrors, CPU finite-range fields, and CPU Broyden remain. Evidence:
+`metadata/hfb748_force_family_device_scalar_norm.json`.
+
+Previous validation increment: HFB-746 packs the HFB-745 non-D1S scalar host
 packet into one paired D2H per hfbdiag pass. It reuses the existing GPU
 metadata-pair helper, preserves HFB-745 scalar semantics, and changes only
 packet orchestration. Reference-checked Cr50 D1/D1p/D1N no-Coulomb runs remain

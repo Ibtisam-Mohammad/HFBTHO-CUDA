@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-746 packs the HFB-745 non-D1S force-family
+Latest compact update: HFB-748 keeps the established HFB746 final scalar
+host-packet boundary but skips it during non-D1S no-Coulomb force-family
+norm-improvement passes. The rejected first attempt used the paired GPU
+ALambda solve and changed Cr50 D1 physics (`energy=-424.073144`, `25/24`);
+the accepted path preserves the original non-D1S zero-pairing ALambda branch
+with resident device nth-energy selection. Cr50 D1/D1p/D1N no-Coulomb remain
+exact against CPU (`24/24`, `24/24`, `28/28`), with D2H reduced to
+`8.242/8.240/9.341 MiB`. On Cr50 D1, `hfb746.force_family_scalar.pair_bulk`
+drops from `912` calls / `2.296 MiB` to `46` calls / `0.116 MiB`; the
+replacement scalar packets are only `0.033 MiB`. This is default-off
+force-family residency progress, not promotion. Evidence:
+`metadata/hfb748_force_family_device_scalar_norm.json`.
+
+Previous compact update: HFB-746 packs the HFB-745 non-D1S force-family
 `pn/Eqp` scalar host packet into one paired D2H per hfbdiag pass. Cr50
 D1/D1p/D1N remain exact against CPU (`24/24`, `24/24`, `28/28`) with unchanged
 compact byte totals; the scalar transfer labels collapse to

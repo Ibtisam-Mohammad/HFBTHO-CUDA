@@ -1,0 +1,161 @@
+{
+  "id": "HFB-748",
+  "title": "Use resident force-family scalar metadata during norm-improvement passes",
+  "date_utc": "2026-05-16",
+  "status": "accepted-default-off-unsafe-probe",
+  "summary": "HFB-748 removes the repeated HFB746 paired pn/Eqp D2H from non-D1S no-Coulomb force-family norm-improvement passes. The final non-norm pass still uses the established HFB745/HFB746 host packet for downstream host publication. The accepted implementation preserves the original CPU zero-pairing ALambda branch by selecting the nth reference single-particle energies from resident PN/Eqp metadata on device.",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM policy gate.",
+    "When HFB748 is active and norm_to_improve remains true, hfbdiag skips HFB745/HFB746 scalar host-packet publication and lets the existing metadata-only scalar path update kl, sumnz, eqpmin, alnorm, and ALambda from resident device PN/Eqp metadata.",
+    "Disabled the fused paired ALambda one-block solve for the HFB748 norm-pass because built-in D1/D1p/D1N can use the original no-pairing CPU branch.",
+    "Extended ALambda_gpu_zero_temp with the CPU-compatible non-D1S zero-pairing branch: compute the sorted nth and nth+1 reference energies through gpu_qp_last_bound_zero_temp_metadata and update al exactly as CPU ALambda does."
+  ],
+  "rejected_hypothesis": {
+    "label": "hfb748_device_scalar_norm_20260516",
+    "run": "audit_runs/hfb748_device_scalar_norm_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "result": "Rejected. It removed host scalar packets during norm passes but used the paired BCS-style GPU ALambda solve for a zero-pairing non-D1S branch.",
+    "evidence": {
+      "solver": "ended_without_errors",
+      "energy": -424.073144,
+      "rows": "25/24",
+      "row_status": 1,
+      "H2D_MiB": 1.767,
+      "D2H_MiB": 8.494
+    }
+  },
+  "accepted_validation": {
+    "commands": {
+      "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "policy": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "small_d1": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb748_device_scalar_norm_v2_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1",
+      "d1p": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb748_device_scalar_norm_broad_ref_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1",
+      "d1n": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb748_device_scalar_norm_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1",
+      "default_off_control": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb748_default_off_control_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1"
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:19.56",
+      "maxrss_kb": 651048,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 181,
+      "elapsed_seconds": 2.055
+    },
+    "cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb748_device_scalar_norm_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 16.1,
+        "wrapper_elapsed": "0:17.65",
+        "maxrss_kb": 353524,
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu": "sustained",
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.242,
+        "overall_max_abs_diff_vs_cpu": 1.933e-12,
+        "pair_bulk": {
+          "count": 46,
+          "MiB": 0.116
+        },
+        "device_scalar_replacement": {
+          "static_reduction_count": 866,
+          "static_reduction_MiB": 0.020,
+          "zero_pairing_nth_total_count": 1732,
+          "zero_pairing_nth_total_MiB": 0.013
+        }
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb748_device_scalar_norm_broad_ref_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.5,
+        "wrapper_elapsed": "0:17.10",
+        "maxrss_kb": 354128,
+        "energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu": "sustained",
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.240,
+        "overall_max_abs_diff_vs_cpu": 1.023e-12,
+        "pair_bulk": {
+          "count": 46,
+          "MiB": 0.116
+        },
+        "device_scalar_replacement": {
+          "static_reduction_count": 830,
+          "static_reduction_MiB": 0.019,
+          "zero_pairing_nth_total_count": 1660,
+          "zero_pairing_nth_total_MiB": 0.013
+        }
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb748_device_scalar_norm_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.9,
+        "wrapper_elapsed": "0:17.91",
+        "maxrss_kb": 354092,
+        "energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "gpu": "sustained",
+        "H2D_MiB": 1.889,
+        "D2H_MiB": 9.341,
+        "overall_max_abs_diff_vs_cpu": 0.0,
+        "pair_bulk": {
+          "count": 54,
+          "MiB": 0.136
+        },
+        "device_scalar_replacement": {
+          "static_reduction_count": 991,
+          "static_reduction_MiB": 0.023,
+          "zero_pairing_nth_total_count": 1982,
+          "zero_pairing_nth_total_MiB": 0.015
+        }
+      }
+    ],
+    "default_off_control": {
+      "run": "audit_runs/hfb748_default_off_control_20260516/gpu-audit/cr50_d1_n08_nocoul",
+      "solver": "ended_without_errors",
+      "elapsed_solver_seconds": 15.5,
+      "wrapper_elapsed": "0:15.36",
+      "energy": -366.444089,
+      "rows": "24/24",
+      "row_status": 0,
+      "gpu": "sustained",
+      "H2D_MiB": 1.726,
+      "D2H_MiB": 10.389,
+      "overall_max_abs_diff_vs_cpu": 6.821e-13,
+      "hfb748_marker_present": false,
+      "pair_bulk": {
+        "count": 912,
+        "MiB": 2.296
+      }
+    }
+  },
+  "transfer_delta_vs_default_off_control": {
+    "cr50_d1_n08_nocoul": {
+      "D2H_before_MiB": 10.389,
+      "D2H_after_MiB": 8.242,
+      "D2H_delta_MiB": -2.147,
+      "D2H_delta_percent": -20.7,
+      "pair_bulk_count_before": 912,
+      "pair_bulk_count_after": 46,
+      "pair_bulk_MiB_before": 2.296,
+      "pair_bulk_MiB_after": 0.116,
+      "pair_bulk_MiB_delta_percent": -94.9
+    }
+  },
+  "remaining_boundaries": [
+    "Final non-norm hfbdiag publication still uses HFB746 force-family scalar pair bulk.",
+    "hfbdiag.qp_vu_eval remains the largest non-density D2H after HFB748.",
+    "Repeated density-family D2H mirrors remain the largest total D2H owners.",
+    "This is still default-off and non-promoted; it validates one residency layer for non-D1S no-Coulomb even-even small-basis force-family runs only."
+  ]
+}

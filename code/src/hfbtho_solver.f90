@@ -3218,6 +3218,7 @@ Contains
 	                                           hfb745_force_family_scalar_host_packet_bulk_is_enabled, &
 	                                           hfb746_force_family_scalar_pair_bulk_is_enabled, &
 	                                           hfb747_force_family_final_packet_is_enabled, &
+	                                           hfb748_force_family_device_scalar_norm_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3354,6 +3355,7 @@ Contains
                hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active, &
                hfb745_force_family_scalar_host_packet_bulk_active, hfb745_force_family_scalar_host_packet_bulk_ready, &
                hfb746_force_family_scalar_pair_bulk_active, hfb747_force_family_final_packet_active, &
+               hfb748_force_family_device_scalar_norm_active, hfb748_force_family_device_scalar_norm_pass, &
                gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -4134,6 +4136,27 @@ Contains
 	            'use_device=', use_device_hfb_build
 	       Call Flush(6)
 	    End If
+    hfb748_force_family_device_scalar_norm_active = hfb746_force_family_scalar_pair_bulk_active .And. &
+         hfb748_force_family_device_scalar_norm_is_enabled() .And. &
+         finite_range .And. (Trim(skyrme) /= 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb748_force_family_device_scalar_norm_pass = .False.
+    If(hfb748_force_family_device_scalar_norm_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,5(a,i0,1x),7(a,l1,1x))') '[HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, 'icou=', icou, &
+            'trajectory_probe=', hfb742_force_family_trajectory_probe_is_enabled(), &
+            'scalar_host_packet=', hfb744_force_family_scalar_host_packet_is_enabled(), &
+            'bulk=', hfb745_force_family_scalar_host_packet_bulk_is_enabled(), &
+            'pair_bulk=', hfb746_force_family_scalar_pair_bulk_is_enabled(), &
+            'device_norm=', hfb748_force_family_device_scalar_norm_is_enabled(), &
+            'takeover=', takeover_enabled, 'use_device=', use_device_hfb_build
+       Call Flush(6)
+    End If
     hfb747_force_family_final_packet_active = use_device_hfb_build .And. (icanon /= 0) .And. &
          hfb742_force_family_trajectory_probe_is_enabled() .And. &
          hfb744_force_family_scalar_host_packet_is_enabled() .And. &
@@ -4523,6 +4546,18 @@ Contains
        End If
 
        If(Abs(sumnz(it)) < sitest .Or. inner(it) == 20) norm_to_improve=.False.
+       hfb748_force_family_device_scalar_norm_pass = hfb748_force_family_device_scalar_norm_active .And. norm_to_improve
+       If(hfb748_force_family_device_scalar_norm_pass .And. gogny_residency_trace_enabled_local) Then
+          Write(*,'(a,4(a,i0,1x),5(a,l1,1x),2(a,es24.16,1x))') &
+               '[HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM_PASS]', &
+               'iter=', iiter, 'it=', it, 'inner=', inner(it), 'n00=', n00, &
+               'skip_host_packet=', .True., 'device_scalar=', .True., &
+               'scalar_host_packet=', hfb744_force_family_scalar_host_packet_active, &
+               'bulk=', hfb745_force_family_scalar_host_packet_bulk_active, &
+               'pair_bulk=', hfb746_force_family_scalar_pair_bulk_active, &
+               'sumnz_in=', sumnz(it), 'sitest=', sitest
+          Call Flush(6)
+       End If
        sumnz(it)=zero; entropy(it)=zero; v2min(it)=one; Dispersion(it)=zero
 
        kl=0; emin=1000.0_pr; al=ala(it)
@@ -6894,8 +6929,10 @@ Contains
 		               ' elapsed_seconds=', trace_loop_seconds
 		          Call Flush(6)
 		       End If
-		       If(hfb745_force_family_scalar_host_packet_bulk_active .And. (qpmeta_diag_offset > 0) .And. &
-		            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
+			       If(hfb745_force_family_scalar_host_packet_bulk_active .And. &
+			            (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
+			            (qpmeta_diag_offset > 0) .And. &
+			            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
 		          hfb745_force_family_scalar_host_packet_bulk_count = qpmeta_diag_offset
 		          If(hfb745_force_family_scalar_host_packet_bulk_count > 0) Then
 			             Allocate(hfb745_force_family_scalar_host_pn(hfb745_force_family_scalar_host_packet_bulk_count), &
@@ -8534,10 +8571,12 @@ Contains
              End If
              Cycle
           End If
-	          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-	                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
-	                    thermal_final_canonical_scalar_metadata_pass) .And. &
-	                    qp_metadata_only_block .And. (.Not. hfb744_force_family_scalar_host_packet_active)) Then
+		          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+		                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
+		                    thermal_final_canonical_scalar_metadata_pass) .And. &
+		                    qp_metadata_only_block .And. &
+		                    ((.Not. hfb744_force_family_scalar_host_packet_active) .Or. &
+		                    hfb748_force_family_device_scalar_norm_pass)) Then
              kaib=kl
              Do k=1,nd
                 i_eqp=i_eqp+1
@@ -9107,14 +9146,16 @@ Contains
        End If
 	       zero_temp_static_alambda_fused_ready = .False.
 	       thermal_static_alambda_fused_ready = .False.
-		       If((gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
-		            small_final_canonical_scalar_metadata_pass) .And. &
-		            (.Not. hfb744_force_family_scalar_host_packet_active)) Then
+			       If((gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+			            small_final_canonical_scalar_metadata_pass) .And. &
+			            ((.Not. hfb744_force_family_scalar_host_packet_active) .Or. &
+			            hfb748_force_family_device_scalar_norm_pass)) Then
 	          zero_temp_static_alambda_fused_allowed = (gpu_scalar_metadata_enabled .Or. &
 	               large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) .And. &
 	               (.Not. switch_on_temperature) .And. (iparenti(it) == 0) .And. &
 	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
 	               (.Not. hfb743_force_family_scalar_cpu_order_active) .And. &
+	               (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
 	               (.Not. hfbdiag_trace_enabled_local) .And. &
 	               (.Not. gogny_qp_scalar_metadata_trace_active) .And. &
 	               (.Not. gogny_qp_scalar_value_trace_active) .And. &
@@ -9799,10 +9840,11 @@ Contains
              Call Flush(6)
           End If
 		          If(.Not. zero_temp_static_alambda_fused_ready) Then
-		             If(hfb744_force_family_scalar_host_packet_active) Then
-		                Call ALambda(al,it,kl,thermal_device_ft_lambda)
-		             Else
-		                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
+			             If(hfb744_force_family_scalar_host_packet_active .And. &
+			                  (.Not. hfb748_force_family_device_scalar_norm_pass)) Then
+			                Call ALambda(al,it,kl,thermal_device_ft_lambda)
+			             Else
+			                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
 		             End If
 		          End If
           If(hfbdiag_trace_enabled_local) Then
@@ -11233,9 +11275,12 @@ Contains
   Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k,cpu_order)
     Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_metadata, &
                            gpu_qp_alambda_zero_temp_metadata_cpu_order, &
-                           gpu_qp_alambda_zero_temp_solve_oneblock_metadata
+                           gpu_qp_alambda_zero_temp_solve_oneblock_metadata, &
+                           gpu_qp_last_bound_zero_temp_metadata
     Use, Intrinsic :: ISO_C_BINDING
-    Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
+    Use UNEDF, Only : CpV0
+    Use HFBTHO, Only : tz, skyrme, do_print, iter_fail, ierror_flag, ierror_info
+    Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
 
     Integer(ipr), Intent(In) :: it, kl, blocked_k
     Real(pr), Intent(Inout) :: al
@@ -11243,14 +11288,35 @@ Contains
     Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
     Logical, Intent(In), Optional :: cpu_order
 
-    Integer(ipr) :: lit, iw, solve_status
+    Integer(ipr) :: lit, iw, ntz, audit_t0, solve_status
     Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
-    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn,al_start
+    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn,al_start, e_ntz, e_ntz_next
+    Integer(C_Long_Long) :: alambda_copy_bytes
     Logical :: use_cpu_order
 
     xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
     use_cpu_order = .False.
     If(Present(cpu_order)) use_cpu_order = cpu_order
+    If(CpV0(it-1) == zero .And. Trim(skyrme) /= 'D1S') Then
+       ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
+       alambda_copy_bytes = 0_C_Long_Long
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, ntz, d_pn_all, d_qp_eval_all, e_ntz, alambda_copy_bytes)
+       Call gpu_transfer_audit_end('hfbdiag.alambda_zero_pairing_nth', 'D2H', &
+            Int(alambda_copy_bytes, i8), audit_t0)
+       If(ntz < kl) Then
+          alambda_copy_bytes = 0_C_Long_Long
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, ntz+1, d_pn_all, d_qp_eval_all, &
+               e_ntz_next, alambda_copy_bytes)
+          Call gpu_transfer_audit_end('hfbdiag.alambda_zero_pairing_nth_next', 'D2H', &
+               Int(alambda_copy_bytes, i8), audit_t0)
+          al = half*(e_ntz + e_ntz_next)
+       Else
+          al = e_ntz + 0.001_pr
+       End If
+       Return
+    End If
     If(.Not. use_cpu_order) Then
        al_start = al
        Call gpu_qp_alambda_zero_temp_solve_oneblock_metadata(kl, blocked_k, al_ref, al_start, tz(it), &

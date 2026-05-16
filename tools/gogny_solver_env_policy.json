@@ -799,6 +799,11 @@
       "pattern": "^HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET$",
       "status": "unsafe-probe",
       "note": "Default-off HFB747 diagnostic that extends the small no-Coulomb final-canonical packet to non-D1S Gogny force-family runs after HFB746; not promotion evidence until CPU parity is broad."
+    },
+    {
+      "pattern": "^HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB748 diagnostic that keeps HFB746 host scalar packets for final publication but uses resident PN/Eqp metadata for non-D1S no-Coulomb norm-improvement scalar reductions; not promotion evidence."
     }
   ]
 }

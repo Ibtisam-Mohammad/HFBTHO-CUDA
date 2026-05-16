@@ -3854,6 +3854,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("HFB747_PACKET_CPU_SHADOW", solver)
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb748_force_family_device_scalar_norm_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM")
+        }
+
+        self.assertIn("hfb748_force_family_device_scalar_norm_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM'",
+            utilities,
+        )
+        self.assertIn("hfb748_force_family_device_scalar_norm_active", solver)
+        self.assertIn("hfb748_force_family_device_scalar_norm_pass", solver)
+        self.assertIn("(.Not. hfb748_force_family_device_scalar_norm_pass)", solver)
+        self.assertIn("hfbdiag.alambda_zero_pairing_nth", solver)
+        self.assertIn("gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, ntz", solver)
+        self.assertIn("HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM_PASS", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
+
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
