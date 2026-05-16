@@ -17,6 +17,7 @@ Module HFBTHO_GPU_State
        gpu_unpack_d1s_no_pair_fields_device_spin, &
        gpu_unpack_d1s_no_pair_fields_rho_power_device_spin, &
        gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin, &
+       gpu_d1s_tur0_relation_stats_d2h, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
        gpu_seed_geometry_cache_last_copy_bytes_c => gpu_seed_geometry_cache_last_copy_bytes, &
@@ -1547,6 +1548,40 @@ Contains
     Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_tur0_relation', 'H2D', &
          Int(c_nghl, i8) * 8_i8, audit_t0)
   End Subroutine gpu_state_sync_d1s_compact_no_pair_tur0_relation_field
+
+  !----------------------------------------------------------------------------
+  ! HFB-707: tiny stats readback for the accepted two-column D1S tUr packet
+  ! versus the HFB-706 one-column tUr0 relation reconstruction.  This does not
+  ! change production fields; it only classifies whether a future correction can
+  ! be sparse or whether CPU tUr1 authority must remain a full column.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_d1s_tur0_relation_stats(sigma, ctau0, ctau1, hb0n, hb0p, facecm, crdj0, crdj1, h_stats)
+    Real(pr), Intent(In) :: sigma, ctau0, ctau1, hb0n, hb0p, facecm, crdj0, crdj1
+    Real(pr), Intent(Out) :: h_stats(:)
+    Real(C_Double) :: c_stats(32)
+    Integer(ipr) :: ncopy
+
+    If(Size(h_stats) > 0) h_stats = 0.0_pr
+    c_stats = 0.0_C_Double
+    If(Size(h_stats) <= 0) Return
+    If(current_nghl <= 0_C_INT) Return
+    If(d1s_no_pair_field_bulk_cols < 2_C_INT) Return
+    If((.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) .Or. &
+         (.Not. C_Associated(d_ro_persist))) Return
+
+    If(d1s_no_pair_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_no_pair_field_bulk_async_pending = .False.
+    End If
+    Call gpu_d1s_tur0_relation_stats_d2h(current_nghl, d_d1s_no_pair_field_bulk_persist, &
+         d_ro_persist, d_dj_persist, d_vn_persist, d_vp_persist, d_vsn_persist, &
+         d_vsp_persist, d_vhbn_persist, d_vhbp_persist, Real(sigma, C_DOUBLE), &
+         Real(ctau0, C_DOUBLE), Real(ctau1, C_DOUBLE), Real(hb0n, C_DOUBLE), &
+         Real(hb0p, C_DOUBLE), Real(facecm, C_DOUBLE), Real(crdj0, C_DOUBLE), &
+         Real(crdj1, C_DOUBLE), c_stats)
+    ncopy = Min(Size(h_stats), Size(c_stats))
+    h_stats(1:ncopy) = Real(c_stats(1:ncopy), pr)
+  End Subroutine gpu_state_d1s_tur0_relation_stats
 
   !----------------------------------------------------------------------------
   ! Keep the small local-field scalar packet resident across repeated field

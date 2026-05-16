@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 05:30 UTC
+Last updated: 2026-05-16 06:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-704 adds a default-off D1S `icou=-4`
+Latest validation increment: HFB-707 adds a default-off small D1S no-Coulomb
+full-field equivalence diagnostic for the HFB-706 one-column CPU-`tUr0`
+relation path. The accepted two-column CPU `tUr0/tUr1` field packet and the
+device relation reconstruction agree to roundoff over all 30 Cr50 hot-loop
+iterations: `max_tUr1_abs=1.78e-15`, no points above `1e-14`, and
+`max_field_abs=1.42e-14` with `vhbn/vhbp` exactly unchanged. The run remains
+solver-clean at `62/62`, sustained GPU, `H2D/D2H=0.779/0.819 MiB`. This
+classifies the HFB-706 rejection: the relation formula is not physically wrong,
+but the fixed-point rows are sensitive to losing the CPU-authoritative `tUr1`
+bit pattern. Do not spend more time on one-column cutoff tuning. The next
+source target is the broader source-authority boundary: keep both CPU `tUr`
+columns while reducing other traffic, or validate a single deterministic
+device-owned density/local-field/Broyden transaction.
+
+Previous validation increment: HFB-704 adds a default-off D1S `icou=-4`
 compensated local-pack discriminator and classifies it as rejected. The explicit
 unsafe min-31 run activates `[HFB704_D1S_TAIL_COMPENSATED_PACK]` from iteration
 `31`, preserves sustained GPU activity, and saves exactly one hot-loop

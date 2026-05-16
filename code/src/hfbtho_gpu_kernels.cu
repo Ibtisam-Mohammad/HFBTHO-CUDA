@@ -675,6 +675,156 @@ __global__ void k_unpack_d1s_no_pair_fields_tur0_relation_device_spin(
     d_vSFIRp[idx] = 0.0;
 }
 
+__global__ void k_d1s_tur0_relation_stats(
+    int nghl, const double* d_packet, const double* d_ro, const double* d_dj,
+    const double* d_vn, const double* d_vp, const double* d_vsn, const double* d_vsp,
+    const double* d_vhbn, const double* d_vhbp,
+    double sigma, double ctau0, double ctau1, double hb0n, double hb0p,
+    double facecm, double crdj0, double crdj1, double* d_stats
+) {
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+
+    double eps = 2.2204460492503131e-16;
+    double max_abs = 0.0;
+    double max_rel = 0.0;
+    double max_idx = 0.0;
+    double max_cpu = 0.0;
+    double max_dev = 0.0;
+    double max_diff = 0.0;
+    double max_rho0 = 0.0;
+    double max_rho1 = 0.0;
+    double max_tur0 = 0.0;
+    double sum_diff = 0.0;
+    double l2_diff = 0.0;
+    double wsum_diff = 0.0;
+    double count_1e14 = 0.0;
+    double count_1e13 = 0.0;
+    double count_1e12 = 0.0;
+    double max_field_abs = 0.0;
+    double max_field_id = 0.0;
+    double max_field_idx = 0.0;
+    double max_field_cpu = 0.0;
+    double max_field_relation = 0.0;
+    double max_field_diff = 0.0;
+    double field_max[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+    for (int idx = 0; idx < nghl; ++idx) {
+        double tur0_density = d_packet[idx];
+        double cpu_tur1 = d_packet[nghl + idx];
+        double ro_n = d_ro[idx];
+        double ro_p = d_ro[nghl + idx];
+        double rho0 = __dadd_rn(ro_n, ro_p);
+        double rho1 = __dadd_rn(ro_n, -ro_p);
+        double dev_tur1 = 0.0;
+
+        if (fabs(rho0) > eps) {
+            double rho1_sq = __dmul_rn(rho1, rho1);
+            double rho1_sq_over_rho0 = __ddiv_rn(rho1_sq, rho0);
+            double denom = __dadd_rn(__dmul_rn(__dadd_rn(2.0, sigma), rho0),
+                                     -__dmul_rn(sigma, rho1_sq_over_rho0));
+            if (fabs(denom) > eps) {
+                dev_tur1 = __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);
+            }
+        }
+
+        double diff = dev_tur1 - cpu_tur1;
+        double abs_diff = fabs(diff);
+        double rel = abs_diff / fmax(1.0, fabs(cpu_tur1));
+        sum_diff += diff;
+        l2_diff += diff * diff;
+        wsum_diff += diff * (double)(idx + 1);
+        if (abs_diff > 1.0e-14) count_1e14 += 1.0;
+        if (abs_diff > 1.0e-13) count_1e13 += 1.0;
+        if (abs_diff > 1.0e-12) count_1e12 += 1.0;
+        if (abs_diff > max_abs) {
+            max_abs = abs_diff;
+            max_rel = rel;
+            max_idx = (double)(idx + 1);
+            max_cpu = cpu_tur1;
+            max_dev = dev_tur1;
+            max_diff = diff;
+            max_rho0 = rho0;
+            max_rho1 = rho1;
+            max_tur0 = tur0_density;
+        }
+
+        if (d_dj != NULL && d_vn != NULL && d_vp != NULL && d_vsn != NULL && d_vsp != NULL &&
+            d_vhbn != NULL && d_vhbp != NULL) {
+            double dj_n = d_dj[idx];
+            double dj_p = d_dj[nghl + idx];
+            double dj0 = __dadd_rn(dj_n, dj_p);
+            double dj1 = __dadd_rn(dj_n, -dj_p);
+            double t_ur0 = __dadd_rn(tur0_density, __dmul_rn(crdj0, dj0));
+            double t_ur1 = __dadd_rn(dev_tur1, __dmul_rn(crdj1, dj1));
+            double t_udj0 = __dmul_rn(crdj0, rho0);
+            double t_udj1 = __dmul_rn(crdj1, rho1);
+            double t_ut0 = __dmul_rn(ctau0, rho0);
+            double t_ut1 = __dmul_rn(ctau1, rho1);
+            double relation_fields[6];
+            double accepted_fields[6];
+
+            relation_fields[0] = __dadd_rn(t_ur0, t_ur1);
+            relation_fields[1] = __dadd_rn(t_ur0, -t_ur1);
+            relation_fields[2] = __dadd_rn(t_udj0, t_udj1);
+            relation_fields[3] = __dadd_rn(t_udj0, -t_udj1);
+            relation_fields[4] = __dadd_rn(__dadd_rn(t_ut0, t_ut1), __dmul_rn(hb0n, facecm));
+            relation_fields[5] = __dadd_rn(__dadd_rn(t_ut0, -t_ut1), __dmul_rn(hb0p, facecm));
+            accepted_fields[0] = d_vn[idx];
+            accepted_fields[1] = d_vp[idx];
+            accepted_fields[2] = d_vsn[idx];
+            accepted_fields[3] = d_vsp[idx];
+            accepted_fields[4] = d_vhbn[idx];
+            accepted_fields[5] = d_vhbp[idx];
+            for (int k = 0; k < 6; ++k) {
+                double field_diff = relation_fields[k] - accepted_fields[k];
+                double field_abs = fabs(field_diff);
+                if (field_abs > field_max[k]) field_max[k] = field_abs;
+                if (field_abs > max_field_abs) {
+                    max_field_abs = field_abs;
+                    max_field_id = (double)(k + 1);
+                    max_field_idx = (double)(idx + 1);
+                    max_field_cpu = accepted_fields[k];
+                    max_field_relation = relation_fields[k];
+                    max_field_diff = field_diff;
+                }
+            }
+        }
+    }
+
+    d_stats[0] = max_abs;
+    d_stats[1] = max_idx;
+    d_stats[2] = max_cpu;
+    d_stats[3] = max_dev;
+    d_stats[4] = max_diff;
+    d_stats[5] = max_rho0;
+    d_stats[6] = max_rho1;
+    d_stats[7] = max_tur0;
+    d_stats[8] = sum_diff;
+    d_stats[9] = sqrt(l2_diff);
+    d_stats[10] = wsum_diff;
+    d_stats[11] = count_1e14;
+    d_stats[12] = count_1e13;
+    d_stats[13] = count_1e12;
+    d_stats[14] = max_rel;
+    d_stats[15] = (double)nghl;
+    d_stats[16] = max_field_abs;
+    d_stats[17] = max_field_id;
+    d_stats[18] = max_field_idx;
+    d_stats[19] = max_field_cpu;
+    d_stats[20] = max_field_relation;
+    d_stats[21] = max_field_diff;
+    d_stats[22] = field_max[0];
+    d_stats[23] = field_max[1];
+    d_stats[24] = field_max[2];
+    d_stats[25] = field_max[3];
+    d_stats[26] = field_max[4];
+    d_stats[27] = field_max[5];
+    d_stats[28] = 0.0;
+    d_stats[29] = 0.0;
+    d_stats[30] = 0.0;
+    d_stats[31] = 0.0;
+}
+
 void gpu_unpack_d1s_no_pair_fields_device_spin(
     int nghl, double* d_packet, double* d_ro, double* d_dj, int add_central_spin, int packet_is_iso, double crdj0, double crdj1,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
@@ -736,6 +886,30 @@ void gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin(
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
     CHECK_CUDA(cudaGetLastError());
+}
+
+void gpu_d1s_tur0_relation_stats_d2h(
+    int nghl, double* d_packet, double* d_ro, double* d_dj,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_vhbn, double* d_vhbp,
+    double sigma, double ctau0, double ctau1, double hb0n, double hb0p,
+    double facecm, double crdj0, double crdj1, double* h_stats
+) {
+    double* d_stats = NULL;
+    if (h_stats == NULL) return;
+    for (int i = 0; i < 32; ++i) h_stats[i] = 0.0;
+    if (nghl <= 0 || d_packet == NULL || d_ro == NULL) return;
+
+    CHECK_CUDA(cudaMalloc((void**)&d_stats, 32 * sizeof(double)));
+    if (d_stats == NULL) return;
+    k_d1s_tur0_relation_stats<<<1, 1>>>(nghl, d_packet, d_ro, d_dj,
+        d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+        sigma, ctau0, ctau1, hb0n, hb0p, facecm, crdj0, crdj1, d_stats);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(gpu_kernel_audited_memcpy(h_stats, d_stats, 32 * sizeof(double),
+                                         cudaMemcpyDeviceToHost, "D2H",
+                                         "hfb707.d1s_tur_relation_stats"));
+    CHECK_CUDA(cudaFree(d_stats));
 }
 
 void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_ptr) {

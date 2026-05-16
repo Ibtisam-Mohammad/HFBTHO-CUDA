@@ -15638,6 +15638,7 @@ Contains
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  hfb706_small_nocoul_tur0_relation_field_is_enabled, &
                                  hfb706_small_nocoul_tur0_relation_field_active, &
+                                 hfb707_small_nocoul_tur_relation_stats_in_range, &
                                  hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb705_small_nocoul_rho_power_pretail_active, &
                                  force_cpu_densit_is_enabled, &
@@ -15649,7 +15650,8 @@ Contains
                                  hfb294_icou2_gpu_vc_takeover_is_enabled, &
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb300_icou2_final_expect_is_enabled
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
+                                 gpu_state_d1s_tur0_relation_stats
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,wct_gogny,lambdaMax, &
@@ -15732,6 +15734,7 @@ Contains
     Logical :: hfb580_d1s_tail_device_field_density_ready
     Logical :: hfb676_small_nocoul_rho_power_field_active
     Logical :: hfb706_small_nocoul_tur0_relation_field_now
+    Logical :: hfb707_tur_relation_stats_reported
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Logical :: residual_point_trace_active
@@ -15775,6 +15778,7 @@ Contains
     Logical :: hfb371_max_valid
     Real(pr) :: hfb371_max_residual, hfb371_max_si, hfb371_max_brout_pre, hfb371_max_brin_pre
     Real(pr) :: si_shadow
+    Real(pr) :: hfb707_tur_relation_stats(32)
     Character(1) :: bbroyden_shadow
     
     If(neck_constraints) Call QNFIND()
@@ -15802,6 +15806,8 @@ Contains
     hfb642_host_pack_device_broyden_bridge = .False.
     hfb676_small_nocoul_rho_power_field_active = .False.
     hfb706_small_nocoul_tur0_relation_field_now = .False.
+    hfb707_tur_relation_stats_reported = .False.
+    hfb707_tur_relation_stats = zero
     gogny_gpu_shadow_requested = .False.
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
@@ -16709,6 +16715,44 @@ Contains
              Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
                 Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
                      vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
+                If((.Not. hfb707_tur_relation_stats_reported) .And. &
+                     hfb707_small_nocoul_tur_relation_stats_in_range(iiter)) Then
+                   hfb707_tur_relation_stats = zero
+                   Call gpu_state_d1s_tur0_relation_stats(sigma, Ctau(0), Ctau(1), hb0n, hb0p, &
+                        facECM, Crdj(0), Crdj(1), hfb707_tur_relation_stats)
+                   Do iw=lout,lfile
+                      Write(iw,*) '[HFB707_TUR_RELATION_STATS]', 'iter=', iiter, &
+                           'max_idx=', Int(Nint(hfb707_tur_relation_stats(2))), &
+                           'max_abs=', hfb707_tur_relation_stats(1), &
+                           'max_rel=', hfb707_tur_relation_stats(15), &
+                           'cpu_tur1=', hfb707_tur_relation_stats(3), &
+                           'device_relation_tur1=', hfb707_tur_relation_stats(4), &
+                           'diff=', hfb707_tur_relation_stats(5), &
+                           'rho0=', hfb707_tur_relation_stats(6), &
+                           'rho1=', hfb707_tur_relation_stats(7), &
+                           'tur0=', hfb707_tur_relation_stats(8), &
+                           'l2=', hfb707_tur_relation_stats(10), &
+                           'count_gt_1e14=', Int(Nint(hfb707_tur_relation_stats(12))), &
+                           'count_gt_1e13=', Int(Nint(hfb707_tur_relation_stats(13))), &
+                           'count_gt_1e12=', Int(Nint(hfb707_tur_relation_stats(14))), &
+                           'nghl=', Int(Nint(hfb707_tur_relation_stats(16))), &
+                           'max_field_abs=', hfb707_tur_relation_stats(17), &
+                           'max_field_id=', Int(Nint(hfb707_tur_relation_stats(18))), &
+                           'max_field_idx=', Int(Nint(hfb707_tur_relation_stats(19))), &
+                           'accepted_field=', hfb707_tur_relation_stats(20), &
+                           'relation_field=', hfb707_tur_relation_stats(21), &
+                           'field_diff=', hfb707_tur_relation_stats(22), &
+                           'max_vn=', hfb707_tur_relation_stats(23), &
+                           'max_vp=', hfb707_tur_relation_stats(24), &
+                           'max_vsn=', hfb707_tur_relation_stats(25), &
+                           'max_vsp=', hfb707_tur_relation_stats(26), &
+                           'max_vhbn=', hfb707_tur_relation_stats(27), &
+                           'max_vhbp=', hfb707_tur_relation_stats(28), &
+                           'source=accepted_two_column_packet_vs_device_tur0_relation'
+                      Flush(iw)
+                   End Do
+                   hfb707_tur_relation_stats_reported = .True.
+                End If
              Else
                 Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
                      ((.Not. coulomb_gaussian) .And. (icou == 0)))
@@ -17482,6 +17526,44 @@ Contains
                 Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
                    Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
                         vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
+                   If((.Not. hfb707_tur_relation_stats_reported) .And. &
+                        hfb707_small_nocoul_tur_relation_stats_in_range(iiter)) Then
+                      hfb707_tur_relation_stats = zero
+                      Call gpu_state_d1s_tur0_relation_stats(sigma, Ctau(0), Ctau(1), hb0n, hb0p, &
+                           facECM, Crdj(0), Crdj(1), hfb707_tur_relation_stats)
+                      Do iw=lout,lfile
+                         Write(iw,*) '[HFB707_TUR_RELATION_STATS]', 'iter=', iiter, &
+                              'max_idx=', Int(Nint(hfb707_tur_relation_stats(2))), &
+                              'max_abs=', hfb707_tur_relation_stats(1), &
+                              'max_rel=', hfb707_tur_relation_stats(15), &
+                              'cpu_tur1=', hfb707_tur_relation_stats(3), &
+                              'device_relation_tur1=', hfb707_tur_relation_stats(4), &
+                              'diff=', hfb707_tur_relation_stats(5), &
+                              'rho0=', hfb707_tur_relation_stats(6), &
+                              'rho1=', hfb707_tur_relation_stats(7), &
+                              'tur0=', hfb707_tur_relation_stats(8), &
+                              'l2=', hfb707_tur_relation_stats(10), &
+                              'count_gt_1e14=', Int(Nint(hfb707_tur_relation_stats(12))), &
+                              'count_gt_1e13=', Int(Nint(hfb707_tur_relation_stats(13))), &
+                              'count_gt_1e12=', Int(Nint(hfb707_tur_relation_stats(14))), &
+                              'nghl=', Int(Nint(hfb707_tur_relation_stats(16))), &
+                              'max_field_abs=', hfb707_tur_relation_stats(17), &
+                              'max_field_id=', Int(Nint(hfb707_tur_relation_stats(18))), &
+                              'max_field_idx=', Int(Nint(hfb707_tur_relation_stats(19))), &
+                              'accepted_field=', hfb707_tur_relation_stats(20), &
+                              'relation_field=', hfb707_tur_relation_stats(21), &
+                              'field_diff=', hfb707_tur_relation_stats(22), &
+                              'max_vn=', hfb707_tur_relation_stats(23), &
+                              'max_vp=', hfb707_tur_relation_stats(24), &
+                              'max_vsn=', hfb707_tur_relation_stats(25), &
+                              'max_vsp=', hfb707_tur_relation_stats(26), &
+                              'max_vhbn=', hfb707_tur_relation_stats(27), &
+                              'max_vhbp=', hfb707_tur_relation_stats(28), &
+                              'source=accepted_two_column_packet_vs_device_tur0_relation'
+                         Flush(iw)
+                      End Do
+                      hfb707_tur_relation_stats_reported = .True.
+                   End If
                 Else
                    Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
                         ((.Not. coulomb_gaussian) .And. (icou == 0)))

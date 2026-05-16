@@ -10,13 +10,19 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-706 retests the one-column CPU-`tUr0` idea in the
-accepted ro-only/spin-device field path. Unlike the earlier pruned scratch
-variant, HFB-706 keeps final energy correct and reduces Cr50 D1S no-Coulomb
-H2D to `0.413 MiB`, but it is still not promotable because rows are `61/62`.
-Cutoffs `1`, `10`, and `28` do not restore row parity. Treat HFB-706 as
-localization evidence: one-column field packets are close, but not strict-row
-safe enough for publication.
+Latest compact update: HFB-707 classifies the HFB-706 one-column CPU-`tUr0`
+blocker. The accepted two-column CPU `tUr0/tUr1` packet and the device
+relation reconstruction agree at roundoff for Cr50 D1S no-Coulomb:
+`max_tUr1_abs <= 1.78e-15`, no points above `1e-14`, and full-field
+`max_abs <= 1.42e-14` (`vn/vp` only; `vsn/vsp <= 3.56e-15`;
+`vhbn/vhbp = 0`). Therefore HFB-706 is not rejected because the finite-range
+formula is wrong; it is rejected because strict row/tail behavior is sensitive
+to replacing the CPU-authoritative `tUr1` column with an algebraically
+equivalent but not bit-identical device relation. Stop tuning one-column
+cutoffs. The next promotable target is either keeping both CPU `tUr` columns
+while reducing other boundaries, or moving the density/local-field/Broyden
+transaction to one deterministic device-owned fixed-point producer with a
+broad validation gate.
 
 This is the canonical day-to-day tracker for the Gogny GPU-residency effort.
 Keep the long historical narrative in `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`

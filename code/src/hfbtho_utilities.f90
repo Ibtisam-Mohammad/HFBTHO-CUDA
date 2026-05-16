@@ -411,6 +411,10 @@ Module HFBTHO_utilities
   Logical, Save :: hfb706_small_nocoul_tur0_relation_field_initialized = .False.
   Logical, Save :: hfb706_small_nocoul_tur0_relation_field_enabled = .False.
   Integer(ipr), Save :: hfb706_small_nocoul_tur0_relation_max_iter = Huge(0_ipr)
+  Logical, Save :: hfb707_small_nocoul_tur_relation_stats_initialized = .False.
+  Logical, Save :: hfb707_small_nocoul_tur_relation_stats_enabled = .False.
+  Integer(ipr), Save :: hfb707_small_nocoul_tur_relation_stats_start = 1_ipr
+  Integer(ipr), Save :: hfb707_small_nocoul_tur_relation_stats_end = 1_ipr
   Logical, Save :: hfb705_small_nocoul_rho_power_pretail_initialized = .False.
   Logical, Save :: hfb705_small_nocoul_rho_power_pretail_enabled = .False.
   Integer(ipr), Save :: hfb705_small_nocoul_rho_power_max_iter = 28_ipr
@@ -4180,6 +4184,41 @@ Contains
          hfb706_small_nocoul_tur0_relation_field_enabled .And. &
          (iteration >= 1_ipr) .And. (iteration <= hfb706_small_nocoul_tur0_relation_max_iter)
   End Function hfb706_small_nocoul_tur0_relation_field_active
+  !=======================================================================
+  !> Initialize HFB-707 compact relation stats for the accepted two-column
+  !> tUr packet.
+  !=======================================================================
+  Subroutine init_hfb707_small_nocoul_tur_relation_stats()
+    If(hfb707_small_nocoul_tur_relation_stats_initialized) Return
+
+    hfb707_small_nocoul_tur_relation_stats_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS', &
+         hfb707_small_nocoul_tur_relation_stats_enabled)
+    hfb707_small_nocoul_tur_relation_stats_start = 1_ipr
+    hfb707_small_nocoul_tur_relation_stats_end = 1_ipr
+    Call load_rkak_golden_integer_env('HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_START', &
+         hfb707_small_nocoul_tur_relation_stats_start)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_END', &
+         hfb707_small_nocoul_tur_relation_stats_end)
+    If(hfb707_small_nocoul_tur_relation_stats_start < 1_ipr) &
+         hfb707_small_nocoul_tur_relation_stats_start = Huge(0_ipr)
+    If(hfb707_small_nocoul_tur_relation_stats_end < hfb707_small_nocoul_tur_relation_stats_start) &
+         hfb707_small_nocoul_tur_relation_stats_end = hfb707_small_nocoul_tur_relation_stats_start
+    hfb707_small_nocoul_tur_relation_stats_initialized = .True.
+  End Subroutine init_hfb707_small_nocoul_tur_relation_stats
+  !=======================================================================
+  !> True for iterations where the HFB-707 tUr relation stats should be
+  !> emitted.  This is validation-only and does not change the field packet.
+  !=======================================================================
+  Logical Function hfb707_small_nocoul_tur_relation_stats_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb707_small_nocoul_tur_relation_stats()
+    hfb707_small_nocoul_tur_relation_stats_in_range = &
+         hfb707_small_nocoul_tur_relation_stats_enabled .And. &
+         (iteration >= hfb707_small_nocoul_tur_relation_stats_start) .And. &
+         (iteration <= hfb707_small_nocoul_tur_relation_stats_end)
+  End Function hfb707_small_nocoul_tur_relation_stats_in_range
   !=======================================================================
   !> Initialize HFB-705 pre-tail rho-power hybrid probe.
   !>

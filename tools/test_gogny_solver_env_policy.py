@@ -504,6 +504,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("tur1_density = __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);", kernels)
         self.assertEqual(policy_statuses, {"validation-opt-in"})
 
+    def test_hfb707_small_nocoul_tur_relation_stats_is_tiny_opt_in_probe(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS")
+        }
+
+        self.assertIn("HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS", utilities)
+        self.assertIn("HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_START", utilities)
+        self.assertIn("HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_END", utilities)
+        self.assertIn("hfb707_small_nocoul_tur_relation_stats_in_range(iiter)", solver)
+        self.assertIn("[HFB707_TUR_RELATION_STATS]", solver)
+        self.assertIn("gpu_state_d1s_tur0_relation_stats", gpu_state)
+        self.assertIn("gpu_d1s_tur0_relation_stats_d2h", bridge)
+        self.assertIn("k_d1s_tur0_relation_stats", kernels)
+        self.assertIn("hfb707.d1s_tur_relation_stats", kernels)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_hfb705_small_nocoul_rho_power_pretail_hybrid_is_opt_in(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

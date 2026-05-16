@@ -170,6 +170,21 @@
       "owner": "source-validation",
       "note": "Iteration cutoff for HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD; used to test whether pre-tail use can keep strict-row parity while reducing the hot-loop field H2D packet."
     },
+    "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Tiny D2H stats probe comparing the accepted two-column CPU tUr packet and full reconstructed field components to the HFB-706 device tUr0 relation reconstruction. Validation-only; it does not change field ownership."
+    },
+    "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_START": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "First iteration for HFB707 tUr relation stats."
+    },
+    "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_END": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Last iteration for HFB707 tUr relation stats."
+    },
     "HFBTHO_HFB680_THERMAL_FINAL_PACKET": {
       "status": "promoted-branch-limited",
       "owner": "source-default-opt-out",

@@ -1,0 +1,107 @@
+{
+  "issue": "HFB-707",
+  "title": "Small D1S no-Coulomb tUr relation full-field equivalence probe",
+  "date_utc": "2026-05-16",
+  "classification": "validation-opt-in diagnostic; not a production path",
+  "default_behavior_changed": false,
+  "source_retained": true,
+  "env": {
+    "enable": "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS",
+    "start": "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_START",
+    "end": "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_END"
+  },
+  "hypothesis": "HFB-706 row drift might come from an incorrect D1S tUr1 relation or from a component mismatch in the one-column device field reconstruction. If the relation fields match the accepted two-column CPU tUr packet to roundoff, then the blocker is strict fixed-point sensitivity to roundoff/source authority rather than a wrong finite-range formula.",
+  "implementation": {
+    "cuda": "Adds a tiny default-off stats kernel that compares the accepted two-column CPU tUr0/tUr1 packet against device-reconstructed tUr1 and the resulting vn/vp/vsn/vsp/vhbn/vhbp fields.",
+    "gpu_state": "Adds gpu_state_d1s_tur0_relation_stats with scalar arguments instead of depending on the resident scalar packet, so the accepted two-column path can be diagnosed without changing production fields.",
+    "solver": "Emits [HFB707_TUR_RELATION_STATS] only when the HFB707 opt-in range is active and the accepted compact D1S no-pair packet path is used.",
+    "policy": "Registers the HFB707 switches as validation-opt-in/source-validation controls."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "result": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_env_switch_registry.json",
+        "result": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "result": "pass"
+      }
+    ],
+    "unit_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 150,
+      "elapsed_sec": 1.755
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 -j1 hfbtho_gpu",
+      "result": "pass",
+      "elapsed": "1:05.21",
+      "maxrss_kb": 634224,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    },
+    "note": "A plain make -C code/src -j1 attempt failed while linking hfbtho_cpu because the CPU target does not link the GPU objects referenced by the current source; the intended USE_GPU=1 hfbtho_gpu target builds successfully."
+  },
+  "runs": [
+    {
+      "name": "cr50_nocoul_full_field_stats",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb707_cr50_nocoul_full_field_stats_20260516",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb707_cr50_nocoul_full_field_stats_20260516 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.5 --env HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS=1 --env HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_START=1 --env HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_END=31",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "elapsed_sec": 13.2,
+      "wrapper_elapsed": "0:15.60",
+      "wrapper_maxrss_kb": 393684,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "final_observable_diff": 0.000001,
+      "h2d_mib": 0.779,
+      "d2h_mib": 0.819,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.0,
+      "gpu_mean_max_util_pct": "67.4/84",
+      "gpu_mem_mib_min_max": "2188/3009",
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:densit.ro:0.732 MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x",
+        "D2H:hfb707.d1s_tur_relation_stats:0.007 MiB/30x"
+      ],
+      "hfb707_markers": {
+        "count": 30,
+        "iteration_range": "1-30",
+        "max_tur1_abs_diff": 1.7763568394002505e-15,
+        "max_tur1_rel_diff": 7.321385500637379e-16,
+        "max_tur1_l2": 9.80953007283803e-15,
+        "count_gt_1e14": 0,
+        "count_gt_1e13": 0,
+        "count_gt_1e12": 0,
+        "max_field_abs_diff": 1.4210854715202004e-14,
+        "max_vn_diff": 1.4210854715202004e-14,
+        "max_vp_diff": 1.4210854715202004e-14,
+        "max_vsn_diff": 3.552713678800501e-15,
+        "max_vsp_diff": 3.552713678800501e-15,
+        "max_vhbn_diff": 0.0,
+        "max_vhbp_diff": 0.0
+      }
+    }
+  ],
+  "decision": {
+    "status": "blocker_classified",
+    "promotion": "no promotion",
+    "reason": "The HFB706 one-column relation formula and full reconstructed fields match the accepted two-column packet at roundoff level, so the remaining HFB706 strict-row rejection is not a wrong finite-range field formula. It is fixed-point trajectory sensitivity to replacing the CPU-authoritative tUr1 column with an algebraically equivalent but not bit-identical device relation.",
+    "next_target": "Stop tuning one-column tUr0 cutoffs. For publication-grade full residency, either keep both CPU tUr columns until a complete source-authoritative device fixed-point path is validated, or move the density/local-field/Broyden transaction to a single deterministic device-owned producer with its own broad physics validation gate."
+  }
+}
