@@ -27009,27 +27009,25 @@ Contains
 #if(USE_GPU==1)
        If(gogny_fields_device_authoritative) Then
           Block
-	             Use Iso_C_Binding
-	             Use HFBTHO_GPU_State
-	             Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
+             Use Iso_C_Binding
+             Use HFBTHO_GPU_State
+             Use HFBTHO_GPU, Only: gpu_launch_gogny_finite_range_traces
 
-	             If(.Not. gpu_state_rkak_is_ready()) Then
-	                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_fr')
-	             End If
+             Real(C_Double) :: fr_trace_vals(6)
 
-	             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-	                  Main_State%d_id, d_gamma_g_dir, Main_State%d_rk, e_gamma_fr_dir)
-             e_gamma_fr_dir = e_gamma_fr_dir * 0.5_pr
+             If(.Not. gpu_state_rkak_is_ready()) Then
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_fr')
+             End If
 
-             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_gamma_g_exc, Main_State%d_rk, e_gamma_fr_exc)
-             e_gamma_fr_exc = e_gamma_fr_exc * 0.5_pr
-
-             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_delta_g_dir, Main_State%d_rk, delrho1, delrho2)
-
-             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_delta_g_dir, Main_State%d_ak, delkap1, delkap2)
+             Call gpu_launch_gogny_finite_range_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, Main_State%d_rk, Main_State%d_ak, &
+                  fr_trace_vals)
+             e_gamma_fr_dir = Real(fr_trace_vals(1), pr) * 0.5_pr
+             e_gamma_fr_exc = Real(fr_trace_vals(2), pr) * 0.5_pr
+             delrho1 = Real(fr_trace_vals(3), pr)
+             delrho2 = Real(fr_trace_vals(4), pr)
+             delkap1 = Real(fr_trace_vals(5), pr)
+             delkap2 = Real(fr_trace_vals(6), pr)
           End Block
        Else
           e_gamma_fr_dir = trace_product(gamma_g_dir,rk)*0.5_pr

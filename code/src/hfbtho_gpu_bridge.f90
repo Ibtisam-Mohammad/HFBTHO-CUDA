@@ -598,6 +598,14 @@ Module HFBTHO_GPU
              Real(C_Double) :: tr1_out, tr2_out
         End Subroutine gpu_launch_trace_product_2
 
+        Subroutine gpu_launch_gogny_finite_range_traces(nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, &
+             d_delta_dir, d_rk, d_ak, out_vals) Bind(C, Name="gpu_launch_gogny_finite_range_traces")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nb, nbx, ndx
+             Type(C_Ptr), Value :: d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_rk, d_ak
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_launch_gogny_finite_range_traces
+
         Subroutine gpu_jx_from_rkak_reductions(nt, nb, nbx, ld_rk, nnz, h_jx_row0, h_jx_col0, h_jx_val, &
              h_id, h_ia, d_rk, d_ak, out_vals, info) Bind(C, Name="gpu_jx_from_rkak_reductions")
             Use Iso_C_Binding

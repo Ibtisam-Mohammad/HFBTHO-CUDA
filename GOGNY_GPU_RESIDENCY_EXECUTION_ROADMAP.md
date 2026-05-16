@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 10:43 UTC
+Last updated: 2026-05-16 10:46 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-729 fuses the finite-temperature static QP
+Latest validation increment: HFB-730 fuses the finite-range Gogny trace-product
+completion packets on the GPU-authoritative finite-range expectation path. The
+new C bridge deliberately reuses the accepted `k_trace_product` and
+`k_trace_product_2` kernels and their accumulation semantics for direct gamma,
+exchange gamma, density-delta, and pairing-delta traces, then performs one
+six-double D2H packet with audit label `gogny.trace_finite_range_packet`. Cr50
+D1S no-Coulomb remains exact against HFB-729 at `62/62`, sustained GPU,
+`energy_diff=0`, `final_observable_diff=0`, and replaces `122`
+`gogny.trace_product_packet` plus `122` `gogny.trace_product2_packet` copies
+with `61` fused finite-range packets. Cr50 D1S `icou=-4` remains exact at
+`45/45`; finite-range traces fuse into `44` packets while the separate
+Coulomb-Gaussian trace block intentionally still emits `88+88` old trace
+packets. Cr50 D1S T=1.5 remains exact at `31/31` and replaces `62+62`
+finite-range trace packets with `31` fused packets. This is validated
+synchronization/orchestration cleanup on the finite-range trace-completion
+surface; HFB-108 remains blocked by density/local-field/Broyden ownership and
+the unfused Coulomb-Gaussian trace path.
+
+Previous validation increment: HFB-729 fuses the finite-temperature static QP
 metadata packet with the HFB-725 thermal ALambda solve packet for nonblocking
 finite-temperature CPU-order scalar metadata paths. The new wrapper reuses the
 accepted static thermal reduction kernel and accepted thermal ALambda solve

@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-729 fuses the finite-temperature static QP metadata
+Latest compact update: HFB-730 fuses the finite-range Gogny trace-product
+completion packets for GPU-authoritative finite-range expectation calls. The
+new wrapper launches the same accepted `k_trace_product` and
+`k_trace_product_2` kernels for direct gamma, exchange gamma, density delta,
+and pairing delta traces, but copies one six-scalar packet instead of four
+separate scalar packets. Cr50 D1S no-Coulomb remains exact against HFB-729 at
+`62/62`, replaces `122` `gogny.trace_product_packet` plus `122`
+`gogny.trace_product2_packet` copies with `61`
+`gogny.trace_finite_range_packet` copies, and reduces the trace-copy surface
+from `0.016404 s` to `0.004336 s`. Cr50 D1S `icou=-4` remains exact at
+`45/45`; its finite-range traces fuse into `44` packets while the separate
+Coulomb-Gaussian trace block deliberately remains unchanged. Cr50 D1S T=1.5
+remains exact at `31/31` and replaces `62+62` trace packets with `31` fused
+finite-range packets. This is real synchronization cleanup on the accepted
+finite-range path, not HFB-108 promotion; density/local-field traffic and
+Coulomb-Gaussian trace packets remain future targets.
+
+Previous compact update: HFB-729 fuses the finite-temperature static QP metadata
 packet with the HFB-725 thermal ALambda solve packet for nonblocking
 finite-temperature CPU-order scalar metadata paths. The fused wrapper launches
 the existing static thermal reduction kernel and existing thermal ALambda solve

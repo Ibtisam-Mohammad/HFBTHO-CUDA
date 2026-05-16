@@ -2448,6 +2448,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             self.assertNotIn("cudaFree(d_tr", body)
             self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_finite_range_traces_are_fused_into_one_packet(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        fused_body = reductions.split("void gpu_launch_gogny_finite_range_traces(", 1)[1].split(
+            "void gpu_jx_from_rkak_reductions", 1
+        )[0]
+        finite_range_body = solver.split("! Finite range traces", 1)[1].split(
+            "! Coulomb Gaussians traces", 1
+        )[0]
+        finite_range_gpu_body = finite_range_body.split("If(gogny_fields_device_authoritative) Then", 1)[1].split(
+            "Else", 1
+        )[0]
+        self.assertIn("const size_t count = 6;", fused_body)
+        self.assertIn("gpu_trace_product_buffers(count)", fused_body)
+        self.assertIn("k_trace_product<<<", fused_body)
+        self.assertIn("k_trace_product_2<<<", fused_body)
+        self.assertIn("cudaMemcpy(h_trace_product_out_cached, d_out", fused_body)
+        self.assertIn("gogny.trace_finite_range_packet", fused_body)
+        self.assertNotIn("cudaDeviceSynchronize()", fused_body)
+        self.assertIn("Subroutine gpu_launch_gogny_finite_range_traces", bridge)
+        self.assertIn("Bind(C, Name=\"gpu_launch_gogny_finite_range_traces\")", bridge)
+        self.assertIn("Call gpu_launch_gogny_finite_range_traces", finite_range_gpu_body)
+        self.assertNotIn("Call gpu_launch_trace_product(", finite_range_gpu_body)
+        self.assertNotIn("Call gpu_launch_trace_product_2(", finite_range_gpu_body)
+
     def test_expect_scalar_reductions_reuse_output_buffer(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         helper = reductions.split("static double* gpu_expect_scalar_out_buffer", 1)[1].split(

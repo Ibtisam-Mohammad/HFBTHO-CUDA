@@ -1,0 +1,214 @@
+{
+  "id": "HFB-730",
+  "title": "Fuse finite-range Gogny trace-product completion packets",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "ddce256c37d2c96b43d3422fad3368dfd6ca5ad6",
+  "executable_sha256": "1fdc529a3ac7d08c0a340cb51ec0557b5ee095b849f5be5e103c01147e3d565a",
+  "scope": {
+    "changed": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py",
+      "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "GOGNY_GPU_RESIDENCY_MILESTONES.md"
+    ],
+    "physics_boundary": "GPU-authoritative finite-range Gogny expectation traces only",
+    "not_changed": [
+      "trace-product kernels and arithmetic",
+      "density normalization and density mirror ownership",
+      "local-field construction ownership",
+      "Broyden residual/mixing ownership",
+      "Coulomb-Gaussian trace-product path"
+    ]
+  },
+  "implementation": {
+    "wrapper": "gpu_launch_gogny_finite_range_traces",
+    "bridge": "Subroutine gpu_launch_gogny_finite_range_traces",
+    "solver_path": "finite_range && gogny_fields_device_authoritative",
+    "method": "Launch the existing accepted direct/exchange/delta trace kernels and copy one six-double host packet instead of four separate trace-result packets.",
+    "audit_label": "gogny.trace_finite_range_packet",
+    "kernel_reuse": [
+      "k_trace_product for gamma_g_dir with rk",
+      "k_trace_product for gamma_g_exc with rk",
+      "k_trace_product_2 for delta_g_dir with rk",
+      "k_trace_product_2 for delta_g_dir with ak"
+    ],
+    "correctness_argument": "The patch changes only packet orchestration. It preserves the existing trace kernels, per-kernel accumulation semantics, matrix inputs, scalar post-factors, and host sign convention for delrho."
+  },
+  "build_and_policy": {
+    "policy_tests": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "169 tests passed",
+      "elapsed": "0:02.01",
+      "maxrss_kb": 31680
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:17.31",
+      "maxrss_kb": 640316,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+      ]
+    }
+  },
+  "validation_runs": [
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "variant": "even-even zero-temperature no-Coulomb",
+      "reference_root": "audit_runs/hfb729_cr50_nocoul_thermal_fusion_control_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb730_cr50_nocoul_fr_trace_fused_20260516",
+      "wrapper_elapsed": "0:15.68",
+      "solver_elapsed_sec": 12.9,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": 0,
+      "energy": -542.724909,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 70.4,
+      "gpu_max_util_pct": 84,
+      "gpu_min_mem_mib": 2200,
+      "gpu_max_mem_mib": 3029,
+      "transfer_h2d_mib": 0.798,
+      "transfer_d2h_mib": 0.812,
+      "transfer_time_sec": 1.271420,
+      "trace_before": {
+        "gogny.trace_product_packet": {
+          "count": 122,
+          "seconds": 0.008028
+        },
+        "gogny.trace_product2_packet": {
+          "count": 122,
+          "seconds": 0.008376
+        }
+      },
+      "trace_after": {
+        "gogny.trace_finite_range_packet": {
+          "count": 61,
+          "mib": 0.003,
+          "seconds": 0.004336
+        }
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "variant": "even-even zero-temperature Coulomb-Gaussian icou=-4",
+      "reference_root": "audit_runs/hfb729_cr50_icoum4_thermal_fusion_control_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb730_cr50_icoum4_fr_trace_fused_20260516",
+      "wrapper_elapsed": "0:12.26",
+      "solver_elapsed_sec": 9.9,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": 0,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 68.9,
+      "gpu_max_util_pct": 85,
+      "gpu_min_mem_mib": 2200,
+      "gpu_max_mem_mib": 3138,
+      "transfer_h2d_mib": 1.041,
+      "transfer_d2h_mib": 1.098,
+      "transfer_time_sec": 0.944146,
+      "trace_before": {
+        "gogny.trace_product_packet": {
+          "count": 176,
+          "seconds": 0.010619
+        },
+        "gogny.trace_product2_packet": {
+          "count": 176,
+          "seconds": 0.011119
+        }
+      },
+      "trace_after": {
+        "gogny.trace_finite_range_packet": {
+          "count": 44,
+          "mib": 0.002,
+          "seconds": 0.002885
+        },
+        "gogny.trace_product_packet": {
+          "count": 88,
+          "mib": 0.001,
+          "seconds": 0.005537,
+          "reason_remaining": "separate Coulomb-Gaussian trace block not modified by HFB-730"
+        },
+        "gogny.trace_product2_packet": {
+          "count": 88,
+          "mib": 0.001,
+          "seconds": 0.005653,
+          "reason_remaining": "separate Coulomb-Gaussian trace block not modified by HFB-730"
+        }
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "variant": "even-even finite-temperature T=1.5 no-Coulomb",
+      "reference_root": "audit_runs/hfb729_cr50_t15_thermal_static_alambda_fused_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb730_cr50_t15_fr_trace_fused_20260516",
+      "wrapper_elapsed": "0:07.20",
+      "solver_elapsed_sec": 5.9,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "rows_physics_diff_status": 0,
+      "energy": -538.912328,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 61.3,
+      "gpu_max_util_pct": 80,
+      "gpu_min_mem_mib": 2200,
+      "gpu_max_mem_mib": 2424,
+      "transfer_h2d_mib": 0.022,
+      "transfer_d2h_mib": 0.045,
+      "transfer_time_sec": 0.917122,
+      "trace_before": {
+        "gogny.trace_product_packet": {
+          "count": 62,
+          "seconds": 0.004186
+        },
+        "gogny.trace_product2_packet": {
+          "count": 62,
+          "seconds": 0.004017
+        }
+      },
+      "trace_after": {
+        "gogny.trace_finite_range_packet": {
+          "count": 31,
+          "mib": 0.001,
+          "seconds": 0.002024
+        }
+      }
+    }
+  ],
+  "fatal_marker_scan": {
+    "command": "rg -n \"CUDA Error|STOP:|NaN|Inf|did not converge|Traceback|ERROR|fatal\" audit_runs/hfb730_*_fr_trace_fused_20260516 || true",
+    "result": "no matches"
+  },
+  "assessment": {
+    "progress": "Finite-range trace-product completion now has one D2H packet per expectation call on the accepted GPU-authoritative path.",
+    "publication_status": "not promotable by itself",
+    "why_not_publication": [
+      "dominant density/local-field fixed-point D2H/H2D traffic remains",
+      "density-normalization scalar completion remains",
+      "Coulomb-Gaussian trace block still uses old separate scalar wrappers",
+      "HFB-108 row-tail and broad-variant promotion gates remain unresolved"
+    ],
+    "next_targets": [
+      "fuse the Coulomb-Gaussian trace-product completion packets with the same packet method",
+      "attack density normalization completion and density mirror/field upload ownership",
+      "continue replacing Broyden and local-field host boundaries with device-owned transactions"
+    ]
+  }
+}
