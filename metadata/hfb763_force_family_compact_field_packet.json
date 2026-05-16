@@ -1,0 +1,139 @@
+{
+  "hfb": 763,
+  "title": "Compact HFB106 force-family local-field upload under exact-zero omission guard",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-763 reduces HFB106 D1/D1p/D1N device-field opt-in H2D traffic by replacing the full state.field_arrays upload with a six-column force-family no-pair packet when all omitted derivative, tensor, and local-pairing field arrays are exactly zero at runtime. The finite-range source terms and final-observable authority from HFB-762 are unchanged; this is a transfer compaction of CPU-produced local fields, not a new finite-range physics owner.",
+  "physics_classification": {
+    "accepted_scope": "Built-in Cr50 D1, D1p, and D1N no-Coulomb HFB106 device-field opt-ins.",
+    "guard": "The compact packet is used only when force_family_compact_field_omitted_max == zero after checking dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, and vSFIRp. If any omitted array is nonzero, the existing full field-array synchronization remains authoritative.",
+    "method": "The host packet carries only vn, vp, vsn, vsp, vhbn, and vhbp. A CUDA unpack kernel populates those resident device arrays and zeros the omitted derivative/tensor/local-pairing arrays on device.",
+    "publication_scope": "Performance/residency improvement for explicit HFB106 force-family opt-ins only. Full publication promotion remains blocked by density D2H, brout/brin feedback, CPU Broyden/mixing, READ/WEL ownership, and broader variant coverage."
+  },
+  "source_changes": [
+    "Added gpu_unpack_force_family_no_pair_fields to the Fortran/CUDA bridge and implemented the six-column unpack/zeroing CUDA kernel.",
+    "Added gpu_state_sync_force_family_compact_no_pair_field_arrays with audited H2D label state.field_arrays_force_family_compact_no_pair_bulk.",
+    "Routed HFB106 D1/D1p/D1N gamdel field sync through the compact packet only after an exact runtime zero-omission guard; otherwise the previous field sync path remains active.",
+    "Added a solver-policy regression test requiring the guard, packet label, bridge binding, kernel, and vhbn/vhbp payload columns."
+  ],
+  "validation": {
+    "commands": {
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb763_d1_force_family_compact_field_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1_DEVICE_FIELD=1 --env HFBTHO_GOGNY_GPU_BROYDEN=0 --env HFBTHO_HFB106_D1_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb763_d1p_force_family_compact_field_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1P_DEVICE_FIELD=1 --env HFBTHO_GOGNY_GPU_BROYDEN=0 --env HFBTHO_HFB106_D1P_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb763_d1n_force_family_compact_field_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1N_DEVICE_FIELD=1 --env HFBTHO_GOGNY_GPU_BROYDEN=0 --env HFBTHO_HFB106_D1N_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "fatal_scan": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb763_d1_force_family_compact_field_20260516 audit_runs/hfb763_d1p_force_family_compact_field_20260516 audit_runs/hfb763_d1n_force_family_compact_field_20260516 -g '*.*'"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 192,
+      "wall_seconds": 2.619
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:20.21",
+      "maxrss_kb": 672032,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb763_d1_force_family_compact_field_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 16.6,
+        "wall_seconds": 18.38,
+        "maxrss_kb": 382892,
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.421974e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 89.5,
+        "gpu_mean_util_pct": 62.8,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 3.010,
+        "D2H_MiB": 7.484,
+        "transfer_time_sec": 2.427864,
+        "h2d_previous_hfb762_mib": 7.502,
+        "h2d_drop_mib": 4.492,
+        "h2d_drop_percent": 59.9,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "H2D:state.field_arrays_force_family_compact_no_pair_bulk:1.7MiB/23x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb763_d1p_force_family_compact_field_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.1,
+        "wall_seconds": 16.88,
+        "maxrss_kb": 355188,
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.115464e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.0,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 3.010,
+        "D2H_MiB": 7.483,
+        "transfer_time_sec": 1.341256,
+        "h2d_previous_hfb762_mib": 7.502,
+        "h2d_drop_mib": 4.492,
+        "h2d_drop_percent": 59.9,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "H2D:state.field_arrays_force_family_compact_no_pair_bulk:1.7MiB/23x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb763_d1n_force_family_compact_field_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.2,
+        "wall_seconds": 16.45,
+        "maxrss_kb": 355536,
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.421085e-10,
+        "rows": "28/28",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.0,
+        "gpu_mean_util_pct": 67.0,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 3.466,
+        "D2H_MiB": 8.727,
+        "transfer_time_sec": 1.540085,
+        "h2d_previous_hfb762_mib": 8.739,
+        "h2d_drop_mib": 5.273,
+        "h2d_drop_percent": 60.3,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.5MiB/28x",
+        "top_transfer_2": "H2D:state.field_arrays_force_family_compact_no_pair_bulk:2.0MiB/27x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:1.1MiB/27x"
+      }
+    ],
+    "fatal_scan": {
+      "status": "passed",
+      "matches": 0
+    }
+  },
+  "remaining_boundaries": [
+    "Full density publication remains the largest D2H owner through densit.full_bulk_with_norm_sums: 6.446 MiB for D1/D1p and 7.520 MiB for D1N.",
+    "CPU brin/Broyden feedback remains present through gamdel.brin_cpu_mix and gamdel.brout_cpu_mix.",
+    "The compact packet still starts from CPU-produced local fields; it reduces transfer volume but does not make finite-range local-field production fully device-owned.",
+    "READ/WEL and broader non-D1S variants remain outside this accepted HFB106 opt-in scope."
+  ]
+}

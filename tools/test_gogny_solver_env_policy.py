@@ -4051,6 +4051,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir)", solver)
         self.assertIn("'authoritative=', gogny_fields_device_authoritative", solver)
 
+    def test_hfb763_hfb106_force_family_compact_field_packet_is_zero_omission_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("gpu_state_sync_force_family_compact_no_pair_field_arrays", solver)
+        self.assertIn("hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested", solver)
+        self.assertIn("force_family_compact_field_omitted_max = Max( &", solver)
+        self.assertIn("compact_force_family_no_pair_field_sync_active = (force_family_compact_field_omitted_max == zero)", solver)
+        self.assertIn("Subroutine gpu_state_sync_force_family_compact_no_pair_field_arrays", state)
+        self.assertIn("state.field_arrays_force_family_compact_no_pair_bulk", state)
+        self.assertIn("gpu_unpack_force_family_no_pair_fields", state)
+        self.assertIn("Bind(C, Name=\"gpu_unpack_force_family_no_pair_fields\")", bridge)
+        self.assertIn("k_unpack_force_family_no_pair_fields", kernels)
+        self.assertIn("d_vhbn[idx] = d_packet[4 * nghl + idx];", kernels)
+        self.assertIn("d_vhbp[idx] = d_packet[5 * nghl + idx];", kernels)
+
     def test_hfb757_force_family_compact_final_packet_feeds_canonical(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

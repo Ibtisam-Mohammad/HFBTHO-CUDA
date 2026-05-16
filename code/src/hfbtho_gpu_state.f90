@@ -14,6 +14,7 @@ Module HFBTHO_GPU_State
        gpu_copy_qp_structure_pair_h2d, &
        gpu_seed_vhb_constants, &
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
+       gpu_unpack_force_family_no_pair_fields, &
        gpu_unpack_d1s_no_pair_fields_device_spin, &
        gpu_unpack_d1s_no_pair_fields_rho_power_device_spin, &
        gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin, &
@@ -1331,6 +1332,52 @@ Contains
     End If
 
   End Subroutine gpu_state_sync_d1s_compact_field_arrays
+
+  !----------------------------------------------------------------------------
+  ! Built-in D1/D1p/D1N no-pair compact field sync.  These force-family HFB106
+  ! opt-ins still use CPU-produced local fields, but the omitted derivative,
+  ! tensor, and local pairing arrays are guarded as exactly zero by the caller.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_sync_force_family_compact_no_pair_field_arrays(h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp)
+    Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+
+    c_nghl = Int(Size(h_vn), C_INT)
+    Call gpu_state_ensure_capacity(c_nghl)
+
+    If(d1s_no_pair_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_no_pair_field_bulk_async_pending = .False.
+    End If
+    If(C_Associated(d_d1s_no_pair_field_bulk_persist) .And. d1s_no_pair_field_bulk_cols < 6_C_INT) Then
+       Call gpu_free(d_d1s_no_pair_field_bulk_persist)
+       d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+       d1s_no_pair_field_bulk_cols = 0_C_INT
+    End If
+    If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+       Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_no_pair_field_bulk_persist)
+    If(C_Associated(d_d1s_no_pair_field_bulk_persist)) d1s_no_pair_field_bulk_cols = 6_C_INT
+
+    Call gpu_state_ensure_d1s_no_pair_field_host_packet(6_ipr*Size(h_vn))
+    d1s_no_pair_field_bulk_host(1:Size(h_vn)) = h_vn
+    d1s_no_pair_field_bulk_host(Size(h_vn)+1:2*Size(h_vn)) = h_vp
+    d1s_no_pair_field_bulk_host(2*Size(h_vn)+1:3*Size(h_vn)) = h_vsn
+    d1s_no_pair_field_bulk_host(3*Size(h_vn)+1:4*Size(h_vn)) = h_vsp
+    d1s_no_pair_field_bulk_host(4*Size(h_vn)+1:5*Size(h_vn)) = h_vhbn
+    d1s_no_pair_field_bulk_host(5*Size(h_vn)+1:6*Size(h_vn)) = h_vhbp
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d_async(c_nghl, 6_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
+    d1s_no_pair_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled
+    Call gpu_unpack_force_family_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &
+         d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, d_vhbn_persist, d_vhbp_persist, &
+         d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+         d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
+         d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+    Call gpu_transfer_audit_end('state.field_arrays_force_family_compact_no_pair_bulk', 'H2D', &
+         Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
+  End Subroutine gpu_state_sync_force_family_compact_no_pair_field_arrays
 
   !----------------------------------------------------------------------------
   ! D1S Coulomb-Gaussian compact field sync for runs where the local zero-range

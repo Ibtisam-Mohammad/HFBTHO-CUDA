@@ -16502,6 +16502,7 @@ Contains
     Logical :: thermal_broyden_device_gamma_active
     Logical :: compact_d1s_field_sync_active
     Logical :: compact_d1s_no_pair_field_sync_active
+    Logical :: compact_force_family_no_pair_field_sync_active
     Logical :: hfb642_host_pack_device_broyden_bridge
     Logical :: gogny_gpu_shadow_requested
     Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested, hfb106_d1n_device_field_requested
@@ -16562,6 +16563,7 @@ Contains
     Real(pr) :: hfb371_max_residual, hfb371_max_si, hfb371_max_brout_pre, hfb371_max_brin_pre
     Real(pr) :: si_shadow
     Real(pr) :: hfb707_tur_relation_stats(32)
+    Real(pr) :: force_family_compact_field_omitted_max
     Character(1) :: bbroyden_shadow
     
     If(neck_constraints) Call QNFIND()
@@ -16592,6 +16594,8 @@ Contains
     hfb706_small_nocoul_tur0_relation_field_now = .False.
     hfb707_tur_relation_stats_reported = .False.
     hfb707_tur_relation_stats = zero
+    compact_force_family_no_pair_field_sync_active = .False.
+    force_family_compact_field_omitted_max = zero
     gogny_gpu_shadow_requested = .False.
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
@@ -17449,7 +17453,20 @@ Contains
 
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
             (.Not. block_residual_broyden_requested)) Then
-          If(compact_d1s_no_pair_field_sync_active) Then
+          compact_force_family_no_pair_field_sync_active = .False.
+          force_family_compact_field_omitted_max = zero
+          If(hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
+               hfb106_d1n_device_field_requested) Then
+             force_family_compact_field_omitted_max = Max( &
+                  Maxval(Abs(dvn)), Maxval(Abs(dvp)), Maxval(Abs(vrn)), Maxval(Abs(vrp)), &
+                  Maxval(Abs(vzn)), Maxval(Abs(vzp)), Maxval(Abs(vdn)), Maxval(Abs(vdp)), &
+                  Maxval(Abs(vSZFIn)), Maxval(Abs(vSFIZn)), Maxval(Abs(vSRFIn)), Maxval(Abs(vSFIRn)), &
+                  Maxval(Abs(vSZFIp)), Maxval(Abs(vSFIZp)), Maxval(Abs(vSRFIp)), Maxval(Abs(vSFIRp)))
+             compact_force_family_no_pair_field_sync_active = (force_family_compact_field_omitted_max == zero)
+          End If
+          If(compact_force_family_no_pair_field_sync_active) Then
+             Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp)
+          Else If(compact_d1s_no_pair_field_sync_active) Then
              hfb706_small_nocoul_tur0_relation_field_now = &
                   hfb706_small_nocoul_tur0_relation_field_active(iiter) .And. &
                   hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
@@ -18254,13 +18271,27 @@ Contains
           Use Iso_C_Binding
           Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays, gpu_state_sync_d1s_compact_field_arrays, &
                                        gpu_state_sync_d1s_compact_no_pair_field_arrays, &
+                                       gpu_state_sync_force_family_compact_no_pair_field_arrays, &
                                        gpu_state_sync_field_scalars, &
                                        gpu_state_sync_d1s_compact_no_pair_rho_power_field, &
                                        gpu_state_sync_d1s_compact_no_pair_tur0_relation_field
           Real(C_Double) :: field_scalars(32)
 
           If((.Not. fields_synced_for_pack) .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
-             If(compact_d1s_no_pair_field_sync_active) Then
+             compact_force_family_no_pair_field_sync_active = .False.
+             force_family_compact_field_omitted_max = zero
+             If(hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
+                  hfb106_d1n_device_field_requested) Then
+                force_family_compact_field_omitted_max = Max( &
+                     Maxval(Abs(dvn)), Maxval(Abs(dvp)), Maxval(Abs(vrn)), Maxval(Abs(vrp)), &
+                     Maxval(Abs(vzn)), Maxval(Abs(vzp)), Maxval(Abs(vdn)), Maxval(Abs(vdp)), &
+                     Maxval(Abs(vSZFIn)), Maxval(Abs(vSFIZn)), Maxval(Abs(vSRFIn)), Maxval(Abs(vSFIRn)), &
+                     Maxval(Abs(vSZFIp)), Maxval(Abs(vSFIZp)), Maxval(Abs(vSRFIp)), Maxval(Abs(vSFIRp)))
+                compact_force_family_no_pair_field_sync_active = (force_family_compact_field_omitted_max == zero)
+             End If
+             If(compact_force_family_no_pair_field_sync_active) Then
+                Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp)
+             Else If(compact_d1s_no_pair_field_sync_active) Then
                 hfb706_small_nocoul_tur0_relation_field_now = &
                      hfb706_small_nocoul_tur0_relation_field_active(iiter) .And. &
                      hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
