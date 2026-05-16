@@ -178,7 +178,7 @@ Contains
     Logical :: full_density_mirror_bulk_active
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
-    Logical :: density_norm_deferred_active
+    Logical :: density_norm_deferred_active, d1s_small_nocoul_deferred_norm_active
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
@@ -210,6 +210,7 @@ Contains
     density_normalized_on_device = .False.
     density_mirror_fused_with_sums = .False.
     density_norm_deferred_active = .False.
+    d1s_small_nocoul_deferred_norm_active = .False.
     deferred_norm_status = 0_C_Int
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
     trace_env_value = ''
@@ -847,8 +848,14 @@ Contains
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
             hfb754_force_family_packet_source_default_is_enabled() .Or. &
             hfb755_force_family_full_density_bulk_default)
+       d1s_small_nocoul_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+            (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. &
+            (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter))
        density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none) .And. &
-            hfb755_force_family_full_density_bulk_default .And. (.Not. gogny_densit_point_trace) .And. &
+            (hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active) .And. &
+            (.Not. gogny_densit_point_trace) .And. &
             (.Not. hfb101_densit_input_trace) .And. (.Not. gogny_qp_trajectory_trace)
        
        ! 4. Reduce normalization scalars on the device. On normal production

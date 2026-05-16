@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 21:20 UTC
+Last updated: 2026-05-16 21:32 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-777 removes the redundant tiny-block
+Latest validation increment: HFB-778 extends the accepted deferred density
+normalization publication pattern to the guarded small-D1S no-Coulomb
+tail mirror-none/residual-tail path. This is not a physics shortcut: device
+normalization still computes and applies the same raw `ro/dro` sums, and the
+same `drhoi/Sumnz/DNFactor/varmas` scalars are still published to host, but
+their tiny D2H is delayed until after the required `expect_basic` reduction has
+already synchronized. Current-source Cr50 D1S no-Coulomb now keeps the old
+`densit.normalize_sums_device_norm_packet` label absent and uses
+`densit.normalize_sums_deferred_expect_packet` (`32x`, `0.001 MiB`,
+`0.003253 s`) instead. Total audited transfer time drops from the current
+pre-patch `1.394870 s` to `0.647655 s`; D1 force-family regression remains
+exact at `24/24` rows with final-observable max diff `6.025e-12`. The D1S
+preflight is still not publication-promoted: it remains `62/62`
+`near_threshold_tail` against CPU with final-observable max diff `3.195e-08`,
+and the remaining dominant boundaries are repeated `densit.ro_with_norm_sums`,
+repeated `state.field_arrays_d1s_compact_no_pair_vnvp_spin_device`, and static
+ALambda packets. Evidence:
+`metadata/hfb778_d1s_deferred_tail_norm.json`.
+
+Previous validation increment: HFB-777 removes the redundant tiny-block
 canonical projection sync left by the accepted force-family final packet path.
 HFB-775 already included `nd<3` blocks in final packet mode 3; HFB-777 now
 passes the tiny packet's `evvk/ek/dk/ovmax/numax` slices directly into

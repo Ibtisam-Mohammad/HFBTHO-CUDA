@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-777 reuses the accepted force-family final packet's
+Latest compact update: HFB-778 removes the separate D1S no-Coulomb
+density-normalization synchronization in the guarded small-shell tail
+mirror-none/residual-tail envelope. The device normalization arithmetic is
+unchanged; only the four-scalar host publication is delayed until after the
+already-required `expect_basic` reduction synchronizes. Current-source Cr50 D1S
+no-Coulomb stays solver-clean and finite-range observable-clean against the CPU
+baseline, with `62/62` rows still classified as `near_threshold_tail` and
+final-observable max diff `3.195e-08`. The old
+`densit.normalize_sums_device_norm_packet` label is absent, replaced by
+`densit.normalize_sums_deferred_expect_packet`; the normalization wait drops
+from `0.655973 s` to `0.003253 s`, and total audited transfer time drops from
+`1.394870 s` to `0.647655 s`. This does not promote HFB-108: repeated
+`densit.ro_with_norm_sums`, repeated D1S compact field uploads, static ALambda
+packets, and the row-tail classification remain. Evidence:
+`metadata/hfb778_d1s_deferred_tail_norm.json`.
+
+Previous compact update: HFB-777 reuses the accepted force-family final packet's
 compact canonical metadata for `nd<3` final-canonical blocks. HFB-775 already
 made tiny blocks part of the same mode-3 packet as larger blocks, but HFB-776
 still fell back to a separate `hfbcan -> device -> ek/dk` projection because
