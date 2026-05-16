@@ -1,0 +1,162 @@
+{
+  "id": "HFB-773",
+  "date_utc": "2026-05-16",
+  "title": "Make guarded force-family HFB106 device-field ownership source-default",
+  "summary": "D1/D1p/D1N no-Coulomb small even-even runs no longer require ambient HFBTHO_HFB106_* environment variables to enter the validated resident HFB106 field/expect/Broyden chain. The HFB755 built-in force-family envelope now promotes the HFB106 producer in hfbtho_gogny, gamdel, and final expect, while HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT=0 restores the conservative repeated-host-sync path.",
+  "physics_guard": {
+    "force_family": ["D1", "D1p", "D1P", "D1N"],
+    "scope": "finite-range, no-Coulomb, small n00 <= 12, even-even, zero-temperature, no WEL/READ, no constraints, no blocking, no projection/THO, no pairing regularization/TMR, no fitting, no collective inertia/fission, kindhfb >= 0",
+    "source_default_switch": "HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT",
+    "legacy_validation_envs": [
+      "HFBTHO_HFB106_D1_DEVICE_FIELD",
+      "HFBTHO_HFB106_D1P_DEVICE_FIELD",
+      "HFBTHO_HFB106_D1N_DEVICE_FIELD"
+    ]
+  },
+  "code_changes": [
+    {
+      "path": "code/src/hfbtho_gogny.f90",
+      "change": "Adds the HFB755 source-default guard to the finite-range Gogny producer so device gamma/delta fields are actually computed for built-in D1/D1p/D1N without HFB106 env opt-ins."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Adds matching HFB755 source-default activation in gamdel and expect so density mirror-none, device Broyden gamma, final rk/ak reuse, and final field refresh all share one guarded method."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Adds a source-policy regression test covering the Gogny producer, gamdel, and expect HFB106 source-default handoff."
+    }
+  ],
+  "validation": [
+    {
+      "name": "static_diff_check",
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    {
+      "name": "env_policy_tests",
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "pass",
+      "tests": 202
+    },
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed_wall": "1:19.03",
+      "max_rss_kb": 669836,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    }
+  ],
+  "runs": [
+    {
+      "case": "cr50_d1_n08_nocoul",
+      "output_root": "audit_runs/hfb773_d1_force_family_source_default_noambient_retry_20260516",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "ambient_hfb106_env": "absent",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.6,
+      "rows": "24/24",
+      "row_status": "0",
+      "energy_diff": "0",
+      "final_observable_diff": "3.524292e-12",
+      "h2d_mib": 0.064,
+      "d2h_mib": 0.097,
+      "transfer_time_sec": 0.614650,
+      "gpu_shape": "sustained",
+      "gpu_mem_delta_mib": 224,
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+        "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+        "D2H:hfb752.static_alambda_pair_bulk:0.0MiB/800x"
+      ]
+    },
+    {
+      "case": "cr50_d1p_n08_nocoul",
+      "output_root": "audit_runs/hfb773_d1p_force_family_source_default_noambient_20260516",
+      "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+      "ambient_hfb106_env": "absent",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.5,
+      "rows": "24/24",
+      "row_status": "0",
+      "energy_diff": "0",
+      "final_observable_diff": "1.790568e-10",
+      "h2d_mib": 0.064,
+      "d2h_mib": 0.097,
+      "transfer_time_sec": 0.612295,
+      "gpu_shape": "sustained",
+      "gpu_mem_delta_mib": 224,
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+        "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+        "D2H:hfb752.static_alambda_pair_bulk:0.0MiB/802x"
+      ]
+    },
+    {
+      "case": "cr50_d1n_n08_nocoul",
+      "output_root": "audit_runs/hfb773_d1n_force_family_source_default_noambient_20260516",
+      "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+      "ambient_hfb106_env": "absent",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.7,
+      "rows": "28/28",
+      "row_status": "0",
+      "energy_diff": "0",
+      "final_observable_diff": "2.723937e-10",
+      "h2d_mib": 0.064,
+      "d2h_mib": 0.102,
+      "transfer_time_sec": 0.706562,
+      "gpu_shape": "sustained",
+      "gpu_mem_delta_mib": 224,
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+        "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+        "D2H:hfb752.static_alambda_pair_bulk:0.0MiB/933x"
+      ]
+    },
+    {
+      "case": "cr50_d1_n08_nocoul",
+      "output_root": "audit_runs/hfb773_d1_force_family_source_default_optout_20260516",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "env": "HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT=0",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "24/24",
+      "row_status": "0",
+      "final_observable_diff": "3.979039e-12",
+      "h2d_mib": 8.395,
+      "d2h_mib": 0.0,
+      "restored_labels": [
+        "H2D:iter.rk:3.7MiB/23x",
+        "H2D:iter.ak:3.7MiB/23x",
+        "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      ],
+      "absent_markers": [
+        "HFB106_D1_DEVICE_FIELD",
+        "HFB768_FORCE_FAMILY_DEVICE_FIELD",
+        "HFB769_FORCE_FAMILY_MIRROR_NONE",
+        "HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE",
+        "HFB771_FORCE_FAMILY_FINAL_BRIN_D2D"
+      ]
+    }
+  ],
+  "rejected_probe": {
+    "output_root": "audit_runs/hfb773_d1_force_family_source_default_noambient_20260516",
+    "reason": "Initial source-default patch promoted solver/expect HFB106 ownership but not the hfbtho_gogny finite-range producer; final finite-range direct/exchange energies were zero and the run converged to the wrong physics."
+  },
+  "remaining_boundaries": [
+    "final hfbdiag.small_final_packet_bulk",
+    "pre-converged hfb752.static_alambda_pair_bulk sequence",
+    "densit.normalize_sums_device_norm_packet scalar synchronization",
+    "single initial gamdel.brin_cpu_mix seed",
+    "multipole.jx_cache.packet",
+    "READ/WEL and odd/blocking/finite-temperature/constraint/Coulomb force-family variants"
+  ]
+}

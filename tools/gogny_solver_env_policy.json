@@ -548,7 +548,7 @@
     {
       "pattern": "^HFBTHO_HFB106_D1(N|P)?_(DEVICE_FIELD|EXPECT_TRACE)$",
       "status": "validation-opt-in",
-      "note": "Non-D1S force-family validation probes."
+      "note": "Legacy non-D1S force-family validation/trace opt-ins. Guarded built-in D1/D1p/D1N no-Coulomb production now enters the HFB106 device-field path through the HFB755 source-default envelope rather than requiring these variables."
     },
     {
       "pattern": "^HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW$",

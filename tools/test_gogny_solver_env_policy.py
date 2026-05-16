@@ -4023,6 +4023,35 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", moments)
         self.assertIn("production-or-runner-mode", policy_statuses)
 
+    def test_hfb773_force_family_hfb106_device_field_is_hfb755_source_default(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("hfb755_force_family_chain_source_default_gamdel", solver)
+        self.assertIn("hfb106_force_family_device_field_source_default_gamdel", solver)
+        self.assertIn("hfb106_force_family_device_field_source_default_expect", solver)
+        self.assertIn("hfb755_force_family_chain_source_default_gogny", gogny)
+        self.assertIn("hfb106_force_family_device_field_source_default_gogny", gogny)
+        self.assertIn(
+            "hfb755_force_family_chain_source_default_gamdel = hfb755_force_family_builtin_source_default_is_enabled() .And. &",
+            solver,
+        )
+        self.assertIn(
+            "hfb755_force_family_chain_source_default_gogny = hfb755_force_family_builtin_source_default_is_enabled() .And. &",
+            gogny,
+        )
+        self.assertIn("(.Not. pairing_regularization) .And. &\n         (use_TMR_pairing == 0)", solver)
+        self.assertIn("hfb106_force_family_device_field_source_default_gamdel = hfb755_force_family_chain_source_default_gamdel", solver)
+        self.assertIn("hfb106_force_family_device_field_source_default_gogny = hfb755_force_family_chain_source_default_gogny", gogny)
+        self.assertIn("If(hfb106_force_family_device_field_source_default_gamdel) Then", solver)
+        self.assertIn("If(hfb106_force_family_device_field_source_default_gogny) Then", gogny)
+        self.assertIn("If(hfb106_force_family_device_field_source_default_expect) Then", solver)
+        self.assertIn("hfb106_d1_final_field_refresh_active = hfb106_d1_final_field_refresh_active .Or. lpr", solver)
+        self.assertIn("hfb106_d1p_final_field_requested = hfb106_d1p_final_field_requested .Or. lpr", solver)
+        self.assertIn("hfb106_d1n_final_field_requested = hfb106_d1n_final_field_requested .Or. lpr", solver)
+        self.assertIn("force_family_broyden_device_gamma_active = &", solver)
+        self.assertIn("hfb106_force_family_device_field_requested_expect = hfb106_d1_device_field_requested_expect .Or. &", solver)
+
     def test_hfb756_force_family_final_rkak_uses_device_publish_under_hfb755(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

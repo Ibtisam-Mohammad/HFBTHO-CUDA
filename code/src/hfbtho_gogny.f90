@@ -304,7 +304,8 @@ Contains
   !=======================================================================
   Subroutine gamdel_gogny()
     Use, Intrinsic :: IEEE_ARITHMETIC
-    Use UNEDF, Only: e2charg,force_is_dme,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul,n_g_coul,set_all_gaussians
+    Use UNEDF, Only: e2charg,force_is_dme,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul,n_g_coul,set_all_gaussians, &
+         finite_range,coulomb_gaussian,use_TMR_pairing
 #if defined(USE_GPU)
     Use HFBTHO_GPU
 #endif
@@ -319,10 +320,12 @@ Contains
          block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
          block_hfbdiag_wel_device_residual_broyden_is_enabled, &
          hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
-         gogny_small_nocoul_compact_field_runtime_is_active
+         gogny_small_nocoul_compact_field_runtime_is_active, &
+         hfb755_force_family_builtin_source_default_is_enabled, force_cpu_densit_is_enabled
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
-                       ro,tau,dro,dj,aka
+                       ro,tau,dro,dj,aka,n00,switch_on_temperature,pairing_regularization,DO_FITT, &
+                       iLST,iproj_INI,PNP_is_on,AMP_is_on,collective_inertia,fission_fragments,kindhfb,debug_solver
                        
     ! Debug Temp Array
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
@@ -356,6 +359,9 @@ Contains
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
     Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested, hfb106_d1n_device_field_requested
+    Logical :: hfb755_force_family_builtin_family
+    Logical :: hfb755_force_family_chain_source_default_gogny
+    Logical :: hfb106_force_family_device_field_source_default_gogny
     Logical :: block_residual_broyden_field_requested
     Logical :: block_gamdel_producer_trace_requested
     Logical :: block_gamdel_producer_trace_active
@@ -441,6 +447,9 @@ Contains
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
     hfb106_d1n_device_field_requested = .False.
+    hfb755_force_family_builtin_family = .False.
+    hfb755_force_family_chain_source_default_gogny = .False.
+    hfb106_force_family_device_field_source_default_gogny = .False.
     hfb345_trace_active = .False.
     hfb345_trace_idx = 326
     hfb353_trace_active = .False.
@@ -604,6 +613,28 @@ Contains
        Case('1','t','T','y','Y')
           hfb106_d1n_device_field_requested = Trim(skyrme) == 'D1N' .And. icou == 0 .And. &
                (.Not. read_wel_case) .And. numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
+       End Select
+    End If
+    hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
+         (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
+    hfb755_force_family_chain_source_default_gogny = hfb755_force_family_builtin_source_default_is_enabled() .And. &
+         finite_range .And. hfb755_force_family_builtin_family .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+         (.Not. read_wel_case) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. &
+         (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. (debug_solver < 2)
+    hfb106_force_family_device_field_source_default_gogny = hfb755_force_family_chain_source_default_gogny
+    If(hfb106_force_family_device_field_source_default_gogny) Then
+       Select Case(Trim(skyrme))
+       Case('D1')
+          hfb106_d1_device_field_requested = .True.
+       Case('D1p','D1P')
+          hfb106_d1p_device_field_requested = .True.
+       Case('D1N')
+          hfb106_d1n_device_field_requested = .True.
        End Select
     End If
     If(hfb106_d1_device_field_requested) Then

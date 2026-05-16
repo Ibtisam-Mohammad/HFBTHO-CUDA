@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 20:10 UTC
+Last updated: 2026-05-16 20:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-772 removes redundant converged-tail
+Latest validation increment: HFB-773 removes the hidden ambient-environment
+dependency from the guarded HFB106 D1/D1p/D1N force-family no-Coulomb path.
+The HFB755 built-in source-default envelope now activates the HFB106 finite-
+range producer in `hfbtho_gogny`, the matching `gamdel` device-field/Broyden
+handoff, and final `expect` field refresh without requiring user-shell
+`HFBTHO_HFB106_D1*_DEVICE_FIELD` variables. This matters for publication:
+the validated method is now source-owned rather than runner-owned. Cr50
+D1/D1p/D1N no-ambient runs are exact against CPU (`24/24`, `24/24`, `28/28`)
+with final-observable max diff `3.524e-12`, `1.791e-10`, and `2.724e-10`.
+Transfers remain at the accepted HFB-772 levels (`0.064/0.097`,
+`0.064/0.097`, `0.064/0.102 MiB`), and the opt-out
+`HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT=0` restores D1 to the
+conservative repeated host-sync path (`H2D=8.395 MiB`) with HFB106/HFB768/
+HFB769/HFB770/HFB771 markers absent. A partial source-default probe was
+explicitly rejected because it promoted solver/expect ownership without the
+finite-range producer, yielding zero finite-range direct/exchange energies and
+wrong physics. Remaining top force-family boundaries are final HFBdiag packet
+publication, `densit.normalize_sums_device_norm_packet`, pre-converged HFB752
+scalar packets, the initial `gamdel.brin_cpu_mix` seed, `multipole.jx_cache`,
+READ/WEL, blocking/finite-temperature/constraint/Coulomb variants, and broader
+nuclei. Evidence: `metadata/hfb773_force_family_hfb106_source_default.json`.
+
+Previous validation increment: HFB-772 removes redundant converged-tail
 zero-pairing HFBdiag norm-improvement attempts in the guarded HFB106
 D1/D1p/D1N force-family no-Coulomb path. The accepted shortcut only fires after
 the HFB752 static ALambda pair-bound packet has selected the target Fermi
@@ -6037,6 +6059,21 @@ Immediate next milestone:
   `densit.ro_dj_bulk_with_norm_sums` is absent from the accepted roots. The
   only repeated density D2H left is the tiny normalization scalar packet, and
   `HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE=0` restores the prior ro/dj mirror.
+- [x] HFB-770: reuse resident final force-family `rk/ak` in final `expect`
+  instead of syncing host `rk/ak` back to device. Cr50 D1/D1p/D1N remain exact
+  and the final `hfb106.*.final_expect_rkak` H2D label is absent.
+- [x] HFB-771: keep the final no-mixing force-family `brout -> brin` handoff
+  on device after HFB-768/HFB-769/HFB-770. Cr50 D1/D1p/D1N remain exact and
+  the final brout/brin round-trip disappears.
+- [x] HFB-772: skip redundant converged-tail zero-pairing norm-improvement
+  attempts after the HFB752 static ALambda pair-bound packet. Cr50 D1/D1p/D1N
+  remain exact and `hfb752.static_alambda_pair_bulk` drops to `800`, `802`,
+  and `933` calls.
+- [x] HFB-773: make the HFB106 force-family device-field chain source-default
+  under HFB755 instead of relying on ambient `HFBTHO_HFB106_D1*_DEVICE_FIELD`
+  shell variables. Cr50 D1/D1p/D1N no-ambient runs remain exact at HFB-772
+  transfer levels; `HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT=0`
+  restores the conservative host-sync path.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

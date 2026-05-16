@@ -16627,6 +16627,9 @@ Contains
     Logical :: hfb769_force_family_mirror_none_enabled_gamdel
     Logical :: hfb770_force_family_final_rkak_reuse_enabled_gamdel
     Logical :: hfb771_force_family_final_brin_d2d_enabled
+    Logical :: hfb755_force_family_builtin_family_gamdel
+    Logical :: hfb755_force_family_chain_source_default_gamdel
+    Logical :: hfb106_force_family_device_field_source_default_gamdel
     Character(Len=24) :: gogny_field_source_label
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
@@ -16738,6 +16741,9 @@ Contains
     icou2_broyden_device_gamma_active = .False.
     small_nocoul_tail_broyden_device_gamma_active = .False.
     force_family_broyden_device_gamma_active = .False.
+    hfb755_force_family_builtin_family_gamdel = .False.
+    hfb755_force_family_chain_source_default_gamdel = .False.
+    hfb106_force_family_device_field_source_default_gamdel = .False.
     read_wel_broyden_size = 0
     hfb642_host_pack_device_broyden_bridge = .False.
     hfb676_small_nocoul_rho_power_field_active = .False.
@@ -16809,6 +16815,18 @@ Contains
     Call hfb361_local_pack_shadow_config(iiter, do_hfb361_local_pack_shadow)
     Call hfb362_field_state_trace_config(iiter, do_hfb362_field_state_trace)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    hfb755_force_family_builtin_family_gamdel = (Trim(skyrme) == 'D1') .Or. &
+         (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
+    hfb755_force_family_chain_source_default_gamdel = hfb755_force_family_builtin_source_default_is_enabled() .And. &
+         finite_range .And. hfb755_force_family_builtin_family_gamdel .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. (debug_solver < 2)
+    hfb106_force_family_device_field_source_default_gamdel = hfb755_force_family_chain_source_default_gamdel
     gamdel_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -16992,6 +17010,18 @@ Contains
        Case('1','t','T','y','Y')
           hfb771_force_family_final_brin_d2d_enabled = .True.
        End Select
+    End If
+    If(hfb106_force_family_device_field_source_default_gamdel) Then
+       Select Case(Trim(skyrme))
+       Case('D1')
+          hfb106_d1_device_field_requested = .True.
+       Case('D1p','D1P')
+          hfb106_d1p_device_field_requested = .True.
+       Case('D1N')
+          hfb106_d1n_device_field_requested = .True.
+       End Select
+       If(hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
+            hfb106_d1n_device_field_requested) gogny_gpu_requested = .True.
     End If
     force_family_broyden_device_gamma_active = &
          (hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
@@ -26897,6 +26927,7 @@ Contains
     Logical :: hfb106_d1n_expect_trace_requested, hfb106_d1n_final_field_requested
     Logical :: hfb106_d1_device_field_requested_expect, hfb106_d1p_device_field_requested_expect
     Logical :: hfb106_d1n_device_field_requested_expect, hfb106_force_family_device_field_requested_expect
+    Logical :: hfb106_force_family_device_field_source_default_expect
     Logical :: force_family_ro_dj_density_active
     Logical :: hfb768_force_family_device_field_enabled_expect
     Logical :: hfb768_force_family_field_shadow_requested_expect
@@ -27012,6 +27043,7 @@ Contains
     hfb106_d1p_device_field_requested_expect = .False.
     hfb106_d1n_device_field_requested_expect = .False.
     hfb106_force_family_device_field_requested_expect = .False.
+    hfb106_force_family_device_field_source_default_expect = .False.
     force_family_ro_dj_density_active = .False.
     hfb768_force_family_device_field_enabled_expect = .True.
     hfb768_force_family_field_shadow_requested_expect = .False.
@@ -27115,6 +27147,25 @@ Contains
     If(hfb106_d1n_final_field_requested) Then
        hfb106_d1_final_field_refresh_active = .True.
        hfb106_final_rkak_label = 'hfb106.d1n.final_expect_rkak'
+    End If
+    hfb106_force_family_device_field_source_default_expect = hfb755_force_family_chain_source_default .And. &
+         (basis == 1) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    If(hfb106_force_family_device_field_source_default_expect) Then
+       Select Case(Trim(skyrme))
+       Case('D1')
+          hfb106_d1_device_field_requested_expect = .True.
+          hfb106_d1_final_field_refresh_active = hfb106_d1_final_field_refresh_active .Or. lpr
+       Case('D1p','D1P')
+          hfb106_d1p_device_field_requested_expect = .True.
+          hfb106_d1p_final_field_requested = hfb106_d1p_final_field_requested .Or. lpr
+          hfb106_d1_final_field_refresh_active = hfb106_d1_final_field_refresh_active .Or. lpr
+          hfb106_final_rkak_label = 'hfb106.d1p.final_expect_rkak'
+       Case('D1N')
+          hfb106_d1n_device_field_requested_expect = .True.
+          hfb106_d1n_final_field_requested = hfb106_d1n_final_field_requested .Or. lpr
+          hfb106_d1_final_field_refresh_active = hfb106_d1_final_field_refresh_active .Or. lpr
+          hfb106_final_rkak_label = 'hfb106.d1n.final_expect_rkak'
+       End Select
     End If
     hfb106_env_value = ''
     hfb106_env_length = 0
