@@ -888,6 +888,11 @@ Module HFBTHO_GPU
              Character(Kind=C_Char), Intent(Out) :: bbroyden
         End Subroutine gpu_broyden_update
 
+        Subroutine gpu_broyden_device_gamma_context(active) Bind(C, Name="gpu_broyden_device_gamma_context")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: active
+        End Subroutine gpu_broyden_device_gamma_context
+
         Subroutine gpu_broyden_point_trace_context(active) Bind(C, Name="gpu_broyden_point_trace_context")
              Use Iso_C_Binding
              Integer(C_Int), Value :: active

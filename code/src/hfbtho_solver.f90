@@ -15568,6 +15568,7 @@ Contains
     Logical :: projection_like_runtime
     Logical :: gamdel_large_d1s_nocoul_source_default, gamdel_large_hfbdiag_enabled_local
     Logical :: thermal_gogny_device_residency_active
+    Logical :: thermal_broyden_device_gamma_active
     Logical :: compact_d1s_field_sync_active
     Logical :: compact_d1s_no_pair_field_sync_active
     Logical :: hfb642_host_pack_device_broyden_bridge
@@ -15647,6 +15648,7 @@ Contains
     read_wel_full_device_loop_active = .False.
     read_wel_upstream_trace_active = .False.
     read_wel_feedback_trace_active = .False.
+    thermal_broyden_device_gamma_active = .False.
     read_wel_broyden_size = 0
     hfb642_host_pack_device_broyden_bridge = .False.
     hfb676_small_nocoul_rho_power_field_active = .False.
@@ -15723,6 +15725,7 @@ Contains
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active
     compact_d1s_field_sync_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (((coulomb_gaussian .And. (n00 <= 12) .And. (icou == -4)) .Or. &
          ((.Not. coulomb_gaussian) .And. (icou == 0)))) .And. &
@@ -17783,6 +17786,7 @@ Contains
                    Call hfb389_broyden_residual_producer_stats_report(iiter, 'device_pre_broyden', 'gpu', &
                         read_wel_broyden_size, hfb389_device_stats)
                 End If
+                Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
                 If(neck_constraints) Then
                    Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
@@ -17790,6 +17794,7 @@ Contains
                    Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
                 End If
+                Call gpu_broyden_device_gamma_context(0_C_Int)
                 Call gpu_broyden_point_trace_context(0_C_Int)
                 Call gpu_broyden_summary_trace_context(0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int)
                 gpu_broyden_used = .True.
@@ -18104,11 +18109,13 @@ Contains
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
              End If
           End If
+          Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
           If(neck_constraints) Then
              Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
           Else
              Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
           End If
+          Call gpu_broyden_device_gamma_context(0_C_Int)
           gpu_broyden_used = .True.
           If(hfb354_trace_active) Then
              Call hfb354_capture_device_points(Main_State%d_brin, hfb354_points, hfb354_point_count, &
@@ -18330,11 +18337,13 @@ Contains
           goto 7780
        End If
        
+       Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
        If(neck_constraints) Then
           Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
        Else
           Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
        End If
+       Call gpu_broyden_device_gamma_context(0_C_Int)
 
        If(debug_solver >= 2) Then
           Call gpu_transfer_audit_begin(audit_t0)

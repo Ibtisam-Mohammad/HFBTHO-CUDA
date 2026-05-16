@@ -4225,6 +4225,8 @@ static int hfb611_broyden_serial_packet_parallel_dots_initialized = 0;
 static int hfb611_broyden_serial_packet_parallel_dots_enabled = 1;
 static int hfb691_broyden_device_gamma_initialized = 0;
 static int hfb691_broyden_device_gamma_enabled = 0;
+static int hfb691_broyden_device_gamma_env_override = 0;
+static int hfb691_broyden_device_gamma_context_enabled = 0;
 
 static double* h_cpu_num_df = NULL;
 static double* h_cpu_num_dv = NULL;
@@ -5099,12 +5101,17 @@ static int hfb691_broyden_device_gamma_is_enabled() {
     if (!hfb691_broyden_device_gamma_initialized) {
         const char* env = getenv("HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA");
         hfb691_broyden_device_gamma_enabled = 0;
+        hfb691_broyden_device_gamma_env_override = 0;
         if (env != NULL && env[0] != '\0') {
             char c = env[0];
+            hfb691_broyden_device_gamma_env_override = 1;
             hfb691_broyden_device_gamma_enabled =
                 (c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y');
         }
         hfb691_broyden_device_gamma_initialized = 1;
+    }
+    if (!hfb691_broyden_device_gamma_env_override) {
+        return hfb691_broyden_device_gamma_context_enabled;
     }
     return hfb691_broyden_device_gamma_enabled;
 }
@@ -5882,6 +5889,10 @@ void gpu_broyden_summary_trace_context(int active, int nhhdim, int nhhdim2, int 
     hfb101_broyden_summary_nhhdim2 = nhhdim2;
     hfb101_broyden_summary_nhhdim3 = nhhdim3;
     hfb101_broyden_summary_nhhdim4 = nhhdim4;
+}
+
+void gpu_broyden_device_gamma_context(int active) {
+    hfb691_broyden_device_gamma_context_enabled = active ? 1 : 0;
 }
 
 void gpu_broyden_last_residual(int* valid, int* iter, int* n, int* idx, double* residual, double* si_value) {

@@ -1,0 +1,235 @@
+{
+  "id": "HFB-693",
+  "title": "Promote Broyden device gamma in guarded thermal D1S no-Coulomb context",
+  "date_utc": "2026-05-16",
+  "status": "source-default for guarded finite-temperature even-even D1S no-Coulomb residency",
+  "physics_boundary": {
+    "accepted": "Use the HFB-691 device beta/work/gamma method only when the solver has already selected the guarded finite-temperature D1S no-Coulomb Gogny residency context.",
+    "not_accepted": "Do not make HFB-691 a global Broyden default. The sensitive zero-temperature Cr50 D1S icou=-4 path stays on the accepted CPU small-beta/gamma boundary unless manually overridden."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added a solver-owned Broyden device-gamma context. If HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA is unset, hfb691_broyden_device_gamma_is_enabled now follows that context; env=0 disables it and env=1 remains a manual validation override."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added the gpu_broyden_device_gamma_context C binding."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Sets the Broyden device-gamma context only from thermal_gogny_device_residency_active around gpu_broyden_update calls in Gamdel, then resets it immediately after each call."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "summary": "Reclassified HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA as promoted-thermal-d1s-limited, with explicit note that env=1 is not globally promotable."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added source-policy coverage for the context gate, bridge binding, env override behavior, and guarded thermal solver ownership."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-693 as thermal-only Broyden residency progress and preserved the zero-temperature icou=-4 rejection boundary."
+    }
+  ],
+  "preflight_opt_in": [
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "output_root": "audit_runs/hfb693_ca48_weakpair_device_gamma_optin_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/34",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.077,
+        "solver_elapsed_sec": 7.7
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb693_cr50_t15_device_gamma_optin_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 6.2
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "output_root": "audit_runs/hfb693_cr50_t30_device_gamma_optin_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "29/29",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 5.8
+      }
+    }
+  ],
+  "default_evidence": [
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb692_ca48_weakpair_tiny_full_packet_20260516/gpu-audit --output-root audit_runs/hfb693_ca48_weakpair_device_gamma_default_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb693_ca48_weakpair_device_gamma_default_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/34",
+        "row_status": 0,
+        "energy": -495.609384,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.273737e-13,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.077,
+        "solver_elapsed_sec": 7.7,
+        "wrapper_elapsed": "0:06.77",
+        "wrapper_maxrss_kb": 360788
+      },
+      "removed_transfer_labels": [
+        "broyden.beta_work_dot_packet",
+        "broyden.gamma_vector"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb692_cr50_t15_regression_20260516/gpu-audit --output-root audit_runs/hfb693_cr50_t15_device_gamma_default_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb693_cr50_t15_device_gamma_default_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.273737e-13,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 6.3,
+        "wrapper_elapsed": "0:08.34",
+        "wrapper_maxrss_kb": 357988
+      },
+      "remaining_tiny_final_labels": [
+        "hfbdiag.qp_vu_eval 8x",
+        "canonical.ekdk_projection 8x",
+        "canonical.hfbcan_projection 8x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb692_cr50_t30_regression_20260516/gpu-audit --output-root audit_runs/hfb693_cr50_t30_device_gamma_default_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb693_cr50_t30_device_gamma_default_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "29/29",
+        "row_status": 0,
+        "energy": -515.114182,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.410605e-13,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 5.7,
+        "wrapper_elapsed": "0:07.59",
+        "wrapper_maxrss_kb": 360204
+      },
+      "remaining_tiny_final_labels": [
+        "hfbdiag.qp_vu_eval 8x",
+        "canonical.ekdk_projection 8x",
+        "canonical.hfbcan_projection 8x"
+      ]
+    }
+  ],
+  "boundary_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "prove rejected zero-temperature HFB-691 global behavior remains off by default",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb691_cr50_icoum4_default_restored_20260516/gpu-audit --output-root audit_runs/hfb693_cr50_icoum4_default_guard_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb693_cr50_icoum4_default_guard_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.042,
+        "d2h_mib": 1.064,
+        "solver_elapsed_sec": 10.6,
+        "wrapper_elapsed": "0:12.81",
+        "wrapper_maxrss_kb": 372468
+      }
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "purpose": "prove env=0 restores the HFB-692 host Broyden boundary",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --env HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=0 --reference-root audit_runs/hfb692_ca48_weakpair_tiny_full_packet_20260516/gpu-audit --output-root audit_runs/hfb693_ca48_weakpair_device_gamma_optout_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb693_ca48_weakpair_device_gamma_optout_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/34",
+        "row_status": 0,
+        "energy": -495.609384,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.006,
+        "d2h_mib": 0.084,
+        "solver_elapsed_sec": 7.8,
+        "wrapper_elapsed": "0:09.84",
+        "wrapper_maxrss_kb": 361296
+      },
+      "restored_transfer_labels": [
+        "broyden.beta_work_dot_packet",
+        "broyden.gamma_vector"
+      ]
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA Error|GPU_ERROR|CUSOLVER Error|fatal|NaN|nan|ERRORS IN HFBTHO_SOLVER|error_flag\" <run.log/hfbtho.out/stderr.log for each HFB-693 run>",
+    "result": "no matches"
+  },
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 150,
+      "elapsed": "0:04.27",
+      "maxrss_kb": 33908
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:16.57",
+      "maxrss_kb": 620988,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2074) unused iz_abdc."
+    }
+  ],
+  "next_steps": [
+    "Remove the remaining paired thermal tiny-block final canonical/reporting fallback labels hfbdiag.qp_vu_eval, canonical.ekdk_projection, and canonical.hfbcan_projection.",
+    "Do not broaden HFB-691 outside the guarded thermal context until a row-equivalent small-beta/gamma method preserves Cr50 icou=-4.",
+    "Continue moving occupations, entropy, free energy, and thermal density feedback to first-class device state."
+  ]
+}

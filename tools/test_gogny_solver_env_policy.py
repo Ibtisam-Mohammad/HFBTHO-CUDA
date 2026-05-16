@@ -1018,17 +1018,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA", kernels)
         self.assertIn("hfb691_broyden_device_gamma_is_enabled", kernels)
         self.assertIn("hfb691_broyden_device_gamma_enabled = 0;", kernels)
+        self.assertIn("hfb691_broyden_device_gamma_env_override", kernels)
+        self.assertIn("hfb691_broyden_device_gamma_context_enabled", kernels)
+        self.assertIn("void gpu_broyden_device_gamma_context(int active)", kernels)
+        self.assertIn("return hfb691_broyden_device_gamma_context_enabled;", kernels)
         self.assertIn("BROYDEN_DEVICE_GAMMA_MAX_M", kernels)
         self.assertIn("k_broyden_solve_gamma_cholesky", kernels)
         self.assertIn("broyden_cublas_beta_work_gamma_device", kernels)
         self.assertIn("used_device_gamma", kernels)
         self.assertIn("!hfb511_serial_reductions", kernels)
         self.assertIn("!hfb529_parallel_reductions", kernels)
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("Subroutine gpu_broyden_device_gamma_context(active)", bridge)
+        self.assertIn("thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active", solver)
+        self.assertIn("Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))", solver)
+        self.assertIn("Call gpu_broyden_device_gamma_context(0_C_Int)", solver)
         hfb691_statuses = {
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA")
         }
-        self.assertIn("validation-opt-in", hfb691_statuses)
+        self.assertIn("promoted-thermal-d1s-limited", hfb691_statuses)
         self.assertIn("residual_max_pair_required", kernels)
         self.assertIn("int fetch_brin_pair", kernels)
         self.assertIn("if (fetch_brin_pair)", kernels)
@@ -1286,6 +1296,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             init_body,
         )
         self.assertIn("thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled()", solver)
+        self.assertIn("thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active", solver)
         self.assertIn("(Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian)", solver)
         ft_body = utilities.split("Subroutine init_thermal_device_ft()", 1)[1].split(
             "End Subroutine init_thermal_device_ft", 1
