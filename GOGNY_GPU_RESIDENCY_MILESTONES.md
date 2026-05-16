@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-767 removes two more repeated HFB106 force-family
+Latest compact update: HFB-768 promotes the guarded HFB106 force-family
+D1/D1p/D1N no-Coulomb compact local-field producer to device ownership inside
+the established `densit_host_mirror_force_family_ro_dj` envelope. Shadow mode
+remains CPU-authoritative for comparisons, while
+`HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0` restores the previous CPU-field
+upload boundary. Cr50 D1/D1p/D1N HFB106 opt-ins remain exact against CPU
+(`24/24`, `24/24`, `28/28`) with final-observable max diff `2.797e-11`,
+`3.809e-11`, and `1.262e-10`. H2D/D2H is now `0.429/1.315`,
+`0.429/1.314`, and `0.429/1.516 MiB`; the repeated
+`state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed` H2D
+packet is absent. Remaining dominant boundaries are
+`densit.ro_dj_bulk_with_norm_sums`, final `rk/ak`, tiny deferred `si`,
+READ/WEL, blocking/finite-temperature/constraint/Coulomb variants, and broader
+nuclei. Evidence: `metadata/hfb768_force_family_device_field_promotion.json`.
+
+Previous compact update: HFB-767 removes two more repeated HFB106 force-family
 local-field H2D columns by reconstructing `vsn/vsp` on device from resident
 `ro` and `Crdj`, while still uploading CPU-produced `vn/vp` and seeding
 constant `vhbn/vhbp` on device. The guard is limited to no-Coulomb force-family

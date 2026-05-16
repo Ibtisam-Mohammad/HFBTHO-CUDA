@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 19:01 UTC
+Last updated: 2026-05-16 19:19 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-767 narrows the HFB106 built-in
+Latest validation increment: HFB-768 promotes the guarded HFB106 built-in
+D1/D1p/D1N force-family local-field producer to device ownership inside the
+same no-Coulomb force-family `ro/dj` density envelope. The default path now
+launches `gpu_launch_field_skyrme_d1s_no_pair_compact()` from resident density,
+marks Gogny fields device-authoritative for `gamdel`, and skips the CPU
+finite-range local-field loop; shadow mode remains CPU-authoritative, and
+`HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0` restores the previous compact
+CPU-field upload boundary. Cr50 D1/D1p/D1N HFB106 opt-ins remain exact against
+CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff `2.797e-11`,
+`3.809e-11`, and `1.262e-10`. H2D/D2H is now `0.429/1.315`,
+`0.429/1.314`, and `0.429/1.516 MiB`; the previous repeated
+`state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed` transfer
+is absent and the top H2D transfers are final-only `hfb106.*.final_expect_rkak`
+packets. Remaining top ownership boundaries are
+`densit.ro_dj_bulk_with_norm_sums`, final `rk/ak`, tiny deferred `si`,
+READ/WEL, blocking/finite-temperature/constraint/Coulomb variants, and broader
+nuclei. Evidence:
+`metadata/hfb768_force_family_device_field_promotion.json`.
+
+Previous validation increment: HFB-767 narrows the HFB106 built-in
 D1/D1p/D1N force-family field upload to CPU-produced `vn/vp` only under the
 same no-Coulomb explicit device-field opt-in envelope. The solver now passes
 `Crdj(0:1)` and a no-Coulomb force-family device-spin guard into the compact

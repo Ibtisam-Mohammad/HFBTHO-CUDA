@@ -1,0 +1,198 @@
+{
+  "id": "HFB-768",
+  "title": "Promote guarded force-family compact device local fields",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "The guarded HFB106 D1/D1p/D1N no-Coulomb force-family ro/dj density envelope now produces compact local fields directly on device by default. The prior CPU-produced vn/vp compact field H2D packet is removed from the promoted path; shadow mode remains CPU-authoritative and HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0 restores the previous CPU-field upload boundary.",
+  "physics_envelope": {
+    "forces": [
+      "D1",
+      "D1p",
+      "D1P",
+      "D1N"
+    ],
+    "conditions": [
+      "finite_range",
+      "n00 <= 12",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "densit_host_mirror_force_family_ro_dj",
+      "zero temperature",
+      "no READ/WEL",
+      "no constraints",
+      "no blocking",
+      "no pairing regularization",
+      "use_TMR_pairing == 0",
+      "no projection-like runtime",
+      "no DO_FITT",
+      "no collective inertia",
+      "no fission fragments",
+      "kindhfb >= 0"
+    ],
+    "field_components": "compact no-pair local field: vn/vp/vsn/vsp/vhbn/vhbp on device; omitted derivative/tensor/local-pairing fields remain zero in this force-family envelope.",
+    "shadow_result": "Iteration-2 CPU-vs-GPU shadows for D1/D1p/D1N showed roundoff-level agreement before promotion: vn/vp below 9e-14, spin fields below 4e-15, omitted fields zero."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": "Adds a separated HFB-768 field envelope, default-enabled device-field owner, explicit shadow override, production marker, and runtime-active handoff so gamdel packs from resident device local fields instead of uploading CPU fields."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "details": "Registers HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD as a production/runner opt-out switch."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": "Updates structural tests for the combined compact-field owner and verifies shadow, device, marker, and opt-out switch surfaces."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 197,
+        "elapsed_sec": 2.971
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed": "1:23.33",
+      "max_rss_kb": 676372,
+      "warnings": [
+        "hfbtho_gpu_kernels.cu(2421): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb768_d1_force_family_device_field_final_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": "2.796696e-11",
+        "elapsed_solver_sec": 15.5,
+        "wall_time": "0:14.74",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 95.5,
+        "gpu_mean_util_pct": 66.2,
+        "gpu_max_util_pct": 77,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.429,
+        "d2h_mib": 1.315,
+        "transfer_time_sec": 0.630739,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:1.2MiB/24x",
+          "H2D:hfb106.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.final_expect_rkak.ak:0.2MiB/1x"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb768_d1p_force_family_device_field_final_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": "3.808509e-11",
+        "elapsed_solver_sec": 15.0,
+        "wall_time": "0:14.57",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.1,
+        "gpu_mean_util_pct": 67.0,
+        "gpu_max_util_pct": 78,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.429,
+        "d2h_mib": 1.314,
+        "transfer_time_sec": 0.628945,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:1.2MiB/24x",
+          "H2D:hfb106.d1p.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.d1p.final_expect_rkak.ak:0.2MiB/1x"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb768_d1n_force_family_device_field_final_20260516",
+        "status": 0,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": "1.261924e-10",
+        "elapsed_solver_sec": 17.7,
+        "wall_time": "0:16.97",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.4,
+        "gpu_max_util_pct": 78,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.429,
+        "d2h_mib": 1.516,
+        "transfer_time_sec": 0.728993,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:1.4MiB/28x",
+          "H2D:hfb106.d1n.final_expect_rkak.rk:0.2MiB/1x",
+          "H2D:hfb106.d1n.final_expect_rkak.ak:0.2MiB/1x"
+        ]
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb768_d1_force_family_device_field_optout_20260516",
+        "env": "HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": "4.240519e-11",
+        "h2d_mib": 0.990,
+        "d2h_mib": 1.315,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:1.2MiB/24x",
+          "H2D:state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed:0.6MiB/23x",
+          "H2D:hfb106.final_expect_rkak.rk:0.2MiB/1x"
+        ],
+        "purpose": "Confirms opt-out restores the previous CPU-field upload boundary."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|Traceback|Error Stop|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb768_d1_force_family_device_field_final_20260516 audit_runs/hfb768_d1p_force_family_device_field_final_20260516 audit_runs/hfb768_d1n_force_family_device_field_final_20260516 audit_runs/hfb768_d1_force_family_device_field_optout_20260516 -g '*.*'",
+      "status": "pass",
+      "matches": 0
+    }
+  },
+  "delta_from_hfb767": {
+    "d1_h2d_mib": {
+      "before": 0.990,
+      "after": 0.429,
+      "removed_mib": 0.561
+    },
+    "d1p_h2d_mib": {
+      "before": 0.990,
+      "after": 0.429,
+      "removed_mib": 0.561
+    },
+    "d1n_h2d_mib": {
+      "before": 1.088,
+      "after": 0.429,
+      "removed_mib": 0.659
+    },
+    "removed_label": "state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed"
+  },
+  "remaining_boundaries": [
+    "Repeated D2H densit.ro_dj_bulk_with_norm_sums remains the dominant transfer.",
+    "Final-only HFB106 rk/ak H2D remains.",
+    "Tiny deferred Broyden si publication remains.",
+    "READ/WEL, blocking, finite temperature, constraints, Coulomb variants, and larger nuclei are not promoted by this evidence."
+  ],
+  "publication_assessment": "This is real residency progress for the guarded HFB106 D1/D1p/D1N no-Coulomb force-family path: the local-field producer is now device-owned and CPU-field H2D is removed. It is not full Gogny residency, because density D2H and final rk/ak host publication remain and the evidence is still limited to the representative Cr50 force-family envelope."
+}

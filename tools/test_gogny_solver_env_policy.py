@@ -1987,7 +1987,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("If(compact_no_pair_active) Then", state)
         self.assertIn("field_scalars_cache_valid = .False.", state)
         self.assertIn("field_scalars_cache = scalar_packet", state)
-        self.assertIn("Call gpu_state_sync_field_scalars(gpu_scalars, hfb312_d1s_compact_no_pair_field_active)", solver)
+        self.assertIn("Call gpu_state_sync_field_scalars(gpu_scalars, &", solver)
+        self.assertIn(
+            "hfb312_d1s_compact_no_pair_field_active .Or. hfb768_force_family_compact_field_active",
+            solver,
+        )
         self.assertIn("Call gpu_state_sync_field_scalars(field_scalars, .True.)", solver)
 
     def test_hfb582_d1s_final_mirror_none_probe_composes_with_hfb581_and_gpu_expect(self) -> None:
@@ -4092,6 +4096,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed", state)
         self.assertIn("Int(c_nghl, i8) * 2_i8 * 8_i8", state)
         self.assertIn("Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0))", solver)
+
+    def test_hfb768_force_family_field_shadow_keeps_cpu_authority(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW", solver)
+        self.assertIn("HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD", solver)
+        self.assertIn("hfb768_force_family_field_shadow_active", solver)
+        self.assertIn("hfb768_force_family_device_field_active", solver)
+        self.assertIn("hfb768_force_family_field_envelope", solver)
+        self.assertIn("hfb768_force_family_compact_field_active", solver)
+        self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_force_family_ro_dj", solver)
+        self.assertIn("gogny_large_gpu_field_shadow_in_range(iiter)", solver)
+        self.assertIn(
+            "hfb312_d1s_compact_no_pair_field_active .Or. hfb768_force_family_compact_field_active",
+            solver,
+        )
+        self.assertIn("Else If(hfb768_force_family_compact_field_active) Then", solver)
+        self.assertIn("Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist", solver)
+        self.assertIn("field_shadow_density_sync_active = do_large_gogny_field_shadow .And. &", solver)
+        self.assertIn("(.Not. hfb768_force_family_field_shadow_active)", solver)
+        self.assertIn("Call set_gogny_large_gpu_field_runtime_active(.True.)", solver)
+        self.assertIn("If(.Not. do_large_gogny_field_shadow) Then\n          ! Skip CPU loop", solver)
+        self.assertIn("[HFB768_FORCE_FAMILY_FIELD_SHADOW]", solver)
+        self.assertIn("source=compact_no_pair_device_shadow_cpu_field_authoritative", solver)
+        self.assertIn("[HFB768_FORCE_FAMILY_DEVICE_FIELD]", solver)
+        self.assertIn("source=compact_no_pair_device_field_cpu_loop_skipped", solver)
 
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

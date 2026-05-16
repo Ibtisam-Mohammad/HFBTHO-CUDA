@@ -14960,6 +14960,7 @@ Contains
                                  hfb662_small_nocoul_compact_field_is_enabled, &
                                  force_cpu_densit_is_enabled, &
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
+                                 densit_host_mirror_force_family_ro_dj, &
                                  densit_host_mirror_d1s_local_ro_only_spin_device, &
                                  hfb659_d1s_ro_only_spin_device_is_enabled, &
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
@@ -15009,6 +15010,11 @@ Contains
     Logical :: hfb312_coulgauss_field_active
     Logical :: hfb581_d1s_tail_mirror_none_field_active
     Logical :: hfb312_d1s_compact_no_pair_field_active
+    Logical :: hfb768_force_family_field_shadow_active
+    Logical :: hfb768_force_family_device_field_active
+    Logical :: hfb768_force_family_compact_field_active
+    Logical :: hfb768_force_family_field_envelope
+    Logical :: hfb768_force_family_device_field_enabled
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb670_small_nocoul_residual_tail_now
@@ -15043,6 +15049,11 @@ Contains
     hfb312_coulgauss_field_active = .False.
     hfb581_d1s_tail_mirror_none_field_active = .False.
     hfb312_d1s_compact_no_pair_field_active = .False.
+    hfb768_force_family_field_shadow_active = .False.
+    hfb768_force_family_device_field_active = .False.
+    hfb768_force_family_compact_field_active = .False.
+    hfb768_force_family_field_envelope = .False.
+    hfb768_force_family_device_field_enabled = .True.
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
@@ -15303,6 +15314,48 @@ Contains
          (hfb312_coulgauss_field_active .Or. hfb581_d1s_tail_mirror_none_field_active .Or. &
          hfb662_small_nocoul_compact_field_active) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb768_force_family_field_shadow_active = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb768_force_family_device_field_enabled = .False.
+       Case('1','t','T','y','Y')
+          hfb768_force_family_device_field_enabled = .True.
+       End Select
+    End If
+    hfb768_force_family_field_envelope = &
+         finite_range .And. (n00 <= 12) .And. &
+         ((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p') .Or. &
+          (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')) .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_force_family_ro_dj) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb768_force_family_field_shadow_active = hfb768_force_family_field_shadow_active .And. &
+         hfb768_force_family_field_envelope .And. gogny_large_gpu_field_shadow_in_range(iiter)
+    hfb768_force_family_device_field_active = hfb768_force_family_device_field_enabled .And. &
+         hfb768_force_family_field_envelope .And. (.Not. hfb768_force_family_field_shadow_active)
+    hfb768_force_family_compact_field_active = hfb768_force_family_field_shadow_active .Or. &
+         hfb768_force_family_device_field_active
     ! HFB-312 deliberately reuses the generic resident local-field/pack handoff
     ! marker: the physics distinction is the guarded icou=-4 Coulomb-Gaussian owner.
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb312_coulgauss_field_active
@@ -15310,12 +15363,13 @@ Contains
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. &
          gogny_large_gpu_field_shadow_in_range(iiter)
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
-         hfb287_icou2_field_shadow_active
-    field_shadow_density_sync_active = do_large_gogny_field_shadow
+         hfb287_icou2_field_shadow_active .Or. hfb768_force_family_field_shadow_active
+    field_shadow_density_sync_active = do_large_gogny_field_shadow .And. &
+         (.Not. hfb768_force_family_field_shadow_active)
     If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active .Or. hfb287_icou2_field_shadow_active .Or. &
-         hfb288_icou2_field_takeover_active) Then
+         hfb288_icou2_field_takeover_active .Or. hfb768_force_family_compact_field_active) Then
        Block
           Use Iso_C_Binding
           Use HFBTHO, Only: Main_State
@@ -15350,7 +15404,8 @@ Contains
           gpu_scalars(26) = Cnrho(0); gpu_scalars(27) = Cnrho(1)
           gpu_scalars(28) = Cjdr(0); gpu_scalars(29) = Cjdr(1)
 
-          Call gpu_state_sync_field_scalars(gpu_scalars, hfb312_d1s_compact_no_pair_field_active)
+          Call gpu_state_sync_field_scalars(gpu_scalars, &
+               hfb312_d1s_compact_no_pair_field_active .Or. hfb768_force_family_compact_field_active)
 
           If (.Not. C_Associated(d_vn_persist)) Then
              Write(*,*) "[GPU_FATAL] Field persist pointers not allocated!"
@@ -15415,6 +15470,22 @@ Contains
                   d_nablar_persist, d_nablaz_persist, &
                   d_szfi_persist, d_sfiz_persist, &
                   d_srfi_persist, d_sfir_persist, cou, vDHartree, Real(coex, C_Double), Int(icou, C_Int), &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Else If(hfb768_force_family_compact_field_active) Then
+             Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, &
                   d_vn_persist, d_vp_persist, &
                   d_dvn_persist, d_dvp_persist, &
                   d_vrn_persist, d_vrp_persist, &
@@ -15547,6 +15618,22 @@ Contains
                 Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_srfi_persist, SRFI)
                 Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_sfir_persist, SFIR)
              End If
+             If(hfb768_force_family_field_shadow_active) Then
+                Do iw=lout,lfile
+                   Write(iw,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB768_FORCE_FAMILY_FIELD_SHADOW]', &
+                        'iter=', iiter, 'force=', Trim(skyrme), &
+                        'source=compact_no_pair_device_shadow_cpu_field_authoritative'
+                   Flush(iw)
+                End Do
+             End If
+          End If
+          If(hfb768_force_family_device_field_active) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB768_FORCE_FAMILY_DEVICE_FIELD]', &
+                     'iter=', iiter, 'force=', Trim(skyrme), &
+                     'source=compact_no_pair_device_field_cpu_loop_skipped'
+                Flush(iw)
+             End Do
           End If
 
           If(hfb314_timing_profile_is_enabled()) Then
@@ -15586,8 +15673,9 @@ Contains
                      'iter=', iiter, 'source=field_device_to_host_cpu_pack_order'
                 Flush(iw)
              End Do
-          Else If((large_gogny_gpu_field_active .Or. hfb288_icou2_field_takeover_active) .And. &
-               (.Not. do_large_gogny_field_shadow)) Then
+          Else If(hfb768_force_family_device_field_active .Or. &
+               ((large_gogny_gpu_field_active .Or. hfb288_icou2_field_takeover_active) .And. &
+               (.Not. do_large_gogny_field_shadow))) Then
              Call set_gogny_large_gpu_field_runtime_active(.True.)
           End If
           If(hfb581_d1s_tail_mirror_none_field_active) Then
