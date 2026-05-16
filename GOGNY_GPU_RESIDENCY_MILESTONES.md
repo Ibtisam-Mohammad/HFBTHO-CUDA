@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-728 broadens the HFB-727 fused
+Latest compact update: HFB-729 fuses the finite-temperature static QP metadata
+packet with the HFB-725 thermal ALambda solve packet for nonblocking
+finite-temperature CPU-order scalar metadata paths. The fused wrapper launches
+the existing static thermal reduction kernel and existing thermal ALambda solve
+kernel, then copies one packet containing static metadata plus ALambda solve
+outputs. Cr50 D1S T=1.5 remains exact at `31/31`, replaces `202`
+`hfbdiag.qp_static_thermal_cpu_order_packet` plus `202`
+`hfbdiag.qp_alambda_thermal_solve_cpu_order_packet` with `202`
+`hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet`, and reduces this
+packet surface from `0.073965+0.291324 s` to `0.349119 s`; total audited
+transfer time drops from `0.995625 s` to `0.931518 s`. Cr50 D1S no-Coulomb and
+`icou=-4` controls remain exact at `62/62` and `45/45` and stay on the HFB-728
+zero-temperature fused packet path. This is synchronization/orchestration
+progress with unchanged scalar byte payload, not HFB-108 promotion.
+
+Previous compact update: HFB-728 broadens the HFB-727 fused
 static-QP/ALambda packet to nonblocking zero-temperature final-canonical scalar
 passes. The same one-block, no-trace, no-blocking guard remains; the change
 only removes the final/reporting fallbacks that HFB-727 classified. Cr50 D1S

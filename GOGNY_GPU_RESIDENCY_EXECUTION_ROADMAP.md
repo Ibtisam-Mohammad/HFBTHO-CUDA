@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 10:32 UTC
+Last updated: 2026-05-16 10:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-728 broadens the HFB-727 fused
+Latest validation increment: HFB-729 fuses the finite-temperature static QP
+metadata packet with the HFB-725 thermal ALambda solve packet for nonblocking
+finite-temperature CPU-order scalar metadata paths. The new wrapper reuses the
+accepted static thermal reduction kernel and accepted thermal ALambda solve
+kernel, then copies one packet containing `sum_norm`, `emin`, `alnorm`,
+`entropy`, `al_out`, `al_fT`, and solve status/diagnostics. Cr50 D1S T=1.5
+remains exact against HFB-728 at `31/31`, sustained GPU,
+`H2D/D2H=0.022/0.045 MiB`, and replaces `202`
+`hfbdiag.qp_static_thermal_cpu_order_packet` copies plus `202`
+`hfbdiag.qp_alambda_thermal_solve_cpu_order_packet` copies with `202`
+`hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet` copies. The target
+packet surface drops from `0.073965 + 0.291324 s` to `0.349119 s`, and total
+audited transfer time drops from `0.995625 s` to `0.931518 s`. Cr50 D1S
+no-Coulomb and `icou=-4` remain exact at `62/62` and `45/45` and stay on the
+HFB-728 zero-temperature fused packet path. This is finite-temperature
+synchronization/orchestration cleanup with unchanged scalar byte payload;
+HFB-108 remains blocked by density-normalization completion and the
+density/local-field/Broyden fixed-point boundary.
+
+Previous validation increment: HFB-728 broadens the HFB-727 fused
 static-QP/ALambda packet to nonblocking zero-temperature final-canonical scalar
 passes. The same source wrapper, one-block topology guard, no-trace guard, and
 no-blocking guard remain; only the `icanon==0` restriction was removed after

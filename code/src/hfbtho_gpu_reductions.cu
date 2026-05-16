@@ -4227,6 +4227,56 @@ extern "C" {
         out_vals[3] = h_qp_cpu_order_reduction_out_cached[3];
     }
 
+    void gpu_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_k,
+                                                       double al_ref, double al_in,
+                                                       double tz, double temper,
+                                                       double* d_pn_all, double* d_qp_eval_all,
+                                                       double* out_vals) {
+        if (out_vals == nullptr) return;
+        for (int i = 0; i < 12; ++i) out_vals[i] = 0.0;
+        out_vals[1] = 1.0e300;
+        out_vals[4] = al_in;
+        out_vals[5] = al_in;
+        out_vals[11] = 1.0;
+        if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+
+        const size_t count = 12;
+        if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
+        double* d_out = d_qp_cpu_order_reduction_out_cached;
+
+        k_qp_static_thermal_reduction_cpu_order<<<1, 1>>>(
+            kl, temper, d_pn_all, d_qp_eval_all, d_out);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: fused QP static thermal reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        k_qp_alambda_thermal_solve_cpu_order<<<1, 1>>>(
+            kl, blocked_k, al_ref, al_in, tz, temper, d_pn_all, d_qp_eval_all, d_out + 4);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: fused QP ALambda thermal CPU-order solve launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: fused QP static/ALambda thermal result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        for (int i = 0; i < 12; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];
+    }
+
     void gpu_qp_alambda_thermal_reduction_cpu_order(int kl, int blocked_k, double al_ref,
                                                     double al_curr, double temper,
                                                     double* d_pn_all, double* d_qp_eval_all,

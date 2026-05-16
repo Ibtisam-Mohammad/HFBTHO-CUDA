@@ -2718,6 +2718,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_qp_thermal_cpu_order_reductions_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         static_body = reductions.split("void gpu_qp_static_thermal_reduction_cpu_order(", 1)[1].split(
+            "void gpu_qp_static_thermal_alambda_solve_cpu_order", 1
+        )[0]
+        fused_body = reductions.split("void gpu_qp_static_thermal_alambda_solve_cpu_order(", 1)[1].split(
             "void gpu_qp_alambda_thermal_reduction_cpu_order", 1
         )[0]
         alambda_body = reductions.split("void gpu_qp_alambda_thermal_reduction_cpu_order(", 1)[1].split(
@@ -2729,13 +2732,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("const size_t count = 4;", static_body)
         self.assertIn("hfbdiag.qp_static_thermal_cpu_order_packet", static_body)
         self.assertIn("out_vals[3] = h_qp_cpu_order_reduction_out_cached[3];", static_body)
+        self.assertIn("const size_t count = 12;", fused_body)
+        self.assertIn("k_qp_static_thermal_reduction_cpu_order<<<1, 1>>>", fused_body)
+        self.assertIn("k_qp_alambda_thermal_solve_cpu_order<<<1, 1>>>", fused_body)
+        self.assertIn("hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet", fused_body)
+        self.assertIn("for (int i = 0; i < 12; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];", fused_body)
         self.assertIn("const size_t count = 2;", alambda_body)
         self.assertIn("hfbdiag.qp_alambda_thermal_cpu_order_packet", alambda_body)
         self.assertIn("k_qp_alambda_thermal_solve_cpu_order", reductions)
         self.assertIn("const size_t count = 8;", alambda_solve_body)
         self.assertIn("hfbdiag.qp_alambda_thermal_solve_cpu_order_packet", alambda_solve_body)
         self.assertIn("for (int i = 0; i < 8; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];", alambda_solve_body)
-        for body in (static_body, alambda_body, alambda_solve_body):
+        for body in (static_body, fused_body, alambda_body, alambda_solve_body):
             self.assertIn("gpu_qp_cpu_order_reduction_buffers(count)", body)
             self.assertIn("d_qp_cpu_order_reduction_out_cached", body)
             self.assertIn("h_qp_cpu_order_reduction_out_cached", body)
@@ -2758,6 +2766,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("Do lit=1,500", body)
         self.assertIn("Subroutine gpu_qp_alambda_thermal_solve_metadata", bridge)
         self.assertIn("Bind(C, Name=\"gpu_qp_alambda_thermal_solve_cpu_order\")", bridge)
+
+    def test_thermal_static_alambda_packets_are_fused_with_safe_fallback(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("Subroutine gpu_qp_static_thermal_alambda_solve_metadata", bridge)
+        self.assertIn("Bind(C, Name=\"gpu_qp_static_thermal_alambda_solve_cpu_order\")", bridge)
+        self.assertIn("thermal_static_alambda_fused_allowed = switch_on_temperature", solver)
+        self.assertIn("iparenti(it) == 0", solver)
+        self.assertIn("(.Not. hfbdiag_trace_enabled_local)", solver)
+        self.assertIn("Call gpu_qp_static_thermal_alambda_solve_metadata", solver)
+        self.assertIn("thermal_static_alambda_fused_ready = (thermal_static_alambda_fused_status == 0)", solver)
+        self.assertIn("Call gpu_qp_static_thermal_metadata", solver)
+        self.assertIn("If(.Not. thermal_static_alambda_fused_ready) Then", solver)
+        self.assertIn("Call ALambda_gpu_thermal", solver)
 
     def test_expect_reduction_kernels_are_deterministic_block_partials(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
