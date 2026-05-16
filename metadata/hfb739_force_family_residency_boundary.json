@@ -1,0 +1,82 @@
+{
+  "id": "HFB-739",
+  "title": "Reject force-family density/local-field residency shortcuts for current D1N baseline",
+  "date_utc": "2026-05-16",
+  "status": "rejected",
+  "summary": "Two D1/D1p/D1N force-family residency hypotheses were tested on Cr50 D1N no-Coulomb. Both are rejected for the current workspace state. Removing the density mirror by treating HFB106 device-field opt-ins as GPU-expect owners made CPU local fields stale and destroyed the fixed-point trajectory. Promoting the existing generic GPU local-field kernel under the HFB106 D1N opt-in removed the per-iteration state.field_arrays upload, but the result did not match the fresh current CPU baseline. The force-family path must first repair/establish current CPU-vs-HFB106 parity before any density mirror or local-field residency promotion.",
+  "source_changes": [
+    {
+      "description": "Probe 1 temporarily added hfb106_force_family_expect_takeover_active in expect() and set densit_host_mirror_none for HFB106 D1/D1p/D1N opt-ins after device finite-range fields became authoritative.",
+      "result": "Rejected and reverted. The local PH field loop still consumed host densities; mirror-none produced stale/wrong host local fields and forced full state.field_arrays uploads."
+    },
+    {
+      "description": "Probe 2 temporarily added hfb106_force_family_gpu_field_active in field() so HFB106 D1/D1p/D1N opt-ins used the existing gpu_launch_field_skyrme local-field producer and skipped the CPU field loop.",
+      "result": "Rejected and reverted. It removed state.field_arrays H2D in the tested D1N run, but the GPU opt-in did not match the fresh current CPU baseline."
+    }
+  ],
+  "validation": {
+    "build_after_probe": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:20.06",
+      "maxrss_kb": 640748,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    "policy_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "passed",
+      "tests": 172,
+      "elapsed_sec": 2.223
+    },
+    "fresh_cpu_baseline": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb739_d1n_force_expect_density_cpu_20260516 --timeout-sec 240 --sample-interval 0.5",
+      "status": "ended_without_errors",
+      "energy": -342.612006,
+      "rows": 28,
+      "elapsed_sec": 3.9,
+      "transfers": {
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      }
+    },
+    "probe_1_expect_mirror_none": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb739-d1n-force-expect-density -- env HFBTHO_HFB106_D1N_DEVICE_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1n_device_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb739_d1n_force_expect_density_20260516 --timeout-sec 240 --sample-interval 0.5",
+      "status": "ended_without_errors_but_wrong_physics",
+      "energy": -74.050020,
+      "rows": 161,
+      "reference_rows": 0,
+      "reference_note": "historical HFB106 reference root was not present in this workspace; fresh CPU comparison gives delta_energy=268.561986 MeV",
+      "elapsed_sec": 20.1,
+      "gpu_shape": "sustained",
+      "transfers": {
+        "h2d_mib": 51.406,
+        "d2h_mib": 0.994,
+        "top_h2d": "state.field_arrays:43.0MiB/160x"
+      },
+      "rejection_reason": "Host density mirror was still a physics input for CPU local fields; mirror-none made the local-field producer stale/wrong."
+    },
+    "probe_2_local_field_device": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb739-d1n-local-field -- env HFBTHO_HFB106_D1N_DEVICE_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb739_d1n_force_expect_density_cpu_20260516/cpu-gogny --output-root audit_runs/hfb739_d1n_local_field_20260516 --timeout-sec 240 --sample-interval 0.5",
+      "status": "ended_without_errors_but_cpu_mismatch",
+      "energy": -532.176579,
+      "reference_energy": -342.612006,
+      "energy_diff": -189.564573,
+      "rows": "26/28",
+      "row_status": 1,
+      "elapsed_sec": 5.3,
+      "gpu_shape": "sustained",
+      "transfers": {
+        "h2d_mib": 8.437,
+        "d2h_mib": 8.855,
+        "top_h2d": "state.pack_geometry.qhla/fi2d/fi1z/fi1r each 2.014 MiB/1x",
+        "top_d2h": "hfbdiag.full_eigenvectors 1.755 MiB/391x; full density families 0.635 MiB/26x each"
+      },
+      "rejection_reason": "The local-field GPU producer shortcut is not baseline-comparable in the current D1N force-family path. It removes state.field_arrays H2D but does not repair force-family CPU/GPU physics parity."
+    }
+  },
+  "conclusion": [
+    "Do not promote HFB106 D1/D1p/D1N density mirror-none, GPU expect takeover, or generic local-field GPU ownership from these probes.",
+    "Before any D1/D1p/D1N performance promotion, rebuild a current CPU truth set and classify why existing HFB106 opt-in trajectories differ from current CPU mode.",
+    "Only after current force-family CPU/GPU parity is restored should we retest local-field device ownership, then density mirror reduction, then expect/multipole takeover."
+  ]
+}

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 12:01 UTC
+Last updated: 2026-05-16 12:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -55,6 +55,20 @@ protection are unchanged. Cr50 D1S no-Coulomb remains exact against HFB-736 at
 `H2D/D2H=1.039/1.098 MiB`). Cr50 D1S T=1.5 remains exact at `31/31` as an
 unaffected shared-file control. Transfer bytes and labels are unchanged; this
 is audit/profiling synchronization cleanup, not field ownership progress.
+
+Latest rejected force-family increment: HFB-739 tested two tempting D1/D1p/D1N
+residency shortcuts on Cr50 D1N no-Coulomb and reverted both. First, treating
+HFB106 device-field opt-ins as GPU-expect/mirror-none owners removed the host
+density mirror too early: the CPU local PH field loop still needed those
+densities, so the run diverged to `161` rows and `energy=-74.050020` with
+`H2D=51.406 MiB` dominated by `state.field_arrays`. Second, routing the HFB106
+D1N opt-in through the existing generic GPU local-field producer removed the
+per-iteration `state.field_arrays` upload, but it did not match the fresh
+current CPU baseline (`-532.176579` versus `-342.612006`, `26/28` rows,
+`row_status=1`). Conclusion: non-D1S force families are not ready for density
+mirror or local-field residency promotion. The next force-family step is a
+current CPU-vs-HFB106 parity repair/classification, not another transfer
+shortcut. Evidence: `metadata/hfb739_force_family_residency_boundary.json`.
 
 Rejected validation increment: HFB-737 tested whether Cr50 D1S `icou=-4` could
 reuse the no-Coulomb two-column device spin-field unpack, uploading only
