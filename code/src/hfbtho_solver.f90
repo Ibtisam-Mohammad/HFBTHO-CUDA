@@ -3340,6 +3340,7 @@ Contains
 	                       fixed_txn_input_trace_active, alast_metadata_defer_active
     Logical :: zero_temp_static_alambda_fused_allowed, zero_temp_static_alambda_fused_ready, &
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
+    Logical :: non_d1s_builtin_force_cpu_boundary
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -3509,6 +3510,8 @@ Contains
     takeover_blocks = 0
     use_device_hfb_build = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
+         (.Not. wel_file_read_attempted)
     large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -4019,6 +4022,9 @@ Contains
          ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
          ((.Not. Any(nkblo_INI /= 0)) .Or. block_hfbdiag_device_scope)) use_device_hfb_build = .True.
+    ! Non-D1S built-in Gogny forces stay CPU-authoritative until their HFB
+    ! diagonalization and density trajectories have force-specific evidence.
+    If(non_d1s_builtin_force_cpu_boundary) use_device_hfb_build = .False.
     ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
     ! localization. Keep them fully CPU-owned in production GPU-audit fallback.
     If(negative_coulomb_cpu_owned) use_device_hfb_build = .False.
@@ -25991,6 +25997,7 @@ Contains
     Logical :: large_gogny_final_expect_active
     Logical :: large_d1s_nocoul_expect_source_default
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
+    Logical :: non_d1s_builtin_force_cpu_boundary
     Logical :: gogny_finite_coulomb_trace_ready
     Logical :: thermal_hfbdiag_densit_gpu_active
     Logical :: read_wel_full_device_loop_active
@@ -26052,6 +26059,8 @@ Contains
        basis = 1
     End If
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
+         (.Not. wel_file_read_attempted)
     thermal_hfbdiag_densit_gpu_active = basis == 1 .And. switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          finite_range .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
@@ -26495,9 +26504,10 @@ Contains
     If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. &
        ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_densit_gpu_active) .And. &
        (((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
-       (numberCons == 0) .And. &
+         (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .Or. block_wel_device_densit_active) .And. &
          (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. &
+         (.Not. non_d1s_builtin_force_cpu_boundary) .And. &
          (.Not. (finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1))) .And. (.Not. densit_gpu_runtime_disabled)) Then
        ! PRODUCTION MODE: GPU Densit Only
        If(expect_trace_enabled) Then

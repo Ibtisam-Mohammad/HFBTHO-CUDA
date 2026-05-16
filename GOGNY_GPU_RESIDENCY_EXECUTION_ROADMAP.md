@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 12:25 UTC
+Last updated: 2026-05-16 12:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-738 fixes false async-pending bookkeeping for
+Latest validation increment: HFB-740 repairs the built-in non-D1S
+force-family CPU fallback boundary. HFB-739 correctly rejected D1/D1p/D1N
+residency shortcuts, but fresh evidence showed the guarded `gpu-audit` fallback
+was still not conservative: generic GPU HFBdiag/density trajectory ownership
+could run while finite-range fields stayed CPU-owned. HFB-740 adds a solver
+guard that keeps built-in non-D1S finite-range cases CPU-authoritative for
+HFBdiag and final `expect()` density unless the path is D1S or READ/WEL.
+Cr50 D1/D1p/D1N no-Coulomb guarded defaults now match fresh CPU baselines at
+reported precision (`24/24`, `24/24`, `28/28`, all `row_status=0`, no D2H);
+HFB106 D1/D1p/D1N device-field opt-ins also become parity-clean under the CPU
+upstream boundary. This is a correctness repair and a valid diagnostic boundary,
+not full residency or HFB-108 promotion: HFB106 still uses CPU Broyden/mixing
+and host/device transfers (`~17.7-19.3 MiB` H2D, `~0.94-1.10 MiB` D2H).
+Evidence: `metadata/hfb740_force_family_cpu_boundary_repair.json`.
+
+Previous validation increment: HFB-738 fixes false async-pending bookkeeping for
 compact D1S field H2D packets in audit mode. The C helper
 `gpu_copy_matrix_h2d_async` intentionally uses blocking `cudaMemcpy` under
 `HFBTHO_GPU_TRANSFER_AUDIT=1` so transfer timing measures the actual copy. The

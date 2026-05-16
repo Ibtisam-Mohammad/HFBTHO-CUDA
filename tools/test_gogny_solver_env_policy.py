@@ -3701,6 +3701,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gogny_fixed_point_input_device_stats_report('iter_entry'", solver)
         self.assertIn("gogny_fixed_point_input_device_stats_report('brin_pre_hfbdiag'", solver)
 
+    def test_hfb740_non_d1s_builtin_force_family_keeps_cpu_boundary(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        boundary_assignment = (
+            "non_d1s_builtin_force_cpu_boundary = finite_range .And. "
+            "(Trim(skyrme) /= 'D1S') .And. &"
+        )
+
+        self.assertGreaterEqual(solver.count(boundary_assignment), 2)
+        self.assertIn(
+            "If(non_d1s_builtin_force_cpu_boundary) use_device_hfb_build = .False.",
+            solver,
+        )
+        self.assertIn("(.Not. non_d1s_builtin_force_cpu_boundary) .And. &", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

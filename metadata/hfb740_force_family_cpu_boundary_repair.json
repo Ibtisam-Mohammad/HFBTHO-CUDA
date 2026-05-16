@@ -1,0 +1,177 @@
+{
+  "id": "HFB-740",
+  "title": "Repair built-in non-D1S Gogny force-family CPU boundary",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "problem": {
+    "summary": "HFB-739 correctly rejected D1/D1p/D1N residency shortcuts, but the default gpu-audit fallback was still not fully CPU-authoritative for built-in non-D1S force families.",
+    "root_cause": "The finite-range fields stayed host-owned for non-D1S built-in forces, but gpu-audit still enabled device HFB diagonalization/density trajectory ownership through the generic HFBdiag/densit path. That changed the fixed-point trajectory before force-family field ownership was validated.",
+    "physics_position": "For a publishable Gogny port, unpromoted force families must preserve the original HFBTHO self-consistent trajectory. A fallback that mixes CPU finite-range fields with unvalidated GPU HFB/density trajectory ownership is not a conservative physics boundary."
+  },
+  "source_change": {
+    "file": "code/src/hfbtho_solver.f90",
+    "changes": [
+      "Added non_d1s_builtin_force_cpu_boundary for finite_range built-in forces where skyrme is not D1S and no WEL file is being read.",
+      "Forced use_device_hfb_build to false under that boundary.",
+      "Blocked GPU Densit in expect() under that same boundary.",
+      "Left READ/WEL paths and D1S promoted paths outside this guard."
+    ]
+  },
+  "regression_test": {
+    "file": "tools/test_gogny_solver_env_policy.py",
+    "test": "test_hfb740_non_d1s_builtin_force_family_keeps_cpu_boundary"
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 172,
+        "elapsed_sec": 2.257
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+        "status": "pass",
+        "elapsed": "1:19.14",
+        "maxrss_kb": 642456,
+        "warning": "Known CUDA warning: hfbtho_gpu_kernels.cu(2367) unused iz_abdc"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit guarded default",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb740_d1_guarded_boundary_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 16.4,
+        "wrapper_elapsed": "0:17.71",
+        "gpu_shape": "sustained",
+        "h2d_mib": 8.395,
+        "d2h_mib": 0.0
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "mode": "gpu-audit guarded default",
+        "reference": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb740_d1p_guarded_boundary_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 16.0,
+        "wrapper_elapsed": "0:18.98",
+        "gpu_shape": "sustained",
+        "h2d_mib": 8.395,
+        "d2h_mib": 0.0
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "mode": "gpu-audit guarded default",
+        "reference": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb740_d1n_guarded_boundary_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "elapsed_sec": 18.4,
+        "wrapper_elapsed": "0:19.85",
+        "gpu_shape": "sustained",
+        "h2d_mib": 9.855,
+        "d2h_mib": 0.0
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "HFB106 D1 device-field opt-in with CPU upstream boundary",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb740_d1_hfb106_cpu_boundary_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 16.6,
+        "wrapper_elapsed": "0:18.10",
+        "gpu_shape": "sustained",
+        "h2d_mib": 17.724,
+        "d2h_mib": 0.938
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "mode": "HFB106 D1p device-field opt-in with CPU upstream boundary",
+        "reference": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb740_d1p_hfb106_cpu_boundary_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 15.9,
+        "wrapper_elapsed": "0:17.72",
+        "gpu_shape": "sustained",
+        "h2d_mib": 17.724,
+        "d2h_mib": 0.938
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "mode": "HFB106 D1N device-field opt-in with CPU upstream boundary",
+        "reference": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb740_d1n_hfb106_cpu_boundary_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "elapsed_sec": 18.8,
+        "wrapper_elapsed": "0:21.77",
+        "gpu_shape": "sustained",
+        "h2d_mib": 19.346,
+        "d2h_mib": 1.101
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "D1S promoted-path control",
+        "reference": "audit_runs/hfb738_cr50_nocoul_field_audit_pending_20260516/gpu-audit",
+        "output": "audit_runs/hfb740_d1s_control_boundary_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -542.724909,
+        "reference_energy": -542.724909,
+        "rows": "62/62",
+        "row_status": 0,
+        "elapsed_sec": 12.5,
+        "wrapper_elapsed": "0:15.55",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.795,
+        "d2h_mib": 0.812
+      }
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "classification": "correctness repair for force-family CPU-boundary fallback",
+    "not_a_publication_promotion": true,
+    "reason": "The default fallback is now physics-conservative for D1/D1p/D1N built-in no-Coulomb cases, and HFB106 field opt-ins are parity-clean when upstream HFB/density stays CPU-authoritative. However, the opt-in field path still uses CPU Broyden/mixing and host/device transfers, so it is not full residency."
+  },
+  "next_steps": [
+    "Use the HFB106 parity-clean D1/D1p/D1N opt-ins as diagnostics for field-kernel correctness only, not as default residency promotion.",
+    "Attack the remaining force-family residency boundary as a single transaction: density, finite-range field, brout/brin feedback, and Broyden ownership must move together or stay CPU-authoritative.",
+    "Extend force-family coverage beyond small no-Coulomb built-ins to READ/WEL, Coulomb variants, finite temperature, and odd/blocking only after the even-even no-Coulomb transaction is row-stable."
+  ]
+}
