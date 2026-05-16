@@ -1571,6 +1571,7 @@ Contains
     Logical :: fixed_txn_brin_ready_before
     Logical :: fixed_txn_brin_h2d_sync
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
+    Logical :: iter_thermal_broyden_device_owner
     Logical :: fixed_txn_coulomb_trace_supported
     Logical :: negative_coulomb_cpu_owned
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
@@ -2976,10 +2977,16 @@ Contains
           density_device_owner = .False.
           field_device_owner = .False.
 #endif
+          iter_thermal_broyden_device_owner = field_device_owner .And. switch_on_temperature .And. &
+               thermal_hfbdiag_gpu_is_enabled() .And. (n00 <= 12) .And. finite_range .And. &
+               (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+               (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+               (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
           broyden_device_owner = brin_device_owner .And. ((.Not. finite_range) .Or. &
                (gogny_gpu_broyden_is_enabled() .And. field_device_owner .And. hfbdiag_gpu_is_enabled() .And. &
                 ((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. (.Not. switch_on_temperature) .And. &
                 (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
+               iter_thermal_broyden_device_owner .Or. &
                (read_wel_device_broyden_is_enabled() .And. field_device_owner .And. wel_file_read_attempted .And. &
                 (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
                (block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &

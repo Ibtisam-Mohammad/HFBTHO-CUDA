@@ -1344,6 +1344,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("thermal_hfbdiag_densit_gpu_active = basis == 1 .And. switch_on_temperature", solver)
         self.assertIn("thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range .And. switch_on_temperature", solver)
         self.assertIn("thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature", solver)
+        self.assertIn("iter_thermal_broyden_device_owner = field_device_owner .And. switch_on_temperature", solver)
+        self.assertIn("iter_thermal_broyden_device_owner .Or. &", solver)
         self.assertIn("thermal_hfbdiag_densit_gpu_active .And. &", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active)", solver)
         self.assertIn("seed_pack_geometry_thermal_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0)", solver)

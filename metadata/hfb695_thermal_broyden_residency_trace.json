@@ -1,0 +1,80 @@
+{
+  "id": "HFB-695",
+  "title": "Classify guarded thermal Broyden device-gamma as GPU-owned in residency trace",
+  "date_utc": "2026-05-16",
+  "status": "source-default evidence classification repair",
+  "problem": "After HFB-693, gamdel correctly used the guarded thermal GPU Broyden path, but the iteration-level GOGNY_RESIDENCY line still forced finite-temperature runs through the zero-temperature Broyden ownership predicate and printed broyden=cpu.",
+  "physics_boundary": {
+    "execution_change": "none",
+    "classification_change": "The iteration trace now recognizes the same finite-temperature even-even D1S no-Coulomb envelope used by the promoted thermal device-gamma path.",
+    "guard": "field_device_owner, switch_on_temperature, HFBTHO_THERMAL_HFBDIAG_GPU, n00<=12, D1S, icou==0, no Coulomb Gaussian, no WEL read, no constraints, no blocking, and no projection-like runtime."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Added iter_thermal_broyden_device_owner to the iteration-level residency trace and included it in broyden_device_owner."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added policy coverage that the thermal Broyden ownership trace gate exists and participates in the reported Broyden owner."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-695 as a trace/evidence repair, not a broadened execution path."
+    }
+  ],
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 150,
+      "elapsed": "0:04.68",
+      "maxrss_kb": 33928
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:19.23",
+      "maxrss_kb": 623044,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2074) unused iz_abdc."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb694_cr50_t15_tiny_full_packet_20260516/gpu-audit --output-root audit_runs/hfb695_cr50_t15_residency_trace_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb695_cr50_t15_residency_trace_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 6.2,
+        "wrapper_elapsed": "0:08.21",
+        "wrapper_maxrss_kb": 359468
+      },
+      "trace_check": {
+        "before": "HFB-694 gamdel lines reported broyden=gpu but iteration summaries reported broyden=cpu.",
+        "after": "HFB-695 run.log reports broyden=gpu for both gamdel_iter and iteration GOGNY_RESIDENCY summaries."
+      },
+      "transfer_summary": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.063 MiB",
+        "H2D qp.K_struct_pair 2x 0.003 MiB",
+        "D2H broyden.si_mix_packet_deferred 29x 0.001 MiB"
+      ]
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA Error|GPU_ERROR|CUSOLVER Error|fatal|NaN|nan|ERRORS IN HFBTHO_SOLVER|error_flag\" audit_runs/hfb695_cr50_t15_residency_trace_20260516/gpu-audit/cr50_d1s_n08_temp_t15/{run.log,hfbtho.out,stderr.log}",
+    "result": "no matches"
+  },
+  "next_steps": [
+    "Do not treat the old thermal iteration broyden=cpu label as evidence of a CPU Broyden fallback.",
+    "The remaining validated thermal transfers are final-output packet publication, initial QP structure seeding, static seed uploads, and tiny Broyden convergence packets.",
+    "Continue C8 by reducing or reclassifying final-output packet publication only after a CPU-equivalent device Canonical/reporting contract exists."
+  ]
+}
