@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 20:40 UTC
+Last updated: 2026-05-16 21:00 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-774 removes the remaining synchronized density
+Latest validation increment: HFB-775 reduces force-family final-reporting D2H
+without changing publication observables. The accepted HFB755/HFB747
+D1/D1p/D1N no-Coulomb path now uses final packet mode 3, carrying host rho/rk
+plus compact final metadata while omitting redundant host ak; HFB-756 still
+rebuilds resident device rk/ak from the final QP vectors for downstream final
+Gogny consumers. A more aggressive no-rho/no-ak probe was rejected because it
+zeroed final canonical tail occupations and changed `Sum canonical e_v*V^2_k`
+by `9.129e-03`; a first no-ak probe was also rejected because tiny `nd<3`
+blocks were inconsistently excluded at runtime, producing a teardown
+double-free/corruption despite exact observables. The accepted path includes
+all 17 blocks consistently. Cr50 D1/D1p/D1N no-ambient source-default runs
+exit status `0`, remain exact against CPU (`24/24`, `24/24`, `28/28`), and
+retain final-observable max diff `3.524e-12`, `1.791e-10`, and `2.724e-10`.
+`hfbdiag.small_final_packet_bulk` drops from `0.063 MiB` to `0.043 MiB`; total
+D2H is now `0.076`, `0.076`, and `0.082 MiB`, with sustained GPU sampling.
+Remaining top force-family boundaries are pre-converged HFB752 scalar packets,
+the initial `gamdel.brin_cpu_mix` seed, `multipole.jx_cache`, READ/WEL,
+blocking/finite-temperature/constraint/Coulomb variants, and broader nuclei.
+Evidence: `metadata/hfb775_force_family_noak_final_packet.json`.
+
+Previous validation increment: HFB-774 removes the remaining synchronized density
 normalization readback from the accepted HFB755/HFB769 D1/D1p/D1N force-family
 mirror-none path. The implementation does not approximate the particle-number
 normalization physics: the same device reduction still computes raw `ro/dro`

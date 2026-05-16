@@ -3367,9 +3367,10 @@ Contains
 	               hfb759_force_family_active_scalar_metadata_pass, &
 	               hfb754_force_family_packet_source_default, &
 	               hfb755_force_family_builtin_family, hfb755_force_family_chain_source_default, &
-	               hfb755_force_family_chain_active, &
-	               hfb756_force_family_final_rkak_device_publish, &
-	               hfb752_force_family_static_alambda_pair_bulk_pass, &
+               hfb755_force_family_chain_active, &
+               hfb756_force_family_final_rkak_device_publish, &
+               hfb775_force_family_noak_final_packet_active, &
+               hfb752_force_family_static_alambda_pair_bulk_pass, &
 	               hfb772_force_family_zero_pairing_norm_shortcut_active, &
 	               gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
@@ -3615,6 +3616,7 @@ Contains
 	    thermal_static_alambda_fused_status = 1_ipr
 	    thermal_static_alambda_fused_al_start = zero
     hfb756_force_family_final_rkak_device_publish = .False.
+    hfb775_force_family_noak_final_packet_active = .False.
     hfb756_force_family_final_rkak_blocks = 0
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Keep fixed-point diagnostics available for the device-capable Gaussian
@@ -4474,6 +4476,21 @@ Contains
 	          Call Flush(6)
 	       End If
 	    End If
+    hfb775_force_family_noak_final_packet_active = hfb747_force_family_final_packet_active .And. &
+         hfb755_force_family_chain_source_default .And. C_Associated(d_RVqp_active) .And. &
+         C_Associated(d_RUqp_active) .And. C_Associated(d_qp_pn_active) .And. &
+         C_Associated(d_qp_eval_active) .And. C_Associated(Main_State%d_rk) .And. &
+         C_Associated(Main_State%d_ak) .And. (.Not. hfbdiag_trace_enabled_local) .And. &
+         (.Not. gogny_qp_producer_trace_active)
+    If(hfb775_force_family_noak_final_packet_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,3(a,i0,1x),6(a,l1,1x))') '[HFB775_FORCE_FAMILY_NOAK_FINAL_PACKET]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, &
+            'source_default=', hfb755_force_family_chain_source_default, &
+            'rv_assoc=', C_Associated(d_RVqp_active), 'ru_assoc=', C_Associated(d_RUqp_active), &
+            'pn_assoc=', C_Associated(d_qp_pn_active), 'eval_assoc=', C_Associated(d_qp_eval_active), &
+            'rkak_targets=', C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
+       Call Flush(6)
+    End If
 	    If(use_device_hfb_build .And. blocking_hfbdiag_gpu_optin) Then
 	       If (.Not. C_Associated(Main_State%d_brin)) Then
 	          Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
@@ -4894,18 +4911,21 @@ Contains
 	            (.Not. canonical_wavefunctions)
 	       small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	            (.Not. small_final_canonical_vanishing_packet_chain) .And. &
-	            (.Not. hfb747_force_family_final_packet_active) .And. &
+	            ((.Not. hfb747_force_family_final_packet_active) .Or. &
+	            hfb775_force_family_noak_final_packet_active) .And. &
 	            ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 	            hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	            hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
 	            small_final_nocoul_min_packet_default_chain .Or. &
+	            hfb775_force_family_noak_final_packet_active .Or. &
 	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 	            small_final_icoum4_min_packet_default_chain .Or. &
 	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	            C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) .Or. &
 	            large_final_canonical_report_only_packet_bulk)
 	       small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+	            (.Not. hfb775_force_family_noak_final_packet_active) .And. &
 	            (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
 	            small_final_nocoul_min_packet_default_chain .Or. &
 	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
@@ -5583,17 +5603,20 @@ Contains
 				                  C_Associated(d_small_final_packet_bulk)
 			             small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 			                  (.Not. small_final_canonical_vanishing_packet_chain) .And. &
-			                  (.Not. hfb747_force_family_final_packet_active) .And. &
+			                  ((.Not. hfb747_force_family_final_packet_active) .Or. &
+			                  hfb775_force_family_noak_final_packet_active) .And. &
 			                  ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 				                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 				                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 			                  hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
 			                  small_final_nocoul_min_packet_default_chain .Or. &
+			                  hfb775_force_family_noak_final_packet_active .Or. &
 			                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 			                  small_final_icoum4_min_packet_default_chain .Or. &
 		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 				             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+				                  (.Not. hfb775_force_family_noak_final_packet_active) .And. &
 				                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
 				                  small_final_nocoul_min_packet_default_chain .Or. &
 				                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
@@ -5602,7 +5625,8 @@ Contains
 			                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
                          If(small_final_canonical_packet_no_ak .Or. small_final_canonical_packet_no_rho) &
                               small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
-                              ((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)
+                              ((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain .Or. &
+                              hfb775_force_family_noak_final_packet_active)
 			             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 			                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
 			                  thermal_final_canonical_compact_ak_packet_chain .Or. &
@@ -7550,17 +7574,20 @@ Contains
 				               small_final_canonical_packet_bulk_ready
 	          small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	               (.Not. small_final_canonical_vanishing_packet_chain) .And. &
-	               (.Not. hfb747_force_family_final_packet_active) .And. &
+	               ((.Not. hfb747_force_family_final_packet_active) .Or. &
+	               hfb775_force_family_noak_final_packet_active) .And. &
 	               ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 	               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	               hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
 	               small_final_nocoul_min_packet_default_chain .Or. &
+	               hfb775_force_family_noak_final_packet_active .Or. &
 	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 	               small_final_icoum4_min_packet_default_chain .Or. &
 	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+	               (.Not. hfb775_force_family_noak_final_packet_active) .And. &
 	               (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
 	               small_final_nocoul_min_packet_default_chain .Or. &
 	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
@@ -7569,7 +7596,8 @@ Contains
 	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
                   If(small_final_canonical_packet_no_ak .Or. small_final_canonical_packet_no_rho) &
                        small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
-                       ((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)
+                       ((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain .Or. &
+                       hfb775_force_family_noak_final_packet_active)
 			          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 			               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
 			               thermal_final_canonical_compact_ak_packet_chain .Or. &

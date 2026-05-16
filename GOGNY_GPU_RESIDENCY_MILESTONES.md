@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-774 defers the force-family mirror-none density
+Latest compact update: HFB-775 narrows the HFB755/HFB747 D1/D1p/D1N
+force-family no-Coulomb final HFBdiag packet from rho+ak+metadata to
+rho+metadata only. This is deliberately not the unsafe no-rho path: a rejected
+mode-4 probe reduced packet volume further but changed final canonical tail
+occupations and `Sum canonical e_v*V^2_k` by `9.129e-03`. The accepted mode-3
+path keeps host rho/rk for publication observables, omits redundant host ak,
+and relies on HFB-756 to rebuild resident device rk/ak from final QP vectors.
+Tiny `nd<3` blocks are included consistently so preallocation, device packet
+publication, host decode, and HFB-756 block counts all cover the same 17
+blocks. Cr50 D1/D1p/D1N no-ambient source-default runs remain exact against CPU
+(`24/24`, `24/24`, `28/28`) with final-observable max diff `3.524e-12`,
+`1.791e-10`, and `2.724e-10`; all three exit status `0` with sustained GPU.
+`hfbdiag.small_final_packet_bulk` drops from `0.063 MiB` to `0.043 MiB` while
+total D2H becomes `0.076`, `0.076`, and `0.082 MiB`. Evidence:
+`metadata/hfb775_force_family_noak_final_packet.json`.
+
+Previous compact update: HFB-774 defers the force-family mirror-none density
 normalization scalar publication until after the next required GPU
 `expect_basic` reduction has already synchronized. The raw normalization sums
 are still computed by the same device reduction and are still published to the

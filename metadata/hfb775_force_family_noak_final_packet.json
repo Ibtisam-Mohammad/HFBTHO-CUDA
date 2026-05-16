@@ -1,0 +1,178 @@
+{
+  "id": "HFB-775",
+  "title": "Narrow force-family final HFBdiag packet to rho plus report metadata",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "2883c728aa8ca6840664e3f1e5e6537b3c9e3651",
+  "problem": {
+    "summary": "The accepted HFB755/HFB747 D1/D1p/D1N no-Coulomb final path still copied both final rho and ak host matrices even though resident device rk/ak are rebuilt from QP vectors for downstream final Gogny consumers.",
+    "physics_requirement": "Keep CPU-visible final canonical occupations, canonical sums, final observables, strict iteration rows, and resident device rk/ak ownership unchanged.",
+    "performance_symptom": "After HFB-774, hfbdiag.small_final_packet_bulk was the largest remaining D2H payload by volume in the small force-family smoke runs at 0.063 MiB over two final species packets."
+  },
+  "change": {
+    "source_files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py",
+      "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+    ],
+    "method": [
+      "Added hfb775_force_family_noak_final_packet_active for the HFB755/HFB747 source-default force-family final path.",
+      "The guard requires resident final QP inputs, device rk/ak targets, source-default force-family ownership, and inactive diagnostic producer traces.",
+      "When active, final HFBdiag packet mode is narrowed to mode 3: host rho/rk plus compact report metadata, with host ak omitted.",
+      "The no-rho mode remains blocked for force-family because host rho/rk is still required for publication-grade final canonical tail occupations and Sum canonical e_v*V^2_k.",
+      "The tiny nd<3 blocks are included in the same mode-3 packet path to keep preallocation, device publication, host decode, and HFB756 device rk/ak publish block counts consistent."
+    ],
+    "physics_shortcut": false,
+    "guard": "D1/D1p/D1P/D1N finite-range no-Coulomb HFB755 source-default final path with hfb747_force_family_final_packet_active, resident QP vectors/metadata, Main_State%d_rk and Main_State%d_ak associated, and HFBdiag/QP-producer traces inactive."
+  },
+  "rejected_probes": [
+    {
+      "name": "mode4_no_rho_no_ak",
+      "run_dir": "audit_runs/hfb775_d1_force_family_min_final_packet_20260516/gpu-audit/cr50_d1_n08_nocoul",
+      "status": -11,
+      "rows": "24/24",
+      "final_observable_diff": 9.128769e-03,
+      "transfer_d2h_mib": 0.056,
+      "reason": "Removing host rho/rk zeroed final canonical tail occupations in thoout.dat and changed Sum canonical e_v*V^2_k; this is not publication-equivalent even though strict rows matched."
+    },
+    {
+      "name": "mode3_noak_without_tiny_block_inclusion",
+      "run_dir": "audit_runs/hfb775_d1_force_family_noak_final_packet_20260516/gpu-audit/cr50_d1_n08_nocoul",
+      "status": -6,
+      "rows": "24/24",
+      "final_observable_diff": 3.524292e-12,
+      "transfer_d2h_mib": 0.076,
+      "reason": "The physics matched, but runtime no-ak gating excluded nd<3 blocks while preallocation included them, causing a final packet block-count inconsistency and double-free/corruption at teardown."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": 0
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": 0,
+        "tests": 203,
+        "elapsed_sec": 2.964
+      },
+      {
+        "command": "python3 -m json.tool metadata/hfb775_force_family_noak_final_packet.json",
+        "status": 0
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": 0,
+      "elapsed": "1:21.72",
+      "max_rss_kb": 677396,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "run_dir": "audit_runs/hfb775_d1_force_family_noak_final_packet_tiny_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.524292e-12,
+        "elapsed_sec": 13.6,
+        "wall_time_sec": 15.97,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.0,
+        "gpu_mean_util_pct": 66.3,
+        "gpu_max_util_pct": 77,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.076,
+        "transfer_time_sec": 0.115247,
+        "final_packet": {
+          "label": "hfbdiag.small_final_packet_bulk",
+          "mode": 3,
+          "count": 2,
+          "mib": 0.043,
+          "old_mib": 0.063
+        }
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "run_dir": "audit_runs/hfb775_d1p_force_family_noak_final_packet_tiny_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.790568e-10,
+        "elapsed_sec": 13.7,
+        "wall_time_sec": 13.34,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.0,
+        "gpu_mean_util_pct": 65.0,
+        "gpu_max_util_pct": 78,
+        "gpu_mem_delta_mib": 224,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.076,
+        "transfer_time_sec": 0.112226,
+        "final_packet": {
+          "label": "hfbdiag.small_final_packet_bulk",
+          "mode": 3,
+          "count": 2,
+          "mib": 0.043,
+          "old_mib": 0.063
+        }
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "run_dir": "audit_runs/hfb775_d1n_force_family_noak_final_packet_tiny_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.723937e-10,
+        "elapsed_sec": 15.7,
+        "wall_time_sec": 15.45,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 91.7,
+        "gpu_mean_util_pct": 64.5,
+        "gpu_max_util_pct": 77,
+        "gpu_mem_delta_mib": 224,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.082,
+        "transfer_time_sec": 0.129419,
+        "final_packet": {
+          "label": "hfbdiag.small_final_packet_bulk",
+          "mode": 3,
+          "count": 2,
+          "mib": 0.043,
+          "old_mib": 0.063
+        }
+      }
+    ]
+  },
+  "conclusion": {
+    "accepted": true,
+    "reason": "Mode 3 preserves final rho/rk and all CPU publication observables while avoiding redundant host ak publication; all D1/D1p/D1N source-default no-Coulomb smokes pass with exact strict rows and status 0.",
+    "impact": "Final HFBdiag packet D2H volume drops by about 32 percent for the small force-family publication smoke path, from 0.063 MiB to 0.043 MiB, with no change to resident device rk/ak ownership.",
+    "remaining_boundaries": [
+      "pre-converged hfb752.static_alambda_pair_bulk remains the dominant D2H time owner",
+      "gamdel.brin_cpu_mix initial seed",
+      "multipole.jx_cache.packet",
+      "READ/WEL restart rehydration",
+      "blocking, finite temperature, constraints, Coulomb variants, and broader nuclei"
+    ]
+  }
+}

@@ -1641,7 +1641,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             )
         self.assertIn("If(small_final_canonical_tiny_full_packet_chain) final_canonical_packet_mode = 11", solver)
         self.assertIn("small_final_canonical_tiny_full_packet_chain) Then", solver)
-        self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)", solver)
+        self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain .Or. &", solver)
         weakpair_bulk_body = solver.split(
             "thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns", 1
         )[1].split("small_final_canonical_vanishing_packet_chain", 1)[0]
@@ -3712,7 +3712,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. small_final_icoum4_min_packet_default_chain)", solver)
         self.assertIn("small_final_icoum4_min_packet_default_chain .Or. &", solver)
         self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
-        self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)", solver)
+        self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain .Or. &", solver)
         self.assertIn(
             "(small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &",
             solver,
@@ -3882,7 +3882,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("hfb747_force_family_final_packet_active", solver)
         self.assertIn("gogny_small_final_force_ok = (Trim(skyrme) == 'D1S') .Or. hfb747_force_family_final_packet_active", solver)
-        self.assertIn("(.Not. hfb747_force_family_final_packet_active) .And. &", solver)
+        self.assertIn("hfb775_force_family_noak_final_packet_active", solver)
+        self.assertIn("((.Not. hfb747_force_family_final_packet_active) .Or. &", solver)
+        self.assertIn("hfb775_force_family_noak_final_packet_active .Or. &", solver)
+        self.assertIn("(.Not. hfb775_force_family_noak_final_packet_active) .And. &", solver)
+        self.assertIn("If(small_final_canonical_packet_no_ak) final_canonical_packet_mode = 3", solver)
+        self.assertIn("[HFB775_FORCE_FAMILY_NOAK_FINAL_PACKET]", solver)
+        self.assertIn("C_Associated(Main_State%d_rk) .And. &", solver)
+        self.assertIn("small_final_canonical_tiny_full_packet_chain .Or. &", solver)
         self.assertIn("((nd >= 3) .Or. hfb747_force_family_final_packet_active) .And. &", solver)
         self.assertIn("If(hfb747_force_family_final_packet_active) Then", solver)
         self.assertIn("Call gpu_state_mark_brin_dirty()", solver)
