@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 09:14 UTC
+Last updated: 2026-05-16 09:26 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-721 makes the finite-range Gogny trace-product
+Latest validation increment: HFB-722 makes the density-normalization scalar
+copy explicit and reusable. `gpu_sum_density_columns` now lands its four
+normalization scalars in a cached pinned host packet, then publishes them to
+the existing Fortran output buffer without changing the density reduction
+kernels, finalization kernel, summation order, normalization factors, or host
+publication order. `gpu_max_abs_matrix` reuses the same host packet for its
+one-scalar result. The new audited `densit.normalize_sums_packet` label is
+active in Cr50 D1S no-Coulomb (`62x`, `0.002 MiB`), Cr50 D1S `icou=-4`
+(`45x`, `0.001 MiB`), and Cr50 D1S T=1.5 (`31x`, `0.001 MiB`). The large
+audit seconds on this 32-byte packet are the scalar D2H synchronization point
+waiting for the preceding density-reduction kernels; they expose a hidden
+future optimization target rather than a transfer-byte bottleneck. Physics
+validation is unchanged: no-Coulomb remains `62/62`, `icou=-4` remains exact at
+`45/45`, and T=1.5 remains exact at `31/31`; production-style no-audit runs
+remain sustained and solver-clean (`12.0s`, `9.7s`, `5.8s`). HFB-108 remains
+blocked by the repeated `densit.ro`/`densit.ro_dj_bulk` D2H plus compact
+no-pair field H2D fixed-point boundary.
+
+Previous validation increment: HFB-721 makes the finite-range Gogny trace-product
 scalar wrappers reuse cached device packets plus pinned host packets. The
 accepted final-energy wrappers `gpu_launch_trace_product` and
 `gpu_launch_trace_product_2` no longer allocate/free tiny device scalars per

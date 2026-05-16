@@ -2404,7 +2404,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_density_sums_count_cached", reductions)
         self.assertNotIn("atomicAdd", kernel)
         self.assertIn("cudaGetLastError()", body)
-        self.assertIn("cudaMemcpy(sums_out, d_density_sums_cached", body)
+        self.assertIn("cudaMemcpy(h_out, d_density_sums_cached", body)
+        self.assertIn("memcpy(sums_out, h_out", body)
         self.assertIn("cudaFree(d_density_sums_cached)", finalizer)
         self.assertNotIn("cudaDeviceSynchronize()", body)
         self.assertNotIn("cudaFree(d_out)", body)
@@ -2504,6 +2505,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMalloc(&d_vdhartree", expect_body)
         self.assertNotIn("cudaFree(d_out)", expect_body)
         self.assertNotIn("cudaDeviceSynchronize()", expect_body)
+
+    def test_density_normalization_scalar_packet_uses_cached_pinned_host_buffer(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(
+            "void gpu_max_abs_matrix", 1
+        )[0]
+        max_abs_body = reductions.split("void gpu_max_abs_matrix(", 1)[1].split(
+            "void gpu_expect_basic_reductions", 1
+        )[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        self.assertIn("static double* h_density_scalar_out_cached", reductions)
+        self.assertIn("cudaHostAlloc((void**)&h_density_scalar_out_cached", reductions)
+        self.assertIn("cudaFreeHost(h_density_scalar_out_cached)", reductions)
+        self.assertIn("gpu_density_scalar_host_out_buffer(4)", body)
+        self.assertIn("h_out, d_density_sums_cached + 4 * blocks", body)
+        self.assertIn("densit.normalize_sums_packet", body)
+        self.assertIn("memcpy(sums_out, h_out, out_bytes)", body)
+        self.assertIn("gpu_density_scalar_host_out_buffer(1)", max_abs_body)
+        self.assertIn("*max_abs_out = h_out[0];", max_abs_body)
+        self.assertIn("gpu_density_scalar_release_host_out_buffer();", finalizer)
+        self.assertNotIn("cudaMemcpy(sums_out", body)
+        self.assertNotIn("cudaDeviceSynchronize()", body)
 
     def test_qp_static_zero_temp_reductions_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

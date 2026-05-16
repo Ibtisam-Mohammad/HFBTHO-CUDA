@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-721 removes allocation/free and explicit-sync churn
+Latest compact update: HFB-722 makes the density-normalization scalar D2H
+packet explicit and reusable. `gpu_sum_density_columns` now copies its four
+normalization scalars through a cached pinned host packet and audits the hidden
+copy as `densit.normalize_sums_packet`; `gpu_max_abs_matrix` reuses the same
+host packet for its one-scalar result. The density reduction kernels,
+finalization kernel, summation order, normalization factors, local-field source
+authority, and Broyden source authority are unchanged. Cr50 D1S no-Coulomb
+remains `62/62`, Cr50 D1S `icou=-4` remains exact at `45/45`, and Cr50 D1S
+T=1.5 remains exact at `31/31`; production-style no-audit runtimes remain
+solver-clean (`12.0s`, `9.7s`, and `5.8s`, respectively). The new audit label
+exposes a synchronization point that was previously hidden; it is not removal
+of the dominant density/local-field fixed-point boundary.
+
+Previous compact update: HFB-721 removes allocation/free and explicit-sync churn
 from the finite-range Gogny trace-product scalar wrappers used for final energy
 components. `gpu_launch_trace_product` and `gpu_launch_trace_product_2` now
 reuse cached device packets plus pinned host packets, while preserving the

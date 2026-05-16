@@ -13,6 +13,9 @@ static double* h_last_bound_enb_cached = nullptr;
 static size_t h_last_bound_enb_size_cached = 0;
 static double* d_density_sums_cached = nullptr;
 static size_t d_density_sums_count_cached = 0;
+static double* h_density_scalar_out_cached = nullptr;
+static size_t h_density_scalar_out_count_cached = 0;
+static bool h_density_scalar_out_pinned_cached = false;
 static double* d_qp_static_reduction_out_cached = nullptr;
 static size_t d_qp_static_reduction_out_count_cached = 0;
 static double* h_qp_static_reduction_out_cached = nullptr;
@@ -122,6 +125,47 @@ static double* gpu_expect_device_buffer(double** buffer, size_t* capacity,
         *capacity = count;
     }
     return *buffer;
+}
+
+static void gpu_density_scalar_release_host_out_buffer() {
+    if (h_density_scalar_out_cached == nullptr) return;
+    if (h_density_scalar_out_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_density_scalar_out_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: density scalar host output cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_density_scalar_out_cached);
+    }
+    h_density_scalar_out_cached = nullptr;
+    h_density_scalar_out_count_cached = 0;
+    h_density_scalar_out_pinned_cached = false;
+}
+
+static double* gpu_density_scalar_host_out_buffer(size_t count) {
+    if (count == 0) return nullptr;
+    if (h_density_scalar_out_count_cached >= count && h_density_scalar_out_cached != nullptr) {
+        return h_density_scalar_out_cached;
+    }
+
+    gpu_density_scalar_release_host_out_buffer();
+    cudaError_t host_err = cudaHostAlloc((void**)&h_density_scalar_out_cached,
+                                         count * sizeof(double), cudaHostAllocDefault);
+    if (host_err == cudaSuccess) {
+        h_density_scalar_out_pinned_cached = true;
+    } else {
+        h_density_scalar_out_cached = (double*)malloc(count * sizeof(double));
+        h_density_scalar_out_pinned_cached = false;
+    }
+    if (h_density_scalar_out_cached == nullptr) {
+        fprintf(stderr, "CUDA Error: density scalar host output allocation failed count=%zu pinned_err=%s\n",
+                count, cudaGetErrorString(host_err));
+        h_density_scalar_out_count_cached = 0;
+        return nullptr;
+    }
+    h_density_scalar_out_count_cached = count;
+    return h_density_scalar_out_cached;
 }
 
 static void gpu_expect_release_host_out_buffer() {
@@ -2478,6 +2522,9 @@ extern "C" {
             d_density_sums_cached = nullptr;
             d_density_sums_count_cached = 0;
         }
+        if (h_density_scalar_out_cached != nullptr) {
+            gpu_density_scalar_release_host_out_buffer();
+        }
         if (d_qp_static_reduction_out_cached != nullptr) {
             cudaFree(d_qp_static_reduction_out_cached);
             d_qp_static_reduction_out_cached = nullptr;
@@ -2986,10 +3033,17 @@ extern "C" {
     }
 
     void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {
+        if (sums_out == nullptr) return;
+        sums_out[0] = 0.0;
+        sums_out[1] = 0.0;
+        sums_out[2] = 0.0;
+        sums_out[3] = 0.0;
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
+        double* h_out = gpu_density_scalar_host_out_buffer(4);
+        if (h_out == nullptr) return;
 
         const size_t required_count = (size_t)(4 * blocks + 4);
         if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
@@ -3022,18 +3076,26 @@ extern "C" {
             return;
         }
 
-        cudaError_t copy_err = cudaMemcpy(sums_out, d_density_sums_cached + 4 * blocks,
-                                          4 * sizeof(double), cudaMemcpyDeviceToHost);
+        const size_t out_bytes = 4 * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + 4 * blocks,
+                                          out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_density_columns result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
+            return;
         }
+        gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+        memcpy(sums_out, h_out, out_bytes);
     }
 
     void gpu_max_abs_matrix(int n, double* d_values, double* max_abs_out) {
         if (max_abs_out == nullptr) return;
         *max_abs_out = 0.0;
         if (n <= 0 || d_values == nullptr) return;
+        double* h_out = gpu_density_scalar_host_out_buffer(1);
+        if (h_out == nullptr) return;
 
         int threads = 256;
         int blocks = (n + threads - 1) / threads;
@@ -3071,12 +3133,14 @@ extern "C" {
             return;
         }
 
-        cudaError_t copy_err = cudaMemcpy(max_abs_out, d_density_sums_cached + blocks,
+        cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + blocks,
                                           sizeof(double), cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_max_abs_matrix result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
+            return;
         }
+        *max_abs_out = h_out[0];
     }
 
     void gpu_expect_basic_reductions(int nghl, double* d_ro, double* d_tau, double* d_wdcor, double* d_fh,

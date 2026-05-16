@@ -1,0 +1,229 @@
+{
+  "id": "HFB-722",
+  "title": "Cache and audit density-normalization scalar D2H packet",
+  "created_utc": "2026-05-16T09:26:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "938ae4c4392d1903c5d3ee63659b1766ac11c6bc",
+  "source_files": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "tools/test_gogny_solver_env_policy.py"
+  ],
+  "change_summary": [
+    "gpu_sum_density_columns now copies its four normalization scalars through a reusable pinned host packet instead of copying directly into the Fortran output buffer.",
+    "The hidden density-normalization scalar D2H is now audited as densit.normalize_sums_packet.",
+    "gpu_max_abs_matrix reuses the same pinned host packet for its one-scalar copy, while keeping the existing external densit.aka_max_abs audit wrapper as the authoritative label.",
+    "The density reduction kernels, finalization kernel, summation order, normalization factors, density/local-field source authority, and host scalar publication order are unchanged."
+  ],
+  "physics_contract": {
+    "classification": "physics-neutral accepted-path scalar orchestration and audit-visibility cleanup",
+    "unchanged": [
+      "k_sum_density_columns and k_finalize_density_columns kernels",
+      "density normalization formulae and host publication order",
+      "D1S density/local-field fixed-point source authority",
+      "Broyden source authority",
+      "finite-range Gogny field and trace formulas",
+      "thermal QP ownership",
+      "row/tail comparison policy"
+    ],
+    "not_claimed": [
+      "removal of densit.ro or densit.ro_dj_bulk D2H",
+      "removal of compact no-pair field H2D",
+      "HFB-108 publication promotion",
+      "byte-count reduction of the dominant fixed-point boundary"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:23.33",
+    "maxrss_kb": 638384,
+    "executable_sha256": "b76ffe033e830b6862db032d9b6f739d05c5e538cb6e7e16b1604a34f90ebb1d",
+    "warnings": [
+      "hfbtho_gpu_kernels.cu(2376): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 162,
+        "elapsed_sec": 2.210
+      }
+    ],
+    "runtime_runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb722_cr50_nocoul_density_norm_packet_20260516",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.5,
+        "wrapper_elapsed": "0:15.53",
+        "wrapper_maxrss_kb": 367960,
+        "current_energy": -542.724909,
+        "reference_energy": -542.724908,
+        "energy_diff": -0.000001,
+        "final_observable_diff": 0.000001,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_samples": 23,
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.7,
+        "gpu_mean_util_pct": 69.3,
+        "gpu_max_util_pct": 81,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 2997,
+          "delta": 821
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1,
+        "transfer_h2d_mib": 0.798,
+        "transfer_d2h_mib": 0.817,
+        "new_packet": {
+          "label": "densit.normalize_sums_packet",
+          "count": 62,
+          "mib": 0.002,
+          "seconds": 1.17867
+        },
+        "dominant_remaining_transfers": [
+          "D2H:densit.ro:0.732MiB/30x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732MiB/30x"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb722_cr50_icoum4_density_norm_packet_guard_20260516",
+        "reference_root": "audit_runs/hfb721_cr50_icoum4_trace_product_cache_guard_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.2,
+        "wrapper_elapsed": "0:13.05",
+        "wrapper_maxrss_kb": 376144,
+        "current_energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "45/45",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_samples": 19,
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 66.5,
+        "gpu_max_util_pct": 81,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 3115,
+          "delta": 939
+        },
+        "gpu_burst_count": 1,
+        "gpu_longest_idle_samples": 0,
+        "transfer_h2d_mib": 1.041,
+        "transfer_d2h_mib": 1.103,
+        "new_packet": {
+          "label": "densit.normalize_sums_packet",
+          "count": 45,
+          "mib": 0.001,
+          "seconds": 0.907935
+        },
+        "dominant_remaining_transfers": [
+          "D2H:densit.ro_dj_bulk:0.977MiB/20x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977MiB/20x"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb722_cr50_t15_density_norm_packet_20260516",
+        "reference_root": "audit_runs/hfb721_cr50_t15_trace_product_cache_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 6.1,
+        "wrapper_elapsed": "0:09.23",
+        "wrapper_maxrss_kb": 358236,
+        "current_energy": -538.912328,
+        "reference_energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_samples": 12,
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 63.6,
+        "gpu_max_util_pct": 81,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 2401,
+          "delta": 225
+        },
+        "gpu_burst_count": 1,
+        "gpu_longest_idle_samples": 0,
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.040,
+        "new_packet": {
+          "label": "densit.normalize_sums_packet",
+          "count": 31,
+          "mib": 0.001,
+          "seconds": 0.548567
+        }
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb722_cr50_nocoul_density_norm_packet_default_20260516",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.0,
+        "wrapper_elapsed": "0:13.76",
+        "rows": "62/62",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 74.4,
+        "gpu_max_util_pct": 86
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb722_cr50_icoum4_density_norm_packet_default_20260516",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 9.7,
+        "wrapper_elapsed": "0:11.23",
+        "rows": "45/45",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 70.5,
+        "gpu_max_util_pct": 88
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb722_cr50_t15_density_norm_packet_default_20260516",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 5.8,
+        "wrapper_elapsed": "0:08.88",
+        "rows": "31/31",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 63.6,
+        "gpu_max_util_pct": 84
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -ni \"cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\binf\\b|SIGSEGV|STOP\" hfb722 audit run logs",
+      "status": "clean"
+    }
+  },
+  "interpretation": [
+    "The new densit.normalize_sums_packet label exposes a previously hidden scalar D2H synchronization point in the density-normalization path.",
+    "The large audit seconds attached to this 32-byte packet include waiting for preceding density reduction kernels to finish; they are not evidence that the transfer byte volume is a bottleneck.",
+    "Normal no-audit production-style runtime is unchanged within run noise, while the audit suite now makes a real future optimization target visible."
+  ],
+  "decision": "Accept as active-path scalar orchestration and telemetry cleanup. HFB-108 remains blocked by the density/local-field/Broyden fixed-point source-authority boundary."
+}
