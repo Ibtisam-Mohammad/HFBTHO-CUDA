@@ -4029,6 +4029,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("'hfb747.final_packet_rkak'", solver)
         self.assertIn("[HFB756_FINAL_PACKET_RKAK_PUBLISH]", solver)
 
+    def test_hfb762_hfb106_final_expect_restores_device_field_authority(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        for flag in (
+            "hfb106_d1_final_field_refresh_active",
+            "hfb106_d1p_final_field_requested",
+            "hfb106_d1n_final_field_requested",
+        ):
+            with self.subTest(flag=flag):
+                match = re.search(rf"{flag} = lpr .*?End Select", solver, re.DOTALL)
+                self.assertIsNotNone(match)
+                self.assertNotIn("gogny_fields_device_authoritative", match.group(0))
+
+        self.assertIn("Trim(hfb106_final_rkak_label)", solver)
+        self.assertIn("Use Iso_C_Binding, Only : C_Associated", solver)
+        self.assertIn(
+            "gogny_fields_device_authoritative = C_Associated(d_gamma_g_dir) .And. &",
+            solver,
+        )
+        self.assertIn("C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir)", solver)
+        self.assertIn("'authoritative=', gogny_fields_device_authoritative", solver)
+
     def test_hfb757_force_family_compact_final_packet_feeds_canonical(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

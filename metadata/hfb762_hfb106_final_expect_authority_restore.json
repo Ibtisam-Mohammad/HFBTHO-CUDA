@@ -1,0 +1,123 @@
+{
+  "hfb": 762,
+  "title": "Restore HFB106 built-in D1 final-expect device field authority",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-762 repairs the HFB106 D1/D1p/D1N device-field opt-in final-observable failure. The self-consistent trajectory and iterative finite-range trace were already CPU-clean, but final expect(lpr=1) ran after the force-family final rk/ak packet reset gogny_fields_device_authoritative, so final finite-range direct/exchange/pairing observables were read as zero. The guarded HFB106 final path now refreshes final rk/ak and restores device field authority when the resident finite-range field buffers are present.",
+  "physics_classification": {
+    "root_cause": "Final-observable ownership regression, not finite-range kernel physics. Pre-fix Cr50 D1 rows converged to the CPU energy during the iterative solve, but final lpr=1 had authoritative=F and zero finite-range direct/exchange/pairing terms.",
+    "supporting_prefixed_evidence": [
+      "audit_runs/hfb762_probe_d1_shadow_iter1_20260516: gamma_g_dir max abs 2.842e-13, gamma_g_exc 1.989e-13, delta_g_dir 2.220e-16, brout_after_gogny 2.416e-13.",
+      "audit_runs/hfb762_probe_d1_device_field_local_pack_shadow_20260516: local pack shadow max abs 3.979039e-13 at iteration 1.",
+      "audit_runs/hfb762_probe_d1_device_field_expect_trace_20260516: iterative lpr=0 trace at iteration 22 used_dir=-1496.9634693815 and used_exc=-994.4422011458, but final lpr=1 had authoritative=F and all finite-range terms zero."
+    ],
+    "repair": "The HFB106 final-field opt-in gates no longer require gogny_fields_device_authoritative before running, because final hfbdiag intentionally invalidates that flag after publishing final rk/ak. The final HFB106 block syncs final rk/ak and restores gogny_fields_device_authoritative from C_Associated(d_gamma_g_dir), C_Associated(d_gamma_g_exc), and C_Associated(d_delta_g_dir).",
+    "publication_scope": "Correctness unblocker only. The HFB106 device-field path is still explicit opt-in and not publication-promoted because density publication, state.field_arrays upload, and CPU brin/Broyden feedback remain host-bound."
+  },
+  "source_changes": [
+    "Removed the stale gogny_fields_device_authoritative precondition from D1, D1p/D1P, and D1N HFB106 final-field opt-in requests in expect(lpr=1).",
+    "After hfb106.final_expect_rkak sync, restored gogny_fields_device_authoritative only when the resident finite-range device field buffers are associated.",
+    "Extended the HFB106 final-field log marker with authoritative=T/F for auditability.",
+    "Added a solver-policy regression test that requires the final HFB106 opt-in gate to be independent of the stale authority flag and to restore authority from resident device field buffers."
+  ],
+  "validation": {
+    "commands": {
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb762_d1_final_expect_restore_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1_DEVICE_FIELD=1 --env HFBTHO_GOGNY_GPU_BROYDEN=0 --env HFBTHO_HFB106_D1_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb762_d1p_final_expect_restore_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1P_DEVICE_FIELD=1 --env HFBTHO_GOGNY_GPU_BROYDEN=0 --env HFBTHO_HFB106_D1P_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb762_d1n_final_expect_restore_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1N_DEVICE_FIELD=1 --env HFBTHO_GOGNY_GPU_BROYDEN=0 --env HFBTHO_HFB106_D1N_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 191,
+      "wall_seconds": 2.373
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:24.15",
+      "maxrss_kb": 666504,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb762_d1_final_expect_restore_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.9,
+        "wall_seconds": 17.56,
+        "maxrss_kb": 355164,
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.421974e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.3,
+        "gpu_mean_util_pct": 66.0,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 7.502,
+        "D2H_MiB": 7.484,
+        "transfer_time_sec": 1.365226,
+        "final_marker": "[HFB106_D1_FINAL_FIELD] iter=22 source=device_field_expect_rkak_sync authoritative=T",
+        "final_trace": "lpr=1 authoritative=T device_inputs=T used_dir=-1496.9634693587 used_exc=-994.4422011327"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb762_d1p_final_expect_restore_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.1,
+        "wall_seconds": 14.57,
+        "maxrss_kb": 353892,
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.115464e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.6,
+        "gpu_mean_util_pct": 66.4,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 7.502,
+        "D2H_MiB": 7.483,
+        "transfer_time_sec": 1.348865,
+        "final_marker": "[HFB106_D1P_FINAL_FIELD] iter=22 force=D1p source=device_field_expect_rkak_sync authoritative=T",
+        "final_trace": "lpr=1 authoritative=T device_inputs=T used_dir=-1493.4631124855 used_exc=-992.1231483207"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb762_d1n_final_expect_restore_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 18.2,
+        "wall_seconds": 20.30,
+        "maxrss_kb": 356816,
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.421085e-10,
+        "rows": "28/28",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.8,
+        "gpu_mean_util_pct": 66.4,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 8.739,
+        "D2H_MiB": 8.727,
+        "transfer_time_sec": 1.587866,
+        "final_marker": "[HFB106_D1N_FINAL_FIELD] iter=26 force=D1N source=device_field_expect_rkak_sync authoritative=T",
+        "final_trace": "lpr=1 authoritative=T device_inputs=T used_dir=-2076.8276054262 used_exc=-570.1989743288"
+      }
+    ]
+  },
+  "remaining_boundaries": [
+    "HFB106 device-field path still uploads state.field_arrays each iteration; this explains the H2D increase relative to the HFB-761 guarded default path.",
+    "Full density publication D2H remains present through densit.full_bulk_with_norm_sums.",
+    "CPU brin/Broyden feedback remains present through gamdel.brin_cpu_mix.",
+    "The next performance milestone must fuse density, finite-range field, brout/brin feedback, and Broyden ownership into one row-stable device transaction rather than promoting this final-expect repair alone."
+  ]
+}

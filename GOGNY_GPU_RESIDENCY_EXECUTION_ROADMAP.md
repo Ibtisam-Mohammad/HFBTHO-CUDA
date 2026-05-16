@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 17:52 UTC
+Last updated: 2026-05-16 18:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-761 extends the HFB-752 zero-pairing
+Latest validation increment: HFB-762 repairs the HFB106 built-in
+D1/D1p/D1N final-expect device-field authority regression. The prior
+current-source D1 failure was not a finite-range kernel or local-pack physics
+error: the iterative trajectory was CPU-clean, but final `expect(lpr=1)` ran
+after final `hfbdiag` reset `gogny_fields_device_authoritative`, so final
+finite-range direct/exchange/pairing observables were zero. The HFB106 final
+opt-in now refreshes final `rk/ak` and restores authority from associated
+resident finite-range device buffers. Cr50 D1/D1p/D1N no-Coulomb HFB106 runs
+are exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max
+diff `3.422e-11`, `4.115e-11`, and `1.421e-10`; final traces show
+`lpr=1 authoritative=T device_inputs=T` with nonzero finite-range
+direct/exchange. This is a correctness unblocker, not promotion: H2D/D2H is
+`7.502/7.484`, `7.502/7.483`, and `8.739/8.727 MiB`, still dominated by
+`state.field_arrays`, `densit.full_bulk_with_norm_sums`, and
+`gamdel.brin_cpu_mix`. Evidence:
+`metadata/hfb762_hfb106_final_expect_authority_restore.json`.
+
+Previous validation increment: HFB-761 extends the HFB-752 zero-pairing
 five-scalar packet to the HFB-758 final-norm and HFB-759 active scalar-metadata
 passes. The accepted D1/D1p/D1N no-Coulomb roots no longer contain
 `hfbdiag.qp_static_zero_temp_reduction_packet` or
@@ -50,9 +67,7 @@ folded into `hfb752.static_alambda_pair_bulk`. Fresh Cr50 D1/D1p/D1N remain
 exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff
 `2.046e-12`, `1.478e-12`, and `3.411e-13`; H2D/D2H remains
 `0.999/6.546`, `0.999/6.545`, and `1.162/7.625 MiB`, but scalar sync labels
-and transfer time are reduced. A current-source HFB106 D1 device-field opt-in
-probe is explicitly rejected (`energy_diff=2509.266625 MeV`, `H2D=6.281 MiB`)
-and must not be promoted. Evidence:
+and transfer time are reduced. Evidence:
 `metadata/hfb761_force_family_all_scalar_pair_bulk.json`.
 
 Previous validation increment: HFB-760 reuses ready device `brin` in the guarded
@@ -5820,6 +5835,11 @@ Immediate next milestone:
   and selected-boundary ALambda D2H calls into `hfb752.static_alambda_pair_bulk`.
   Cr50 D1/D1p/D1N remain exact; the old `hfbdiag.qp_static_zero_temp_reduction_packet`
   and `hfbdiag.alambda_zero_pairing_nth/nth_next` labels are absent.
+- [x] HFB-762: repair HFB106 D1/D1p/D1N final-expect device field authority.
+  The earlier D1 opt-in failure was a final `expect(lpr=1)` ownership reset,
+  not finite-range kernel physics. Cr50 D1/D1p/D1N HFB106 opt-ins are exact
+  with final `authoritative=T`, but still pay full density publication,
+  `state.field_arrays`, and CPU brin/Broyden feedback.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

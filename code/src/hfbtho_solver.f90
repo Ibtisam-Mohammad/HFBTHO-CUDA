@@ -26774,8 +26774,7 @@ Contains
           hfb106_d1_final_field_refresh_active = lpr .And. finite_range .And. Trim(skyrme) == 'D1' .And. &
                (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
                (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
-               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
-               gogny_fields_device_authoritative
+               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
        End Select
     End If
     hfb106_env_value = ''
@@ -26790,7 +26789,7 @@ Contains
                (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. (icou == 0) .And. &
                (basis == 1) .And. (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
                (numberCons == 0) .And. (.Not. switch_on_temperature) .And. &
-               (.Not. projection_like_runtime) .And. gogny_fields_device_authoritative
+               (.Not. projection_like_runtime)
        End Select
     End If
     If(hfb106_d1p_final_field_requested) Then
@@ -26808,8 +26807,7 @@ Contains
           hfb106_d1n_final_field_requested = lpr .And. finite_range .And. Trim(skyrme) == 'D1N' .And. &
                (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
                (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
-               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
-               gogny_fields_device_authoritative
+               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
        End Select
     End If
     If(hfb106_d1n_final_field_requested) Then
@@ -27331,19 +27329,24 @@ Contains
 #if(USE_GPU==1)
     If(hfb106_d1_final_field_refresh_active) Then
        Block
+          Use Iso_C_Binding, Only : C_Associated
           Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device
 
           Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
                Trim(hfb106_final_rkak_label))
+          gogny_fields_device_authoritative = C_Associated(d_gamma_g_dir) .And. &
+               C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir)
           If(hfb106_d1p_final_field_requested) Then
-             Write(*,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB106_D1P_FINAL_FIELD]', 'iter=', iiter, &
-                  'force=', Trim(skyrme), 'source=device_field_expect_rkak_sync'
+             Write(*,'(a,1x,a,i0,1x,a,a,1x,a,1x,a,l1)') '[HFB106_D1P_FINAL_FIELD]', 'iter=', iiter, &
+                  'force=', Trim(skyrme), 'source=device_field_expect_rkak_sync', &
+                  'authoritative=', gogny_fields_device_authoritative
           Else If(hfb106_d1n_final_field_requested) Then
-             Write(*,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB106_D1N_FINAL_FIELD]', 'iter=', iiter, &
-                  'force=', Trim(skyrme), 'source=device_field_expect_rkak_sync'
+             Write(*,'(a,1x,a,i0,1x,a,a,1x,a,1x,a,l1)') '[HFB106_D1N_FINAL_FIELD]', 'iter=', iiter, &
+                  'force=', Trim(skyrme), 'source=device_field_expect_rkak_sync', &
+                  'authoritative=', gogny_fields_device_authoritative
           Else
-             Write(*,'(a,1x,a,i0,1x,a)') '[HFB106_D1_FINAL_FIELD]', 'iter=', iiter, &
-                  'source=device_field_expect_rkak_sync'
+             Write(*,'(a,1x,a,i0,1x,a,1x,a,l1)') '[HFB106_D1_FINAL_FIELD]', 'iter=', iiter, &
+                  'source=device_field_expect_rkak_sync', 'authoritative=', gogny_fields_device_authoritative
           End If
           Call Flush(6)
        End Block
