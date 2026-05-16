@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 13:41 UTC
+Last updated: 2026-05-16 13:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-744 converts the HFB-742 clean non-D1S
+Latest validation increment: HFB-745 makes the HFB-744 compact scalar
+host-packet diagnostic a real performance improvement by changing only scalar
+copy granularity. An attempted metadata-batch version is rejected (`status=-11`)
+because it removes per-block host eigenvector publication still implicitly
+needed by the current diagnostic boundary. The accepted HFB-745 path therefore
+keeps HFB-744 diagonalization semantics, defers resident `pn/Eqp` scalar copies
+until all blocks have written metadata, and copies the two scalar arrays in bulk
+before the existing CPU scalar loop consumes them. Reference-checked Cr50
+D1/D1p/D1N no-Coulomb runs remain exact (`24/24`, `24/24`, `28/28`) with
+`H2D/D2H=0.940/12.054`, `0.940/11.963`, and `1.103/13.463 MiB`, while elapsed
+drops from HFB-744 `23.0/22.4/26.8 s` to `15.5/15.0/17.7 s`. Scalar transfer
+calls drop from `15504/14892/17765` per scalar array to `912/876/1045` bulk
+copies. This is still default-off and unpromoted: hfbdiag host eigenvectors,
+host scalar publication, density mirrors, CPU finite-range fields, and CPU
+Broyden remain. Evidence:
+`metadata/hfb745_force_family_scalar_host_packet_bulk.json`.
+
+Previous validation increment: HFB-744 converts the HFB-742 clean non-D1S
 force-family QP boundary from full-column republish into a compact scalar host
 packet. HFB-743 first rejects the narrower hypothesis that CPU-order ALambda
 alone repairs D1 (`energy=-456.375807`, `33/24`, `row_status=1`). HFB-744 then
@@ -5529,6 +5546,13 @@ Immediate next milestone:
   drops by about `73-74%` versus HFB-742 clean full-QP republish. This is
   default-off and unpromoted because scalar publication is still CPU-owned and
   the compact packet must be batched/device-owned before it is a real speedup.
+- [x] HFB-745: bulk-copy the HFB-744 compact scalar host packet without changing
+  the diagonalization boundary. Cr50 D1/D1p/D1N remain exact at `24/24`,
+  `24/24`, and `28/28`; scalar transfer calls drop by about `94%`, transfer
+  time drops from roughly `2.0-2.5 s` to `0.6-0.8 s`, and elapsed improves to
+  `15.5/15.0/17.7 s`. The metadata-batch sub-hypothesis is rejected by a late
+  segfault, so the hidden host-eigenvector dependency must be mapped before
+  removing `hfbdiag.full_eigenvectors`.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

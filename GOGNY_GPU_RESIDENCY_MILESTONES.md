@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-744 replaces the HFB-742 clean full-QP republish
+Latest compact update: HFB-745 bulk-copies the HFB-744 non-D1S force-family
+compact scalar host packet while preserving HFB-744 diagonalization semantics.
+The rejected first attempt let HFB-744 use metadata-batch HFBdiag and crashed
+late (`status=-11`), proving that the current diagnostic still has a hidden
+host-eigenvector publication dependency. The accepted path keeps per-block
+diagonalization, defers `pn/Eqp` publication, and copies each scalar array in
+bulk. Cr50 D1/D1p/D1N remain exact against CPU (`24/24`, `24/24`, `28/28`) with
+the same compact D2H bytes as HFB-744, while elapsed improves from
+`23.0/22.4/26.8 s` to `15.5/15.0/17.7 s`. This is still default-off and
+unpromoted because scalar publication and other fixed-point boundaries remain
+host-owned. Evidence: `metadata/hfb745_force_family_scalar_host_packet_bulk.json`.
+
+Previous compact update: HFB-744 replaces the HFB-742 clean full-QP republish
 diagnostic with a compact scalar host-packet diagnostic for built-in non-D1S
 D1/D1p/D1N. HFB-743 shows that CPU-order ALambda alone does not fix D1
 (`energy=-456.375807`, `33/24`, `row_status=1`). HFB-744 copies only resident

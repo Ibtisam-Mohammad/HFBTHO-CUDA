@@ -784,6 +784,11 @@
       "pattern": "^HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET$",
       "status": "unsafe-probe",
       "note": "Default-off HFB744 diagnostic that keeps live QP/device RKAK residency while copying only compact non-D1S force-family QP scalar metadata to the CPU scalar loop; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB745 diagnostic that keeps the HFB744 non-D1S force-family diagonalization boundary but replaces per-block compact pn/Eqp D2H with bulk scalar host-packet copies; not promotion evidence."
     }
   ]
 }

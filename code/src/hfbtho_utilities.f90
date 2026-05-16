@@ -475,6 +475,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb743_force_family_scalar_cpu_order_enabled = .False.
   Logical, Save :: hfb744_force_family_scalar_host_packet_initialized = .False.
   Logical, Save :: hfb744_force_family_scalar_host_packet_enabled = .False.
+  Logical, Save :: hfb745_force_family_scalar_host_packet_bulk_initialized = .False.
+  Logical, Save :: hfb745_force_family_scalar_host_packet_bulk_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5000,6 +5002,24 @@ Contains
     Call init_hfb744_force_family_scalar_host_packet()
     hfb744_force_family_scalar_host_packet_is_enabled = hfb744_force_family_scalar_host_packet_enabled
   End Function hfb744_force_family_scalar_host_packet_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family scalar host-packet bulk diagnostic
+  !=======================================================================
+  Subroutine init_hfb745_force_family_scalar_host_packet_bulk()
+    If(hfb745_force_family_scalar_host_packet_bulk_initialized) Return
+
+    hfb745_force_family_scalar_host_packet_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK', &
+         hfb745_force_family_scalar_host_packet_bulk_enabled)
+    hfb745_force_family_scalar_host_packet_bulk_initialized = .True.
+  End Subroutine init_hfb745_force_family_scalar_host_packet_bulk
+  !=======================================================================
+  !> True only for unsafe HFB745 batched scalar host-publication runs
+  !=======================================================================
+  Logical Function hfb745_force_family_scalar_host_packet_bulk_is_enabled()
+    Call init_hfb745_force_family_scalar_host_packet_bulk()
+    hfb745_force_family_scalar_host_packet_bulk_is_enabled = hfb745_force_family_scalar_host_packet_bulk_enabled
+  End Function hfb745_force_family_scalar_host_packet_bulk_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

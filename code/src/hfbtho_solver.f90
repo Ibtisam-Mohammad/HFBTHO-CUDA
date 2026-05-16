@@ -3214,6 +3214,7 @@ Contains
 	                                           hfb742_force_family_host_qp_republish_is_enabled, &
 	                                           hfb743_force_family_scalar_cpu_order_is_enabled, &
 	                                           hfb744_force_family_scalar_host_packet_is_enabled, &
+	                                           hfb745_force_family_scalar_host_packet_bulk_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3345,7 +3346,8 @@ Contains
     Logical :: zero_temp_static_alambda_fused_allowed, zero_temp_static_alambda_fused_ready, &
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
     Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active, &
-               hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active
+               hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active, &
+               hfb745_force_family_scalar_host_packet_bulk_active, hfb745_force_family_scalar_host_packet_bulk_ready
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -3355,15 +3357,16 @@ Contains
 	                    brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
 		                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair, &
 	                    fixed_txn_input_idx, final_canonical_packet_mode, small_final_canonical_bulk_metadata_count, &
-		                    small_final_canonical_packet_bulk_size, small_final_canonical_packet_diag_offset, &
-		                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
-		                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
-		                    small_final_canonical_packet_idx, thermal_final_min_packet_bulk_size, &
-		                    thermal_final_min_src_offset, thermal_final_min_dst_offset, &
-		                    thermal_final_min_entry_size, thermal_final_full_entry_size, &
-		                    thermal_final_min_meta_offset, final_qp_vu_eval_bulk_size, &
-		                    final_qp_vu_eval_bulk_diag_offset, final_qp_vu_eval_bulk_block_offset, &
-		                    final_qp_vu_eval_bulk_entry_size, final_qp_vu_eval_bulk_idx, hfb513_qp_elems
+			                    small_final_canonical_packet_bulk_size, small_final_canonical_packet_diag_offset, &
+			                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
+			                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
+			                    small_final_canonical_packet_idx, thermal_final_min_packet_bulk_size, &
+			                    thermal_final_min_src_offset, thermal_final_min_dst_offset, &
+			                    thermal_final_min_entry_size, thermal_final_full_entry_size, &
+			                    thermal_final_min_meta_offset, final_qp_vu_eval_bulk_size, &
+			                    final_qp_vu_eval_bulk_diag_offset, final_qp_vu_eval_bulk_block_offset, &
+			                    final_qp_vu_eval_bulk_entry_size, final_qp_vu_eval_bulk_idx, hfb513_qp_elems, &
+			                    hfb745_force_family_scalar_host_packet_bulk_count
 	    Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
 	    Integer(ipr), Save :: small_final_packet_compact_bulk_capacity = 0
 	    Integer(ipr), Save :: small_final_packet_bulk_host_capacity = 0
@@ -3461,8 +3464,9 @@ Contains
 	                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
 	                             qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
 		                             qp_lambda_history_sums(:), &
-			                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_metadata_pair(:), &
-		                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
+				                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_metadata_pair(:), &
+			                             hfb745_force_family_scalar_host_pn(:), hfb745_force_family_scalar_host_eval(:), &
+			                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
@@ -4099,6 +4103,18 @@ Contains
             'use_device=', use_device_hfb_build
        Call Flush(6)
     End If
+    hfb745_force_family_scalar_host_packet_bulk_active = hfb744_force_family_scalar_host_packet_active .And. &
+         hfb745_force_family_scalar_host_packet_bulk_is_enabled()
+    hfb745_force_family_scalar_host_packet_bulk_ready = .False.
+    If(hfb745_force_family_scalar_host_packet_bulk_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,4(a,i0,1x),5(a,l1,1x))') '[HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+            'scalar_host_packet=', hfb744_force_family_scalar_host_packet_is_enabled(), &
+            'bulk=', hfb745_force_family_scalar_host_packet_bulk_is_enabled(), &
+            'takeover=', takeover_enabled, 'qp_sync=', qpvec_device_sync_enabled, &
+            'use_device=', use_device_hfb_build
+       Call Flush(6)
+    End If
     block_hfbdiag_wel_active_tuple_store = block_hfbdiag_wel_active_tuple_store .And. &
          use_device_hfb_build .And. qpvec_device_sync_enabled
     block_hfbdiag_wel_lambda_history_store = block_hfbdiag_wel_lambda_history_store .And. &
@@ -4431,10 +4447,14 @@ Contains
 		       small_final_canonical_tiny_full_packet_chain = .False.
 		       large_final_canonical_tiny_full_packet_bulk = .False.
 		       large_final_canonical_report_only_packet_bulk = .False.
-	       small_final_icoum4_min_packet_default_chain = .False.
-	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
-	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
-	       If(Allocated(small_final_metadata_pair)) Deallocate(small_final_metadata_pair)
+		       small_final_icoum4_min_packet_default_chain = .False.
+		       hfb745_force_family_scalar_host_packet_bulk_ready = .False.
+		       hfb745_force_family_scalar_host_packet_bulk_count = 0
+		       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
+		       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
+		       If(Allocated(small_final_metadata_pair)) Deallocate(small_final_metadata_pair)
+		       If(Allocated(hfb745_force_family_scalar_host_pn)) Deallocate(hfb745_force_family_scalar_host_pn)
+		       If(Allocated(hfb745_force_family_scalar_host_eval)) Deallocate(hfb745_force_family_scalar_host_eval)
 	       trace_gpu_seconds = zero
        trace_cpu_seconds = zero
        trace_loop_seconds = zero
@@ -5492,7 +5512,8 @@ Contains
 	                      Call gogny_qp_solver_shadow_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
 	                           nhhph, nhhpp, qpmeta_diag_offset, buffer, d_qp_pn_active, d_qp_eval_active, Main_State%d_brin)
 	                   End If
-	                   If(ier == 0 .And. hfb744_force_family_scalar_host_packet_active) Then
+	                   If(ier == 0 .And. hfb744_force_family_scalar_host_packet_active .And. &
+	                        (.Not. hfb745_force_family_scalar_host_packet_bulk_active)) Then
 	                      If(Allocated(qp_pn)) Deallocate(qp_pn)
 	                      If(Allocated(qp_eval)) Deallocate(qp_eval)
 	                      Allocate(qp_pn(nd), qp_eval(nd))
@@ -6785,13 +6806,47 @@ Contains
        If(hfbdiag_trace_enabled_local) Then
           Call system_clock(trace_loop_end)
           trace_loop_seconds = Real(trace_loop_end - trace_loop_start, pr) / Real(trace_count_rate, pr)
-	          Write(*,'(a,8(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] diag_done', ' iter=', iiter, ' it=', it, &
-	               ' inner=', inner(it), ' blocks=', trace_loop_blocks, ' gpu_calls=', trace_gpu_calls, ' metadata=', trace_metadata_calls, &
-	               ' qp_columns=', trace_qpcol_calls, ' full=', trace_full_calls, ' gpu_seconds=', trace_gpu_seconds, ' cpu_seconds=', trace_cpu_seconds, &
-	               ' elapsed_seconds=', trace_loop_seconds
-	          Call Flush(6)
-	       End If
-	       If(small_final_canonical_bulk_metadata .And. qpmeta_diag_offset > 0) Then
+		          Write(*,'(a,8(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] diag_done', ' iter=', iiter, ' it=', it, &
+		               ' inner=', inner(it), ' blocks=', trace_loop_blocks, ' gpu_calls=', trace_gpu_calls, ' metadata=', trace_metadata_calls, &
+		               ' qp_columns=', trace_qpcol_calls, ' full=', trace_full_calls, ' gpu_seconds=', trace_gpu_seconds, ' cpu_seconds=', trace_cpu_seconds, &
+		               ' elapsed_seconds=', trace_loop_seconds
+		          Call Flush(6)
+		       End If
+		       If(hfb745_force_family_scalar_host_packet_bulk_active .And. (qpmeta_diag_offset > 0) .And. &
+		            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
+		          hfb745_force_family_scalar_host_packet_bulk_count = qpmeta_diag_offset
+		          If(hfb745_force_family_scalar_host_packet_bulk_count > 0) Then
+		             Allocate(hfb745_force_family_scalar_host_pn(hfb745_force_family_scalar_host_packet_bulk_count), &
+		                  hfb745_force_family_scalar_host_eval(hfb745_force_family_scalar_host_packet_bulk_count))
+		             hfb745_force_family_scalar_host_pn = zero
+		             hfb745_force_family_scalar_host_eval = zero
+		             Call gpu_transfer_audit_begin(audit_t0)
+		             Call gpu_get_matrix_d2h(Int(hfb745_force_family_scalar_host_packet_bulk_count, C_Int), 1_C_Int, &
+		                  d_qp_pn_active, hfb745_force_family_scalar_host_pn)
+		             Call gpu_transfer_audit_end('hfb745.force_family_scalar.pn_bulk', 'D2H', &
+		                  Int(hfb745_force_family_scalar_host_packet_bulk_count, i8) * 8_i8, audit_t0)
+		             Call gpu_transfer_audit_begin(audit_t0)
+		             Call gpu_get_matrix_d2h(Int(hfb745_force_family_scalar_host_packet_bulk_count, C_Int), 1_C_Int, &
+		                  d_qp_eval_active, hfb745_force_family_scalar_host_eval)
+		             Call gpu_transfer_audit_end('hfb745.force_family_scalar.eval_bulk', 'D2H', &
+		                  Int(hfb745_force_family_scalar_host_packet_bulk_count, i8) * 8_i8, audit_t0)
+		             hfb745_force_family_scalar_host_packet_bulk_ready = .True.
+		             If(gogny_residency_trace_enabled_local) Then
+		                Write(*,'(a,6(a,i0,1x),a,l1,4(a,es24.16,1x))') &
+		                     '[HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK_READY]', &
+		                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'count=', &
+		                     hfb745_force_family_scalar_host_packet_bulk_count, 'nb=', NB, &
+		                     'qpmeta_offset=', qpmeta_diag_offset, &
+		                     'ready=', hfb745_force_family_scalar_host_packet_bulk_ready, &
+		                     'pn_sum=', Sum(hfb745_force_family_scalar_host_pn), &
+		                     'eval_sum=', Sum(hfb745_force_family_scalar_host_eval), &
+		                     'pn_first=', hfb745_force_family_scalar_host_pn(1), &
+		                     'eval_first=', hfb745_force_family_scalar_host_eval(1)
+		                Call Flush(6)
+		             End If
+		          End If
+		       End If
+		       If(small_final_canonical_bulk_metadata .And. qpmeta_diag_offset > 0) Then
 	          small_final_canonical_bulk_metadata_count = qpmeta_diag_offset
 	          Allocate(small_final_metadata_pn(small_final_canonical_bulk_metadata_count), &
 	               small_final_metadata_eval(small_final_canonical_bulk_metadata_count))
@@ -7287,14 +7342,28 @@ Contains
 	                  large_final_canonical_report_only_block
 	             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak
 	          End If
-			          qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
-	               ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
-	               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
-	               (numberCons == 0) .And. &
-	               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
-	               ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
-	               ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))))
-	          If(small_final_canonical_metadata_only .And. small_final_canonical_bulk_metadata_ready) Then
+				          qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
+		               ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
+		               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
+		               (numberCons == 0) .And. &
+		               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
+		               ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
+		               ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))))
+		          If(hfb745_force_family_scalar_host_packet_bulk_ready) Then
+		             If(qpmeta_block_offset + nd <= hfb745_force_family_scalar_host_packet_bulk_count) Then
+		                allevvk(ib)%arr(1:nd) = &
+		                     hfb745_force_family_scalar_host_pn(qpmeta_block_offset+1:qpmeta_block_offset+nd)
+		                allevvk(ib)%arr(nd+1:nhfb) = &
+		                     hfb745_force_family_scalar_host_eval(qpmeta_block_offset+1:qpmeta_block_offset+nd)
+		             Else
+		                ierror_flag = ierror_flag + 1
+		                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
+		                     'STOP: HFB745 force-family scalar host-packet bulk bounds at it/ib/offset/nd=', &
+		                     it, ib, qpmeta_block_offset, nd
+		                Return
+		             End If
+		          End If
+		          If(small_final_canonical_metadata_only .And. small_final_canonical_bulk_metadata_ready) Then
 	             If(qpmeta_block_offset + nd <= small_final_canonical_bulk_metadata_count) Then
 	                allevvk(ib)%arr(1:nd) = small_final_metadata_pn(qpmeta_block_offset+1:qpmeta_block_offset+nd)
 	                allevvk(ib)%arr(nd+1:nhfb) = small_final_metadata_eval(qpmeta_block_offset+1:qpmeta_block_offset+nd)

@@ -1,0 +1,174 @@
+{
+  "id": "HFB-745",
+  "title": "Bulk the non-D1S force-family compact scalar host packet",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "context": {
+    "parent": "HFB-744",
+    "summary": "HFB-744 restored D1/D1p/D1N CPU parity without full QP-column republish, but it copied pn and Eqp block-by-block. That reduced D2H bytes but left thousands of tiny D2H calls and worse elapsed time.",
+    "physics_position": "The CPU-compatible scalar publication boundary must remain intact until the active scalar tuple is fully device-owned. The safe performance step is therefore to preserve the HFB-744 diagonalization/scalar semantics while changing only the packet granularity."
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "changes": [
+      "Added HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK as a default-off unsafe probe layered on HFB744.",
+      "Kept the HFB744 per-block diagonalization and host publication boundary unchanged; HFB745 does not enable the metadata batch path.",
+      "Deferred compact pn/Eqp scalar publication until after all blocks have written device scalar metadata, then copied each scalar array back in one bulk D2H operation per hfbdiag normalization pass.",
+      "The second pass fills allevvk from the bulk scalar host packet before the existing CPU scalar loop consumes pn/Eqp."
+    ],
+    "policy": "HFB745 is labelled unsafe-probe. It is diagnostic performance progress, not production force-family promotion."
+  },
+  "rejected_attempt": {
+    "mode": "metadata batch plus bulk scalar packet",
+    "output": "audit_runs/hfb745_force_family_scalar_host_packet_bulk_ref_20260516",
+    "case": "cr50_d1_n08_nocoul",
+    "status": -11,
+    "solver_status": "ended_marker_missing",
+    "rows": "5/24",
+    "elapsed_sec": 16.1,
+    "h2d_mib": 0.940,
+    "d2h_mib": 8.552,
+    "diagnosis": "Rejected. Re-enabling the metadata batch removed per-block host eigenvector publication still implicitly needed by the current diagnostic boundary and caused a late hfbdiag segfault. HFB745 was narrowed to scalar copy granularity only."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 178,
+        "elapsed_sec": 2.136
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+        "status": "pass",
+        "elapsed": "1:18.10",
+        "maxrss_kb": 648972,
+        "warning": "Known CUDA warning: hfbtho_gpu_kernels.cu(2367) unused iz_abdc"
+      }
+    ],
+    "reference_checked_hfb745": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb745_force_family_scalar_host_packet_bulk_v2_ref_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-7,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 15.5,
+        "wrapper_elapsed": "0:15.74",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.940,
+        "d2h_mib": 12.054,
+        "transfer_time_sec": 0.641034,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb745.force_family_scalar.pn_bulk 1.1 MiB/912x",
+          "D2H:hfb745.force_family_scalar.eval_bulk 1.1 MiB/912x"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb745_force_family_scalar_host_packet_bulk_v2_ref_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.831495e-10,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 15.0,
+        "wrapper_elapsed": "0:14.84",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.940,
+        "d2h_mib": 11.963,
+        "transfer_time_sec": 0.613135,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb745.force_family_scalar.pn_bulk 1.1 MiB/876x",
+          "D2H:hfb745.force_family_scalar.eval_bulk 1.1 MiB/876x"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb745_force_family_scalar_host_packet_bulk_v2_ref_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.583800e-11,
+        "rows": "28/28",
+        "row_status": 0,
+        "elapsed_sec": 17.7,
+        "wrapper_elapsed": "0:19.69",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.103,
+        "d2h_mib": 13.463,
+        "transfer_time_sec": 0.752671,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb745.force_family_scalar.pn_bulk 1.3 MiB/1045x",
+          "D2H:hfb745.force_family_scalar.eval_bulk 1.3 MiB/1045x"
+        ]
+      }
+    ],
+    "delta_against_hfb744": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "hfb744_elapsed_sec": 23.0,
+        "hfb745_elapsed_sec": 15.5,
+        "hfb744_transfer_time_sec": 2.025163,
+        "hfb745_transfer_time_sec": 0.641034,
+        "scalar_calls_before": "15504 pn + 15504 eval",
+        "scalar_calls_after": "912 pn_bulk + 912 eval_bulk"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "hfb744_elapsed_sec": 22.4,
+        "hfb745_elapsed_sec": 15.0,
+        "hfb744_transfer_time_sec": 2.043392,
+        "hfb745_transfer_time_sec": 0.613135,
+        "scalar_calls_before": "14892 pn + 14892 eval",
+        "scalar_calls_after": "876 pn_bulk + 876 eval_bulk"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "hfb744_elapsed_sec": 26.8,
+        "hfb745_elapsed_sec": 17.7,
+        "hfb744_transfer_time_sec": 2.540186,
+        "hfb745_transfer_time_sec": 0.752671,
+        "scalar_calls_before": "17765 pn + 17765 eval",
+        "scalar_calls_after": "1045 pn_bulk + 1045 eval_bulk"
+      }
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "classification": "unsafe diagnostic performance/residency improvement",
+    "performance_position": "HFB745 keeps HFB744's compact D2H byte volume and CPU-equivalent trajectory, while cutting scalar-copy call counts by about 94 percent and reducing representative elapsed time by about 31-34 percent relative to HFB744.",
+    "remaining_boundary": "The path is still not full force-family residency. hfbdiag.full_eigenvectors remains, scalar publication is still host-owned, density mirrors remain, and finite-range fields/Broyden are still CPU-bound."
+  },
+  "next_steps": [
+    "Promote no default behavior from HFB745; keep it an unsafe probe until the active scalar tuple is device-owned.",
+    "Replace the host scalar publication loop with a resident active scalar tuple that produces erhfb/drhfb/uk/sumnz/eqpmin/alnorm and feeds ALambda without pn/Eqp D2H.",
+    "Map the remaining hfbdiag.full_eigenvectors host dependency before attempting metadata-batch diagonalization again.",
+    "After active scalar ownership is resident, move density mirror, finite-range field, brout/brin feedback, and Broyden together as one force-family fixed-point transaction."
+  ]
+}
