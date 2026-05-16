@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-16 03:40 UTC
+Last updated: 2026-05-16 04:40 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -51,16 +51,18 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-701 extends the HFB-691 Broyden device gamma default to the large
-zero-temperature even-even D1S no-Coulomb envelope. Zr100 N20 remains exact
-(`46/46`, `energy=-1096.280225`) and Sn120 N20 remains exact (`94/94`,
-`energy=-1385.166935`) with `broyden.beta_work_dot_packet` and
-`broyden.gamma_vector` absent by default. Zr100 transfer is now
-`H2D/D2H=0.016/0.245 MiB`; Sn120 is `0.016/0.206 MiB`. The Cr50
-Coulomb-Gaussian guard remains exact (`45/45`) and still uses the historical
-beta/gamma packets, so the previously rejected `icou=-4` path is not promoted.
-This is a real resident Broyden transfer reduction for promoted large
-no-Coulomb cases; it does not repair the HFB-108 Coulomb-Gaussian tail blocker.
+HFB-702 bulk-stages the existing large final-canonical report-only packets for
+the promoted zero-temperature even-even D1S no-Coulomb envelope. This preserves
+the already validated report-only and vanishing-report physics packets; it only
+changes how the packets cross the device/host boundary. Zr100 N20 remains exact
+(`46/46`, `energy=-1096.280225`, final observable diff `2.159595e-09`) and
+its final packet traffic changes from `hfbdiag.final_canonical_packet=76x` to
+`hfbdiag.large_final_packet_bulk=2x` plus six tiny legacy tail packets. Sn120
+N20 remains exact (`94/94`, `energy=-1385.166935`, final observable diff
+`4.813501e-10`) and changes from `hfbdiag.final_canonical_packet=74x` to
+`hfbdiag.large_final_packet_bulk=2x` plus three tiny legacy tail packets. The
+Cr50 `icou=2` and `icou=-4` regressions remain exact, and the `icou=-4`
+Coulomb-Gaussian guard remains explicitly excluded.
 
 ## Single Method
 
@@ -324,7 +326,7 @@ publication claim.
 | ID | Capability | State | Progress | Next acceptance gate |
 |---|---|---|---:|---|
 | M0 | Governance, references, telemetry, env policy | Stable | 95% | Audit, policy, validation hygiene, and default-path tests stay green after every change. |
-| M1 | Large even-even D1S no-Coulomb | Promoted with limits | 80% | Zr100/Sn120 remain strict-row clean while one-shot boundaries or timing overhead are reduced. |
+| M1 | Large even-even D1S no-Coulomb | Promoted with limits | 82% | Zr100/Sn120 remain strict-row clean while one-shot boundaries or timing overhead are reduced. |
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like no-Coulomb cases pass strict rows with no repeated density D2H and no CPU residual substitution. |
 | M3 | Small D1S positive Coulomb `icou=2` | Promoted with limits | 75% | Add independent cases/repeats without case-specific switches. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Branch passes strict rows, components, final observables, transfer ceiling, and timing gate twice. |
@@ -334,8 +336,8 @@ publication claim.
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, chemical-potential feedback, and Broyden are device-owned. |
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked density, residual map, lambda trajectory, and final state reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint vectors and collective/projection observables are resident or explicitly one-shot. |
-| M11 | Final observables, canonical basis, reporting | Partial | 55% | Hot-loop observables are device-produced; remaining host output is one-shot and non-feedback. |
-| M12 | Performance, burst reduction, kernel overhead | Partial | 64% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
+| M11 | Final observables, canonical basis, reporting | Partial | 57% | Hot-loop observables are device-produced; remaining host output is one-shot and non-feedback. |
+| M12 | Performance, burst reduction, kernel overhead | Partial | 66% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
 | M13 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist

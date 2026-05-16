@@ -4602,8 +4602,8 @@ Immediate next milestone:
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked densities, residual map, lambda trajectory, and final reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
-| M12 | Final observables/reporting | Partial | 63% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
-| M13 | Performance and burst reduction | Partial | 73% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M12 | Final observables/reporting | Partial | 65% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
+| M13 | Performance and burst reduction | Partial | 74% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
 | M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -6127,7 +6127,53 @@ promoted `icou=2` and thermal envelopes. It is not HFB-108 promotion and does
 not reduce the dominant Cr50 `icou=-4` `densit.ro_dj_bulk` /
 `state.field_arrays_d1s_compact_no_pair_bulk` boundary.
 
-## Latest Follow-Up: HFB-701 Large No-Coulomb Broyden Gamma
+## Latest Follow-Up: HFB-702 Bulk Large Final Packets
+
+HFB-702 bulk-stages the already validated large final-canonical report-only
+packet contract through the persistent `d_small_final_packet_bulk` device
+buffer. This targets the promoted large zero-temperature even-even D1S
+no-Coulomb envelope only: `n00 > 12`, `icou == 0`, no Coulomb-Gaussian branch,
+no temperature, no READ/WEL, no blocking, no constraints, no projection-like
+runtime, no fit, no collective inertia, no fission fragments, no canonical
+wavefunction output path, and the existing large HFBdiag/report-only ownership
+must be active.
+
+The implementation does not introduce a new physics shortcut. Normal paired
+report-only blocks still use packet mode 4 (`9*nd` scalars), vanishing-pairing
+report-only blocks still use packet mode 5 (`6*nd` scalars), and the tiny
+mode-0 canonical-tail blocks remain on the old per-block path. The change is
+only the D2D staging plus one bulk D2H publication per isospin/species packet
+sweep.
+
+Validation:
+
+- Policy/build: `PYTHONPATH=tools python3 -m unittest
+  tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py`
+  passes `157/157` in `0:02.46`; GPU rebuild passes in `1:18.89`, max RSS
+  `629148 KB`, with only the known CUDA `iz_abdc` warning.
+- Zr100 N20 D1S no-Coulomb default against HFB-701 remains exact `46/46`,
+  `energy=-1096.280225`, final observable diff `2.159595e-09`, sustained GPU,
+  `H2D/D2H=0.016/0.245 MiB`. Final packet traffic is now
+  `D2H:hfbdiag.large_final_packet_bulk:0.243 MiB/2x`, with only six tiny
+  `hfbdiag.final_canonical_packet` tail calls left.
+- Sn120 N20 D1S no-Coulomb default against HFB-701 remains exact `94/94`,
+  `energy=-1385.166935`, final observable diff `4.813501e-10`, sustained GPU,
+  `H2D/D2H=0.016/0.206 MiB`. Final packet traffic is now
+  `D2H:hfbdiag.large_final_packet_bulk:0.203 MiB/2x`, with only three tiny
+  `hfbdiag.final_canonical_packet` tail calls left.
+- Cr50 D1S `icou=2` regression remains exact `26/26`,
+  `H2D/D2H=0.023/0.024 MiB`, and stays on the existing small-final bulk path.
+- Cr50 D1S `icou=-4` guard regression remains exact `45/45`,
+  `H2D/D2H=1.041/1.064 MiB`, no `hfbdiag.large_final_packet_bulk` label is
+  present, and the historical beta/gamma packets remain present.
+
+This is accepted as a launch/copy-count and final-reporting residency cleanup
+for promoted large no-Coulomb D1S cases. It intentionally does not claim a byte
+volume reduction because the same host-visible final report payload is still
+published once at the output boundary. It does not repair the HFB-108
+Coulomb-Gaussian tail blocker.
+
+## Previous Follow-Up: HFB-701 Large No-Coulomb Broyden Gamma
 
 HFB-701 extends the same HFB-691 device gamma Broyden source default to the
 large zero-temperature even-even D1S no-Coulomb envelope. The guard requires
