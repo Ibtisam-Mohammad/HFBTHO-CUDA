@@ -1,0 +1,157 @@
+{
+  "hfb": 751,
+  "title": "Default-off non-D1S zero-pairing ALambda nth/nth+1 pair packet",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-751 preserves the HFB-748 non-D1S zero-pairing ALambda boundary but replaces two scalar D2H readbacks for the nth and nth+1 sorted reference energies with one paired D2H packet. This reduces synchronization count in the force-family normalization path without changing density, Broyden, or finite-range ownership.",
+  "physics_assumption": "For built-in non-D1S zero pairing, the chemical potential is al=0.5*(e_ntz+e_ntz_next), where ntz=tz/2 and the energies are selected from the same resident device QP scalar metadata. HFB-751 computes both selected energies in one insertion-selection pass and copies the same two scalars together.",
+  "gate": {
+    "env": "HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK",
+    "default": false,
+    "policy": "unsafe-probe",
+    "active_when": [
+      "the HFB748 force-family device-scalar normalization pass is active",
+      "HFB751 env is explicitly enabled",
+      "the ALambda branch is the non-D1S zero-pairing branch",
+      "ntz < kl, so both nth and nth+1 selected energies are required"
+    ]
+  },
+  "source_changes": [
+    "Added hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() and policy/test coverage.",
+    "Added gpu_qp_last_bound_zero_temp_pair_metadata() and CUDA entry point gpu_qp_last_bound_zero_temp_pair().",
+    "Added a single-thread device insertion selector that keeps the first nth+1 sorted energies and returns nth/nth+1 together.",
+    "Changed only the HFB748 force-family zero-pairing ALambda call site to request the optional paired path."
+  ],
+  "validation": {
+    "commands": {
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "small_d1": "python3 tools/gpu_serial_run.py --name hfb751_cr50_d1 --log-root audit_runs/hfb751_zero_pairing_alambda_pair_bulk_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb751_zero_pairing_alambda_pair_bulk_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1",
+      "d1p": "python3 tools/gpu_serial_run.py --name hfb751_cr50_d1p --log-root audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1",
+      "d1n": "python3 tools/gpu_serial_run.py --name hfb751_cr50_d1n --log-root audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 184,
+      "elapsed_seconds": 2.408
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:23.73",
+      "maxrss_kb": 654040,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb751_zero_pairing_alambda_pair_bulk_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 16.6,
+        "wrapper_elapsed_seconds": 18.675,
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.932676e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 56.4,
+        "gpu_max_util_pct": 72,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.242,
+        "transfer_time_sec": 0.709126,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 14.9,
+        "wrapper_elapsed_seconds": 16.985,
+        "energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.023182e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 62.3,
+        "gpu_max_util_pct": 72,
+        "gpu_burst_count": 1,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.240,
+        "transfer_time_sec": 0.694599,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.6,
+        "wrapper_elapsed_seconds": 19.792,
+        "energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 61.9,
+        "gpu_max_util_pct": 71,
+        "gpu_burst_count": 1,
+        "H2D_MiB": 1.889,
+        "D2H_MiB": 9.341,
+        "transfer_time_sec": 0.813270,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.5MiB/28x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:1.1MiB/27x"
+      }
+    ],
+    "fatal_marker_scan": {
+      "status": "passed",
+      "patterns": "STOP|NaN|CUDA Error|fatal|CUSOLVER|SIGSEGV",
+      "roots": [
+        "audit_runs/hfb751_zero_pairing_alambda_pair_bulk_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "audit_runs/hfb751_zero_pairing_alambda_pair_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul"
+      ]
+    }
+  },
+  "transfer_delta_vs_hfb750": {
+    "cr50_d1": {
+      "baseline_run": "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+      "accepted_run": "audit_runs/hfb751_zero_pairing_alambda_pair_bulk_20260516/gpu-audit/cr50_d1_n08_nocoul",
+      "old_labels": "hfbdiag.alambda_zero_pairing_nth + hfbdiag.alambda_zero_pairing_nth_next",
+      "old_call_count": 1732,
+      "old_MiB": 0.014,
+      "old_time_sec": 0.263,
+      "new_label": "hfb751.alambda_zero_pairing_pair_bulk",
+      "new_call_count": 866,
+      "new_MiB": 0.013,
+      "new_time_sec": 0.133,
+      "transfer_time_sec_before": 0.833299,
+      "transfer_time_sec_after": 0.709126
+    },
+    "cr50_d1p": {
+      "old_call_count": 1660,
+      "old_time_sec": 0.250,
+      "new_call_count": 830,
+      "new_time_sec": 0.132,
+      "transfer_time_sec_before": 0.816405,
+      "transfer_time_sec_after": 0.694599
+    },
+    "cr50_d1n": {
+      "old_call_count": 1982,
+      "old_time_sec": 0.262,
+      "new_call_count": 991,
+      "new_time_sec": 0.162,
+      "transfer_time_sec_before": 0.923590,
+      "transfer_time_sec_after": 0.813270
+    },
+    "interpretation": "The byte total is intentionally almost unchanged because the same two scalar energies are still published. The improvement is halving the ALambda selected-energy D2H synchronization count on this path."
+  },
+  "remaining_boundaries": [
+    "hfbdiag.qp_static_zero_temp_reduction_packet remains a many-call scalar synchronization owner.",
+    "Full density host publication remains the dominant byte owner.",
+    "CPU Broyden/mixing and finite-range host field consumers remain the hard residency blockers."
+  ]
+}

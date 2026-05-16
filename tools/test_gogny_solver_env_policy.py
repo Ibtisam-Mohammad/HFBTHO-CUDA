@@ -3588,7 +3588,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. large_final_canonical_scalar_metadata_pass) .And. &", solver)
         self.assertIn("(.Not. small_final_canonical_scalar_metadata_pass) .And. &", solver)
         self.assertIn("(.Not. thermal_final_canonical_scalar_metadata_pass)) Then", solver)
-        self.assertIn("Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)", solver)
+        self.assertIn("Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr, &", solver)
+        self.assertIn(".False., hfb748_force_family_device_scalar_norm_pass .And. &", solver)
         self.assertIn("validation-opt-in", policy_statuses)
 
     def test_hfb488_small_final_packet_can_skip_host_ak_only_with_device_j(self) -> None:
@@ -3915,6 +3916,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve)", solver)
         self.assertIn("hfb750.force_family_canonical_norm_qp_bulk", solver)
         self.assertIn("gpu_diagonalize_brin_block_qp_columns_to_device", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
+
+    def test_hfb751_force_family_zero_pairing_alambda_pair_bulk_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK")
+        }
+
+        self.assertIn("hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK'",
+            utilities,
+        )
+        self.assertIn("hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled", solver)
+        self.assertIn("hfb748_force_family_device_scalar_norm_pass .And. &", solver)
+        self.assertIn("zero_pairing_pair_bulk", solver)
+        self.assertIn("hfb751.alambda_zero_pairing_pair_bulk", solver)
+        self.assertIn("gpu_qp_last_bound_zero_temp_pair_metadata", bridge)
+        self.assertIn("gpu_qp_last_bound_zero_temp_pair", reductions)
         self.assertIn("unsafe-probe", policy_statuses)
 
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:

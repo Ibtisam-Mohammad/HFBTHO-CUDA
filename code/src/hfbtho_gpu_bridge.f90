@@ -1027,6 +1027,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_val
         End Subroutine gpu_qp_last_bound_zero_temp
 
+        Subroutine gpu_qp_last_bound_zero_temp_pair(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_vals) &
+            Bind(C, Name="gpu_qp_last_bound_zero_temp_pair")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl, nth
+            Real(C_Double), Value :: al_ref
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_last_bound_zero_temp_pair
+
         Function gpu_qp_last_bound_zero_temp_last_copy_bytes() Bind(C, Name="gpu_qp_last_bound_zero_temp_last_copy_bytes") Result(copy_bytes)
             Use Iso_C_Binding
             Integer(C_Long_Long) :: copy_bytes
@@ -2355,6 +2364,24 @@ Contains
       last_bound = Real(out_val, Kind=8)
       If (Present(copy_bytes)) copy_bytes = gpu_qp_last_bound_zero_temp_last_copy_bytes()
     End Subroutine gpu_qp_last_bound_zero_temp_metadata
+
+    Subroutine gpu_qp_last_bound_zero_temp_pair_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, &
+         last_bound, next_bound, copy_bytes)
+      Implicit None
+      Integer, Intent(In) :: kl, nth
+      Real(8), Intent(In) :: al_ref
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: last_bound, next_bound
+      Integer(C_Long_Long), Intent(Out), Optional :: copy_bytes
+      Real(C_Double) :: out_vals(2)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_last_bound_zero_temp_pair(Int(kl, C_Int), Real(al_ref, C_Double), Int(nth, C_Int), &
+           d_pn_all, d_qp_eval_all, out_vals)
+      last_bound = Real(out_vals(1), Kind=8)
+      next_bound = Real(out_vals(2), Kind=8)
+      If (Present(copy_bytes)) copy_bytes = gpu_qp_last_bound_zero_temp_last_copy_bytes()
+    End Subroutine gpu_qp_last_bound_zero_temp_pair_metadata
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block-local rk/ak shadow from device qp data

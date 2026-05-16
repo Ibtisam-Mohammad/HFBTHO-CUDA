@@ -814,6 +814,11 @@
       "pattern": "^HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK$",
       "status": "unsafe-probe",
       "note": "Default-off HFB750 diagnostic that preserves final-canonical host QP semantics for non-D1S force-family normalization passes while replacing per-block QP V/U/eigenvalue D2H with one bulk packet per pass; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB751 diagnostic that preserves non-D1S zero-pairing ALambda nth/nth+1 semantics while replacing two scalar D2H readbacks with one paired packet on the HFB748 force-family normalization path; not promotion evidence."
     }
   ]
 }

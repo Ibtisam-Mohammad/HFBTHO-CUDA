@@ -487,6 +487,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb749_force_family_full_density_mirror_bulk_enabled = .False.
   Logical, Save :: hfb750_force_family_canonical_norm_qp_bulk_initialized = .False.
   Logical, Save :: hfb750_force_family_canonical_norm_qp_bulk_enabled = .False.
+  Logical, Save :: hfb751_force_family_zero_pairing_alambda_pair_bulk_initialized = .False.
+  Logical, Save :: hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5120,6 +5122,25 @@ Contains
     Call init_hfb750_force_family_canonical_norm_qp_bulk()
     hfb750_force_family_canonical_norm_qp_bulk_is_enabled = hfb750_force_family_canonical_norm_qp_bulk_enabled
   End Function hfb750_force_family_canonical_norm_qp_bulk_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family zero-pairing ALambda pair packet
+  !=======================================================================
+  Subroutine init_hfb751_force_family_zero_pairing_alambda_pair_bulk()
+    If(hfb751_force_family_zero_pairing_alambda_pair_bulk_initialized) Return
+
+    hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK', &
+         hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled)
+    hfb751_force_family_zero_pairing_alambda_pair_bulk_initialized = .True.
+  End Subroutine init_hfb751_force_family_zero_pairing_alambda_pair_bulk
+  !=======================================================================
+  !> True only for unsafe HFB751 zero-pairing ALambda pair bulk runs
+  !=======================================================================
+  Logical Function hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled()
+    Call init_hfb751_force_family_zero_pairing_alambda_pair_bulk()
+    hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled = &
+         hfb751_force_family_zero_pairing_alambda_pair_bulk_enabled
+  End Function hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

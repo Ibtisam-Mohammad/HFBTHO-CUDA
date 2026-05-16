@@ -3220,6 +3220,7 @@ Contains
 	                                           hfb747_force_family_final_packet_is_enabled, &
 	                                           hfb748_force_family_device_scalar_norm_is_enabled, &
 	                                           hfb750_force_family_canonical_norm_qp_bulk_is_enabled, &
+	                                           hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -9873,7 +9874,9 @@ Contains
 			                  (.Not. hfb748_force_family_device_scalar_norm_pass)) Then
 			                Call ALambda(al,it,kl,thermal_device_ft_lambda)
 			             Else
-			                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
+			                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr, &
+			                     .False., hfb748_force_family_device_scalar_norm_pass .And. &
+			                     hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled())
 		             End If
 		          End If
           If(hfbdiag_trace_enabled_local) Then
@@ -11301,11 +11304,12 @@ Contains
 	  !> Zero-temperature GPU-assisted chemical-potential search based on
   !> device-resident qp scalar metadata.
   !=======================================================================
-  Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k,cpu_order)
+  Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k,cpu_order,zero_pairing_pair_bulk)
     Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_metadata, &
                            gpu_qp_alambda_zero_temp_metadata_cpu_order, &
                            gpu_qp_alambda_zero_temp_solve_oneblock_metadata, &
-                           gpu_qp_last_bound_zero_temp_metadata
+                           gpu_qp_last_bound_zero_temp_metadata, &
+                           gpu_qp_last_bound_zero_temp_pair_metadata
     Use, Intrinsic :: ISO_C_BINDING
     Use UNEDF, Only : CpV0
     Use HFBTHO, Only : tz, skyrme, do_print, iter_fail, ierror_flag, ierror_info
@@ -11316,18 +11320,31 @@ Contains
     Real(pr), Intent(In) :: al_ref
     Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
     Logical, Intent(In), Optional :: cpu_order
+    Logical, Intent(In), Optional :: zero_pairing_pair_bulk
 
     Integer(ipr) :: lit, iw, ntz, audit_t0, solve_status
     Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
     Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn,al_start, e_ntz, e_ntz_next
     Integer(C_Long_Long) :: alambda_copy_bytes
-    Logical :: use_cpu_order
+    Logical :: use_cpu_order, use_zero_pairing_pair_bulk
 
     xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
     use_cpu_order = .False.
     If(Present(cpu_order)) use_cpu_order = cpu_order
+    use_zero_pairing_pair_bulk = .False.
+    If(Present(zero_pairing_pair_bulk)) use_zero_pairing_pair_bulk = zero_pairing_pair_bulk
     If(CpV0(it-1) == zero .And. Trim(skyrme) /= 'D1S') Then
        ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
+       If(use_zero_pairing_pair_bulk .And. ntz < kl) Then
+          alambda_copy_bytes = 0_C_Long_Long
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_qp_last_bound_zero_temp_pair_metadata(kl, al_ref, ntz, d_pn_all, d_qp_eval_all, &
+               e_ntz, e_ntz_next, alambda_copy_bytes)
+          Call gpu_transfer_audit_end('hfb751.alambda_zero_pairing_pair_bulk', 'D2H', &
+               Int(alambda_copy_bytes, i8), audit_t0)
+          al = half*(e_ntz + e_ntz_next)
+          Return
+       End If
        alambda_copy_bytes = 0_C_Long_Long
        Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, ntz, d_pn_all, d_qp_eval_all, e_ntz, alambda_copy_bytes)

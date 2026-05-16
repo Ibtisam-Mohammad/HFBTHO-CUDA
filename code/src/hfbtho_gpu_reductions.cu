@@ -3313,6 +3313,38 @@ __global__ void k_qp_last_bound_zero_temp_select_insert(int kl, double al_ref, i
     d_out[0] = best[nth - 1];
 }
 
+__global__ void k_qp_last_bound_zero_temp_select_insert_pair(int kl, double al_ref, int nth,
+                                                             const double* d_pn_all,
+                                                             const double* d_qp_eval_all,
+                                                             double* d_out) {
+    if (blockIdx.x != 0 || threadIdx.x != 0 || nth <= 0) return;
+
+    const int nth_next = (nth < kl) ? (nth + 1) : nth;
+    if (nth_next > LAST_BOUND_INSERT_MAX_NTH) return;
+
+    double best[LAST_BOUND_INSERT_MAX_NTH];
+    for (int i = 0; i < nth_next; ++i) {
+        best[i] = 1.0e300;
+    }
+
+    for (int i = 0; i < kl; ++i) {
+        const double eqp = d_qp_eval_all[i];
+        const double pn = d_pn_all[i];
+        const double value = eqp * (1.0 - 2.0 * pn) + al_ref;
+        if (value < best[nth_next - 1]) {
+            int pos = nth_next - 1;
+            while (pos > 0 && value < best[pos - 1]) {
+                best[pos] = best[pos - 1];
+                --pos;
+            }
+            best[pos] = value;
+        }
+    }
+
+    d_out[0] = best[nth - 1];
+    d_out[1] = best[nth_next - 1];
+}
+
 extern "C" {
     void gpu_reductions_scratch_finalize() {
         if (d_last_bound_enb_cached != nullptr) {
@@ -3541,6 +3573,99 @@ extern "C" {
                          h_last_bound_enb_cached + (nth - 1),
                          h_last_bound_enb_cached + kl);
         *out_val = h_last_bound_enb_cached[nth - 1];
+    }
+
+    void gpu_qp_last_bound_zero_temp_pair(int kl, double al_ref, int nth,
+                                          double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        out_vals[1] = 0.0;
+        last_bound_copy_bytes = 0;
+        if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+        if (nth > kl) nth = kl;
+        const int nth_next = (nth < kl) ? (nth + 1) : nth;
+        const bool use_insert_device_select =
+            (kl <= 4096) && (nth_next <= LAST_BOUND_INSERT_MAX_NTH);
+        const size_t needed = (size_t)((kl > 2) ? kl : 2);
+
+        if (d_last_bound_enb_size_cached < needed) {
+            if (d_last_bound_enb_cached != nullptr) {
+                cudaFree(d_last_bound_enb_cached);
+                d_last_bound_enb_cached = nullptr;
+                d_last_bound_enb_size_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_last_bound_enb_cached, needed * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp_pair scratch allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+            d_last_bound_enb_size_cached = needed;
+        }
+
+        if (use_insert_device_select) {
+            k_qp_last_bound_zero_temp_select_insert_pair<<<1, 1>>>(
+                kl, al_ref, nth, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
+            cudaError_t err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp_pair insertion select failed: %s\n",
+                        cudaGetErrorString(err));
+                return;
+            }
+            err = cudaMemcpy(out_vals, d_last_bound_enb_cached, 2 * sizeof(double), cudaMemcpyDeviceToHost);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp_pair scalar insertion result copy failed: %s\n",
+                        cudaGetErrorString(err));
+                return;
+            }
+            last_bound_copy_bytes = (long long)(2 * sizeof(double));
+            return;
+        }
+
+        if (h_last_bound_enb_size_cached < (size_t)kl) {
+            double* resized = (double*)realloc(h_last_bound_enb_cached, (size_t)kl * sizeof(double));
+            if (resized == nullptr) {
+                fprintf(stderr, "Host Error: gpu_qp_last_bound_zero_temp_pair host scratch allocation failed\n");
+                if (h_last_bound_enb_cached != nullptr) {
+                    free(h_last_bound_enb_cached);
+                    h_last_bound_enb_cached = nullptr;
+                    h_last_bound_enb_size_cached = 0;
+                }
+                return;
+            }
+            h_last_bound_enb_cached = resized;
+            h_last_bound_enb_size_cached = (size_t)kl;
+        }
+
+        int threads = 256;
+        int blocks = (kl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_qp_last_bound_zero_temp_values<<<blocks, threads>>>(kl, al_ref, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp_pair values failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+
+        err = cudaMemcpy(h_last_bound_enb_cached, d_last_bound_enb_cached, (size_t)kl * sizeof(double), cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp_pair result copy failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+        last_bound_copy_bytes = (long long)kl * (long long)sizeof(double);
+
+        std::nth_element(h_last_bound_enb_cached,
+                         h_last_bound_enb_cached + (nth - 1),
+                         h_last_bound_enb_cached + kl);
+        out_vals[0] = h_last_bound_enb_cached[nth - 1];
+        if (nth_next == nth) {
+            out_vals[1] = out_vals[0];
+        } else {
+            std::nth_element(h_last_bound_enb_cached,
+                             h_last_bound_enb_cached + nth_next - 1,
+                             h_last_bound_enb_cached + kl);
+            out_vals[1] = h_last_bound_enb_cached[nth_next - 1];
+        }
     }
 
     void gpu_launch_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr_out) {
