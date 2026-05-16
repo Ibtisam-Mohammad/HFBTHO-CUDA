@@ -3967,6 +3967,58 @@ extern "C" {
         gpu_qp_static_zero_temp_reductions(n, d_pn_all + offset, d_qp_eval_all + offset, out_vals);
     }
 
+    void gpu_qp_static_zero_temp_alambda_solve_oneblock(int kl, int blocked_k, double al_ref,
+                                                        double al_in, double tz,
+                                                        double* d_pn_all, double* d_qp_eval_all,
+                                                        double* out_vals) {
+        if (out_vals == nullptr) return;
+        for (int i = 0; i < 5; ++i) out_vals[i] = 0.0;
+        out_vals[1] = 1.0e300;
+        out_vals[3] = al_in;
+        out_vals[4] = 2.0;
+        if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+
+        const int threads = 256;
+        const int blocks = (kl + threads - 1) / threads;
+        if (blocks != 1) return;
+
+        const size_t count = 5;
+        if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
+        double* d_out = d_qp_cpu_order_reduction_out_cached;
+
+        k_qp_static_zero_temp_reductions<<<1, threads, 3 * threads * sizeof(double)>>>(
+            kl, d_pn_all, d_qp_eval_all, d_out, d_out + 1, d_out + 2);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: fused QP static zero-temp reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        k_qp_alambda_zero_temp_solve_oneblock<<<1, threads, 2 * threads * sizeof(double)>>>(
+            kl, blocked_k, al_ref, al_in, tz, d_pn_all, d_qp_eval_all, d_out + 3);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: fused QP ALambda zero-temp one-block solve launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: fused QP static/ALambda zero-temp result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        for (int i = 0; i < 5; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];
+    }
+
     void gpu_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double al_ref, double al_curr,
                                             double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
         if (out_vals == nullptr) return;

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 10:17 UTC
+Last updated: 2026-05-16 10:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-726 removes the host from the default
+Latest validation increment: HFB-727 fuses the zero-temperature static QP
+metadata packet with the HFB-726 one-block ALambda solve packet for the normal
+even-even GPU scalar path when no blocking, trace, or final-canonical side path
+needs the old staging. The source deliberately reuses the accepted static
+one-block reduction kernel and accepted ALambda one-block solve kernel, then
+performs one five-scalar D2H packet (`sum_pn`, `emin`, `alnorm`, `al_out`,
+`status`); unsupported or nonzero-status cases fall back to separate static and
+ALambda packets. Cr50 D1S no-Coulomb remains exact at `62/62`, sustained GPU,
+`H2D/D2H=0.798/0.812 MiB`, and replaces `891` paired static/ALambda groups with
+`hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet`, leaving `40`
+fallback groups. The fused packet copy/sync time is `0.056152 s` versus
+HFB-726's separate `0.060049 + 0.077977 s`. Cr50 D1S `icou=-4` remains exact at
+`45/45`, sustained GPU, `H2D/D2H=1.041/1.098 MiB`, fuses `700` groups, leaves
+`32` fallback groups, and reduces this packet surface from
+`0.045204 + 0.064829 s` to `0.043915 s`. Cr50 D1S T=1.5 remains exact at
+`31/31` and unchanged on the HFB-725 thermal path. This is synchronization and
+host-orchestration cleanup without material byte-count change; HFB-108 remains
+blocked by static residual packets, density-normalization completion, and the
+density/local-field/Broyden fixed-point boundary.
+
+Previous validation increment: HFB-726 removes the host from the default
 zero-temperature ALambda Newton loop when the current accepted reduction
 topology is exactly one 256-thread CUDA block. The one-block guard is the
 physics/correctness boundary: it preserves the existing intra-block reduction

@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-726 moves the default zero-temperature ALambda
+Latest compact update: HFB-727 fuses the zero-temperature static QP metadata
+packet with the HFB-726 one-block ALambda solve packet when the normal
+even-even GPU scalar path has no blocking/trace/final-canonical side path. The
+wrapper launches the existing one-block static reduction and one-block ALambda
+solve kernels, then copies one five-scalar packet
+`sum_pn/emin/alnorm/al_out/status`; unsupported cases fall back to the previous
+static packet plus ALambda solve. Cr50 D1S no-Coulomb remains exact at `62/62`
+and replaces `891` paired packet groups with
+`hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet`, leaving `40`
+fallback groups; the fused packet time is `0.056152 s` versus HFB-726's
+`0.060049+0.077977 s` separate static/ALambda copies. Cr50 D1S `icou=-4`
+remains exact at `45/45`, fuses `700` groups, leaves `32` fallback groups, and
+reduces the same packet-copy surface from `0.045204+0.064829 s` to
+`0.043915 s`. Cr50 D1S T=1.5 remains exact at `31/31` and unchanged on the
+thermal HFB-725 path. This is real synchronization and host-orchestration
+cleanup with unchanged transfer bytes, not HFB-108 promotion.
+
+Previous compact update: HFB-726 moves the default zero-temperature ALambda
 Newton loop onto device for the accepted one-block reduction topology. The new
 fast path is deliberately narrow but physics-principled: it only takes over
 when the existing parallel ALambda reduction would use exactly one 256-thread

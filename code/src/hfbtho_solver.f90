@@ -3338,6 +3338,7 @@ Contains
 		                       large_final_canonical_tiny_full_packet_bulk, &
 		                       large_final_canonical_report_only_packet_bulk, &
 	                       fixed_txn_input_trace_active, alast_metadata_defer_active
+    Logical :: zero_temp_static_alambda_fused_allowed, zero_temp_static_alambda_fused_ready
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -3363,6 +3364,7 @@ Contains
 	    Integer(ipr), Save :: final_qp_vu_eval_bulk_host_capacity = 0
 	    Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
     Integer :: block_brin_env_status
+    Integer(ipr) :: zero_temp_static_alambda_fused_status
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
@@ -3420,6 +3422,7 @@ Contains
                     block_selected_scalar_cpu_pn_corr, block_selected_scalar_cpu_er, &
                     block_selected_scalar_cpu_dr, qp_reduction_sum_pn, &
 	                    qp_reduction_emin, qp_reduction_alnorm, &
+	                    zero_temp_static_alambda_fused_al_start, &
 	                    hfb513_rv_stats(4), hfb513_ru_stats(4), &
 	                    hfb513_rk_stats(4), hfb513_ak_stats(4)
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
@@ -3546,6 +3549,10 @@ Contains
 	    block_gpu_compare_enabled = .False.
 	    gpu_scalar_metadata_enabled = .False.
 	    thermal_device_alambda_active = .False.
+	    zero_temp_static_alambda_fused_allowed = .False.
+	    zero_temp_static_alambda_fused_ready = .False.
+	    zero_temp_static_alambda_fused_status = 2_ipr
+	    zero_temp_static_alambda_fused_al_start = zero
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Keep fixed-point diagnostics available for the device-capable Gaussian
     ! Coulomb branches while preserving CPU-owned exclusions.
@@ -8790,9 +8797,31 @@ Contains
           If(Allocated(qp_mirror_pn)) Deallocate(qp_mirror_pn)
           If(Allocated(qp_mirror_eval)) Deallocate(qp_mirror_eval)
        End If
+	       zero_temp_static_alambda_fused_ready = .False.
 		       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
 		            small_final_canonical_scalar_metadata_pass) Then
+	          zero_temp_static_alambda_fused_allowed = gpu_scalar_metadata_enabled .And. (icanon == 0) .And. &
+	               (.Not. switch_on_temperature) .And. (iparenti(it) == 0) .And. &
+	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
+	               (.Not. hfbdiag_trace_enabled_local) .And. &
+	               (.Not. gogny_qp_scalar_metadata_trace_active) .And. &
+	               (.Not. gogny_qp_scalar_value_trace_active) .And. &
+	               (.Not. gogny_qp_reduction_trace_active) .And. &
+	               (.Not. gogny_qp_producer_trace_active) .And. &
+	               (.Not. block_hfbdiag_wel_trace_active) .And. &
+	               (.Not. block_hfbdiag_wel_qp_bridge_trace) .And. &
+	               (.Not. block_selected_scalar_alambda_ready)
+	          If(zero_temp_static_alambda_fused_allowed) Then
+	             zero_temp_static_alambda_fused_al_start = al
+	             Call gpu_qp_static_zero_temp_alambda_solve_oneblock_metadata(kl, 0_ipr, al_ref_hfb, &
+	                  zero_temp_static_alambda_fused_al_start, tz(it), d_qp_pn_active, d_qp_eval_active, &
+	                  gpu_sum_pn, gpu_emin, gpu_alnorm, al, zero_temp_static_alambda_fused_status)
+	             zero_temp_static_alambda_fused_ready = (zero_temp_static_alambda_fused_status == 0)
+	             If(.Not. zero_temp_static_alambda_fused_ready) al = zero_temp_static_alambda_fused_al_start
+	          End If
+	          If(.Not. zero_temp_static_alambda_fused_ready) Then
 		          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
+	          End If
 	          emin = gpu_emin
 	          alnorm = gpu_alnorm
 	          sumnz(it) = two*gpu_sum_pn - tz(it)
@@ -9431,7 +9460,9 @@ Contains
                   ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
              Call Flush(6)
           End If
-	          Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
+	          If(.Not. zero_temp_static_alambda_fused_ready) Then
+	             Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
+	          End If
           If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_end)
              trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)

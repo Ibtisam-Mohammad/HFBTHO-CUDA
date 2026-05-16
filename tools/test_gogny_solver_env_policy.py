@@ -2605,6 +2605,31 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaFree(d_min_alnorm)", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_qp_static_alambda_zero_temp_fused_oneblock_packet_is_guarded(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_qp_static_zero_temp_alambda_solve_oneblock(", 1)[1].split(
+            "void gpu_qp_alambda_zero_temp_reduction", 1
+        )[0]
+        self.assertIn("const int threads = 256;", body)
+        self.assertIn("if (blocks != 1) return;", body)
+        self.assertIn("const size_t count = 5;", body)
+        self.assertIn("k_qp_static_zero_temp_reductions<<<1, threads", body)
+        self.assertIn("k_qp_alambda_zero_temp_solve_oneblock<<<1, threads", body)
+        self.assertIn("hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet", body)
+        self.assertIn("for (int i = 0; i < 5; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];", body)
+        self.assertIn("Subroutine gpu_qp_static_zero_temp_alambda_solve_oneblock_metadata", bridge)
+        self.assertIn("Bind(C, Name=\"gpu_qp_static_zero_temp_alambda_solve_oneblock\")", bridge)
+        self.assertIn("zero_temp_static_alambda_fused_allowed = gpu_scalar_metadata_enabled", solver)
+        self.assertIn("iparenti(it) == 0", solver)
+        self.assertIn("(.Not. hfbdiag_trace_enabled_local)", solver)
+        self.assertIn("Call gpu_qp_static_zero_temp_alambda_solve_oneblock_metadata", solver)
+        self.assertIn("If(.Not. zero_temp_static_alambda_fused_ready) Then", solver)
+        self.assertIn("Call gpu_qp_static_zero_temp_metadata", solver)
+        self.assertIn("Call ALambda_gpu_zero_temp", solver)
+        self.assertNotIn("cudaDeviceSynchronize()", body)
+
     def test_qp_alambda_zero_temp_reduction_reuses_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_alambda_zero_temp_reduction(", 1)[1].split(
