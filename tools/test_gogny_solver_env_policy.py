@@ -3970,7 +3970,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             utilities,
         )
         self.assertIn("hfb752_force_family_static_alambda_pair_bulk_is_enabled", solver)
-        self.assertIn("hfb748_force_family_device_scalar_norm_pass .And. &", solver)
+        self.assertIn("hfb748_force_family_device_scalar_norm_pass .Or. &", solver)
+        self.assertIn("hfb758_force_family_final_norm_scalar_metadata_pass .Or. &", solver)
+        self.assertIn("hfb759_force_family_active_scalar_metadata_pass) .And. &", solver)
         self.assertIn("hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() .Or. &", solver)
         self.assertIn("Call gpu_qp_static_zero_temp_alambda_pair_metadata", solver)
         self.assertIn("hfb752.static_alambda_pair_bulk", reductions)

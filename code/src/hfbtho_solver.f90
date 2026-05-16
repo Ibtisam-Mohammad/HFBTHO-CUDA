@@ -9345,7 +9345,9 @@ Contains
 	          End If
 	          If(.Not. zero_temp_static_alambda_fused_ready) Then
 	             hfb752_force_family_static_alambda_pair_bulk_pass = .False.
-	             If(hfb748_force_family_device_scalar_norm_pass .And. &
+	             If((hfb748_force_family_device_scalar_norm_pass .Or. &
+	                  hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+	                  hfb759_force_family_active_scalar_metadata_pass) .And. &
 	                  (hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() .Or. &
 	                  hfb754_force_family_packet_source_default) .And. &
 	                  (hfb752_force_family_static_alambda_pair_bulk_is_enabled() .Or. &

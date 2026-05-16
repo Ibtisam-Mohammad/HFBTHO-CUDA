@@ -1,0 +1,182 @@
+{
+  "hfb": 761,
+  "title": "Fuse remaining force-family zero-pairing scalar ALambda packets",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-761 extends the already validated HFB-752 five-scalar zero-pairing packet beyond HFB-748 norm passes to the HFB-758 final-norm scalar metadata pass and the HFB-759 active scalar metadata pass. This removes the remaining separate hfbdiag.qp_static_zero_temp_reduction_packet and hfbdiag.alambda_zero_pairing_nth/nth_next D2H labels from the guarded HFB-755 built-in D1/D1p/D1N no-Coulomb path while preserving the same selected-boundary lambda formula.",
+  "physics_scope": {
+    "included": [
+      "finite-range built-in D1, D1p/D1P, and D1N",
+      "icou=0 with no Coulomb Gaussian",
+      "n00 <= 12",
+      "even-even, zero-temperature, no WEL/restart, no blocking",
+      "no constraints, no projection/AMP/PNP, no canonical-wavefunction restart, no fitting, no collective inertia, no fission fragments",
+      "zero-pairing non-D1S scalar metadata paths covered by HFB-748, HFB-758, and HFB-759"
+    ],
+    "excluded": [
+      "D1S",
+      "READ/WEL force-family cases",
+      "odd-A/odd-odd blocking",
+      "finite-temperature Gogny variants",
+      "projection, constraints, collective/fission variants",
+      "full density/finite-range field/Broyden residency promotion"
+    ]
+  },
+  "source_changes": [
+    "Changed the HFB-752 pair-packet condition in hfbdiag so it applies when hfb748_force_family_device_scalar_norm_pass, hfb758_force_family_final_norm_scalar_metadata_pass, or hfb759_force_family_active_scalar_metadata_pass is active.",
+    "Kept the rejected one-block ALambda solve shortcut disabled for HFB-758/HFB-759; HFB-761 uses only the selected nth/nth+1 zero-pairing boundary packet that matches the previous ALambda_gpu_zero_temp path.",
+    "Extended policy tests to require HFB-758 and HFB-759 coverage in the HFB-752 packet condition."
+  ],
+  "rejected_probe": {
+    "name": "current-source HFB106 D1 device-field opt-in",
+    "run": "audit_runs/hfb761_probe_hfb106_d1_current_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "reason": "The broad device finite-range field opt-in is not promotable on current source: it is row-clean but physics-wrong and increases H2D.",
+    "observed": {
+      "energy": 2142.822536,
+      "reference_energy": -366.444089,
+      "energy_diff": 2509.266625,
+      "rows": "24/24",
+      "H2D_MiB": 6.281,
+      "D2H_MiB": 6.593,
+      "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+      "top_transfer_2": "H2D:state.field_arrays:6.2MiB/23x"
+    },
+    "decision": "Do not promote HFB106 device-field ownership or use it as residency evidence until the finite-range field trajectory is repaired against the current CPU reference."
+  },
+  "validation": {
+    "commands": {
+      "policy": "git diff --check && /usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1p_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1n_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "fatal_and_old_label_scan": "rg -n \"hfbdiag\\.qp_static_zero_temp_reduction_packet|hfbdiag\\.alambda_zero_pairing_nth|CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1_20260516 audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1p_20260516 audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1n_20260516 -g '*.*'"
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:20.01",
+      "maxrss_kb": 665140,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 190,
+      "wall_seconds": 2.22,
+      "maxrss_kb": 31464
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.3,
+        "wall_seconds": 17.00,
+        "maxrss_kb": 351464,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 2.046363e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 63.2,
+        "gpu_max_mem_mib": 2389,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 0.999,
+        "D2H_MiB": 6.546,
+        "transfer_time_sec": 0.576864,
+        "hfb752_static_alambda_pair_bulk": "952x, 0.036 MiB",
+        "removed_labels": [
+          "hfbdiag.qp_static_zero_temp_reduction_packet",
+          "hfbdiag.alambda_zero_pairing_nth",
+          "hfbdiag.alambda_zero_pairing_nth_next"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1p_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 14.8,
+        "wall_seconds": 16.45,
+        "maxrss_kb": 352212,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.477929e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.1,
+        "gpu_mean_util_pct": 62.4,
+        "gpu_max_mem_mib": 2395,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 0.999,
+        "D2H_MiB": 6.545,
+        "transfer_time_sec": 0.579546,
+        "hfb752_static_alambda_pair_bulk": "916x, 0.035 MiB",
+        "removed_labels": [
+          "hfbdiag.qp_static_zero_temp_reduction_packet",
+          "hfbdiag.alambda_zero_pairing_nth",
+          "hfbdiag.alambda_zero_pairing_nth_next"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb761_force_family_all_scalar_pair_bulk_d1n_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.1,
+        "wall_seconds": 16.45,
+        "maxrss_kb": 355396,
+        "energy_diff": 0.0,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 3.410605e-13,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.1,
+        "gpu_mean_util_pct": 63.6,
+        "gpu_max_mem_mib": 2389,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.162,
+        "D2H_MiB": 7.625,
+        "transfer_time_sec": 0.669584,
+        "hfb752_static_alambda_pair_bulk": "1085x, 0.041 MiB",
+        "removed_labels": [
+          "hfbdiag.qp_static_zero_temp_reduction_packet",
+          "hfbdiag.alambda_zero_pairing_nth",
+          "hfbdiag.alambda_zero_pairing_nth_next"
+        ]
+      }
+    ],
+    "fatal_or_old_label_scan": {
+      "status": "passed",
+      "rg_exit_code": 1,
+      "meaning": "No matches for old scalar labels, fatal GPU/runtime strings, STOP, NaN, or HFB479 fallback markers in accepted HFB-761 roots."
+    }
+  },
+  "performance_delta_vs_hfb760": {
+    "d1": {
+      "H2D_MiB": "0.999 -> 0.999",
+      "D2H_MiB": "6.546 -> 6.546",
+      "transfer_time_sec": "0.582784 -> 0.576864",
+      "removed": "40 reduction packets plus 40 nth and 40 nth_next packets; all zero-pairing scalar metadata now uses hfb752.static_alambda_pair_bulk."
+    },
+    "d1p": {
+      "H2D_MiB": "0.999 -> 0.999",
+      "D2H_MiB": "6.545 -> 6.545",
+      "transfer_time_sec": "0.580330 -> 0.579546",
+      "removed": "40 reduction packets plus 40 nth and 40 nth_next packets; all zero-pairing scalar metadata now uses hfb752.static_alambda_pair_bulk."
+    },
+    "d1n": {
+      "H2D_MiB": "1.162 -> 1.162",
+      "D2H_MiB": "7.625 -> 7.625",
+      "transfer_time_sec": "0.688074 -> 0.669584",
+      "removed": "46 reduction packets plus 46 nth and 46 nth_next packets; all zero-pairing scalar metadata now uses hfb752.static_alambda_pair_bulk."
+    }
+  },
+  "remaining_boundaries": [
+    "D2H densit.full_bulk_with_norm_sums remains the dominant CPU finite-range field input boundary.",
+    "H2D gamdel.brin_cpu_mix remains the CPU Broyden/mixing feedback boundary.",
+    "The current HFB106 device-field opt-in is rejected on current source and must not be promoted.",
+    "Full publication promotion remains blocked until density, finite-range field, and brin/Broyden feedback are made one row-stable device-owned transaction."
+  ]
+}

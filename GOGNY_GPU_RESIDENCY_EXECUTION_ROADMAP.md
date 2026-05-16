@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 17:42 UTC
+Last updated: 2026-05-16 17:52 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-760 reuses ready device `brin` in the guarded
+Latest validation increment: HFB-761 extends the HFB-752 zero-pairing
+five-scalar packet to the HFB-758 final-norm and HFB-759 active scalar-metadata
+passes. The accepted D1/D1p/D1N no-Coulomb roots no longer contain
+`hfbdiag.qp_static_zero_temp_reduction_packet` or
+`hfbdiag.alambda_zero_pairing_nth/nth_next`; all of those scalar reads are
+folded into `hfb752.static_alambda_pair_bulk`. Fresh Cr50 D1/D1p/D1N remain
+exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff
+`2.046e-12`, `1.478e-12`, and `3.411e-13`; H2D/D2H remains
+`0.999/6.546`, `0.999/6.545`, and `1.162/7.625 MiB`, but scalar sync labels
+and transfer time are reduced. A current-source HFB106 D1 device-field opt-in
+probe is explicitly rejected (`energy_diff=2509.266625 MeV`, `H2D=6.281 MiB`)
+and must not be promoted. Evidence:
+`metadata/hfb761_force_family_all_scalar_pair_bulk.json`.
+
+Previous validation increment: HFB-760 reuses ready device `brin` in the guarded
 HFB-747 force-family final-packet path instead of unconditionally copying host
 `brin`. Fresh Cr50 D1/D1p/D1N no-Coulomb runs remain exact against CPU
 (`24/24`, `24/24`, `28/28`) with final-observable max diff `2.046e-12`,
@@ -5802,6 +5816,10 @@ Immediate next milestone:
   final packet instead of unconditionally copying host `brin`. Cr50 D1/D1p/D1N
   remain exact and H2D/D2H becomes `0.999/6.546`, `0.999/6.545`, and
   `1.162/7.625 MiB`; the final brin sync drops from `2x` to `1x`.
+- [x] HFB-761: fold remaining HFB-758/HFB-759 zero-pairing scalar reduction
+  and selected-boundary ALambda D2H calls into `hfb752.static_alambda_pair_bulk`.
+  Cr50 D1/D1p/D1N remain exact; the old `hfbdiag.qp_static_zero_temp_reduction_packet`
+  and `hfbdiag.alambda_zero_pairing_nth/nth_next` labels are absent.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default
