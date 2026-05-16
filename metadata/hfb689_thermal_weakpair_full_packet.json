@@ -1,0 +1,145 @@
+{
+  "id": "HFB-689",
+  "title": "Full thermal weak-pairing canonical packet for nd>=3 blocks",
+  "date_utc": "2026-05-16",
+  "base_commit": "2a69c8fbf0fb38c84e53b3a44488b44f24dffa2b",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Adds packet mode 10, which builds the thermal canonical density/eigenbasis on device and packs zero-temperature rho/kappa plus full thermal canonical orbitals/eigenvalues/ek/dk for final reporting."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Teaches final-canonical packet staging and host decode the mode-10 layout: rho lower triangle, full canonical orbitals, kappa lower triangle, and seven metadata vectors."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Routes finite-temperature weak-pairing D1S no-Coulomb final blocks with nd>=3 through the full thermal canonical packet, while retaining the HFB-688 QP-payload path for nd=1,2 tiny blocks."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Protects the mode-10 guard, packet mode selection, tiny-block fallback, and thermal-temperature forwarding policy."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Records HFB-689 as canonical host-boundary removal for weak-pairing nd>=3 blocks, not as a raw D2H byte reduction."
+    }
+  ],
+  "physics_scope": {
+    "promoted_path": "even-even finite-temperature D1S no-Coulomb weak-pairing/collapsed final HFBdiag blocks with Abs(ept(it)) < 1e-4 and nd >= 3",
+    "tiny_block_boundary": "nd=1,2 blocks stay on the HFB-688 QP-column/eigenvalue payload path because the existing Canonical packet storage uses allhfb columns 3:5 for evvk/ek/dk.",
+    "method": "Mode 10 keeps the accepted HFB-681/HFB-683 final-reporting convention by packing zero-temperature rho/kappa for final J/reporting while using the thermal canonical density eigenbasis for Canonical. This avoids the rejected compact weak-pairing max-component approximation.",
+    "not_claimed": "This is not a compact weak-pairing formula and does not reduce D2H bytes; it removes most canonical projection H2D calls and CPU canonical-projection work."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:14.47",
+    "maxrss_kb": 618652,
+    "warnings": [
+      "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+    ]
+  },
+  "tests": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "status": "passed",
+      "tests": 150,
+      "elapsed": "0:04.46",
+      "maxrss_kb": 32656
+    }
+  ],
+  "accepted_runs": [
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb689_ca48_weakpair_full_thermal_packet_nd3_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.5,
+      "wrapper_elapsed": "0:09.89",
+      "energy": -495.609384,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.3,
+      "gpu_mean_util_pct": 67.5,
+      "gpu_max_util_pct": 83,
+      "gpu_max_mem_mib": 2305,
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.104,
+      "previous_hfb688_h2d_mib": 0.044,
+      "previous_hfb688_d2h_mib": 0.092,
+      "previous_hfb688_canonical_projection_count": 34,
+      "hfb689_tiny_block_canonical_projection_count": 8,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.095 MiB",
+        "D2H broyden.beta_work_dot_packet 31x 0.007 MiB",
+        "H2D qp.K_struct_pair 2x 0.003 MiB",
+        "D2H hfbdiag.qp_vu_eval_bulk 2x 0.000 MiB",
+        "H2D canonical.hfbcan_projection 8x 0.000 MiB",
+        "D2H canonical.ekdk_projection 8x 0.000 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb688_ca48_weakpair_qpv_bulk_postbuild_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+        "overall_max_abs_diff": 2.274e-13,
+        "sum_canonical_ev2_diff": 2.274e-13,
+        "entropy_diff": 0.0,
+        "finite_range_total_diff": 0.0,
+        "total_energy_diff": 0.0
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb689_cr50_t30_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "wrapper_elapsed": "0:05.08",
+      "energy": -515.114182,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 89.5,
+      "gpu_mean_util_pct": 64.0,
+      "gpu_max_util_pct": 84,
+      "gpu_max_mem_mib": 2305,
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "comparison": {
+        "against": "audit_runs/hfb688_cr50_t30_thermal_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+        "overall_max_abs_diff": 0.0
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb689_cr50_t15_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.2,
+      "wrapper_elapsed": "0:08.87",
+      "energy": -538.912328,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 66.2,
+      "gpu_max_util_pct": 84,
+      "gpu_max_mem_mib": 2305,
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "comparison": {
+        "against": "audit_runs/hfb688_cr50_t15_thermal_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t15/thoout.dat",
+        "overall_max_abs_diff": 0.0
+      }
+    }
+  ],
+  "rejected_attempts": [
+    {
+      "name": "Apply full thermal packet to nd=1,2 tiny blocks",
+      "run_dir": "audit_runs/hfb689_ca48_weakpair_full_thermal_packet_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "observed": "Final observables matched HFB-688 to 2.274e-13, but the process returned status -11 with a post-solver SIGSEGV.",
+      "reason": "The full packet path stores evvk/ek/dk in allhfb columns 3:5, which is invalid for nhfb < 5. The accepted repair restricts mode 10 to nd>=3 and leaves tiny blocks on HFB-688."
+    }
+  ],
+  "conclusion": "HFB-689 makes weak-pairing canonical projection more resident for physically significant blocks: Ca48 T=0.5 removes the 34x host canonical projection boundary except for 8 tiny-block calls, keeps GPU utilization sustained, and remains observably clean. The tradeoff is a larger D2H packet because full canonical orbitals are required to avoid the previously rejected compact weak-pairing approximation."
+}
