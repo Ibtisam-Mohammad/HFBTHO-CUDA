@@ -6127,7 +6127,55 @@ promoted `icou=2` and thermal envelopes. It is not HFB-108 promotion and does
 not reduce the dominant Cr50 `icou=-4` `densit.ro_dj_bulk` /
 `state.field_arrays_d1s_compact_no_pair_bulk` boundary.
 
-## Latest Follow-Up: HFB-702 Bulk Large Final Packets
+## Latest Follow-Up: HFB-703 Bulk Large Tiny Final Tail Packets
+
+HFB-703 completes the HFB-702 final-reporting cleanup for the promoted large
+zero-temperature even-even D1S no-Coulomb envelope by moving the remaining
+paired `nd < 3` final-canonical tail blocks into the same bulk final packet
+publication. It reuses the already validated full tiny packet contract
+(`packet_mode=11`) and keeps the same generic physics guard: `n00 > 12`,
+`icou == 0`, no Coulomb-Gaussian branch, no temperature, no READ/WEL, no
+blocking, no constraints, no projection-like runtime, no fit, no collective
+inertia, no fission fragments, no canonical wavefunction output path, and the
+existing large HFBdiag/report-only owner must be active.
+
+This is not a new physics shortcut. Normal large paired blocks remain
+report-only mode 4, vanishing-pairing blocks remain report-only mode 5, and
+only the previous tiny paired mode-0 tail blocks are folded into the bulk
+device packet as full tiny packets. The goal is launch/copy-count and final
+boundary cleanup, not changing the host-visible final report payload.
+
+Validation:
+
+- Policy/build: `PYTHONPATH=tools python3 -m unittest
+  tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py`
+  passes `157/157` in `0:02.22`, max RSS `32180 KB`; GPU rebuild passes in
+  `1:14.74`, max RSS `632428 KB`, with only the known CUDA `iz_abdc` warning.
+- Zr100 N20 D1S no-Coulomb default against HFB-702 remains exact `46/46`,
+  `energy=-1096.280225`, final observable diff `6.252776e-11`, sustained GPU,
+  `H2D/D2H=0.016/0.245 MiB`, wrapper `3:02.51`, max RSS `1007848 KB`.
+  Final packet traffic is only `D2H:hfbdiag.large_final_packet_bulk:0.244
+  MiB/2x`; `hfbdiag.final_canonical_packet` and `canonical.*projection` labels
+  are absent.
+- Sn120 N20 D1S no-Coulomb default against HFB-702 remains exact `94/94`,
+  `energy=-1385.166935`, final observable diff `1.023182e-11`, sustained GPU,
+  `H2D/D2H=0.016/0.206 MiB`, wrapper `5:33.33`, max RSS `1012468 KB`.
+  Final packet traffic is only `D2H:hfbdiag.large_final_packet_bulk:0.203
+  MiB/2x`; `hfbdiag.final_canonical_packet` and `canonical.*projection` labels
+  are absent.
+- Cr50 D1S `icou=2` regression remains exact `26/26`,
+  `energy=-441.141157`, `H2D/D2H=0.023/0.024 MiB`, and stays on the existing
+  small-final bulk path with no `hfbdiag.large_final_packet_bulk` label.
+- Cr50 D1S `icou=-4` guard regression remains exact `45/45`,
+  `energy=-441.183151`, `H2D/D2H=1.041/1.064 MiB`, no
+  `hfbdiag.large_final_packet_bulk` label is present, and the historical
+  density/field beta-gamma transfer boundary remains present.
+
+This is accepted as a final-reporting residency cleanup for promoted large
+no-Coulomb D1S cases. It does not reduce total final-report bytes and does not
+repair the HFB-108 Coulomb-Gaussian row-tail blocker.
+
+## Previous Follow-Up: HFB-702 Bulk Large Final Packets
 
 HFB-702 bulk-stages the already validated large final-canonical report-only
 packet contract through the persistent `d_small_final_packet_bulk` device

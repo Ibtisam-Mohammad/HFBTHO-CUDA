@@ -1,0 +1,129 @@
+{
+  "id": "HFB-703",
+  "title": "Bulk large tiny final-canonical tail packets",
+  "date_utc": "2026-05-16T04:58:00Z",
+  "classification": "accepted-residency-performance-cleanup",
+  "base_commit": "6a8991e89fb871a3659c1bc8b184ad546607a69e",
+  "summary": "The promoted large zero-temperature even-even D1S no-Coulomb final-canonical packet path now folds paired nd<3 final-tail blocks into the existing bulk final packet publication. This removes the residual HFB-702 hfbdiag.final_canonical_packet and canonical projection tail labels without changing the large report-only physics packet modes or publication scope.",
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": 0,
+    "temperature_on": false,
+    "n00_min_exclusive": 12,
+    "requires_even_even": true,
+    "requires_large_hfbdiag_path": true,
+    "requires_large_final_report_only_packet": true,
+    "requires_paired_tiny_final_block": true,
+    "tiny_block_condition": "nd > 0 and nd < 3 and abs(ept(it)) >= 1e-4",
+    "excluded_features": [
+      "coulomb_gaussian",
+      "READ/WEL restart",
+      "constraints",
+      "blocking",
+      "projection-like runtime",
+      "fit mode",
+      "collective inertia",
+      "fission fragments",
+      "canonical wavefunction output"
+    ]
+  },
+  "implementation": {
+    "producer": "Adds large_final_canonical_tiny_full_packet_bulk as a per-block extension of large_final_canonical_report_only_packet_bulk for paired nd<3 blocks with an available device bulk buffer.",
+    "packet_mode": "Reuses packet_mode=11 full tiny final packet layout for the paired nd<3 large final tail blocks.",
+    "bulk_d2h_label": "hfbdiag.large_final_packet_bulk",
+    "decoder": "Reuses the existing small_final_canonical_tiny_full_packet_chain bulk decoder and Canonical packet_paired_orbitals/evvk/ek/dk handoff for nd<3 blocks.",
+    "scope_control": "The global gate only enables sizing and allocation for the large no-Coulomb envelope; the per-block gate still requires nd<3 and paired final blocks. Vanishing blocks remain on report-only mode 5."
+  },
+  "validation": {
+    "unit_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py",
+      "result": "PASS",
+      "tests": 157,
+      "elapsed": "0:02.22",
+      "maxrss_kb": 32180
+    },
+    "build": {
+      "command": "make -C code/src gpu",
+      "result": "PASS",
+      "elapsed": "1:14.74",
+      "maxrss_kb": 632428,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu(2095) iz_abdc unused-variable warning"
+      ]
+    },
+    "runs": [
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb702_zr100_large_final_packet_bulk_postcleanup_20260516/gpu-audit",
+        "output_root": "audit_runs/hfb703_zr100_large_tiny_full_packet_20260516",
+        "solver_status": "ended_without_errors",
+        "rows": "46/46",
+        "row_status": 0,
+        "energy": -1096.280225,
+        "final_observable_diff": 6.252776e-11,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.0,
+        "gpu_mean_util_pct": 91.1,
+        "gpu_max_util_pct": 100,
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.245,
+        "wrapper_elapsed": "3:02.51",
+        "wrapper_maxrss_kb": 1007848,
+        "transfer_change": "HFB-702 residual hfbdiag.final_canonical_packet tail calls are absent; only hfbdiag.large_final_packet_bulk remains at 2x/0.244 MiB."
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb702_sn120_large_final_packet_bulk_postcleanup_20260516/gpu-audit",
+        "output_root": "audit_runs/hfb703_sn120_large_tiny_full_packet_20260516",
+        "solver_status": "ended_without_errors",
+        "rows": "94/94",
+        "row_status": 0,
+        "energy": -1385.166935,
+        "final_observable_diff": 1.023182e-11,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 97.8,
+        "gpu_mean_util_pct": 94.4,
+        "gpu_max_util_pct": 100,
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.206,
+        "wrapper_elapsed": "5:33.33",
+        "wrapper_maxrss_kb": 1012468,
+        "transfer_change": "HFB-702 residual hfbdiag.final_canonical_packet tail calls are absent; only hfbdiag.large_final_packet_bulk remains at 2x/0.203 MiB."
+      },
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb702_cr50_icou_p2_large_final_bulk_regression_20260516/gpu-audit",
+        "output_root": "audit_runs/hfb703_cr50_icou_p2_large_tiny_guard_20260516",
+        "solver_status": "ended_without_errors",
+        "rows": "26/26",
+        "row_status": 0,
+        "energy": -441.141157,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.023,
+        "d2h_mib": 0.024,
+        "guard_conclusion": "The positive-Coulomb small-final path remains exact and does not use hfbdiag.large_final_packet_bulk."
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "reference_root": "audit_runs/hfb702_cr50_icoum4_large_final_bulk_guard_20260516/gpu-audit",
+        "output_root": "audit_runs/hfb703_cr50_icoum4_large_tiny_guard_20260516",
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.041,
+        "d2h_mib": 1.064,
+        "guard_conclusion": "The Coulomb-Gaussian icou=-4 guard remains excluded; no hfbdiag.large_final_packet_bulk label appears and the known density/field transfer boundary remains."
+      }
+    ],
+    "fatal_marker_scans": "No CUDA/GPU/CUSOLVER/fatal/NaN/HFBTHO solver error markers found in accepted or guard run logs."
+  },
+  "conclusion": "Accepted as a final-reporting residency cleanup for promoted large D1S no-Coulomb cases. This removes residual tiny final-canonical tail copy labels but does not reduce the host-visible final report byte volume and does not change the HFB-108 Coulomb-Gaussian blocker."
+}

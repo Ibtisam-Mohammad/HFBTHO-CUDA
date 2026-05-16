@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-16 04:40 UTC
+Last updated: 2026-05-16 04:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -51,18 +51,17 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-702 bulk-stages the existing large final-canonical report-only packets for
-the promoted zero-temperature even-even D1S no-Coulomb envelope. This preserves
-the already validated report-only and vanishing-report physics packets; it only
-changes how the packets cross the device/host boundary. Zr100 N20 remains exact
-(`46/46`, `energy=-1096.280225`, final observable diff `2.159595e-09`) and
-its final packet traffic changes from `hfbdiag.final_canonical_packet=76x` to
-`hfbdiag.large_final_packet_bulk=2x` plus six tiny legacy tail packets. Sn120
-N20 remains exact (`94/94`, `energy=-1385.166935`, final observable diff
-`4.813501e-10`) and changes from `hfbdiag.final_canonical_packet=74x` to
-`hfbdiag.large_final_packet_bulk=2x` plus three tiny legacy tail packets. The
-Cr50 `icou=2` and `icou=-4` regressions remain exact, and the `icou=-4`
-Coulomb-Gaussian guard remains explicitly excluded.
+HFB-703 removes the HFB-702 tiny final-canonical tail copies for the promoted
+large zero-temperature even-even D1S no-Coulomb envelope. The same generic
+physics guard is retained; paired `nd < 3` large final blocks now use the
+already validated full tiny packet mode inside the same bulk publication sweep.
+Zr100 N20 remains exact (`46/46`, `energy=-1096.280225`, final observable diff
+`6.252776e-11`) and Sn120 N20 remains exact (`94/94`,
+`energy=-1385.166935`, final observable diff `1.023182e-11`). Their final
+packet traffic is now only `hfbdiag.large_final_packet_bulk=2x`; legacy
+`hfbdiag.final_canonical_packet` and `canonical.*projection` final-tail labels
+are absent. The Cr50 `icou=2` and `icou=-4` regressions remain exact, and the
+`icou=-4` Coulomb-Gaussian guard remains explicitly excluded.
 
 ## Single Method
 

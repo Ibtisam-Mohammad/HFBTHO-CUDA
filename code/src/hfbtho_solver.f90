@@ -3330,6 +3330,7 @@ Contains
 		                       large_final_canonical_device_report_block, &
 		                       large_final_canonical_compact_report_block, &
 		                       large_final_canonical_report_only_block, &
+		                       large_final_canonical_tiny_full_packet_bulk, &
 		                       large_final_canonical_report_only_packet_bulk, &
 	                       fixed_txn_input_trace_active, alast_metadata_defer_active
     Character(Len=1) :: char1,char2,char3
@@ -3576,6 +3577,7 @@ Contains
 		    small_final_canonical_packet_chain = .False.
 		    small_final_canonical_compact_ak_packet_chain = .False.
 		    small_final_canonical_tiny_full_packet_chain = .False.
+		    large_final_canonical_tiny_full_packet_bulk = .False.
 		    thermal_final_canonical_compact_ak_packet_chain = .False.
 		    thermal_final_canonical_full_ak_packet_chain = .False.
 		    thermal_final_canonical_full_noak_packet_chain = .False.
@@ -4334,6 +4336,7 @@ Contains
 		       final_qp_vu_eval_bulk_diag_offset = 0
 		       small_final_canonical_vanishing_packet_chain = .False.
 		       small_final_canonical_tiny_full_packet_chain = .False.
+		       large_final_canonical_tiny_full_packet_bulk = .False.
 		       large_final_canonical_report_only_packet_bulk = .False.
 	       small_final_icoum4_min_packet_default_chain = .False.
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
@@ -4518,6 +4521,16 @@ Contains
 	            (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
 	            (.Not. canonical_wavefunctions) .And. &
 	            (.Not. gogny_qp_producer_trace_active)
+	       large_final_canonical_tiny_full_packet_bulk = large_final_canonical_qp_columns .And. &
+	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+	            (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+	            (Abs(ept(it)) >= 0.0001_pr) .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
+	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
+	            (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
+	            (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. canonical_wavefunctions) .And. &
+	            (.Not. gogny_qp_producer_trace_active)
+	       small_final_canonical_tiny_full_packet_chain = small_final_canonical_tiny_full_packet_chain .Or. &
+	            large_final_canonical_tiny_full_packet_bulk
 	       thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 	            (Abs(ept(it)) < 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
@@ -5187,6 +5200,11 @@ Contains
 			                  (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
 			                  (.Not. canonical_wavefunctions) .And. C_Associated(d_small_final_packet_bulk) .And. &
 			                  (.Not. gogny_qp_producer_trace_active)
+			             large_final_canonical_tiny_full_packet_bulk = large_final_canonical_report_only_packet_bulk .And. &
+			                  (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+			                  C_Associated(d_small_final_packet_bulk) .And. (.Not. gogny_qp_producer_trace_active)
+			             small_final_canonical_tiny_full_packet_chain = small_final_canonical_tiny_full_packet_chain .Or. &
+			                  large_final_canonical_tiny_full_packet_bulk
 			             thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
 			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 			                  (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
@@ -5285,9 +5303,10 @@ Contains
 	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	                  (.Not. fission_fragments) .And. (kindhfb >= 0)
 	             If(large_final_canonical_report_only_packet_bulk) Then
-	                small_final_canonical_packet_bulk = (large_final_canonical_report_only_block .Or. &
+	                small_final_canonical_packet_bulk = large_final_canonical_tiny_full_packet_bulk .Or. &
+	                     ((large_final_canonical_report_only_block .Or. &
 	                     large_final_canonical_vanishing_report_only_block) .And. &
-	                     C_Associated(d_small_final_packet_bulk)
+	                     C_Associated(d_small_final_packet_bulk))
 	                small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	                     large_final_canonical_report_only_block
 	                small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak
@@ -6921,6 +6940,11 @@ Contains
 			               (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
 			               (.Not. canonical_wavefunctions) .And. &
 			               small_final_canonical_packet_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
+			          large_final_canonical_tiny_full_packet_bulk = large_final_canonical_report_only_packet_bulk .And. &
+			               (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+			               small_final_canonical_packet_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
+			          small_final_canonical_tiny_full_packet_chain = small_final_canonical_tiny_full_packet_chain .Or. &
+			               large_final_canonical_tiny_full_packet_bulk
 			          thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
 			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 			               (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
@@ -7018,9 +7042,10 @@ Contains
 	               (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	               (.Not. fission_fragments) .And. (kindhfb >= 0)
 	          If(large_final_canonical_report_only_packet_bulk) Then
-	             small_final_canonical_packet_bulk = (large_final_canonical_report_only_block .Or. &
+	             small_final_canonical_packet_bulk = large_final_canonical_tiny_full_packet_bulk .Or. &
+	                  ((large_final_canonical_report_only_block .Or. &
 	                  large_final_canonical_vanishing_report_only_block) .And. &
-	                  small_final_canonical_packet_bulk_ready
+	                  small_final_canonical_packet_bulk_ready)
 	             small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	                  large_final_canonical_report_only_block
 	             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak
