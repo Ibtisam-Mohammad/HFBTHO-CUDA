@@ -1015,6 +1015,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_kernel_h2d_ordered_memcpy", kernels)
         self.assertIn("return cudaMemcpyAsync(dst, src, nbytes, cudaMemcpyHostToDevice, 0);", kernels)
         self.assertIn('"broyden.gamma_vector"', kernels)
+        self.assertIn("HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA", kernels)
+        self.assertIn("hfb691_broyden_device_gamma_is_enabled", kernels)
+        self.assertIn("hfb691_broyden_device_gamma_enabled = 0;", kernels)
+        self.assertIn("BROYDEN_DEVICE_GAMMA_MAX_M", kernels)
+        self.assertIn("k_broyden_solve_gamma_cholesky", kernels)
+        self.assertIn("broyden_cublas_beta_work_gamma_device", kernels)
+        self.assertIn("used_device_gamma", kernels)
+        self.assertIn("!hfb511_serial_reductions", kernels)
+        self.assertIn("!hfb529_parallel_reductions", kernels)
+        hfb691_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA")
+        }
+        self.assertIn("validation-opt-in", hfb691_statuses)
         self.assertIn("residual_max_pair_required", kernels)
         self.assertIn("int fetch_brin_pair", kernels)
         self.assertIn("if (fetch_brin_pair)", kernels)

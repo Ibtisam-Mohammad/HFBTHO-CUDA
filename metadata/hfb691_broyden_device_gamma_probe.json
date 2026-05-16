@@ -1,0 +1,113 @@
+{
+  "id": "HFB-691",
+  "title": "Bound default-off Broyden device-gamma residency probe",
+  "date_utc": "2026-05-16",
+  "status": "validation-opt-in; not publication-promotable as a global default",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA as a default-off non-diagnostic Broyden path. cuBLAS beta/work dot products stay in device workspace, a one-block stabilized Cholesky solve produces gamma on device, and the existing fused curvature-history kernel consumes gamma without beta/work D2H or gamma H2D."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "summary": "Registered the switch as validation-opt-in after Cr50 icou=-4 rejected global promotion."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-691 as a bounded Broyden hypothesis, not a replacement for the default CPU LAPACK beta boundary."
+    }
+  ],
+  "accepted_default_guard": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb678_cr50_icoum4_default_guard_20260515/gpu-audit --output-root audit_runs/hfb691_cr50_icoum4_default_restored_20260516 --timeout-sec 600 --sample-interval 0.5",
+    "output_root": "audit_runs/hfb691_cr50_icoum4_default_restored_20260516",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": 0,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.042,
+      "d2h_mib": 1.064,
+      "solver_elapsed_sec": 10.6
+    },
+    "interpretation": "Default-off HFB-691 preserves the previously accepted Cr50 icou=-4 row trajectory and transfer profile."
+  },
+  "thermal_opt_in_evidence": {
+    "case": "ca48_d1s_n08_temp_t05_weakpair",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --env HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=1 --reference-root audit_runs/hfb690_ca48_weakpair_full_noak_packet_20260516/gpu-audit --output-root audit_runs/hfb691_ca48_device_gamma_cholesky_optin_20260516 --timeout-sec 600 --sample-interval 0.5",
+    "output_root": "audit_runs/hfb691_ca48_device_gamma_cholesky_optin_20260516",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "34/34",
+      "row_status": 0,
+      "energy": -495.609384,
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.273737e-13,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.077,
+      "solver_elapsed_sec": 7.5,
+      "removed_transfer_labels": [
+        "broyden.beta_work_dot_packet",
+        "broyden.gamma_vector"
+      ],
+      "remaining_repeated_broyden_boundary": "broyden.si_mix_packet_deferred 32x, 0.001 MiB"
+    },
+    "interpretation": "The hypothesis is useful for thermal weak-pairing residency experiments, but this evidence is insufficient for global promotion."
+  },
+  "global_rejection": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --env HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=1 --reference-root audit_runs/hfb678_cr50_icoum4_default_guard_20260515/gpu-audit --output-root audit_runs/hfb691_cr50_icoum4_cholesky_optin_rejection_20260516 --timeout-sec 600 --sample-interval 0.5",
+    "output_root": "audit_runs/hfb691_cr50_icoum4_cholesky_optin_rejection_20260516",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.040,
+      "d2h_mib": 1.054,
+      "solver_elapsed_sec": 9.3
+    },
+    "interpretation": "The device Cholesky gamma path perturbs near-floor Broyden/stop behavior in the sensitive zero-temperature Coulomb-Gaussian guard. It must remain default-off."
+  },
+  "rejected_subhypothesis": {
+    "name": "cuSolver Dsytrf/Dsytri device beta inverse",
+    "output_root": "audit_runs/hfb691_cr50_icoum4_cusolver_gamma_20260516",
+    "result": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "solver_status": "error_marker_seen",
+      "rows": "20/45",
+      "row_status": 1,
+      "error_marker": "ALambda_gpu_zero_temp did not converge"
+    },
+    "interpretation": "The cuSolver symmetric-indefinite beta inverse was removed from source and is not an accepted path."
+  },
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:19.50",
+      "maxrss_kb": 619860,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2074) unused iz_abdc."
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 150,
+      "elapsed": "0:04.62",
+      "maxrss_kb": 33808
+    }
+  ],
+  "next_steps": [
+    "Do not promote HFB-691 globally.",
+    "A publishable Broyden residency fix must reproduce the CPU DSYTRF/DSYTRI beta/gamma trajectory closely enough to preserve Cr50 icou=-4 rows.",
+    "Continue C8 work on thermal occupations, entropy/free energy, thermal-density feedback, and tiny-block canonical storage; HFB-691 is only a localized validation probe."
+  ]
+}

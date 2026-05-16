@@ -585,6 +585,11 @@
       "note": "Default-on Broyden device curvature-history fusion; set to 0 to restore the historical two cuBLAS DAXPY launches per active history column."
     },
     {
+      "pattern": "^HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA$",
+      "status": "validation-opt-in",
+      "note": "Default-off Broyden device gamma probe for non-diagnostic resident runs: cuBLAS writes beta/work to device memory, a small stabilized Cholesky solve produces gamma on device, and the fused curvature kernel consumes gamma without the beta/work D2H packet or gamma H2D upload. HFB-691 thermal weak-pair evidence is clean, but Cr50 D1S icou=-4 rejects this as a global default; use only for localized experiments."
+    },
+    {
       "pattern": "^HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS$",
       "status": "production-or-runner-mode",
       "note": "Default-on HFBdiag queued-worker nonblocking streams with an explicit default-stream input-ready event; set to 0 to restore legacy blocking stream creation."
