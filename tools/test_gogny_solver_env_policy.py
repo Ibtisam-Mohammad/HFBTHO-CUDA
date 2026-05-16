@@ -2657,13 +2657,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("static double* d_density_mirror_sums_cached", reductions)
         self.assertIn("cudaFree(d_density_mirror_sums_cached)", finalizer)
         self.assertIn("k_pack_density_mirror_with_sums", reductions)
+        self.assertIn("k_normalize_pack_density_mirror_with_sums", reductions)
         self.assertIn("densit.ro_with_norm_sums", body)
         self.assertIn("densit.ro_dj_bulk_with_norm_sums", body)
-        self.assertLess(
-            body.index("k_normalize_density_pair_from_device_factors"),
-            body.index("k_pack_density_mirror_with_sums"),
-        )
-        self.assertLess(body.index("k_pack_density_mirror_with_sums"), body.index("cudaMemcpy(mirror_out"))
+        self.assertIn("k_normalize_pack_density_mirror_with_sums<<<", body)
+        self.assertNotIn("k_normalize_density_pair_from_device_factors<<<", body)
+        self.assertNotIn("k_pack_density_mirror_with_sums<<<", body)
+        self.assertLess(body.index("k_normalize_pack_density_mirror_with_sums"), body.index("cudaMemcpy(mirror_out"))
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
     def test_qp_static_zero_temp_reductions_reuse_cached_packet(self) -> None:

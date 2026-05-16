@@ -1744,6 +1744,65 @@ __global__ void k_pack_density_mirror_with_sums(int nghl, int mirror_cols, const
     }
 }
 
+__global__ void k_normalize_pack_density_mirror_with_sums(
+    int nghl,
+    int mirror_cols,
+    double* d_ro,
+    double* d_tau,
+    double* d_dro,
+    double* d_dj,
+    double* d_aka,
+    double* d_nablar,
+    double* d_nablaz,
+    double* d_szfi,
+    double* d_sfiz,
+    double* d_srfi,
+    double* d_sfir,
+    const double* d_wdcori,
+    const double* d_sums,
+    const double* d_norm_factors,
+    double* d_packet
+) {
+    int global_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total_density = 2 * nghl;
+    bool valid_norm = (d_norm_factors[2] >= 0.5);
+
+    if (global_idx < total_density) {
+        int local_idx = global_idx;
+        double piu = d_norm_factors[0];
+        if (global_idx >= nghl) {
+            local_idx = global_idx - nghl;
+            piu = d_norm_factors[1];
+        }
+
+        if (valid_norm) {
+            double factor = d_wdcori[local_idx] * piu;
+            d_ro[global_idx] *= factor;
+            d_tau[global_idx] *= factor;
+            d_aka[global_idx] *= (0.5 * factor);
+            d_szfi[global_idx] *= factor;
+            d_sfiz[global_idx] *= factor;
+            d_srfi[global_idx] *= factor;
+            d_sfir[global_idx] *= factor;
+
+            double factor2 = 2.0 * factor;
+            d_dro[global_idx] *= factor2;
+            d_dj[global_idx] *= factor2;
+            d_nablar[global_idx] *= factor2;
+            d_nablaz[global_idx] *= factor2;
+        }
+
+        d_packet[global_idx] = d_ro[global_idx];
+        if (mirror_cols == 4) {
+            d_packet[total_density + global_idx] = d_dj[global_idx];
+        }
+    }
+
+    if (global_idx < 4) {
+        d_packet[(size_t)mirror_cols * (size_t)nghl + (size_t)global_idx] = d_sums[global_idx];
+    }
+}
+
 __global__ void k_max_abs_values(int n, const double* d_values, double* d_out) {
     extern __shared__ double sdata[];
     int tid = threadIdx.x;
@@ -4200,26 +4259,15 @@ extern "C" {
         }
 
         const int total_density = 2 * nghl;
-        int norm_blocks = (total_density + threads - 1) / threads;
-        if (norm_blocks < 1) norm_blocks = 1;
-        k_normalize_density_pair_from_device_factors<<<norm_blocks, threads>>>(
-            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            d_wdcori, d_density_sums_cached + 4 * blocks + 4, nghl);
+        int norm_pack_blocks = (total_density + threads - 1) / threads;
+        if (norm_pack_blocks < 1) norm_pack_blocks = 1;
+        k_normalize_pack_density_mirror_with_sums<<<norm_pack_blocks, threads>>>(
+            nghl, mirror_cols, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz,
+            d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, d_density_sums_cached + 4 * blocks,
+            d_density_sums_cached + 4 * blocks + 4, d_density_mirror_sums_cached);
         launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror normalize launch failed: %s\n",
-                    cudaGetErrorString(launch_err));
-            return;
-        }
-
-        int packet_blocks = (int)((packet_count + threads - 1) / threads);
-        if (packet_blocks < 1) packet_blocks = 1;
-        k_pack_density_mirror_with_sums<<<packet_blocks, threads>>>(nghl, mirror_cols, d_ro, d_dj,
-                                                                    d_density_sums_cached + 4 * blocks,
-                                                                    d_density_mirror_sums_cached);
-        launch_err = cudaGetLastError();
-        if (launch_err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror pack launch failed: %s\n",
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror normalize-pack launch failed: %s\n",
                     cudaGetErrorString(launch_err));
             return;
         }

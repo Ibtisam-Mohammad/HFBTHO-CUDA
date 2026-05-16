@@ -1,0 +1,151 @@
+{
+  "id": "HFB-736",
+  "title": "Fuse density normalization and mirror packing launches",
+  "date_utc": "2026-05-16",
+  "status": "accepted-source-default",
+  "summary": "The fused D1S density mirror path now normalizes resident density-family arrays and packs the required CPU-boundary mirror packet in one CUDA kernel launch. The raw normalization sums remain in the packet tail, the host scalar logic is unchanged, and transfer bytes are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Added k_normalize_pack_density_mirror_with_sums. Each thread normalizes one resident density element and immediately writes its own normalized ro and optional dj mirror element, avoiding an intra-kernel producer/consumer race."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Routed gpu_sum_normalize_pack_density_mirror through the new fused normalize-pack kernel, removing the separate k_normalize_density_pair_from_device_factors plus k_pack_density_mirror_with_sums launch sequence for fused mirror calls."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated density mirror policy coverage to require the fused normalize-pack launch and reject the old two-launch wrapper body."
+    }
+  ],
+  "physics_assessment": {
+    "changed_numerics": false,
+    "normalization_contract": "The raw density sums are still produced by k_sum_density_columns and k_finalize_density_columns_and_norm_factors. The host still receives those same four raw sums in the mirror packet tail and computes Sumnz, DNFactor, drhoi, and trace normalization scalars identically.",
+    "density_contract": "For valid normalization factors, the fused kernel applies the same ro/tau/aka/spin and dro/dj/nabla factors as k_normalize_density_pair_from_device_factors. For invalid factors, it preserves the old behavior by packing the unnormalized arrays and letting the existing host finite/scalar guard reject the step.",
+    "mirror_contract": "The packed ro and optional dj values are written by the same thread that normalized that element, so the fused kernel does not depend on a missing global synchronization between normalization and packing.",
+    "publication_scope": "This removes scheduler overhead inside the accepted CPU-boundary mirror path. It does not remove the mirror D2H itself, change finite-range field ownership, or solve HFB-108 row-tail parity."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 171,
+        "elapsed_sec": 2.305
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:18.45",
+      "maxrss_kb": 640628,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu iz_abdc unused warning only"
+      ]
+    },
+    "runtime_cases": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "reference": "audit_runs/hfb735_cr50_nocoul_jx_launch_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb736_cr50_nocoul_density_norm_pack_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": 0,
+        "energy": -542.724909,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 13.2,
+        "wrapper_elapsed": "0:14.50",
+        "maxrss_kb": 413404,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.9,
+        "gpu_mean_util_pct": 67.4,
+        "gpu_max_util_pct": 85,
+        "gpu_memory_mib_min_max": "2188-3009",
+        "gpu_burst_count": 3,
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "affected_transfer_label": "densit.ro_with_norm_sums",
+        "affected_transfer_count": 30,
+        "removed_kernel_launches": 30
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "reference": "audit_runs/hfb735_cr50_icoum4_jx_launch_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb736_cr50_icoum4_density_norm_pack_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 10.2,
+        "wrapper_elapsed": "0:12.49",
+        "maxrss_kb": 373120,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 94.7,
+        "gpu_mean_util_pct": 68.9,
+        "gpu_max_util_pct": 84,
+        "gpu_memory_mib_min_max": "2188-3127",
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 1.039,
+        "transfer_d2h_mib": 1.098,
+        "affected_transfer_label": "densit.ro_dj_bulk_with_norm_sums",
+        "affected_transfer_count": 20,
+        "removed_kernel_launches": 20
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "reference": "audit_runs/hfb735_cr50_t15_jx_launch_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb736_cr50_t15_density_norm_pack_fusion_control_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 5.9,
+        "wrapper_elapsed": "0:08.73",
+        "maxrss_kb": 360872,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.9,
+        "gpu_mean_util_pct": 65.3,
+        "gpu_max_util_pct": 83,
+        "gpu_memory_mib_min_max": "2188-2413",
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.045,
+        "affected_transfer_label": "unaffected thermal control",
+        "affected_transfer_count": 0,
+        "removed_kernel_launches": 0
+      }
+    ],
+    "fatal_scan": {
+      "patterns": "GPU_ERROR|GPU_FATAL|CUDA Error|fatal|nan|infinity|SIGSEGV|cuSOLVER",
+      "status": "no matches in all HFB-736 runtime roots"
+    }
+  },
+  "performance_effect": {
+    "transfer_bytes_changed": false,
+    "packet_counts_changed": false,
+    "kernel_launch_reduction": "One launch is removed per fused density mirror packet: 30 no-Coulomb ro-with-sums calls and 20 icou=-4 ro/dj-with-sums calls in the validation set.",
+    "measured_runtime_note": "Single-run wall and audited transfer times remain run-sensitive: no-Coulomb improved versus HFB-735, icou=-4 was mixed/slower, and the thermal control was unchanged in physics. Treat this as a scheduler/synchronization-surface reduction, not a broad wall-time speedup claim."
+  },
+  "remaining_blockers": [
+    "The density mirror D2H remains required by the current CPU-field-authoritative finite-range path.",
+    "Compact D1S field arrays are still uploaded from CPU each iteration in accepted paths.",
+    "Thermal/non-mirror density normalization still has a scalar D2H packet because host convergence/scalar variables remain CPU-owned.",
+    "HFB-108 publication promotion remains blocked by source-authority and near-threshold row-tail parity."
+  ],
+  "next_recommended_step": "Move from launch fusion to ownership reduction: either eliminate a CPU field-authority upload with strict row evidence, or narrow the remaining Broyden/density scalar synchronization without changing the CPU-published convergence quantities."
+}

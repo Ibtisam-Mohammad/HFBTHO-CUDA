@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-735 fuses final/reporting device-J reduction
+Latest compact update: HFB-736 fuses density normalization and mirror packing
+inside the accepted D1S CPU-boundary mirror path. The new fused kernel applies
+the same resident density-family normalization factors and immediately writes
+the same thread-owned normalized `ro` and optional `dj` values into the mirror
+packet, while preserving the raw four-sum packet tail consumed by the host
+scalar/convergence logic. Cr50 D1S no-Coulomb remains exact against HFB-735 at
+`62/62`, sustained GPU, and removes one launch from each of `30`
+`densit.ro_with_norm_sums` calls. Cr50 D1S `icou=-4` remains exact at `45/45`,
+sustained GPU, and removes one launch from each of `20`
+`densit.ro_dj_bulk_with_norm_sums` calls. Cr50 D1S T=1.5 remains exact at
+`31/31` as an unaffected shared-file control. Transfer bytes and packet counts
+are unchanged; this does not remove the CPU density mirror or solve HFB-108.
+
+Previous compact update: HFB-735 fuses final/reporting device-J reduction
 launches. `gpu_jx_from_rkak_reductions` now computes the four
 isospin/matrix-kind trace groups in one all-lane kernel instead of four
 separate launches, and `gpu_jx_from_thermal_packet_reductions` now computes the
