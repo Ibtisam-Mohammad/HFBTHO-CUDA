@@ -5163,6 +5163,18 @@ Contains
          hfb752_force_family_static_alambda_pair_bulk_enabled
   End Function hfb752_force_family_static_alambda_pair_bulk_is_enabled
   !=======================================================================
+  !> True when the accepted HFB748-HFB752 packetization should be source-default
+  !> inside the already explicit non-D1S force-family diagnostic chain.
+  !=======================================================================
+  Logical Function hfb754_force_family_packet_source_default_is_enabled()
+    hfb754_force_family_packet_source_default_is_enabled = &
+         hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         hfb744_force_family_scalar_host_packet_is_enabled() .And. &
+         hfb745_force_family_scalar_host_packet_bulk_is_enabled() .And. &
+         hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &
+         hfb747_force_family_final_packet_is_enabled()
+  End Function hfb754_force_family_packet_source_default_is_enabled
+  !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================
   Subroutine hfb314_gpu_profile_report(label, iter, seconds)

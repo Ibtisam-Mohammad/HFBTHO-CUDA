@@ -3958,12 +3958,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("hfb752_force_family_static_alambda_pair_bulk_is_enabled", solver)
         self.assertIn("hfb748_force_family_device_scalar_norm_pass .And. &", solver)
-        self.assertIn("hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() .And. &", solver)
+        self.assertIn("hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() .Or. &", solver)
         self.assertIn("Call gpu_qp_static_zero_temp_alambda_pair_metadata", solver)
         self.assertIn("hfb752.static_alambda_pair_bulk", reductions)
         self.assertIn("gpu_qp_static_zero_temp_alambda_pair_metadata", bridge)
         self.assertIn("k_qp_static_zero_temp_alambda_pair", reductions)
         self.assertIn("unsafe-probe", policy_statuses)
+
+    def test_hfb754_force_family_packetization_is_source_default_under_existing_probe_chain(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("hfb754_force_family_packet_source_default_is_enabled", utilities)
+        self.assertIn("hfb742_force_family_trajectory_probe_is_enabled() .And. &", utilities)
+        self.assertIn("hfb747_force_family_final_packet_is_enabled()", utilities)
+        self.assertIn("hfb754_force_family_packet_source_default", solver)
+        self.assertIn("hfb748_force_family_device_scalar_norm_is_enabled() .Or. &", solver)
+        self.assertIn("hfb750_force_family_canonical_norm_qp_bulk_is_enabled() .Or. &", solver)
+        self.assertIn("hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() .Or. &", solver)
+        self.assertIn("hfb752_force_family_static_alambda_pair_bulk_is_enabled() .Or. &", solver)
+        self.assertIn("hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &", densit)
 
     def test_hfb753_force_family_iter_j_is_source_default_under_existing_probe_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

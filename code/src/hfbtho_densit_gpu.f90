@@ -787,7 +787,8 @@ Contains
        d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
-            hfb749_force_family_full_density_mirror_bulk_is_enabled()
+            (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
+            hfb754_force_family_packet_source_default_is_enabled())
        
        ! 4. Reduce normalization scalars on the device. On normal production
        ! paths the GPU also applies the normalization before the scalar D2H
@@ -922,7 +923,8 @@ Contains
        d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
-            hfb749_force_family_full_density_mirror_bulk_is_enabled()
+            (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
+            hfb754_force_family_packet_source_default_is_enabled())
        If(host_mirror_mode /= densit_host_mirror_none .And. .Not. density_mirror_fused_with_sums) Then
           ! 6. Retrieve the host mirror needed by the active CPU path.
           If(d1s_ro_dj_bulk_mirror_active) Then

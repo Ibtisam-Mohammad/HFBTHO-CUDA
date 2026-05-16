@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 16:23 UTC
+Last updated: 2026-05-16 16:35 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-753 makes non-final `<J^2>` reporting skips
+Latest validation increment: HFB-754 makes the accepted HFB748-HFB752
+packetization source-default inside the already explicit
+HFB742/HFB744/HFB745/HFB746/HFB747 non-D1S force-family diagnostic chain. A
+current-source reduced-env Cr50 D1 control with only HFB742-HFB747 enabled was
+row/final clean but paid the older topology: `D2H=10.387 MiB` with
+`hfb746.force_family_scalar.pair_bulk:2.296 MiB/912x`,
+`hfbdiag.qp_vu_eval:1.577 MiB/680x`, and per-array density mirrors. After
+HFB-754, the same reduced-env command reaches the HFB-753 packet topology
+without the five extra packet switches: Cr50 D1/D1p/D1N no-Coulomb remain exact
+against CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff
+`1.933e-12`, `1.023e-12`, and `0`; D2H is `8.240/8.239/9.339 MiB`; and the
+dominant remaining owner is still `densit.full_bulk_with_norm_sums`. This is
+source-default packetization under an unpromoted diagnostic chain, not default
+publication promotion. Evidence:
+`metadata/hfb754_force_family_packet_source_default.json`.
+
+Previous validation increment: HFB-753 makes non-final `<J^2>` reporting skips
 source-default inside the existing HFB742/HFB744/HFB745/HFB746/HFB747
 non-D1S force-family GPU diagnostic chain. This does not change final
 observables or self-consistent fixed-point physics: final/reporting J is still
