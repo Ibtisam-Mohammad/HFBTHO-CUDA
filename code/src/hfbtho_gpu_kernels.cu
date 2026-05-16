@@ -20,6 +20,8 @@ do { \
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
+extern "C" void gpu_transfer_audit_record_c(int direction_code, long long nbytes, double seconds);
+
 static bool gpu_kernel_transfer_audit_enabled_c() {
     const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
     if (env == NULL || env[0] == '\0') return false;
@@ -49,8 +51,10 @@ static cudaError_t gpu_kernel_audited_memcpy(void* dst, const void* src, size_t 
     double copy_start = gpu_kernel_audit_seconds_now_c();
     cudaError_t err = cudaMemcpy(dst, src, nbytes, kind);
     if (err == cudaSuccess) {
-        gpu_kernel_transfer_audit_print_c(direction, label, nbytes,
-                                          gpu_kernel_audit_seconds_now_c() - copy_start);
+        double elapsed = gpu_kernel_audit_seconds_now_c() - copy_start;
+        int direction_code = (direction != NULL && strcmp(direction, "H2D") == 0) ? 1 : 2;
+        gpu_transfer_audit_record_c(direction_code, (long long)nbytes, elapsed);
+        gpu_kernel_transfer_audit_print_c(direction, label, nbytes, elapsed);
     }
     return err;
 }

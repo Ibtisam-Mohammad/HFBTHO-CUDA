@@ -81,6 +81,8 @@
 !----------------------------------------------------------------------
 Module HFBTHO_utilities
 
+  Use, Intrinsic :: Iso_C_Binding, Only : C_Double, C_Int, C_Long_Long
+
   Implicit None
 
   Integer, Parameter, Public :: ipr=Kind(1)     ! to set the precision of the DFT solver
@@ -823,6 +825,36 @@ Contains
     Write(*,'(a,1x,a,1x,a,1x,i0,1x,a,1x,f10.6,1x,a)') '[GPU_AUDIT]', Trim(direction), Trim(label), nbytes, 'bytes', elapsed, 's'
     Call Flush(6)
   End Subroutine gpu_transfer_audit_end
+  !=======================================================================
+  !> Record one C/CUDA-side audited transfer in the Fortran counters
+  !=======================================================================
+  Subroutine gpu_transfer_audit_record_c(direction_code,nbytes,elapsed) Bind(C, Name="gpu_transfer_audit_record_c")
+    Integer(C_Int), Intent(In), Value :: direction_code
+    Integer(C_Long_Long), Intent(In), Value :: nbytes
+    Real(C_Double), Intent(In), Value :: elapsed
+
+    Integer(i8) :: audit_bytes
+    Real(pr) :: audit_elapsed
+
+    Call init_gpu_transfer_audit()
+    If(.Not. gpu_transfer_audit_enabled) Return
+
+    audit_bytes = Int(nbytes, Kind=i8)
+    audit_elapsed = Real(elapsed, Kind=pr)
+
+    Select Case(direction_code)
+    Case(1_C_Int)
+       gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + audit_bytes
+       gpu_transfer_total_h2d_bytes = gpu_transfer_total_h2d_bytes + audit_bytes
+       gpu_transfer_iter_h2d_time = gpu_transfer_iter_h2d_time + audit_elapsed
+       gpu_transfer_total_h2d_time = gpu_transfer_total_h2d_time + audit_elapsed
+    Case(2_C_Int)
+       gpu_transfer_iter_d2h_bytes = gpu_transfer_iter_d2h_bytes + audit_bytes
+       gpu_transfer_total_d2h_bytes = gpu_transfer_total_d2h_bytes + audit_bytes
+       gpu_transfer_iter_d2h_time = gpu_transfer_iter_d2h_time + audit_elapsed
+       gpu_transfer_total_d2h_time = gpu_transfer_total_d2h_time + audit_elapsed
+    End Select
+  End Subroutine gpu_transfer_audit_record_c
   !=======================================================================
   !> Print per-iteration and cumulative GPU transfer totals
   !=======================================================================

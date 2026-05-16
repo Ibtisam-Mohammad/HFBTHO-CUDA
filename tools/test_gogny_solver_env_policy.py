@@ -1273,6 +1273,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_launch_densit_pair", densit)
         self.assertNotIn("cudaDeviceSynchronize()", pair_launch)
 
+    def test_c_cuda_transfer_audit_updates_iteration_counters(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn('Bind(C, Name="gpu_transfer_audit_record_c")', utilities)
+        self.assertIn("gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + audit_bytes", utilities)
+        self.assertIn("gpu_transfer_iter_d2h_bytes = gpu_transfer_iter_d2h_bytes + audit_bytes", utilities)
+        self.assertIn('extern "C" void gpu_transfer_audit_record_c', kernels)
+        self.assertIn("gpu_transfer_audit_record_c(direction_code", kernels)
+        self.assertIn('strcmp(direction, "H2D") == 0', kernels)
+
     def test_thermal_rkak_device_build_is_default_enabled_but_overridable(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         init_body = utilities.split("Subroutine init_thermal_rkak_device_build()", 1)[1].split(

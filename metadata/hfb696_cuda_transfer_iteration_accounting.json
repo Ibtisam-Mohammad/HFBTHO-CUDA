@@ -1,0 +1,80 @@
+{
+  "id": "HFB-696",
+  "title": "Include C/CUDA-side audited copies in per-iteration transfer counters",
+  "date_utc": "2026-05-16",
+  "status": "instrumentation correctness repair",
+  "problem": "CUDA-side audited memcpy wrappers printed GPU_AUDIT transfer rows, and the truth-set transfer summary parsed them, but those copies did not update the Fortran per-iteration/cumulative counters. This made iteration summaries under-report small C-side transfers such as qp.K_struct_pair and deferred Broyden si packets.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_utilities.f90",
+      "summary": "Added bind(C) gpu_transfer_audit_record_c to update the same H2D/D2H byte/time counters used by gpu_transfer_audit_report_iteration."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Updated gpu_kernel_audited_memcpy to call gpu_transfer_audit_record_c after successful audited cudaMemcpy calls, then print the existing GPU_AUDIT row."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added source-policy coverage for the C-to-Fortran transfer accounting bridge."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-696 as instrumentation repair, not a transfer-byte reduction."
+    }
+  ],
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 151,
+      "elapsed": "0:04.86",
+      "maxrss_kb": 32844
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:19.31",
+      "maxrss_kb": 623352,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2078) unused iz_abdc after line shift."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb695_cr50_t15_residency_trace_20260516/gpu-audit --output-root audit_runs/hfb696_cr50_t15_transfer_accounting_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb696_cr50_t15_transfer_accounting_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 6.2,
+        "wrapper_elapsed": "0:08.33",
+        "wrapper_maxrss_kb": 360904
+      },
+      "accounting_check": {
+        "iteration_1": "H2D=3368 bytes, D2H=32 bytes",
+        "iteration_2": "H2D=0 bytes, D2H=32 bytes",
+        "interpretation": "The iteration counters now include the C-side qp.K_struct_pair copies and deferred Broyden si packets that were already visible as individual GPU_AUDIT rows."
+      },
+      "transfer_summary": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.063 MiB",
+        "H2D qp.K_struct_pair 2x 0.003 MiB",
+        "D2H broyden.si_mix_packet_deferred 29x 0.001 MiB"
+      ]
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA Error|GPU_ERROR|CUSOLVER Error|fatal|NaN|nan|ERRORS IN HFBTHO_SOLVER|error_flag\" audit_runs/hfb696_cr50_t15_transfer_accounting_20260516/gpu-audit/cr50_d1s_n08_temp_t15/{run.log,hfbtho.out,stderr.log}",
+    "result": "no matches"
+  },
+  "next_steps": [
+    "Use per-iteration transfer totals again when diagnosing burst behavior; they now include both Fortran-side and C/CUDA-side audited copies.",
+    "Do not count HFB-696 as a byte reduction or physics-residency promotion.",
+    "The next true residency target remains a CPU-equivalent device Canonical/reporting contract for reducing final-output packet publication."
+  ]
+}
