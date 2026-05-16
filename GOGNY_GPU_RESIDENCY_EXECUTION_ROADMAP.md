@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 09:45 UTC
+Last updated: 2026-05-16 09:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-723 removes the CPU decision point between
+Latest validation increment: HFB-724 consolidates density normalization-sum
+readback with the already-required density mirror D2H on the accepted D1S
+host-mirror paths. The new `gpu_sum_normalize_pack_density_mirror` wrapper
+reduces raw `ro/dro` sums, computes the same device normalization factors,
+normalizes the density arrays, packs normalized host mirror columns, and appends
+the four raw sums to the packet tail. For Cr50 D1S no-Coulomb this replaces 30
+standalone `densit.ro` packets plus 30 of the scalar normalization packets with
+`densit.ro_with_norm_sums`; standalone scalar packets drop `62 -> 32` while the
+case remains `62/62` with the accepted near-threshold tail. For Cr50 D1S
+`icou=-4`, `densit.ro_dj_bulk_with_norm_sums` replaces 20 `ro/dj` mirror
+packets plus 20 scalar packets; standalone scalar packets drop `45 -> 25` and
+rows remain exact at `45/45`. Cr50 D1S T=1.5 remains exact at `31/31` and stays
+on the non-mirror HFB-723 scalar path. Default production-style runs remain
+solver-clean (`11.8s`, `9.8s`, `5.8s`). This is real synchronization/copy
+surface cleanup on the fixed-point boundary, but not HFB-108 promotion: the CPU
+local-field authority and dominant `ro`/`ro_dj` D2H plus compact no-pair field
+H2D bytes remain.
+
+Previous validation increment: HFB-723 removes the CPU decision point between
 density-sum reduction and density normalization on the normal Gogny GPU density
 path. The new `gpu_sum_and_normalize_density_pair` wrapper reduces raw
 `ro/dro` sums, computes the same `piu=2*tz/s` factors on device, applies the

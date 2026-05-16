@@ -14,6 +14,8 @@ static double* h_last_bound_enb_cached = nullptr;
 static size_t h_last_bound_enb_size_cached = 0;
 static double* d_density_sums_cached = nullptr;
 static size_t d_density_sums_count_cached = 0;
+static double* d_density_mirror_sums_cached = nullptr;
+static size_t d_density_mirror_sums_count_cached = 0;
 static double* h_density_scalar_out_cached = nullptr;
 static size_t h_density_scalar_out_count_cached = 0;
 static bool h_density_scalar_out_pinned_cached = false;
@@ -1592,6 +1594,24 @@ __global__ void k_normalize_density_pair_from_device_factors(
     d_nablaz[global_idx] *= factor2;
 }
 
+__global__ void k_pack_density_mirror_with_sums(int nghl, int mirror_cols, const double* d_ro,
+                                                const double* d_dj, const double* d_sums,
+                                                double* d_packet) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int ro_count = 2 * nghl;
+    int mirror_count = mirror_cols * nghl;
+    int total = mirror_count + 4;
+    if (idx >= total) return;
+
+    if (idx < ro_count) {
+        d_packet[idx] = d_ro[idx];
+    } else if (mirror_cols == 4 && idx < mirror_count) {
+        d_packet[idx] = d_dj[idx - ro_count];
+    } else if (idx >= mirror_count) {
+        d_packet[idx] = d_sums[idx - mirror_count];
+    }
+}
+
 __global__ void k_max_abs_values(int n, const double* d_values, double* d_out) {
     extern __shared__ double sdata[];
     int tid = threadIdx.x;
@@ -2589,6 +2609,11 @@ extern "C" {
             d_density_sums_cached = nullptr;
             d_density_sums_count_cached = 0;
         }
+        if (d_density_mirror_sums_cached != nullptr) {
+            cudaFree(d_density_mirror_sums_cached);
+            d_density_mirror_sums_cached = nullptr;
+            d_density_mirror_sums_count_cached = 0;
+        }
         if (h_density_scalar_out_cached != nullptr) {
             gpu_density_scalar_release_host_out_buffer();
         }
@@ -3231,6 +3256,114 @@ extern "C" {
         gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_device_norm_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         memcpy(sums_out, h_out, out_bytes);
+    }
+
+    void gpu_sum_normalize_pack_density_mirror(int nghl, int mirror_cols,
+                                               double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+                                               double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
+                                               double* d_srfi, double* d_sfir, double* d_wdcori,
+                                               double tz_n, double tz_p, double* mirror_out) {
+        if (mirror_out == nullptr) return;
+        if (!(mirror_cols == 2 || mirror_cols == 4)) return;
+        if (nghl <= 0) return;
+        const size_t packet_count = (size_t)mirror_cols * (size_t)nghl + 4;
+        for (int i = 0; i < 4; ++i) {
+            mirror_out[(size_t)mirror_cols * (size_t)nghl + (size_t)i] = 0.0;
+        }
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        const size_t sums_required_count = (size_t)(4 * blocks + 7);
+        if (d_density_sums_cached == nullptr || d_density_sums_count_cached < sums_required_count) {
+            if (d_density_sums_cached != nullptr) {
+                cudaFree(d_density_sums_cached);
+                d_density_sums_cached = nullptr;
+                d_density_sums_count_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_sums_cached,
+                                               sums_required_count * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror scratch allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+            d_density_sums_count_cached = sums_required_count;
+        }
+
+        if (d_density_mirror_sums_cached == nullptr || d_density_mirror_sums_count_cached < packet_count) {
+            if (d_density_mirror_sums_cached != nullptr) {
+                cudaFree(d_density_mirror_sums_cached);
+                d_density_mirror_sums_cached = nullptr;
+                d_density_mirror_sums_count_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_mirror_sums_cached,
+                                               packet_count * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror packet allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+            d_density_mirror_sums_count_cached = packet_count;
+        }
+
+        k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro,
+                                                                                 d_density_sums_cached);
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror sum launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+        k_finalize_density_columns_and_norm_factors<<<1, 7>>>(blocks, d_density_sums_cached, tz_n, tz_p,
+                                                              d_density_sums_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror finalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+
+        const int total_density = 2 * nghl;
+        int norm_blocks = (total_density + threads - 1) / threads;
+        if (norm_blocks < 1) norm_blocks = 1;
+        k_normalize_density_pair_from_device_factors<<<norm_blocks, threads>>>(
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_wdcori, d_density_sums_cached + 4 * blocks + 4, nghl);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror normalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+
+        int packet_blocks = (int)((packet_count + threads - 1) / threads);
+        if (packet_blocks < 1) packet_blocks = 1;
+        k_pack_density_mirror_with_sums<<<packet_blocks, threads>>>(nghl, mirror_cols, d_ro, d_dj,
+                                                                    d_density_sums_cached + 4 * blocks,
+                                                                    d_density_mirror_sums_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror pack launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+
+        const size_t out_bytes = packet_count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t copy_err = cudaMemcpy(mirror_out, d_density_mirror_sums_cached,
+                                          out_bytes, cudaMemcpyDeviceToHost);
+        if (copy_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror result copy failed: %s\n",
+                    cudaGetErrorString(copy_err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H",
+                                   mirror_cols == 4 ? "densit.ro_dj_bulk_with_norm_sums" :
+                                                      "densit.ro_with_norm_sums",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
     }
 
     void gpu_max_abs_matrix(int n, double* d_values, double* max_abs_out) {

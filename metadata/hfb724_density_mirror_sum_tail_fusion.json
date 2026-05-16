@@ -1,0 +1,252 @@
+{
+  "id": "HFB-724",
+  "title": "Fuse density normalization sums into accepted D1S density mirror packets",
+  "created_utc": "2026-05-16T09:57:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "46ac99b655d71b49acc350521198e9453acf5438",
+  "source_files": [
+    "code/src/hfbtho_densit_gpu.f90",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_gpu_reductions.cu",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "change_summary": [
+    "Added gpu_sum_normalize_pack_density_mirror, a CUDA wrapper that reduces raw ro/dro sums, computes device normalization factors, normalizes density arrays, packs normalized host mirror columns, appends the four raw sums, and copies one fused packet to host.",
+    "The accepted D1S ro-only/spin-device no-Coulomb mirror now receives ro plus the four raw normalization sums in one D2H packet labelled densit.ro_with_norm_sums.",
+    "The accepted D1S local-no-tau ro/dj bulk mirror now receives ro/dj plus the four raw normalization sums in one D2H packet labelled densit.ro_dj_bulk_with_norm_sums.",
+    "Non-mirror paths, including the Cr50 D1S T=1.5 thermal control, keep the HFB-723 scalar readback path.",
+    "The fused wrapper initializes the four host sum-tail slots to zero before launching CUDA work so any CUDA failure feeds the existing Fortran invalid-normalization guard rather than stale sums."
+  ],
+  "physics_contract": {
+    "classification": "accepted-path fixed-point-boundary synchronization and copy consolidation",
+    "unchanged": [
+      "raw density reduction kernel and reduction order",
+      "device normalization formula and validity guard",
+      "normalized density arrays consumed by CPU-authoritative local-field paths",
+      "host DNFactor, Sumnz, varmas, and drhoi bookkeeping values",
+      "CPU local-field source authority for the accepted D1S boundary",
+      "Broyden source authority",
+      "row/tail comparison policy",
+      "finite-temperature non-mirror density path"
+    ],
+    "changed": [
+      "when a normalized ro mirror is already required, the four raw normalization sums are appended to that mirror D2H packet instead of copied by a separate scalar packet",
+      "when a normalized ro/dj bulk mirror is already required, the four raw normalization sums are appended to that mirror D2H packet instead of copied by a separate scalar packet"
+    ],
+    "not_claimed": [
+      "removal of the accepted density mirror itself",
+      "removal of compact no-pair field H2D",
+      "full HFB-312 field residency",
+      "publication promotion of HFB-108",
+      "material byte-count reduction of the dominant fixed-point boundary"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:22.91",
+    "maxrss_kb": 637452,
+    "executable_sha256": "ddb5a012bdfa0f0fe56472d976e6c4d1674823e7a4f60ff1ec369ec96218f1db",
+    "warnings": [
+      "hfbtho_gpu_kernels.cu(2376): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 164,
+        "elapsed_sec": 1.897,
+        "wrapper_elapsed": "0:02.00",
+        "maxrss_kb": 24976
+      }
+    ],
+    "runtime_runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb724_final_cr50_nocoul_fused_density_mirror_sums_20260516",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.8,
+        "wrapper_elapsed": "0:15.89",
+        "wrapper_maxrss_kb": 368056,
+        "current_energy": -542.724909,
+        "reference_energy": -542.724908,
+        "energy_diff": -0.000001,
+        "final_observable_diff": 0.000001,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.8,
+        "gpu_mean_util_pct": 69.0,
+        "gpu_max_util_pct": 82,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 2997,
+          "delta": 821
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1,
+        "transfer_h2d_mib": 0.798,
+        "transfer_d2h_mib": 0.817,
+        "transfer_time_sec": 1.37917,
+        "fused_packet": {
+          "label": "densit.ro_with_norm_sums",
+          "count": 30,
+          "mib": 0.733,
+          "seconds": 0.561054
+        },
+        "remaining_scalar_packet": {
+          "label": "densit.normalize_sums_device_norm_packet",
+          "count": 32,
+          "mib": 0.001,
+          "seconds": 0.598152
+        },
+        "hfb723_scalar_packet_count": 62,
+        "dominant_remaining_transfers": [
+          "D2H:densit.ro_with_norm_sums:0.733MiB/30x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732MiB/30x"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb724_final_cr50_icoum4_fused_density_mirror_sums_guard_20260516",
+        "reference_root": "audit_runs/hfb722_cr50_icoum4_density_norm_packet_guard_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.4,
+        "wrapper_elapsed": "0:11.90",
+        "wrapper_maxrss_kb": 372480,
+        "current_energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "45/45",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 88.2,
+        "gpu_mean_util_pct": 66.1,
+        "gpu_max_util_pct": 83,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 3115,
+          "delta": 939
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 2,
+        "transfer_h2d_mib": 1.041,
+        "transfer_d2h_mib": 1.103,
+        "transfer_time_sec": 0.99915,
+        "fused_packet": {
+          "label": "densit.ro_dj_bulk_with_norm_sums",
+          "count": 20,
+          "mib": 0.977,
+          "seconds": 0.352995
+        },
+        "remaining_scalar_packet": {
+          "label": "densit.normalize_sums_device_norm_packet",
+          "count": 25,
+          "mib": 0.001,
+          "seconds": 0.446244
+        },
+        "hfb723_scalar_packet_count": 45,
+        "dominant_remaining_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:0.977MiB/20x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977MiB/20x"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb724_final_cr50_t15_fused_density_mirror_sums_control_20260516",
+        "reference_root": "audit_runs/hfb722_cr50_t15_density_norm_packet_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 6.2,
+        "wrapper_elapsed": "0:09.33",
+        "wrapper_maxrss_kb": 360640,
+        "current_energy": -538.912328,
+        "reference_energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.040,
+        "remaining_scalar_packet": {
+          "label": "densit.normalize_sums_device_norm_packet",
+          "count": 31,
+          "mib": 0.001,
+          "seconds": 0.566922
+        },
+        "fused_packet_absent": true
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb724_final_cr50_nocoul_fused_density_mirror_sums_default_20260516",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 11.9,
+        "wrapper_elapsed": "0:13.75",
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 72.3,
+        "gpu_max_util_pct": 86
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb724_final_cr50_icoum4_fused_density_mirror_sums_default_20260516",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 9.7,
+        "wrapper_elapsed": "0:12.57",
+        "rows": "45/45",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 69.7,
+        "gpu_max_util_pct": 85
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb724_final_cr50_t15_fused_density_mirror_sums_default_control_20260516",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 5.8,
+        "wrapper_elapsed": "0:07.38",
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 66.5,
+        "gpu_max_util_pct": 84
+      }
+    ],
+    "marker_scan": {
+      "commands": [
+        "rg -ni \"cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\\\binf\\\\b|SIGSEGV|STOP\" hfb724 final audited output roots",
+        "rg -ni \"cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\\\binf\\\\b|SIGSEGV|STOP\" hfb724 final default output roots"
+      ],
+      "status": "clean"
+    }
+  },
+  "interpretation": [
+    "This removes separate scalar readback calls only when the CPU path already requires a density mirror packet for CPU-authoritative local-field construction.",
+    "No-Coulomb standalone normalization packets drop from 62 to 32 because 30 calls already mirror ro; icou=-4 standalone packets drop from 45 to 25 because 20 calls already mirror ro/dj.",
+    "The scalar bytes are not eliminated; they move into the tail of the required mirror packet, so total D2H MiB remains essentially unchanged.",
+    "The remaining HFB-108 blocker is still the density/local-field/Broyden source-authority boundary, visible as mirrored density D2H paired with compact no-pair field H2D."
+  ],
+  "decision": "Accept as active-path synchronization/copy consolidation. Continue next with source-authority work on the density/local-field/Broyden boundary rather than claiming full residency."
+}

@@ -92,7 +92,7 @@ Contains
     Logical :: d1s_local_mirror_active, d1s_local_no_tau_mirror_active
     Logical :: d1s_ro_only_spin_device_active
     Logical :: d1s_ro_dj_bulk_mirror_active
-    Logical :: densit_pair_launch, density_normalized_on_device
+    Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
@@ -121,6 +121,7 @@ Contains
 
     success = .False.
     density_normalized_on_device = .False.
+    density_mirror_fused_with_sums = .False.
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
     trace_env_value = ''
     trace_env_len = 0
@@ -728,12 +729,48 @@ Contains
                 d_fn_T_persist, d_fp_T_persist, c_switch_temp, d_y_opt_persist, c_parity, &
                 d_id, d_ia, d_ns, c_n_RVqp_n, c_n_RVqp_p, Int(dim_QHLA_1, C_Int))
        End If
+
+       host_mirror_mode = get_densit_host_mirror_mode()
+       d1s_local_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
+            host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+       d1s_local_no_tau_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+       d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device
+       d1s_local_pairing_inactive = d1s_local_mirror_active .And. &
+            (CpV0(0) == zero) .And. (CpV0(1) == zero)
+       d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
+            hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        
        ! 4. Reduce normalization scalars on the device. On normal production
        ! paths the GPU also applies the normalization before the scalar D2H
        ! readback, avoiding a CPU round-trip between reduction and scaling.
        If(gogny_densit_point_trace) Then
           Call gpu_sum_density_columns(c_nghl, d_ro_persist, d_dro_persist, density_sums)
+       Else If(d1s_ro_dj_bulk_mirror_active) Then
+          Call ensure_d1s_ro_dj_bulk_mirror_host_packet(4_ipr*nghl + 4_ipr)
+          Call gpu_sum_normalize_pack_density_mirror(c_nghl, 4_C_INT, d_ro_persist, d_tau_persist, &
+               d_dro_persist, d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, &
+               d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
+               Real(tz(1), C_Double), Real(tz(2), C_Double), d1s_ro_dj_bulk_mirror_host)
+          ro(:,1) = d1s_ro_dj_bulk_mirror_host(1:nghl)
+          ro(:,2) = d1s_ro_dj_bulk_mirror_host(nghl+1:2*nghl)
+          dj(:,1) = d1s_ro_dj_bulk_mirror_host(2*nghl+1:3*nghl)
+          dj(:,2) = d1s_ro_dj_bulk_mirror_host(3*nghl+1:4*nghl)
+          density_sums = d1s_ro_dj_bulk_mirror_host(4*nghl+1:4*nghl+4)
+          density_normalized_on_device = .True.
+          density_mirror_fused_with_sums = .True.
+       Else If(d1s_ro_only_spin_device_active) Then
+          Call ensure_d1s_ro_dj_bulk_mirror_host_packet(2_ipr*nghl + 4_ipr)
+          Call gpu_sum_normalize_pack_density_mirror(c_nghl, 2_C_INT, d_ro_persist, d_tau_persist, &
+               d_dro_persist, d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, &
+               d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
+               Real(tz(1), C_Double), Real(tz(2), C_Double), d1s_ro_dj_bulk_mirror_host)
+          ro(:,1) = d1s_ro_dj_bulk_mirror_host(1:nghl)
+          ro(:,2) = d1s_ro_dj_bulk_mirror_host(nghl+1:2*nghl)
+          density_sums = d1s_ro_dj_bulk_mirror_host(2*nghl+1:2*nghl+4)
+          density_normalized_on_device = .True.
+          density_mirror_fused_with_sums = .True.
        Else
           Call gpu_sum_and_normalize_density_pair(c_nghl, d_ro_persist, d_tau_persist, d_dro_persist, &
                d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, &
@@ -828,7 +865,7 @@ Contains
             (CpV0(0) == zero) .And. (CpV0(1) == zero)
        d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
-       If(host_mirror_mode /= densit_host_mirror_none) Then
+       If(host_mirror_mode /= densit_host_mirror_none .And. .Not. density_mirror_fused_with_sums) Then
           ! 6. Retrieve the host mirror needed by the active CPU path.
           If(d1s_ro_dj_bulk_mirror_active) Then
              Call ensure_d1s_ro_dj_bulk_mirror_host_packet(4_ipr*nghl)

@@ -2554,6 +2554,34 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_density_sums_cached + 4 * blocks + 4", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_density_mirror_can_fuse_normalization_sums_tail(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_sum_normalize_pack_density_mirror(", 1)[1].split(
+            "void gpu_max_abs_matrix", 1
+        )[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        self.assertIn("Subroutine gpu_sum_normalize_pack_density_mirror", bridge)
+        self.assertIn("Call gpu_sum_normalize_pack_density_mirror", densit)
+        self.assertIn("density_mirror_fused_with_sums = .True.", densit)
+        self.assertIn(".Not. density_mirror_fused_with_sums", densit)
+        self.assertIn("d1s_ro_dj_bulk_mirror_host(4*nghl+1:4*nghl+4)", densit)
+        self.assertIn("d1s_ro_dj_bulk_mirror_host(2*nghl+1:2*nghl+4)", densit)
+        self.assertIn("static double* d_density_mirror_sums_cached", reductions)
+        self.assertIn("cudaFree(d_density_mirror_sums_cached)", finalizer)
+        self.assertIn("k_pack_density_mirror_with_sums", reductions)
+        self.assertIn("densit.ro_with_norm_sums", body)
+        self.assertIn("densit.ro_dj_bulk_with_norm_sums", body)
+        self.assertLess(
+            body.index("k_normalize_density_pair_from_device_factors"),
+            body.index("k_pack_density_mirror_with_sums"),
+        )
+        self.assertLess(body.index("k_pack_density_mirror_with_sums"), body.index("cudaMemcpy(mirror_out"))
+        self.assertNotIn("cudaDeviceSynchronize()", body)
+
     def test_qp_static_zero_temp_reductions_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_static_zero_temp_reductions(", 1)[1].split(

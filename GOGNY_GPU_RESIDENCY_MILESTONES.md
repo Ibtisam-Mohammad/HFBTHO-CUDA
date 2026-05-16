@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-723 removes the CPU round-trip between density-sum
+Latest compact update: HFB-724 fuses density normalization-sum readback into
+the density mirror packets on the accepted D1S host-mirror paths. When the
+CPU-authoritative local-field boundary already requires normalized `ro` or
+`ro/dj` on host, a new CUDA wrapper now reduces raw sums, computes device
+normalization factors, normalizes densities, packs the normalized mirror, and
+appends the four raw sums to the same D2H packet. Cr50 D1S no-Coulomb remains
+`62/62` and now reports `densit.ro_with_norm_sums` for 30 mirror packets while
+standalone normalization packets drop `62 -> 32`; Cr50 D1S `icou=-4` remains
+exact at `45/45` and reports `densit.ro_dj_bulk_with_norm_sums` while standalone
+normalization packets drop `45 -> 25`; Cr50 D1S T=1.5 remains exact at `31/31`
+and correctly stays on the non-mirror HFB-723 scalar path. This is
+synchronization/copy consolidation on the accepted fixed-point boundary, not a
+full residency breakthrough: the CPU field authority and total density/field
+bytes are essentially unchanged.
+
+Previous compact update: HFB-723 removes the CPU round-trip between density-sum
 reduction and density normalization on the normal Gogny GPU density path. A new
 combined CUDA wrapper computes the raw normalization sums, derives the same
 `piu` factors on device, applies density normalization on device, and only then
