@@ -3550,8 +3550,8 @@ Contains
 		    small_final_canonical_packet_bulk_size = 0
 		    small_final_canonical_packet_diag_offset = 0
 		    small_final_canonical_packet_chain = .False.
-	    small_final_canonical_compact_ak_packet_chain = .False.
-	    thermal_final_canonical_compact_ak_packet_chain = .False.
+		    small_final_canonical_compact_ak_packet_chain = .False.
+		    thermal_final_canonical_compact_ak_packet_chain = .False.
 		    small_final_canonical_vanishing_packet_chain = .False.
 		    small_final_icou2_device_chain = .False.
 		    small_final_icou2_vanishing_device_chain = .False.
@@ -4462,31 +4462,37 @@ Contains
 	            (.Not. small_final_canonical_scalar_metadata_pass) .And. &
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	       small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
-		            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		            finite_range .And. (Trim(skyrme) == 'D1S') .And. small_final_icou2_vanishing_device_chain .And. &
-		            (.Not. canonical_wavefunctions)
-		       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
-		            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		            finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+	            finite_range .And. (Trim(skyrme) == 'D1S') .And. small_final_icou2_vanishing_device_chain .And. &
+	            (.Not. canonical_wavefunctions)
+	       thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
+	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
+	            (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+	            (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
+	       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+	            finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 		            (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
 		            small_final_icoum4_full_packet_bulk_chain .Or. &
 		            small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 		            small_final_icoum4_min_packet_default_chain .Or. &
-		            (small_final_icoum4_compact_default_chain .And. &
-		            hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain) .And. &
-		            (.Not. canonical_wavefunctions)) .Or. &
-		            small_final_canonical_vanishing_packet_chain
-		       small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
-			            (small_final_icoum4_device_chain .Or. &
+	            (small_final_icoum4_compact_default_chain .And. &
+	            hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain) .And. &
+	            (.Not. canonical_wavefunctions)) .Or. &
+	            small_final_canonical_vanishing_packet_chain .Or. &
+	            thermal_final_canonical_compact_ak_packet_chain
+	       small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
+	            (small_final_icoum4_device_chain .Or. &
 			            small_final_icoum4_full_packet_bulk_chain .Or. &
 			            small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 			            small_final_icoum4_min_packet_default_chain .Or. &
 			            (small_final_icoum4_compact_default_chain .And. &
-			            hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
-			            small_final_icou2_vanishing_device_chain .Or. &
-			            small_final_nocoul_packet_default_chain .Or. &
-			            hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
-		            (.Not. canonical_wavefunctions)
+	            hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
+	            small_final_icou2_vanishing_device_chain .Or. &
+	            thermal_final_canonical_compact_ak_packet_chain .Or. &
+	            small_final_nocoul_packet_default_chain .Or. &
+	            hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
+	            (.Not. canonical_wavefunctions)
 	       small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	            (.Not. small_final_canonical_vanishing_packet_chain) .And. &
 	            ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
@@ -5067,6 +5073,7 @@ Contains
 			                  small_final_icou2_vanishing_device_chain .And. &
 			                  (.Not. canonical_wavefunctions)
 			             small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
+			                  thermal_final_canonical_compact_ak_packet_chain .Or. &
 			                  small_final_icoum4_full_packet_bulk_chain .Or. &
 			                  small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 			                  small_final_icoum4_min_packet_default_chain .Or. &
@@ -5078,6 +5085,7 @@ Contains
 				                  (small_final_icoum4_compact_default_chain .And. &
 				                  hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 				                  small_final_icou2_vanishing_device_chain .Or. &
+				                  thermal_final_canonical_compact_ak_packet_chain .Or. &
 				                  small_final_nocoul_packet_default_chain .Or. &
 				                  hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
 				                  C_Associated(d_small_final_packet_bulk)
@@ -5441,7 +5449,8 @@ Contains
 		                      End If
 		                      Call gpu_diagonalize_brin_block_final_canonical_packet_to_device(nd, ibro, nhhph, nhhpp, &
 		                           buffer, Main_State%d_brin, final_canonical_packet_mode, d_small_final_packet_bulk, &
-		                           small_final_canonical_packet_block_offset, ier)
+		                           small_final_canonical_packet_block_offset, ier, &
+		                           thermal_temperature=Merge(temper, zero, thermal_final_canonical_compact_ak_packet_chain))
 		                      If(ier == 0) small_final_canonical_packet_diag_offset = &
 		                           small_final_canonical_packet_diag_offset + small_final_canonical_packet_entry_size
 		                   Else
@@ -6666,6 +6675,7 @@ Contains
 			               small_final_icou2_vanishing_device_chain .And. &
 			               (.Not. canonical_wavefunctions)
 			          small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
+			               thermal_final_canonical_compact_ak_packet_chain .Or. &
 			               small_final_icoum4_full_packet_bulk_chain .Or. &
 			               small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 			               small_final_icoum4_min_packet_default_chain .Or. &
@@ -6677,6 +6687,7 @@ Contains
 				               (small_final_icoum4_compact_default_chain .And. &
 				               hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 				               small_final_icou2_vanishing_device_chain .Or. &
+				               thermal_final_canonical_compact_ak_packet_chain .Or. &
 				               small_final_nocoul_packet_default_chain .Or. &
 				               hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
 				               small_final_canonical_packet_bulk_ready

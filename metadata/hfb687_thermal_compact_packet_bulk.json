@@ -1,0 +1,147 @@
+{
+  "id": "HFB-687",
+  "title": "Bulk paired finite-temperature final-canonical compact packets",
+  "date_utc": "2026-05-16",
+  "base_commit": "a0b3478bbff2b497997ab89b9e9c1d8c32ba2d76",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Routes the already-validated paired finite-temperature D1S compact AK final-canonical packet through the existing small_final_packet_bulk device buffer."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds source guards that the thermal packet remains weak-pairing protected, uses packet mode 8, participates in bulk final-packet publication, and passes the finite temperature into the bulk staging call."
+    }
+  ],
+  "physics_scope": {
+    "promoted_path": "even-even finite-temperature D1S no-Coulomb paired branch with Abs(ept(it)) >= 1e-4 and nd >= 3",
+    "unchanged_path": "weak-pairing/collapsed-pairing finite-temperature D1S no-Coulomb remains on HFB-686 scalar metadata plus final reporting full-column boundary",
+    "guard_condition": "thermal_final_canonical_compact_ak_packet_chain still requires (nd >= 3) and (Abs(ept(it)) >= 0.0001_pr) in per-block production/decode",
+    "method": "No new physics formula is introduced. The accepted change only aggregates existing packet-mode-8 device payloads into one bulk D2H per isospin and preserves the same finite-temperature occupation factor by passing thermal_temperature into the staged packet builder."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:14.36",
+    "maxrss_kb": 600312,
+    "warnings": [
+      "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+    ]
+  },
+  "accepted_runs": [
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb687_cr50_t30_thermal_compact_bulk_fixed_20260516/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "wrapper_elapsed": "0:08.68",
+      "energy": -515.114182,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.0,
+      "gpu_mean_util_pct": 61.8,
+      "gpu_max_util_pct": 83,
+      "gpu_max_mem_mib": 2302,
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "previous_hfb686_final_packet_d2h_count": 26,
+      "hfb687_bulk_final_packet_d2h_count": 2,
+      "previous_hfb686_final_packet_mib": 0.062,
+      "hfb687_bulk_final_packet_mib": 0.062,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 26x 0.006 MiB",
+        "H2D qp.K_struct_pair 2x 0.003 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb686_cr50_t30_scalar_metadata_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+        "overall_max_abs_diff": 0.0,
+        "sum_canonical_ev2_diff": 0.0
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb687_cr50_t15_thermal_compact_bulk_fixed_20260516/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "wrapper_elapsed": "0:09.11",
+      "energy": -538.912328,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 64.1,
+      "gpu_max_util_pct": 84,
+      "gpu_max_mem_mib": 2302,
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "previous_hfb686_final_packet_d2h_count": 26,
+      "hfb687_bulk_final_packet_d2h_count": 2,
+      "previous_hfb686_final_packet_mib": 0.062,
+      "hfb687_bulk_final_packet_mib": 0.062,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 28x 0.006 MiB",
+        "H2D qp.K_struct_pair 2x 0.003 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb686_cr50_t15_scalar_metadata_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t15/thoout.dat",
+        "overall_max_abs_diff": 0.0,
+        "sum_canonical_ev2_diff": 0.0
+      }
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb687_ca48_weakpair_compact_bulk_regression_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.7,
+      "wrapper_elapsed": "0:07.47",
+      "energy": -495.609384,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.7,
+      "gpu_mean_util_pct": 64.1,
+      "gpu_max_util_pct": 82,
+      "gpu_max_mem_mib": 2302,
+      "h2d_mib": 0.044,
+      "d2h_mib": 0.092,
+      "qp_vu_eval_count": 34,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB",
+        "H2D canonical.hfbcan_projection 34x 0.038 MiB",
+        "D2H broyden.beta_work_dot_packet 31x 0.007 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb686_ca48_weakpair_final_metadata_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+        "overall_max_abs_diff": 0.0,
+        "sum_canonical_ev2_diff": 0.0
+      }
+    }
+  ],
+  "rejected_hypotheses": [
+    {
+      "name": "Use mode-5 vanishing packet for thermal weak-pairing final reports",
+      "run_dir": "audit_runs/hfb687_ca48_thermal_vanishing_packet_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "reason": "It reduced D2H to 0.028 MiB but drove the thermal canonical report sum from -713.651572 to 0.0; the legacy Canonical vanishing branch is explicitly zero-temperature-only."
+    },
+    {
+      "name": "Introduce mode-9 compact thermal report packet for weak-pairing",
+      "run_dir": "audit_runs/hfb687_ca48_thermal_report_packet_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "reason": "It reduced D2H to 0.031 MiB but corrupted canonical sums, lambda, and entropy; source changes were removed."
+    },
+    {
+      "name": "Bulk packet mode 8 without passing thermal_temperature",
+      "run_dirs": [
+        "audit_runs/hfb687_cr50_t30_thermal_compact_bulk_20260516/gpu-audit/cr50_d1s_n08_temp_t30_high",
+        "audit_runs/hfb687_cr50_t15_thermal_compact_bulk_20260516/gpu-audit/cr50_d1s_n08_temp_t15"
+      ],
+      "reason": "Transfer call count improved, but final canonical thermal sums drifted by 3.635 and 4.573e-2 respectively because packet mode 8 was packed with temperature 0. The accepted fix passes thermal_temperature through the bulk staging call."
+    }
+  ],
+  "conclusion": "The paired finite-temperature compact final packet is now bulk-published without changing physics: Cr50 T=3.0 and T=1.5 exactly match HFB-686 parsed observables while reducing final-canonical packet D2H calls from 26 to 2. This is a latency/launch/copy-count improvement, not a byte-volume reduction. Weak-pairing remains at the HFB-686 safe boundary and is explicitly regression-tested."
+}

@@ -1393,12 +1393,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("switch_on_temperature", metadata_body)
         self.assertIn("finite_range .And. (Trim(skyrme) == 'D1S')", metadata_body)
         self.assertNotIn("Abs(ept(it)) >= 0.0001_pr", metadata_body)
-        compact_body = solver.split(
-            "thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns", 1
-        )[1].split("small_final_canonical_vanishing_packet_chain", 1)[0]
-        self.assertIn("(.Not. norm_to_improve)", compact_body)
-        self.assertIn("(nd >= 3)", compact_body)
-        self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", compact_body)
+        compact_assignments = solver.split(
+            "thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns"
+        )[1:]
+        self.assertGreaterEqual(len(compact_assignments), 2)
+        prealloc_compact_body = compact_assignments[0].split("small_final_canonical_packet_bulk", 1)[0]
+        self.assertIn("(.Not. norm_to_improve)", prealloc_compact_body)
+        self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", prealloc_compact_body)
+        self.assertNotIn("(nd >= 3)", prealloc_compact_body)
+        for compact_body in compact_assignments[1:]:
+            guarded_compact_body = compact_body.split("small_final_canonical_vanishing_packet_chain", 1)[0]
+            self.assertIn("(.Not. norm_to_improve)", guarded_compact_body)
+            self.assertIn("(nd >= 3)", guarded_compact_body)
+            self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", guarded_compact_body)
 
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2377,6 +2384,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_canonical_compact_ak_packet_chain", solver)
         self.assertIn("final_canonical_packet_mode = 6", solver)
         self.assertIn("final_canonical_packet_mode = 7", solver)
+        self.assertIn("final_canonical_packet_mode = 8", solver)
         self.assertIn("h_ak=qp_packet_ak", solver)
         self.assertIn("ak(n12,m)=qp_packet_ak(n1,n2); ak(n21,m)=qp_packet_ak(n2,n1)", solver)
         self.assertIn("thermal_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0) .And. &", solver)
@@ -2406,6 +2414,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfbdiag.small_final_metadata_pn_bulk", solver)
         self.assertIn("HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET", solver + utilities + json.dumps(self.policy))
         self.assertIn("hfbdiag.small_final_packet_bulk", solver)
+        self.assertIn("thermal_final_canonical_compact_ak_packet_chain .Or. &", solver)
+        bulk_call_body = solver.split(
+            "Call gpu_diagonalize_brin_block_final_canonical_packet_to_device", 1
+        )[1].split("If(ier == 0)", 1)[0]
+        self.assertIn(
+            "thermal_temperature=Merge(temper, zero, thermal_final_canonical_compact_ak_packet_chain)",
+            bulk_call_body,
+        )
         self.assertIn("Integer(ipr), Save :: small_final_packet_bulk_capacity = 0", solver)
         self.assertIn("small_final_packet_bulk_host_capacity", solver)
         self.assertIn("Type(C_PTR), Save :: d_small_final_packet_bulk = C_NULL_PTR", solver)
