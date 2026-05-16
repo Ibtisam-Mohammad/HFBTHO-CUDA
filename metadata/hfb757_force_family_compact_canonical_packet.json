@@ -1,0 +1,147 @@
+{
+  "hfb": 757,
+  "title": "Feed force-family compact final packet into Canonical for large blocks",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-757 removes most of the remaining final-only canonical projection round trip in the guarded HFB-755/HFB-747 built-in force-family path. For nd>=3 compact final-packet blocks, hfbdiag already unpacks canonical evvk, ek, dk, ovmax, and numax from the device packet; Canonical now consumes those packet fields directly instead of projecting hfbcan through brin.",
+  "physics_scope": {
+    "included": [
+      "finite-range built-in D1, D1p/D1P, and D1N",
+      "icou=0 with no Coulomb Gaussian",
+      "n00 <= 12",
+      "even-even, zero-temperature, no WEL/restart, no blocking",
+      "no constraints, no projection/AMP/PNP, no canonical-wavefunction restart, no fitting, no collective inertia, no fission fragments",
+      "HFB-747 compact final-packet blocks with nd >= 3"
+    ],
+    "excluded": [
+      "tiny nd < 3 canonical projection fallback, intentionally left in place",
+      "READ/WEL force-family cases",
+      "blocking, finite temperature, projection, constraints, collective/fission variants",
+      "full density/finite-range field/Broyden residency promotion"
+    ],
+    "tiny_block_policy": "Remaining nd<3 canonical.hfbcan_projection/ekdk_projection labels are rounded 0.000 MiB and are not compacted here because tiny compact canonical packet variants have shown final-reporting sensitivity in other branches."
+  },
+  "source_changes": [
+    "Changed the hfb747_force_family_final_packet_active branch under large_final_canonical_compact_report_block to pass packet_paired_evvk, packet_paired_ek, packet_paired_dk, packet_paired_ovmax, and packet_paired_numax to Canonical for nd>=3.",
+    "Kept the previous Canonical(...skip_qp_max_from_host=.True.) fallback for hfb747 tiny nd<3 compact blocks.",
+    "Added static policy regression coverage for the force-family compact packet Canonical path and fallback."
+  ],
+  "validation": {
+    "commands": {
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "policy": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb757_force_family_compact_canonical_packet_d1_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb757_force_family_compact_canonical_packet_d1p_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb757_force_family_compact_canonical_packet_d1n_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "fatal_scan": "rg -n \"hfb747.final_packet_rkak|CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb757_force_family_compact_canonical_packet_d1_20260516 audit_runs/hfb757_force_family_compact_canonical_packet_d1p_20260516 audit_runs/hfb757_force_family_compact_canonical_packet_d1n_20260516 -g '*.*'"
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:23.38",
+      "maxrss_kb": 658828,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 190,
+      "elapsed_seconds": 2.536,
+      "wall_seconds": 2.65,
+      "maxrss_kb": 31212
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb757_force_family_compact_canonical_packet_d1_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.5,
+        "wall_seconds": 17.73,
+        "maxrss_kb": 353560,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 2.046363e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 62.3,
+        "gpu_max_mem_mib": 2395,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.040,
+        "D2H_MiB": 8.235,
+        "transfer_time_sec": 0.580292,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.446MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.937MiB/23x",
+        "canonical_projection_after": "8 tiny-only calls, rounded 0.000 MiB"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb757_force_family_compact_canonical_packet_d1p_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.1,
+        "wall_seconds": 17.27,
+        "maxrss_kb": 356056,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.477929e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 61.2,
+        "gpu_max_mem_mib": 2395,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.040,
+        "D2H_MiB": 8.234,
+        "transfer_time_sec": 0.573375,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.446MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.937MiB/23x",
+        "canonical_projection_after": "8 tiny-only calls, rounded 0.000 MiB"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb757_force_family_compact_canonical_packet_d1n_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.5,
+        "wall_seconds": 17.67,
+        "maxrss_kb": 353660,
+        "energy_diff": 0.0,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 3.410605e-13,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 64.5,
+        "gpu_max_mem_mib": 2395,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.203,
+        "D2H_MiB": 9.335,
+        "transfer_time_sec": 0.674989,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.520MiB/28x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:1.100MiB/27x",
+        "canonical_projection_after": "8 tiny-only calls, rounded 0.000 MiB"
+      }
+    ],
+    "fatal_scan": {
+      "status": "passed",
+      "exit_code": 1,
+      "meaning": "No fatal markers, CUDA/CUSOLVER errors, final-J fallback, or hfb747.final_packet_rkak fallback labels were found in the HFB757 D1/D1p/D1N evidence roots."
+    }
+  },
+  "performance_delta_vs_hfb756": {
+    "d1_h2d_mib": "1.078 -> 1.040",
+    "d1_d2h_mib": "8.240 -> 8.235",
+    "d1p_h2d_mib": "1.078 -> 1.040",
+    "d1p_d2h_mib": "8.239 -> 8.234",
+    "d1n_h2d_mib": "1.241 -> 1.203",
+    "d1n_d2h_mib": "9.339 -> 9.335",
+    "interpretation": "The large-block canonical projection round trip is removed. Remaining labels are tiny nd<3 blocks and round to zero MiB."
+  },
+  "remaining_boundaries": [
+    "densit.full_bulk_with_norm_sums remains the dominant D2H transfer and is a real CPU finite-range field input boundary.",
+    "hfb750.force_family_canonical_norm_qp_bulk remains a final/norm reporting publication boundary.",
+    "gamdel.brin_cpu_mix remains CPU Broyden/mixing input.",
+    "Remaining tiny canonical projection labels are not a meaningful byte target compared with density and Broyden ownership.",
+    "READ/WEL, blocking, finite temperature, constraints, projection, and collective/fission variants remain outside this guarded force-family default path."
+  ]
+}

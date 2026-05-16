@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 17:02 UTC
+Last updated: 2026-05-16 17:09 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-756 removes the final `rk/ak` host republish
+Latest validation increment: HFB-757 feeds the guarded HFB-755/HFB-747
+force-family compact final packet directly into `Canonical()` for `nd>=3`
+blocks. The packet was already unpacking canonical `evvk/ek/dk/ovmax/numax`,
+but the force-family branch still called `Canonical()` without those packet
+arguments, causing a final-only `canonical.hfbcan_projection` H2D and
+`canonical.ekdk_projection` D2H round trip. Fresh Cr50 D1/D1p/D1N no-Coulomb
+runs remain exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable
+max diff `2.046e-12`, `1.478e-12`, and `3.411e-13`; H2D/D2H is now
+`1.040/8.235`, `1.040/8.234`, and `1.203/9.335 MiB`. Projection labels are
+reduced from `34x` to `8x` tiny-only calls, rounded to `0.000 MiB`. The
+remaining tiny calls are intentionally left alone because tiny compact
+canonical packets have known final-reporting sensitivity in other branches.
+Evidence: `metadata/hfb757_force_family_compact_canonical_packet.json`.
+
+Previous validation increment: HFB-756 removes the final `rk/ak` host republish
 from the guarded HFB-755 built-in D1/D1p/D1N no-Coulomb default path. The
 final canonical packet already publishes the final V/U columns on device; HFB-756
 builds final `rk/ak` directly from those resident columns plus the resident
@@ -5729,6 +5743,11 @@ Immediate next milestone:
   on device from resident final V/U columns and resident QP structure. Cr50
   D1/D1p/D1N remain exact and H2D drops by `~0.648 MiB`; this does not remove
   the full-density CPU field boundary.
+- [x] HFB-757: feed the HFB-747 force-family compact final packet into
+  `Canonical()` for `nd>=3` blocks. Cr50 D1/D1p/D1N remain exact, the
+  final-only canonical projection labels drop from `34x` to `8x` tiny-only
+  calls, and H2D/D2H becomes `1.040/8.235`, `1.040/8.234`, and
+  `1.203/9.335 MiB`.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

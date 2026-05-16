@@ -9045,7 +9045,15 @@ Contains
 		                        packet_vanishing_ovmax=allhfb(ib)%arr(1:nd,1), &
 		                        packet_vanishing_can_numax=allhfb(ib)%arr(1:nd,2))
 			                Else If(large_final_canonical_compact_report_block) Then
-			                   If(hfb747_force_family_final_packet_active) Then
+			                   If(hfb747_force_family_final_packet_active .And. nd >= 3) Then
+			                      Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+			                           skip_qp_max_from_host=.True., &
+			                           packet_paired_evvk=allhfb(ib)%arr(1:nd,nd+1), &
+			                           packet_paired_ek=allhfb(ib)%arr(1:nd,nd+2), &
+			                           packet_paired_dk=allhfb(ib)%arr(1:nd,nd+3), &
+			                           packet_paired_ovmax=allhfb(ib)%arr(nd+1:nhfb,3), &
+			                           packet_paired_numax=allhfb(ib)%arr(nd+1:nhfb,4))
+			                   Else If(hfb747_force_family_final_packet_active) Then
 			                      Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
 			                           skip_qp_max_from_host=.True.)
 			                   Else

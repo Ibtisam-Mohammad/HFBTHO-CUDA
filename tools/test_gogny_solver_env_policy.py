@@ -4014,6 +4014,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("'hfb747.final_packet_rkak'", solver)
         self.assertIn("[HFB756_FINAL_PACKET_RKAK_PUBLISH]", solver)
 
+    def test_hfb757_force_family_compact_final_packet_feeds_canonical(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("If(hfb747_force_family_final_packet_active .And. nd >= 3) Then", solver)
+        self.assertIn("packet_paired_evvk=allhfb(ib)%arr(1:nd,nd+1)", solver)
+        self.assertIn("packet_paired_ek=allhfb(ib)%arr(1:nd,nd+2)", solver)
+        self.assertIn("packet_paired_dk=allhfb(ib)%arr(1:nd,nd+3)", solver)
+        self.assertIn("packet_paired_ovmax=allhfb(ib)%arr(nd+1:nhfb,3)", solver)
+        self.assertIn("Else If(hfb747_force_family_final_packet_active) Then", solver)
+
     def test_hfb753_force_family_iter_j_is_source_default_under_existing_probe_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
