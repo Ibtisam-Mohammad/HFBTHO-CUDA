@@ -677,6 +677,24 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: sums_out(*)
         End Subroutine gpu_sum_and_normalize_density_pair
 
+        Subroutine gpu_sum_and_normalize_density_pair_deferred(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, status) &
+             Bind(C, Name="gpu_sum_and_normalize_density_pair_deferred")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
+             Real(C_Double), Value :: tz_n, tz_p
+             Integer(C_Int), Intent(Out) :: status
+        End Subroutine gpu_sum_and_normalize_density_pair_deferred
+
+        Subroutine gpu_density_normalization_sums_deferred_d2h(sums_out, status) &
+             Bind(C, Name="gpu_density_normalization_sums_deferred_d2h")
+             Use Iso_C_Binding
+             Real(C_Double), Intent(Out) :: sums_out(*)
+             Integer(C_Int), Intent(Out) :: status
+        End Subroutine gpu_density_normalization_sums_deferred_d2h
+
         Subroutine gpu_sum_normalize_pack_density_mirror(nghl, mirror_cols, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, mirror_out) &
              Bind(C, Name="gpu_sum_normalize_pack_density_mirror")

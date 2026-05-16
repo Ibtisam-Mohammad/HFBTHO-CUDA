@@ -1,0 +1,184 @@
+{
+  "id": "HFB-774",
+  "title": "Defer force-family mirror-none density normalization scalar publication behind expect sync",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "cf67effd4da6bfcbf59b5cccdcc6ff53d683ec90",
+  "problem": {
+    "summary": "The accepted HFB755/HFB769 D1/D1p/D1N mirror-none path still synchronized once per density call to publish four raw density-normalization sums to host.",
+    "physics_requirement": "Keep the original HFBTHO density normalization semantics: raw ro/dro sums define drhoi, Sumnz, DNFactor, and varmas, while the normalized density remains the source for downstream fields and observables.",
+    "performance_symptom": "The D2H payload was only 32 bytes per call, but because it followed the density reduction and normalization kernels, the audited D1/D1p/D1N wait was 0.501575/0.503323/0.582658 s."
+  },
+  "change": {
+    "source_files": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_densit_gpu.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py",
+      "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+    ],
+    "method": [
+      "Added gpu_sum_and_normalize_density_pair_deferred for the HFB755 force-family mirror-none envelope.",
+      "The CUDA path still launches the same density sum, normalization-factor, and density-normalization kernels, but skips the immediate D2H copy.",
+      "compute_densit_gpu marks an exact raw-sum publication as pending only when host_mirror_mode is densit_host_mirror_none, the HFB755 force-family source-default envelope is active, and diagnostic traces are inactive.",
+      "expect() consumes the pending raw sums immediately after gpu_expect_basic_reductions, then publishes drhoi, Sumnz, DNFactor, and varmas through complete_densit_gpu_deferred_norm_from_sums.",
+      "Deferred C/Fortran pending state is cleared on failed publication paths to avoid stale-state reuse during broader campaigns.",
+      "The replacement audit label is densit.normalize_sums_deferred_expect_packet."
+    ],
+    "physics_shortcut": false,
+    "guard": "D1/D1p/D1P/D1N finite-range no-Coulomb n00<=12, no WEL/READ, no blocking, zero temperature, no projection-like runtime, no constraints/collective/fission/DO_FITT, kindhfb>=0, HFB755 source-default active, mirror-none density mode, traces inactive."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": 0
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": 0,
+        "tests": 203,
+        "elapsed_sec": 2.617
+      },
+      {
+        "command": "python3 -m json.tool metadata/hfb774_force_family_deferred_density_norm.json",
+        "status": 0
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": 0,
+      "elapsed": "1:19.57",
+      "max_rss_kb": 669960,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused",
+      "note": "An initial build attempt failed because expect() did not import ierror_info for the new error path; the import was added and the rebuild passed."
+    },
+    "post_patch_smoke": {
+      "case": "cr50_d1_n08_nocoul",
+      "force": "D1",
+      "run_dir": "audit_runs/hfb774_d1_deferred_norm_postpatch_20260516/gpu-audit/cr50_d1_n08_nocoul",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "24/24",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.524292e-12,
+      "elapsed_sec": 13.5,
+      "wall_time_sec": 13.73,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 66.2,
+      "gpu_burst_count": 2,
+      "gpu_mem_delta_mib": 224,
+      "transfer_h2d_mib": 0.064,
+      "transfer_d2h_mib": 0.097,
+      "transfer_time_sec": 0.114600,
+      "density_packet": {
+        "label": "densit.normalize_sums_deferred_expect_packet",
+        "count": 24,
+        "mib": 0.001,
+        "seconds": 0.002460
+      }
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "run_dir": "audit_runs/hfb774_d1_deferred_norm_smoke_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.524292e-12,
+        "elapsed_sec": 13.4,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 62.8,
+        "gpu_burst_count": 2,
+        "gpu_mem_delta_mib": 224,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.097,
+        "transfer_time_sec": 0.113498,
+        "density_packet": {
+          "label": "densit.normalize_sums_deferred_expect_packet",
+          "count": 24,
+          "mib": 0.001,
+          "seconds": 0.002502
+        },
+        "old_density_packet_seconds": 0.501575,
+        "old_total_transfer_time_sec": 0.614650
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "run_dir": "audit_runs/hfb774_d1p_deferred_norm_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.790568e-10,
+        "elapsed_sec": 13.6,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 63.2,
+        "gpu_burst_count": 2,
+        "gpu_mem_delta_mib": 224,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.097,
+        "transfer_time_sec": 0.115537,
+        "density_packet": {
+          "label": "densit.normalize_sums_deferred_expect_packet",
+          "count": 24,
+          "mib": 0.001,
+          "seconds": 0.002616
+        },
+        "old_density_packet_seconds": 0.503323,
+        "old_total_transfer_time_sec": 0.612295
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "run_dir": "audit_runs/hfb774_d1n_deferred_norm_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.723937e-10,
+        "elapsed_sec": 15.6,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 66.7,
+        "gpu_burst_count": 2,
+        "gpu_mem_delta_mib": 224,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.102,
+        "transfer_time_sec": 0.126111,
+        "density_packet": {
+          "label": "densit.normalize_sums_deferred_expect_packet",
+          "count": 28,
+          "mib": 0.001,
+          "seconds": 0.002815
+        },
+        "old_density_packet_seconds": 0.582658,
+        "old_total_transfer_time_sec": 0.706562
+      }
+    ]
+  },
+  "conclusion": {
+    "accepted": true,
+    "reason": "The change removes a per-density-call synchronization point while preserving the exact CPU-visible normalization scalars and all strict CPU row/final-observable checks for D1/D1p/D1N.",
+    "remaining_boundaries": [
+      "hfbdiag.small_final_packet_bulk",
+      "pre-converged hfb752.static_alambda_pair_bulk",
+      "gamdel.brin_cpu_mix initial seed",
+      "multipole.jx_cache.packet",
+      "READ/WEL restart rehydration",
+      "blocking, finite temperature, constraints, Coulomb variants, and broader nuclei"
+    ]
+  }
+}

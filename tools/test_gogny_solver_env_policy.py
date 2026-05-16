@@ -2643,6 +2643,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_density_sums_cached + 4 * blocks + 4", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_hfb774_force_family_deferred_density_norm_publishes_after_expect_sync(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("density_norm_sums_deferred_valid", reductions)
+        self.assertIn("void gpu_sum_and_normalize_density_pair_deferred", reductions)
+        self.assertIn("void gpu_density_normalization_sums_deferred_d2h", reductions)
+        self.assertIn("densit.normalize_sums_deferred_expect_packet", reductions)
+        self.assertIn("Subroutine gpu_sum_and_normalize_density_pair_deferred", bridge)
+        self.assertIn("Subroutine gpu_density_normalization_sums_deferred_d2h", bridge)
+        self.assertIn("density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none)", densit)
+        self.assertIn("hfb755_force_family_full_density_bulk_default .And. (.Not. gogny_densit_point_trace)", densit)
+        self.assertIn("Call gpu_sum_and_normalize_density_pair_deferred", densit)
+        self.assertIn("density_norm_sums_deferred_pending = .True.", densit)
+        self.assertIn("Logical Function densit_gpu_deferred_norm_pending", densit)
+        self.assertIn("Subroutine complete_densit_gpu_deferred_norm_from_sums", densit)
+        self.assertIn("densit_gpu_deferred_norm_pending", solver)
+        self.assertIn("gpu_density_normalization_sums_deferred_d2h", solver)
+        self.assertIn("Call complete_densit_gpu_deferred_norm_from_sums", solver)
+        self.assertLess(
+            solver.index("Call gpu_expect_basic_reductions"),
+            solver.index("Call gpu_density_normalization_sums_deferred_d2h"),
+        )
+
     def test_density_mirror_can_fuse_normalization_sums_tail(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")

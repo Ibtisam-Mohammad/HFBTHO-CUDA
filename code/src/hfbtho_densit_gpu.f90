@@ -31,6 +31,7 @@ Module HFBTHO_Densit_GPU
   Real(pr), Pointer, Save :: d1s_ro_dj_bulk_mirror_host(:) => Null()
   Real(pr), Allocatable, Target, Save :: d1s_ro_dj_bulk_mirror_fallback(:)
   Integer(ipr), Save :: d1s_density_mirror_host_nvalues = 0_ipr
+  Logical, Save :: density_norm_sums_deferred_pending = .False.
 
 Contains
 
@@ -99,6 +100,41 @@ Contains
     density_sums = packet(off+1:off+4_ipr)
   End Subroutine unpack_full_density_mirror_host_packet
 
+  Logical Function densit_gpu_deferred_norm_pending()
+    densit_gpu_deferred_norm_pending = density_norm_sums_deferred_pending
+  End Function densit_gpu_deferred_norm_pending
+
+  Subroutine complete_densit_gpu_deferred_norm_from_sums(density_sums, success)
+    Real(pr), Intent(In) :: density_sums(4)
+    Logical, Intent(Out) :: success
+
+    Integer :: it
+    Real(pr) :: s_gpu, sd_gpu
+
+    success = .True.
+    If(.Not. density_norm_sums_deferred_pending) Return
+
+    success = .False.
+    varmas = 0.0_pr
+    Do it = 1, 2
+       s_gpu = 2.0_pr * density_sums(it)
+       sd_gpu = 4.0_pr * density_sums(it + 2)
+       If((.Not. IEEE_IS_FINITE(s_gpu)) .Or. (.Not. IEEE_IS_FINITE(sd_gpu)) .Or. Abs(s_gpu) <= Tiny(1.0_pr)) Then
+          Write(*,'(A,I0,A,3ES24.16)') '[GPU_DENSIT_GUARD] invalid deferred normalization scalar it=', it, &
+               ' s/sd/tz=', s_gpu, sd_gpu, tz(it)
+          density_norm_sums_deferred_pending = .False.
+          Return
+       End If
+       drhoi(it) = sd_gpu
+       Sumnz(it) = Abs(s_gpu - tz(it))
+       varmas = varmas + s_gpu
+       DNFactor(it) = tz(it) / s_gpu
+    End Do
+    DNFactor(3) = DNFactor(1) + DNFactor(2)
+    density_norm_sums_deferred_pending = .False.
+    success = .True.
+  End Subroutine complete_densit_gpu_deferred_norm_from_sums
+
   Subroutine compute_densit_gpu(success)
     !--------------------------------------------------------------------------
     ! Production GPU density calculation - Using Persistent GPU State
@@ -110,6 +146,7 @@ Contains
     Integer(C_Int) :: c_nghl, c_nb, c_n_states, c_switch_temp
     Integer(C_Int) :: c_it, c_is_proton, c_parity, c_offset, c_n_RVqp
     Integer(C_Int) :: c_n_qp, c_n_states_n, c_n_states_p, c_n_RVqp_n, c_n_RVqp_p
+    Integer(C_Int) :: deferred_norm_status
     
     ! Pointers for isospin-specific arrays
     Real(pr), Pointer :: p_RVqp(:), p_RUqp(:)
@@ -141,6 +178,7 @@ Contains
     Logical :: full_density_mirror_bulk_active
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
+    Logical :: density_norm_deferred_active
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
@@ -168,8 +206,11 @@ Contains
     Real(pr) :: qp_trace_scalar(1)
 
     success = .False.
+    density_norm_sums_deferred_pending = .False.
     density_normalized_on_device = .False.
     density_mirror_fused_with_sums = .False.
+    density_norm_deferred_active = .False.
+    deferred_norm_status = 0_C_Int
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
     trace_env_value = ''
     trace_env_len = 0
@@ -806,6 +847,9 @@ Contains
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
             hfb754_force_family_packet_source_default_is_enabled() .Or. &
             hfb755_force_family_full_density_bulk_default)
+       density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none) .And. &
+            hfb755_force_family_full_density_bulk_default .And. (.Not. gogny_densit_point_trace) .And. &
+            (.Not. hfb101_densit_input_trace) .And. (.Not. gogny_qp_trajectory_trace)
        
        ! 4. Reduce normalization scalars on the device. On normal production
        ! paths the GPU also applies the normalization before the scalar D2H
@@ -846,11 +890,25 @@ Contains
           density_normalized_on_device = .True.
           density_mirror_fused_with_sums = .True.
        Else
-          Call gpu_sum_and_normalize_density_pair(c_nghl, d_ro_persist, d_tau_persist, d_dro_persist, &
-               d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, &
-               d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
-               Real(tz(1), C_Double), Real(tz(2), C_Double), density_sums)
-          density_normalized_on_device = .True.
+          If(density_norm_deferred_active) Then
+             Call gpu_sum_and_normalize_density_pair_deferred(c_nghl, d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, &
+                  d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
+                  Real(tz(1), C_Double), Real(tz(2), C_Double), deferred_norm_status)
+             If(deferred_norm_status /= 0_C_Int) Then
+                Write(*,'(A,I0,A,I0)') '[GPU_DENSIT_FALLBACK] deferred density normalization launch failed iter=', &
+                     iiter, ' status=', Int(deferred_norm_status, Kind=ipr)
+                Return
+             End If
+             density_normalized_on_device = .True.
+             density_norm_sums_deferred_pending = .True.
+          Else
+             Call gpu_sum_and_normalize_density_pair(c_nghl, d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, &
+                  d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
+                  Real(tz(1), C_Double), Real(tz(2), C_Double), density_sums)
+             density_normalized_on_device = .True.
+          End If
        End If
        If(gogny_densit_point_trace) Then
           Write(*,'(a,1x,4(a,es24.16,1x),3(a,i0,1x))') '[GOGNY_DENSIT_SUMS]', &
@@ -890,43 +948,45 @@ Contains
        End If
 
        ! 5. Calculate Scalar Factors & Normalize on GPU
-       varmas = 0.0_pr
-       Do it = 1, 2
-          s_gpu = 2.0_pr * density_sums(it)
-          sd_gpu = 4.0_pr * density_sums(it + 2)
-          If((.Not. IEEE_IS_FINITE(s_gpu)) .Or. (.Not. IEEE_IS_FINITE(sd_gpu)) .Or. Abs(s_gpu) <= Tiny(1.0_pr)) Then
-             Write(*,'(A,I0,A,3ES24.16)') '[GPU_DENSIT_GUARD] invalid normalization scalar it=', it, &
-                  ' s/sd/tz=', s_gpu, sd_gpu, tz(it)
-             If(block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_densit_is_enabled()) Then
-                Write(*,'(A,I0,A,3ES24.16)') '[HFB101_DENSIT_FATAL] blocking WEL device density normalization failed it=', it, &
+       If(.Not. density_norm_deferred_active) Then
+          varmas = 0.0_pr
+          Do it = 1, 2
+             s_gpu = 2.0_pr * density_sums(it)
+             sd_gpu = 4.0_pr * density_sums(it + 2)
+             If((.Not. IEEE_IS_FINITE(s_gpu)) .Or. (.Not. IEEE_IS_FINITE(sd_gpu)) .Or. Abs(s_gpu) <= Tiny(1.0_pr)) Then
+                Write(*,'(A,I0,A,3ES24.16)') '[GPU_DENSIT_GUARD] invalid normalization scalar it=', it, &
                      ' s/sd/tz=', s_gpu, sd_gpu, tz(it)
-                If(ierror_flag < Size(ierror_info)) Then
-                   ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'("STOP: HFB-101 blocking WEL device density normalization failed it=",i0," s=",es12.5," sd=",es12.5," tz=",es12.5)') &
-                        it, s_gpu, sd_gpu, tz(it)
+                If(block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_densit_is_enabled()) Then
+                   Write(*,'(A,I0,A,3ES24.16)') '[HFB101_DENSIT_FATAL] blocking WEL device density normalization failed it=', it, &
+                        ' s/sd/tz=', s_gpu, sd_gpu, tz(it)
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag),'("STOP: HFB-101 blocking WEL device density normalization failed it=",i0," s=",es12.5," sd=",es12.5," tz=",es12.5)') &
+                           it, s_gpu, sd_gpu, tz(it)
+                   End If
                 End If
+                Return
              End If
-             Return
-          End If
-          drhoi(it) = sd_gpu
-          Sumnz(it) = Abs(s_gpu - tz(it))
-          varmas = varmas + s_gpu
-          DNFactor(it) = tz(it) / s_gpu
-          piu = 2.0_pr * tz(it) / s_gpu
-          trace_norm_s(it) = s_gpu
-          trace_norm_sd(it) = sd_gpu
-          trace_norm_piu(it) = piu
+             drhoi(it) = sd_gpu
+             Sumnz(it) = Abs(s_gpu - tz(it))
+             varmas = varmas + s_gpu
+             DNFactor(it) = tz(it) / s_gpu
+             piu = 2.0_pr * tz(it) / s_gpu
+             trace_norm_s(it) = s_gpu
+             trace_norm_sd(it) = sd_gpu
+             trace_norm_piu(it) = piu
           
-       End Do
+          End Do
 
-       ! Normalize both isospin columns in one launch using the same piu factors.
-       If(.Not. density_normalized_on_device) Then
-          Call gpu_normalize_density_pair(d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
-               d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
-               d_wdcori_persist, trace_norm_piu(1), trace_norm_piu(2), c_nghl)
-       End If
+          ! Normalize both isospin columns in one launch using the same piu factors.
+          If(.Not. density_normalized_on_device) Then
+             Call gpu_normalize_density_pair(d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
+                  d_wdcori_persist, trace_norm_piu(1), trace_norm_piu(2), c_nghl)
+          End If
        
-       DNFactor(3) = DNFactor(1) + DNFactor(2)
+          DNFactor(3) = DNFactor(1) + DNFactor(2)
+       End If
        
        host_mirror_mode = get_densit_host_mirror_mode()
        d1s_local_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &

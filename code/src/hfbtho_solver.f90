@@ -26782,7 +26782,9 @@ Contains
                      Cnrho,Cjdr,use_TMR_pairing, &
                      coulomb_gaussian,CExPar,n_g,n_g_all,W_g,B_g,H_g,M_g
 #ifdef USE_GPU
-    Use HFBTHO_Densit_GPU, Only: compute_densit_gpu
+    Use HFBTHO_Densit_GPU, Only: compute_densit_gpu, densit_gpu_deferred_norm_pending, &
+                                 complete_densit_gpu_deferred_norm_from_sums
+    Use Iso_C_Binding, Only : C_Int
 #endif
     Use HFBTHO_utilities, Only : expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
                                  expect_shadow_report_local_edf, expect_shadow_report_coulomb, &
@@ -26847,7 +26849,7 @@ Contains
                                          QLMFRA,Z_NECK,CENLEF,CENRIG,QLMTOT,QLMPRO,qp_occupation
     Use HFBTHO_Gogny, Only : trace_product,trace_product_2,gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir, &
                              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
-    Use HFBTHO, Only : Main_State, nb, nbx, ndx, ierror_flag,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
+    Use HFBTHO, Only : Main_State, nb, nbx, ndx, ierror_flag,ierror_info,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
                        efit_rhonablaJ,efit_JJ,efitV0,dfitV0,efV_0,icou,cou,vc,cex,rho_c,rk,ak,npr, &
                        aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,pairing_regularization, &
                        geff_inv,rms,q2,ept,frept,coept,del,frdel,codel,ehfb,itmin,itmax,entropy,iLST1,iLST,pwi, &
@@ -26884,6 +26886,7 @@ Contains
     Real(pr) :: delrho1,delrho2,delkap1,delkap2
     Real(pr) :: cdelrho1,cdelrho2,cdelkap1,cdelkap2
     Real(pr) :: expect_basic_gpu(10)
+    Real(pr) :: density_norm_deferred_sums(4)
     Real(pr) :: expect_pairing_gpu(4)
     Real(pr) :: expect_local_edf_gpu(8), expect_local_edf_cpu(8), local_edf_scalars(19)
     Real(pr) :: expect_coulomb_gpu(3), expect_coulomb_cpu(3)
@@ -26935,12 +26938,14 @@ Contains
     Logical :: hfb769_force_family_mirror_none_active
     Logical :: hfb770_force_family_final_rkak_reuse_enabled
     Logical :: hfb770_force_family_final_rkak_reuse_active
+    Logical :: density_norm_deferred_success
     Character(Len=32) :: hfb106_env_value
     Character(Len=48) :: hfb106_final_rkak_label
     Character(Len=48) :: hfb106_final_rkak_source
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
     Logical, Save :: hfb293_icou2_vc_shadow_done = .False.
+    Integer(C_Int) :: density_norm_deferred_status
 #endif
 
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
@@ -27033,6 +27038,11 @@ Contains
     block_wel_device_expect_active = block_wel_device_densit_active .And. &
          block_hfbdiag_wel_device_expect_is_enabled()
     densit_gpu_success = .False.
+    density_norm_deferred_success = .False.
+    density_norm_deferred_sums = zero
+#ifdef USE_GPU
+    density_norm_deferred_status = 0_C_Int
+#endif
     hfb106_d1_expect_trace_active = .False.
     hfb106_d1_final_field_refresh_active = .False.
     hfb106_d1p_expect_trace_requested = .False.
@@ -27856,12 +27866,32 @@ Contains
                                  gpu_expect_ro_scalar_reductions, gpu_expect_coulomb_ro_reductions, &
                                  gpu_expect_coulomb_ro_reductions_cached, &
                                  gpu_expect_coulomb_ro_reductions_cached_zero_hartree, &
-                                 gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree
+                                 gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree, &
+                                 gpu_density_normalization_sums_deferred_d2h
 
           Integer(C_Int) :: reg_active
 
           Call gpu_expect_basic_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist, &
                Real(hb0n, C_Double), Real(hb0p, C_Double), Real(facECM, C_Double), expect_basic_gpu)
+          If(densit_gpu_deferred_norm_pending()) Then
+             Call gpu_density_normalization_sums_deferred_d2h(density_norm_deferred_sums, density_norm_deferred_status)
+             If(density_norm_deferred_status /= 0_C_Int) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'("STOP: deferred GPU density normalization D2H failed status=",i0)') &
+                        Int(density_norm_deferred_status, Kind=ipr)
+                End If
+                Return
+             End If
+             Call complete_densit_gpu_deferred_norm_from_sums(density_norm_deferred_sums, density_norm_deferred_success)
+             If(.Not. density_norm_deferred_success) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'("STOP: deferred GPU density normalization host publish failed")')
+                End If
+                Return
+             End If
+          End If
           reg_active = 0_C_Int
           If(pairing_regularization .And. All(geff_inv /= 0.0_pr)) reg_active = 1_C_Int
           Call gpu_expect_pairing_reductions(Int(nghl, C_Int), d_ro_persist, d_aka_persist, d_wdcor_persist, reg_active, geff_inv, &

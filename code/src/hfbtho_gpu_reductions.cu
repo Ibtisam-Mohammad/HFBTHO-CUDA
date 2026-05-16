@@ -14,6 +14,8 @@ static double* h_last_bound_enb_cached = nullptr;
 static size_t h_last_bound_enb_size_cached = 0;
 static double* d_density_sums_cached = nullptr;
 static size_t d_density_sums_count_cached = 0;
+static int density_norm_sums_deferred_blocks = 0;
+static bool density_norm_sums_deferred_valid = false;
 static double* d_density_mirror_sums_cached = nullptr;
 static size_t d_density_mirror_sums_count_cached = 0;
 static double* h_density_scalar_out_cached = nullptr;
@@ -3432,6 +3434,8 @@ extern "C" {
             cudaFree(d_density_sums_cached);
             d_density_sums_cached = nullptr;
             d_density_sums_count_cached = 0;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
         }
         if (d_density_mirror_sums_cached != nullptr) {
             cudaFree(d_density_mirror_sums_cached);
@@ -4270,6 +4274,8 @@ extern "C" {
 
     void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {
         if (sums_out == nullptr) return;
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
         sums_out[0] = 0.0;
         sums_out[1] = 0.0;
         sums_out[2] = 0.0;
@@ -4332,6 +4338,8 @@ extern "C" {
                                             double* d_srfi, double* d_sfir, double* d_wdcori,
                                             double tz_n, double tz_p, double* sums_out) {
         if (sums_out == nullptr) return;
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
         sums_out[0] = 0.0;
         sums_out[1] = 0.0;
         sums_out[2] = 0.0;
@@ -4402,12 +4410,127 @@ extern "C" {
         memcpy(sums_out, h_out, out_bytes);
     }
 
+    void gpu_sum_and_normalize_density_pair_deferred(int nghl,
+                                                     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+                                                     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
+                                                     double* d_srfi, double* d_sfir, double* d_wdcori,
+                                                     double tz_n, double tz_p, int* status) {
+        if (status != nullptr) *status = 0;
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        const size_t required_count = (size_t)(4 * blocks + 7);
+        if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
+            if (d_density_sums_cached != nullptr) {
+                cudaFree(d_density_sums_cached);
+                d_density_sums_cached = nullptr;
+                d_density_sums_count_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_sums_cached, required_count * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair_deferred scratch allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                if (status != nullptr) *status = -1;
+                return;
+            }
+            d_density_sums_count_cached = required_count;
+        }
+
+        k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair_deferred sum launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            if (status != nullptr) *status = -2;
+            return;
+        }
+        k_finalize_density_columns_and_norm_factors<<<1, 7>>>(blocks, d_density_sums_cached, tz_n, tz_p,
+                                                              d_density_sums_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair_deferred finalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            if (status != nullptr) *status = -3;
+            return;
+        }
+
+        const int total = 2 * nghl;
+        int norm_blocks = (total + threads - 1) / threads;
+        if (norm_blocks < 1) norm_blocks = 1;
+        k_normalize_density_pair_from_device_factors<<<norm_blocks, threads>>>(
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_wdcori, d_density_sums_cached + 4 * blocks + 4, nghl);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair_deferred normalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            if (status != nullptr) *status = -4;
+            return;
+        }
+
+        density_norm_sums_deferred_blocks = blocks;
+        density_norm_sums_deferred_valid = true;
+    }
+
+    void gpu_density_normalization_sums_deferred_d2h(double* sums_out, int* status) {
+        if (status != nullptr) *status = 0;
+        if (sums_out == nullptr) {
+            if (status != nullptr) *status = -1;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+        sums_out[0] = 0.0;
+        sums_out[1] = 0.0;
+        sums_out[2] = 0.0;
+        sums_out[3] = 0.0;
+        if (!density_norm_sums_deferred_valid || d_density_sums_cached == nullptr ||
+            density_norm_sums_deferred_blocks <= 0) {
+            if (status != nullptr) *status = -2;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+
+        double* h_out = gpu_density_scalar_host_out_buffer(4);
+        if (h_out == nullptr) {
+            if (status != nullptr) *status = -3;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+
+        const size_t out_bytes = 4 * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + 4 * density_norm_sums_deferred_blocks,
+                                          out_bytes, cudaMemcpyDeviceToHost);
+        if (copy_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_density_normalization_sums_deferred_d2h result copy failed: %s\n",
+                    cudaGetErrorString(copy_err));
+            if (status != nullptr) *status = -4;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_deferred_expect_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+        memcpy(sums_out, h_out, out_bytes);
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
+    }
+
     void gpu_sum_normalize_pack_density_mirror(int nghl, int mirror_cols,
                                                double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
                                                double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
                                                double* d_srfi, double* d_sfir, double* d_wdcori,
                                                double tz_n, double tz_p, double* mirror_out) {
         if (mirror_out == nullptr) return;
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
         if (!(mirror_cols == 2 || mirror_cols == 4 || mirror_cols == 22)) return;
         if (nghl <= 0) return;
         const size_t packet_count = (size_t)mirror_cols * (size_t)nghl + 4;
@@ -4502,6 +4625,8 @@ extern "C" {
     }
 
     void gpu_max_abs_matrix(int n, double* d_values, double* max_abs_out) {
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
         if (max_abs_out == nullptr) return;
         *max_abs_out = 0.0;
         if (n <= 0 || d_values == nullptr) return;

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 20:25 UTC
+Last updated: 2026-05-16 20:40 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-773 removes the hidden ambient-environment
+Latest validation increment: HFB-774 removes the remaining synchronized density
+normalization readback from the accepted HFB755/HFB769 D1/D1p/D1N force-family
+mirror-none path. The implementation does not approximate the particle-number
+normalization physics: the same device reduction still computes raw `ro/dro`
+sums, device normalization still uses the same factors, and the exact four
+raw sums are still published to host `drhoi/Sumnz/DNFactor/varmas`. The only
+change is timing: the 4-double host publication is deferred until immediately
+after the required GPU `expect_basic` scalar reduction has already synchronized.
+Cr50 D1/D1p/D1N no-ambient source-default runs remain exact against CPU
+(`24/24`, `24/24`, `28/28`) with final-observable max diff `3.524e-12`,
+`1.791e-10`, and `2.724e-10`. The old
+`densit.normalize_sums_device_norm_packet` label is absent; the replacement
+`densit.normalize_sums_deferred_expect_packet` keeps the same 24/24/28 tiny
+copies but drops audited density wait from `0.5016/0.5033/0.5827 s` to
+`0.0025/0.0026/0.0028 s`. Total audited transfer time improves from
+`0.6147/0.6123/0.7066 s` to `0.1135/0.1155/0.1261 s`, while H2D/D2H volume
+remains `0.064/0.097`, `0.064/0.097`, and `0.064/0.102 MiB`. GPU sampling is
+sustained with the same 224 MiB memory delta. Remaining top force-family
+boundaries are final HFBdiag packet publication, pre-converged HFB752 scalar
+packets, the initial `gamdel.brin_cpu_mix` seed, `multipole.jx_cache`, READ/WEL,
+blocking/finite-temperature/constraint/Coulomb variants, and broader nuclei.
+Evidence: `metadata/hfb774_force_family_deferred_density_norm.json`.
+
+Previous validation increment: HFB-773 removes the hidden ambient-environment
 dependency from the guarded HFB106 D1/D1p/D1N force-family no-Coulomb path.
 The HFB755 built-in source-default envelope now activates the HFB106 finite-
 range producer in `hfbtho_gogny`, the matching `gamdel` device-field/Broyden
