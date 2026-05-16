@@ -54,6 +54,13 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_src, d_dst
         End Subroutine gpu_copy_matrix_d2d
 
+        Subroutine gpu_copy_matrix_offset_d2d(count, d_src, src_offset, d_dst, dst_offset) &
+             Bind(C, Name="gpu_copy_matrix_offset_d2d")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: count, src_offset, dst_offset
+            Type(C_Ptr), Value :: d_src, d_dst
+        End Subroutine gpu_copy_matrix_offset_d2d
+
         Subroutine gpu_allocate_integers(size, d_ptr) Bind(C, Name="gpu_allocate_integers")
             Use Iso_C_Binding
             Integer(C_Int), Value :: size

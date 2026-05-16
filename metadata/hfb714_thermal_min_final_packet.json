@@ -1,0 +1,64 @@
+{
+  "id": "HFB-714",
+  "title": "Compact paired finite-temperature final packet after device final-J capture",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit_for_evidence": "c3b59626c3947275568a040c60edfd7aecdc1b07",
+  "problem": "HFB-713 made finite-temperature final <Jx^2> physics device-owned from the HFB-680 final packet, but still copied the full rho/kappa/orbital/metadata packet to host. Once final J is captured on device from the full packet, paired thermal host reporting only needs the metadata tail for nd>=3 blocks and the full tiny-block payload for nd<3.",
+  "implementation": [
+    "Added gpu_copy_matrix_offset_d2d as a small CUDA device-to-device copy helper with a Fortran C binding.",
+    "During guarded D1S finite-temperature no-Coulomb final packet publication, capture final J from the full resident packet first.",
+    "For paired thermal blocks with Abs(ept)>=1e-4, build a compact device packet by copying only the 9*nd metadata tail for nd>=3 and preserving full mode-10 tiny payloads for nd<3.",
+    "Download the compact packet under audit label hfbdiag.thermal_min_final_packet_bulk and decode it through the existing no-rho/no-ak host reporting branch.",
+    "Leave weak-pair/no-AK and zero-temperature paths unchanged because their compact host-reporting semantics are distinct and were not part of this repair."
+  ],
+  "physics_contract": {
+    "scope": "finite_range D1S, icou=0, no Coulomb Gaussian, finite temperature, guarded HFB-680 thermal final packet path, paired blocks with Abs(ept)>=1e-4",
+    "ordering_requirement": "thermal_packet_device_j_capture must run before compacting away rho/kappa host publication",
+    "paired_nd_ge_3_host_payload": "9*nd metadata tail only, because final J already consumed packet rho/kappa on device",
+    "paired_tiny_host_payload": "2*nd*nd + 8*nd full mode-10 payload retained for nd=1,2",
+    "weak_pair_payload": "unchanged full/safe packet path; no claim of weak-pair D2H reduction in this issue"
+  },
+  "validation": [
+    {
+      "name": "static_policy_tests",
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "154 tests passed in 2.082s"
+    },
+    {
+      "name": "gpu_build",
+      "command": "make -C code/src USE_GPU=1 -j1 hfbtho_gpu",
+      "result": "build and link succeeded"
+    },
+    {
+      "name": "cr50_t15_paired_thermal",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb713_cr50_t15_thermal_packet_j_20260516/gpu-audit --output-root audit_runs/hfb714_cr50_t15_thermal_min_packet_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=31/31; energy_diff=0; final_observable_diff=0; overall parsed final observable diff vs HFB-713=0; gpu=sustained; H2D/D2H=0.022/0.024 MiB; wrapper=0:07.77; max_rss=360156 KB",
+      "transfer_evidence": "D2H hfbdiag.thermal_min_final_packet_bulk 2x/0.023 MiB; HFB-713 baseline D2H was 0.064 MiB"
+    },
+    {
+      "name": "cr50_t30_paired_thermal",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb713_cr50_t30_thermal_packet_j_20260516/gpu-audit --output-root audit_runs/hfb714_cr50_t30_thermal_min_packet_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=29/29; energy_diff=0; final_observable_diff=0; overall parsed final observable diff vs HFB-713=0; gpu=sustained; H2D/D2H=0.022/0.024 MiB; wrapper=0:07.94; max_rss=360368 KB",
+      "transfer_evidence": "D2H hfbdiag.thermal_min_final_packet_bulk 2x/0.023 MiB; HFB-713 baseline D2H was 0.064 MiB"
+    },
+    {
+      "name": "ca48_t05_weakpair_regression",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb713_ca48_weakpair_thermal_packet_j_20260516/gpu-audit --output-root audit_runs/hfb714_ca48_weakpair_thermal_min_regression_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=34/34; energy_diff=0; final_observable_diff=0; overall parsed final observable diff vs HFB-713=0; gpu=sustained; H2D/D2H=0.022/0.077 MiB; wrapper=0:09.88; max_rss=360156 KB",
+      "transfer_evidence": "D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB; no hfbdiag.thermal_min_final_packet_bulk, confirming weak-pair branch remains on the safe path"
+    },
+    {
+      "name": "cr50_zero_temp_nocoul_regression",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb713_cr50_nocoul_thermal_j_regression_20260516/gpu-audit --output-root audit_runs/hfb714_cr50_nocoul_min_packet_regression_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=62/62; energy_diff=0; final_observable_diff=0; overall parsed final observable diff vs HFB-713=0; gpu=sustained; H2D/D2H=0.798/0.772 MiB; wrapper=0:14.75; max_rss=364500 KB",
+      "transfer_evidence": "unchanged zero-temperature transfer profile; top transfer remains D2H densit.ro 30x/0.732 MiB"
+    }
+  ],
+  "interpretation": "This is a real paired finite-temperature residency improvement: it removes host publication of final-packet rho/kappa/orbital payload after those quantities have served their only remaining final-J purpose on device. It does not solve weak-pair compact semantics and does not address the zero-temperature density-dependent central-field boundary.",
+  "next_steps": [
+    "Use the same ordering discipline for any future weak-pair compact packet: first prove all consumers are device-owned or fed by a physics-correct compact payload.",
+    "For larger performance gains, return to the zero-temperature small-D1S density-dependent central-field producer boundary rather than tuning rejected cutoff hybrids.",
+    "Keep hfbdiag.thermal_min_final_packet_bulk evidence separate from weak-pair and zero-temperature paths to avoid overstating coverage."
+  ]
+}

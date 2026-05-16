@@ -6455,3 +6455,28 @@ rejection. The row evidence still rejects HFB-705/HFB-706 promotion. The next
 useful target is not more cutoff tuning; it is a coherent row-stable device
 owner for the density-dependent central-field transaction or acceptance that
 the two CPU `tUr` columns remain the publication-safe boundary for this branch.
+
+## Latest Follow-Up: HFB-714 Thermal Final-Packet Narrowing
+
+HFB-713 established the missing precondition for finite-temperature packet
+narrowing: final `<Jx^2>` can be computed from the resident HFB-680 thermal
+final packet instead of rejected resident `d_rk/d_ak` semantics. HFB-714 uses
+that ordering to compact paired thermal host publication after device final-J
+capture. For `Abs(ept)>=1e-4`, `nd>=3` blocks now D2D-copy only the `9*nd`
+metadata tail into a compact final packet; `nd=1,2` tiny blocks remain full
+mode-10 payloads, and weak-pair/no-AK cases remain on the safe packet path.
+
+Validated evidence against HFB-713:
+
+- Cr50 D1S T=1.5 no-Coulomb remains exact `31/31`, final observable diff `0`,
+  sustained GPU, and drops `D2H` from `0.064` to `0.024 MiB`.
+- Cr50 D1S T=3.0 no-Coulomb remains exact `29/29`, final observable diff `0`,
+  sustained GPU, and drops `D2H` from `0.064` to `0.024 MiB`.
+- Ca48 D1S T=0.5 weak-pairing remains exact `34/34`, final observable diff
+  `0`, keeps `hfbdiag.small_final_packet_bulk`, and stays at `0.077 MiB` D2H.
+- Cr50 D1S zero-temperature no-Coulomb remains exact `62/62`, final observable
+  diff `0`, with unchanged `0.798/0.772 MiB` H2D/D2H.
+
+This is a scoped but real residency improvement for paired finite-temperature
+D1S reporting. It is not a weak-pair compact-packet repair and does not change
+the remaining zero-temperature density-dependent central-field blocker.

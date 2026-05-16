@@ -1483,6 +1483,17 @@ void gpu_copy_matrix_d2d(int rows, int cols, double* d_src, double* d_dst) {
     CHECK_CUDA(cudaMemcpy(d_dst, d_src, size, cudaMemcpyDeviceToDevice));
 }
 
+void gpu_copy_matrix_offset_d2d(int count, double* d_src, int src_offset, double* d_dst, int dst_offset) {
+    size_t size = (size_t)count * sizeof(double);
+    if (count < 0 || src_offset < 0 || dst_offset < 0 || d_src == NULL || d_dst == NULL) {
+        printf("[GPU_COPY_ERROR] D2D matrix offset count=%d src_offset=%d dst_offset=%d bytes=%zu d_src=%p d_dst=%p\n",
+               count, src_offset, dst_offset, size, (void*)d_src, (void*)d_dst);
+        return;
+    }
+    if (count == 0) return;
+    CHECK_CUDA(cudaMemcpy(d_dst + dst_offset, d_src + src_offset, size, cudaMemcpyDeviceToDevice));
+}
+
 void gpu_zero_matrix(int rows, int cols, double* d_ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
     CHECK_CUDA(cudaMemset(d_ptr, 0, size));

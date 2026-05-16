@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-713 adds a correct finite-temperature final-J
+Latest compact update: HFB-714 uses the HFB-713 packet-derived final-J owner to
+narrow paired finite-temperature final packet D2H. After final `<Jx^2>` is
+captured from the full resident HFB-680 packet on device, paired
+`Abs(ept)>=1e-4`, `nd>=3` blocks publish only the `9*nd` metadata tail to
+host; `nd=1,2` tiny blocks remain full mode-10 payloads and weak-pair/no-AK
+cases stay on the safe full packet path. Validation against HFB-713 is exact
+for Cr50 T=1.5 (`31/31`, `final_observable_diff=0`, `H2D/D2H=0.022/0.024
+MiB`) and Cr50 T=3.0 (`29/29`, `0.022/0.024 MiB`), reducing paired thermal
+D2H from `0.064 MiB` to `0.024 MiB`. Ca48 weak-pair thermal remains exact
+(`34/34`, `0.022/0.077 MiB`) without taking the compact-min label, and
+zero-temperature Cr50 no-Coulomb remains exact (`62/62`, `0.798/0.772 MiB`).
+
+Previous compact update: HFB-713 adds a correct finite-temperature final-J
 device owner by reducing directly from the resident HFB-680 thermal final
 packet instead of from rejected resident `rk/ak` arrays. The reducer supports
 paired compact AK, tiny full-AK, and weak-pair no-AK packet layouts and is
@@ -19,9 +31,8 @@ is exact against HFB-712 for Cr50 T=1.5 (`31/31`, `final_observable_diff=0`,
 `H2D/D2H=0.022/0.064 MiB`), Cr50 T=3.0 (`29/29`, `0.022/0.064 MiB`), and
 Ca48 weak-pair thermal (`34/34`, `0.022/0.077 MiB`); the zero-temperature
 Cr50 no-Coulomb regression remains exact (`62/62`, `0.798/0.772 MiB`) with no
-thermal-packet J audit label. This is not yet a net transfer reduction because
-the full final packet is still copied for host reporting; it is the safe
-physics prerequisite for later thermal no-rho/no-ak packet narrowing.
+thermal-packet J audit label. This is the safe physics prerequisite for
+thermal no-rho/no-ak packet narrowing.
 
 Previous compact update: HFB-712 repairs the HFB-708/HFB-711 scope boundary:
 the small-D1S no-Coulomb minimal final-packet default is now explicitly
@@ -1173,6 +1184,13 @@ Finite temperature:
   Ca48 T=0.5 stay exact and sustained, `qp.K_struct_pair` drops from `2x` to
   `1x`, and thermal H2D drops from `0.005` to `0.003 MiB`. The sensitive
   zero-temperature Cr50 `icou=-4` guard remains exact at `45/45`.
+  HFB-713 then makes finite-temperature final `<Jx^2>` consume the resident
+  HFB-680 thermal final packet rather than rejected resident `rk/ak` semantics,
+  preserving exact Cr50 T=1.5/T=3.0 and Ca48 weak-pair final observables.
+  HFB-714 uses that device-final-J ordering to compact paired thermal final
+  host publication: Cr50 T=1.5 and T=3.0 remain exact against HFB-713 and drop
+  D2H from `0.064` to `0.024 MiB`, while Ca48 weak-pair and zero-temperature
+  Cr50 remain on their established safe paths.
 
 Blocking:
 

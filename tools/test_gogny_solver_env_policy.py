@@ -3085,6 +3085,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb680_thermal_final_packet_is_enabled()) Then", solver)
         self.assertIn("Abs(ept(it)) >= 0.0001_pr", solver)
 
+    def test_hfb714_thermal_min_packet_compacts_after_device_j_capture(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("gpu_copy_matrix_offset_d2d", bridge)
+        self.assertIn("gpu_copy_matrix_offset_d2d", kernels)
+        self.assertIn("d_small_final_packet_compact_bulk", solver)
+        self.assertIn("thermal_final_canonical_compact_min_packet_chain", solver)
+        self.assertIn("thermal_final_full_entry_size = nd*(nd+10)", solver)
+        self.assertIn("thermal_final_min_entry_size = 9*nd", solver)
+        self.assertIn("thermal_final_min_meta_offset = thermal_final_min_src_offset + nd*(nd+1)", solver)
+        self.assertIn("hfbdiag.thermal_min_final_packet_bulk", solver)
+        self.assertIn("thermal_final_canonical_compact_min_packet_chain) Then", solver)
+        capture_idx = solver.index("Call thermal_packet_device_j_capture(it, d_small_final_packet_bulk")
+        d2h_idx = solver.index("hfbdiag.thermal_min_final_packet_bulk")
+        self.assertLess(capture_idx, d2h_idx)
+
     def test_hfb484_small_final_metadata_fuses_pn_eval_copy(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
