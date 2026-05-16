@@ -3212,6 +3212,8 @@ Contains
 	                                           hfb300_icou2_final_expect_is_enabled, &
 	                                           hfb742_force_family_trajectory_probe_is_enabled, &
 	                                           hfb742_force_family_host_qp_republish_is_enabled, &
+	                                           hfb743_force_family_scalar_cpu_order_is_enabled, &
+	                                           hfb744_force_family_scalar_host_packet_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3342,7 +3344,8 @@ Contains
 	                       fixed_txn_input_trace_active, alast_metadata_defer_active
     Logical :: zero_temp_static_alambda_fused_allowed, zero_temp_static_alambda_fused_ready, &
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
-    Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active
+    Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active, &
+               hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -4065,6 +4068,37 @@ Contains
           Call Flush(6)
        End If
     End If
+    hfb743_force_family_scalar_cpu_order_active = use_device_hfb_build .And. (icanon == 0) .And. &
+         hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         hfb743_force_family_scalar_cpu_order_is_enabled() .And. &
+         finite_range .And. (Trim(skyrme) /= 'D1S') .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    If(hfb743_force_family_scalar_cpu_order_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,4(a,i0,1x),5(a,l1,1x))') '[HFB743_FORCE_FAMILY_SCALAR_CPU_ORDER]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+            'trajectory_probe=', hfb742_force_family_trajectory_probe_is_enabled(), &
+            'scalar_cpu_order=', hfb743_force_family_scalar_cpu_order_is_enabled(), &
+            'takeover=', takeover_enabled, 'qp_sync=', qpvec_device_sync_enabled, &
+            'use_device=', use_device_hfb_build
+       Call Flush(6)
+    End If
+    hfb744_force_family_scalar_host_packet_active = use_device_hfb_build .And. (icanon == 0) .And. &
+         hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         hfb744_force_family_scalar_host_packet_is_enabled() .And. &
+         finite_range .And. (Trim(skyrme) /= 'D1S') .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    If(hfb744_force_family_scalar_host_packet_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,4(a,i0,1x),6(a,l1,1x))') '[HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+            'trajectory_probe=', hfb742_force_family_trajectory_probe_is_enabled(), &
+            'scalar_host_packet=', hfb744_force_family_scalar_host_packet_is_enabled(), &
+            'scalar_cpu_order=', hfb743_force_family_scalar_cpu_order_is_enabled(), &
+            'takeover=', takeover_enabled, 'qp_sync=', qpvec_device_sync_enabled, &
+            'use_device=', use_device_hfb_build
+       Call Flush(6)
+    End If
     block_hfbdiag_wel_active_tuple_store = block_hfbdiag_wel_active_tuple_store .And. &
          use_device_hfb_build .And. qpvec_device_sync_enabled
     block_hfbdiag_wel_lambda_history_store = block_hfbdiag_wel_lambda_history_store .And. &
@@ -4181,6 +4215,7 @@ Contains
 	    ! Historical variable name: this now covers any default-safe
     ! scalar-metadata path, not only the large-basis opt-in.
     large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. hfbdiag_metadata_batch_is_enabled() .And. (iparenti(it) == 0)
+    If(hfb744_force_family_scalar_host_packet_active) large_metadata_batch_enabled = .False.
     If(qpvec_column_shadow_is_enabled()) Then
        large_metadata_batch_enabled = .False.
        If(hfbdiag_trace_enabled_local) Then
@@ -5448,7 +5483,7 @@ Contains
 	                      Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
 	                           d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
                       End If
-	                If(ier == 0 .And. (.Not. large_final_canonical_packet_block) .And. gogny_qp_producer_trace_active .And. &
+	                   If(ier == 0 .And. (.Not. large_final_canonical_packet_block) .And. gogny_qp_producer_trace_active .And. &
                         (ib <= gogny_qp_producer_trace_block_count())) Then
 	                      Call gogny_qp_producer_trace_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
 	                           nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
@@ -5456,6 +5491,35 @@ Contains
 	                           d_pn=d_qp_pn_active, d_eval=d_qp_eval_active, d_brin=Main_State%d_brin)
 	                      Call gogny_qp_solver_shadow_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
 	                           nhhph, nhhpp, qpmeta_diag_offset, buffer, d_qp_pn_active, d_qp_eval_active, Main_State%d_brin)
+	                   End If
+	                   If(ier == 0 .And. hfb744_force_family_scalar_host_packet_active) Then
+	                      If(Allocated(qp_pn)) Deallocate(qp_pn)
+	                      If(Allocated(qp_eval)) Deallocate(qp_eval)
+	                      Allocate(qp_pn(nd), qp_eval(nd))
+	                      qp_pn = zero
+	                      qp_eval = zero
+	                      Call gpu_transfer_audit_begin(audit_t0)
+	                      Call gpu_get_vector_segment_d2h(Int(qpmeta_diag_offset, C_Int), Int(nd, C_Int), d_qp_pn_active, qp_pn)
+	                      Call gpu_transfer_audit_end('hfb744.force_family_scalar.pn', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+	                      Call gpu_transfer_audit_begin(audit_t0)
+	                      Call gpu_get_vector_segment_d2h(Int(qpmeta_diag_offset, C_Int), Int(nd, C_Int), d_qp_eval_active, qp_eval)
+	                      Call gpu_transfer_audit_end('hfb744.force_family_scalar.eval', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+	                      allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
+	                      allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+	                      If(gogny_residency_trace_enabled_local .And. ib <= gogny_qp_producer_trace_block_count()) Then
+	                         Write(*,'(a,8(a,i0,1x),6(a,l1,1x),6(a,es24.16,1x))') &
+	                              '[HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET_BLOCK]', &
+	                              'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+	                              'qpmeta_offset=', qpmeta_diag_offset, 'uv_offset=', qpvec_block_uv_offset, &
+	                              'kl_before=', kl, 'active=', hfb744_force_family_scalar_host_packet_active, &
+	                              'metadata_only=', qp_metadata_only_block, 'takeover=', takeover_enabled, &
+	                              'qp_sync=', qpvec_device_sync_enabled, 'use_device=', use_device_hfb_build, &
+	                              'pn_sum=', Sum(qp_pn), 'eval_sum=', Sum(qp_eval), &
+	                              'pn_first=', qp_pn(1), 'eval_first=', qp_eval(1), &
+	                              'pn_min=', Minval(qp_pn), 'pn_max=', Maxval(qp_pn)
+	                         Call Flush(6)
+	                      End If
+	                      Deallocate(qp_pn, qp_eval)
 	                   End If
 	                   If(hfbdiag_trace_enabled_local) Then
                       Call system_clock(trace_diag_end)
@@ -8282,10 +8346,10 @@ Contains
              End If
              Cycle
           End If
-          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+	          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
 	                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
 	                    thermal_final_canonical_scalar_metadata_pass) .And. &
-	                    qp_metadata_only_block) Then
+	                    qp_metadata_only_block .And. (.Not. hfb744_force_family_scalar_host_packet_active)) Then
              kaib=kl
              Do k=1,nd
                 i_eqp=i_eqp+1
@@ -8836,12 +8900,14 @@ Contains
        End If
 	       zero_temp_static_alambda_fused_ready = .False.
 	       thermal_static_alambda_fused_ready = .False.
-		       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
-		            small_final_canonical_scalar_metadata_pass) Then
+		       If((gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+		            small_final_canonical_scalar_metadata_pass) .And. &
+		            (.Not. hfb744_force_family_scalar_host_packet_active)) Then
 	          zero_temp_static_alambda_fused_allowed = (gpu_scalar_metadata_enabled .Or. &
 	               large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) .And. &
 	               (.Not. switch_on_temperature) .And. (iparenti(it) == 0) .And. &
 	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
+	               (.Not. hfb743_force_family_scalar_cpu_order_active) .And. &
 	               (.Not. hfbdiag_trace_enabled_local) .And. &
 	               (.Not. gogny_qp_scalar_metadata_trace_active) .And. &
 	               (.Not. gogny_qp_scalar_value_trace_active) .And. &
@@ -8860,6 +8926,9 @@ Contains
 	          End If
 	          If(.Not. zero_temp_static_alambda_fused_ready) Then
 		          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
+	             If(hfb743_force_family_scalar_cpu_order_active) Then
+	                Call ALambda_gpu_zero_temp(al, it, kl, al_ref_hfb, d_qp_pn_active, d_qp_eval_active, 0_ipr, .True.)
+	             End If
 	          End If
 	          emin = gpu_emin
 	          alnorm = gpu_alnorm
@@ -9522,9 +9591,13 @@ Contains
                   ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
              Call Flush(6)
           End If
-	          If(.Not. zero_temp_static_alambda_fused_ready) Then
-	             Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
-	          End If
+		          If(.Not. zero_temp_static_alambda_fused_ready) Then
+		             If(hfb744_force_family_scalar_host_packet_active) Then
+		                Call ALambda(al,it,kl,thermal_device_ft_lambda)
+		             Else
+		                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
+		             End If
+		          End If
           If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_end)
              trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)

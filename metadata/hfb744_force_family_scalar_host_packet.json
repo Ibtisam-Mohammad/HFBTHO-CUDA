@@ -1,0 +1,180 @@
+{
+  "id": "HFB-744",
+  "title": "Replace non-D1S force-family full QP republish with compact scalar host packet",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "context": {
+    "parent": "HFB-742/HFB-743",
+    "summary": "HFB-742 proved that D1/D1p/D1N GPU density gives the CPU trajectory when fed CPU-compatible QP columns, but the clean route copied full QP V/U columns back to host and republished them to device. HFB-743 tested whether CPU-order ALambda alone repaired the live-device trajectory; it did not.",
+    "physics_position": "For a publishable Gogny force-family GPU path, the self-consistent scalar state consumed by particle-number normalization, quasiparticle row reporting, and Fermi-level iteration must be equivalent to the CPU HFBdiag publication. Copying complete wave-function columns is unnecessary if only the scalar metadata boundary is missing."
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "changes": [
+      "Added HFBTHO_HFB743_FORCE_FAMILY_SCALAR_CPU_ORDER as a default-off unsafe probe. It keeps live device QP/density ownership but routes ALambda through CPU-order device reductions for non-D1S force-family localization.",
+      "Added HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET as a default-off unsafe probe. It keeps live device V/U and device rk/ak residency but copies compact QP scalar metadata (pn and Eqp) from the device into the existing CPU-order scalar loop.",
+      "HFB744 disables the current large metadata batch path while active, because that path did not populate the host allevvk scalar arrays required by the CPU scalar loop.",
+      "For HFB744 only, final ALambda publication uses the CPU scalar routine after the compact scalar packet has restored the CPU-compatible host scalar state."
+    ],
+    "policy": "Both HFB743 and HFB744 switches are labelled unsafe-probe. Production D1/D1p/D1N defaults remain under the HFB-740 CPU-authoritative boundary."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 177,
+        "elapsed_sec": 2.5
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+        "status": "pass",
+        "elapsed": "1:19.28",
+        "maxrss_kb": 648184,
+        "warning": "Known CUDA warning: hfbtho_gpu_kernels.cu(2367) unused iz_abdc"
+      }
+    ],
+    "rejected_hypotheses": [
+      {
+        "id": "HFB-743",
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "scalar CPU-order ALambda only",
+        "output": "audit_runs/hfb743_d1_scalar_cpu_order_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -456.375807,
+        "reference_energy": -366.444089,
+        "rows": "33/24",
+        "row_status": 1,
+        "elapsed_sec": 7.5,
+        "h2d_mib": 1.307,
+        "d2h_mib": 10.702,
+        "decision": "Rejected. CPU-order ALambda alone does not restore the CPU trajectory; the missing boundary is broader scalar host publication."
+      },
+      {
+        "id": "HFB-744-initial",
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "scalar host packet with metadata batch still enabled",
+        "output": "audit_runs/hfb744_d1_scalar_host_packet_20260516",
+        "status": 0,
+        "solver_status": "nan_marker_seen",
+        "energy": "nan",
+        "rows": "1/0",
+        "elapsed_sec": 1.2,
+        "decision": "Rejected until batch is made host-scalar-packet aware. The large metadata batch path did not populate allevvk before the CPU scalar loop consumed it."
+      }
+    ],
+    "reference_checked_hfb744": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb744_force_family_scalar_host_packet_ref_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 23.0,
+        "wrapper_elapsed": "0:24.24",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.940,
+        "d2h_mib": 12.054,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb744.force_family_scalar.pn 1.1 MiB/15504x",
+          "D2H:hfb744.force_family_scalar.eval 1.1 MiB/15504x"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb744_force_family_scalar_host_packet_ref_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 22.4,
+        "wrapper_elapsed": "0:24.92",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.940,
+        "d2h_mib": 11.963,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb744.force_family_scalar.pn 1.1 MiB/14892x",
+          "D2H:hfb744.force_family_scalar.eval 1.1 MiB/14892x"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb744_force_family_scalar_host_packet_ref_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "rows": "28/28",
+        "row_status": 0,
+        "elapsed_sec": 26.8,
+        "wrapper_elapsed": "0:27.63",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.103,
+        "d2h_mib": 13.463,
+        "top_transfers": [
+          "D2H:hfbdiag.full_eigenvectors 3.2 MiB/714x",
+          "D2H:hfb744.force_family_scalar.pn 1.3 MiB/17765x",
+          "D2H:hfb744.force_family_scalar.eval 1.3 MiB/17765x"
+        ]
+      }
+    ],
+    "transfer_delta_against_hfb742_clean_republish": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "hfb742_d2h_mib": 45.709,
+        "hfb744_d2h_mib": 12.054,
+        "d2h_reduction_mib": 33.655,
+        "d2h_reduction_fraction": 0.736
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "hfb742_d2h_mib": 44.290,
+        "hfb744_d2h_mib": 11.963,
+        "d2h_reduction_mib": 32.327,
+        "d2h_reduction_fraction": 0.730
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "hfb742_d2h_mib": 52.027,
+        "hfb744_d2h_mib": 13.463,
+        "d2h_reduction_mib": 38.564,
+        "d2h_reduction_fraction": 0.741
+      }
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "classification": "unsafe diagnostic residency progress, not default promotion",
+    "root_cause_hypothesis": "The wrong non-D1S live-GPU trajectory is not caused by density algebra alone and is not repaired by ALambda ordering alone. The trajectory needs CPU-compatible scalar publication for pn/Eqp-derived state before the existing scalar loop and ALambda update.",
+    "performance_position": "The D2H byte volume drops by about 73-74 percent relative to the HFB742 clean host-QP-republish route, but elapsed time is not yet improved because HFB744 currently issues thousands of tiny scalar D2H calls and disables the metadata batch path."
+  },
+  "next_steps": [
+    "Make the HFB744 compact scalar host packet compatible with the metadata batch path so pn/Eqp are copied in bulk rather than block-by-block.",
+    "Replace the host scalar packet with a device-owned active scalar tuple that publishes erhfb/drhfb/uk/sumnz/eqpmin/alnorm equivalently to the CPU scalar loop.",
+    "Only after scalar ownership is resident and row-clean, attack the remaining density mirror and CPU finite-range field boundaries for D1/D1p/D1N as one coherent fixed-point transaction.",
+    "Keep HFB-740 defaults unchanged until D1/D1p/D1N and READ/WEL force-family paths pass strict row/energy/final-observable gates without unsafe probes."
+  ]
+}

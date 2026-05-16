@@ -774,6 +774,16 @@
       "pattern": "^HFBTHO_HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH$",
       "status": "unsafe-probe",
       "note": "Default-off HFB742 diagnostic that forces CPU-compatible QP host publication before republishing to device for non-D1S force-family GPU-density localization; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB743_FORCE_FAMILY_SCALAR_CPU_ORDER$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB743 diagnostic that keeps live QP/device-density residency but routes non-D1S force-family scalar ALambda ownership through CPU-order device reductions; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB744 diagnostic that keeps live QP/device RKAK residency while copying only compact non-D1S force-family QP scalar metadata to the CPU scalar loop; not promotion evidence."
     }
   ]
 }

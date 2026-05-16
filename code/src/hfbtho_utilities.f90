@@ -471,6 +471,10 @@ Module HFBTHO_utilities
   Logical, Save :: hfb742_force_family_trajectory_probe_enabled = .False.
   Logical, Save :: hfb742_force_family_host_qp_republish_initialized = .False.
   Logical, Save :: hfb742_force_family_host_qp_republish_enabled = .False.
+  Logical, Save :: hfb743_force_family_scalar_cpu_order_initialized = .False.
+  Logical, Save :: hfb743_force_family_scalar_cpu_order_enabled = .False.
+  Logical, Save :: hfb744_force_family_scalar_host_packet_initialized = .False.
+  Logical, Save :: hfb744_force_family_scalar_host_packet_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -4960,6 +4964,42 @@ Contains
     Call init_hfb742_force_family_host_qp_republish()
     hfb742_force_family_host_qp_republish_is_enabled = hfb742_force_family_host_qp_republish_enabled
   End Function hfb742_force_family_host_qp_republish_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family scalar CPU-order diagnostic
+  !=======================================================================
+  Subroutine init_hfb743_force_family_scalar_cpu_order()
+    If(hfb743_force_family_scalar_cpu_order_initialized) Return
+
+    hfb743_force_family_scalar_cpu_order_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB743_FORCE_FAMILY_SCALAR_CPU_ORDER', &
+         hfb743_force_family_scalar_cpu_order_enabled)
+    hfb743_force_family_scalar_cpu_order_initialized = .True.
+  End Subroutine init_hfb743_force_family_scalar_cpu_order
+  !=======================================================================
+  !> True only for unsafe HFB743 scalar/ALambda ownership localization runs
+  !=======================================================================
+  Logical Function hfb743_force_family_scalar_cpu_order_is_enabled()
+    Call init_hfb743_force_family_scalar_cpu_order()
+    hfb743_force_family_scalar_cpu_order_is_enabled = hfb743_force_family_scalar_cpu_order_enabled
+  End Function hfb743_force_family_scalar_cpu_order_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family scalar host-packet diagnostic
+  !=======================================================================
+  Subroutine init_hfb744_force_family_scalar_host_packet()
+    If(hfb744_force_family_scalar_host_packet_initialized) Return
+
+    hfb744_force_family_scalar_host_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET', &
+         hfb744_force_family_scalar_host_packet_enabled)
+    hfb744_force_family_scalar_host_packet_initialized = .True.
+  End Subroutine init_hfb744_force_family_scalar_host_packet
+  !=======================================================================
+  !> True only for unsafe HFB744 scalar host-publication localization runs
+  !=======================================================================
+  Logical Function hfb744_force_family_scalar_host_packet_is_enabled()
+    Call init_hfb744_force_family_scalar_host_packet()
+    hfb744_force_family_scalar_host_packet_is_enabled = hfb744_force_family_scalar_host_packet_enabled
+  End Function hfb744_force_family_scalar_host_packet_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

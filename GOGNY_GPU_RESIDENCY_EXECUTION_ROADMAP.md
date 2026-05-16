@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 13:20 UTC
+Last updated: 2026-05-16 13:41 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-742 localizes the built-in non-D1S
+Latest validation increment: HFB-744 converts the HFB-742 clean non-D1S
+force-family QP boundary from full-column republish into a compact scalar host
+packet. HFB-743 first rejects the narrower hypothesis that CPU-order ALambda
+alone repairs D1 (`energy=-456.375807`, `33/24`, `row_status=1`). HFB-744 then
+copies only resident device `pn` and `Eqp` scalars back into the existing CPU
+scalar publication loop while keeping live device V/U and rk/ak residency.
+Reference-checked Cr50 D1/D1p/D1N no-Coulomb runs match CPU exactly at reported
+precision (`24/24`, `24/24`, `28/28`) with sustained GPU and
+`H2D/D2H=0.940/12.054`, `0.940/11.963`, and `1.103/13.463 MiB`. Relative to
+the HFB-742 clean full-QP republish route, this removes about `73-74%` of D2H
+bytes (`44-52 MiB` down to `12-13.5 MiB`). It is still default-off and
+unpromoted: the scalar publication remains CPU-owned, HFB-744 currently
+disables metadata batching, and the thousands of tiny scalar D2H calls make it
+a localization/residency proof rather than a finished speedup. Next target:
+make the compact scalar packet batch-aware, then replace it with a device-owned
+active scalar tuple for `erhfb/drhfb/uk/sumnz/eqpmin/alnorm`. Evidence:
+`metadata/hfb744_force_family_scalar_host_packet.json`.
+
+Previous validation increment: HFB-742 localizes the built-in non-D1S
 D1/D1p/D1N trajectory failure to the live device-QP publication boundary, not
 to the density formulas themselves. The default guarded D1 control remains
 unchanged (`24/24`, `H2D/D2H=8.395/0.000 MiB`). The unsafe full-GPU D1 probe
@@ -5504,6 +5522,13 @@ Immediate next milestone:
 - [ ] Apply the same fixed-point transaction repair to small D1S no-Coulomb.
 - [ ] Generalize to `icou=-5,-3,-2,-1`.
 - [ ] Revisit and validate `icou=1`.
+- [x] HFB-744: prove the built-in non-D1S D1/D1p/D1N wrong-trajectory
+  boundary can be repaired without full QP-column republish by copying only
+  compact resident `pn/Eqp` scalar metadata into the CPU scalar publication
+  loop. Cr50 D1/D1p/D1N match CPU at `24/24`, `24/24`, and `28/28`, and D2H
+  drops by about `73-74%` versus HFB-742 clean full-QP republish. This is
+  default-off and unpromoted because scalar publication is still CPU-owned and
+  the compact packet must be batched/device-owned before it is a real speedup.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-742 localizes the built-in non-D1S D1/D1p/D1N
+Latest compact update: HFB-744 replaces the HFB-742 clean full-QP republish
+diagnostic with a compact scalar host-packet diagnostic for built-in non-D1S
+D1/D1p/D1N. HFB-743 shows that CPU-order ALambda alone does not fix D1
+(`energy=-456.375807`, `33/24`, `row_status=1`). HFB-744 copies only resident
+device `pn` and `Eqp` scalars back to the existing CPU scalar publication loop,
+preserving live device V/U and rk/ak residency. Reference-checked Cr50
+D1/D1p/D1N no-Coulomb runs match CPU exactly (`24/24`, `24/24`, `28/28`) while
+D2H drops from the HFB-742 clean-republish `44-52 MiB` range to
+`12.054/11.963/13.463 MiB`. This is not a default promotion: scalar
+publication is still CPU-owned, the current probe disables metadata batching,
+and elapsed time is not yet improved. Evidence:
+`metadata/hfb744_force_family_scalar_host_packet.json`.
+
+Previous compact update: HFB-742 localizes the built-in non-D1S D1/D1p/D1N
 wrong GPU trajectory to live device-QP publication. The guarded default D1
 control is unchanged (`24/24`, `H2D/D2H=8.395/0.000 MiB`). The unsafe full-GPU
 D1 probe remains wrong, and deterministic density does not repair it; but

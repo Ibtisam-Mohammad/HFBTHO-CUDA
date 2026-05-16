@@ -3754,6 +3754,42 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH", solver)
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb743_force_family_scalar_cpu_order_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB743_FORCE_FAMILY_SCALAR_CPU_ORDER")
+        }
+
+        self.assertIn("hfb743_force_family_scalar_cpu_order_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB743_FORCE_FAMILY_SCALAR_CPU_ORDER'",
+            utilities,
+        )
+        self.assertIn("hfb743_force_family_scalar_cpu_order_active", solver)
+        self.assertIn("ALambda_gpu_zero_temp(al, it, kl, al_ref_hfb", solver)
+        self.assertIn("HFB743_FORCE_FAMILY_SCALAR_CPU_ORDER", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
+
+    def test_hfb744_force_family_scalar_host_packet_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET")
+        }
+
+        self.assertIn("hfb744_force_family_scalar_host_packet_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET'",
+            utilities,
+        )
+        self.assertIn("hfb744_force_family_scalar_host_packet_active", solver)
+        self.assertIn("hfb744.force_family_scalar.pn", solver)
+        self.assertIn("HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
+
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
