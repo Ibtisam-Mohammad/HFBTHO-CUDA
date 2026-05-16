@@ -1406,6 +1406,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             self.assertIn("(.Not. norm_to_improve)", guarded_compact_body)
             self.assertIn("(nd >= 3)", guarded_compact_body)
             self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", guarded_compact_body)
+        weakpair_bulk_body = solver.split(
+            "thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns", 1
+        )[1].split("small_final_canonical_vanishing_packet_chain", 1)[0]
+        self.assertIn("(.Not. norm_to_improve)", weakpair_bulk_body)
+        self.assertIn("(Abs(ept(it)) < 0.0001_pr)", weakpair_bulk_body)
+        self.assertIn("hfb680_thermal_final_packet_is_enabled()", weakpair_bulk_body)
+        self.assertNotIn("thermal_final_canonical_compact_ak_packet_chain", weakpair_bulk_body)
 
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2415,6 +2422,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET", solver + utilities + json.dumps(self.policy))
         self.assertIn("hfbdiag.small_final_packet_bulk", solver)
         self.assertIn("thermal_final_canonical_compact_ak_packet_chain .Or. &", solver)
+        self.assertIn("thermal_final_qp_vu_eval_bulk", solver)
+        self.assertIn("Call gpu_diagonalize_brin_block_qp_columns_to_device", solver)
+        self.assertIn("hfbdiag.qp_vu_eval_bulk", solver)
+        self.assertIn("Subroutine gpu_diagonalize_brin_block_qp_columns_to_device", bridge)
         bulk_call_body = solver.split(
             "Call gpu_diagonalize_brin_block_final_canonical_packet_to_device", 1
         )[1].split("If(ier == 0)", 1)[0]

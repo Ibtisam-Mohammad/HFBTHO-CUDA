@@ -1339,12 +1339,55 @@ Contains
       Call gpu_get_matrix_d2h(Int(vu_eval_size, C_Int), 1_C_Int, d_VUcols, h_vu_eval_flat)
       Call gpu_transfer_audit_end('hfbdiag.qp_vu_eval', 'D2H', Int(vu_eval_size, i8) * 8_i8, audit_t0)
       h_qp_cols(1:nd,1:nd) = Reshape(h_vu_eval_flat(1:nd*nd), (/ nd, nd /))
-	      h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_vu_eval_flat(nd*nd+1:2*nd*nd), (/ nd, nd /))
-	      h_qp_eval(1:nd) = h_vu_eval_flat(2*nd*nd+1:2*nd*nd+nd)
-	    End Subroutine gpu_diagonalize_brin_block_qp_columns
+      h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_vu_eval_flat(nd*nd+1:2*nd*nd), (/ nd, nd /))
+      h_qp_eval(1:nd) = h_vu_eval_flat(2*nd*nd+1:2*nd*nd+nd)
+    End Subroutine gpu_diagonalize_brin_block_qp_columns
 
-	    ! ------------------------------------------------------------------
-	    ! High-Level Bridge: final paired canonical path.  Publish the density
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Build one HFB block, diagonalize, and stage the
+    ! positive-energy qp columns/eigenvalues into a caller-owned device
+    ! buffer for a later bulk D2H publication.
+    ! ------------------------------------------------------------------
+    Subroutine gpu_diagonalize_brin_block_qp_columns_to_device(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
+         d_vu_eval_all, vu_eval_offset, info, d_Vqp, d_Uqp, uv_offset)
+      Implicit None
+      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp, vu_eval_offset
+      Real(8), Intent(In) :: al
+      Type(C_Ptr), Intent(In) :: d_brin, d_vu_eval_all
+      Integer, Intent(Out) :: info
+      Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
+      Integer, Intent(In), Optional :: uv_offset
+
+      Type(C_Ptr) :: d_Vqp_arg, d_Uqp_arg
+      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset, c_vu_eval_offset
+      Integer :: vu_eval_size
+
+      c_nd = Int(nd, C_Int)
+      c_ibro_start = Int(ibro_start, C_Int)
+      c_nhhph = Int(nhhph, C_Int)
+      c_nhhpp = Int(nhhpp, C_Int)
+      c_vu_eval_offset = Int(vu_eval_offset, C_Int)
+
+      d_Vqp_arg = C_NULL_PTR
+      d_Uqp_arg = C_NULL_PTR
+      c_uv_offset = -1_C_Int
+      If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
+         d_Vqp_arg = d_Vqp
+         d_Uqp_arg = d_Uqp
+         c_uv_offset = Int(uv_offset, C_Int)
+      End If
+
+      Call gpu_diagonalize_brin_block_qp_columns_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
+           Real(al, C_Double), d_brin, c_info, d_Vqp_arg, d_Uqp_arg, c_uv_offset)
+      info = Int(c_info)
+      If(info /= 0) Return
+
+      vu_eval_size = 2*nd*nd + nd
+      Call gpu_copy_final_canonical_packet_cached_to_device(Int(vu_eval_size, C_Int), d_vu_eval_all, c_vu_eval_offset)
+    End Subroutine gpu_diagonalize_brin_block_qp_columns_to_device
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: final paired canonical path.  Publish the density
 	    ! matrix and small qp metadata needed by CPU canonical output without
 	    ! returning full positive-energy U/V columns.
 	    ! ------------------------------------------------------------------

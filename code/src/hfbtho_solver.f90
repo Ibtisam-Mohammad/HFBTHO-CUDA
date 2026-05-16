@@ -3299,9 +3299,10 @@ Contains
 			                       small_final_canonical_packet_bulk, small_final_canonical_packet_bulk_ready, &
 			                       small_final_canonical_packet_no_ak, &
 					                       small_final_canonical_packet_no_rho, &
-					                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
-					                       thermal_final_canonical_compact_ak_packet_chain, &
-					                       small_final_canonical_vanishing_packet_chain, &
+						                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
+						                       thermal_final_canonical_compact_ak_packet_chain, &
+						                       thermal_final_qp_vu_eval_bulk, thermal_final_qp_vu_eval_bulk_ready, &
+						                       small_final_canonical_vanishing_packet_chain, &
 					                       small_final_icou2_device_chain, small_final_icou2_vanishing_device_chain, &
 					                       small_final_nocoul_metadata_chain, small_final_icou2_metadata_chain, &
 					                       small_final_nocoul_packet_chain, small_final_icou2_packet_chain, &
@@ -3329,13 +3330,17 @@ Contains
 	                    brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
 		                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair, &
 	                    fixed_txn_input_idx, final_canonical_packet_mode, small_final_canonical_bulk_metadata_count, &
-	                    small_final_canonical_packet_bulk_size, small_final_canonical_packet_diag_offset, &
-	                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
-	                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
-	                    small_final_canonical_packet_idx, hfb513_qp_elems
-    Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
-    Integer(ipr), Save :: small_final_packet_bulk_host_capacity = 0
-    Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
+		                    small_final_canonical_packet_bulk_size, small_final_canonical_packet_diag_offset, &
+		                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
+		                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
+		                    small_final_canonical_packet_idx, final_qp_vu_eval_bulk_size, &
+		                    final_qp_vu_eval_bulk_diag_offset, final_qp_vu_eval_bulk_block_offset, &
+		                    final_qp_vu_eval_bulk_entry_size, final_qp_vu_eval_bulk_idx, hfb513_qp_elems
+	    Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
+	    Integer(ipr), Save :: small_final_packet_bulk_host_capacity = 0
+	    Integer(ipr), Save :: final_qp_vu_eval_bulk_capacity = 0
+	    Integer(ipr), Save :: final_qp_vu_eval_bulk_host_capacity = 0
+	    Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
     Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
@@ -3431,11 +3436,15 @@ Contains
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
 	    d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active
-    Type(C_PTR), Save :: d_small_final_packet_bulk = C_NULL_PTR
-    Type(C_PTR), Save :: small_final_packet_bulk_host_ptr = C_NULL_PTR
-    Type(C_PTR), Save :: d_small_final_metadata_pair = C_NULL_PTR
-    Real(pr), Pointer, Save :: small_final_packet_bulk(:) => Null()
-    Real(pr), Allocatable, Target, Save :: small_final_packet_bulk_fallback(:)
+	    Type(C_PTR), Save :: d_small_final_packet_bulk = C_NULL_PTR
+	    Type(C_PTR), Save :: small_final_packet_bulk_host_ptr = C_NULL_PTR
+	    Type(C_PTR), Save :: d_final_qp_vu_eval_bulk = C_NULL_PTR
+	    Type(C_PTR), Save :: final_qp_vu_eval_bulk_host_ptr = C_NULL_PTR
+	    Type(C_PTR), Save :: d_small_final_metadata_pair = C_NULL_PTR
+	    Real(pr), Pointer, Save :: small_final_packet_bulk(:) => Null()
+	    Real(pr), Pointer, Save :: final_qp_vu_eval_bulk(:) => Null()
+	    Real(pr), Allocatable, Target, Save :: small_final_packet_bulk_fallback(:)
+	    Real(pr), Allocatable, Target, Save :: final_qp_vu_eval_bulk_fallback(:)
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
@@ -3549,6 +3558,10 @@ Contains
 		    small_final_canonical_packet_no_rho = .False.
 		    small_final_canonical_packet_bulk_size = 0
 		    small_final_canonical_packet_diag_offset = 0
+		    thermal_final_qp_vu_eval_bulk = .False.
+		    thermal_final_qp_vu_eval_bulk_ready = .False.
+		    final_qp_vu_eval_bulk_size = 0
+		    final_qp_vu_eval_bulk_diag_offset = 0
 		    small_final_canonical_packet_chain = .False.
 		    small_final_canonical_compact_ak_packet_chain = .False.
 		    thermal_final_canonical_compact_ak_packet_chain = .False.
@@ -4297,10 +4310,13 @@ Contains
 	       small_final_canonical_bulk_metadata_count = 0
 	       small_final_canonical_packet_bulk_ready = .False.
 	       small_final_canonical_packet_no_ak = .False.
-	       small_final_canonical_packet_no_rho = .False.
-	       small_final_canonical_packet_bulk_size = 0
-	       small_final_canonical_packet_diag_offset = 0
-	       small_final_canonical_vanishing_packet_chain = .False.
+		       small_final_canonical_packet_no_rho = .False.
+		       small_final_canonical_packet_bulk_size = 0
+		       small_final_canonical_packet_diag_offset = 0
+		       thermal_final_qp_vu_eval_bulk_ready = .False.
+		       final_qp_vu_eval_bulk_size = 0
+		       final_qp_vu_eval_bulk_diag_offset = 0
+		       small_final_canonical_vanishing_packet_chain = .False.
 	       small_final_icoum4_min_packet_default_chain = .False.
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
 	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
@@ -4469,6 +4485,11 @@ Contains
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 	            (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 	            (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
+	       thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
+	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
+	            (Abs(ept(it)) < 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+	            (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
+	            (.Not. gogny_qp_producer_trace_active)
 	       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 	            finite_range .And. (Trim(skyrme) == 'D1S') .And. &
@@ -4545,6 +4566,26 @@ Contains
 	                     d_small_final_packet_bulk)
 	                If(C_Associated(d_small_final_packet_bulk)) &
 	                     small_final_packet_bulk_capacity = small_final_canonical_packet_bulk_size
+	             End If
+		          End If
+		       End If
+	       If(thermal_final_qp_vu_eval_bulk) Then
+	          Do ib=1,nb
+	             nd=id(ib)
+	             If(nd > 0) final_qp_vu_eval_bulk_size = final_qp_vu_eval_bulk_size + 2*nd*nd + nd
+	          End Do
+	          If(final_qp_vu_eval_bulk_size > 0) Then
+	             If(C_Associated(d_final_qp_vu_eval_bulk) .And. &
+	                  final_qp_vu_eval_bulk_capacity < final_qp_vu_eval_bulk_size) Then
+	                Call gpu_free(d_final_qp_vu_eval_bulk)
+	                d_final_qp_vu_eval_bulk = C_NULL_PTR
+	                final_qp_vu_eval_bulk_capacity = 0
+	             End If
+	             If(.Not. C_Associated(d_final_qp_vu_eval_bulk)) Then
+	                Call gpu_allocate_matrices(Int(final_qp_vu_eval_bulk_size, C_Int), 1_C_Int, &
+	                     d_final_qp_vu_eval_bulk)
+	                If(C_Associated(d_final_qp_vu_eval_bulk)) &
+	                     final_qp_vu_eval_bulk_capacity = final_qp_vu_eval_bulk_size
 	             End If
 	          End If
 	       End If
@@ -5062,12 +5103,18 @@ Contains
 			                  (small_final_icoum4_compact_default_chain .And. &
 			                  hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain) .And. &
 			                  (.Not. canonical_wavefunctions)
-		             thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
-		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
-		                  (nd >= 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
-		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-		                  (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
-		             small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
+			             thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
+			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
+			                  (nd >= 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+			                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			                  (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
+			             thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
+			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
+			                  (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
+			                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			                  (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
+			                  C_Associated(d_final_qp_vu_eval_bulk) .And. (.Not. gogny_qp_producer_trace_active)
+			             small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			                  (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 			                  small_final_icou2_vanishing_device_chain .And. &
@@ -5374,9 +5421,10 @@ Contains
 		                   qp_packet_can_dk = zero
 		                   qp_packet_can_ovmax = zero
 		                   qp_packet_can_numax = zero
-		                Else If(.Not. large_final_canonical_packet_block) Then
-		                   Allocate(qp_eval(nd), qp_cols(nhfb, nd))
-		                End If
+			                Else If((.Not. large_final_canonical_packet_block) .And. &
+			                     (.Not. thermal_final_qp_vu_eval_bulk)) Then
+			                   Allocate(qp_eval(nd), qp_cols(nhfb, nd))
+			                End If
 		                If(Allocated(qp_eval)) qp_eval = zero
 		                If(Allocated(qp_cols)) qp_cols = zero
                 ier = 0
@@ -5463,14 +5511,33 @@ Contains
 			                           h_can_ovmax=qp_packet_can_ovmax, h_can_numax=qp_packet_can_numax, &
 			                           thermal_temperature=Merge(temper, zero, thermal_final_canonical_compact_ak_packet_chain))
 		                   End If
-	                Else If (qpvec_live_sync_enabled) Then
-	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
-	                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
-	                   If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
+		                Else If(thermal_final_qp_vu_eval_bulk) Then
+		                   final_qp_vu_eval_bulk_block_offset = final_qp_vu_eval_bulk_diag_offset
+		                   final_qp_vu_eval_bulk_entry_size = 2*nd*nd + nd
+		                   If(final_qp_vu_eval_bulk_block_offset + final_qp_vu_eval_bulk_entry_size <= &
+		                        final_qp_vu_eval_bulk_size) Then
+		                      If(qpvec_live_sync_enabled) Then
+		                         Call gpu_diagonalize_brin_block_qp_columns_to_device(nd, ibro, nhhph, nhhpp, buffer, &
+		                              Main_State%d_brin, d_final_qp_vu_eval_bulk, final_qp_vu_eval_bulk_block_offset, ier, &
+		                              d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+		                         If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
+		                      Else
+		                         Call gpu_diagonalize_brin_block_qp_columns_to_device(nd, ibro, nhhph, nhhpp, buffer, &
+		                              Main_State%d_brin, d_final_qp_vu_eval_bulk, final_qp_vu_eval_bulk_block_offset, ier)
+		                      End If
+		                      If(ier == 0) final_qp_vu_eval_bulk_diag_offset = &
+		                           final_qp_vu_eval_bulk_diag_offset + final_qp_vu_eval_bulk_entry_size
+		                   Else
+		                      ier = -90
+		                   End If
+		                Else If (qpvec_live_sync_enabled) Then
+		                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
+		                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+		                   If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
 	                Else
 	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
 	                End If
-                If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+	                If(ier == 0 .And. (.Not. thermal_final_qp_vu_eval_bulk) .And. gogny_qp_producer_trace_active .And. &
                      (ib <= gogny_qp_producer_trace_block_count())) Then
                    Call gogny_qp_producer_trace_report('device_qp_columns', iiter, it, inner(it), ib, nd, allibro(ib), &
                         nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
@@ -5478,13 +5545,15 @@ Contains
                         h_vu=qp_cols, h_eval=qp_eval, d_brin=Main_State%d_brin)
                 End If
 	                block_qp_norm_bridge_active = (ier == 0) .And. (.Not. large_final_canonical_packet_block) .And. &
+	                     (.Not. thermal_final_qp_vu_eval_bulk) .And. &
 	                     block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
 	                     block_hfbdiag_wel_device_density_shadow_is_enabled() .And. &
                      (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                      (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
                      (it == 2) .And. (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
-	                block_proton_hfbqp_trace_block = (ier == 0) .And. (.Not. large_final_canonical_packet_block) .And. &
-	                     block_hfbdiag_wel_device_proton_hfbqp .And. &
+		                block_proton_hfbqp_trace_block = (ier == 0) .And. (.Not. large_final_canonical_packet_block) .And. &
+		                     (.Not. thermal_final_qp_vu_eval_bulk) .And. &
+		                     block_hfbdiag_wel_device_proton_hfbqp .And. &
                      (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
                      (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
                 If(block_proton_hfbqp_trace_block) Then
@@ -5617,8 +5686,8 @@ Contains
                         ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
                    Call Flush(6)
                 End If
-		                If(small_final_canonical_packet_bulk) Then
-		                   Continue
+			                If(small_final_canonical_packet_bulk .Or. thermal_final_qp_vu_eval_bulk) Then
+			                   Continue
 		                Else
 		                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
 		                allevvk(ib)%arr(1:nhfb) = zero
@@ -5664,7 +5733,8 @@ Contains
 		                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
 		                End If
 		                End If
-	                If(block_selected_hfbqp_trace_active .And. ier == 0 .And. (.Not. large_final_canonical_packet_block)) Then
+		                If(block_selected_hfbqp_trace_active .And. ier == 0 .And. &
+		                     (.Not. large_final_canonical_packet_block) .And. (.Not. thermal_final_qp_vu_eval_bulk)) Then
                    block_hfbqp_kmax = Min(nd, 6)
                    Do k=1,block_hfbqp_kmax
                       block_hfbqp_u_sum = Sum(allhfb(ib)%arr(1:nd,nd+k))
@@ -5693,7 +5763,8 @@ Contains
                       Call Flush(6)
                    End Do
                 End If
-	                If(block_hfbdiag_wel_qp_bridge_trace .And. (.Not. large_final_canonical_packet_block) .And. &
+		                If(block_hfbdiag_wel_qp_bridge_trace .And. (.Not. large_final_canonical_packet_block) .And. &
+		                     (.Not. thermal_final_qp_vu_eval_bulk) .And. &
                      (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                      (read_wel_broyden_trace_in_range(iiter) .Or. iiter <= 2)) Then
                    Write(*,'(a,7(a,i0,1x),13(a,l1,1x),a)') '[BLOCK_QP_BRIDGE_CONSUMER]', &
@@ -5735,7 +5806,8 @@ Contains
                    Call Flush(6)
                 End If
 
-	                block_hfb_shadow_active = (.Not. large_final_canonical_packet_block) .And. &
+		                block_hfb_shadow_active = (.Not. large_final_canonical_packet_block) .And. &
+		                     (.Not. thermal_final_qp_vu_eval_bulk) .And. &
 	                     block_hfbdiag_wel_trace_active .And. read_wel_feedback_trace_active .And. &
                      (icanon == 0) .And. (ib == ibiblo) .And. (ier == 0)
                 If(block_hfb_shadow_active) Then
@@ -5828,9 +5900,10 @@ Contains
 				                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_ak, qp_packet_vkmax, qp_packet_numax, &
 			                        qp_packet_can_orbitals, qp_packet_can_evvk, qp_packet_can_ek, qp_packet_can_dk, &
 			                        qp_packet_can_ovmax, qp_packet_can_numax)
-		                Else If(.Not. large_final_canonical_packet_block) Then
-		                   Deallocate(qp_eval, qp_cols)
-		                End If
+			                Else If(.Not. large_final_canonical_packet_block) Then
+			                   If(Allocated(qp_eval)) Deallocate(qp_eval)
+			                   If(Allocated(qp_cols)) Deallocate(qp_cols)
+			                End If
 	                Cycle
              End If
 
@@ -6508,15 +6581,45 @@ Contains
 	          Call gpu_transfer_audit_begin(audit_t0)
 	          Call gpu_get_matrix_d2h(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
 	               d_small_final_packet_bulk, small_final_packet_bulk)
-	          Call gpu_transfer_audit_end('hfbdiag.small_final_packet_bulk', 'D2H', &
-	               Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
-	          small_final_canonical_packet_bulk_ready = .True.
+		          Call gpu_transfer_audit_end('hfbdiag.small_final_packet_bulk', 'D2H', &
+		               Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
+		          small_final_canonical_packet_bulk_ready = .True.
+		       End If
+	       If(C_Associated(d_final_qp_vu_eval_bulk) .And. final_qp_vu_eval_bulk_diag_offset > 0) Then
+	          final_qp_vu_eval_bulk_size = final_qp_vu_eval_bulk_diag_offset
+	          If((final_qp_vu_eval_bulk_host_capacity < final_qp_vu_eval_bulk_size) .Or. &
+	               (.Not. Associated(final_qp_vu_eval_bulk))) Then
+	             If(C_Associated(final_qp_vu_eval_bulk_host_ptr)) Then
+	                Call gpu_free_pinned_double(final_qp_vu_eval_bulk_host_ptr)
+	                final_qp_vu_eval_bulk_host_ptr = C_NULL_PTR
+	             End If
+	             If(Allocated(final_qp_vu_eval_bulk_fallback)) Deallocate(final_qp_vu_eval_bulk_fallback)
+	             Nullify(final_qp_vu_eval_bulk)
+	             final_qp_vu_eval_bulk_host_capacity = 0
+	             Call gpu_allocate_pinned_double(Int(final_qp_vu_eval_bulk_size, C_INT), &
+	                  final_qp_vu_eval_bulk_host_ptr)
+	             If(C_Associated(final_qp_vu_eval_bulk_host_ptr)) Then
+	                Call C_F_POINTER(final_qp_vu_eval_bulk_host_ptr, final_qp_vu_eval_bulk, &
+	                     [final_qp_vu_eval_bulk_size])
+	             Else
+	                Allocate(final_qp_vu_eval_bulk_fallback(final_qp_vu_eval_bulk_size))
+	                final_qp_vu_eval_bulk => final_qp_vu_eval_bulk_fallback
+	             End If
+	             final_qp_vu_eval_bulk_host_capacity = final_qp_vu_eval_bulk_size
+	          End If
+	          Call gpu_transfer_audit_begin(audit_t0)
+	          Call gpu_get_matrix_d2h(Int(final_qp_vu_eval_bulk_size, C_Int), 1_C_Int, &
+	               d_final_qp_vu_eval_bulk, final_qp_vu_eval_bulk)
+	          Call gpu_transfer_audit_end('hfbdiag.qp_vu_eval_bulk', 'D2H', &
+	               Int(final_qp_vu_eval_bulk_size, i8) * 8_i8, audit_t0)
+	          thermal_final_qp_vu_eval_bulk_ready = .True.
 	       End If
 #endif
-       qpvec_diag_uv_offset = 0
-       qpmeta_diag_offset = 0
-       small_final_canonical_packet_diag_offset = 0
-       Do ib=1,NB
+	       qpvec_diag_uv_offset = 0
+	       qpmeta_diag_offset = 0
+	       small_final_canonical_packet_diag_offset = 0
+	       final_qp_vu_eval_bulk_diag_offset = 0
+	       Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
           qpvec_block_uv_offset = qpvec_diag_uv_offset
           qpvec_diag_uv_offset = qpvec_diag_uv_offset + nd*nd
@@ -6664,12 +6767,18 @@ Contains
 			               (small_final_icoum4_compact_default_chain .And. &
 			               hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain) .And. &
 			               (.Not. canonical_wavefunctions)
-		          thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
-		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
-		               (nd >= 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
-		               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-		               (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
-		          small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
+			          thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
+			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
+			               (nd >= 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+			               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			               (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
+			          thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
+			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
+			               (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
+			               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			               (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
+			               thermal_final_qp_vu_eval_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
+			          small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			               (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 			               small_final_icou2_vanishing_device_chain .And. &
@@ -6754,9 +6863,37 @@ Contains
 	                     'STOP: HFB481 small final metadata bulk bounds at it/ib/offset/nd=', &
 	                     it, ib, qpmeta_block_offset, nd
 	                Return
+		             End If
+		          End If
+	          If(thermal_final_qp_vu_eval_bulk) Then
+	             final_qp_vu_eval_bulk_block_offset = final_qp_vu_eval_bulk_diag_offset
+	             final_qp_vu_eval_bulk_entry_size = 2*nd*nd + nd
+	             If(final_qp_vu_eval_bulk_block_offset + final_qp_vu_eval_bulk_entry_size <= &
+	                  final_qp_vu_eval_bulk_size) Then
+	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
+	                allevvk(ib)%arr(1:nhfb) = zero
+	                final_qp_vu_eval_bulk_idx = final_qp_vu_eval_bulk_block_offset
+	                allhfb(ib)%arr(1:nd,nd+1:nhfb) = &
+	                     Reshape(final_qp_vu_eval_bulk(final_qp_vu_eval_bulk_idx+1: &
+	                     final_qp_vu_eval_bulk_idx+nd*nd), (/ nd, nd /))
+	                final_qp_vu_eval_bulk_idx = final_qp_vu_eval_bulk_idx + nd*nd
+	                allhfb(ib)%arr(nd+1:nhfb,nd+1:nhfb) = &
+	                     Reshape(final_qp_vu_eval_bulk(final_qp_vu_eval_bulk_idx+1: &
+	                     final_qp_vu_eval_bulk_idx+nd*nd), (/ nd, nd /))
+	                final_qp_vu_eval_bulk_idx = final_qp_vu_eval_bulk_idx + nd*nd
+	                allevvk(ib)%arr(nd+1:nhfb) = &
+	                     final_qp_vu_eval_bulk(final_qp_vu_eval_bulk_idx+1:final_qp_vu_eval_bulk_idx+nd)
+	                final_qp_vu_eval_bulk_diag_offset = final_qp_vu_eval_bulk_diag_offset + &
+	                     final_qp_vu_eval_bulk_entry_size
+	             Else
+	                ierror_flag = ierror_flag + 1
+	                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
+	                     'STOP: HFB688 thermal final qp bulk bounds at it/ib/offset/nd=', &
+	                     it, ib, final_qp_vu_eval_bulk_block_offset, nd
+	                Return
 	             End If
 	          End If
-	          If(small_final_canonical_packet_bulk) Then
+		          If(small_final_canonical_packet_bulk) Then
 	             small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
 	             If(small_final_canonical_vanishing_packet_chain) Then
 	                small_final_canonical_packet_entry_size = 6*nd
