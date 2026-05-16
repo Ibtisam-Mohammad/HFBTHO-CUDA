@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-733 removes the explicit default host-gamma Broyden
+Latest compact update: HFB-734 fuses the CUDA launch orchestration inside the
+accepted QP static/ALambda packets. The zero-temperature one-block path now
+uses one combined 256-thread kernel for static metadata plus ALambda solve
+while preserving the existing reduction tree and five-scalar packet; the
+finite-temperature CPU-order path now uses one combined serial kernel while
+preserving the same CPU-order loops and twelve-scalar packet. Cr50 D1S
+no-Coulomb remains exact against HFB-733 at `62/62` and removes one launch
+from each of `931` `hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet`
+calls. Cr50 D1S `icou=-4` remains exact at `45/45` and removes one launch from
+each of `732` zero-temperature packets. Cr50 D1S T=1.5 remains exact at
+`31/31` and removes one launch from each of `202`
+`hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet` calls. Transfer
+bytes and packet counts are intentionally unchanged; this is launch/scheduler
+cleanup inside accepted scalar packet paths, not HFB-108 row-tail promotion.
+
+Previous compact update: HFB-733 removes the explicit default host-gamma Broyden
 `H2D:broyden.gamma_vector` transfer. The same host gamma values are still
 computed from `h_beta` and `h_work_cpu`, but they now enter the fused curvature
 kernel as a fixed-size CUDA kernel-parameter packet (`BroydenGammaPacket`)

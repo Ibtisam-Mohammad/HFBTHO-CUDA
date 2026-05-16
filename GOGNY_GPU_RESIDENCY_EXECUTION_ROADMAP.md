@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 11:23 UTC
+Last updated: 2026-05-16 11:34 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-733 removes the explicit default
+Latest validation increment: HFB-734 fuses redundant CUDA launches inside the
+accepted QP static/ALambda packet wrappers. The zero-temperature one-block
+wrapper now launches `k_qp_static_zero_temp_alambda_solve_oneblock` once,
+preserving the same 256-thread static reduction tree and ALambda solve loop
+before copying the existing five-scalar
+`hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet`. The
+finite-temperature CPU-order wrapper now launches
+`k_qp_static_thermal_alambda_solve_cpu_order` once, preserving the same serial
+static metadata loop and thermal ALambda solve loop before copying the existing
+twelve-scalar packet. Cr50 D1S no-Coulomb remains exact against HFB-733 at
+`62/62`, sustained GPU, and removes one launch from each of `931` fused
+zero-temperature packet calls. Cr50 D1S `icou=-4` remains exact at `45/45` and
+removes one launch from each of `732` fused zero-temperature packet calls. Cr50
+D1S T=1.5 remains exact at `31/31` and removes one launch from each of `202`
+thermal fused packet calls. Transfer bytes and labels are unchanged. The
+thermal single-run timing improved from HFB-733 `6.2 s` solver / `0:09.09`
+wrapper to HFB-734 `5.9 s` solver / `0:08.31` wrapper, but this should be
+treated as launch-orchestration progress rather than a broad speedup claim.
+HFB-108 remains blocked by density/local-field/Broyden source authority and
+near-threshold row-tail parity.
+
+Previous validation increment: HFB-733 removes the explicit default
 host-gamma Broyden `H2D:broyden.gamma_vector` packet. The new
 `BroydenGammaPacket` path preserves the existing host-side gamma arithmetic
 from `h_beta` and `h_work_cpu`, then passes the small gamma vector by value as

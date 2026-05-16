@@ -1,0 +1,135 @@
+{
+  "id": "HFB-734",
+  "title": "Fuse QP static metadata and ALambda solve CUDA launches inside accepted packets",
+  "date_utc": "2026-05-16",
+  "status": "accepted-source-default",
+  "summary": "The accepted zero-temperature and finite-temperature static/ALambda packet wrappers now launch one combined kernel instead of separate static-metadata and ALambda-solve kernels before copying the same host packet. Packet contents, host publication order, and D2H labels are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Added k_qp_static_zero_temp_alambda_solve_oneblock and routed gpu_qp_static_zero_temp_alambda_solve_oneblock through it, preserving the one-block 256-thread reduction topology and 5-scalar packet."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Added k_qp_static_thermal_alambda_solve_cpu_order and routed gpu_qp_static_thermal_alambda_solve_cpu_order through it, preserving serial CPU-order loops and the 12-scalar thermal packet."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated policy coverage to require the combined kernels and reject the old two-launch wrapper bodies."
+    }
+  ],
+  "physics_assessment": {
+    "changed_numerics": false,
+    "zero_temperature_reason": "The combined zero-temperature kernel executes the same one-block static reduction with the same 256-thread tree, writes the same sum/emin/alnorm slots, then executes the same ALambda one-block solve loop and writes the same al/status slots.",
+    "thermal_reason": "The combined thermal kernel executes the same single-thread CPU-order static metadata loop followed by the same single-thread CPU-order thermal ALambda solve loop, writing the same 12 packet slots.",
+    "packet_contract": "Existing audit labels and host packet sizes remain hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet and hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 171,
+        "elapsed_sec": 2.202
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:20.07",
+      "maxrss_kb": 640948,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu iz_abdc unused warning only"
+      ]
+    },
+    "runtime_cases": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "reference": "audit_runs/hfb733_cr50_nocoul_host_gamma_packet_20260516/gpu-audit",
+        "output": "audit_runs/hfb734_cr50_nocoul_qp_launch_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 13.0,
+        "wrapper_elapsed": "0:14.26",
+        "maxrss_kb": 414876,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 86.4,
+        "gpu_mean_util_pct": 65.5,
+        "gpu_max_util_pct": 84,
+        "gpu_memory_mib_min_max": "2186-3007",
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "qp_static_alambda_packets": 931,
+        "removed_kernel_launches": 931
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "reference": "audit_runs/hfb733_cr50_icoum4_host_gamma_packet_20260516/gpu-audit",
+        "output": "audit_runs/hfb734_cr50_icoum4_qp_launch_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 10.2,
+        "wrapper_elapsed": "0:12.46",
+        "maxrss_kb": 375020,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 89.5,
+        "gpu_mean_util_pct": 68.5,
+        "gpu_max_util_pct": 84,
+        "gpu_memory_mib_min_max": "2186-3125",
+        "transfer_h2d_mib": 1.039,
+        "transfer_d2h_mib": 1.098,
+        "qp_static_alambda_packets": 732,
+        "removed_kernel_launches": 732
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "reference": "audit_runs/hfb733_cr50_t15_host_gamma_control_20260516/gpu-audit",
+        "output": "audit_runs/hfb734_cr50_t15_qp_launch_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 5.9,
+        "wrapper_elapsed": "0:08.31",
+        "maxrss_kb": 358936,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 62.8,
+        "gpu_max_util_pct": 83,
+        "gpu_memory_mib_min_max": "2186-2411",
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.045,
+        "qp_static_alambda_packets": 202,
+        "removed_kernel_launches": 202
+      }
+    ],
+    "fatal_scan": {
+      "patterns": "GPU_ERROR|GPU_FATAL|CUDA Error|fatal|nan|infinity|SIGSEGV|cuSOLVER",
+      "status": "no matches in all HFB-734 runtime roots"
+    }
+  },
+  "performance_effect": {
+    "transfer_bytes_changed": false,
+    "packet_counts_changed": false,
+    "kernel_launch_reduction": "One launch removed per accepted static/ALambda packet: 931 no-Coulomb, 732 icou=-4, and 202 thermal in the validation cases.",
+    "measured_runtime_note": "Single-run wall times are run-sensitive. The thermal case improved from HFB-733 6.2 s solver / 0:09.09 wrapper to HFB-734 5.9 s solver / 0:08.31 wrapper; no-Coulomb was slightly faster and icou=-4 was mixed. Treat this as launch-orchestration progress, not a broad wall-time speedup claim."
+  },
+  "next_recommended_step": "Continue prioritizing density/local-field source authority and unavoidable synchronization points. Do not promote this as HFB-108 correctness progress because strict CPU/GPU row-tail parity remains blocked elsewhere."
+}
