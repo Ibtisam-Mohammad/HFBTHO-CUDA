@@ -1,0 +1,186 @@
+{
+  "id": "HFB-725",
+  "title": "Solve finite-temperature ALambda Newton loop on device",
+  "created_utc": "2026-05-16T10:06:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "e0196b418fefa75c114a51dbf296ed629d73bebf",
+  "source_files": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_gpu_reductions.cu",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "change_summary": [
+    "Added k_qp_alambda_thermal_solve_cpu_order, a single-thread CPU-order CUDA solve kernel that performs the finite-temperature ALambda Newton loop on resident qp metadata.",
+    "Added gpu_qp_alambda_thermal_solve_cpu_order and gpu_qp_alambda_thermal_solve_metadata to return one eight-scalar solve packet per ALambda call.",
+    "Replaced the host-side ALambda_gpu_thermal loop over repeated gpu_qp_alambda_thermal_metadata calls with one device-side solve call.",
+    "Kept the existing two-scalar gpu_qp_alambda_thermal_metadata wrapper available for direct diagnostic or future use.",
+    "Added source policy tests that require the thermal ALambda production path to use the device solve wrapper and forbid the repeated host Do lit=1,500 loop in ALambda_gpu_thermal."
+  ],
+  "physics_contract": {
+    "classification": "accepted finite-temperature synchronization reduction",
+    "unchanged": [
+      "resident qp metadata source arrays",
+      "CPU-order scan over quasiparticle metadata",
+      "finite-temperature occupation formula",
+      "derivative formula used by the existing thermal metadata kernel",
+      "blocked-state handling",
+      "chemical-potential bound update logic",
+      "post-convergence ALambda update semantics",
+      "al_fT_out semantics: lambda used for the stored thermal occupations",
+      "zero-temperature ALambda paths",
+      "density normalization and density/local-field/Broyden source authority"
+    ],
+    "changed": [
+      "the finite-temperature ALambda Newton iterations execute inside one CUDA kernel instead of repeatedly returning sn/dez to the host",
+      "the D2H audit label for finite-temperature ALambda changes from hfbdiag.qp_alambda_thermal_cpu_order_packet to hfbdiag.qp_alambda_thermal_solve_cpu_order_packet",
+      "the finite-temperature ALambda result packet contains al_out, al_fT, sn, ez, dez, absez, lit_done, and status"
+    ],
+    "not_claimed": [
+      "full finite-temperature QP residency",
+      "removal of static thermal QP metadata packets",
+      "removal of density-normalization scalar completion points",
+      "removal of final-reporting thermal packets",
+      "HFB-108 publication promotion",
+      "row-safe full density/local-field/Broyden device ownership"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:21.05",
+    "maxrss_kb": 639028,
+    "executable_sha256": "327d2d1a5a603b892395b056cb9e8b73a6a07055c8a4b62b7352c3e1e2f66634",
+    "warnings": [
+      "hfbtho_gpu_kernels.cu(2376): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 165,
+        "elapsed_sec": 1.914,
+        "wrapper_elapsed": "0:01.98",
+        "maxrss_kb": 24780
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "runtime_runs": [
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb725_cr50_t15_thermal_alambda_solve_20260516",
+        "reference_root": "audit_runs/hfb724_final_cr50_t15_fused_density_mirror_sums_control_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 6.7,
+        "wrapper_elapsed": "0:09.72",
+        "wrapper_maxrss_kb": 404952,
+        "current_energy": -538.912328,
+        "reference_energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.3,
+        "gpu_mean_util_pct": 57.9,
+        "gpu_max_util_pct": 79,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 2409,
+          "delta": 233
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1,
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.045,
+        "transfer_time_sec": 0.951079,
+        "thermal_alambda_before": {
+          "label": "hfbdiag.qp_alambda_thermal_cpu_order_packet",
+          "count": 485,
+          "mib": 0.007,
+          "seconds": 0.321433,
+          "source": "audit_runs/hfb724_final_cr50_t15_fused_density_mirror_sums_control_20260516/gpu-audit/cr50_d1s_n08_temp_t15/transfer_summary.tsv"
+        },
+        "thermal_alambda_after": {
+          "label": "hfbdiag.qp_alambda_thermal_solve_cpu_order_packet",
+          "count": 202,
+          "mib": 0.012,
+          "seconds": 0.292846
+        },
+        "remaining_synchronization_points": [
+          "D2H:hfbdiag.qp_static_thermal_cpu_order_packet:202x/0.006MiB/0.075142s",
+          "D2H:densit.normalize_sums_device_norm_packet:31x/0.001MiB/0.540045s",
+          "D2H:hfbdiag.thermal_min_final_packet_bulk:2x/0.023MiB"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb725_cr50_nocoul_control_20260516",
+        "reference_root": "audit_runs/hfb724_final_cr50_nocoul_fused_density_mirror_sums_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.5,
+        "wrapper_elapsed": "0:15.12",
+        "wrapper_maxrss_kb": 364452,
+        "current_energy": -542.724909,
+        "reference_energy": -542.724909,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "62/62",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 70.1,
+        "gpu_max_util_pct": 84,
+        "transfer_h2d_mib": 0.798,
+        "transfer_d2h_mib": 0.817
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb725_cr50_icoum4_control_20260516",
+        "reference_root": "audit_runs/hfb724_final_cr50_icoum4_fused_density_mirror_sums_guard_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.2,
+        "wrapper_elapsed": "0:13.03",
+        "wrapper_maxrss_kb": 374536,
+        "current_energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "45/45",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 67.0,
+        "gpu_max_util_pct": 82,
+        "transfer_h2d_mib": 1.041,
+        "transfer_d2h_mib": 1.103
+      }
+    ],
+    "negative_markers_checked": [
+      "no CUDA Error marker in run summaries",
+      "no solver fatal marker in run summaries",
+      "no NaN/Inf row divergence in row comparison summaries"
+    ]
+  },
+  "assessment": {
+    "progress": "The change removes repeated host control from the finite-temperature ALambda Newton loop and reduces audited ALambda D2H packet count by 283 packets for the Cr50 D1S T=1.5 control while preserving exact physics against the HFB-724 reference.",
+    "limitation": "The improvement is synchronization/orchestration progress, not dominant byte-count removal. Finite-temperature still has one ALambda solve packet per ALambda call, static thermal metadata packets, density-normalization completion packets, and final/reporting packets.",
+    "next_targets": [
+      "Collapse or fuse the remaining finite-temperature static thermal metadata and ALambda solve packet where the same QP scan is immediately reused.",
+      "Reduce the density-normalization scalar completion point by carrying the remaining host bookkeeping later or fusing it into other required packets where safe.",
+      "Return to the main HFB-108 blocker: row-safe device ownership of the density/local-field/Broyden fixed-point transaction."
+    ]
+  }
+}

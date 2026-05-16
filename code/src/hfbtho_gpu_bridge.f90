@@ -938,6 +938,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_alambda_thermal_reduction_cpu_order
 
+        Subroutine gpu_qp_alambda_thermal_solve_cpu_order(kl, blocked_k, al_ref, al_in, tz, temper, d_pn_all, d_qp_eval_all, out_vals) &
+            Bind(C, Name="gpu_qp_alambda_thermal_solve_cpu_order")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl, blocked_k
+            Real(C_Double), Value :: al_ref, al_in, tz, temper
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_alambda_thermal_solve_cpu_order
+
         Subroutine gpu_qp_selected_blocking_scalar(nd, k, uv_offset, qp_offset, al_ref, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, out_vals) &
             Bind(C, Name="gpu_qp_selected_blocking_scalar")
             Use Iso_C_Binding
@@ -2103,6 +2112,30 @@ Contains
       sn = Real(out_vals(1), Kind=8)
       dez = Real(out_vals(2), Kind=8)
     End Subroutine gpu_qp_alambda_thermal_metadata
+
+    Subroutine gpu_qp_alambda_thermal_solve_metadata(kl, blocked_k, al_ref, al_in, tz, temper, d_pn_all, d_qp_eval_all, &
+         al_out, al_fT, sn, ez, dez, absez, lit_done, status)
+      Implicit None
+      Integer, Intent(In) :: kl, blocked_k
+      Real(8), Intent(In) :: al_ref, al_in, tz, temper
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: al_out, al_fT, sn, ez, dez, absez
+      Integer, Intent(Out) :: lit_done, status
+      Real(C_Double) :: out_vals(8)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_alambda_thermal_solve_cpu_order(Int(kl, C_Int), Int(blocked_k, C_Int), &
+           Real(al_ref, C_Double), Real(al_in, C_Double), Real(tz, C_Double), Real(temper, C_Double), &
+           d_pn_all, d_qp_eval_all, out_vals)
+      al_out = Real(out_vals(1), Kind=8)
+      al_fT = Real(out_vals(2), Kind=8)
+      sn = Real(out_vals(3), Kind=8)
+      ez = Real(out_vals(4), Kind=8)
+      dez = Real(out_vals(5), Kind=8)
+      absez = Real(out_vals(6), Kind=8)
+      lit_done = Int(Nint(out_vals(7)))
+      status = Int(Nint(out_vals(8)))
+    End Subroutine gpu_qp_alambda_thermal_solve_metadata
 
     Subroutine gpu_qp_selected_blocking_scalar_metadata(nd, k, uv_offset, qp_offset, al_ref, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, &
          pn_raw, qp_eval, u_sq, v_sq, pn_corrected, er, dr)

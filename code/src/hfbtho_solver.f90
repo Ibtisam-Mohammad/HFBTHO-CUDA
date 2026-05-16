@@ -10968,7 +10968,7 @@ Contains
 	  !> device-resident qp scalar metadata.
 	  !=======================================================================
 	  Subroutine ALambda_gpu_thermal(al,it,kl,al_ref,temper_in,d_pn_all,d_qp_eval_all,blocked_k,al_fT_out)
-	    Use HFBTHO_GPU, Only : gpu_qp_alambda_thermal_metadata
+	    Use HFBTHO_GPU, Only : gpu_qp_alambda_thermal_solve_metadata
 	    Use, Intrinsic :: ISO_C_BINDING
 	    Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
 
@@ -10978,38 +10978,19 @@ Contains
 	    Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
 	    Real(pr), Intent(Out), Optional :: al_fT_out
 
-	    Integer(ipr) :: lit, iw
-	    Real(pr), Save :: fm10=1.0e-10_pr
-	    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn
+	    Integer(ipr) :: lit, iw, solve_status
+	    Real(pr) :: ez, dez, absez, sn, al_fT, al_start
 
 	    If(Present(al_fT_out)) al_fT_out = al
-	    xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
-	    Do lit=1,500
-	       If(Present(al_fT_out)) al_fT_out = al
-	       Call gpu_qp_alambda_thermal_metadata(kl, blocked_k, al_ref, al, temper_in, d_pn_all, d_qp_eval_all, sn, dez)
-	       ez=sn-tz(it)
-	       absez=Abs(ez)/tz(it)
-	       If(ez < zero) Then
-	          xinf=Max(xinf,al); einf=ez
-	       Else
-	          xsup=Min(xsup,al); esup=ez
-	       End If
-	       If(lit == 1) Then
-	          If(absez <= 0.10_pr) Then
-	             al=al-ez
-	          Else
-	             al=al-0.10_pr*Sign(one,ez)
-	          End If
-	       Else
-	          al=al-ez/(dez+1.e-20_pr)
-	       End If
-	       If(al < xinf .Or. al > xsup) al=half*(xinf+xsup)
-	       If(absez <= fm10) Return
-	    End Do
+	    al_start = al
+	    Call gpu_qp_alambda_thermal_solve_metadata(kl, blocked_k, al_ref, al_start, tz(it), temper_in, &
+	         d_pn_all, d_qp_eval_all, al, al_fT, sn, ez, dez, absez, lit, solve_status)
+	    If(Present(al_fT_out)) al_fT_out = al_fT
+	    If(solve_status == 0) Return
 
 	    If(do_print == 1) Then
 	       Do iw=lout,lfile
-	         Write(iw,'(a,2(e12.5,2x),a,2(2x,f8.4),a,i2)') ' Low accuracy=',sn,ez,' for N,Z=',tz,' it=',it
+	          Write(iw,'(a,2(e12.5,2x),a,2(2x,f8.4),a,i2)') ' Low accuracy=',sn,ez,' for N,Z=',tz,' it=',it
 	       End Do
 	    End If
 	    iter_fail=iter_fail+1

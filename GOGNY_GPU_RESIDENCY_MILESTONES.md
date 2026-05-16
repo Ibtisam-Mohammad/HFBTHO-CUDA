@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-724 fuses density normalization-sum readback into
+Latest compact update: HFB-725 moves the finite-temperature ALambda Newton
+search for the CPU-order GPU path into one device-side solve kernel. The
+accepted Cr50 D1S T=1.5 audit remains exact at `31/31` rows with
+`final_observable_diff=0`, sustained GPU usage, and energy `-538.912328`;
+the old `hfbdiag.qp_alambda_thermal_cpu_order_packet` stream (`485` D2H
+packets in HFB-724) is replaced by `202` one-per-call
+`hfbdiag.qp_alambda_thermal_solve_cpu_order_packet` copies. Zero-temperature
+controls remain unchanged against HFB-724 references: Cr50 D1S no-Coulomb is
+exact at `62/62`, and Cr50 D1S `icou=-4` is exact at `45/45`. This is real
+thermal synchronization reduction and removes the host from the inner ALambda
+Newton loop, but it is not a full-residency breakthrough: the remaining
+finite-temperature scalar completion points and the main density/local-field
+fixed-point boundary still block HFB-108.
+
+Previous compact update: HFB-724 fuses density normalization-sum readback into
 the density mirror packets on the accepted D1S host-mirror paths. When the
 CPU-authoritative local-field boundary already requires normalized `ro` or
 `ro/dj` on host, a new CUDA wrapper now reduces raw sums, computes device

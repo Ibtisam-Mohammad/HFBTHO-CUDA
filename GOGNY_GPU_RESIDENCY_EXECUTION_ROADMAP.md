@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 09:55 UTC
+Last updated: 2026-05-16 10:06 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-724 consolidates density normalization-sum
+Latest validation increment: HFB-725 removes the host from the inner
+finite-temperature ALambda Newton loop on the CPU-order GPU metadata path.
+`ALambda_gpu_thermal` now calls one device-side CPU-order solve wrapper per
+ALambda invocation; the kernel preserves the existing occupation, derivative,
+blocking, bound-update, and `al_fT_out` semantics, then returns an eight-scalar
+solve packet to host. Cr50 D1S T=1.5 remains exact against HFB-724 at `31/31`
+rows, `final_observable_diff=0`, energy `-538.912328`, sustained GPU,
+`H2D/D2H=0.022/0.045 MiB`, and replaces `485`
+`hfbdiag.qp_alambda_thermal_cpu_order_packet` copies with `202`
+`hfbdiag.qp_alambda_thermal_solve_cpu_order_packet` copies. Zero-temperature
+controls are unchanged against HFB-724 references: Cr50 D1S no-Coulomb is exact
+at `62/62`, and Cr50 D1S `icou=-4` is exact at `45/45`. This is a validated
+thermal synchronization reduction and CPU-orchestration cleanup, not HFB-108
+promotion: scalar completion points remain in finite-temperature QP/reporting,
+and the dominant full-residency blocker is still the density/local-field/Broyden
+fixed-point transaction.
+
+Previous validation increment: HFB-724 consolidates density normalization-sum
 readback with the already-required density mirror D2H on the accepted D1S
 host-mirror paths. The new `gpu_sum_normalize_pack_density_mirror` wrapper
 reduces raw `ro/dro` sums, computes the same device normalization factors,

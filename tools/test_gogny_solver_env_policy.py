@@ -2664,6 +2664,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "void gpu_qp_alambda_thermal_reduction_cpu_order", 1
         )[0]
         alambda_body = reductions.split("void gpu_qp_alambda_thermal_reduction_cpu_order(", 1)[1].split(
+            "void gpu_qp_alambda_thermal_solve_cpu_order", 1
+        )[0]
+        alambda_solve_body = reductions.split("void gpu_qp_alambda_thermal_solve_cpu_order(", 1)[1].split(
             "void gpu_qp_selected_blocking_scalar", 1
         )[0]
         self.assertIn("const size_t count = 4;", static_body)
@@ -2671,7 +2674,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("out_vals[3] = h_qp_cpu_order_reduction_out_cached[3];", static_body)
         self.assertIn("const size_t count = 2;", alambda_body)
         self.assertIn("hfbdiag.qp_alambda_thermal_cpu_order_packet", alambda_body)
-        for body in (static_body, alambda_body):
+        self.assertIn("k_qp_alambda_thermal_solve_cpu_order", reductions)
+        self.assertIn("const size_t count = 8;", alambda_solve_body)
+        self.assertIn("hfbdiag.qp_alambda_thermal_solve_cpu_order_packet", alambda_solve_body)
+        self.assertIn("for (int i = 0; i < 8; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];", alambda_solve_body)
+        for body in (static_body, alambda_body, alambda_solve_body):
             self.assertIn("gpu_qp_cpu_order_reduction_buffers(count)", body)
             self.assertIn("d_qp_cpu_order_reduction_out_cached", body)
             self.assertIn("h_qp_cpu_order_reduction_out_cached", body)
@@ -2680,6 +2687,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             self.assertNotIn("cudaMemset(d_out", body)
             self.assertNotIn("cudaFree(d_out)", body)
             self.assertNotIn("cudaDeviceSynchronize()", body)
+
+    def test_thermal_alambda_loop_is_solved_on_device_once(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        body = solver.split("Subroutine ALambda_gpu_thermal", 1)[1].split(
+            "End Subroutine ALambda_gpu_thermal", 1
+        )[0]
+        self.assertIn("gpu_qp_alambda_thermal_solve_metadata", body)
+        self.assertIn("al_start = al", body)
+        self.assertIn("solve_status == 0", body)
+        self.assertNotIn("gpu_qp_alambda_thermal_metadata", body)
+        self.assertNotIn("Do lit=1,500", body)
+        self.assertIn("Subroutine gpu_qp_alambda_thermal_solve_metadata", bridge)
+        self.assertIn("Bind(C, Name=\"gpu_qp_alambda_thermal_solve_cpu_order\")", bridge)
 
     def test_expect_reduction_kernels_are_deterministic_block_partials(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
