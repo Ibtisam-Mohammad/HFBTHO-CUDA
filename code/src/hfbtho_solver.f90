@@ -16499,6 +16499,7 @@ Contains
     Logical :: large_nocoul_broyden_device_gamma_active
     Logical :: icou2_broyden_device_gamma_active
     Logical :: small_nocoul_tail_broyden_device_gamma_active
+    Logical :: force_family_broyden_device_gamma_active
     Logical :: thermal_broyden_device_gamma_active
     Logical :: compact_d1s_field_sync_active
     Logical :: compact_d1s_no_pair_field_sync_active
@@ -16588,6 +16589,7 @@ Contains
     large_nocoul_broyden_device_gamma_active = .False.
     icou2_broyden_device_gamma_active = .False.
     small_nocoul_tail_broyden_device_gamma_active = .False.
+    force_family_broyden_device_gamma_active = .False.
     read_wel_broyden_size = 0
     hfb642_host_pack_device_broyden_bridge = .False.
     hfb676_small_nocoul_rho_power_field_active = .False.
@@ -16780,6 +16782,18 @@ Contains
           If(hfb106_d1n_device_field_requested) gogny_gpu_requested = .True.
        End Select
     End If
+    force_family_broyden_device_gamma_active = &
+         (hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
+         hfb106_d1n_device_field_requested) .And. &
+         hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled() .And. &
+         (n00 <= 12) .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0)
+    thermal_broyden_device_gamma_active = thermal_broyden_device_gamma_active .Or. &
+         force_family_broyden_device_gamma_active
     env_value = ''
     env_length = 0
     env_status = 0

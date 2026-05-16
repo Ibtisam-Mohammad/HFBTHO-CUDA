@@ -1,0 +1,138 @@
+{
+  "hfb": 765,
+  "title": "Promote guarded HFB106 force-family Broyden device-gamma context",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-765 extends the existing HFB-691 resident Broyden gamma construction to the guarded HFB106 built-in D1/D1p/D1N no-Coulomb device-field opt-in envelope. HFB106 force-family runs were already exact with steady GPU Broyden after HFB-764 when CPU Broyden was not forced. This change removes the remaining repeated beta/work host packet from that GPU-Broyden path while preserving strict CPU row and observable parity.",
+  "physics_classification": {
+    "accepted_scope": "Built-in Cr50 D1, D1p, and D1N no-Coulomb, zero-temperature, even-even HFB106 device-field opt-ins.",
+    "guard": "The device-gamma context is active only when an HFB106 D1/D1p/D1N device-field request is true, finite_range is true, hfbdiag_gpu and Gogny GPU Broyden are enabled, n00 <= 12, icou == 0, coulomb_gaussian is false, WEL/restart, constraints, blocking, temperature, projection-like runtime, pairing regularization, TMR pairing, fitting, collective inertia, fission fragments, and negative kindhfb are all excluded.",
+    "method": "gamdel() now folds force_family_broyden_device_gamma_active into the existing thermal_broyden_device_gamma_active context variable passed to gpu_broyden_device_gamma_context() before gpu_broyden_update(). No finite-range force constants, density construction, local-field formula, Broyden row policy, or stopping criterion is changed.",
+    "publication_scope": "Accepted as a guarded Broyden residency/performance cleanup for explicit HFB106 force-family opt-ins. It is not a full force-family publication promotion: CPU-produced compact local-field H2D, ro/dj density host mirror D2H, final rk/ak reporting packets, READ/WEL, finite-temperature force-family variants, blocking, constraints, and projection-like paths remain outside the accepted scope."
+  },
+  "source_changes": [
+    "Added force_family_broyden_device_gamma_active in gamdel() with the same HFB106 D1/D1p/D1N opt-in and exclusion envelope used for accepted force-family device-field work.",
+    "ORed the guarded force-family flag into the existing gpu_broyden_device_gamma_context() control path before gpu_broyden_update().",
+    "Added structural regression coverage that the HFB106 force-family Broyden device-gamma context is opt-in guarded and retains no-Coulomb/no-temperature/no-WEL/no-blocking/no-constraint exclusions."
+  ],
+  "validation": {
+    "commands": {
+      "diff_check": "git diff --check",
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb765_d1_force_family_device_gamma_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb765_d1p_force_family_device_gamma_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1P_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1P_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb765_d1n_force_family_device_gamma_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1N_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1N_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "fatal_scan": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK|GPU_ERROR|GPU_WARN\" audit_runs/hfb765_d1_force_family_device_gamma_20260516 audit_runs/hfb765_d1p_force_family_device_gamma_20260516 audit_runs/hfb765_d1n_force_family_device_gamma_20260516 -S"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 194,
+      "wall_seconds": 2.226
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:19.73",
+      "maxrss_kb": 673584,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb765_d1_force_family_device_gamma_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.3,
+        "wall_seconds": 14.33,
+        "maxrss_kb": 361708,
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.092282e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.5,
+        "gpu_mean_util_pct": 66.5,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 2.114,
+        "D2H_MiB": 1.315,
+        "transfer_time_sec": 0.643565,
+        "removed_label": "D2H:broyden.beta_work_dot_packet absent",
+        "remaining_broyden_label": "D2H:broyden.si_mix_packet_deferred:0.001MiB/22x",
+        "top_transfer_1": "H2D:state.field_arrays_force_family_compact_no_pair_bulk:1.7MiB/23x",
+        "top_transfer_2": "D2H:densit.ro_dj_bulk_with_norm_sums:1.2MiB/24x",
+        "top_transfer_3": "H2D:hfb106.final_expect_rkak.rk:0.2MiB/1x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb765_d1p_force_family_device_gamma_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 14.8,
+        "wall_seconds": 14.21,
+        "maxrss_kb": 360172,
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.092726e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.3,
+        "gpu_mean_util_pct": 65.7,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 2.114,
+        "D2H_MiB": 1.314,
+        "transfer_time_sec": 0.647948,
+        "removed_label": "D2H:broyden.beta_work_dot_packet absent",
+        "remaining_broyden_label": "D2H:broyden.si_mix_packet_deferred:0.001MiB/22x",
+        "top_transfer_1": "H2D:state.field_arrays_force_family_compact_no_pair_bulk:1.7MiB/23x",
+        "top_transfer_2": "D2H:densit.ro_dj_bulk_with_norm_sums:1.2MiB/24x",
+        "top_transfer_3": "H2D:hfb106.d1p.final_expect_rkak.rk:0.2MiB/1x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb765_d1n_force_family_device_gamma_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.5,
+        "wall_seconds": 16.73,
+        "maxrss_kb": 361800,
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.348326e-10,
+        "rows": "28/28",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.0,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2217,
+        "H2D_MiB": 2.406,
+        "D2H_MiB": 1.516,
+        "transfer_time_sec": 0.757664,
+        "removed_label": "D2H:broyden.beta_work_dot_packet absent",
+        "remaining_broyden_label": "D2H:broyden.si_mix_packet_deferred:0.001MiB/26x",
+        "top_transfer_1": "H2D:state.field_arrays_force_family_compact_no_pair_bulk:2.0MiB/27x",
+        "top_transfer_2": "D2H:densit.ro_dj_bulk_with_norm_sums:1.4MiB/28x",
+        "top_transfer_3": "H2D:hfb106.d1n.final_expect_rkak.rk:0.2MiB/1x"
+      }
+    ],
+    "fatal_scan": {
+      "status": "passed",
+      "matches": 0
+    }
+  },
+  "remaining_boundaries": [
+    "The dominant HFB106 transfer owner is still the CPU-produced compact local-field packet state.field_arrays_force_family_compact_no_pair_bulk.",
+    "The dominant D2H owner is still the ro/dj host density mirror densit.ro_dj_bulk_with_norm_sums.",
+    "The scalar stop/residual publication broyden.si_mix_packet_deferred remains tiny but repeated; removing it requires a coherent device stop/row-output owner, not just a transfer-label edit.",
+    "The final rk/ak reporting packets remain one-shot H2D owners.",
+    "READ/WEL, finite-temperature force-family runs, blocking, constraints, and projection-like paths remain unpromoted."
+  ],
+  "next_hypothesis": "The next high-value HFB106 force-family residency target is the CPU-produced compact local-field packet. A publishable repair should move the local-field producer itself onto device or prove an equivalent single-owner device update for D1/D1p/D1N; removing the tiny si packet alone is low value and risks stop-policy drift."
+}

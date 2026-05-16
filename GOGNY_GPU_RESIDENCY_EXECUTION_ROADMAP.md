@@ -5887,6 +5887,14 @@ Immediate next milestone:
   absent, and D2H falls to `2.211`, `2.209`, and `2.574 MiB`; CPU-produced
   compact field upload plus `gamdel` brin/brout feedback are now the next
   force-family blockers.
+- [x] HFB-765: promote the existing HFB-691 resident Broyden gamma construction
+  inside the guarded HFB106 D1/D1p/D1N device-field opt-in envelope. Cr50
+  D1/D1p/D1N HFB106 opt-ins remain exact at `24/24`, `24/24`, and `28/28`;
+  `broyden.beta_work_dot_packet` is absent and H2D/D2H is `2.114/1.315`,
+  `2.114/1.314`, and `2.406/1.516 MiB` with default GPU Broyden. The remaining
+  force-family blockers are the CPU-produced compact field packet, the `ro/dj`
+  density mirror, tiny scalar stop publication, and broader READ/WEL/variant
+  coverage.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

@@ -4099,6 +4099,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             densit,
         )
 
+    def test_hfb765_hfb106_force_family_broyden_device_gamma_is_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("force_family_broyden_device_gamma_active", solver)
+        self.assertIn("force_family_broyden_device_gamma_active = &", solver)
+        self.assertIn("hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested", solver)
+        self.assertIn("hfb106_d1n_device_field_requested) .And. &", solver)
+        self.assertIn("hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled() .And. &", solver)
+        self.assertIn("(n00 <= 12) .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &", solver)
+        self.assertIn("(.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &", solver)
+        self.assertIn("(.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &", solver)
+        self.assertIn("thermal_broyden_device_gamma_active = thermal_broyden_device_gamma_active .Or. &", solver)
+        self.assertIn("force_family_broyden_device_gamma_active", solver)
+
     def test_hfb757_force_family_compact_final_packet_feeds_canonical(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
