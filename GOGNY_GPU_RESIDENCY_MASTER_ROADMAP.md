@@ -521,3 +521,26 @@ Preferred commit rhythm:
 2. Metadata evidence and ledger update.
 3. Roadmap status update.
 4. Cleanup commit if temporary traces or generated files need removal.
+
+## Latest Increment: HFB-705
+
+HFB-705 tested a stricter version of the HFB-676 one-column
+`rho0**sigma` idea: use the smaller rho-power packet only before a configured
+pre-tail cutoff, then fall back to the accepted CPU `tUr0/tUr1` packet for the
+row-sensitive tail. The source gate is default-off and policy-listed as
+validation-only.
+
+The hypothesis is rejected. Cutoffs `1,10,24,25,26,27,28` all changed the
+Cr50 D1S no-Coulomb strict row trajectory, even though H2D dropped as low as
+`0.438 MiB`. A new field-shadow hook shows the root problem: at iteration 1,
+the rho-power device path matches `vsn/vsp/vhb*` exactly but differs in the
+central fields by `max|d_vn|=7.05` and `max|d_vp|=6.27`. The default guard
+still passes (`62/62`, H2D/D2H `0.779/0.812 MiB`), and the `icou=-4` guard
+still passes exactly (`45/45`, H2D/D2H `1.041/1.064 MiB`).
+
+This means the remaining small-D1S no-Coulomb transfer floor cannot be solved
+by cutoff tuning of the one-column rho-power packet. The next valid target is
+the central-field producer itself: either make the device central-field formula
+CPU-equivalent under the HFBTHO D1S functional, or replace the whole
+density/field/residual handoff with one coherent device-owned fixed-point
+transaction.

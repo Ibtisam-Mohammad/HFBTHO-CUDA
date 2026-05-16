@@ -408,6 +408,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb662_small_nocoul_compact_field_enabled = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_initialized = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_enabled = .False.
+  Logical, Save :: hfb705_small_nocoul_rho_power_pretail_initialized = .False.
+  Logical, Save :: hfb705_small_nocoul_rho_power_pretail_enabled = .False.
+  Integer(ipr), Save :: hfb705_small_nocoul_rho_power_max_iter = 28_ipr
   Logical, Save :: hfb680_thermal_final_packet_initialized = .False.
   Logical, Save :: hfb680_thermal_final_packet_enabled = .False.
   Logical, Save :: hfb580_d1s_tail_device_field_initialized = .False.
@@ -4135,6 +4138,43 @@ Contains
     Call init_hfb676_small_nocoul_rho_power_field()
     hfb676_small_nocoul_rho_power_field_is_enabled = hfb676_small_nocoul_rho_power_field_enabled
   End Function hfb676_small_nocoul_rho_power_field_is_enabled
+  !=======================================================================
+  !> Initialize HFB-705 pre-tail rho-power hybrid probe.
+  !>
+  !> This default-off probe uses the HFB-676 one-column rho0**sigma packet
+  !> only before the row-sensitive tail, then falls back to the accepted CPU
+  !> tUr0/tUr1 packet. It is a transfer-reduction hypothesis, not a default.
+  !=======================================================================
+  Subroutine init_hfb705_small_nocoul_rho_power_pretail()
+    If(hfb705_small_nocoul_rho_power_pretail_initialized) Return
+
+    hfb705_small_nocoul_rho_power_pretail_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_PRETAIL', &
+         hfb705_small_nocoul_rho_power_pretail_enabled)
+    hfb705_small_nocoul_rho_power_max_iter = 28_ipr
+    Call load_rkak_golden_integer_env('HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_MAX_ITER', &
+         hfb705_small_nocoul_rho_power_max_iter)
+    If(hfb705_small_nocoul_rho_power_max_iter < 1_ipr) hfb705_small_nocoul_rho_power_max_iter = 0_ipr
+    hfb705_small_nocoul_rho_power_pretail_initialized = .True.
+  End Subroutine init_hfb705_small_nocoul_rho_power_pretail
+  !=======================================================================
+  !> True when HFB-705 hybrid rho-power pre-tail mode was requested.
+  !=======================================================================
+  Logical Function hfb705_small_nocoul_rho_power_pretail_is_enabled()
+    Call init_hfb705_small_nocoul_rho_power_pretail()
+    hfb705_small_nocoul_rho_power_pretail_is_enabled = hfb705_small_nocoul_rho_power_pretail_enabled
+  End Function hfb705_small_nocoul_rho_power_pretail_is_enabled
+  !=======================================================================
+  !> True while HFB-705 may use the one-column rho-power packet.
+  !=======================================================================
+  Logical Function hfb705_small_nocoul_rho_power_pretail_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb705_small_nocoul_rho_power_pretail()
+    hfb705_small_nocoul_rho_power_pretail_active = &
+         hfb705_small_nocoul_rho_power_pretail_enabled .And. &
+         (iteration >= 1_ipr) .And. (iteration <= hfb705_small_nocoul_rho_power_max_iter)
+  End Function hfb705_small_nocoul_rho_power_pretail_active
   !=======================================================================
   !> Initialize HFB-680 finite-temperature final canonical packet path.
   !>

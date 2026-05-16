@@ -206,6 +206,11 @@
       "note": "HFB-676 default-off small-D1S no-Coulomb probe; uploads one CPU-authoritative rho0**sigma packet and forms the compact no-pair local field from resident ro/dj on device. It must remain opt-in until strict-row evidence proves it can replace the two-column CPU tUr packet."
     },
     {
+      "pattern": "^HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_(PRETAIL|MAX_ITER)$",
+      "status": "validation-opt-in",
+      "note": "HFB-705 default-off small-D1S no-Coulomb hybrid probe; uses the one-column HFB-676 rho0**sigma packet only before a configured iteration cutoff, then falls back to the accepted CPU tUr0/tUr1 packet for the row-sensitive tail."
+    },
+    {
       "pattern": "^HFBTHO_HFB680_THERMAL_FINAL_PACKET$",
       "status": "promoted-thermal-d1s-limited",
       "note": "HFB-680/HFB-681/HFB-682/HFB-683/HFB-684 finite-temperature D1S final-canonical packet path. It is source-default only inside the guarded non-vanishing paired thermal D1S no-Coulomb envelope; HFB-682 keeps weak-pairing/collapsed branches on the safe full-column path after Ca48 canonical reporting rejected the compact paired packet. Env=0 restores the full-column boundary for regression isolation."

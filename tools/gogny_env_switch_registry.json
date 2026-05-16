@@ -150,6 +150,16 @@
       "owner": "profile_extra_env",
       "note": "Small-D1S no-Coulomb compact no-pair field-owner validation probe; stable-core emits it only for preflight-blocked resident audit cases, not promotion evidence."
     },
+    "HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_PRETAIL": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Hybrid small-D1S no-Coulomb rho-power transfer probe: one-column field packet before the configured cutoff, accepted CPU tUr packet in the row-sensitive tail."
+    },
+    "HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_MAX_ITER": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Iteration cutoff for HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_PRETAIL; default source value is 28 until validation evidence chooses otherwise."
+    },
     "HFBTHO_HFB680_THERMAL_FINAL_PACKET": {
       "status": "promoted-branch-limited",
       "owner": "source-default-opt-out",

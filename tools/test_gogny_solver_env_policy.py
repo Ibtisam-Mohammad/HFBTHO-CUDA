@@ -481,6 +481,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("double rho0_sigma = d_rho0_sigma[idx];", kernels)
         self.assertEqual(policy_statuses, {"validation-opt-in"})
 
+    def test_hfb705_small_nocoul_rho_power_pretail_hybrid_is_opt_in(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_PRETAIL")
+        }
+        max_iter_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_MAX_ITER")
+        }
+
+        self.assertIn("HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_PRETAIL", utilities)
+        self.assertIn("HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_MAX_ITER", utilities)
+        self.assertIn("hfb705_small_nocoul_rho_power_pretail_enabled = .False.", utilities)
+        self.assertIn("hfb705_small_nocoul_rho_power_max_iter = 28_ipr", utilities)
+        self.assertIn("hfb705_small_nocoul_rho_power_pretail_active(iteration)", utilities)
+        self.assertIn("hfb705_small_nocoul_rho_power_pretail_is_enabled()", solver)
+        self.assertIn("hfb705_small_nocoul_rho_power_pretail_active(iiter)", solver)
+        self.assertIn("hfb676_small_nocoul_rho_power_field_is_enabled() .Or. &", solver)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertEqual(max_iter_statuses, {"validation-opt-in"})
+
     def test_hfb662_small_nocoul_compact_field_refines_hfb471_only(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

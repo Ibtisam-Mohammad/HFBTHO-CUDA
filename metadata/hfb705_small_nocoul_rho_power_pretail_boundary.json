@@ -1,0 +1,148 @@
+{
+  "issue": "HFB-705",
+  "title": "Small D1S no-Coulomb rho-power pre-tail hybrid and field-shadow boundary",
+  "date_utc": "2026-05-16",
+  "classification": "rejected performance hypothesis; retained as default-off diagnostic infrastructure",
+  "default_behavior_changed": false,
+  "source_retained": true,
+  "env": {
+    "enable": "HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_PRETAIL",
+    "cutoff": "HFBTHO_HFB705_SMALL_NOCOUL_RHO_POWER_MAX_ITER",
+    "default_cutoff": 28
+  },
+  "hypothesis": "Use the HFB-676 one-column CPU rho0**sigma packet only before the row-sensitive tail, then fall back to the accepted CPU tUr0/tUr1 compact field packet. If the rho-power reconstruction only perturbed the late tail, this would preserve strict rows while reducing small-D1S no-Coulomb H2D.",
+  "implementation": {
+    "utilities": "Adds default-off HFB-705 pre-tail gate and integer cutoff.",
+    "solver": "Captures rho0**sigma when either HFB-676 or HFB-705 is requested; HFB-705 limits rho-power device field use to iteration <= cutoff and falls back to the accepted CPU tUr packet afterwards.",
+    "diagnostic": "Adds HFB-676 rho-power field-shadow reports under the existing HFBTHO_GOGNY_FIELD_SHADOW gate for vn/vp/vsn/vsp/vhbn/vhbp.",
+    "policy": "Registers HFB-705 as validation-opt-in only in solver policy and switch registry."
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 148,
+      "elapsed_sec": 1.770
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "pass",
+      "elapsed": "1:21.48",
+      "maxrss_kb": 633836,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    },
+    "default_no_coulomb_guard": {
+      "run": "audit_runs/hfb705_cr50_nocoul_default_guard_20260516",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 11.8,
+      "energy": -542.724909,
+      "h2d_mib": 0.779,
+      "d2h_mib": 0.812,
+      "gpu_shape": "sustained",
+      "gpu_mean_max_util_pct": "71.9/85"
+    },
+    "default_icoum4_guard": {
+      "run": "audit_runs/hfb705_cr50_icoum4_default_guard_20260516",
+      "case": "cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": "0",
+      "elapsed_sec": 10.2,
+      "energy": -441.183151,
+      "h2d_mib": 1.041,
+      "d2h_mib": 1.064,
+      "gpu_shape": "sustained",
+      "gpu_mean_max_util_pct": "68.1/85"
+    }
+  },
+  "cutoff_scan": [
+    {
+      "max_iter": 1,
+      "run": "audit_runs/hfb705_cr50_nocoul_pretail_max1_20260516",
+      "rows": "68/62",
+      "elapsed_sec": 12.1,
+      "h2d_mib": 0.768,
+      "d2h_mib": 0.814,
+      "gpu_shape": "sustained"
+    },
+    {
+      "max_iter": 10,
+      "run": "audit_runs/hfb705_cr50_nocoul_pretail_max10_20260516",
+      "rows": "57/62",
+      "elapsed_sec": 10.1,
+      "h2d_mib": 0.657,
+      "d2h_mib": 0.810,
+      "gpu_shape": "sustained"
+    },
+    {
+      "max_iter": 24,
+      "run": "audit_runs/hfb705_cr50_nocoul_pretail_max24_20260516",
+      "rows": "54/62",
+      "elapsed_sec": 9.5,
+      "h2d_mib": 0.486,
+      "d2h_mib": 0.809,
+      "gpu_shape": "sustained"
+    },
+    {
+      "max_iter": 25,
+      "run": "audit_runs/hfb705_cr50_nocoul_pretail_max25_20260516",
+      "rows": "85/62",
+      "elapsed_sec": 16.0,
+      "h2d_mib": 0.476,
+      "d2h_mib": 0.819,
+      "gpu_shape": "sustained"
+    },
+    {
+      "max_iter": 26,
+      "run": "audit_runs/hfb705_cr50_nocoul_pretail_max26_20260516",
+      "rows": "58/62",
+      "elapsed_sec": 10.1,
+      "h2d_mib": 0.462,
+      "d2h_mib": 0.811,
+      "gpu_shape": "sustained"
+    },
+    {
+      "max_iter": 27,
+      "run": "audit_runs/hfb705_cr50_nocoul_pretail_max27_20260516",
+      "rows": "66/62",
+      "elapsed_sec": 11.8,
+      "h2d_mib": 0.450,
+      "d2h_mib": 0.813,
+      "gpu_shape": "sustained"
+    },
+    {
+      "max_iter": 28,
+      "run": "audit_runs/hfb705_cr50_nocoul_pretail_max28_20260516",
+      "rows": "64/62",
+      "elapsed_sec": 11.9,
+      "h2d_mib": 0.438,
+      "d2h_mib": 0.812,
+      "gpu_shape": "sustained"
+    }
+  ],
+  "field_shadow": {
+    "run": "audit_runs/hfb705_cr50_nocoul_rho_shadow_iter1_20260516",
+    "iteration": 1,
+    "result": "rho-power central fields are structurally mismatched; spin and effective-mass fields match",
+    "max_abs_diffs": {
+      "vn": 7.054891,
+      "vp": 6.274830,
+      "vsn": 0.0,
+      "vsp": 0.0,
+      "vhbn": 0.0,
+      "vhbp": 0.0
+    },
+    "max_diff_index": 124
+  },
+  "decision": "Reject HFB-705 as a promotion or performance path. Even a single early rho-power device-field iteration changes strict row behavior, and field shadow shows multi-MeV central vn/vp mismatches at iteration 1. The one-column HFB-676 reconstruction is not CPU-equivalent, so hybrid cutoff tuning is not a valid publication strategy.",
+  "next_steps": [
+    "Do not promote HFB-676 or HFB-705 into default behavior.",
+    "Use the new field-shadow hook to localize the central-field formula mismatch before attempting any smaller packet replacement for CPU tUr0/tUr1.",
+    "The valid small-D1S no-Coulomb performance path remains a CPU-equivalent central-field producer or a complete device-owned fixed-point transaction, not cutoff tuning."
+  ]
+}

@@ -14183,6 +14183,7 @@ Contains
                                  densit_host_mirror_d1s_local_ro_only_spin_device, &
                                  hfb659_d1s_ro_only_spin_device_is_enabled, &
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
+                                 hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
                                  thermal_hfbdiag_gpu_is_enabled, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Integer(ipr) :: it,ita,ihli,lambda,icons,iw
@@ -14403,7 +14404,8 @@ Contains
        hfb659_field_tur1 = zero
     End If
     hfb676_field_rho_power_capture_active = hfb659_field_tur_capture_active .And. &
-         hfb676_small_nocoul_rho_power_field_is_enabled()
+         (hfb676_small_nocoul_rho_power_field_is_enabled() .Or. &
+         hfb705_small_nocoul_rho_power_pretail_is_enabled())
     If(hfb676_field_rho_power_capture_active) Then
        If(Allocated(hfb676_field_rho0_sigma)) Then
           If(Size(hfb676_field_rho0_sigma) /= nghl) Deallocate(hfb676_field_rho0_sigma)
@@ -15634,6 +15636,8 @@ Contains
                                  hfb655_small_nocoul_final_packet_default_is_enabled, &
                                  hfb661_d1s_pre_broyden_sync_is_enabled, &
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
+                                 hfb705_small_nocoul_rho_power_pretail_is_enabled, &
+                                 hfb705_small_nocoul_rho_power_pretail_active, &
                                  force_cpu_densit_is_enabled, &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled, &
                                  hfb288_icou2_field_takeover_is_enabled, &
@@ -16634,6 +16638,13 @@ Contains
                   hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                   Size(hfb676_field_rho0_sigma) == nghl .And. &
                   ((.Not. coulomb_gaussian) .And. (icou == 0))
+             If(hfb705_small_nocoul_rho_power_pretail_is_enabled()) Then
+                hfb676_small_nocoul_rho_power_field_active = &
+                     hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
+                     Size(hfb676_field_rho0_sigma) == nghl .And. &
+                     ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                     hfb705_small_nocoul_rho_power_pretail_active(iiter)
+             End If
              If(hfb676_small_nocoul_rho_power_field_active) Then
                 field_scalars = 0.0_C_Double
                 field_scalars(1) = Real(Crho(0), C_Double)
@@ -16648,6 +16659,29 @@ Contains
                 field_scalars(16) = Real(facECM, C_Double)
                 Call gpu_state_sync_field_scalars(field_scalars, .True.)
                 Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+                If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
+                   Block
+                      Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                      Use HFBTHO_GPU_State, Only : d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+                                                   d_vhbn_persist, d_vhbp_persist
+
+                      If(Allocated(hfb580_field_shadow_device)) Deallocate(hfb580_field_shadow_device)
+                      Allocate(hfb580_field_shadow_device(nghl))
+                      Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, hfb580_field_shadow_device)
+                      Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vn', vn, hfb580_field_shadow_device)
+                      Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, hfb580_field_shadow_device)
+                      Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vp', vp, hfb580_field_shadow_device)
+                      Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, hfb580_field_shadow_device)
+                      Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vsn', vsn, hfb580_field_shadow_device)
+                      Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, hfb580_field_shadow_device)
+                      Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vsp', vsp, hfb580_field_shadow_device)
+                      Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, hfb580_field_shadow_device)
+                      Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vhbn', vhbn, hfb580_field_shadow_device)
+                      Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, hfb580_field_shadow_device)
+                      Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vhbp', vhbp, hfb580_field_shadow_device)
+                      Deallocate(hfb580_field_shadow_device)
+                   End Block
+                End If
              Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
                 Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
                      vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
@@ -17356,6 +17390,13 @@ Contains
                      hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                      Size(hfb676_field_rho0_sigma) == nghl .And. &
                      ((.Not. coulomb_gaussian) .And. (icou == 0))
+                If(hfb705_small_nocoul_rho_power_pretail_is_enabled()) Then
+                   hfb676_small_nocoul_rho_power_field_active = &
+                        hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
+                        Size(hfb676_field_rho0_sigma) == nghl .And. &
+                        ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
+                        hfb705_small_nocoul_rho_power_pretail_active(iiter)
+                End If
                 If(hfb676_small_nocoul_rho_power_field_active) Then
                    field_scalars = 0.0_C_Double
                    field_scalars(1) = Real(Crho(0), C_Double)
@@ -17370,6 +17411,29 @@ Contains
                    field_scalars(16) = Real(facECM, C_Double)
                    Call gpu_state_sync_field_scalars(field_scalars, .True.)
                    Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+                   If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
+                      Block
+                         Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                         Use HFBTHO_GPU_State, Only : d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+                                                      d_vhbn_persist, d_vhbp_persist
+
+                         If(Allocated(hfb580_field_shadow_device)) Deallocate(hfb580_field_shadow_device)
+                         Allocate(hfb580_field_shadow_device(nghl))
+                         Call gpu_get_matrix_d2h(Int(nghl, C_Int), 1_C_Int, d_vn_persist, hfb580_field_shadow_device)
+                         Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vn', vn, hfb580_field_shadow_device)
+                         Call gpu_get_matrix_d2h(Int(nghl, C_Int), 1_C_Int, d_vp_persist, hfb580_field_shadow_device)
+                         Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vp', vp, hfb580_field_shadow_device)
+                         Call gpu_get_matrix_d2h(Int(nghl, C_Int), 1_C_Int, d_vsn_persist, hfb580_field_shadow_device)
+                         Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vsn', vsn, hfb580_field_shadow_device)
+                         Call gpu_get_matrix_d2h(Int(nghl, C_Int), 1_C_Int, d_vsp_persist, hfb580_field_shadow_device)
+                         Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vsp', vsp, hfb580_field_shadow_device)
+                         Call gpu_get_matrix_d2h(Int(nghl, C_Int), 1_C_Int, d_vhbn_persist, hfb580_field_shadow_device)
+                         Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vhbn', vhbn, hfb580_field_shadow_device)
+                         Call gpu_get_matrix_d2h(Int(nghl, C_Int), 1_C_Int, d_vhbp_persist, hfb580_field_shadow_device)
+                         Call gogny_large_gpu_field_shadow_report(iiter, 'hfb676_rho_vhbp', vhbp, hfb580_field_shadow_device)
+                         Deallocate(hfb580_field_shadow_device)
+                      End Block
+                   End If
                 Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
                    Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
                         vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)

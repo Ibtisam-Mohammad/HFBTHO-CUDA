@@ -6332,3 +6332,21 @@ residual-tail threshold tuning as promotion routes. Fresh rebuilt evidence:
 the full HFB471/HFB472/HFB473/HFB476/HFB662 mirror-none candidate remains
 solver-clean with H2D/D2H `0.008/0.082 MiB`, but it is still `70/62` against
 CPU and therefore remains diagnostic-only.
+
+## Latest Follow-Up: HFB-705 Rho-Power Boundary
+
+HFB-705 adds a default-off pre-tail hybrid for the HFB-676 one-column
+`rho0**sigma` packet and a field-shadow hook for that packet. The hybrid uses
+rho-power only up to a configured cutoff, then returns to the accepted CPU
+`tUr0/tUr1` packet.
+
+The result is rejected as a performance path. Cr50 D1S no-Coulomb cutoff scan
+rows were `68/62` at cutoff 1, `57/62` at 10, `54/62` at 24, `85/62` at 25,
+`58/62` at 26, `66/62` at 27, and `64/62` at 28. H2D improves, but strict
+rows never match. The shadow run at iteration 1 localizes the cause to central
+fields: `vn/vp` differ by about `7.05/6.27`, while `vsn/vsp/vhbn/vhbp` match.
+
+Default behavior is guarded: no-Coulomb remains `62/62` with H2D/D2H
+`0.779/0.812 MiB`, and Cr50 `icou=-4` remains exact `45/45` with H2D/D2H
+`1.041/1.064 MiB`. Next work should not tune cutoffs; it should repair or
+replace the central-field producer.
