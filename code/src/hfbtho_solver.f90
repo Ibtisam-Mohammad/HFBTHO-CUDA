@@ -4493,12 +4493,13 @@ Contains
 	            (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
 	       thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
-	            (Abs(ept(it)) < 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+	            finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 	            (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
 	            (.Not. gogny_qp_producer_trace_active)
-	       thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain
+	       thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
+	            (Abs(ept(it)) < 0.0001_pr)
 	       thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
-	            (.Not. thermal_final_canonical_full_noak_packet_chain)
+	            (Abs(ept(it)) >= 0.0001_pr)
 	       thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 	            (Abs(ept(it)) < 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
@@ -5133,11 +5134,13 @@ Contains
 			                  (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
 			             thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
 			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
-			                  (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
+			                  ((nd > 0 .And. (Abs(ept(it)) < 0.0001_pr)) .Or. &
+			                  (nd < 3 .And. (Abs(ept(it)) >= 0.0001_pr))) .And. &
 			                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 			                  (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
 			                  C_Associated(d_small_final_packet_bulk) .And. (.Not. gogny_qp_producer_trace_active)
-			             thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain
+			             thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
+			                  (Abs(ept(it)) < 0.0001_pr)
 			             thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
 			                  (.Not. thermal_final_canonical_full_noak_packet_chain)
 			             thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
@@ -5220,7 +5223,8 @@ Contains
 		                  (.Not. thermal_final_canonical_full_ak_packet_chain) .And. &
 		                  (.Not. thermal_final_canonical_full_noak_packet_chain)
 		             large_final_canonical_compact_report_block = large_final_canonical_compact_report_block .Or. &
-		                  small_final_canonical_compact_ak_packet_chain
+		                  small_final_canonical_compact_ak_packet_chain .Or. &
+		                  thermal_final_canonical_compact_ak_packet_chain
 	             large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
 	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
 	                  ((gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled()) .Or. &
@@ -6834,11 +6838,13 @@ Contains
 			               (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled()
 			          thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_qp_columns .And. &
 			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
-			               (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
+			               ((nd > 0 .And. (Abs(ept(it)) < 0.0001_pr)) .Or. &
+			               (nd < 3 .And. (Abs(ept(it)) >= 0.0001_pr))) .And. &
 			               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 			               (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
 			               small_final_canonical_packet_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
-			          thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain
+			          thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
+			               (Abs(ept(it)) < 0.0001_pr)
 			          thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
 			               (.Not. thermal_final_canonical_full_noak_packet_chain)
 			          thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
@@ -7206,16 +7212,18 @@ Contains
 	                Else If(thermal_final_canonical_full_ak_packet_chain) Then
 	                   Continue
 	                Else
-	                   allhfb(ib)%arr(1:nd,nd+1) = &
-	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
-	                   allhfb(ib)%arr(1:nd,nd+2) = &
-	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+nd+1:small_final_canonical_packet_meta_offset+2*nd)
-	                   allhfb(ib)%arr(1:nd,nd+3) = &
-	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+2*nd+1:small_final_canonical_packet_meta_offset+3*nd)
-	                   allhfb(ib)%arr(nd+1:nhfb,3) = &
-	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+3*nd+1:small_final_canonical_packet_meta_offset+4*nd)
-	                   allhfb(ib)%arr(nd+1:nhfb,4) = &
-	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+4*nd+1:small_final_canonical_packet_meta_offset+5*nd)
+	                   If(nd >= 3) Then
+	                      allhfb(ib)%arr(1:nd,nd+1) = &
+	                           small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
+	                      allhfb(ib)%arr(1:nd,nd+2) = &
+	                           small_final_packet_bulk(small_final_canonical_packet_meta_offset+nd+1:small_final_canonical_packet_meta_offset+2*nd)
+	                      allhfb(ib)%arr(1:nd,nd+3) = &
+	                           small_final_packet_bulk(small_final_canonical_packet_meta_offset+2*nd+1:small_final_canonical_packet_meta_offset+3*nd)
+	                      allhfb(ib)%arr(nd+1:nhfb,3) = &
+	                           small_final_packet_bulk(small_final_canonical_packet_meta_offset+3*nd+1:small_final_canonical_packet_meta_offset+4*nd)
+	                      allhfb(ib)%arr(nd+1:nhfb,4) = &
+	                           small_final_packet_bulk(small_final_canonical_packet_meta_offset+4*nd+1:small_final_canonical_packet_meta_offset+5*nd)
+	                   End If
 	                   allevvk(ib)%arr(1:nd) = &
 	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+5*nd+1:small_final_canonical_packet_meta_offset+6*nd)
 	                   allevvk(ib)%arr(nd+1:nhfb) = &
@@ -8370,13 +8378,13 @@ Contains
 		                        packet_vanishing_ovmax=allhfb(ib)%arr(1:nd,1), &
 		                        packet_vanishing_can_numax=allhfb(ib)%arr(1:nd,2))
 			                Else If(large_final_canonical_compact_report_block) Then
-				                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
-				                        skip_qp_max_from_host=.True., &
-				                        packet_paired_evvk=allhfb(ib)%arr(1:nd,nd+1), &
-				                        packet_paired_ek=allhfb(ib)%arr(1:nd,nd+2), &
-				                        packet_paired_dk=allhfb(ib)%arr(1:nd,nd+3), &
-				                        packet_paired_ovmax=allhfb(ib)%arr(nd+1:nhfb,3), &
-				                        packet_paired_numax=allhfb(ib)%arr(nd+1:nhfb,4))
+			                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+			                        skip_qp_max_from_host=.True., &
+			                        packet_paired_evvk=allhfb(ib)%arr(1:nd,nd+1), &
+			                        packet_paired_ek=allhfb(ib)%arr(1:nd,nd+2), &
+			                        packet_paired_dk=allhfb(ib)%arr(1:nd,nd+3), &
+			                        packet_paired_ovmax=allhfb(ib)%arr(nd+1:nhfb,3), &
+			                        packet_paired_numax=allhfb(ib)%arr(nd+1:nhfb,4))
 			                Else If(large_final_canonical_device_report_block) Then
 				                If((thermal_final_canonical_full_ak_packet_chain .Or. &
 				                     thermal_final_canonical_full_noak_packet_chain) .And. nd < 3) Then

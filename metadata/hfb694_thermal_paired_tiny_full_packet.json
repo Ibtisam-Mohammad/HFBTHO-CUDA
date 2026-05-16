@@ -1,0 +1,170 @@
+{
+  "id": "HFB-694",
+  "title": "Route paired thermal tiny blocks through full AK final packet",
+  "date_utc": "2026-05-16",
+  "status": "source-default for guarded paired finite-temperature D1S no-Coulomb tiny blocks",
+  "physics_boundary": {
+    "accepted": "For paired thermal nd=1,2 blocks with finite pairing, use the full thermal AK packet so Canonical receives full orbitals/eigenvalues/ek/dk and final canonical sums remain identical.",
+    "rejected": "Do not use the compact dominant-orbital AK packet for paired thermal nd=1,2 blocks; it is not equivalent for high-temperature final canonical sums."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Kept thermal compact AK packets guarded to nd>=3 and added paired nd<3, Abs(ept)>=1e-4 blocks to the full thermal AK packet predicate."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Kept collapsed weak-pairing nd>0, Abs(ept)<1e-4 blocks on the full no-AK packet path; paired tiny blocks use mode 10 while weak-pairing tiny blocks continue using mode 11."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updated policy coverage so compact thermal AK remains nd>=3, while full thermal packets cover both weak-pairing nd>0 and paired nd<3."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-694 as the paired thermal tiny-block packet promotion and raised C8 to 45%."
+    }
+  ],
+  "rejected_subhypothesis": {
+    "name": "compact AK packet for paired thermal nd=1,2",
+    "evidence": [
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "output_root": "audit_runs/hfb694_cr50_t15_tiny_compact_packet_20260516",
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "rows": "31/31",
+          "row_status": 0,
+          "energy_diff": 0.0,
+          "final_observable_diff": 6.821210e-13,
+          "h2d_mib": 0.005,
+          "d2h_mib": 0.064
+        }
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t30_high",
+        "output_root": "audit_runs/hfb694_cr50_t30_tiny_compact_packet_20260516",
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "rows": "29/29",
+          "row_status": 0,
+          "energy_diff": 0.0,
+          "final_observable_diff": 8.912517e-06,
+          "h2d_mib": 0.005,
+          "d2h_mib": 0.064
+        },
+        "interpretation": "Final energy and rows were unchanged, but final canonical observables drifted; the compact tiny-block hypothesis is rejected."
+      }
+    ]
+  },
+  "accepted_evidence": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb693_cr50_t15_device_gamma_default_20260516/gpu-audit --output-root audit_runs/hfb694_cr50_t15_tiny_full_packet_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb694_cr50_t15_tiny_full_packet_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 6.2,
+        "wrapper_elapsed": "0:08.17",
+        "wrapper_maxrss_kb": 359428
+      },
+      "removed_transfer_labels": [
+        "hfbdiag.qp_vu_eval",
+        "canonical.hfbcan_projection",
+        "canonical.ekdk_projection"
+      ],
+      "remaining_top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.063 MiB",
+        "H2D qp.K_struct_pair 2x 0.003 MiB",
+        "D2H broyden.si_mix_packet_deferred 29x 0.001 MiB"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb693_cr50_t30_device_gamma_default_20260516/gpu-audit --output-root audit_runs/hfb694_cr50_t30_tiny_full_packet_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb694_cr50_t30_tiny_full_packet_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "29/29",
+        "row_status": 0,
+        "energy": -515.114182,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 5.8,
+        "wrapper_elapsed": "0:07.80",
+        "wrapper_maxrss_kb": 359108
+      },
+      "removed_transfer_labels": [
+        "hfbdiag.qp_vu_eval",
+        "canonical.hfbcan_projection",
+        "canonical.ekdk_projection"
+      ],
+      "remaining_top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.063 MiB",
+        "H2D qp.K_struct_pair 2x 0.003 MiB",
+        "D2H broyden.si_mix_packet_deferred 27x 0.001 MiB"
+      ]
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb693_ca48_weakpair_device_gamma_default_20260516/gpu-audit --output-root audit_runs/hfb694_ca48_weakpair_regression_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb694_ca48_weakpair_regression_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/34",
+        "row_status": 0,
+        "energy": -495.609384,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.077,
+        "solver_elapsed_sec": 7.8,
+        "wrapper_elapsed": "0:06.82",
+        "wrapper_maxrss_kb": 359064
+      },
+      "interpretation": "The weak-pairing no-AK full-packet branch is unchanged."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA Error|GPU_ERROR|CUSOLVER Error|fatal|NaN|nan|ERRORS IN HFBTHO_SOLVER|error_flag\" <run.log/hfbtho.out/stderr.log for accepted HFB-694 runs>",
+    "result": "no matches"
+  },
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 150,
+      "elapsed": "0:04.53",
+      "maxrss_kb": 34048
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:20.20",
+      "maxrss_kb": 622632,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2074) unused iz_abdc."
+    }
+  ],
+  "next_steps": [
+    "The accepted thermal final path now has no hfbdiag.qp_vu_eval, canonical.hfbcan_projection, canonical.ekdk_projection, broyden.beta_work_dot_packet, or broyden.gamma_vector labels for the validated Ca48/Cr50 no-Coulomb thermal cases.",
+    "Continue C8 with first-class device ownership of occupations, entropy, free energy, and thermal density feedback.",
+    "Keep compact AK guarded away from weak-pairing and tiny paired blocks unless a full canonical-equivalent compact representation is derived."
+  ]
+}
