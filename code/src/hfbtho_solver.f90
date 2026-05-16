@@ -10859,7 +10859,8 @@ Contains
   !=======================================================================
   Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k,cpu_order)
     Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_metadata, &
-                           gpu_qp_alambda_zero_temp_metadata_cpu_order
+                           gpu_qp_alambda_zero_temp_metadata_cpu_order, &
+                           gpu_qp_alambda_zero_temp_solve_oneblock_metadata
     Use, Intrinsic :: ISO_C_BINDING
     Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
 
@@ -10869,14 +10870,21 @@ Contains
     Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
     Logical, Intent(In), Optional :: cpu_order
 
-    Integer(ipr) :: lit, iw
+    Integer(ipr) :: lit, iw, solve_status
     Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
-    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn
+    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn,al_start
     Logical :: use_cpu_order
 
     xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
     use_cpu_order = .False.
     If(Present(cpu_order)) use_cpu_order = cpu_order
+    If(.Not. use_cpu_order) Then
+       al_start = al
+       Call gpu_qp_alambda_zero_temp_solve_oneblock_metadata(kl, blocked_k, al_ref, al_start, tz(it), &
+            d_pn_all, d_qp_eval_all, al, solve_status)
+       If(solve_status == 0) Return
+       al = al_start
+    End If
     Do lit=1,500
        If(use_cpu_order) Then
           Call gpu_qp_alambda_zero_temp_metadata_cpu_order(kl, blocked_k, al_ref, al, d_pn_all, d_qp_eval_all, sn, dez)

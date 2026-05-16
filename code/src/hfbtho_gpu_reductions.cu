@@ -2210,6 +2210,119 @@ __global__ void k_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double a
     }
 }
 
+__global__ void k_qp_alambda_zero_temp_solve_oneblock(int kl, int blocked_k,
+                                                       double al_ref, double al_in,
+                                                       double tz,
+                                                       const double* d_pn_all,
+                                                       const double* d_qp_eval_all,
+                                                       double* d_out) {
+    if (blockIdx.x != 0) return;
+
+    extern __shared__ double sdata[];
+    double* s_sn = sdata;
+    double* s_dez = &sdata[blockDim.x];
+    __shared__ double s_al;
+    __shared__ double s_xinf;
+    __shared__ double s_xsup;
+    __shared__ int s_status;
+
+    const int tid = threadIdx.x;
+    if (tid == 0) {
+        s_al = al_in;
+        s_xinf = -1000.0;
+        s_xsup = 1000.0;
+        s_status = 1;
+    }
+    __syncthreads();
+
+    for (int lit = 1; lit <= 500; ++lit) {
+        const double al_curr = s_al;
+        double local_sn = 0.0;
+        double local_dez = 0.0;
+
+        for (int i = tid; i < kl; i += blockDim.x) {
+            const double pn = d_pn_all[i];
+            const double eqp = d_qp_eval_all[i];
+            const double ela = eqp * (1.0 - 2.0 * pn);
+            const double dr2 = fabs(eqp * eqp - ela * ela);
+            const double dr = sqrt(dr2);
+            const double y = ela + al_ref - al_curr;
+            const double b2 = y * y + dr * dr;
+            const double b = sqrt(b2);
+            double vh = 0.0;
+            double dvh = 0.0;
+
+            if (b > 0.0) {
+                vh = 0.5 * (1.0 - y / b);
+                if (dr > 1.0e-10) {
+                    dvh = 0.5 * dr2 / (b2 * b);
+                }
+            }
+            if (vh < 1.0e-12) vh = 0.0;
+            if ((vh - 1.0) > 1.0e-12) vh = 1.0;
+
+            if (blocked_k > 0 && (i + 1) == blocked_k) {
+                vh = 0.5;
+                dvh = 0.0;
+            }
+
+            local_sn += 2.0 * vh;
+            local_dez += 2.0 * dvh;
+        }
+
+        s_sn[tid] = local_sn;
+        s_dez[tid] = local_dez;
+        __syncthreads();
+
+        for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+            if (tid < offset) {
+                s_sn[tid] += s_sn[tid + offset];
+                s_dez[tid] += s_dez[tid + offset];
+            }
+            __syncthreads();
+        }
+
+        if (tid == 0) {
+            const double sn = s_sn[0];
+            const double dez = s_dez[0];
+            const double ez = sn - tz;
+            const double absez = fabs(ez) / tz;
+            double al_next;
+
+            if (ez < 0.0) {
+                s_xinf = fmax(s_xinf, s_al);
+            } else {
+                s_xsup = fmin(s_xsup, s_al);
+            }
+
+            if (lit == 1) {
+                if (absez <= 0.10) {
+                    al_next = s_al - ez;
+                } else {
+                    al_next = s_al - 0.10 * ((ez >= 0.0) ? 1.0 : -1.0);
+                }
+            } else {
+                al_next = s_al - ez / (dez + 1.0e-20);
+            }
+            if (al_next < s_xinf || al_next > s_xsup) {
+                al_next = 0.5 * (s_xinf + s_xsup);
+            }
+
+            s_al = al_next;
+            if (absez <= 1.0e-10 || ((s_xsup - s_xinf) < 1.0e-7 && absez <= 1.0e-7)) {
+                s_status = 0;
+            }
+        }
+        __syncthreads();
+        if (s_status == 0) break;
+    }
+
+    if (tid == 0) {
+        d_out[0] = s_al;
+        d_out[1] = (double)s_status;
+    }
+}
+
 __global__ void k_qp_alambda_zero_temp_reduction_cpu_order(int kl, int blocked_k, double al_ref, double al_curr,
                                                            const double* d_pn_all, const double* d_qp_eval_all,
                                                            double* d_out) {
@@ -3905,6 +4018,48 @@ extern "C" {
 
         out_vals[0] = sn;
         out_vals[1] = dez;
+    }
+
+    void gpu_qp_alambda_zero_temp_solve_oneblock(int kl, int blocked_k, double al_ref,
+                                                 double al_in, double tz,
+                                                 double* d_pn_all, double* d_qp_eval_all,
+                                                 double* out_vals) {
+        if (out_vals == nullptr) return;
+        for (int i = 0; i < 2; ++i) out_vals[i] = 0.0;
+        out_vals[0] = al_in;
+        out_vals[1] = 2.0;
+        if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+
+        const int threads = 256;
+        const int blocks = (kl + threads - 1) / threads;
+        if (blocks != 1) return;
+
+        const size_t count = 2;
+        if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
+        double* d_out = d_qp_cpu_order_reduction_out_cached;
+
+        k_qp_alambda_zero_temp_solve_oneblock<<<1, threads, 2 * threads * sizeof(double)>>>(
+            kl, blocked_k, al_ref, al_in, tz, d_pn_all, d_qp_eval_all, d_out);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp one-block solve launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp one-block solve result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        for (int i = 0; i < 2; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];
     }
 
     void gpu_qp_alambda_zero_temp_reduction_cpu_order(int kl, int blocked_k, double al_ref, double al_curr,

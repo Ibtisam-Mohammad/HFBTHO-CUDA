@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-725 moves the finite-temperature ALambda Newton
+Latest compact update: HFB-726 moves the default zero-temperature ALambda
+Newton loop onto device for the accepted one-block reduction topology. The new
+fast path is deliberately narrow but physics-principled: it only takes over
+when the existing parallel ALambda reduction would use exactly one 256-thread
+block, so the intra-block reduction tree is unchanged; larger/multi-block
+cases and CPU-order paths fall back to the previous host loop. Cr50 D1S
+no-Coulomb remains exact against HFB-725 at `62/62` while ALambda D2H packets
+drop `1258 -> 931`, bytes drop `0.019 -> 0.014 MiB`, and audited ALambda copy
+time drops `0.097552 -> 0.077977 s`. Cr50 D1S `icou=-4` remains exact at
+`45/45` while ALambda packets drop `1055 -> 732`, bytes drop
+`0.016 -> 0.011 MiB`, and copy time drops `0.084404 -> 0.064829 s`.
+Finite-temperature Cr50 T=1.5 remains exact at `31/31` and continues to use
+the HFB-725 thermal solve path. This is validated synchronization/host-loop
+removal for small one-block zero-temperature Gogny cases, not broad full
+residency or HFB-108 promotion.
+
+Previous compact update: HFB-725 moves the finite-temperature ALambda Newton
 search for the CPU-order GPU path into one device-side solve kernel. The
 accepted Cr50 D1S T=1.5 audit remains exact at `31/31` rows with
 `final_observable_diff=0`, sustained GPU usage, and energy `-538.912328`;

@@ -2608,7 +2608,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_qp_alambda_zero_temp_reduction_reuses_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_alambda_zero_temp_reduction(", 1)[1].split(
-            "void gpu_qp_alambda_zero_temp_reduction_cpu_order", 1
+            "void gpu_qp_alambda_zero_temp_solve_oneblock", 1
         )[0]
         finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
             "void gpu_qp_last_bound_zero_temp", 1
@@ -2628,6 +2628,37 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaFree(d_sn)", body)
         self.assertNotIn("cudaFree(d_dez)", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
+
+    def test_qp_alambda_zero_temp_oneblock_solve_preserves_reduction_topology(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        kernel = reductions.split("__global__ void k_qp_alambda_zero_temp_solve_oneblock", 1)[1].split(
+            "__global__ void k_qp_alambda_zero_temp_reduction_cpu_order", 1
+        )[0]
+        wrapper = reductions.split("void gpu_qp_alambda_zero_temp_solve_oneblock(", 1)[1].split(
+            "void gpu_qp_alambda_zero_temp_reduction_cpu_order", 1
+        )[0]
+        solver_body = solver.split("Subroutine ALambda_gpu_zero_temp", 1)[1].split(
+            "End Subroutine ALambda_gpu_zero_temp", 1
+        )[0]
+        self.assertIn("const int threads = 256;", wrapper)
+        self.assertIn("if (blocks != 1) return;", wrapper)
+        self.assertIn("const size_t count = 2;", wrapper)
+        self.assertIn("hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet", wrapper)
+        self.assertIn("gpu_qp_cpu_order_reduction_buffers(count)", wrapper)
+        self.assertIn("for (int i = tid; i < kl; i += blockDim.x)", kernel)
+        self.assertIn("for (int offset = blockDim.x / 2; offset > 0; offset >>= 1)", kernel)
+        self.assertIn("absez <= 1.0e-10", kernel)
+        self.assertIn("(s_xsup - s_xinf) < 1.0e-7", kernel)
+        self.assertIn("Subroutine gpu_qp_alambda_zero_temp_solve_oneblock_metadata", bridge)
+        self.assertIn("Bind(C, Name=\"gpu_qp_alambda_zero_temp_solve_oneblock\")", bridge)
+        self.assertIn("Real(C_Double) :: out_vals(2)", bridge)
+        self.assertIn("gpu_qp_alambda_zero_temp_solve_oneblock_metadata", solver_body)
+        self.assertIn("If(.Not. use_cpu_order) Then", solver_body)
+        self.assertIn("If(solve_status == 0) Return", solver_body)
+        self.assertIn("al = al_start", solver_body)
+        self.assertNotIn("cudaDeviceSynchronize()", wrapper)
 
     def test_qp_alambda_cpu_order_reductions_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

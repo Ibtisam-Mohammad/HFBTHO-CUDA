@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 10:06 UTC
+Last updated: 2026-05-16 10:17 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-725 removes the host from the inner
+Latest validation increment: HFB-726 removes the host from the default
+zero-temperature ALambda Newton loop when the current accepted reduction
+topology is exactly one 256-thread CUDA block. The one-block guard is the
+physics/correctness boundary: it preserves the existing intra-block reduction
+tree and falls back to the previous host loop for multi-block or CPU-order
+cases rather than changing summation order. Cr50 D1S no-Coulomb remains exact
+against HFB-725 at `62/62`, sustained GPU, `H2D/D2H=0.798/0.812 MiB`, and
+replaces `1258` `hfbdiag.qp_alambda_zero_temp_reduction_packet` copies with
+`931` two-scalar `hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet` copies
+(`0.019 -> 0.014 MiB`, `0.097552 -> 0.077977 s`). Cr50 D1S `icou=-4` remains
+exact at `45/45`, sustained GPU, `H2D/D2H=1.041/1.098 MiB`, and reduces
+ALambda copies `1055 -> 732` (`0.016 -> 0.011 MiB`,
+`0.084404 -> 0.064829 s`). Cr50 D1S T=1.5 remains exact at `31/31` and stays
+on the HFB-725 finite-temperature solve path. This is accepted host-loop and
+small-packet synchronization cleanup for one-block zero-temperature Gogny
+cases, not HFB-108 promotion: static QP packets, density-normalization
+completion, and the density/local-field/Broyden fixed-point boundary remain.
+
+Previous validation increment: HFB-725 removes the host from the inner
 finite-temperature ALambda Newton loop on the CPU-order GPU metadata path.
 `ALambda_gpu_thermal` now calls one device-side CPU-order solve wrapper per
 ALambda invocation; the kernel preserves the existing occupation, derivative,
