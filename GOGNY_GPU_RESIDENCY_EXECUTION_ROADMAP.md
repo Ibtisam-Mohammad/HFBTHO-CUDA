@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 11:05 UTC
+Last updated: 2026-05-16 11:23 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-732 fuses the finite-range and
+Latest validation increment: HFB-733 removes the explicit default
+host-gamma Broyden `H2D:broyden.gamma_vector` packet. The new
+`BroydenGammaPacket` path preserves the existing host-side gamma arithmetic
+from `h_beta` and `h_work_cpu`, then passes the small gamma vector by value as
+a CUDA kernel parameter to the fused curvature kernel. Cr50 D1S no-Coulomb
+remains exact against the HFB-732 GPU reference at `62/62`, sustained GPU,
+`energy_diff=0`, and `final_observable_diff=0`; the prior `59`
+`broyden.gamma_vector` H2D calls (`0.003 MiB`, `0.005590 s`) are absent. Cr50
+D1S `icou=-4` remains exact at `45/45` and removes the prior `42`
+gamma-vector H2D calls (`0.002 MiB`, `0.004057 s`). Cr50 D1S T=1.5 remains
+exact at `31/31` and unchanged. The build passes in `1:19.78` with only the
+known `iz_abdc` warning, and the 171 policy tests pass. This is source-default
+transfer/synchronization cleanup in the accepted trajectory, not an HFB-108
+publication-gate fix; the dominant density mirror, compact field upload, and
+Broyden beta/work packet remain.
+
+Previous validation increment: HFB-732 fuses the finite-range and
 Coulomb-Gaussian trace packets into one all-trace packet when both branches are
 active in the GPU-authoritative expectation path. The new wrapper reuses the
 same accepted finite-range and Coulomb `k_trace_product`/`k_trace_product_2`

@@ -1,0 +1,133 @@
+{
+  "id": "HFB-733",
+  "title": "Pass host-computed Broyden gamma as a CUDA kernel parameter packet",
+  "date_utc": "2026-05-16",
+  "status": "accepted-source-default",
+  "summary": "The default non-device-gamma Broyden fused-curvature path no longer performs an explicit H2D copy of the small gamma vector. The same host gamma arithmetic is preserved, but the gamma values are passed to a new fused curvature kernel by value in a fixed-size CUDA kernel-parameter packet.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Added BroydenGammaPacket and k_broyden_apply_curvature_history_host_gamma; removed the explicit gpu_kernel_h2d_ordered_memcpy path and the now-unused helper."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated policy coverage to require the host-gamma packet kernel and to reject the old broyden.gamma_vector audit label."
+    }
+  ],
+  "physics_assessment": {
+    "changed_numerics": false,
+    "reason": "Gamma values are still computed on host from the same h_beta and h_work_cpu arrays. Only the transport mechanism into the fused curvature kernel changed from device global-memory H2D copy to CUDA kernel parameter passing.",
+    "scope": "Default host-gamma fused Broyden curvature path for accepted Gogny GPU runs with iter_used <= BROYDEN_DEVICE_GAMMA_MAX_M. The existing device-gamma path remains unchanged."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 171,
+        "elapsed_sec": 2.354
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:19.78",
+      "maxrss_kb": 640748,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu iz_abdc unused warning only"
+      ]
+    },
+    "runtime_cases": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "reference": "audit_runs/hfb732_cr50_nocoul_current_gpu_vs_cpu_20260516/gpu-audit",
+        "output": "audit_runs/hfb733_cr50_nocoul_host_gamma_packet_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 13.2,
+        "wrapper_elapsed": "0:14.75",
+        "maxrss_kb": 395468,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 68.7,
+        "gpu_max_util_pct": 84,
+        "gpu_memory_mib_min_max": "2186-3006",
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "old_gamma_vector": "59 calls, 0.003 MiB, 0.005590 s in HFB-732",
+        "new_gamma_vector": "absent"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "reference": "audit_runs/hfb732_cr50_icoum4_finite_coul_trace_fused_20260516/gpu-audit",
+        "output": "audit_runs/hfb733_cr50_icoum4_host_gamma_packet_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 9.9,
+        "wrapper_elapsed": "0:12.68",
+        "maxrss_kb": 373064,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 68.9,
+        "gpu_max_util_pct": 85,
+        "gpu_memory_mib_min_max": "2186-3124",
+        "transfer_h2d_mib": 1.039,
+        "transfer_d2h_mib": 1.098,
+        "old_gamma_vector": "42 calls, 0.002 MiB, 0.004057 s in HFB-732",
+        "new_gamma_vector": "absent"
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "reference": "audit_runs/hfb732_cr50_t15_combined_trace_control_20260516/gpu-audit",
+        "output": "audit_runs/hfb733_cr50_t15_host_gamma_control_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 6.2,
+        "wrapper_elapsed": "0:09.09",
+        "maxrss_kb": 360648,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 61.2,
+        "gpu_max_util_pct": 80,
+        "gpu_memory_mib_min_max": "2186-2410",
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.045,
+        "old_gamma_vector": "absent in HFB-732 thermal control",
+        "new_gamma_vector": "absent"
+      }
+    ],
+    "fatal_scan": {
+      "patterns": "broyden.gamma_vector|GPU_ERROR|GPU_FATAL|CUDA Error|fatal|nan|infinity|SIGSEGV|cuSOLVER",
+      "status": "no matches in all HFB-733 runtime roots"
+    }
+  },
+  "performance_effect": {
+    "removed_explicit_transfer": "H2D:broyden.gamma_vector",
+    "nocoul_removed": "59 H2D calls, 0.003 MiB, 0.005590 s",
+    "icou_m4_removed": "42 H2D calls, 0.002 MiB, 0.004057 s",
+    "dominant_remaining_boundaries": [
+      "D2H density mirror with normalization sums",
+      "H2D compact D1S field arrays",
+      "D2H Broyden beta/work packet",
+      "D2H density normalization completion"
+    ],
+    "publication_gate_effect": "Does not resolve HFB-108 CPU/GPU strict row-tail parity. It is a safe transfer/synchronization cleanup inside the accepted GPU trajectory."
+  },
+  "next_recommended_step": "Attack the remaining Broyden beta/work packet and density/local-field ownership boundary only with physics-preserving source authority changes; do not tune xmix or branch decisions as a row-tail workaround."
+}

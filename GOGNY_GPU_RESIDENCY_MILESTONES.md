@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-732 fuses HFB-730 finite-range trace packets and
+Latest compact update: HFB-733 removes the explicit default host-gamma Broyden
+`H2D:broyden.gamma_vector` transfer. The same host gamma values are still
+computed from `h_beta` and `h_work_cpu`, but they now enter the fused curvature
+kernel as a fixed-size CUDA kernel-parameter packet (`BroydenGammaPacket`)
+instead of a device-memory copy. Cr50 D1S no-Coulomb remains exact against the
+HFB-732 GPU reference at `62/62`, sustained GPU, `energy_diff=0`, and
+`final_observable_diff=0`; the former `59` gamma-vector H2D calls
+(`0.003 MiB`, `0.005590 s`) are absent. Cr50 D1S `icou=-4` remains exact at
+`45/45` and removes the former `42` gamma-vector H2D calls. The Cr50 D1S
+T=1.5 control remains exact at `31/31` and unchanged. This is a safe
+transfer/synchronization cleanup inside the accepted GPU trajectory; it does
+not solve HFB-108 strict CPU/GPU near-threshold row-tail parity or the dominant
+density/local-field/Broyden ownership boundary.
+
+Previous compact update: HFB-732 fuses HFB-730 finite-range trace packets and
 HFB-731 Coulomb-Gaussian trace packets into one all-trace packet for
 GPU-authoritative `finite_range && coulomb_gaussian` expectation calls. Cr50
 D1S `icou=-4` remains exact against HFB-731 at `45/45` with zero energy and
