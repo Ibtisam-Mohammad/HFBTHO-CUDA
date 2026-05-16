@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 07:38 UTC
+Last updated: 2026-05-16 08:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,19 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-713 makes finite-temperature final `<Jx^2>`
+Latest validation increment: HFB-718 makes the zero-temperature QP static
+scalar-reduction wrapper reuse cached device and pinned-host packets. This
+removes per-call allocation/free churn, replaces three tiny C-side D2H copies
+with one audited `hfbdiag.qp_static_zero_temp_reduction_packet`, and removes an
+explicit wrapper synchronization. The formulas and source authority are
+unchanged. Cr50 D1S no-Coulomb remains `62/62` and sustained; the audited run
+exposes `931` scalar packets (`0.021 MiB`) and the production-style no-audit
+run completes in `12.0s`. The Cr50 D1S `icou=-4` guard remains exact at
+`45/45` and exposes `732` scalar packets (`0.017 MiB`). This is hot-loop
+orchestration/audit cleanup, not an HFB-108 promotion: the dominant repeated
+`densit.ro` D2H and compact field H2D boundary remains.
+
+Previous validation increment: HFB-713 makes finite-temperature final `<Jx^2>`
 device-owned from the accepted HFB-680 thermal final packet rather than from
 the rejected resident `rk/ak` shortcut. The CUDA reducer reads the same packet
 semantics that host decode uses: `rho=0.5*packet_rho`, `kappa=-packet_ak` for

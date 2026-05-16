@@ -1,0 +1,152 @@
+{
+  "issue": "HFB-718",
+  "title": "Cache and audit zero-temperature QP static scalar-reduction packets",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "commit_base": "e246b980b810c78c52c2440876dc5a5b4627dea9",
+  "classification": {
+    "type": "source-default hot-loop orchestration cleanup",
+    "physics_neutral": true,
+    "row_policy_changed": false,
+    "fallback_or_cpu_substitution": false,
+    "publication_promotable": false,
+    "hfb108_unblocked": false
+  },
+  "problem": {
+    "summary": "gpu_qp_static_zero_temp_reductions allocated and freed three device buffers plus three host buffers on every call, issued an explicit cudaDeviceSynchronize, then copied three tiny partial arrays from device to host. These scalar packets are part of the HFBdiag/QP scalar metadata path and were mostly hidden from the transfer summary.",
+    "scope": "Zero-temperature QP scalar reductions for sum_pn, minimum Eqp, and alnorm. The HFB/QP eigenvectors, occupation formula, ALambda policy, density, field, Broyden, and row/convergence policy are unchanged."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added cached device and pinned-host packet buffers for QP static zero-temperature reductions, replacing per-call cudaMalloc/free with reusable scratch."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Replaced three per-call D2H copies with one contiguous audited packet labelled hfbdiag.qp_static_zero_temp_reduction_packet and removed the explicit cudaDeviceSynchronize; cudaMemcpy remains the required scalar publication boundary."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added static coverage requiring cached QP static reduction buffers, finalizer cleanup, one audited packet label, and no per-call cudaMalloc/free/sync in the wrapper."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "result": "pass"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "pass",
+        "tests": 157,
+        "elapsed_sec": 1.903
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "pass",
+      "elapsed": "1:19.18",
+      "maxrss_kb": 638424,
+      "executable_sha256": "3cad1630c5c2814cbc594520a33f6c7af3860d01ebe45940e17fa733afb7c28a",
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu(2376): variable iz_abdc declared but never referenced."
+      ]
+    },
+    "runs": [
+      {
+        "name": "cr50_nocoul_audit",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb718_cr50_nocoul_qp_static_cache_20260516/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 13.3,
+        "wrapper_elapsed": "0:15.43",
+        "wrapper_maxrss_kb": 367944,
+        "energy": -542.724909,
+        "reference_energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 95.7,
+        "gpu_mean_max_util_pct": "68.3/84",
+        "gpu_mem_mib_min_max": "2186/3006",
+        "h2d_mib": 0.798,
+        "d2h_mib": 0.793,
+        "visible_qp_static_packet": {
+          "count": 931,
+          "bytes": 22344,
+          "mib": 0.021309,
+          "seconds": 0.059931,
+          "interpretation": "Previously hidden C-side scalar publication is now visible in transfer audit. The source now performs one cached packet copy per call instead of three independent small copies plus allocation/free churn."
+        },
+        "top_transfers": [
+          "D2H:densit.ro:0.732 MiB/30x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x",
+          "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.023 MiB/2x",
+          "D2H:hfbdiag.qp_static_zero_temp_reduction_packet:0.021 MiB/931x"
+        ]
+      },
+      {
+        "name": "cr50_nocoul_default_no_audit",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-default",
+        "run_dir": "audit_runs/hfb718_cr50_nocoul_qp_static_cache_default_20260516/gpu-default/cr50_d1s_n08_nocoul_data",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.0,
+        "wrapper_elapsed": "0:14.18",
+        "wrapper_maxrss_kb": 365536,
+        "energy": -542.724909,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_max_util_pct": "73.1/87",
+        "gpu_burst_count": 1
+      },
+      {
+        "name": "cr50_icoum4_guard",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb718_cr50_icoum4_qp_static_cache_guard_20260516/gpu-audit/cr50_d1s_n08_icou_m4",
+        "reference_root": "audit_runs/hfb711_cr50_icoum4_guard_20260516/gpu-audit",
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.5,
+        "wrapper_elapsed": "0:12.62",
+        "wrapper_maxrss_kb": 376184,
+        "energy": -441.183151,
+        "reference_energy": -441.183151,
+        "rows": "45/45",
+        "row_status": "exact_rows=45",
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 88.9,
+        "gpu_mean_max_util_pct": "66.1/84",
+        "h2d_mib": 1.041,
+        "d2h_mib": 1.081,
+        "visible_qp_static_packet": {
+          "count": 732,
+          "bytes": 17568,
+          "mib": 0.016754,
+          "seconds": 0.047399
+        }
+      }
+    ],
+    "marker_scan": "No CUDA Error, GPU_ERROR, FATAL, NaN, cuSOLVER, SIGSEGV, or STOP markers in the HFB-718 no-Coulomb and icou=-4 run directories."
+  },
+  "accepted_claims": [
+    "The zero-temperature QP scalar reduction wrapper no longer allocates/frees temporary device and host arrays on every call.",
+    "The wrapper no longer uses an explicit cudaDeviceSynchronize; scalar publication still occurs through the required blocking D2H copy.",
+    "The prior hidden C-side scalar publication is now visible in transfer summaries as hfbdiag.qp_static_zero_temp_reduction_packet.",
+    "Cr50 D1S no-Coulomb and the adjacent Cr50 D1S icou=-4 guard preserve rows, energies, final observables, and sustained GPU behavior."
+  ],
+  "non_claims": [
+    "This does not remove the dominant densit.ro or compact field packets.",
+    "This does not repair the small-D1S no-Coulomb fixed-point source-authority blocker.",
+    "This does not change ALambda, xmix, Broyden, density, field, or finite-range physics."
+  ],
+  "next_step": "Continue toward the real HFB-108 blocker by either making the density/local-field/Broyden transaction single-owner and row-stable, or by moving to another supported Gogny capability where source-default residency can be improved without CPU trajectory substitution."
+}

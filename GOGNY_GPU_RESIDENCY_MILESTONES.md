@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-716 tests the remaining small-D1S no-Coulomb
+Latest compact update: HFB-718 removes hot-loop allocation/free churn from the
+zero-temperature QP static scalar-reduction wrapper. The source now reuses a
+cached device packet plus pinned host packet, publishes one audited
+`hfbdiag.qp_static_zero_temp_reduction_packet` D2H copy per call instead of
+three independent small copies, and removes the wrapper's explicit
+`cudaDeviceSynchronize`. This is physics-neutral: HFB/QP eigenvectors,
+occupations, ALambda, density, field, Broyden, and row policy are unchanged.
+Cr50 D1S no-Coulomb remains solver-clean at `62/62` with sustained GPU; the
+audited run exposes `931` tiny scalar packets (`0.021 MiB`) and the no-audit
+production-style run completes in `12.0s`. The Cr50 D1S `icou=-4` guard remains
+exact at `45/45` and exposes `732` tiny scalar packets (`0.017 MiB`). This is
+real CPU-orchestration cleanup and audit visibility, but it does not remove the
+dominant `densit.ro` / compact-field fixed-point boundary.
+
+Previous compact update: HFB-716 tests the remaining small-D1S no-Coulomb
 compact-field arithmetic hypothesis and rejects it as a performance/residency
 path. The first runtime-branch shape perturbed default rows (`59/62` versus the
 accepted `62/62` tail), so the final source keeps the original production
