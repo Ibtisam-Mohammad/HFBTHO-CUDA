@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-711 promotes the final/reporting-only tiny
+Latest compact update: HFB-712 repairs the HFB-708/HFB-711 scope boundary:
+the small-D1S no-Coulomb minimal final-packet default is now explicitly
+zero-temperature only. Without that guard, current-source Cr50 D1S T=1.5
+matched rows and energy but failed final observables by `7.741870` because the
+thermal final J/rk/ak reporting contract was bypassed. The repair restores
+Cr50 T=1.5 (`31/31`, `H2D/D2H=0.003/0.064 MiB`), Cr50 T=3.0 (`29/29`,
+`0.003/0.064 MiB`), and Ca48 weak-pair thermal (`34/34`, `0.003/0.077 MiB`)
+against HFB-697 references, while preserving the HFB-711 zero-temperature
+Cr50 no-Coulomb result (`62/62`, `0.798/0.772 MiB`) and the Cr50 `icou=-4`
+guard (`45/45`, `1.041/1.064 MiB`). The attempted device-J override for
+thermal reduced transfer but is rejected because it reproduces the same final
+observable error.
+
+Previous compact update: HFB-711 promotes the final/reporting-only tiny
 canonical packet cleanup for small-D1S no-Coulomb. The HFB-708 minimal final
 packet now owns paired `nd<3` final canonical blocks, removing the remaining
 zero-MiB `hfbdiag.qp_vu_eval`, `canonical.hfbcan_projection`, and

@@ -1,0 +1,153 @@
+{
+  "id": "HFB-712",
+  "title": "Restore finite-temperature boundary for small no-Coulomb final-packet defaults",
+  "date_utc": "2026-05-16",
+  "status": "source-default correctness repair",
+  "problem": "HFB-708 small-D1S no-Coulomb minimal final-packet ownership was intended for zero-temperature final reporting, but the shared small_final_nocoul_packet_default_chain predicate did not explicitly exclude finite-temperature runs. Current-source Cr50 D1S T=1.5 still matched rows and energy, but final observables differed by 7.741870 because the thermal final J reporting path lost the host rk/ak/rho payload it still needs.",
+  "physics_boundary": {
+    "accepted": "The HFB-655/HFB-708 small no-Coulomb final-packet default is now explicitly zero-temperature only in all replicated solver predicates.",
+    "not_promoted": "Forcing J_computeValue through HFBTHO_HFB479_J_DEVICE_RKAK=1 is still not physically equivalent for the guarded thermal case: it reduced D2H but produced the same 7.741870 final-observable mismatch.",
+    "reason": "Finite-temperature canonical/reporting semantics currently rely on the HFB-680 thermal packet contract for final rho/kappa/J reporting. The zero-temperature no-Coulomb minimal packet must not override that contract."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Added (.Not. switch_on_temperature) to small_final_nocoul_packet_default_chain in preallocation, per-block execution, and final decode predicates."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added regression coverage requiring every small no-Coulomb default final-packet predicate to carry the zero-temperature guard."
+    }
+  ],
+  "rejected_probe": {
+    "case": "cr50_d1s_n08_temp_t15",
+    "env": "HFBTHO_HFB479_J_DEVICE_RKAK=1",
+    "output_root": "audit_runs/hfb712_cr50_t15_device_j_probe_20260516",
+    "result": {
+      "status": -11,
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.741870,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.025,
+      "gpu_shape": "bursty"
+    },
+    "interpretation": "Reduced transfer is not acceptable because final Jx^2 reporting is wrong."
+  },
+  "validation": [
+    {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "passed",
+      "tests": 152,
+      "reported_time": "1.541s",
+      "wrapper_elapsed": "0:01.67",
+      "maxrss_kb": 29688
+    },
+    {
+      "command": "make -C code/src USE_GPU=1 -j1 -B hfbtho_gpu",
+      "result": "passed",
+      "elapsed": "1:16.00",
+      "maxrss_kb": 634904,
+      "notes": "Only known CUDA warning: iz_abdc declared but never referenced."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "reference_root": "audit_runs/hfb697_cr50_t15_qp_structure_d2d_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb712_cr50_t15_temp_guard_fix_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.064,
+        "wrapper_elapsed": "0:08.10",
+        "maxrss_kb": 359292
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "reference_root": "audit_runs/hfb697_cr50_t30_qp_structure_d2d_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb712_cr50_t30_temp_guard_fix_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "29/29",
+        "row_status": 0,
+        "energy": -515.114182,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.064,
+        "wrapper_elapsed": "0:07.16",
+        "maxrss_kb": 359576
+      }
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "reference_root": "audit_runs/hfb697_ca48_weakpair_qp_structure_d2d_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb712_ca48_weakpair_temp_guard_fix_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/34",
+        "row_status": 0,
+        "energy": -495.609384,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.077,
+        "wrapper_elapsed": "0:08.96",
+        "maxrss_kb": 359288
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb711_cr50_nocoul_tiny_final_default_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb712_cr50_nocoul_guard_regression_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": 0,
+        "energy": -542.724909,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.798,
+        "d2h_mib": 0.772,
+        "wrapper_elapsed": "0:13.11",
+        "maxrss_kb": 365892
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb711_cr50_icoum4_guard_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb712_cr50_icoum4_guard_regression_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.041,
+        "d2h_mib": 1.064,
+        "wrapper_elapsed": "0:12.09",
+        "maxrss_kb": 373980
+      }
+    }
+  ],
+  "next_steps": [
+    "Do not promote device J for thermal final reporting until a device contract matches the HFB-680 host final-observable semantics.",
+    "Keep HFB-708/HFB-711 minimal final packets scoped to zero-temperature no-Coulomb only.",
+    "Return to the real full-residency blocker: row-safe density/local-field/Broyden ownership for small zero-temperature D1S no-Coulomb."
+  ]
+}

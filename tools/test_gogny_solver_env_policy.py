@@ -307,6 +307,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_nocoul_packet_default_chain", solver)
         self.assertIn("HFB-658: the HFB-655 default final packet envelope has the same", solver)
         self.assertIn("small_final_nocoul_packet_default_chain .Or. &", solver)
+        nocoul_default_assignments = solver.split(
+            "small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &"
+        )[1:]
+        self.assertGreaterEqual(len(nocoul_default_assignments), 3)
+        for assignment in nocoul_default_assignments:
+            assignment_body = assignment.split("small_final_nocoul_min_packet_default_chain", 1)[0]
+            self.assertIn("(.Not. switch_on_temperature) .And. &", assignment_body)
         self.assertIn("small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &", solver)
         self.assertIn("small_nocoul_final_expect_source_default = basis == 1 .And. (n00 <= 12) .And. lpr", solver)
         self.assertIn("small_nocoul_final_expect_active = small_nocoul_final_expect_active .Or. &", solver)

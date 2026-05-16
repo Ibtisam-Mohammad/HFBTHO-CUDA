@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 07:05 UTC
+Last updated: 2026-05-16 07:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-711 extends the HFB-708 small D1S no-Coulomb
+Latest validation increment: HFB-712 repairs a thermal correctness regression
+introduced by the HFB-708/HFB-711 small no-Coulomb final-packet default. The
+minimal no-Coulomb final-packet predicate now requires
+`(.Not. switch_on_temperature)` in all replicated solver predicates, so the
+HFB-680 thermal final-reporting contract remains authoritative. Before the
+repair, current-source Cr50 D1S T=1.5 was row/energy clean but failed final
+observables by `7.741870`, with `<Jx^2>` reporting effectively zeroed. After
+the repair, Cr50 T=1.5 validates against HFB-697 at exact `31/31`,
+`final_observable_diff=0`, sustained GPU, `H2D/D2H=0.003/0.064 MiB`; Cr50
+T=3.0 validates at `29/29`, `0.003/0.064 MiB`; and Ca48 weak-pair thermal
+validates at `34/34`, `0.003/0.077 MiB`. The zero-temperature HFB-711 Cr50
+no-Coulomb default remains intact (`62/62`, `0.798/0.772 MiB`), and the
+Cr50 `icou=-4` guard remains exact (`45/45`, `1.041/1.064 MiB`). A device-J
+thermal probe reduced transfer but is rejected because it reproduced the same
+`7.741870` final-observable mismatch.
+
+Previous validation increment: HFB-711 extends the HFB-708 small D1S no-Coulomb
 minimal final packet to paired tiny `nd<3` final canonical blocks. This is a
 source-default final/reporting-only cleanup: density mirrors, finite-range
 local fields, Broyden, stop policy, and the fixed-point iteration trajectory

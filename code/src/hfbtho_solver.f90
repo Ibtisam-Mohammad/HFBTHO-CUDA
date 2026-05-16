@@ -4460,6 +4460,7 @@ Contains
 		            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		            hfb480_small_nocoul_final_metadata_is_enabled()
 		       small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		            (.Not. switch_on_temperature) .And. &
 		            (n00 <= 12) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
 		            (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
 		            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -5126,6 +5127,7 @@ Contains
 			                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 			                  hfb480_small_nocoul_final_metadata_is_enabled()
 			             small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+			                  (.Not. switch_on_temperature) .And. &
 			                  (n00 <= 12) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
 			                  (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
 			                  (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -6880,6 +6882,7 @@ Contains
 			               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 			               hfb480_small_nocoul_final_metadata_is_enabled()
 			          small_final_nocoul_packet_default_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+			               (.Not. switch_on_temperature) .And. &
 			               (n00 <= 12) .And. hfb655_small_nocoul_final_packet_default_is_enabled() .And. &
 			               (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
 			               (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
