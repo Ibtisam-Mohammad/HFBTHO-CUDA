@@ -1428,8 +1428,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         for full_packet_body in full_packet_assignments[1:]:
             guarded_full_body = full_packet_body.split("thermal_final_qp_vu_eval_bulk", 1)[0]
             self.assertIn("(.Not. norm_to_improve)", guarded_full_body)
-            self.assertIn("(nd >= 3)", guarded_full_body)
+            self.assertIn("(nd > 0)", guarded_full_body)
             self.assertIn("(Abs(ept(it)) < 0.0001_pr)", guarded_full_body)
+        self.assertIn("packet_paired_orbitals=Reshape(small_final_packet_bulk", solver)
         self.assertIn("thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain", solver)
         self.assertIn("(.Not. thermal_final_canonical_full_noak_packet_chain)", solver)
         weakpair_bulk_body = solver.split(
