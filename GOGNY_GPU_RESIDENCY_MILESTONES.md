@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-727 fuses the zero-temperature static QP metadata
+Latest compact update: HFB-728 broadens the HFB-727 fused
+static-QP/ALambda packet to nonblocking zero-temperature final-canonical scalar
+passes. The same one-block, no-trace, no-blocking guard remains; the change
+only removes the final/reporting fallbacks that HFB-727 classified. Cr50 D1S
+no-Coulomb remains exact at `62/62` and now fuses all `931/931` static+ALambda
+groups with no separate static or ALambda packets. Cr50 D1S `icou=-4` remains
+exact at `45/45` and fuses all `732/732` groups. Cr50 D1S T=1.5 remains exact
+at `31/31` and unchanged on the thermal HFB-725 path. This completes the
+one-block zero-temperature static/ALambda packet fusion for the accepted
+nonblocking Cr50 controls, but it still does not change the dominant
+density/local-field/Broyden fixed-point boundary.
+
+Previous compact update: HFB-727 fuses the zero-temperature static QP metadata
 packet with the HFB-726 one-block ALambda solve packet when the normal
 even-even GPU scalar path has no blocking/trace/final-canonical side path. The
 wrapper launches the existing one-block static reduction and one-block ALambda

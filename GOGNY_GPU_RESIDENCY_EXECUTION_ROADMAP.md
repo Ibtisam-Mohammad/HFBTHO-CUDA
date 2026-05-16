@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 10:25 UTC
+Last updated: 2026-05-16 10:32 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-727 fuses the zero-temperature static QP
+Latest validation increment: HFB-728 broadens the HFB-727 fused
+static-QP/ALambda packet to nonblocking zero-temperature final-canonical scalar
+passes. The same source wrapper, one-block topology guard, no-trace guard, and
+no-blocking guard remain; only the `icanon==0` restriction was removed after
+HFB-727 showed the remaining separate packets occurred in final/reporting
+passes. Cr50 D1S no-Coulomb remains exact against HFB-727 at `62/62`, sustained
+GPU, `H2D/D2H=0.798/0.812 MiB`, and now emits `931`
+`hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet` copies with no
+remaining separate `hfbdiag.qp_static_zero_temp_reduction_packet` or
+`hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet` labels. Cr50 D1S `icou=-4`
+remains exact at `45/45`, sustained GPU, `H2D/D2H=1.041/1.098 MiB`, and fuses
+all `732` groups. Cr50 D1S T=1.5 remains exact at `31/31` and unchanged on the
+HFB-725 thermal path. This completes the current one-block zero-temperature
+static/ALambda packet fusion for the accepted nonblocking Cr50 controls; HFB-108
+remains blocked by density-normalization completion and the density/local-field/
+Broyden fixed-point boundary.
+
+Previous validation increment: HFB-727 fuses the zero-temperature static QP
 metadata packet with the HFB-726 one-block ALambda solve packet for the normal
 even-even GPU scalar path when no blocking, trace, or final-canonical side path
 needs the old staging. The source deliberately reuses the accepted static

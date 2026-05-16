@@ -8800,7 +8800,8 @@ Contains
 	       zero_temp_static_alambda_fused_ready = .False.
 		       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
 		            small_final_canonical_scalar_metadata_pass) Then
-	          zero_temp_static_alambda_fused_allowed = gpu_scalar_metadata_enabled .And. (icanon == 0) .And. &
+	          zero_temp_static_alambda_fused_allowed = (gpu_scalar_metadata_enabled .Or. &
+	               large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) .And. &
 	               (.Not. switch_on_temperature) .And. (iparenti(it) == 0) .And. &
 	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
 	               (.Not. hfbdiag_trace_enabled_local) .And. &
