@@ -204,6 +204,23 @@ void gpu_copy_integers_h2d(int size, int* h_ptr, int* d_ptr) {
     // CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, sz, cudaMemcpyHostToDevice));
 }
 
+int gpu_copy_integers_d2d(int size, int* d_src, int* d_dst) {
+    size_t sz = (size_t)size * sizeof(int);
+    if (size <= 0) return 1;
+    if (d_src == NULL || d_dst == NULL) {
+        printf("[GPU_COPY_ERROR] D2D integers size=%d bytes=%zu d_src=%p d_dst=%p\n",
+               size, sz, (void*)d_src, (void*)d_dst);
+        return 0;
+    }
+    cudaError_t err = cudaMemcpy(d_dst, d_src, sz, cudaMemcpyDeviceToDevice);
+    if (err != cudaSuccess) {
+        printf("[GPU_ERROR] gpu_copy_integers_d2d FAILED: size=%d d_src=%p d_dst=%p err=%s\n",
+               size, (void*)d_src, (void*)d_dst, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
 static void free_qp_structure_pair_cache() {
     if (d_qp_structure_pair_packet != NULL) {
         cudaFree(d_qp_structure_pair_packet);

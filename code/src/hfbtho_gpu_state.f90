@@ -10,7 +10,7 @@ Module HFBTHO_GPU_State
   Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, &
        gpu_allocate_pinned_double, gpu_free_pinned_double, &
        gpu_copy_matrix_h2d_async, gpu_default_stream_synchronize, &
-       gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
+       gpu_copy_integers_h2d, gpu_copy_integers_d2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
        gpu_copy_qp_structure_pair_h2d, &
        gpu_seed_vhb_constants, &
        gpu_unpack_d1s_compact_fields, gpu_unpack_d1s_no_pair_fields, &
@@ -156,12 +156,60 @@ Module HFBTHO_GPU_State
   Logical, Save :: qp_scalar_metadata_ready(2) = (/ .False., .False. /)
   Logical, Save :: qp_active_tuple_ready(2) = (/ .False., .False. /)
   Logical, Save :: qp_lambda_history_ready(2) = (/ .False., .False. /)
+  Integer(ipr), Save :: qp_structure_cache_owner = 0
+  Integer(ipr), Save :: qp_structure_cache_count = 0
+  Integer(ipr), Allocatable, Save :: qp_structure_cache_kpwi(:), qp_structure_cache_kqp(:)
   Logical, Save :: rkak_ready = .False.
   Logical, Save :: brin_ready = .False.
   Logical, Save :: wdcori_ready = .False.
   Logical, Save :: mesh_ready = .False.
 
 Contains
+
+  Subroutine gpu_state_clear_qp_structure_cache()
+    qp_structure_cache_owner = 0
+    qp_structure_cache_count = 0
+    If (Allocated(qp_structure_cache_kpwi)) Deallocate(qp_structure_cache_kpwi)
+    If (Allocated(qp_structure_cache_kqp)) Deallocate(qp_structure_cache_kqp)
+  End Subroutine gpu_state_clear_qp_structure_cache
+
+  Logical Function gpu_state_qp_structure_cache_matches(owner, nstruct, h_Kpwi, h_Kqp)
+    Integer(ipr), Intent(In) :: owner, nstruct
+    Integer(ipr), Intent(In) :: h_Kpwi(:), h_Kqp(:)
+
+    gpu_state_qp_structure_cache_matches = .False.
+    If (owner < 1 .Or. owner > 2) Return
+    If (nstruct <= 0) Return
+    If (qp_structure_cache_owner /= owner) Return
+    If (qp_structure_cache_count /= nstruct) Return
+    If (.Not. Allocated(qp_structure_cache_kpwi)) Return
+    If (.Not. Allocated(qp_structure_cache_kqp)) Return
+    If (Size(qp_structure_cache_kpwi) < nstruct) Return
+    If (Size(qp_structure_cache_kqp) < nstruct) Return
+    gpu_state_qp_structure_cache_matches = &
+         All(qp_structure_cache_kpwi(1:nstruct) == h_Kpwi(1:nstruct)) .And. &
+         All(qp_structure_cache_kqp(1:nstruct) == h_Kqp(1:nstruct))
+  End Function gpu_state_qp_structure_cache_matches
+
+  Subroutine gpu_state_store_qp_structure_cache(owner, nstruct, h_Kpwi, h_Kqp)
+    Integer(ipr), Intent(In) :: owner, nstruct
+    Integer(ipr), Intent(In) :: h_Kpwi(:), h_Kqp(:)
+
+    If (owner < 1 .Or. owner > 2) Return
+    If (nstruct <= 0) Return
+    If ((.Not. Allocated(qp_structure_cache_kpwi)) .Or. Size(qp_structure_cache_kpwi) < nstruct) Then
+      If (Allocated(qp_structure_cache_kpwi)) Deallocate(qp_structure_cache_kpwi)
+      Allocate(qp_structure_cache_kpwi(nstruct))
+    End If
+    If ((.Not. Allocated(qp_structure_cache_kqp)) .Or. Size(qp_structure_cache_kqp) < nstruct) Then
+      If (Allocated(qp_structure_cache_kqp)) Deallocate(qp_structure_cache_kqp)
+      Allocate(qp_structure_cache_kqp(nstruct))
+    End If
+    qp_structure_cache_kpwi(1:nstruct) = h_Kpwi(1:nstruct)
+    qp_structure_cache_kqp(1:nstruct) = h_Kqp(1:nstruct)
+    qp_structure_cache_count = nstruct
+    qp_structure_cache_owner = owner
+  End Subroutine gpu_state_store_qp_structure_cache
 
   Logical Function gpu_state_density_buffers_ready()
     gpu_state_density_buffers_ready = &
@@ -302,6 +350,7 @@ Contains
     current_nqp = 0
     qp_ready = (/ .False., .False. /)
     qp_structure_ready = (/ .False., .False. /)
+    Call gpu_state_clear_qp_structure_cache()
     qp_temperature_zeroed = (/ .False., .False. /)
     qp_scalar_metadata_ready = (/ .False., .False. /)
     qp_active_tuple_ready = (/ .False., .False. /)
@@ -443,6 +492,7 @@ Contains
     current_nqp = nqp
     qp_ready = (/ .False., .False. /)
     qp_structure_ready = (/ .False., .False. /)
+    Call gpu_state_clear_qp_structure_cache()
     qp_temperature_zeroed = (/ .True., .True. /)
     qp_scalar_metadata_ready = (/ .False., .False. /)
     qp_active_tuple_ready = (/ .False., .False. /)
@@ -828,11 +878,12 @@ Contains
 
     Integer(C_INT) :: c_nuv, c_nqp, c_stage
     Integer(ipr) :: n_uv, n_qp, n_stage
+    Integer(ipr) :: other_it
     Integer(ipr) :: audit_t0
-    Integer(C_INT) :: struct_pair_status
-    Type(C_PTR) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
+    Integer(C_INT) :: struct_pair_status, struct_d2d_status
+    Type(C_PTR) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_Kpwi_other, d_Kqp_other
     Character(Len=64) :: label_base
-    Logical :: keep_structure, upload_structure, thermal_stage_sync
+    Logical :: keep_structure, upload_structure, thermal_stage_sync, structure_reused
 
     If (it < 1 .Or. it > 2) Return
 
@@ -858,12 +909,16 @@ Contains
       d_Kpwi = d_KpwiN_persist
       d_Kqp = d_KqpN_persist
       d_fT = d_fn_T_persist
+      d_Kpwi_other = d_KpwiP_persist
+      d_Kqp_other = d_KqpP_persist
     Else
       d_RVqp = d_RVqpP_persist
       d_RUqp = d_RUqpP_persist
       d_Kpwi = d_KpwiP_persist
       d_Kqp = d_KqpP_persist
       d_fT = d_fp_T_persist
+      d_Kpwi_other = d_KpwiN_persist
+      d_Kqp_other = d_KqpN_persist
     End If
 
     If (thermal_stage_sync) Then
@@ -894,15 +949,30 @@ Contains
     End If
 
     If (upload_structure) Then
-      struct_pair_status = gpu_copy_qp_structure_pair_h2d(c_nqp, h_Kpwi, h_Kqp, d_Kpwi, d_Kqp)
-      If (struct_pair_status == 0_C_INT) Then
-        Call gpu_transfer_audit_begin(audit_t0)
-        Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
-        Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+      structure_reused = .False.
+      other_it = 3 - it
+      If (keep_structure .And. qp_structure_ready(other_it) .And. &
+           gpu_state_qp_structure_cache_matches(other_it, n_qp, h_Kpwi, h_Kqp)) Then
+        struct_d2d_status = gpu_copy_integers_d2d(c_nqp, d_Kpwi_other, d_Kpwi)
+        If (struct_d2d_status == 1_C_INT) &
+             struct_d2d_status = gpu_copy_integers_d2d(c_nqp, d_Kqp_other, d_Kqp)
+        structure_reused = struct_d2d_status == 1_C_INT
+      End If
+      If (structure_reused) Then
+        Call gpu_state_store_qp_structure_cache(it, n_qp, h_Kpwi, h_Kqp)
+      Else
+        struct_pair_status = gpu_copy_qp_structure_pair_h2d(c_nqp, h_Kpwi, h_Kqp, d_Kpwi, d_Kqp)
+        If (struct_pair_status == 1_C_INT) Then
+          Call gpu_state_store_qp_structure_cache(it, n_qp, h_Kpwi, h_Kqp)
+        Else If (struct_pair_status == 0_C_INT) Then
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
+          Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
 
-        Call gpu_transfer_audit_begin(audit_t0)
-        Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
-        Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
+          Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+        End If
       End If
     End If
 
@@ -934,11 +1004,12 @@ Contains
     Integer(ipr), Intent(In), Optional :: active_count
 
     Integer(C_INT) :: c_nuv, c_nqp, c_nstruct
+    Integer(ipr) :: nstruct, other_it
     Integer(ipr) :: audit_t0
-    Integer(C_INT) :: struct_pair_status
-    Type(C_PTR) :: d_Kpwi, d_Kqp, d_fT
+    Integer(C_INT) :: struct_pair_status, struct_d2d_status
+    Type(C_PTR) :: d_Kpwi, d_Kqp, d_fT, d_Kpwi_other, d_Kqp_other
     Character(Len=64) :: label_base
-    Logical :: do_ensure, keep_structure, upload_structure, upload_temperature, keep_scalar_metadata
+    Logical :: do_ensure, keep_structure, upload_structure, upload_temperature, keep_scalar_metadata, structure_reused
 
     If (it < 1 .Or. it > 2) Return
 
@@ -946,6 +1017,7 @@ Contains
     c_nqp = Int(Size(h_Kpwi), C_INT)
     c_nstruct = c_nqp
     If (Present(active_count)) c_nstruct = Int(Max(0_ipr, Min(active_count, Size(h_Kpwi), Size(h_Kqp))), C_INT)
+    nstruct = Int(c_nstruct, ipr)
     do_ensure = .True.
     If (Present(skip_ensure)) do_ensure = .Not. skip_ensure
     If (do_ensure) Call gpu_state_ensure_qp_capacity(c_nuv, c_nqp)
@@ -967,22 +1039,41 @@ Contains
       d_Kpwi = d_KpwiN_persist
       d_Kqp = d_KqpN_persist
       d_fT = d_fn_T_persist
+      d_Kpwi_other = d_KpwiP_persist
+      d_Kqp_other = d_KqpP_persist
     Else
       d_Kpwi = d_KpwiP_persist
       d_Kqp = d_KqpP_persist
       d_fT = d_fp_T_persist
+      d_Kpwi_other = d_KpwiN_persist
+      d_Kqp_other = d_KqpN_persist
     End If
 
     If (upload_structure .And. c_nstruct > 0_C_INT) Then
-      struct_pair_status = gpu_copy_qp_structure_pair_h2d(c_nstruct, h_Kpwi, h_Kqp, d_Kpwi, d_Kqp)
-      If (struct_pair_status == 0_C_INT) Then
-        Call gpu_transfer_audit_begin(audit_t0)
-        Call gpu_copy_integers_h2d(c_nstruct, h_Kpwi, d_Kpwi)
-        Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
+      structure_reused = .False.
+      other_it = 3 - it
+      If (keep_structure .And. qp_structure_ready(other_it) .And. &
+           gpu_state_qp_structure_cache_matches(other_it, nstruct, h_Kpwi, h_Kqp)) Then
+        struct_d2d_status = gpu_copy_integers_d2d(c_nstruct, d_Kpwi_other, d_Kpwi)
+        If (struct_d2d_status == 1_C_INT) &
+             struct_d2d_status = gpu_copy_integers_d2d(c_nstruct, d_Kqp_other, d_Kqp)
+        structure_reused = struct_d2d_status == 1_C_INT
+      End If
+      If (structure_reused) Then
+        Call gpu_state_store_qp_structure_cache(it, nstruct, h_Kpwi, h_Kqp)
+      Else
+        struct_pair_status = gpu_copy_qp_structure_pair_h2d(c_nstruct, h_Kpwi, h_Kqp, d_Kpwi, d_Kqp)
+        If (struct_pair_status == 1_C_INT) Then
+          Call gpu_state_store_qp_structure_cache(it, nstruct, h_Kpwi, h_Kqp)
+        Else If (struct_pair_status == 0_C_INT) Then
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_integers_h2d(c_nstruct, h_Kpwi, d_Kpwi)
+          Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
 
-        Call gpu_transfer_audit_begin(audit_t0)
-        Call gpu_copy_integers_h2d(c_nstruct, h_Kqp, d_Kqp)
-        Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_integers_h2d(c_nstruct, h_Kqp, d_Kqp)
+          Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
+        End If
       End If
     End If
 
@@ -1049,6 +1140,7 @@ Contains
 
     qp_ready = (/ .False., .False. /)
     qp_structure_ready = (/ .False., .False. /)
+    Call gpu_state_clear_qp_structure_cache()
     qp_temperature_zeroed = (/ .False., .False. /)
     qp_scalar_metadata_ready = (/ .False., .False. /)
     rkak_ready = .False.
@@ -1908,6 +2000,7 @@ Contains
     current_nqp = 0
     qp_ready = (/ .False., .False. /)
     qp_structure_ready = (/ .False., .False. /)
+    Call gpu_state_clear_qp_structure_cache()
     qp_temperature_zeroed = (/ .False., .False. /)
     qp_scalar_metadata_ready = (/ .False., .False. /)
     rkak_ready = .False.

@@ -1,0 +1,150 @@
+{
+  "id": "HFB-697",
+  "title": "Reuse identical neutron/proton QP structure metadata by device copy",
+  "date_utc": "2026-05-16",
+  "status": "source-default guarded transfer reduction",
+  "problem": "Guarded thermal D1S runs still uploaded the same Kpwi/Kqp structure packet once per isospin at startup. HFB-696 made this visible as two qp.K_struct_pair H2D copies in iteration 1.",
+  "physics_boundary": {
+    "accepted": "Only reuse structure when the current host Kpwi/Kqp arrays exactly match the cached opposite-isospin host structure and the opposite-isospin device structure is marked ready.",
+    "fallback": "If the structures differ, the cache is stale, D2D fails, or the original packed upload fails, execution falls back to the existing host-to-device path.",
+    "reason": "Kpwi/Kqp are metadata/index maps, not physics amplitudes. The change does not reuse occupations, eigenvalues, V/U amplitudes, densities, fields, or Broyden vectors."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added a C binding for gpu_copy_integers_d2d."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added gpu_copy_integers_d2d as a checked cudaMemcpyDeviceToDevice integer copy."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_state.f90",
+      "summary": "Added a host-side QP-structure cache and guarded D2D reuse in both full QP sync and metadata-only QP sync paths."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added policy coverage for the D2D reuse bridge, cache guard, and preservation of the original packed-upload fallback."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-697 as a real but small H2D reduction on guarded thermal cases and a safe zero-temperature icou=-4 regression."
+    }
+  ],
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 152,
+      "elapsed": "0:01.71",
+      "reported_unittest_time": "4.480s",
+      "maxrss_kb": 31060
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:22.05",
+      "maxrss_kb": 623584,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2095) unused iz_abdc after line shift."
+    }
+  ],
+  "accepted_evidence": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb696_cr50_t15_transfer_accounting_20260516/gpu-audit --output-root audit_runs/hfb697_cr50_t15_qp_structure_d2d_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb696_cr50_t15_transfer_accounting_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb697_cr50_t15_qp_structure_d2d_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 6.3,
+        "wrapper_elapsed": "0:08.23",
+        "wrapper_maxrss_kb": 359272
+      },
+      "transfer_change": "qp.K_struct_pair 2x -> 1x; H2D 0.005 -> 0.003 MiB"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb694_cr50_t30_tiny_full_packet_20260516/gpu-audit --output-root audit_runs/hfb697_cr50_t30_qp_structure_d2d_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb694_cr50_t30_tiny_full_packet_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb697_cr50_t30_qp_structure_d2d_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "29/29",
+        "row_status": 0,
+        "energy": -515.114182,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 5.7,
+        "wrapper_elapsed": "0:08.12",
+        "wrapper_maxrss_kb": 359272
+      },
+      "transfer_change": "qp.K_struct_pair 2x -> 1x"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb694_ca48_weakpair_regression_20260516/gpu-audit --output-root audit_runs/hfb697_ca48_weakpair_qp_structure_d2d_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb694_ca48_weakpair_regression_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb697_ca48_weakpair_qp_structure_d2d_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/34",
+        "row_status": 0,
+        "energy": -495.609384,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.077,
+        "solver_elapsed_sec": 7.6,
+        "wrapper_elapsed": "0:09.66",
+        "wrapper_maxrss_kb": 362788
+      },
+      "transfer_change": "qp.K_struct_pair 2x -> 1x; H2D 0.005 -> 0.003 MiB"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb693_cr50_icoum4_default_guard_20260516/gpu-audit --output-root audit_runs/hfb697_cr50_icoum4_qp_structure_d2d_guard_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb693_cr50_icoum4_default_guard_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb697_cr50_icoum4_qp_structure_d2d_guard_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.041,
+        "d2h_mib": 1.064,
+        "solver_elapsed_sec": 10.5,
+        "wrapper_elapsed": "0:09.48",
+        "wrapper_maxrss_kb": 372680
+      },
+      "interpretation": "The sensitive zero-temperature Coulomb-Gaussian guard remains exact; the structure reuse does not promote the rejected thermal/global Broyden path."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA Error|GPU_ERROR|CUSOLVER Error|fatal|NaN|nan|ERRORS IN HFBTHO_SOLVER|error_flag\" <run.log/hfbtho.out/stderr.log for HFB-697 accepted runs>",
+    "result": "no matches"
+  },
+  "next_steps": [
+    "The dominant thermal D2H label is still final-output hfbdiag.small_final_packet_bulk.",
+    "Do not remove that packet until Canonical/reporting has a CPU-equivalent device contract.",
+    "Remaining hot-loop transfer reductions are now smaller than final/reporting publication for the validated thermal envelope."
+  ]
+}

@@ -1283,6 +1283,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_transfer_audit_record_c(direction_code", kernels)
         self.assertIn('strcmp(direction, "H2D") == 0', kernels)
 
+    def test_qp_structure_metadata_reuses_identical_isospin_structure_on_device(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("Function gpu_copy_integers_d2d", bridge)
+        self.assertIn("int gpu_copy_integers_d2d", kernels)
+        self.assertIn("qp_structure_cache_owner", state)
+        self.assertIn("gpu_state_qp_structure_cache_matches", state)
+        self.assertIn("gpu_state_store_qp_structure_cache", state)
+        self.assertIn("keep_structure .And. qp_structure_ready(other_it)", state)
+        self.assertIn("struct_d2d_status = gpu_copy_integers_d2d(c_nstruct", state)
+        self.assertIn("struct_d2d_status = gpu_copy_integers_d2d(c_nqp", state)
+
     def test_thermal_rkak_device_build_is_default_enabled_but_overridable(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         init_body = utilities.split("Subroutine init_thermal_rkak_device_build()", 1)[1].split(
