@@ -3965,6 +3965,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_qp_static_zero_temp_alambda_pair", reductions)
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb753_force_family_iter_j_is_source_default_under_existing_probe_chain(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("hfb753_force_family_iter_j_source_default", solver)
+        self.assertIn("Trim(skyrme) /= 'D1S'", solver)
+        self.assertIn("hfb742_force_family_trajectory_probe_is_enabled() .And. &", solver)
+        self.assertIn("hfb744_force_family_scalar_host_packet_is_enabled() .And. &", solver)
+        self.assertIn("hfb745_force_family_scalar_host_packet_bulk_is_enabled() .And. &", solver)
+        self.assertIn("hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &", solver)
+        self.assertIn("hfb747_force_family_final_packet_is_enabled()", solver)
+        self.assertIn("If(hfb753_force_family_iter_j_source_default .And. (.Not. lpr)) average_J = .False.", solver)
+
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

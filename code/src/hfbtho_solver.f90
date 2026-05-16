@@ -26375,7 +26375,11 @@ Contains
 	                                 block_hfbdiag_wel_device_rkak_is_enabled, &
 	                                 block_hfbdiag_wel_device_densit_is_enabled, &
 	                                 block_hfbdiag_wel_device_expect_is_enabled, &
-	                                 hfb742_force_family_trajectory_probe_is_enabled
+	                                 hfb742_force_family_trajectory_probe_is_enabled, &
+	                                 hfb744_force_family_scalar_host_packet_is_enabled, &
+	                                 hfb745_force_family_scalar_host_packet_bulk_is_enabled, &
+	                                 hfb746_force_family_scalar_pair_bulk_is_enabled, &
+	                                 hfb747_force_family_final_packet_is_enabled
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
@@ -26453,6 +26457,7 @@ Contains
     Logical :: large_d1s_nocoul_expect_source_default
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: non_d1s_builtin_force_cpu_boundary
+    Logical :: hfb753_force_family_iter_j_source_default
     Logical :: gogny_finite_coulomb_trace_ready
     Logical :: thermal_hfbdiag_densit_gpu_active
     Logical :: read_wel_full_device_loop_active
@@ -26474,6 +26479,16 @@ Contains
          (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb753_force_family_iter_j_source_default = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
+         (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         hfb744_force_family_scalar_host_packet_is_enabled() .And. &
+         hfb745_force_family_scalar_host_packet_bulk_is_enabled() .And. &
+         hfb746_force_family_scalar_pair_bulk_is_enabled() .And. &
+         hfb747_force_family_final_packet_is_enabled()
     average_J=.True.
     ! <J^2> is a reporting observable and is not used to drive the
     ! self-consistent iteration. Keep historical behavior by default; allow an
@@ -26481,6 +26496,7 @@ Contains
     ! expect() calls.
     If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.
     If(large_d1s_nocoul_expect_source_default .And. (.Not. lpr)) average_J = .False.
+    If(hfb753_force_family_iter_j_source_default .And. (.Not. lpr)) average_J = .False.
     If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
          hfb655_small_nocoul_final_packet_default_is_enabled() .And. &

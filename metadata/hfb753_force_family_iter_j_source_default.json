@@ -1,0 +1,150 @@
+{
+  "hfb": 753,
+  "title": "Source-default non-D1S force-family iterative J reporting skip",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-753 makes the existing non-final <J^2> reporting skip source-default only inside the already guarded non-D1S force-family GPU diagnostic chain. This removes iterative multipole.jx_from_rkak D2H synchronizations without changing the CPU-owned density/field fixed-point boundary or final/reporting J observables.",
+  "physics_assumption": "<J^2> is a reporting observable in expect() and is not used to drive the self-consistent iteration. HFB-753 keeps final lpr reporting unchanged and only suppresses non-final J work when the same HFB742/HFB744/HFB745/HFB746/HFB747 force-family device-J authority chain is active.",
+  "scope": {
+    "source_default": true,
+    "requires_existing_gates": [
+      "HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE",
+      "HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET",
+      "HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK",
+      "HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK",
+      "HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET"
+    ],
+    "excluded": [
+      "D1S paths",
+      "Coulomb-Gaussian paths",
+      "finite temperature",
+      "READ/WEL/restart",
+      "blocking",
+      "constraints/projection/collective/fission"
+    ]
+  },
+  "source_changes": [
+    "Added hfb753_force_family_iter_j_source_default in expect() under the existing non-D1S force-family probe envelope.",
+    "When that source-default condition is active and lpr is false, average_J is set false just like the explicit HFBTHO_EXPECT_SKIP_ITER_J validation switch.",
+    "Added a policy regression test proving the source-default skip stays tied to the HFB742/HFB744/HFB745/HFB746/HFB747 chain."
+  ],
+  "validation": {
+    "commands": {
+      "policy": "/usr/bin/time -f 'HFB753_POLICY wall=%e maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -f 'HFB753_BUILD wall=%E maxrss_kb=%M' make -C code/src gpu",
+      "d1": "/usr/bin/time -f 'HFB753_D1_SOURCE_DEFAULT wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb753-source-default-d1 --log-root audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb753_force_family_iter_j_source_default_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1 --env HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK=1",
+      "d1p": "/usr/bin/time -f 'HFB753_D1P_SOURCE_DEFAULT wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb753-source-default-d1p --log-root audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb753_force_family_iter_j_source_default_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1 --env HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK=1",
+      "d1n": "/usr/bin/time -f 'HFB753_D1N_SOURCE_DEFAULT wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb753-source-default-d1n --log-root audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb753_force_family_iter_j_source_default_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1 --env HFBTHO_HFB751_FORCE_FAMILY_ZERO_PAIRING_ALAMBDA_PAIR_BULK=1 --env HFBTHO_HFB752_FORCE_FAMILY_STATIC_ALAMBDA_PAIR_BULK=1"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 186,
+      "elapsed_seconds": 2.437
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:21.89",
+      "maxrss_kb": 658552,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.1,
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.932676e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 60.5,
+        "gpu_max_util_pct": 72,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.240,
+        "transfer_time_sec": 0.576030,
+        "jx_d2h_calls": 1,
+        "jx_d2h_seconds": 0.002003
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 14.8,
+        "energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.023182e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 60.6,
+        "gpu_max_util_pct": 72,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.239,
+        "transfer_time_sec": 0.571320,
+        "jx_d2h_calls": 1,
+        "jx_d2h_seconds": 0.001524
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.6,
+        "energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 63.9,
+        "gpu_max_util_pct": 73,
+        "gpu_burst_count": 1,
+        "H2D_MiB": 1.889,
+        "D2H_MiB": 9.339,
+        "transfer_time_sec": 0.676999,
+        "jx_d2h_calls": 1,
+        "jx_d2h_seconds": 0.001564
+      }
+    ],
+    "fatal_marker_scan": {
+      "status": "passed",
+      "patterns": "CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "roots": [
+        "audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "audit_runs/hfb753_force_family_iter_j_source_default_20260516/gpu-audit/cr50_d1n_n08_nocoul"
+      ]
+    }
+  },
+  "transfer_delta_vs_hfb752": {
+    "cr50_d1": {
+      "jx_calls_before": 24,
+      "jx_calls_after": 1,
+      "jx_seconds_before": 0.040498,
+      "jx_seconds_after": 0.002003,
+      "transfer_time_sec_before": 0.608991,
+      "transfer_time_sec_after": 0.576030
+    },
+    "cr50_d1p": {
+      "jx_calls_before": 24,
+      "jx_calls_after": 1,
+      "jx_seconds_before": 0.039538,
+      "jx_seconds_after": 0.001524,
+      "transfer_time_sec_before": 0.607606,
+      "transfer_time_sec_after": 0.571320
+    },
+    "cr50_d1n": {
+      "jx_calls_before": 28,
+      "jx_calls_after": 1,
+      "jx_seconds_before": 0.045546,
+      "jx_seconds_after": 0.001564,
+      "transfer_time_sec_before": 0.704859,
+      "transfer_time_sec_after": 0.676999
+    }
+  },
+  "remaining_boundaries": [
+    "Full density host publication is still dominant: densit.full_bulk_with_norm_sums remains 6.446/6.446/7.520 MiB for D1/D1p/D1N.",
+    "CPU Broyden/mixing still owns gamdel.brin_cpu_mix H2D.",
+    "HFB-753 is synchronization cleanup and does not promote non-D1S force-family residency."
+  ]
+}

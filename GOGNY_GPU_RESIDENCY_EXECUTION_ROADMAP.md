@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 16:10 UTC
+Last updated: 2026-05-16 16:23 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-752 adds a default-off fused static-scalar and
+Latest validation increment: HFB-753 makes non-final `<J^2>` reporting skips
+source-default inside the existing HFB742/HFB744/HFB745/HFB746/HFB747
+non-D1S force-family GPU diagnostic chain. This does not change final
+observables or self-consistent fixed-point physics: final/reporting J is still
+computed, and the density/field CPU authority boundary remains intact. Cr50
+D1/D1p/D1N no-Coulomb remain exact against CPU (`24/24`, `24/24`, `28/28`)
+with final-observable max diff `1.933e-12`, `1.023e-12`, and `0`. The
+`multipole.jx_from_rkak` D2H label drops from HFB752 `24/24/28` calls to one
+final/reporting call for all three cases, and total audited transfer time drops
+from HFB752 `0.609/0.608/0.705 s` to HFB753 `0.576/0.571/0.677 s`. This is
+synchronization cleanup under the unpromoted force-family probe chain, not
+publication promotion. Evidence:
+`metadata/hfb753_force_family_iter_j_source_default.json`.
+
+Previous validation increment: HFB-752 adds a default-off fused static-scalar and
 ALambda selected-energy packet for the small non-D1S zero-pairing
 normalization path. It keeps the HFB751 physics formula and static metadata
 semantics, but computes `sum_pn`, `emin`, `alnorm`, `e_ntz`, and `e_ntz_next`
