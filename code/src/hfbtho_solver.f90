@@ -3135,7 +3135,8 @@ Contains
   Subroutine hfbdiag(it,icanon)
     Use UNEDF, Only : finite_range, coulomb_gaussian
     Use, Intrinsic :: IEEE_ARITHMETIC
-    Use HFBTHO_multipole_moments, Only : numberCons
+    Use HFBTHO_multipole_moments, Only : numberCons, thermal_packet_device_j_reset, &
+                                         thermal_packet_device_j_capture
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
                                              thermal_device_ft_is_enabled, thermal_device_ft_trace_is_enabled, &
@@ -3526,6 +3527,7 @@ Contains
     block_qp_device_block_ready = .False.
     block_qp_norm_bridge_active = .False.
     block_qp_norm_cpu_input_active = .False.
+    If(it == 1) Call thermal_packet_device_j_reset()
     blocking_hfbdiag_gpu_optin = .False.
     qpvec_device_sync_enabled = .False.
     qpvec_column_shadow_enabled = .False.
@@ -6753,6 +6755,15 @@ Contains
 		          Else
 		             Call gpu_transfer_audit_end('hfbdiag.small_final_packet_bulk', 'D2H', &
 		                  Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
+		          End If
+		          If(switch_on_temperature .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		               (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
+		               (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+		               (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
+		               (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+		               hfb680_thermal_final_packet_is_enabled()) Then
+		             Call thermal_packet_device_j_capture(it, d_small_final_packet_bulk, &
+		                  Abs(ept(it)) >= 0.0001_pr)
 		          End If
 		          small_final_canonical_packet_bulk_ready = .True.
 		       End If

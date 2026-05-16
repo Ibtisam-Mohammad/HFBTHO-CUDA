@@ -941,6 +941,98 @@ __device__ double jx_aux_value(
     return sum;
 }
 
+__device__ long long jx_thermal_packet_block_offset(
+    int block,
+    int paired,
+    const int* d_id
+) {
+    long long offset = 0;
+    for (int ib = 0; ib < block; ++ib) {
+        int nd = d_id[ib];
+        long long tri = (long long)nd * (long long)(nd + 1) / 2LL;
+        if (paired != 0) {
+            if (nd < 3) {
+                offset += 2LL * (long long)nd * (long long)nd + 8LL * (long long)nd;
+            } else {
+                offset += (long long)nd * (long long)(nd + 10);
+            }
+        } else {
+            offset += tri + (long long)nd * (long long)nd + 7LL * (long long)nd;
+        }
+    }
+    return offset;
+}
+
+__device__ double jx_thermal_packet_matrix_value(
+    int nb,
+    int paired,
+    int matrix_kind,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_packet,
+    int row0,
+    int col0
+) {
+    int block = -1;
+    int local_row = -1;
+    int local_col = -1;
+
+    for (int ib = 0; ib < nb; ++ib) {
+        int start = d_ia[ib];
+        int nd = d_id[ib];
+        if (row0 >= start && row0 < start + nd) {
+            block = ib;
+            local_row = row0 - start;
+            break;
+        }
+    }
+    if (block < 0) return 0.0;
+
+    int start = d_ia[block];
+    int nd = d_id[block];
+    if (col0 < start || col0 >= start + nd) return 0.0;
+    local_col = col0 - start;
+
+    int hi = (local_row > local_col) ? local_row : local_col;
+    int lo = (local_row > local_col) ? local_col : local_row;
+    long long tri_idx = (long long)hi * (long long)(hi + 1) / 2LL + (long long)lo;
+    long long tri = (long long)nd * (long long)(nd + 1) / 2LL;
+    long long offset = jx_thermal_packet_block_offset(block, paired, d_id);
+
+    if (matrix_kind == 0) {
+        return 0.5 * d_packet[offset + tri_idx];
+    }
+
+    if (paired == 0) return 0.0;
+
+    long long kappa_offset = (nd < 3) ? (tri + (long long)nd * (long long)nd) : tri;
+    return -d_packet[offset + kappa_offset + tri_idx];
+}
+
+__device__ double jx_thermal_packet_aux_value(
+    int nnz,
+    int nb,
+    int paired,
+    int matrix_kind,
+    const int* d_jx_row,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_packet,
+    int row0,
+    int col0
+) {
+    double sum = 0.0;
+    for (int e = 0; e < nnz; ++e) {
+        if (d_jx_row[e] == row0) {
+            sum += d_jx_val[e] * jx_thermal_packet_matrix_value(
+                nb, paired, matrix_kind, d_id, d_ia, d_packet, d_jx_col[e], col0);
+        }
+    }
+    return sum;
+}
+
 __global__ void k_jx_from_rkak_reduce(
     int nt,
     int nb,
@@ -980,6 +1072,66 @@ __global__ void k_jx_from_rkak_reduce(
             double aux_ji = jx_aux_value(
                 nnz, nb, nbx, ld_rk, isospin, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
                 d_id, d_ia, d_rk, d_ak, j, i);
+            trace_aux_aux += aux_ij * aux_ji;
+        }
+    }
+
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    sdata[tid] = trace_jx_aux;
+    sdata[blockDim.x + tid] = trace_aux_aux;
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            sdata[tid] += sdata[tid + s];
+            sdata[blockDim.x + tid] += sdata[blockDim.x + tid + s];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        atomicAdd(&d_traces[0], sdata[0]);
+        atomicAdd(&d_traces[1], sdata[blockDim.x]);
+    }
+}
+
+__global__ void k_jx_from_thermal_packet_reduce(
+    int nt,
+    int nb,
+    int nnz,
+    int paired,
+    int matrix_kind,
+    const int* d_jx_row,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_packet,
+    double* d_traces
+) {
+    long long total = (long long)nnz + (long long)nt * (long long)nt;
+    long long stride = (long long)blockDim.x * (long long)gridDim.x;
+    double trace_jx_aux = 0.0;
+    double trace_aux_aux = 0.0;
+
+    for (long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += stride) {
+        if (idx < nnz) {
+            int e = (int)idx;
+            double aux = jx_thermal_packet_aux_value(
+                nnz, nb, paired, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                d_id, d_ia, d_packet, d_jx_col[e], d_jx_row[e]);
+            trace_jx_aux += d_jx_val[e] * aux;
+        } else {
+            long long dense = idx - nnz;
+            int i = (int)(dense % nt);
+            int j = (int)(dense / nt);
+            double aux_ij = jx_thermal_packet_aux_value(
+                nnz, nb, paired, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                d_id, d_ia, d_packet, i, j);
+            double aux_ji = jx_thermal_packet_aux_value(
+                nnz, nb, paired, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                d_id, d_ia, d_packet, j, i);
             trace_aux_aux += aux_ij * aux_ji;
         }
     }
@@ -2381,6 +2533,122 @@ extern "C" {
         out_vals[1] = 2.0 * (traces[4] - traces[5]);
         out_vals[2] = 2.0 * traces[3];
         out_vals[3] = 2.0 * traces[7];
+    }
+
+    void gpu_jx_from_thermal_packet_reductions(int nt, int nb, int nnz, int paired,
+                                               const int* h_jx_row0, const int* h_jx_col0,
+                                               const double* h_jx_val, const int* h_id, const int* h_ia,
+                                               double* d_packet, double* out_vals, int* info) {
+        if (info != nullptr) *info = 0;
+        if (out_vals != nullptr) {
+            out_vals[0] = 0.0;
+            out_vals[1] = 0.0;
+        }
+        if (info == nullptr || out_vals == nullptr || nt <= 0 || nb <= 0 || nnz <= 0 ||
+            h_jx_row0 == nullptr || h_jx_col0 == nullptr || h_jx_val == nullptr ||
+            h_id == nullptr || h_ia == nullptr || d_packet == nullptr) {
+            if (info != nullptr) *info = -1;
+            return;
+        }
+
+        const size_t jx_int_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb;
+        if (!gpu_jx_packet_buffer(jx_int_count, (size_t)nnz) ||
+            gpu_expect_device_buffer(&d_jx_trace_cached, &d_jx_trace_count_cached, 4, "jx thermal packet traces") == nullptr) {
+            *info = -2;
+            return;
+        }
+        d_jx_row_cached = reinterpret_cast<int*>(d_jx_packet_cached);
+        d_jx_col_cached = d_jx_row_cached + nnz;
+        d_jx_id_cached = d_jx_row_cached + 2 * nnz;
+        d_jx_ia_cached = d_jx_row_cached + 2 * nnz + nb;
+        d_jx_val_cached = reinterpret_cast<double*>(d_jx_packet_cached + jx_packet_val_offset_cached);
+
+        const int packet_signature_mode = (paired != 0) ? 1 : 0;
+        unsigned long long cache_signature = gpu_jx_cache_signature(
+            nt, nb, packet_signature_mode, 0, nnz, h_jx_row0, h_jx_col0, h_jx_val, h_id, h_ia);
+        double t0 = 0.0;
+        bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt || jx_cache_nb != nb ||
+            jx_cache_nbx != packet_signature_mode || jx_cache_ld_rk != 0 || jx_cache_nnz != nnz ||
+            jx_cache_signature != cache_signature;
+        cudaError_t err = cudaSuccess;
+        if (refresh_cache) {
+            int* h_jx_int_packet = reinterpret_cast<int*>(h_jx_packet_cached);
+            int* h_jx_col_packet = h_jx_int_packet + nnz;
+            int* h_jx_id_packet = h_jx_int_packet + 2 * nnz;
+            int* h_jx_ia_packet = h_jx_int_packet + 2 * nnz + nb;
+            double* h_jx_val_packet = reinterpret_cast<double*>(h_jx_packet_cached + jx_packet_val_offset_cached);
+
+            memcpy(h_jx_int_packet, h_jx_row0, (size_t)nnz * sizeof(int));
+            memcpy(h_jx_col_packet, h_jx_col0, (size_t)nnz * sizeof(int));
+            memcpy(h_jx_id_packet, h_id, (size_t)nb * sizeof(int));
+            memcpy(h_jx_ia_packet, h_ia, (size_t)nb * sizeof(int));
+            memcpy(h_jx_val_packet, h_jx_val, (size_t)nnz * sizeof(double));
+
+            t0 = gpu_audit_seconds_now_c();
+            err = cudaMemcpy(d_jx_packet_cached, h_jx_packet_cached, jx_packet_bytes_active,
+                             cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.packet",
+                                       jx_packet_bytes_active,
+                                       gpu_audit_seconds_now_c() - t0);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: thermal packet jx metadata/value cache copy failed: %s\n",
+                        cudaGetErrorString(err));
+                *info = -3;
+                return;
+            }
+
+            jx_cache_nt = nt;
+            jx_cache_nb = nb;
+            jx_cache_nbx = packet_signature_mode;
+            jx_cache_ld_rk = 0;
+            jx_cache_nnz = nnz;
+            jx_cache_signature = cache_signature;
+            jx_cache_ready = true;
+        }
+
+        err = cudaMemset(d_jx_trace_cached, 0, 4 * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: thermal packet jx trace memset failed: %s\n",
+                    cudaGetErrorString(err));
+            *info = -6;
+            return;
+        }
+
+        const int threads = 128;
+        int blocks = (int)(((long long)nnz + (long long)nt * (long long)nt + threads - 1) / threads);
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+        const size_t shared_bytes = (size_t)2 * (size_t)threads * sizeof(double);
+
+        for (int kind = 0; kind <= 1; ++kind) {
+            double* d_trace_pair = d_jx_trace_cached + 2 * kind;
+            k_jx_from_thermal_packet_reduce<<<blocks, threads, shared_bytes>>>(
+                nt, nb, nnz, packet_signature_mode, kind, d_jx_row_cached, d_jx_col_cached,
+                d_jx_val_cached, d_jx_id_cached, d_jx_ia_cached, d_packet, d_trace_pair);
+            err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: thermal packet jx reduction launch failed: %s\n",
+                        cudaGetErrorString(err));
+                *info = -7;
+                return;
+            }
+        }
+
+        double traces[4] = {0.0, 0.0, 0.0, 0.0};
+        t0 = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(traces, d_jx_trace_cached, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_transfer_audit_print_c("D2H", "multipole.jx_from_thermal_packet",
+                                   4 * sizeof(double),
+                                   gpu_audit_seconds_now_c() - t0);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: thermal packet jx result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            *info = -8;
+            return;
+        }
+
+        out_vals[0] = 2.0 * (traces[0] - traces[1]);
+        out_vals[1] = 2.0 * traces[3];
     }
 
     void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {

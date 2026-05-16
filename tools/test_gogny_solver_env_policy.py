@@ -3066,6 +3066,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", policy)
         self.assertIn("j_device_rkak = .True.", multipole)
 
+    def test_hfb713_thermal_packet_device_j_uses_final_packet_semantics(self) -> None:
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("gpu_jx_from_thermal_packet_reductions", bridge)
+        self.assertIn("k_jx_from_thermal_packet_reduce", reductions)
+        self.assertIn("jx_thermal_packet_matrix_value", reductions)
+        self.assertIn('"multipole.jx_from_thermal_packet"', reductions)
+        self.assertIn("thermal_packet_device_j_reset", multipole)
+        self.assertIn("thermal_packet_device_j_capture", multipole)
+        self.assertIn("All(thermal_packet_device_j_ready)", multipole)
+        self.assertIn("thermal_packet_device_j_rho(1)", multipole)
+        self.assertIn("thermal_packet_device_j_kappa(2)", multipole)
+        self.assertIn("Call thermal_packet_device_j_capture(it, d_small_final_packet_bulk", solver)
+        self.assertIn("switch_on_temperature .And. finite_range .And. (Trim(skyrme) == 'D1S')", solver)
+        self.assertIn("hfb680_thermal_final_packet_is_enabled()) Then", solver)
+        self.assertIn("Abs(ept(it)) >= 0.0001_pr", solver)
+
     def test_hfb484_small_final_metadata_fuses_pn_eval_copy(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

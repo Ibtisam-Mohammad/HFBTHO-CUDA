@@ -1,0 +1,61 @@
+{
+  "id": "HFB-713",
+  "title": "Compute finite-temperature final J from the resident thermal final packet",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "problem": "HFB-712 proved that enabling final J from resident d_rk/d_ak for D1S finite-temperature no-Coulomb runs gives the wrong final-reporting physics even when rows and energy match. The accepted HFB-680 thermal final packet already carries the legacy final-reporting rho/kappa semantics, so any device final-J ownership must consume that packet rather than the thermal rk/ak density arrays.",
+  "implementation": [
+    "Added gpu_jx_from_thermal_packet_reductions in hfbtho_gpu_reductions.cu with a packet-aware J reducer for compact AK, tiny full-AK, and weak-pair no-AK thermal packet layouts.",
+    "Added the C binding in hfbtho_gpu_bridge.f90.",
+    "Added thermal_packet_device_j_reset and thermal_packet_device_j_capture in HFBTHO_multipole_moments so hfbdiag can capture per-isospin final J from d_small_final_packet_bulk before host decode.",
+    "Changed J_computeValue to use the captured packet-derived device values only inside the guarded finite-temperature D1S no-Coulomb HFB-680 envelope, ahead of the rejected resident-rk/ak override.",
+    "Kept the zero-temperature path inert; non-thermal runs do not emit the thermal packet J audit label."
+  ],
+  "physics_contract": {
+    "rho": "Use 0.5 * packet_rho, matching host J_computeValue after packet decode to rk.",
+    "kappa": "Use -packet_ak for paired packets and 0 for weak-pair no-AK packets, matching host J_computeValue after packet decode to ak.",
+    "scope": "finite_range D1S, icou=0, no Coulomb Gaussian, n00<=12, finite temperature, no WEL, no constraints, no blocking, no fit, no collective inertia, no fission fragments, HFB680 thermal final packet enabled"
+  },
+  "validation": [
+    {
+      "name": "policy_static",
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "153 tests passed in 1.774s"
+    },
+    {
+      "name": "gpu_build",
+      "command": "make -C code/src USE_GPU=1 -j1 hfbtho_gpu",
+      "result": "build/link succeeded after correcting the hfbdiag module USE binding"
+    },
+    {
+      "name": "cr50_t15",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb712_cr50_t15_temp_guard_fix_20260516/gpu-audit --output-root audit_runs/hfb713_cr50_t15_thermal_packet_j_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=31/31; energy_diff=0; final_observable_diff=0; gpu=sustained; H2D/D2H=0.022/0.064 MiB; wrapper=0:08.51; max_rss=401624 KB",
+      "transfer_evidence": "multipole.jx_cache.packet H2D 1x/0.018 MiB; multipole.jx_from_thermal_packet D2H 2x/tiny"
+    },
+    {
+      "name": "cr50_t30",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb712_cr50_t30_temp_guard_fix_20260516/gpu-audit --output-root audit_runs/hfb713_cr50_t30_thermal_packet_j_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=29/29; energy_diff=0; final_observable_diff=0; gpu=sustained; H2D/D2H=0.022/0.064 MiB; wrapper=0:07.21; max_rss=360660 KB",
+      "transfer_evidence": "multipole.jx_cache.packet H2D 1x/0.018 MiB; multipole.jx_from_thermal_packet D2H 2x/tiny"
+    },
+    {
+      "name": "ca48_weakpair",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb712_ca48_weakpair_temp_guard_fix_20260516/gpu-audit --output-root audit_runs/hfb713_ca48_weakpair_thermal_packet_j_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=34/34; energy_diff=0; final_observable_diff=0; gpu=sustained; H2D/D2H=0.022/0.077 MiB; wrapper=0:09.70; max_rss=360140 KB",
+      "transfer_evidence": "multipole.jx_cache.packet H2D 1x/0.018 MiB; multipole.jx_from_thermal_packet D2H 2x/tiny"
+    },
+    {
+      "name": "cr50_zero_temp_nocoul_regression",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb712_cr50_nocoul_guard_regression_20260516/gpu-audit --output-root audit_runs/hfb713_cr50_nocoul_thermal_j_regression_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "result": "ended_without_errors; rows=62/62; energy_diff=0; final_observable_diff=0; gpu=sustained; H2D/D2H=0.798/0.772 MiB; wrapper=0:14.51; max_rss=365968 KB",
+      "transfer_evidence": "no multipole.jx_from_thermal_packet label, confirming thermal-only activation"
+    }
+  ],
+  "interpretation": "This is correctness-preserving device ownership of thermal final J, not yet a net transfer reduction. It deliberately adds one small J metadata H2D cache copy and two tiny J-result D2H copies while keeping the full final packet D2H in place. The value is that the next thermal packet narrowing can remove host rho/ak publication without reusing the rejected resident d_rk/d_ak semantics.",
+  "next_steps": [
+    "Use the exact packet-derived device J path as the guard for a thermal no-rho/no-ak final packet narrowing.",
+    "Preserve HFB-680 final-reporting semantics for all compact/full/no-AK thermal layouts.",
+    "After narrowing, rerun the same Cr50 T=1.5, Cr50 T=3.0, Ca48 weak-pair, and zero-temperature no-Coulomb regressions."
+  ]
+}

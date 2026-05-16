@@ -117,7 +117,8 @@ Module HFBTHO_multipole_moments
   Implicit None
 
   Public moments_setUnits,moments_computeValue,moments_valueMesh,moments_computeField, &
-         moments_expectation,J_computeValue
+         moments_expectation,J_computeValue,thermal_packet_device_j_reset, &
+         thermal_packet_device_j_capture
 
   Private calc_lx_tot
 
@@ -131,6 +132,9 @@ Module HFBTHO_multipole_moments
   Real(pr), Save :: jx_tot_cache_bz = -one, jx_tot_cache_bp = -one
   Integer(ipr), Allocatable, Save :: jx_tot_cache_row(:), jx_tot_cache_col(:)
   Real(pr), Allocatable, Save :: jx_tot_cache_val(:)
+  Logical, Dimension(2), Save :: thermal_packet_device_j_ready = .False.
+  Real(pr), Dimension(2), Save :: thermal_packet_device_j_rho = zero
+  Real(pr), Dimension(2), Save :: thermal_packet_device_j_kappa = zero
 
 Contains
   !=======================================================================
@@ -342,6 +346,67 @@ Contains
 
   End Subroutine moments_expectation
   !=====================================================
+  !> Reset cached device-side final-J values decoded from a resident thermal packet.
+  !=====================================================
+  Subroutine thermal_packet_device_j_reset()
+    thermal_packet_device_j_ready = .False.
+    thermal_packet_device_j_rho = zero
+    thermal_packet_device_j_kappa = zero
+  End Subroutine thermal_packet_device_j_reset
+  !=====================================================
+  !> Capture \f$\langle J_x^2\rangle\f$ from the resident thermal final packet.
+  !=====================================================
+  Subroutine thermal_packet_device_j_capture(it, d_packet, paired)
+    Use HFBTHO, Only : nb,id,ia,nt
+    Use, Intrinsic :: ISO_C_BINDING, Only : C_PTR, C_INT, C_DOUBLE, C_ASSOCIATED
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_jx_from_thermal_packet_reductions
+#endif
+
+    Integer(ipr), Intent(In) :: it
+    Type(C_PTR), Intent(In) :: d_packet
+    Logical, Intent(In) :: paired
+#if(USE_GPU==1)
+    Integer(C_INT), Allocatable :: jx_row0_c(:), jx_col0_c(:), id_c(:), ia_c(:)
+    Real(C_DOUBLE), Allocatable :: jx_val_c(:)
+    Real(C_DOUBLE) :: j_device_out(2)
+    Integer(C_INT) :: j_device_info, paired_c
+#endif
+
+    If(it < 1 .Or. it > 2) Return
+    thermal_packet_device_j_ready(it) = .False.
+    thermal_packet_device_j_rho(it) = zero
+    thermal_packet_device_j_kappa(it) = zero
+
+#if(USE_GPU==1)
+    If(.Not. C_ASSOCIATED(d_packet)) Return
+
+    Call ensure_jx_tot_cache()
+    If(jx_tot_cache_nnz <= 0) Return
+
+    Allocate(jx_row0_c(jx_tot_cache_nnz), jx_col0_c(jx_tot_cache_nnz), jx_val_c(jx_tot_cache_nnz))
+    Allocate(id_c(nb), ia_c(nb))
+    jx_row0_c = Int(jx_tot_cache_row - 1, C_INT)
+    jx_col0_c = Int(jx_tot_cache_col - 1, C_INT)
+    jx_val_c = Real(jx_tot_cache_val, C_DOUBLE)
+    id_c = Int(id(1:nb), C_INT)
+    ia_c = Int(ia(1:nb), C_INT)
+    j_device_out = 0.0_C_DOUBLE
+    j_device_info = 0_C_INT
+    paired_c = Merge(1_C_INT, 0_C_INT, paired)
+    Call gpu_jx_from_thermal_packet_reductions(Int(nt, C_INT), Int(nb, C_INT), &
+         Int(jx_tot_cache_nnz, C_INT), paired_c, jx_row0_c, jx_col0_c, jx_val_c, &
+         id_c, ia_c, d_packet, j_device_out, j_device_info)
+    Deallocate(jx_row0_c, jx_col0_c, jx_val_c, id_c, ia_c)
+
+    If(j_device_info == 0_C_INT) Then
+       thermal_packet_device_j_rho(it) = Real(j_device_out(1), pr)
+       thermal_packet_device_j_kappa(it) = Real(j_device_out(2), pr)
+       thermal_packet_device_j_ready(it) = .True.
+    End If
+#endif
+  End Subroutine thermal_packet_device_j_capture
+  !=====================================================
   !> This routine computes the expectation value \f$ \langle \hat{J}^{2} \rangle \f$ of the
   !> square angular momenta.
   !=====================================================
@@ -443,6 +508,29 @@ Contains
     End If
 
 #if(USE_GPU==1)
+    If(switch_on_temperature .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         hfb680_thermal_final_packet_is_enabled() .And. All(thermal_packet_device_j_ready)) Then
+       jxsq_rhoN = thermal_packet_device_j_rho(1)
+       jxsq_rhoP = thermal_packet_device_j_rho(2)
+       jxsq_kappaN = thermal_packet_device_j_kappa(1)
+       jxsq_kappaP = thermal_packet_device_j_kappa(2)
+       If(j_thermal_packet_cancel_guard) Then
+          j_cancel_sum = jxsq_rhoN - jxsq_kappaN
+          j_cancel_scale = Max(one, Abs(jxsq_rhoN), Abs(jxsq_kappaN))
+          If(Abs(j_cancel_sum) <= 5.0e-5_pr .And. Abs(j_cancel_sum) <= 2.5e-6_pr*j_cancel_scale) &
+               jxsq_rhoN = jxsq_kappaN
+          j_cancel_sum = jxsq_rhoP - jxsq_kappaP
+          j_cancel_scale = Max(one, Abs(jxsq_rhoP), Abs(jxsq_kappaP))
+          If(Abs(j_cancel_sum) <= 5.0e-5_pr .And. Abs(j_cancel_sum) <= 2.5e-6_pr*j_cancel_scale) &
+               jxsq_rhoP = jxsq_kappaP
+       End If
+       Return
+    End If
+
     If(j_device_rkak) Then
        If(gpu_state_rkak_is_ready() .And. C_ASSOCIATED(Main_State%d_rk) .And. C_ASSOCIATED(Main_State%d_ak)) Then
           Allocate(jx_row0_c(jx_tot_cache_nnz), jx_col0_c(jx_tot_cache_nnz), jx_val_c(jx_tot_cache_nnz))

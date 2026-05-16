@@ -593,14 +593,25 @@ Module HFBTHO_GPU
 
         Subroutine gpu_jx_from_rkak_reductions(nt, nb, nbx, ld_rk, nnz, h_jx_row0, h_jx_col0, h_jx_val, &
              h_id, h_ia, d_rk, d_ak, out_vals, info) Bind(C, Name="gpu_jx_from_rkak_reductions")
-             Use Iso_C_Binding
-             Integer(C_Int), Value :: nt, nb, nbx, ld_rk, nnz
-             Integer(C_Int), Intent(In) :: h_jx_row0(*), h_jx_col0(*), h_id(*), h_ia(*)
-             Real(C_Double), Intent(In) :: h_jx_val(*)
-             Type(C_Ptr), Value :: d_rk, d_ak
-             Real(C_Double), Intent(Out) :: out_vals(*)
-             Integer(C_Int), Intent(Out) :: info
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nt, nb, nbx, ld_rk, nnz
+            Integer(C_Int), Intent(In) :: h_jx_row0(*), h_jx_col0(*), h_id(*), h_ia(*)
+            Real(C_Double), Intent(In) :: h_jx_val(*)
+            Type(C_Ptr), Value :: d_rk, d_ak
+            Real(C_Double), Intent(Out) :: out_vals(*)
+            Integer(C_Int), Intent(Out) :: info
         End Subroutine gpu_jx_from_rkak_reductions
+
+        Subroutine gpu_jx_from_thermal_packet_reductions(nt, nb, nnz, paired, h_jx_row0, h_jx_col0, h_jx_val, &
+             h_id, h_ia, d_packet, out_vals, info) Bind(C, Name="gpu_jx_from_thermal_packet_reductions")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nt, nb, nnz, paired
+            Integer(C_Int), Intent(In) :: h_jx_row0(*), h_jx_col0(*), h_id(*), h_ia(*)
+            Real(C_Double), Intent(In) :: h_jx_val(*)
+            Type(C_Ptr), Value :: d_packet
+            Real(C_Double), Intent(Out) :: out_vals(*)
+            Integer(C_Int), Intent(Out) :: info
+        End Subroutine gpu_jx_from_thermal_packet_reductions
 
         Subroutine gpu_sum_density_columns(nghl, d_ro, d_dro, sums_out) Bind(C, Name="gpu_sum_density_columns")
              Use Iso_C_Binding

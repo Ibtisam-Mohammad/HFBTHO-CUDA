@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 07:25 UTC
+Last updated: 2026-05-16 07:38 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-712 repairs a thermal correctness regression
+Latest validation increment: HFB-713 makes finite-temperature final `<Jx^2>`
+device-owned from the accepted HFB-680 thermal final packet rather than from
+the rejected resident `rk/ak` shortcut. The CUDA reducer reads the same packet
+semantics that host decode uses: `rho=0.5*packet_rho`, `kappa=-packet_ak` for
+paired compact/full-AK packets, and `kappa=0` for weak-pair no-AK packets.
+Cr50 T=1.5 remains exact against HFB-712 (`31/31`, `final_observable_diff=0`,
+sustained GPU, `H2D/D2H=0.022/0.064 MiB`, wrapper `0:08.51`), Cr50 T=3.0 is
+exact (`29/29`, `0.022/0.064 MiB`, wrapper `0:07.21`), and Ca48 weak-pair
+thermal is exact (`34/34`, `0.022/0.077 MiB`, wrapper `0:09.70`). The
+zero-temperature Cr50 no-Coulomb default remains exact (`62/62`,
+`0.798/0.772 MiB`, wrapper `0:14.51`) and does not emit the
+`multipole.jx_from_thermal_packet` audit label. This is not a byte-reduction
+promotion yet: the full thermal final packet is still copied to host for final
+reporting, and the new path adds one small `multipole.jx_cache.packet` H2D
+metadata copy plus two tiny J-result D2H copies. It is the required safe
+physics boundary before attempting thermal no-rho/no-ak packet narrowing.
+
+Previous validation increment: HFB-712 repairs a thermal correctness regression
 introduced by the HFB-708/HFB-711 small no-Coulomb final-packet default. The
 minimal no-Coulomb final-packet predicate now requires
 `(.Not. switch_on_temperature)` in all replicated solver predicates, so the

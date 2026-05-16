@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-712 repairs the HFB-708/HFB-711 scope boundary:
+Latest compact update: HFB-713 adds a correct finite-temperature final-J
+device owner by reducing directly from the resident HFB-680 thermal final
+packet instead of from rejected resident `rk/ak` arrays. The reducer supports
+paired compact AK, tiny full-AK, and weak-pair no-AK packet layouts and is
+guarded to finite-temperature D1S no-Coulomb final/reporting scope. Validation
+is exact against HFB-712 for Cr50 T=1.5 (`31/31`, `final_observable_diff=0`,
+`H2D/D2H=0.022/0.064 MiB`), Cr50 T=3.0 (`29/29`, `0.022/0.064 MiB`), and
+Ca48 weak-pair thermal (`34/34`, `0.022/0.077 MiB`); the zero-temperature
+Cr50 no-Coulomb regression remains exact (`62/62`, `0.798/0.772 MiB`) with no
+thermal-packet J audit label. This is not yet a net transfer reduction because
+the full final packet is still copied for host reporting; it is the safe
+physics prerequisite for later thermal no-rho/no-ak packet narrowing.
+
+Previous compact update: HFB-712 repairs the HFB-708/HFB-711 scope boundary:
 the small-D1S no-Coulomb minimal final-packet default is now explicitly
 zero-temperature only. Without that guard, current-source Cr50 D1S T=1.5
 matched rows and energy but failed final observables by `7.741870` because the
