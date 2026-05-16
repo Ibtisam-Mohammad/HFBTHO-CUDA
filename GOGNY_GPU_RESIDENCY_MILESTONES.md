@@ -10,7 +10,17 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-757 feeds the guarded HFB-755/HFB-747 force-family
+Latest compact update: HFB-758 replaces the guarded HFB-755/HFB-747
+force-family final-canonical norm-improvement full QP packet with resident
+device scalar metadata plus CPU-order device `ALambda`. A scalar fused shortcut
+was rejected as physics-wrong; the accepted CPU-order path keeps Cr50
+D1/D1p/D1N no-Coulomb exact against CPU (`24/24`, `24/24`, `28/28`) with
+final-observable max diff `2.046e-12`, `1.478e-12`, and `3.411e-13`. H2D/D2H
+is now `1.040/6.660`, `1.040/6.659`, and `1.203/7.759 MiB`, removing
+`D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x` from accepted
+roots. Evidence: `metadata/hfb758_force_family_final_norm_cpu_order.json`.
+
+Previous compact update: HFB-757 feeds the guarded HFB-755/HFB-747 force-family
 compact final packet directly into `Canonical()` for `nd>=3` blocks. The packet
 already carries canonical `evvk/ek/dk/ovmax/numax`, so this removes the
 unnecessary final-only canonical projection round trip for the large compact

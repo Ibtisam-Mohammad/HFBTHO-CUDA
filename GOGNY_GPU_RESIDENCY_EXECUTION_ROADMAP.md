@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 17:09 UTC
+Last updated: 2026-05-16 17:23 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-757 feeds the guarded HFB-755/HFB-747
+Latest validation increment: HFB-758 removes the remaining HFB-750 full
+V/U/eigenvalue D2H packet from the guarded HFB-755/HFB-747 built-in
+D1/D1p/D1N no-Coulomb final-canonical norm-improvement path. The replacement
+uses resident device `pn/eigenvalue` metadata and calls the CPU-order device
+`ALambda` kernel; the faster one-block scalar shortcut was explicitly rejected
+because it shifted the final D1 energy by `92.213635 MeV`. Fresh Cr50
+D1/D1p/D1N no-Coulomb runs remain exact against CPU (`24/24`, `24/24`,
+`28/28`) with final-observable max diff `2.046e-12`, `1.478e-12`, and
+`3.411e-13`; H2D/D2H is now `1.040/6.660`, `1.040/6.659`, and
+`1.203/7.759 MiB`. The old
+`D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x` label is absent
+in the accepted roots; the remaining top owners are full-density publication,
+CPU Broyden/mixing feedback, and the smaller HFB-746 scalar-pair packet.
+Evidence: `metadata/hfb758_force_family_final_norm_cpu_order.json`.
+
+Previous validation increment: HFB-757 feeds the guarded HFB-755/HFB-747
 force-family compact final packet directly into `Canonical()` for `nd>=3`
 blocks. The packet was already unpacking canonical `evvk/ek/dk/ovmax/numax`,
 but the force-family branch still called `Canonical()` without those packet
