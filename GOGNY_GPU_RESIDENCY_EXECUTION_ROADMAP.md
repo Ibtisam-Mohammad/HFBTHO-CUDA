@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 17:34 UTC
+Last updated: 2026-05-16 17:42 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,17 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-759 removes the HFB-746 active-pass
+Latest validation increment: HFB-760 reuses ready device `brin` in the guarded
+HFB-747 force-family final-packet path instead of unconditionally copying host
+`brin`. Fresh Cr50 D1/D1p/D1N no-Coulomb runs remain exact against CPU
+(`24/24`, `24/24`, `28/28`) with final-observable max diff `2.046e-12`,
+`1.478e-12`, and `3.411e-13`; H2D/D2H is now `0.999/6.546`,
+`0.999/6.545`, and `1.162/7.625 MiB`. The final brin sync is reduced from
+`2x/0.081 MiB` to `1x/0.041 MiB`; the remaining copy is the first stale-state
+final packet copy and should not be forced away until final brin production is
+device-authoritative. Evidence: `metadata/hfb760_force_family_reuse_final_brin.json`.
+
+Previous validation increment: HFB-759 removes the HFB-746 active-pass
 `pn/Eqp` scalar-pair D2H packet from the guarded HFB-755 built-in
 D1/D1p/D1N no-Coulomb `icanon=0` path. The pass keeps scalar metadata resident
 and routes static reductions/`ALambda` through the device metadata path, while
@@ -5788,6 +5798,10 @@ Immediate next milestone:
   `1.040/6.545`, and `1.203/7.625 MiB`. This is a transfer/residency cleanup;
   runtime remains dominated by full density publication and CPU brin/Broyden
   feedback.
+- [x] HFB-760: reuse ready device `brin` in the guarded HFB-747 force-family
+  final packet instead of unconditionally copying host `brin`. Cr50 D1/D1p/D1N
+  remain exact and H2D/D2H becomes `0.999/6.546`, `0.999/6.545`, and
+  `1.162/7.625 MiB`; the final brin sync drops from `2x` to `1x`.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

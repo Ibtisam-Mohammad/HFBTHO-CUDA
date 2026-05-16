@@ -3235,7 +3235,7 @@ Contains
 	                                 gpu_state_publish_qp_active_tuple, gpu_state_qp_active_tuple_is_ready, gpu_state_mark_qp_active_tuple_dirty, &
 	                                 gpu_state_publish_qp_lambda_history_tuple, gpu_state_publish_qp_lambda_history_sums, &
 	                                 gpu_state_qp_lambda_history_is_ready, gpu_state_mark_qp_lambda_history_dirty, &
-	                                 gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
+		                                 gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
 	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist, &
@@ -4446,12 +4446,15 @@ Contains
 	    If(hfb747_force_family_final_packet_active) Then
 	       If(.Not. C_Associated(Main_State%d_brin)) Then
 	          Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+	          Call gpu_state_mark_brin_dirty()
 	       End If
-	       Call gpu_transfer_audit_begin(audit_t0)
-	       Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-	       Call gpu_transfer_audit_end('hfb747.force_family.final_brin_sync', 'H2D', &
-	            Int(Size(brin), i8) * 8_i8, audit_t0)
-	       Call gpu_state_mark_brin_ready()
+	       If(.Not. gpu_state_brin_is_ready()) Then
+	          Call gpu_transfer_audit_begin(audit_t0)
+	          Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+	          Call gpu_transfer_audit_end('hfb747.force_family.final_brin_sync', 'H2D', &
+	               Int(Size(brin), i8) * 8_i8, audit_t0)
+	          Call gpu_state_mark_brin_ready()
+	       End If
 	       If(gogny_residency_trace_enabled_local) Then
 	          Write(*,'(a,3(a,i0,1x))') '[HFB747_FINAL_BRIN_SYNC]', 'iter=', iiter, 'it=', it, 'size=', Size(brin)
 	          Call Flush(6)
