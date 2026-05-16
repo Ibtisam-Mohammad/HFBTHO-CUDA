@@ -185,6 +185,11 @@
       "owner": "source-validation",
       "note": "Last iteration for HFB707 tUr relation stats."
     },
+    "HFBTHO_HFB716_COMPACT_FIELD_RN": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off compact no-pair D1S field arithmetic probe; explicit round-to-nearest arithmetic is not campaign/default evidence unless strict-row validation promotes it later."
+    },
     "HFBTHO_HFB680_THERMAL_FINAL_PACKET": {
       "status": "promoted-branch-limited",
       "owner": "source-default-opt-out",

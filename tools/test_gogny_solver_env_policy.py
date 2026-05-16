@@ -573,6 +573,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb707.d1s_tur_relation_stats", kernels)
         self.assertEqual(policy_statuses, {"validation-opt-in"})
 
+    def test_hfb716_compact_field_rn_is_default_off_validation_probe(self) -> None:
+        field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
+        rn_kernel = field.split("__global__ void k_field_skyrme_rn_probe(", 1)[1].split(
+            "extern \"C\" {", 1
+        )[0]
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB716_COMPACT_FIELD_RN")
+        }
+
+        self.assertIn("HFBTHO_HFB716_COMPACT_FIELD_RN", field)
+        self.assertIn("hfb716_compact_field_rn_enabled_c()", field)
+        self.assertIn("k_field_skyrme_rn_probe<<<blocks, threads>>>", field)
+        self.assertIn(
+            "int compact_field_rn = (compact_no_pair != 0 && hfb716_compact_field_rn_enabled_c()) ? 1 : 0;",
+            field,
+        )
+        self.assertIn("int compact_no_pair, int compact_field_rn,", rn_kernel)
+        self.assertIn("if (compact_no_pair && compact_field_rn) {", rn_kernel)
+        self.assertIn("__dadd_rn", rn_kernel)
+        self.assertIn("__dmul_rn", rn_kernel)
+        self.assertIn("__ddiv_rn", rn_kernel)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_hfb705_small_nocoul_rho_power_pretail_hybrid_is_opt_in(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2277,7 +2301,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_hfb593_d1s_field_density_power_is_single_source(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
-        kernel = field.split("__global__ void k_field_skyrme(", 1)[1].split("extern \"C\" {", 1)[0]
+        kernel = field.split("__global__ void k_field_skyrme(", 1)[1].split(
+            "__global__ void k_field_skyrme_rn_probe(", 1
+        )[0]
         local_edf = reductions.split("__global__ void k_expect_local_edf_reductions(", 1)[1].split(
             "__global__ void k_expect_ro_scalar_reductions", 1
         )[0]
@@ -2288,9 +2314,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;", kernel)
         self.assertIn("double Urhorho_0_1 = sigma * Cdrho0 * rho0_sigma / (RHO_0 + eps);", kernel)
         self.assertIn("double Urhorho_1_1 = sigma * Cdrho1 * rho0_sigma / (RHO_0 + eps);", kernel)
-        self.assertNotIn("__dadd_rn", field)
-        self.assertNotIn("__dmul_rn", field)
-        self.assertNotIn("__ddiv_rn", field)
+        self.assertNotIn("__dadd_rn", kernel)
+        self.assertNotIn("__dmul_rn", kernel)
+        self.assertNotIn("__ddiv_rn", kernel)
         self.assertEqual(local_edf.count("pow(RHO_0, sigma)"), 1)
         self.assertIn("double rho0_sigma = pow(RHO_0, sigma);", local_edf)
         self.assertIn("double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;", local_edf)
@@ -2300,7 +2326,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        kernel = field.split("__global__ void k_field_skyrme(", 1)[1].split("extern \"C\" {", 1)[0]
+        kernel = field.split("__global__ void k_field_skyrme(", 1)[1].split(
+            "__global__ void k_field_skyrme_rn_probe(", 1
+        )[0]
 
         self.assertIn("gpu_launch_field_skyrme_d1s_no_pair_compact", field)
         self.assertIn('Bind(C, Name="gpu_launch_field_skyrme_d1s_no_pair_compact")', bridge)

@@ -1,0 +1,143 @@
+{
+  "id": "HFB-716",
+  "title": "Compact no-pair D1S field round-to-nearest probe",
+  "date_utc": "2026-05-16",
+  "classification": "validation-only rejected performance/residency probe",
+  "objective": "Test whether explicit round-to-nearest arithmetic inside the compact no-pair D1S GPU field owner repairs the Cr50 no-Coulomb strict-row/tail sensitivity without changing the finite-range formula or transfer topology.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_field.cu keeps the original k_field_skyrme production kernel unchanged for default launches.",
+    "code/src/hfbtho_gpu_field.cu adds k_field_skyrme_rn_probe and dispatches it only when compact_no_pair is active and HFBTHO_HFB716_COMPACT_FIELD_RN is explicitly truthy.",
+    "tools/gogny_solver_env_policy.json and tools/gogny_env_switch_registry.json classify HFBTHO_HFB716_COMPACT_FIELD_RN as validation-only/experimental opt-in.",
+    "tools/test_gogny_solver_env_policy.py asserts the production kernel remains RN-free and the RN arithmetic lives only in the default-off probe kernel."
+  ],
+  "validation": [
+    {
+      "name": "static_diff_check",
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    {
+      "name": "json_policy_check",
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && python3 -m json.tool tools/gogny_env_switch_registry.json >/dev/null",
+      "status": "pass"
+    },
+    {
+      "name": "solver_env_policy_tests",
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "pass",
+      "tests": 156,
+      "elapsed_sec": 2.054
+    },
+    {
+      "name": "gpu_build",
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "pass",
+      "elapsed": "1:21.46",
+      "maxrss_kb": 638412,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu(2376) warning: variable iz_abdc was declared but never referenced"
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "name": "default_runtime_branch_shape_rejected",
+      "purpose": "Initial default-off implementation used a runtime branch inside the production kernel; it was rejected because code generation still perturbed default rows.",
+      "output_root": "audit_runs/hfb716_cr50_nocoul_data_default_gated_20260516",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "status": "solver-clean",
+      "elapsed_sec": 10.9,
+      "wrapper_elapsed": "0:13.88",
+      "wrapper_maxrss_kb": 394560,
+      "energy": -542.724908,
+      "rows": "59/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "active10_pct": 90.0,
+      "gpu_mem_mib": "2186-3006",
+      "burst_count": 2,
+      "h2d_mib": 0.797,
+      "d2h_mib": 0.771,
+      "decision": "Rejected implementation shape; default path must not include the RN runtime branch."
+    },
+    {
+      "name": "default_split_kernel_guard",
+      "purpose": "Verify the final split-kernel source leaves default behavior on the original production kernel.",
+      "command": "/usr/bin/time -f 'wrapper_elapsed=%E wrapper_maxrss_kb=%M' python3 tools/gpu_serial_run.py --name hfb716-default-cr50-data-split -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb716_cr50_nocoul_data_default_split_20260516 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb716_cr50_nocoul_data_default_split_20260516",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "status": "solver-clean",
+      "elapsed_sec": 12.2,
+      "wrapper_elapsed": "0:15.13",
+      "wrapper_maxrss_kb": 398168,
+      "energy": -542.724909,
+      "energy_diff": -9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "active_pct": 100.0,
+      "active10_pct": 95.7,
+      "gpu_mean_util_pct": 71.9,
+      "gpu_max_util_pct": 87,
+      "gpu_mem_mib": "2186-3007",
+      "burst_count": 2,
+      "longest_idle_samples": 1,
+      "h2d_mib": 0.798,
+      "d2h_mib": 0.772,
+      "top_transfers": [
+        "D2H:densit.ro:0.7MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+        "H2D:gamdel.brin_cpu_mix:0.0MiB/1x"
+      ],
+      "decision": "Default source behavior preserved; no HFB-108 promotion change."
+    },
+    {
+      "name": "compact_field_rn_opt_in_probe",
+      "purpose": "Classify explicit round-to-nearest arithmetic as a possible row-stabilizing compact-field owner.",
+      "command": "/usr/bin/time -f 'wrapper_elapsed=%E wrapper_maxrss_kb=%M' python3 tools/gpu_serial_run.py --name hfb716-rn-cr50-data-probe -- env HFBTHO_HFB716_COMPACT_FIELD_RN=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb716_cr50_nocoul_data_rn_probe_20260516 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb716_cr50_nocoul_data_rn_probe_20260516",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "status": "solver-clean",
+      "elapsed_sec": 16.5,
+      "wrapper_elapsed": "0:18.73",
+      "wrapper_maxrss_kb": 365876,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "rows": "85/62",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=30,row_delta=23,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "active_pct": 100.0,
+      "active10_pct": 96.6,
+      "gpu_mean_util_pct": 74.4,
+      "gpu_max_util_pct": 86,
+      "gpu_mem_mib": "2186-3007",
+      "burst_count": 2,
+      "longest_idle_samples": 1,
+      "h2d_mib": 0.799,
+      "d2h_mib": 0.779,
+      "comparison_to_default": {
+        "speedup": 0.739,
+        "transfer_mib_default": 1.57,
+        "transfer_mib_candidate": 1.578,
+        "promotion_gate": "reject; speedup=0.739; support tier manual-run"
+      },
+      "decision": "Rejected for promotion and performance: worse rows, slower runtime, and no transfer reduction."
+    }
+  ],
+  "physics_interpretation": [
+    "The row-sensitive Cr50 D1S no-Coulomb blocker is not solved by changing the compact field arithmetic to explicit CUDA round-to-nearest operations.",
+    "HFB-707 already showed the one-column algebra agrees to roundoff; HFB-716 reinforces that the publication blocker is coherent fixed-point source ownership, not local arithmetic formatting.",
+    "The dominant transfers remain the repeated CPU density mirror D2H and CPU-authoritative compact field H2D packets, so the next useful source target remains a deterministic device-owned density/local-field/Broyden transaction or an accepted two-column boundary with other residency reductions."
+  ],
+  "decision": "Keep HFBTHO_HFB716_COMPACT_FIELD_RN default-off and validation-only. Do not emit it from campaigns, do not count it toward HFB-108, and do not tune this arithmetic path further unless a future trace shows a specific CPU/GPU operation-order contract it can satisfy."
+}

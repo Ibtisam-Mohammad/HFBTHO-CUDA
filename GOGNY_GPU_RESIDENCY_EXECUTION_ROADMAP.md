@@ -6501,3 +6501,31 @@ rho/lambda/entropy reporting. The source has been reverted to the HFB-714
 behavior: weak-pair thermal cases keep `hfbdiag.small_final_packet_bulk`, while
 only paired `Abs(ept)>=1e-4` thermal cases use
 `hfbdiag.thermal_min_final_packet_bulk`.
+
+## Latest Follow-Up: HFB-716 Compact-Field RN Probe Rejected
+
+HFB-716 tested whether explicit CUDA round-to-nearest arithmetic in the compact
+no-pair D1S field owner could repair the Cr50 no-Coulomb fixed-point row-tail
+sensitivity. The result is negative and should not be promoted.
+
+Implementation detail matters here. A first default-off runtime-branch shape
+inside the production `k_field_skyrme` kernel still perturbed rebuilt default
+rows to `59/62`, so the final source restores the original production kernel
+and isolates the RN arithmetic in `k_field_skyrme_rn_probe`, dispatched only
+when `compact_no_pair` is active and `HFBTHO_HFB716_COMPACT_FIELD_RN=1`.
+
+Validated evidence:
+
+- Default split-kernel guard: Cr50 D1S no-Coulomb is solver-clean, sustained
+  GPU, `62/62` rows against the CPU reference, near-threshold-tail only,
+  `H2D/D2H=0.798/0.772 MiB`, elapsed `12.2s`.
+- RN opt-in: solver-clean but rejected, `85/62` rows, slower at `16.5s`, and
+  no transfer reduction (`H2D/D2H=0.799/0.779 MiB`).
+- Policy tests require the production kernel to remain RN-free and classify
+  `HFBTHO_HFB716_COMPACT_FIELD_RN` as validation-only.
+
+Conclusion: stop pursuing local RN arithmetic as the no-Coulomb residency
+repair. The remaining blocker is still a coherent deterministic source owner
+for the density/local-field/Broyden fixed-point transaction, or acceptance that
+the CPU-authoritative two-column field boundary is required while other
+residency floors are removed.

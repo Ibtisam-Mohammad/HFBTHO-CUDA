@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-714 uses the HFB-713 packet-derived final-J owner to
+Latest compact update: HFB-716 tests the remaining small-D1S no-Coulomb
+compact-field arithmetic hypothesis and rejects it as a performance/residency
+path. The first runtime-branch shape perturbed default rows (`59/62` versus the
+accepted `62/62` tail), so the final source keeps the original production
+`k_field_skyrme` kernel unchanged and isolates explicit round-to-nearest
+arithmetic in a separate `HFBTHO_HFB716_COMPACT_FIELD_RN=1` validation kernel.
+The repaired default Cr50 D1S no-Coulomb guard is solver-clean, sustained GPU,
+`62/62` rows against the CPU reference, and `H2D/D2H=0.798/0.772 MiB`. The
+opt-in RN probe is solver-clean but worse: `85/62` rows, `16.5s` versus `12.2s`,
+and `H2D/D2H=0.799/0.779 MiB`. This confirms the blocker is not local CUDA
+rounding syntax; it remains coherent fixed-point source ownership across the
+density/local-field/Broyden transaction.
+
+Previous compact update: HFB-714 uses the HFB-713 packet-derived final-J owner to
 narrow paired finite-temperature final packet D2H. After final `<Jx^2>` is
 captured from the full resident HFB-680 packet on device, paired
 `Abs(ept)>=1e-4`, `nd>=3` blocks publish only the `9*nd` metadata tail to
