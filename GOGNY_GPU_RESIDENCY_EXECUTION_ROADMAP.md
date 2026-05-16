@@ -5895,6 +5895,13 @@ Immediate next milestone:
   force-family blockers are the CPU-produced compact field packet, the `ro/dj`
   density mirror, tiny scalar stop publication, and broader READ/WEL/variant
   coverage.
+- [x] HFB-766: seed constant HFB106 force-family `vhbn/vhbp` effective-mass
+  fields on device and reduce the repeated force-family field packet from six
+  columns to four when the constant-vhb guard holds. Cr50 D1/D1p/D1N HFB106
+  opt-ins remain exact; the old `state.field_arrays_force_family_compact_no_pair_bulk`
+  label is absent, the new `state.field_arrays_force_family_compact_no_pair_vhb_seed`
+  label carries `1.123`, `1.123`, and `1.318 MiB`, and total H2D/D2H becomes
+  `1.552/1.315`, `1.552/1.314`, and `1.747/1.516 MiB`.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

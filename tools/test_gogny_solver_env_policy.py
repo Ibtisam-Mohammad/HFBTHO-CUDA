@@ -4069,6 +4069,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_vhbn[idx] = d_packet[4 * nghl + idx];", kernels)
         self.assertIn("d_vhbp[idx] = d_packet[5 * nghl + idx];", kernels)
 
+    def test_hfb766_hfb106_force_family_vhb_constant_seed_keeps_fallback(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("vhb_constant_seed = d1s_vhb_arrays_are_constant(h_vhbn, h_vhbp)", state)
+        self.assertIn("If(vhb_constant_seed) Then", state)
+        self.assertIn("Call gpu_unpack_d1s_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &", state)
+        self.assertIn("Call gpu_seed_vhb_constants(c_nghl, Real(h_vhbn(1), C_DOUBLE), Real(h_vhbp(1), C_DOUBLE), &", state)
+        self.assertIn("state.field_arrays_force_family_compact_no_pair_vhb_seed", state)
+        self.assertIn("Int(c_nghl, i8) * 4_i8 * 8_i8", state)
+        self.assertIn("state.field_arrays_force_family_compact_no_pair_bulk", state)
+        self.assertIn("Int(c_nghl, i8) * 6_i8 * 8_i8", state)
+
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

@@ -1,0 +1,139 @@
+{
+  "hfb": 766,
+  "title": "Seed constant HFB106 force-family vhb fields on device",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-766 reduces the dominant HFB106 force-family compact local-field upload by detecting constant vhbn/vhbp effective-mass fields and seeding those two arrays on device. The accepted D1/D1p/D1N no-Coulomb opt-ins now copy only vn/vp/vsn/vsp in the repeated field packet. Non-constant vhbn/vhbp falls back to the previous six-column packet.",
+  "physics_classification": {
+    "accepted_scope": "Built-in Cr50 D1, D1p, and D1N no-Coulomb, zero-temperature, even-even HFB106 device-field opt-ins.",
+    "guard": "The optimization is entered only from the already accepted HFB106 force-family compact-no-pair field path after the solver has verified the omitted derivative, tensor, surface-spin, and local-pairing fields are exactly zero. Inside that path, vhbn/vhbp are seeded on device only when d1s_vhb_arrays_are_constant proves both arrays constant to the existing tolerance. Otherwise the old six-column force-family packet is used.",
+    "method": "gpu_state_sync_force_family_compact_no_pair_field_arrays now uses a four-column force-family field packet for vn/vp/vsn/vsp and then calls gpu_seed_vhb_constants with host vhbn(1), vhbp(1). This is a copy-mechanics replacement for constant arrays; it does not change density construction, finite-range force constants, local-field formula, Broyden logic, row policy, or stopping criteria.",
+    "publication_scope": "Accepted as a guarded performance/residency cleanup for explicit HFB106 force-family opt-ins. It is not full field-source residency: vn/vp/vsn/vsp remain CPU-produced and mirrored, ro/dj density D2H remains, scalar stop publication remains, and READ/WEL/finite-temperature/blocking/constraints/projection variants remain outside scope."
+  },
+  "source_changes": [
+    "Added constant-vhb detection inside gpu_state_sync_force_family_compact_no_pair_field_arrays.",
+    "Added a four-column force-family packet path that reuses gpu_unpack_d1s_no_pair_fields for vn/vp/vsn/vsp and zeros omitted local-field arrays.",
+    "Seeded vhbn/vhbp via gpu_seed_vhb_constants when constant; retained the existing six-column gpu_unpack_force_family_no_pair_fields fallback for non-constant vhb arrays.",
+    "Added structural regression coverage for the guarded four-column path, device vhb seed, and six-column fallback."
+  ],
+  "validation": {
+    "commands": {
+      "diff_check": "git diff --check",
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb766_d1_force_family_vhb_seed_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb766_d1p_force_family_vhb_seed_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1P_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1P_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb766_d1n_force_family_vhb_seed_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1N_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1N_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "fatal_scan": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK|GPU_ERROR|GPU_WARN\" audit_runs/hfb766_d1_force_family_vhb_seed_20260516 audit_runs/hfb766_d1p_force_family_vhb_seed_20260516 audit_runs/hfb766_d1n_force_family_vhb_seed_20260516 -S"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 195,
+      "wall_seconds": 2.306
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:18.89",
+      "maxrss_kb": 673064,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb766_d1_force_family_vhb_seed_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.9,
+        "wall_seconds": 15.38,
+        "maxrss_kb": 361984,
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.092282e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.7,
+        "gpu_mean_util_pct": 66.4,
+        "gpu_max_util_pct": 78,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 1.552,
+        "D2H_MiB": 1.315,
+        "transfer_time_sec": 0.645455,
+        "previous_hfb765_H2D_MiB": 2.114,
+        "h2d_drop_mib": 0.562,
+        "h2d_drop_percent": 26.6,
+        "field_packet_label": "H2D:state.field_arrays_force_family_compact_no_pair_vhb_seed:1.123MiB/23x",
+        "replaced_label": "state.field_arrays_force_family_compact_no_pair_bulk absent"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb766_d1p_force_family_vhb_seed_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.1,
+        "wall_seconds": 17.41,
+        "maxrss_kb": 361612,
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.092726e-11,
+        "rows": "24/24",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.0,
+        "gpu_max_util_pct": 77,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 1.552,
+        "D2H_MiB": 1.314,
+        "transfer_time_sec": 0.643104,
+        "previous_hfb765_H2D_MiB": 2.114,
+        "h2d_drop_mib": 0.562,
+        "h2d_drop_percent": 26.6,
+        "field_packet_label": "H2D:state.field_arrays_force_family_compact_no_pair_vhb_seed:1.123MiB/23x",
+        "replaced_label": "state.field_arrays_force_family_compact_no_pair_bulk absent"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb766_d1n_force_family_vhb_seed_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.5,
+        "wall_seconds": 16.93,
+        "maxrss_kb": 360184,
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.348326e-10,
+        "rows": "28/28",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.7,
+        "gpu_mean_util_pct": 67.6,
+        "gpu_max_util_pct": 77,
+        "gpu_max_mem_mib": 2213,
+        "H2D_MiB": 1.747,
+        "D2H_MiB": 1.516,
+        "transfer_time_sec": 0.732586,
+        "previous_hfb765_H2D_MiB": 2.406,
+        "h2d_drop_mib": 0.659,
+        "h2d_drop_percent": 27.4,
+        "field_packet_label": "H2D:state.field_arrays_force_family_compact_no_pair_vhb_seed:1.318MiB/27x",
+        "replaced_label": "state.field_arrays_force_family_compact_no_pair_bulk absent"
+      }
+    ],
+    "fatal_scan": {
+      "status": "passed",
+      "matches": 0
+    }
+  },
+  "remaining_boundaries": [
+    "The largest D2H owner is still densit.ro_dj_bulk_with_norm_sums.",
+    "The largest H2D owner is still CPU-produced vn/vp/vsn/vsp field mirroring, now via the four-column state.field_arrays_force_family_compact_no_pair_vhb_seed packet.",
+    "Final rk/ak one-shot H2D remains.",
+    "The tiny broyden.si_mix_packet_deferred scalar publication remains.",
+    "READ/WEL, finite-temperature force families, blocking, constraints, projection-like paths, and non-constant-vhb force configurations remain unpromoted."
+  ],
+  "next_hypothesis": "The next high-value force-family target is not another constant-column copy cleanup. It is either device production of vn/vp/vsn/vsp from resident ro/dj and field scalars, or removal of the ro/dj density host mirror by moving its CPU consumers onto device. Device-producing vn/vp/vsn/vsp should start as a guarded shadow against the CPU field packet because it changes arithmetic from CPU ** to GPU pow."
+}
