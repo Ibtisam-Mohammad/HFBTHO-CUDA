@@ -1799,7 +1799,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             solver,
         )
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)", solver)
-        self.assertIn("If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active) Then", solver)
+        self.assertIn("If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &", solver)
         self.assertIn("compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And.", solver)
         self.assertIn("(CpV0(0) == zero) .And. (CpV0(1) == zero)", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &", solver)
@@ -4068,6 +4068,36 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_unpack_force_family_no_pair_fields", kernels)
         self.assertIn("d_vhbn[idx] = d_packet[4 * nghl + idx];", kernels)
         self.assertIn("d_vhbp[idx] = d_packet[5 * nghl + idx];", kernels)
+
+    def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("densit_host_mirror_force_family_ro_dj = 7_ipr", utilities)
+        self.assertIn("densit_host_mirror_force_family_ro_dj", solver)
+        self.assertIn("force_family_ro_dj_density_active", solver)
+        self.assertIn("hfb106_d1_device_field_requested_expect .Or. &", solver)
+        self.assertIn("hfb106_d1p_device_field_requested_expect", solver)
+        self.assertIn("hfb106_d1n_device_field_requested_expect", solver)
+        self.assertIn("hfb755_force_family_chain_source_default .And. &", solver)
+        self.assertIn("Abs(Ctau(0)) <= 1.0e-12_pr", solver)
+        self.assertIn("Abs(CpV0(0)) <= 1.0e-12_pr", solver)
+        self.assertIn("Abs(CrDr(0)) <= 1.0e-12_pr", solver)
+        self.assertIn("Abs(CJ(0)) <= 1.0e-12_pr", solver)
+        self.assertIn("Abs(Cnrho(0)) <= 1.0e-12_pr", solver)
+        self.assertIn("Abs(Cjdr(0)) <= 1.0e-12_pr", solver)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_force_family_ro_dj)", solver)
+        self.assertIn("force_family_ro_dj_density_active .And. densit_gpu_success", solver)
+        self.assertIn("hfb659_ro_only_spin_device_active .Or. force_family_ro_dj_density_active", solver)
+        self.assertIn(
+            "force_family_ro_dj_mirror_active = host_mirror_mode == densit_host_mirror_force_family_ro_dj",
+            densit,
+        )
+        self.assertIn(
+            "force_family_ro_dj_mirror_active) .And. &",
+            densit,
+        )
 
     def test_hfb757_force_family_compact_final_packet_feeds_canonical(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

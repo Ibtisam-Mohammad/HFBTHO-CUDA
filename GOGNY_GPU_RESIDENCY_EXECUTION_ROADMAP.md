@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 18:18 UTC
+Last updated: 2026-05-16 18:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-763 compacts the HFB106 built-in
+Latest validation increment: HFB-764 compacts the HFB106 built-in
+D1/D1p/D1N device-field opt-in density mirror without changing finite-range
+physics authority. The accepted path selects a new
+`densit_host_mirror_force_family_ro_dj` mode only under the HFB755
+source-default force-family envelope, an explicit HFB106 D1/D1p/D1N
+device-field request, and zero-coupling guards for omitted `tau`, local
+pairing, surface, tensor, and spin-density contributions. Kinetic and local
+EDF terms that would otherwise depend on omitted host columns are restored from
+resident device reductions. Cr50 D1/D1p/D1N no-Coulomb HFB106 opt-ins remain
+exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff
+`3.422e-11`, `4.115e-11`, and `1.421e-10`. D2H drops from HFB-763 `7.484`,
+`7.483`, and `8.727 MiB` to `2.211`, `2.209`, and `2.574 MiB`; the full
+`densit.full_bulk_with_norm_sums` label is absent and replaced by
+`densit.ro_dj_bulk_with_norm_sums`. H2D remains `3.010`, `3.010`, and
+`3.466 MiB`, now led by the CPU-produced compact field packet. Remaining top
+ownership boundaries are `state.field_arrays_force_family_compact_no_pair_bulk`,
+`gamdel.brin_cpu_mix`, and `gamdel.brout_cpu_mix`, so the next force-family
+milestone should remove field upload plus brout/brin/Broyden feedback together
+rather than adding more density-only substitutions. Evidence:
+`metadata/hfb764_force_family_ro_dj_density_mirror.json`.
+
+Previous validation increment: HFB-763 compacts the HFB106 built-in
 D1/D1p/D1N device-field local-field upload without changing finite-range
 physics authority. The accepted path first verifies that every omitted
 derivative, tensor, and local-pairing field array is exactly zero; only then it
@@ -52,10 +73,7 @@ final-observable max diff `3.422e-11`, `4.115e-11`, and `1.421e-10`. H2D drops
 from HFB-762 `7.502`, `7.502`, and `8.739 MiB` to `3.010`, `3.010`, and
 `3.466 MiB`; D2H remains `7.484`, `7.483`, and `8.727 MiB`. The full
 `state.field_arrays` upload is absent from the accepted roots and replaced by
-`state.field_arrays_force_family_compact_no_pair_bulk`. Remaining top transfer
-owners are `densit.full_bulk_with_norm_sums` and `gamdel.brin_cpu_mix`, so the
-next force-family milestone must move density plus brout/brin/Broyden feedback
-together instead of adding local substitutions. Evidence:
+`state.field_arrays_force_family_compact_no_pair_bulk`. Evidence:
 `metadata/hfb763_force_family_compact_field_packet.json`.
 
 Previous validation increment: HFB-762 repairs the HFB106 built-in
@@ -5863,6 +5881,12 @@ Immediate next milestone:
   `state.field_arrays_force_family_compact_no_pair_bulk`, and H2D falls to
   `3.010`, `3.010`, and `3.466 MiB`; full density D2H and CPU brin/Broyden
   feedback remain the next blockers.
+- [x] HFB-764: compact HFB106 D1/D1p/D1N force-family density publication to
+  a guarded `ro/dj` mirror with resident kinetic/local-EDF corrections. Cr50
+  D1/D1p/D1N HFB106 opt-ins remain exact, `densit.full_bulk_with_norm_sums` is
+  absent, and D2H falls to `2.211`, `2.209`, and `2.574 MiB`; CPU-produced
+  compact field upload plus `gamdel` brin/brout feedback are now the next
+  force-family blockers.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

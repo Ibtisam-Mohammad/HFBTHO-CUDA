@@ -505,6 +505,7 @@ Module HFBTHO_utilities
   Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local = 4_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local_no_tau = 5_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local_ro_only_spin_device = 6_ipr
+  Integer(ipr), Parameter, Public :: densit_host_mirror_force_family_ro_dj = 7_ipr
   Integer(ipr), Save :: densit_host_mirror_mode = densit_host_mirror_full
 
 Contains

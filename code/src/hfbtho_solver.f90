@@ -26517,6 +26517,7 @@ Contains
                                  densit_host_mirror_ro_dro, densit_host_mirror_d1s_local, &
                                  densit_host_mirror_d1s_local_no_tau, &
                                  densit_host_mirror_d1s_local_ro_only_spin_device, &
+                                 densit_host_mirror_force_family_ro_dj, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
                                  gogny_large_final_expect_is_enabled, gogny_large_mirror_none_unstable_is_enabled, &
@@ -26649,6 +26650,9 @@ Contains
     Logical :: hfb106_d1_expect_trace_active, hfb106_d1_final_field_refresh_active
     Logical :: hfb106_d1p_expect_trace_requested, hfb106_d1p_final_field_requested
     Logical :: hfb106_d1n_expect_trace_requested, hfb106_d1n_final_field_requested
+    Logical :: hfb106_d1_device_field_requested_expect, hfb106_d1p_device_field_requested_expect
+    Logical :: hfb106_d1n_device_field_requested_expect, hfb106_force_family_device_field_requested_expect
+    Logical :: force_family_ro_dj_density_active
     Character(Len=32) :: hfb106_env_value
     Character(Len=48) :: hfb106_final_rkak_label
 #ifdef USE_GPU
@@ -26752,6 +26756,11 @@ Contains
     hfb106_d1p_final_field_requested = .False.
     hfb106_d1n_expect_trace_requested = .False.
     hfb106_d1n_final_field_requested = .False.
+    hfb106_d1_device_field_requested_expect = .False.
+    hfb106_d1p_device_field_requested_expect = .False.
+    hfb106_d1n_device_field_requested_expect = .False.
+    hfb106_force_family_device_field_requested_expect = .False.
+    force_family_ro_dj_density_active = .False.
     hfb106_final_rkak_label = 'hfb106.final_expect_rkak'
     hfb659_ro_only_spin_device_active = .False.
     hfb106_env_value = ''
@@ -26802,10 +26811,11 @@ Contains
     If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
        Select Case(hfb106_env_value(1:1))
        Case('1','t','T','y','Y')
-          hfb106_d1_final_field_refresh_active = lpr .And. finite_range .And. Trim(skyrme) == 'D1' .And. &
+          hfb106_d1_device_field_requested_expect = finite_range .And. Trim(skyrme) == 'D1' .And. &
                (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
                (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
                (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+          hfb106_d1_final_field_refresh_active = lpr .And. hfb106_d1_device_field_requested_expect
        End Select
     End If
     hfb106_env_value = ''
@@ -26816,11 +26826,12 @@ Contains
     If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
        Select Case(hfb106_env_value(1:1))
        Case('1','t','T','y','Y')
-          hfb106_d1p_final_field_requested = lpr .And. finite_range .And. &
+          hfb106_d1p_device_field_requested_expect = finite_range .And. &
                (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. (icou == 0) .And. &
                (basis == 1) .And. (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
                (numberCons == 0) .And. (.Not. switch_on_temperature) .And. &
                (.Not. projection_like_runtime)
+          hfb106_d1p_final_field_requested = lpr .And. hfb106_d1p_device_field_requested_expect
        End Select
     End If
     If(hfb106_d1p_final_field_requested) Then
@@ -26835,16 +26846,19 @@ Contains
     If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
        Select Case(hfb106_env_value(1:1))
        Case('1','t','T','y','Y')
-          hfb106_d1n_final_field_requested = lpr .And. finite_range .And. Trim(skyrme) == 'D1N' .And. &
+          hfb106_d1n_device_field_requested_expect = finite_range .And. Trim(skyrme) == 'D1N' .And. &
                (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
                (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
                (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+          hfb106_d1n_final_field_requested = lpr .And. hfb106_d1n_device_field_requested_expect
        End Select
     End If
     If(hfb106_d1n_final_field_requested) Then
        hfb106_d1_final_field_refresh_active = .True.
        hfb106_final_rkak_label = 'hfb106.d1n.final_expect_rkak'
     End If
+    hfb106_force_family_device_field_requested_expect = hfb106_d1_device_field_requested_expect .Or. &
+         hfb106_d1p_device_field_requested_expect .Or. hfb106_d1n_device_field_requested_expect
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. &
@@ -26976,6 +26990,23 @@ Contains
                                  (.Not. force_cpu_densit_is_enabled())
     coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active
     d1s_nocoul_no_tau_kinetic_active = d1s_nocoul_local_density_mirror_active
+    force_family_ro_dj_density_active = hfb106_force_family_device_field_requested_expect .And. &
+                                 hfb755_force_family_chain_source_default .And. &
+                                 basis == 1 .And. (n00 <= 12) .And. finite_range .And. &
+                                 hfb755_force_family_builtin_family .And. (icou == 0) .And. &
+                                 (.Not. coulomb_gaussian) .And. (.Not. pairing_regularization) .And. &
+                                 (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+                                 (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
+                                 (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+                                 (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(CpV0(0)) <= 1.0e-12_pr) .And. (Abs(CpV0(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(CpV1(0)) <= 1.0e-12_pr) .And. (Abs(CpV1(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(CrDr(0)) <= 1.0e-12_pr) .And. (Abs(CrDr(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(CJ(0)) <= 1.0e-12_pr) .And. (Abs(CJ(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Cnrho(0)) <= 1.0e-12_pr) .And. (Abs(Cnrho(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Cjdr(0)) <= 1.0e-12_pr) .And. (Abs(Cjdr(1)) <= 1.0e-12_pr)
     hfb671_small_nocoul_ro_only_spin_default_active = &
                                  d1s_nocoul_no_tau_kinetic_active .And. (.Not. lpr) .And. (n00 <= 12) .And. &
                                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
@@ -27134,6 +27165,8 @@ Contains
        Else
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
        End If
+    Else If(force_family_ro_dj_density_active) Then
+       Call set_densit_host_mirror_mode(densit_host_mirror_force_family_ro_dj)
     Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
@@ -27625,7 +27658,8 @@ Contains
     End Do !ihli
     End If
 #ifdef USE_GPU
-    If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active) Then
+    If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &
+         (force_family_ro_dj_density_active .And. densit_gpu_success)) Then
        Block
           Use Iso_C_Binding, Only : C_Int, C_Double
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist
@@ -27638,7 +27672,7 @@ Contains
        EKIN_N = expect_basic_gpu(9)
        EKIN_P = expect_basic_gpu(10)
     End If
-    If(hfb659_ro_only_spin_device_active .And. densit_gpu_success) Then
+    If((hfb659_ro_only_spin_device_active .Or. force_family_ro_dj_density_active) .And. densit_gpu_success) Then
        Block
           Use Iso_C_Binding, Only : C_Int
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, &

@@ -136,6 +136,7 @@ Contains
     Logical :: d1s_local_pairing_inactive
     Logical :: d1s_local_mirror_active, d1s_local_no_tau_mirror_active
     Logical :: d1s_ro_only_spin_device_active
+    Logical :: force_family_ro_dj_mirror_active
     Logical :: d1s_ro_dj_bulk_mirror_active
     Logical :: full_density_mirror_bulk_active
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
@@ -789,13 +790,17 @@ Contains
             (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
        d1s_local_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
             host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
-            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &
+            host_mirror_mode == densit_host_mirror_force_family_ro_dj)
        d1s_local_no_tau_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
-            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &
+            host_mirror_mode == densit_host_mirror_force_family_ro_dj)
        d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device
+       force_family_ro_dj_mirror_active = host_mirror_mode == densit_host_mirror_force_family_ro_dj
        d1s_local_pairing_inactive = d1s_local_mirror_active .And. &
             (CpV0(0) == zero) .And. (CpV0(1) == zero)
-       d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
+       d1s_ro_dj_bulk_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
+            force_family_ro_dj_mirror_active) .And. &
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
@@ -926,13 +931,17 @@ Contains
        host_mirror_mode = get_densit_host_mirror_mode()
        d1s_local_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
             host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
-            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &
+            host_mirror_mode == densit_host_mirror_force_family_ro_dj)
        d1s_local_no_tau_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
-            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device)
+            host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &
+            host_mirror_mode == densit_host_mirror_force_family_ro_dj)
        d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device
+       force_family_ro_dj_mirror_active = host_mirror_mode == densit_host_mirror_force_family_ro_dj
        d1s_local_pairing_inactive = d1s_local_mirror_active .And. &
             (CpV0(0) == zero) .And. (CpV0(1) == zero)
-       d1s_ro_dj_bulk_mirror_active = host_mirror_mode == densit_host_mirror_d1s_local_no_tau .And. &
+       d1s_ro_dj_bulk_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
+            force_family_ro_dj_mirror_active) .And. &
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
