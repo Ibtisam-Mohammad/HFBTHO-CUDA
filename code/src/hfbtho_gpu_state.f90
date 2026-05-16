@@ -28,7 +28,7 @@ Module HFBTHO_GPU_State
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, &
        gogny_residency_trace_is_enabled, hfb564_d1s_no_pair_field_bulk_is_enabled, &
        hfb653_d1s_spin_orbit_device_unpack_is_enabled, get_densit_host_mirror_mode, &
-       densit_host_mirror_d1s_local_ro_only_spin_device
+       densit_host_mirror_d1s_local_ro_only_spin_device, gpu_transfer_audit_enabled
   Implicit None
 
   ! Persistent device pointers for density fields (11 fields)
@@ -1295,7 +1295,7 @@ Contains
 
     Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_copy_matrix_h2d_async(c_nghl, 6_C_INT, d1s_compact_field_bulk_host, d_d1s_compact_field_bulk_persist)
-    d1s_compact_field_bulk_async_pending = .True.
+    d1s_compact_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled
     Call gpu_unpack_d1s_compact_fields(c_nghl, d_d1s_compact_field_bulk_persist, &
          d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, d_vsn_persist, d_vsp_persist, &
          d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, d_vdn_persist, d_vdp_persist, &
@@ -1366,7 +1366,7 @@ Contains
 
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_copy_matrix_h2d_async(c_nghl, 2_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
-          d1s_no_pair_field_bulk_async_pending = .True.
+          d1s_no_pair_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled
           Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &
                d_dj_persist, Merge(1_C_INT, 0_C_INT, device_spin_central_repair), &
                Merge(1_C_INT, 0_C_INT, packet_is_iso), &
@@ -1394,7 +1394,7 @@ Contains
 
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_copy_matrix_h2d_async(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
-          d1s_no_pair_field_bulk_async_pending = .True.
+          d1s_no_pair_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled
           Call gpu_unpack_d1s_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &
                d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
                d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
@@ -1493,7 +1493,7 @@ Contains
 
     Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_copy_matrix_h2d_async(c_nghl, 1_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
-    d1s_no_pair_field_bulk_async_pending = .True.
+    d1s_no_pair_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled
     Call gpu_unpack_d1s_no_pair_fields_rho_power_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, &
          d_field_scalars_persist, d_ro_persist, d_dj_persist, Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &
          d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
@@ -1537,7 +1537,7 @@ Contains
 
     Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_copy_matrix_h2d_async(c_nghl, 1_C_INT, d1s_no_pair_field_bulk_host, d_d1s_no_pair_field_bulk_persist)
-    d1s_no_pair_field_bulk_async_pending = .True.
+    d1s_no_pair_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled
     Call gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, &
          d_field_scalars_persist, d_ro_persist, d_dj_persist, Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &
          d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &

@@ -1,0 +1,75 @@
+{
+  "id": "HFB-737",
+  "title": "Reject Coulomb-Gaussian two-column device spin-field unpack",
+  "date_utc": "2026-05-16",
+  "status": "rejected-not-promotable",
+  "summary": "A narrow source probe allowed the ordinary Cr50 D1S icou=-4 compact no-pair field path to upload only vn/vp and reconstruct vsn/vsp on device from resident ro and Crdj. The probe reduced H2D traffic but changed strict row/tail behavior, so the source change was reverted and must not be promoted.",
+  "hypothesis": "For D1S icou=-4 with inactive local pairing, the host vsn/vsp columns might be replaceable by the existing k_unpack_d1s_no_pair_fields_device_spin reconstruction from resident ro and Crdj, halving the compact field upload from four columns to two without changing final physics.",
+  "source_probe": {
+    "changed_files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "probe_change": "Temporarily changed the ordinary vn/vp compact no-pair field calls to pass allow_device_spin_unpack when coulomb_gaussian && icou == -4. The hfb659 captured tUr0/tUr1 branch was deliberately not generalized.",
+    "final_source_state": "reverted"
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "passed during probe"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed during probe",
+        "tests": 171,
+        "elapsed_sec": 2.211
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed during probe",
+      "elapsed": "1:18.85",
+      "maxrss_kb": 640672,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu iz_abdc unused warning only"
+      ]
+    },
+    "runtime_case": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference": "audit_runs/hfb736_cr50_icoum4_density_norm_pack_fusion_20260516/gpu-audit",
+      "output": "audit_runs/hfb737_cr50_icoum4_device_spin_field_unpack_20260516",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "rows": "43/45",
+      "row_status": "near_threshold_tail",
+      "rows_reason": "near_threshold_tail:first_mismatch=26,row_delta=2,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": "9.999999e-07",
+      "elapsed_sec": 9.3,
+      "wrapper_elapsed": "0:12.05",
+      "maxrss_kb": 373236,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.4,
+      "gpu_mean_util_pct": 67.7,
+      "gpu_max_util_pct": 86,
+      "gpu_memory_mib_min_max": "2185-3133",
+      "gpu_burst_count": 2,
+      "transfer_h2d_mib": 0.551,
+      "transfer_d2h_mib": 1.092,
+      "top_transfer": "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.5MiB/20x"
+    },
+    "fatal_scan": {
+      "patterns": "GPU_ERROR|GPU_FATAL|CUDA Error|fatal|nan|infinity|SIGSEGV|cuSOLVER",
+      "status": "no matches in probe runtime root"
+    }
+  },
+  "physics_assessment": {
+    "changed_numerics": true,
+    "reason": "Although the final energy stayed at printed precision, strict row behavior changed from exact 45/45 to 43/45. The reconstructed spin-field route is therefore another near-threshold fixed-point trajectory perturbation, not a publication-safe ownership change.",
+    "decision": "Do not promote Coulomb-Gaussian two-column device spin-field unpack as source default. Keep icou=-4 on the accepted four-column CPU-boundary field packet until the source-authority/row-tail blocker is solved."
+  },
+  "next_recommended_step": "Use this rejection as a boundary condition for future field-ownership work: row-exact promotion requires proving the first divergence producer, not just algebraic field-equivalence and final-energy agreement."
+}

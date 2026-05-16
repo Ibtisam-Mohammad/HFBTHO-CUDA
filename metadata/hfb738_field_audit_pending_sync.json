@@ -1,0 +1,140 @@
+{
+  "id": "HFB-738",
+  "title": "Do not mark audit-mode compact field H2D copies as async-pending",
+  "date_utc": "2026-05-16",
+  "status": "accepted-source-default",
+  "summary": "Compact D1S field H2D staging now marks the pinned host packet as async-pending only when transfer audit is off. In audit mode gpu_copy_matrix_h2d_async intentionally performs a blocking cudaMemcpy so the host packet is no longer falsely treated as still in use on the next compact field sync.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "change": "Imported gpu_transfer_audit_enabled and changed compact D1S field async-pending markers from .True. to .Not. gpu_transfer_audit_enabled after gpu_copy_matrix_h2d_async calls."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated HFB-592 policy coverage to require audit-aware async-pending tracking while preserving production cudaMemcpyAsync behavior and pending-buffer synchronization."
+    }
+  ],
+  "physics_assessment": {
+    "changed_numerics": false,
+    "reason": "The H2D data, unpack kernels, device field arrays, and host-visible physics values are unchanged. The change only removes false pending-state bookkeeping after audit-mode blocking copies.",
+    "production_behavior": "When HFBTHO_GPU_TRANSFER_AUDIT is off, gpu_copy_matrix_h2d_async still enqueues cudaMemcpyAsync and the pending flag remains true, so host packet reuse remains protected by the existing stream synchronization.",
+    "audit_behavior": "When HFBTHO_GPU_TRANSFER_AUDIT is on, gpu_copy_matrix_h2d_async uses blocking cudaMemcpy to make transfer timing meaningful. There is no outstanding async use of the pinned host packet, so the next field-sync entry no longer performs a redundant stream wait."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 171,
+        "elapsed_sec": 2.181
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:20.03",
+      "maxrss_kb": 640040,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu iz_abdc unused warning only"
+      ]
+    },
+    "runtime_cases": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "reference": "audit_runs/hfb736_cr50_nocoul_density_norm_pack_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb738_cr50_nocoul_field_audit_pending_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": 0,
+        "energy": -542.724909,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 12.3,
+        "wrapper_elapsed": "0:13.67",
+        "maxrss_kb": 364844,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.0,
+        "gpu_mean_util_pct": 71.6,
+        "gpu_max_util_pct": 84,
+        "gpu_memory_mib_min_max": "2186-3006",
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "transfer_time_sec": 1.324312
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "reference": "audit_runs/hfb736_cr50_icoum4_density_norm_pack_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb738_cr50_icoum4_field_audit_pending_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 10.5,
+        "wrapper_elapsed": "0:12.93",
+        "maxrss_kb": 375356,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.0,
+        "gpu_mean_util_pct": 69.6,
+        "gpu_max_util_pct": 86,
+        "gpu_memory_mib_min_max": "2186-3124",
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 1.039,
+        "transfer_d2h_mib": 1.098,
+        "transfer_time_sec": 0.911705
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "reference": "audit_runs/hfb736_cr50_t15_density_norm_pack_fusion_control_20260516/gpu-audit",
+        "output": "audit_runs/hfb738_cr50_t15_field_audit_pending_control_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 6.1,
+        "wrapper_elapsed": "0:08.38",
+        "maxrss_kb": 363084,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 63.4,
+        "gpu_max_util_pct": 83,
+        "gpu_memory_mib_min_max": "2186-2410",
+        "gpu_burst_count": 1,
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.045,
+        "transfer_time_sec": 1.034041
+      }
+    ],
+    "fatal_scan": {
+      "patterns": "GPU_ERROR|GPU_FATAL|CUDA Error|fatal|nan|infinity|SIGSEGV|cuSOLVER",
+      "status": "no matches in all HFB-738 runtime roots"
+    }
+  },
+  "performance_effect": {
+    "transfer_bytes_changed": false,
+    "packet_counts_changed": false,
+    "removed_false_synchronization": "Audit-mode compact field H2D copies no longer cause the next compact field sync to perform a redundant gpu_default_stream_synchronize before reusing the host packet.",
+    "measured_runtime_note": "Single-run audit wall time improved for no-Coulomb versus HFB-736 and was mixed for icou=-4; thermal is an unaffected control. Treat this as audit/profiling synchronization cleanup, not as a production transfer-byte reduction."
+  },
+  "related_rejection": "metadata/hfb737_icoum4_spin_unpack_rejection.json",
+  "remaining_blockers": [
+    "The accepted D1S CPU-boundary density mirror and compact field upload bytes remain.",
+    "icou=-4 two-column spin-field reconstruction is rejected by strict-row behavior.",
+    "HFB-108 publication promotion remains blocked by field/density/Broyden source authority and near-threshold row-tail parity."
+  ],
+  "next_recommended_step": "Do not count audit-sync cleanup as field ownership progress. The next performance milestone should reduce a required D2H/H2D ownership boundary or prove the first row-tail divergence producer."
+}

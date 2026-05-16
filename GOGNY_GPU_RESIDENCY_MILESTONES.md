@@ -10,7 +10,18 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-736 fuses density normalization and mirror packing
+Latest compact update: HFB-738 fixes false async-pending bookkeeping for
+compact D1S field H2D packets in audit mode. `gpu_copy_matrix_h2d_async`
+deliberately uses blocking `cudaMemcpy` when `HFBTHO_GPU_TRANSFER_AUDIT=1`, so
+the compact field host packet is no longer marked pending in that mode; normal
+production async copies remain pending and protected by the existing stream
+synchronization. Cr50 D1S no-Coulomb remains exact against HFB-736 at `62/62`,
+Cr50 D1S `icou=-4` remains exact at `45/45`, and Cr50 D1S T=1.5 remains exact
+at `31/31`. Transfer bytes are unchanged. HFB-737 separately rejects the
+tempting `icou=-4` two-column spin-field upload because it reduced H2D but
+changed strict rows from `45/45` to `43/45`.
+
+Previous compact update: HFB-736 fuses density normalization and mirror packing
 inside the accepted D1S CPU-boundary mirror path. The new fused kernel applies
 the same resident density-family normalization factors and immediately writes
 the same thread-owned normalized `ro` and optional `dj` values into the mirror

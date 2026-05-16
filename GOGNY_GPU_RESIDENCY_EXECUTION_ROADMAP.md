@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 11:48 UTC
+Last updated: 2026-05-16 12:01 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,31 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-736 fuses density normalization and mirror
+Latest validation increment: HFB-738 fixes false async-pending bookkeeping for
+compact D1S field H2D packets in audit mode. The C helper
+`gpu_copy_matrix_h2d_async` intentionally uses blocking `cudaMemcpy` under
+`HFBTHO_GPU_TRANSFER_AUDIT=1` so transfer timing measures the actual copy. The
+Fortran compact-field state now marks the pinned host packet pending only when
+audit is off; production `cudaMemcpyAsync` behavior and host-packet reuse
+protection are unchanged. Cr50 D1S no-Coulomb remains exact against HFB-736 at
+`62/62`, sustained GPU, `energy_diff=0`, and `final_observable_diff=0`
+(`12.3 s` solver / `0:13.67` wrapper, `H2D/D2H=0.795/0.812 MiB`). Cr50 D1S
+`icou=-4` remains exact at `45/45`, sustained GPU, `energy_diff=0`, and
+`final_observable_diff=0` (`10.5 s` solver / `0:12.93` wrapper,
+`H2D/D2H=1.039/1.098 MiB`). Cr50 D1S T=1.5 remains exact at `31/31` as an
+unaffected shared-file control. Transfer bytes and labels are unchanged; this
+is audit/profiling synchronization cleanup, not field ownership progress.
+
+Rejected validation increment: HFB-737 tested whether Cr50 D1S `icou=-4` could
+reuse the no-Coulomb two-column device spin-field unpack, uploading only
+`vn/vp` and reconstructing `vsn/vsp` from resident density and `Crdj`. It
+reduced H2D to `0.551 MiB` with
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device`, but strict rows
+regressed to `43/45` with
+`near_threshold_tail:first_mismatch=26,row_delta=2`; the source probe was
+reverted. This is not promotable despite printed-energy agreement.
+
+Previous validation increment: HFB-736 fuses density normalization and mirror
 packing inside the accepted D1S CPU-boundary mirror path. The new fused kernel
 preserves the `k_sum_density_columns` plus
 `k_finalize_density_columns_and_norm_factors` raw-sum contract, applies the
