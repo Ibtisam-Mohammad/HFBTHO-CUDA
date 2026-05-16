@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-719 removes allocation/free churn from the
+Latest compact update: HFB-720 removes allocation/free and explicit-sync churn
+from the tiny QP CPU-order scalar-reduction wrappers. A reusable cached device
+packet plus pinned host packet now backs the zero-temperature strict ALambda
+CPU-order helpers and the finite-temperature static/ALambda metadata helpers.
+This is physics-neutral: the single-thread CPU-order kernels, loop order,
+thermal formulae, blocked-state handling, and scalar publication order are
+unchanged. Cr50 D1S finite-temperature T=1.5 is exact at `31/31`; audit now
+exposes `485` ALambda thermal packets (`0.007 MiB`) and `202` static thermal
+packets (`0.006 MiB`), while the no-audit production-style thermal run is
+solver-clean in `5.8s`. Zero-temperature Cr50 no-Coulomb remains `62/62`, and
+the `icou=-4` guard remains exact at `45/45`. This is active thermal
+orchestration cleanup and audit visibility, not scalar byte elimination or
+HFB-108 promotion.
+
+Previous compact update: HFB-719 removes allocation/free churn from the
 zero-temperature QP ALambda scalar-reduction wrapper. The source now reuses one
 cached device packet plus one pinned host packet, publishes one audited
 `hfbdiag.qp_alambda_zero_temp_reduction_packet` D2H copy per call instead of

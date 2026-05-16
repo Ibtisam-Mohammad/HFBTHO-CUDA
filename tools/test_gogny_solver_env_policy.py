@@ -2525,6 +2525,58 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaFree(d_dez)", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_qp_alambda_cpu_order_reductions_reuse_cached_packet(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        pn_body = reductions.split("void gpu_qp_alambda_zero_temp_reduction_cpu_order(", 1)[1].split(
+            "void gpu_qp_alambda_zero_temp_erdr_reduction_cpu_order", 1
+        )[0]
+        erdr_body = reductions.split(
+            "void gpu_qp_alambda_zero_temp_erdr_reduction_cpu_order(", 1
+        )[1].split("void gpu_qp_static_thermal_reduction_cpu_order", 1)[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        self.assertIn("static double* d_qp_cpu_order_reduction_out_cached", reductions)
+        self.assertIn("static double* h_qp_cpu_order_reduction_out_cached", reductions)
+        self.assertIn("cudaHostAlloc((void**)&h_qp_cpu_order_reduction_out_cached", reductions)
+        self.assertIn("gpu_qp_cpu_order_release_host_out_buffer();", finalizer)
+        self.assertIn("cudaFree(d_qp_cpu_order_reduction_out_cached)", finalizer)
+        for body in (pn_body, erdr_body):
+            self.assertIn("const size_t count = 2;", body)
+            self.assertIn("gpu_qp_cpu_order_reduction_buffers(count)", body)
+            self.assertIn("d_qp_cpu_order_reduction_out_cached", body)
+            self.assertIn("h_qp_cpu_order_reduction_out_cached", body)
+            self.assertIn("cudaGetLastError()", body)
+            self.assertNotIn("cudaMalloc(&d_out", body)
+            self.assertNotIn("cudaMemset(d_out", body)
+            self.assertNotIn("cudaFree(d_out)", body)
+            self.assertNotIn("cudaDeviceSynchronize()", body)
+        self.assertIn("hfbdiag.qp_alambda_zero_temp_cpu_order_packet", pn_body)
+        self.assertIn("hfbdiag.qp_alambda_zero_temp_erdr_cpu_order_packet", erdr_body)
+
+    def test_qp_thermal_cpu_order_reductions_reuse_cached_packet(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        static_body = reductions.split("void gpu_qp_static_thermal_reduction_cpu_order(", 1)[1].split(
+            "void gpu_qp_alambda_thermal_reduction_cpu_order", 1
+        )[0]
+        alambda_body = reductions.split("void gpu_qp_alambda_thermal_reduction_cpu_order(", 1)[1].split(
+            "void gpu_qp_selected_blocking_scalar", 1
+        )[0]
+        self.assertIn("const size_t count = 4;", static_body)
+        self.assertIn("hfbdiag.qp_static_thermal_cpu_order_packet", static_body)
+        self.assertIn("out_vals[3] = h_qp_cpu_order_reduction_out_cached[3];", static_body)
+        self.assertIn("const size_t count = 2;", alambda_body)
+        self.assertIn("hfbdiag.qp_alambda_thermal_cpu_order_packet", alambda_body)
+        for body in (static_body, alambda_body):
+            self.assertIn("gpu_qp_cpu_order_reduction_buffers(count)", body)
+            self.assertIn("d_qp_cpu_order_reduction_out_cached", body)
+            self.assertIn("h_qp_cpu_order_reduction_out_cached", body)
+            self.assertIn("cudaGetLastError()", body)
+            self.assertNotIn("cudaMalloc(&d_out", body)
+            self.assertNotIn("cudaMemset(d_out", body)
+            self.assertNotIn("cudaFree(d_out)", body)
+            self.assertNotIn("cudaDeviceSynchronize()", body)
+
     def test_expect_reduction_kernels_are_deterministic_block_partials(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         kernel_names = [

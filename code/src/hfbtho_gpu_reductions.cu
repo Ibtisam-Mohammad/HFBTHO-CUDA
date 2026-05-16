@@ -23,6 +23,11 @@ static size_t d_qp_alambda_reduction_out_count_cached = 0;
 static double* h_qp_alambda_reduction_out_cached = nullptr;
 static size_t h_qp_alambda_reduction_out_count_cached = 0;
 static bool h_qp_alambda_reduction_out_pinned_cached = false;
+static double* d_qp_cpu_order_reduction_out_cached = nullptr;
+static size_t d_qp_cpu_order_reduction_out_count_cached = 0;
+static double* h_qp_cpu_order_reduction_out_cached = nullptr;
+static size_t h_qp_cpu_order_reduction_out_count_cached = 0;
+static bool h_qp_cpu_order_reduction_out_pinned_cached = false;
 static double* d_expect_scalar_out_cached = nullptr;
 static size_t d_expect_scalar_out_count_cached = 0;
 static double* h_expect_scalar_out_cached = nullptr;
@@ -274,6 +279,67 @@ static bool gpu_qp_alambda_reduction_buffers(size_t count) {
             return false;
         }
         h_qp_alambda_reduction_out_count_cached = count;
+    }
+
+    return true;
+}
+
+static void gpu_qp_cpu_order_release_host_out_buffer() {
+    if (h_qp_cpu_order_reduction_out_cached == nullptr) return;
+    if (h_qp_cpu_order_reduction_out_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_qp_cpu_order_reduction_out_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP CPU-order reduction host cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_qp_cpu_order_reduction_out_cached);
+    }
+    h_qp_cpu_order_reduction_out_cached = nullptr;
+    h_qp_cpu_order_reduction_out_count_cached = 0;
+    h_qp_cpu_order_reduction_out_pinned_cached = false;
+}
+
+static bool gpu_qp_cpu_order_reduction_buffers(size_t count) {
+    if (count == 0) return false;
+
+    if (d_qp_cpu_order_reduction_out_count_cached < count ||
+        d_qp_cpu_order_reduction_out_cached == nullptr) {
+        if (d_qp_cpu_order_reduction_out_cached != nullptr) {
+            cudaFree(d_qp_cpu_order_reduction_out_cached);
+            d_qp_cpu_order_reduction_out_cached = nullptr;
+            d_qp_cpu_order_reduction_out_count_cached = 0;
+        }
+        cudaError_t err = cudaMalloc((void**)&d_qp_cpu_order_reduction_out_cached,
+                                     count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP CPU-order reduction device cache allocation failed: %s\n",
+                    cudaGetErrorString(err));
+            d_qp_cpu_order_reduction_out_cached = nullptr;
+            d_qp_cpu_order_reduction_out_count_cached = 0;
+            return false;
+        }
+        d_qp_cpu_order_reduction_out_count_cached = count;
+    }
+
+    if (h_qp_cpu_order_reduction_out_count_cached < count ||
+        h_qp_cpu_order_reduction_out_cached == nullptr) {
+        gpu_qp_cpu_order_release_host_out_buffer();
+        cudaError_t host_err = cudaHostAlloc((void**)&h_qp_cpu_order_reduction_out_cached,
+                                             count * sizeof(double), cudaHostAllocDefault);
+        if (host_err == cudaSuccess) {
+            h_qp_cpu_order_reduction_out_pinned_cached = true;
+        } else {
+            h_qp_cpu_order_reduction_out_cached = (double*)malloc(count * sizeof(double));
+            h_qp_cpu_order_reduction_out_pinned_cached = false;
+        }
+        if (h_qp_cpu_order_reduction_out_cached == nullptr) {
+            fprintf(stderr, "CUDA Error: QP CPU-order reduction host cache allocation failed count=%zu pinned_err=%s\n",
+                    count, cudaGetErrorString(host_err));
+            h_qp_cpu_order_reduction_out_count_cached = 0;
+            return false;
+        }
+        h_qp_cpu_order_reduction_out_count_cached = count;
     }
 
     return true;
@@ -2362,6 +2428,14 @@ extern "C" {
         if (h_qp_alambda_reduction_out_cached != nullptr) {
             gpu_qp_alambda_release_host_out_buffer();
         }
+        if (d_qp_cpu_order_reduction_out_cached != nullptr) {
+            cudaFree(d_qp_cpu_order_reduction_out_cached);
+            d_qp_cpu_order_reduction_out_cached = nullptr;
+            d_qp_cpu_order_reduction_out_count_cached = 0;
+        }
+        if (h_qp_cpu_order_reduction_out_cached != nullptr) {
+            gpu_qp_cpu_order_release_host_out_buffer();
+        }
         if (d_expect_scalar_out_cached != nullptr) {
             cudaFree(d_expect_scalar_out_cached);
             d_expect_scalar_out_cached = nullptr;
@@ -3281,16 +3355,33 @@ extern "C" {
         out_vals[1] = 0.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        double* d_out = nullptr;
-        cudaMalloc(&d_out, 2 * sizeof(double));
-        cudaMemset(d_out, 0, 2 * sizeof(double));
+        const size_t count = 2;
+        if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
+        double* d_out = d_qp_cpu_order_reduction_out_cached;
 
         k_qp_alambda_zero_temp_reduction_cpu_order<<<1, 1>>>(
             kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, d_out);
-        cudaDeviceSynchronize();
-        cudaMemcpy(out_vals, d_out, 2 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp CPU-order reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
 
-        cudaFree(d_out);
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp CPU-order reduction result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_alambda_zero_temp_cpu_order_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        out_vals[0] = h_qp_cpu_order_reduction_out_cached[0];
+        out_vals[1] = h_qp_cpu_order_reduction_out_cached[1];
     }
 
     void gpu_qp_alambda_zero_temp_erdr_reduction_cpu_order(int kl, int blocked_k, double al_curr,
@@ -3300,16 +3391,33 @@ extern "C" {
         out_vals[1] = 0.0;
         if (kl <= 0 || d_er_all == nullptr || d_dr_all == nullptr) return;
 
-        double* d_out = nullptr;
-        cudaMalloc(&d_out, 2 * sizeof(double));
-        cudaMemset(d_out, 0, 2 * sizeof(double));
+        const size_t count = 2;
+        if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
+        double* d_out = d_qp_cpu_order_reduction_out_cached;
 
         k_qp_alambda_zero_temp_erdr_reduction_cpu_order<<<1, 1>>>(
             kl, blocked_k, al_curr, d_er_all, d_dr_all, d_out);
-        cudaDeviceSynchronize();
-        cudaMemcpy(out_vals, d_out, 2 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp ERDR CPU-order reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
 
-        cudaFree(d_out);
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp ERDR CPU-order reduction result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_alambda_zero_temp_erdr_cpu_order_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        out_vals[0] = h_qp_cpu_order_reduction_out_cached[0];
+        out_vals[1] = h_qp_cpu_order_reduction_out_cached[1];
     }
 
     void gpu_qp_static_thermal_reduction_cpu_order(int kl, double temper,
@@ -3322,16 +3430,35 @@ extern "C" {
         out_vals[3] = 0.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        double* d_out = nullptr;
-        cudaMalloc(&d_out, 4 * sizeof(double));
-        cudaMemset(d_out, 0, 4 * sizeof(double));
+        const size_t count = 4;
+        if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
+        double* d_out = d_qp_cpu_order_reduction_out_cached;
 
         k_qp_static_thermal_reduction_cpu_order<<<1, 1>>>(
             kl, temper, d_pn_all, d_qp_eval_all, d_out);
-        cudaDeviceSynchronize();
-        cudaMemcpy(out_vals, d_out, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static thermal CPU-order reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
 
-        cudaFree(d_out);
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static thermal CPU-order reduction result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_static_thermal_cpu_order_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        out_vals[0] = h_qp_cpu_order_reduction_out_cached[0];
+        out_vals[1] = h_qp_cpu_order_reduction_out_cached[1];
+        out_vals[2] = h_qp_cpu_order_reduction_out_cached[2];
+        out_vals[3] = h_qp_cpu_order_reduction_out_cached[3];
     }
 
     void gpu_qp_alambda_thermal_reduction_cpu_order(int kl, int blocked_k, double al_ref,
@@ -3343,16 +3470,33 @@ extern "C" {
         out_vals[1] = 0.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        double* d_out = nullptr;
-        cudaMalloc(&d_out, 2 * sizeof(double));
-        cudaMemset(d_out, 0, 2 * sizeof(double));
+        const size_t count = 2;
+        if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
+        double* d_out = d_qp_cpu_order_reduction_out_cached;
 
         k_qp_alambda_thermal_reduction_cpu_order<<<1, 1>>>(
             kl, blocked_k, al_ref, al_curr, temper, d_pn_all, d_qp_eval_all, d_out);
-        cudaDeviceSynchronize();
-        cudaMemcpy(out_vals, d_out, 2 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda thermal CPU-order reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
 
-        cudaFree(d_out);
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda thermal CPU-order reduction result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_alambda_thermal_cpu_order_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        out_vals[0] = h_qp_cpu_order_reduction_out_cached[0];
+        out_vals[1] = h_qp_cpu_order_reduction_out_cached[1];
     }
 
     void gpu_qp_selected_blocking_scalar(int nd, int k, int uv_offset, int qp_offset, double al_ref,

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 08:54 UTC
+Last updated: 2026-05-16 09:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-719 makes the zero-temperature QP ALambda
+Latest validation increment: HFB-720 makes the tiny QP CPU-order scalar
+reduction wrappers reuse one cached device packet and one pinned host packet.
+The source removes per-call allocation/free and explicit wrapper
+synchronization from the zero-temperature strict ALambda CPU-order helpers and
+from the finite-temperature static/ALambda metadata helpers. The single-thread
+CPU-order kernels, loop order, thermal formulae, blocked-state handling, and
+scalar publication order are unchanged. Cr50 D1S T=1.5 validates exactly
+against HFB-714 (`31/31`, `final_observable_diff=0`, sustained GPU); audit now
+exposes `485` `hfbdiag.qp_alambda_thermal_cpu_order_packet` copies (`0.007
+MiB`) and `202` `hfbdiag.qp_static_thermal_cpu_order_packet` copies (`0.006
+MiB`), and the no-audit thermal run completes in `5.8s`. Cr50 D1S no-Coulomb
+remains `62/62` with the accepted near-threshold tail, and the Cr50 D1S
+`icou=-4` guard remains exact at `45/45`. The higher audited thermal D2H total
+is newly visible scalar traffic, not a physics regression or byte-count
+reduction. HFB-108 remains blocked by the density/local-field/Broyden
+fixed-point boundary.
+
+Previous validation increment: HFB-719 makes the zero-temperature QP ALambda
 scalar-reduction wrapper reuse cached device and pinned-host packets. This
 removes per-call allocation/free churn, replaces two unlabelled C-side D2H
 copies with one audited `hfbdiag.qp_alambda_zero_temp_reduction_packet`, and

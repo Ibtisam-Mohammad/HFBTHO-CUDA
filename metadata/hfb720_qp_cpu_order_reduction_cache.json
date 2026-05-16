@@ -1,0 +1,261 @@
+{
+  "id": "HFB-720",
+  "title": "Cache QP CPU-order scalar reduction packets for thermal and strict ALambda paths",
+  "created_utc": "2026-05-16T09:05:19Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "30cba09f1ee72cad507fb4a0ac9d0a3d5b405920",
+  "source_files": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "tools/test_gogny_solver_env_policy.py"
+  ],
+  "change_summary": [
+    "Added a reusable cached device packet plus pinned host packet for tiny QP CPU-order reduction outputs.",
+    "Converted zero-temperature strict ALambda CPU-order and ER/DR CPU-order wrappers from per-call cudaMalloc/cudaMemset/cudaDeviceSynchronize/cudaMemcpy/cudaFree to cached audited D2H packets.",
+    "Converted finite-temperature static and ALambda CPU-order wrappers from per-call allocation/synchronization to cached audited D2H packets.",
+    "The single-thread CPU-order kernels, loop order, blocked-state handling, thermal formulae, and host scalar publication order are unchanged."
+  ],
+  "physics_contract": {
+    "classification": "physics-neutral CPU-orchestration cleanup",
+    "unchanged": [
+      "thermal occupation formulae",
+      "entropy accumulation formula",
+      "ALambda Newton update inputs",
+      "single-thread CPU-order loop order",
+      "blocked-state override",
+      "density and local-field source authority",
+      "Broyden source authority",
+      "row/tail comparison policy"
+    ],
+    "not_claimed": [
+      "byte-count reduction of scalar D2H packets",
+      "HFB-108 publication promotion",
+      "removal of repeated density D2H",
+      "removal of compact field H2D",
+      "repair of default-off WEL selected-state CPU-order diagnostics"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:21.57",
+    "maxrss_kb": 638400,
+    "executable_sha256": "e8f6a852ccf7f3b9900a265d0957f397c5d8bce411cf1ba94ef9712bea779d5f",
+    "warnings": [
+      "hfbtho_gpu_kernels.cu(2376): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 160,
+        "elapsed_sec": 2.229
+      }
+    ],
+    "runtime_runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb720_final_cr50_nocoul_cpuorder_packet_20260516",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 13.4,
+        "wrapper_elapsed": "0:16.73",
+        "wrapper_maxrss_kb": 363616,
+        "energy_diff": -0.000001,
+        "final_observable_diff": 0.000001,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.0,
+        "gpu_mean_util_pct": 68.3,
+        "gpu_max_util_pct": 80,
+        "gpu_memory_mib": {
+          "min": 2186,
+          "max": 3012,
+          "delta": 826
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 2,
+        "transfer_h2d_mib": 0.798,
+        "transfer_d2h_mib": 0.812,
+        "transfer_time_sec": 0.218716,
+        "active_new_labels": [],
+        "note": "The new strict CPU-order labels are not active in this even-even no-Coulomb default trajectory."
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb720_final_cr50_nocoul_cpuorder_packet_default_20260516",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.2,
+        "wrapper_elapsed": "0:14.35",
+        "wrapper_maxrss_kb": 366172,
+        "energy_diff": -0.000001,
+        "final_observable_diff": 0.000001,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.2,
+        "gpu_mean_util_pct": 72.1,
+        "gpu_max_util_pct": 85,
+        "gpu_memory_mib": {
+          "min": 2186,
+          "max": 3006,
+          "delta": 820
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb720_final_cr50_icoum4_cpuorder_packet_guard_20260516",
+        "reference_root": "audit_runs/hfb718_cr50_icoum4_qp_static_cache_guard_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.2,
+        "wrapper_elapsed": "0:13.61",
+        "wrapper_maxrss_kb": 372592,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "45/45",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 89.5,
+        "gpu_mean_util_pct": 66.9,
+        "gpu_max_util_pct": 82,
+        "gpu_memory_mib": {
+          "min": 2186,
+          "max": 3124,
+          "delta": 938
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 2,
+        "transfer_h2d_mib": 1.041,
+        "transfer_d2h_mib": 1.097,
+        "transfer_time_sec": 0.170797,
+        "active_new_labels": [],
+        "note": "The new strict CPU-order labels are not active in this even-even icou=-4 guard trajectory."
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb720_final_cr50_t15_thermal_cpuorder_packet_20260516",
+        "reference_root": "audit_runs/hfb714_cr50_t15_thermal_min_packet_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 6.1,
+        "wrapper_elapsed": "0:09.30",
+        "wrapper_maxrss_kb": 360648,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 91.7,
+        "gpu_mean_util_pct": 62.1,
+        "gpu_max_util_pct": 81,
+        "gpu_memory_mib": {
+          "min": 2186,
+          "max": 2410,
+          "delta": 224
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1,
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.037,
+        "transfer_time_sec": 0.420356,
+        "active_new_labels": [
+          {
+            "label": "hfbdiag.qp_alambda_thermal_cpu_order_packet",
+            "count": 485,
+            "mib": 0.007,
+            "seconds": 0.311121
+          },
+          {
+            "label": "hfbdiag.qp_static_thermal_cpu_order_packet",
+            "count": 202,
+            "mib": 0.006,
+            "seconds": 0.074501
+          }
+        ],
+        "top_transfers": [
+          "D2H:hfbdiag.thermal_min_final_packet_bulk:0.023MiB/2x",
+          "H2D:multipole.jx_cache.packet:0.018MiB/1x",
+          "D2H:hfbdiag.qp_alambda_thermal_cpu_order_packet:0.007MiB/485x",
+          "D2H:hfbdiag.qp_static_thermal_cpu_order_packet:0.006MiB/202x"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb720_final_cr50_t15_thermal_cpuorder_packet_default_20260516",
+        "reference_root": "audit_runs/hfb714_cr50_t15_thermal_min_packet_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 5.8,
+        "wrapper_elapsed": "0:08.94",
+        "wrapper_maxrss_kb": 360296,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 64.4,
+        "gpu_max_util_pct": 83,
+        "gpu_memory_mib": {
+          "min": 2186,
+          "max": 2419,
+          "delta": 233
+        },
+        "gpu_burst_count": 1,
+        "gpu_longest_idle_samples": 0
+      }
+    ],
+    "marker_scan": {
+      "paths": [
+        "audit_runs/hfb720_final_cr50_nocoul_cpuorder_packet_20260516",
+        "audit_runs/hfb720_final_cr50_nocoul_cpuorder_packet_default_20260516",
+        "audit_runs/hfb720_final_cr50_icoum4_cpuorder_packet_guard_20260516",
+        "audit_runs/hfb720_final_cr50_t15_thermal_cpuorder_packet_20260516",
+        "audit_runs/hfb720_final_cr50_t15_thermal_cpuorder_packet_default_20260516"
+      ],
+      "markers": [
+        "CUDA Error",
+        "GPU_ERROR",
+        "FATAL",
+        "NaN",
+        "cuSOLVER",
+        "SIGSEGV",
+        "STOP"
+      ],
+      "hits": []
+    }
+  },
+  "interpretation": {
+    "real_progress": "Finite-temperature Cr50 T=1.5 now exercises cached QP CPU-order packets for 485 ALambda and 202 static thermal scalar calls without changing rows, energy, or final observables.",
+    "audit_visibility": "D2H audit totals increase versus HFB-714 because previously hidden C-side scalar copies are now labelled; the implementation removes allocation/sync churn rather than eliminating the scalar D2H bytes.",
+    "zero_temperature_scope": "Even-even zero-temperature Cr50 no-Coulomb and icou=-4 do not activate the new CPU-order labels, but remain regression-clean.",
+    "main_blocker_remaining": "Full Gogny residency still depends on replacing the density/local-field/Broyden fixed-point CPU boundary with one deterministic device-owned producer."
+  },
+  "next_steps": [
+    "Cache or fuse remaining selected-blocking scalar wrappers only with explicit odd-A validation.",
+    "Avoid treating CPU-order diagnostic paths as publication evidence unless their owning physics trajectory is accepted.",
+    "Move back to the dominant density/local-field/Broyden fixed-point boundary after small scalar wrapper churn is exhausted."
+  ]
+}
