@@ -6089,6 +6089,44 @@ route. The hard HFB-108 blocker remains the CPU-authoritative field boundary:
 | Blocking | Safe fallback only. | Modest for one selected state; larger gains possible for candidate scans. |
 | Constraints/projection/THO | Mostly fallback/final-path work. | Case-dependent; separate hot-loop feedback from final reporting. |
 
+## Latest Follow-Up: HFB-700 Guarded `icou=2` Broyden Gamma
+
+HFB-700 promotes the HFB-691 device gamma Broyden path beyond the earlier
+thermal-only source default, but only inside a strict zero-temperature
+even-even D1S `icou=2` envelope. The guard requires the promoted small-D1S
+positive-Coulomb device chain (`hfb286`, `hfb288`, `hfb289`, `hfb290`,
+`hfb291`, `hfb294`, `hfb298`, and `hfb300`) plus the existing no-blocking,
+no-projection, no-constraints, no-READ/WEL, no-fit, no-collective, and
+no-fission restrictions.
+
+Validation:
+
+- Policy/build: `PYTHONPATH=tools python3 -m unittest
+  tools/test_gogny_planner_profiles.py tools/test_gogny_solver_env_policy.py`
+  passes `157/157` in `0:02.15`; GPU rebuild passes in `1:19.41`, max RSS
+  `623092 KB`, with only the known CUDA `iz_abdc` warning.
+- Cr50 D1S `icou=2` default versus HFB-699: exact `26/26`,
+  `energy=-441.141157`, sustained GPU, `H2D/D2H=0.023/0.024 MiB`.
+  `broyden.beta_work_dot_packet` and `broyden.gamma_vector` are absent.
+- Cr50 D1S `icou=2` explicit opt-out
+  `HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=0`: exact `26/26`,
+  `H2D/D2H=0.024/0.029 MiB`, and the historical beta/gamma packets reappear.
+- Ca48 D1S `icou=2` default versus HFB-699: exact `34/34`,
+  `energy=-423.767233`, sustained GPU, `H2D/D2H=0.023/0.017 MiB`, with
+  beta/gamma packets absent.
+- Cr50 D1S `icou=-4` guard regression: exact `45/45`,
+  `energy=-441.183151`, sustained GPU, `H2D/D2H=1.041/1.064 MiB`, and
+  beta/gamma packets still present. The previously rejected unrestricted
+  device-gamma path remains excluded.
+- Cr50 D1S T=1.5 thermal regression: exact `31/31`,
+  `energy=-538.912328`, sustained GPU, `H2D/D2H=0.003/0.064 MiB`, preserving
+  the earlier thermal default.
+
+This is accepted as a Broyden residency/performance cleanup for the already
+promoted `icou=2` and thermal envelopes. It is not HFB-108 promotion and does
+not reduce the dominant Cr50 `icou=-4` `densit.ro_dj_bulk` /
+`state.field_arrays_d1s_compact_no_pair_bulk` boundary.
+
 ## Evidence Required For Every Claim
 
 Record all of this before claiming correctness, residency, or speedup:

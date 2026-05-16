@@ -11,6 +11,7 @@
     "promoted-branch-limited": "Part of the HFB-302/HFB-303 small-D1S icou=2 promoted branch-limited chain.",
     "promoted-large-limited": "Part of the HFB-309 large even-even D1S no-Coulomb promoted branch-limited chain.",
     "promoted-thermal-d1s-limited": "Default-enabled only inside the guarded finite-temperature even-even D1S no-Coulomb resident path.",
+    "promoted-guarded-d1s-limited": "Default-enabled only inside explicitly guarded even-even D1S resident capability envelopes.",
     "golden-diagnostic": "Golden-output or metadata-shadow diagnostic switch."
   },
   "patterns": [
@@ -586,8 +587,8 @@
     },
     {
       "pattern": "^HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA$",
-      "status": "promoted-thermal-d1s-limited",
-      "note": "Source-default only through the solver-provided guarded finite-temperature even-even D1S no-Coulomb context. cuBLAS writes beta/work to device memory, a small stabilized Cholesky solve produces gamma on device, and the fused curvature kernel consumes gamma without the beta/work D2H packet or gamma H2D upload. Env=0 disables the guarded default; env=1 remains a manual validation override and is not globally promotable because Cr50 D1S icou=-4 rejects unrestricted use."
+      "status": "promoted-guarded-d1s-limited",
+      "note": "Source-default only through solver-provided guarded D1S contexts: finite-temperature even-even no-Coulomb and zero-temperature even-even icou=2 with the promoted Coulomb/expect/final packet chain active. cuBLAS writes beta/work to device memory, a stabilized Cholesky solve produces gamma on device, and the fused curvature kernel consumes gamma without the beta/work D2H packet or gamma H2D upload. Env=0 disables the guarded default; env=1 remains a manual validation override and is not globally promotable because Cr50 D1S icou=-4 rejects unrestricted use."
     },
     {
       "pattern": "^HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS$",

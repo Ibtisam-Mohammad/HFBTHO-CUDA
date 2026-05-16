@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-15 17:35 UTC
+Last updated: 2026-05-16 03:14 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -51,14 +51,17 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-662 adds a default-off compact no-pair device-field launcher for the
-existing HFB-471 small-D1S no-Coulomb field-takeover validation path. The
-default guard is inert (`60/62`, `H2D/D2H=0.805/1.593 MiB`). The isolated
-HFB-471+HFB-662 field-owner discriminator removes the repeated field H2D packet
-but remains row-rejected at `70/62`; the composed mirror-none discriminator
-reaches `H2D/D2H=0.008/0.082 MiB` with final observables clean to `1.0e-06`,
-but is still `70/62` and slower than the CPU-boundary default. This is useful
-residency evidence, not HFB-108 promotion.
+HFB-700 promotes HFB-691 Broyden device gamma into a second guarded source
+default: zero-temperature even-even D1S `icou=2` runs now use the device
+beta/work/gamma path when the already promoted Coulomb/expect/final packet
+chain is active. Cr50 `icou=2` remains exact against HFB-699 (`26/26`) and
+removes `broyden.beta_work_dot_packet` plus `broyden.gamma_vector` from the
+default transfer summary (`H2D/D2H=0.023/0.024 MiB`). Ca48 `icou=2` also
+remains exact (`34/34`, `H2D/D2H=0.023/0.017 MiB`). The explicit env opt-out
+restores the old beta/gamma packets while remaining exact, and Cr50 `icou=-4`
+stays excluded (`45/45`, beta/gamma packets still present). This is a real
+resident Broyden transfer reduction inside the already promoted `icou=2`
+envelope; it does not repair the HFB-108 Coulomb-Gaussian tail blocker.
 
 ## Single Method
 
