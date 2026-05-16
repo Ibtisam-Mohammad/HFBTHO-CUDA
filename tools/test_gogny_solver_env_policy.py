@@ -2420,6 +2420,33 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("last_bound_copy_bytes = (long long)sizeof(double)", body)
         self.assertIn("(!use_insert_device_select) &&", body)
 
+    def test_trace_product_wrappers_reuse_cached_packet(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        trace_body = reductions.split("void gpu_launch_trace_product(", 1)[1].split(
+            "void gpu_launch_trace_product_2", 1
+        )[0]
+        trace2_body = reductions.split("void gpu_launch_trace_product_2(", 1)[1].split(
+            "void gpu_jx_from_rkak_reductions", 1
+        )[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        self.assertIn("static double* d_trace_product_out_cached", reductions)
+        self.assertIn("static double* h_trace_product_out_cached", reductions)
+        self.assertIn("cudaHostAlloc((void**)&h_trace_product_out_cached", reductions)
+        self.assertIn("gpu_trace_product_buffers(count)", trace_body)
+        self.assertIn("gpu_trace_product_buffers(count)", trace2_body)
+        self.assertIn("gogny.trace_product_packet", trace_body)
+        self.assertIn("gogny.trace_product2_packet", trace2_body)
+        self.assertIn("gpu_trace_product_release_host_out_buffer();", finalizer)
+        self.assertIn("cudaFree(d_trace_product_out_cached)", finalizer)
+        for body in (trace_body, trace2_body):
+            self.assertIn("cudaGetLastError()", body)
+            self.assertIn("h_trace_product_out_cached", body)
+            self.assertNotIn("cudaMalloc(&d_tr", body)
+            self.assertNotIn("cudaFree(d_tr", body)
+            self.assertNotIn("cudaDeviceSynchronize()", body)
+
     def test_expect_scalar_reductions_reuse_output_buffer(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         helper = reductions.split("static double* gpu_expect_scalar_out_buffer", 1)[1].split(

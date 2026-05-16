@@ -28,6 +28,11 @@ static size_t d_qp_cpu_order_reduction_out_count_cached = 0;
 static double* h_qp_cpu_order_reduction_out_cached = nullptr;
 static size_t h_qp_cpu_order_reduction_out_count_cached = 0;
 static bool h_qp_cpu_order_reduction_out_pinned_cached = false;
+static double* d_trace_product_out_cached = nullptr;
+static size_t d_trace_product_out_count_cached = 0;
+static double* h_trace_product_out_cached = nullptr;
+static size_t h_trace_product_out_count_cached = 0;
+static bool h_trace_product_out_pinned_cached = false;
 static double* d_expect_scalar_out_cached = nullptr;
 static size_t d_expect_scalar_out_count_cached = 0;
 static double* h_expect_scalar_out_cached = nullptr;
@@ -340,6 +345,67 @@ static bool gpu_qp_cpu_order_reduction_buffers(size_t count) {
             return false;
         }
         h_qp_cpu_order_reduction_out_count_cached = count;
+    }
+
+    return true;
+}
+
+static void gpu_trace_product_release_host_out_buffer() {
+    if (h_trace_product_out_cached == nullptr) return;
+    if (h_trace_product_out_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_trace_product_out_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product host cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_trace_product_out_cached);
+    }
+    h_trace_product_out_cached = nullptr;
+    h_trace_product_out_count_cached = 0;
+    h_trace_product_out_pinned_cached = false;
+}
+
+static bool gpu_trace_product_buffers(size_t count) {
+    if (count == 0) return false;
+
+    if (d_trace_product_out_count_cached < count ||
+        d_trace_product_out_cached == nullptr) {
+        if (d_trace_product_out_cached != nullptr) {
+            cudaFree(d_trace_product_out_cached);
+            d_trace_product_out_cached = nullptr;
+            d_trace_product_out_count_cached = 0;
+        }
+        cudaError_t err = cudaMalloc((void**)&d_trace_product_out_cached,
+                                     count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product device cache allocation failed: %s\n",
+                    cudaGetErrorString(err));
+            d_trace_product_out_cached = nullptr;
+            d_trace_product_out_count_cached = 0;
+            return false;
+        }
+        d_trace_product_out_count_cached = count;
+    }
+
+    if (h_trace_product_out_count_cached < count ||
+        h_trace_product_out_cached == nullptr) {
+        gpu_trace_product_release_host_out_buffer();
+        cudaError_t host_err = cudaHostAlloc((void**)&h_trace_product_out_cached,
+                                             count * sizeof(double), cudaHostAllocDefault);
+        if (host_err == cudaSuccess) {
+            h_trace_product_out_pinned_cached = true;
+        } else {
+            h_trace_product_out_cached = (double*)malloc(count * sizeof(double));
+            h_trace_product_out_pinned_cached = false;
+        }
+        if (h_trace_product_out_cached == nullptr) {
+            fprintf(stderr, "CUDA Error: trace product host cache allocation failed count=%zu pinned_err=%s\n",
+                    count, cudaGetErrorString(host_err));
+            h_trace_product_out_count_cached = 0;
+            return false;
+        }
+        h_trace_product_out_count_cached = count;
     }
 
     return true;
@@ -2436,6 +2502,14 @@ extern "C" {
         if (h_qp_cpu_order_reduction_out_cached != nullptr) {
             gpu_qp_cpu_order_release_host_out_buffer();
         }
+        if (d_trace_product_out_cached != nullptr) {
+            cudaFree(d_trace_product_out_cached);
+            d_trace_product_out_cached = nullptr;
+            d_trace_product_out_count_cached = 0;
+        }
+        if (h_trace_product_out_cached != nullptr) {
+            gpu_trace_product_release_host_out_buffer();
+        }
         if (d_expect_scalar_out_cached != nullptr) {
             cudaFree(d_expect_scalar_out_cached);
             d_expect_scalar_out_cached = nullptr;
@@ -2610,34 +2684,72 @@ extern "C" {
     }
 
     void gpu_launch_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr_out) {
-        double* d_tr_out;
-        cudaMalloc(&d_tr_out, sizeof(double));
-        cudaMemset(d_tr_out, 0, sizeof(double));
+        if (tr_out == nullptr) return;
+        *tr_out = 0.0;
+        if (nb <= 0 || nbx < 0 || ndx <= 0 || d_id == nullptr || d_A == nullptr || d_B == nullptr) return;
+        const size_t count = 1;
+        if (!gpu_trace_product_buffers(count)) return;
+        double* d_tr_out = d_trace_product_out_cached;
+        cudaError_t err = cudaMemset(d_tr_out, 0, count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product memset failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
         
         int threads = 128;
         k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_A, d_B, d_tr_out);
-        cudaDeviceSynchronize();
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product launch failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
         
-        cudaMemcpy(tr_out, d_tr_out, sizeof(double), cudaMemcpyDeviceToHost);
-        cudaFree(d_tr_out);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_trace_product_out_cached, d_tr_out,
+                         count * sizeof(double), cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product result copy failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "gogny.trace_product_packet",
+                                   count * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        *tr_out = h_trace_product_out_cached[0];
     }
     
     void gpu_launch_trace_product_2(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr1_out, double* tr2_out) {
-        double* d_tr1;
-        double* d_tr2;
-        cudaMalloc(&d_tr1, sizeof(double));
-        cudaMalloc(&d_tr2, sizeof(double));
-        cudaMemset(d_tr1, 0, sizeof(double));
-        cudaMemset(d_tr2, 0, sizeof(double));
+        if (tr1_out == nullptr || tr2_out == nullptr) return;
+        *tr1_out = 0.0;
+        *tr2_out = 0.0;
+        if (nb <= 0 || nbx < 0 || ndx <= 0 || d_id == nullptr || d_A == nullptr || d_B == nullptr) return;
+        const size_t count = 2;
+        if (!gpu_trace_product_buffers(count)) return;
+        double* d_tr1 = d_trace_product_out_cached;
+        double* d_tr2 = d_trace_product_out_cached + 1;
+        cudaError_t err = cudaMemset(d_trace_product_out_cached, 0, count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product 2 memset failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
         
         int threads = 128;
         k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_A, d_B, d_tr1, d_tr2);
-        cudaDeviceSynchronize();
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product 2 launch failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
         
-        cudaMemcpy(tr1_out, d_tr1, sizeof(double), cudaMemcpyDeviceToHost);
-        cudaMemcpy(tr2_out, d_tr2, sizeof(double), cudaMemcpyDeviceToHost);
-        cudaFree(d_tr1);
-        cudaFree(d_tr2);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_trace_product_out_cached, d_trace_product_out_cached,
+                         count * sizeof(double), cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: trace product 2 result copy failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "gogny.trace_product2_packet",
+                                   count * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        *tr1_out = h_trace_product_out_cached[0];
+        *tr2_out = h_trace_product_out_cached[1];
     }
 
     void gpu_jx_from_rkak_reductions(int nt, int nb, int nbx, int ld_rk, int nnz,

@@ -1,0 +1,295 @@
+{
+  "id": "HFB-721",
+  "title": "Cache finite-range trace-product scalar packets",
+  "created_utc": "2026-05-16T09:14:12Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "cf4f271b394ac7f98c0439f568e54ae55c191d51",
+  "source_files": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "tools/test_gogny_solver_env_policy.py"
+  ],
+  "change_summary": [
+    "gpu_launch_trace_product now reuses a cached one-double device packet and pinned host packet instead of allocating/freeing a device scalar per call.",
+    "gpu_launch_trace_product_2 now reuses a cached two-double device packet and pinned host packet instead of allocating/freeing two device scalars and issuing two D2H copies per call.",
+    "Both wrappers now rely on the D2H copy for stream completion and use cudaGetLastError after kernel launch instead of an explicit cudaDeviceSynchronize.",
+    "The finite-range trace kernels, atomic accumulation order, input matrices, and final host scalar assignments are unchanged."
+  ],
+  "physics_contract": {
+    "classification": "physics-neutral accepted-path CPU-orchestration cleanup",
+    "unchanged": [
+      "finite-range direct/exchange trace product formulas",
+      "pairing trace product formulas",
+      "k_trace_product and k_trace_product_2 kernels",
+      "atomicAdd accumulation semantics",
+      "Gogny energy component definitions",
+      "density/local-field source authority",
+      "Broyden source authority",
+      "row/tail comparison policy"
+    ],
+    "not_claimed": [
+      "reduction of trace-product scalar D2H bytes",
+      "HFB-108 publication promotion",
+      "removal of densit.ro or densit.ro_dj_bulk D2H",
+      "removal of compact no-pair field H2D",
+      "full device-owned fixed-point trajectory"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:22.24",
+    "maxrss_kb": 638232,
+    "executable_sha256": "3553ad8dc5345d20c9790abfe6bcce06d9587cdc60e84ca879b07892cd48b52b",
+    "warnings": [
+      "hfbtho_gpu_kernels.cu(2376): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 161,
+        "elapsed_sec": 2.180
+      }
+    ],
+    "runtime_runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb721_cr50_nocoul_trace_product_cache_20260516",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.7,
+        "wrapper_elapsed": "0:14.91",
+        "wrapper_maxrss_kb": 367892,
+        "current_energy": -542.724909,
+        "reference_energy": -542.724908,
+        "energy_diff": -0.000001,
+        "final_observable_diff": 0.000001,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_samples": 22,
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.5,
+        "gpu_mean_util_pct": 68.3,
+        "gpu_max_util_pct": 80,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 3003,
+          "delta": 827
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1,
+        "transfer_h2d_mib": 0.798,
+        "transfer_d2h_mib": 0.815,
+        "transfer_time_sec": 0.225603,
+        "active_trace_packets": [
+          {
+            "label": "gogny.trace_product_packet",
+            "count": 122,
+            "mib": 0.001,
+            "seconds": 0.007248
+          },
+          {
+            "label": "gogny.trace_product2_packet",
+            "count": 122,
+            "mib": 0.002,
+            "seconds": 0.007632
+          }
+        ],
+        "dominant_remaining_transfers": [
+          "D2H:densit.ro:0.732MiB/30x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732MiB/30x"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb721_cr50_nocoul_trace_product_cache_default_20260516",
+        "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 11.7,
+        "wrapper_elapsed": "0:13.82",
+        "wrapper_maxrss_kb": 366080,
+        "energy_diff": -0.000001,
+        "final_observable_diff": 0.000001,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.0,
+        "gpu_mean_util_pct": 71.7,
+        "gpu_max_util_pct": 86,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 2997,
+          "delta": 821
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 2
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb721_cr50_icoum4_trace_product_cache_guard_20260516",
+        "reference_root": "audit_runs/hfb718_cr50_icoum4_qp_static_cache_guard_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.5,
+        "wrapper_elapsed": "0:13.90",
+        "wrapper_maxrss_kb": 374176,
+        "current_energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "45/45",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_samples": 20,
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.0,
+        "gpu_mean_util_pct": 65.5,
+        "gpu_max_util_pct": 82,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 3115,
+          "delta": 939
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 2,
+        "transfer_h2d_mib": 1.041,
+        "transfer_d2h_mib": 1.101,
+        "transfer_time_sec": 0.196227,
+        "active_trace_packets": [
+          {
+            "label": "gogny.trace_product_packet",
+            "count": 176,
+            "mib": 0.001,
+            "seconds": 0.010462
+          },
+          {
+            "label": "gogny.trace_product2_packet",
+            "count": 176,
+            "mib": 0.003,
+            "seconds": 0.010723
+          }
+        ],
+        "dominant_remaining_transfers": [
+          "D2H:densit.ro_dj_bulk:0.977MiB/20x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977MiB/20x"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb721_cr50_t15_trace_product_cache_20260516",
+        "reference_root": "audit_runs/hfb714_cr50_t15_thermal_min_packet_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 6.3,
+        "wrapper_elapsed": "0:09.29",
+        "wrapper_maxrss_kb": 360524,
+        "current_energy": -538.912328,
+        "reference_energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_samples": 12,
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 91.7,
+        "gpu_mean_util_pct": 61.8,
+        "gpu_max_util_pct": 81,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 2401,
+          "delta": 225
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1,
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.039,
+        "transfer_time_sec": 0.428873,
+        "active_trace_packets": [
+          {
+            "label": "gogny.trace_product_packet",
+            "count": 62,
+            "mib": 0.0,
+            "seconds": 0.004050
+          },
+          {
+            "label": "gogny.trace_product2_packet",
+            "count": 62,
+            "mib": 0.001,
+            "seconds": 0.004571
+          }
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-default",
+        "output_root": "audit_runs/hfb721_cr50_t15_trace_product_cache_default_20260516",
+        "reference_root": "audit_runs/hfb714_cr50_t15_thermal_min_packet_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 5.7,
+        "wrapper_elapsed": "0:07.76",
+        "wrapper_maxrss_kb": 360412,
+        "energy_diff": 0.0,
+        "final_observable_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": "0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.9,
+        "gpu_mean_util_pct": 63.5,
+        "gpu_max_util_pct": 84,
+        "gpu_memory_mib": {
+          "min": 2176,
+          "max": 2401,
+          "delta": 225
+        },
+        "gpu_burst_count": 2,
+        "gpu_longest_idle_samples": 1
+      }
+    ],
+    "marker_scan": {
+      "paths": [
+        "audit_runs/hfb721_cr50_nocoul_trace_product_cache_20260516",
+        "audit_runs/hfb721_cr50_nocoul_trace_product_cache_default_20260516",
+        "audit_runs/hfb721_cr50_icoum4_trace_product_cache_guard_20260516",
+        "audit_runs/hfb721_cr50_t15_trace_product_cache_20260516",
+        "audit_runs/hfb721_cr50_t15_trace_product_cache_default_20260516"
+      ],
+      "markers": [
+        "CUDA Error",
+        "GPU_ERROR",
+        "FATAL",
+        "NaN",
+        "cuSOLVER",
+        "SIGSEGV",
+        "STOP"
+      ],
+      "hits": []
+    }
+  },
+  "interpretation": {
+    "real_progress": "Accepted zero-temperature, Coulomb-Gaussian, and finite-temperature D1S paths now exercise the cached trace-product packet wrappers without changing rows, energies, or final observables.",
+    "audit_visibility": "The trace-product D2H bytes were previously hidden from transfer summaries; the new labels expose them while eliminating repeated cudaMalloc/cudaFree and explicit wrapper synchronizations.",
+    "main_blocker_remaining": "The dominant residency barrier is still the repeated density/local-field CPU-authority boundary: densit.ro or densit.ro_dj_bulk D2H followed by compact no-pair field H2D."
+  },
+  "next_steps": [
+    "Continue exhausting active accepted-path scalar allocation/synchronization churn only where formulas are unchanged.",
+    "For major speedup, return to the density/local-field/Broyden fixed-point producer and identify the first row-safe source-authority divergence.",
+    "Do not classify HFB-721 as HFB-108 promotion because it does not remove the fixed-point CPU boundary."
+  ]
+}

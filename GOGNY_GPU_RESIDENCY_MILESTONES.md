@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-720 removes allocation/free and explicit-sync churn
+Latest compact update: HFB-721 removes allocation/free and explicit-sync churn
+from the finite-range Gogny trace-product scalar wrappers used for final energy
+components. `gpu_launch_trace_product` and `gpu_launch_trace_product_2` now
+reuse cached device packets plus pinned host packets, while preserving the
+existing atomic-reduction kernels, formulas, accumulation semantics, and host
+scalar assignments. This is active accepted-path cleanup: Cr50 D1S no-Coulomb
+uses `122` one-scalar and `122` two-scalar trace packets and remains `62/62`;
+Cr50 D1S `icou=-4` uses `176+176` trace packets and remains exact at `45/45`;
+Cr50 D1S T=1.5 uses `62+62` trace packets and remains exact at `31/31`.
+No-audit production-style runs remain solver-clean (`11.7s` no-Coulomb, `5.7s`
+thermal). The new trace labels expose previously hidden tiny D2H bytes; this is
+orchestration progress, not removal of the dominant density/local-field
+fixed-point boundary.
+
+Previous compact update: HFB-720 removes allocation/free and explicit-sync churn
 from the tiny QP CPU-order scalar-reduction wrappers. A reusable cached device
 packet plus pinned host packet now backs the zero-temperature strict ALambda
 CPU-order helpers and the finite-temperature static/ALambda metadata helpers.

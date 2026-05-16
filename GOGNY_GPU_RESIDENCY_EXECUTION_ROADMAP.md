@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 09:05 UTC
+Last updated: 2026-05-16 09:14 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-720 makes the tiny QP CPU-order scalar
+Latest validation increment: HFB-721 makes the finite-range Gogny trace-product
+scalar wrappers reuse cached device packets plus pinned host packets. The
+accepted final-energy wrappers `gpu_launch_trace_product` and
+`gpu_launch_trace_product_2` no longer allocate/free tiny device scalars per
+call and no longer issue an explicit wrapper synchronization; the D2H result
+copy remains the required completion point. The kernels, atomic-reduction
+semantics, trace formulas, and host scalar assignments are unchanged. Cr50 D1S
+no-Coulomb remains `62/62` with the accepted near-threshold tail and exposes
+`122` `gogny.trace_product_packet` plus `122` `gogny.trace_product2_packet`
+calls; the no-audit run completes in `11.7s`. Cr50 D1S `icou=-4` remains exact
+at `45/45` and exposes `176+176` trace packets. Cr50 D1S T=1.5 remains exact
+at `31/31` and exposes `62+62` trace packets; the no-audit thermal run
+completes in `5.7s`. These labels make previously hidden tiny D2H traffic
+visible and remove CPU orchestration churn, but the HFB-108 blocker remains the
+repeated `densit.ro`/`densit.ro_dj_bulk` D2H plus compact no-pair field H2D
+fixed-point boundary.
+
+Previous validation increment: HFB-720 makes the tiny QP CPU-order scalar
 reduction wrappers reuse one cached device packet and one pinned host packet.
 The source removes per-call allocation/free and explicit wrapper
 synchronization from the zero-temperature strict ALambda CPU-order helpers and
