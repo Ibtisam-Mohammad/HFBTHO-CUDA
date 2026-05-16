@@ -3210,6 +3210,8 @@ Contains
 	                                           hfb294_icou2_gpu_vc_takeover_is_enabled, &
 	                                           hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
 	                                           hfb300_icou2_final_expect_is_enabled, &
+	                                           hfb742_force_family_trajectory_probe_is_enabled, &
+	                                           hfb742_force_family_host_qp_republish_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3340,7 +3342,7 @@ Contains
 	                       fixed_txn_input_trace_active, alast_metadata_defer_active
     Logical :: zero_temp_static_alambda_fused_allowed, zero_temp_static_alambda_fused_ready, &
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
-    Logical :: non_d1s_builtin_force_cpu_boundary
+    Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -3511,7 +3513,7 @@ Contains
     use_device_hfb_build = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
-         (.Not. wel_file_read_attempted)
+         (.Not. wel_file_read_attempted) .And. (.Not. hfb742_force_family_trajectory_probe_is_enabled())
     large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -4039,6 +4041,30 @@ Contains
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
+    hfb742_force_family_host_qp_republish_active = use_device_hfb_build .And. (icanon == 0) .And. &
+         hfb742_force_family_trajectory_probe_is_enabled() .And. &
+         hfb742_force_family_host_qp_republish_is_enabled() .And. &
+         finite_range .And. (Trim(skyrme) /= 'D1S') .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    If(hfb742_force_family_host_qp_republish_active) Then
+       ! HFB-742 diagnostic only: disable live device-QP metadata-only sync so
+       ! hfbdiag publishes CPU-compatible QP columns, then republish those
+       ! columns to persistent device buffers for GPU densit().
+       takeover_enabled = .False.
+       qpvec_device_sync_enabled = .False.
+       block_gpu_takeover_enabled = .False.
+       block_gpu_compare_enabled = .False.
+       If(gogny_residency_trace_enabled_local) Then
+          Write(*,'(a,4(a,i0,1x),5(a,l1,1x))') '[HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH]', &
+               'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+               'trajectory_probe=', hfb742_force_family_trajectory_probe_is_enabled(), &
+               'host_republish=', hfb742_force_family_host_qp_republish_is_enabled(), &
+               'takeover=', takeover_enabled, 'qp_sync=', qpvec_device_sync_enabled, &
+               'use_device=', use_device_hfb_build
+          Call Flush(6)
+       End If
+    End If
     block_hfbdiag_wel_active_tuple_store = block_hfbdiag_wel_active_tuple_store .And. &
          use_device_hfb_build .And. qpvec_device_sync_enabled
     block_hfbdiag_wel_lambda_history_store = block_hfbdiag_wel_lambda_history_store .And. &
@@ -25926,12 +25952,13 @@ Contains
 	                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
 	                                 hfb659_d1s_ro_only_spin_device_is_enabled, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
-                                 read_wel_feedback_trace_matrix_report, &
-                                 block_hfbdiag_wel_device_unsafe_is_enabled, &
-                                 block_hfbdiag_wel_device_residual_broyden_is_enabled, &
-                                 block_hfbdiag_wel_device_rkak_is_enabled, &
-                                 block_hfbdiag_wel_device_densit_is_enabled, &
-                                 block_hfbdiag_wel_device_expect_is_enabled
+	                                 read_wel_feedback_trace_matrix_report, &
+	                                 block_hfbdiag_wel_device_unsafe_is_enabled, &
+	                                 block_hfbdiag_wel_device_residual_broyden_is_enabled, &
+	                                 block_hfbdiag_wel_device_rkak_is_enabled, &
+	                                 block_hfbdiag_wel_device_densit_is_enabled, &
+	                                 block_hfbdiag_wel_device_expect_is_enabled, &
+	                                 hfb742_force_family_trajectory_probe_is_enabled
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
@@ -26071,7 +26098,7 @@ Contains
     End If
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
-         (.Not. wel_file_read_attempted)
+         (.Not. wel_file_read_attempted) .And. (.Not. hfb742_force_family_trajectory_probe_is_enabled())
     thermal_hfbdiag_densit_gpu_active = basis == 1 .And. switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          finite_range .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &

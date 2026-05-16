@@ -1,0 +1,187 @@
+{
+  "id": "HFB-742",
+  "title": "Localize non-D1S force-family trajectory failure to live QP publication",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "context": {
+    "parent": "HFB-740/HFB-741",
+    "summary": "HFB-740 restored conservative CPU-authoritative defaults for built-in D1/D1p/D1N no-Coulomb cases. HFB-741 reduced diagnostic HFB106 geometry traffic but did not explain why generic GPU HFBdiag+density gave the wrong non-D1S trajectory.",
+    "physics_position": "A Gogny force-family promotion cannot be case-by-case. The same self-consistent HFB trajectory must be recovered for each force parameterization; therefore the first task is to identify which resident producer changes the fixed-point map."
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "changes": [
+      "Added HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE as a default-off unsafe probe that can bypass the HFB-740 non-D1S CPU boundary for localization only.",
+      "Added HFBTHO_HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH as a second default-off unsafe probe. When combined with the trajectory probe, hfbdiag disables live device-QP metadata-only sync, fills CPU-compatible QP columns, and republishes them to persistent device buffers before GPU densit consumes them.",
+      "Kept guarded production defaults unchanged; D1/D1p/D1N built-in force families still remain CPU-authoritative unless the unsafe probe is explicitly enabled."
+    ],
+    "policy": "Both HFB742 switches are labelled unsafe-probe and must not be used as promotion evidence by themselves."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 175,
+        "elapsed_sec": 2.429
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+        "status": "pass",
+        "elapsed": "1:20.98",
+        "maxrss_kb": 647184,
+        "warning": "Known CUDA warning: hfbtho_gpu_kernels.cu(2367) unused iz_abdc"
+      }
+    ],
+    "controls": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "guarded production control after HFB742 probes",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb742_d1_guarded_control_post_republish_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 16.7,
+        "wrapper_elapsed": "0:19.49",
+        "gpu_shape": "sustained",
+        "h2d_mib": 8.395,
+        "d2h_mib": 0.0
+      }
+    ],
+    "localization_matrix": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "trajectory probe: GPU HFBdiag plus GPU densit",
+        "output": "audit_runs/hfb742_d1_probe_full_gpu_20260516",
+        "energy": -456.375807,
+        "rows": "24/24",
+        "row_status": 1,
+        "elapsed_sec": 4.9,
+        "h2d_mib": 0.940,
+        "d2h_mib": 8.269,
+        "decision": "wrong trajectory"
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "trajectory probe: GPU HFBdiag plus CPU densit",
+        "output": "audit_runs/hfb742_d1_probe_cpu_densit_20260516",
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 19.4,
+        "h2d_mib": 2.808,
+        "d2h_mib": 39.263,
+        "decision": "clean but transfer-heavy"
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "trajectory probe: CPU HFBdiag plus GPU densit",
+        "output": "audit_runs/hfb742_d1_probe_cpu_hfbdiag_20260516",
+        "energy": -2428.145776,
+        "rows": "78/24",
+        "row_status": 1,
+        "elapsed_sec": 6.8,
+        "h2d_mib": 28.187,
+        "d2h_mib": 20.950,
+        "decision": "invalid mixed QP boundary"
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "trajectory probe: GPU HFBdiag plus deterministic GPU densit",
+        "output": "audit_runs/hfb742_d1_probe_full_gpu_deterministic_density_20260516",
+        "energy": -456.375807,
+        "rows": "24/24",
+        "row_status": 1,
+        "elapsed_sec": 5.8,
+        "h2d_mib": 0.940,
+        "d2h_mib": 8.269,
+        "decision": "not a density reduction-order issue"
+      }
+    ],
+    "host_qp_republish_probe": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb742_d1_probe_host_qp_republish_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 19.4,
+        "wrapper_elapsed": "0:20.07",
+        "gpu_shape": "sustained",
+        "h2d_mib": 2.810,
+        "d2h_mib": 45.709,
+        "top_transfer": "D2H:hfbdiag.qp_vu_eval 36.0 MiB/15504x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb742_d1p_probe_host_qp_republish_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -358.522058,
+        "reference_energy": -358.522058,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "elapsed_sec": 18.8,
+        "wrapper_elapsed": "0:21.84",
+        "gpu_shape": "sustained",
+        "h2d_mib": 2.810,
+        "d2h_mib": 44.290,
+        "top_transfer": "D2H:hfbdiag.qp_vu_eval 34.5 MiB/14892x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "reference": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "output": "audit_runs/hfb742_d1n_probe_host_qp_republish_20260516",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -342.612006,
+        "reference_energy": -342.612006,
+        "energy_diff": 0.0,
+        "rows": "28/28",
+        "row_status": 0,
+        "elapsed_sec": 21.9,
+        "wrapper_elapsed": "0:25.14",
+        "gpu_shape": "sustained",
+        "h2d_mib": 3.298,
+        "d2h_mib": 52.027,
+        "top_transfer": "D2H:hfbdiag.qp_vu_eval 41.2 MiB/17765x"
+      }
+    ],
+    "trace_observation": {
+      "bad_gpu_density_route": "Density trace showed gpu_state_qp_is_ready(it)=T while host QP mirrors were zero and device QP sums differed from the clean CPU-density route.",
+      "host_republish_route": "The HFB742 host-republish run logs takeover=F and qp_sync=F for both isospins before GPU density, proving the clean GPU-density result comes from CPU-compatible QP columns republished to device."
+    }
+  },
+  "decision": {
+    "accepted": true,
+    "classification": "unsafe diagnostic localization, not performance promotion",
+    "root_cause_hypothesis": "The non-D1S wrong trajectory is caused by the live device-QP publication/order/completeness boundary between GPU HFBdiag and GPU densit. The density formulas can reproduce the CPU trajectory when the device buffers are fed CPU-compatible QP columns.",
+    "not_a_speedup": "The clean host-QP-republish route adds 44-52 MiB D2H dominated by hfbdiag.qp_vu_eval, so it is slower/heavier than the guarded CPU-authoritative default."
+  },
+  "next_steps": [
+    "Do not change the HFB-740 production default yet; D1/D1p/D1N must stay CPU-authoritative outside unsafe probes.",
+    "Repair the live device QP producer so persistent device RV/RU columns, Kpwi/Kqp metadata, active counts, and ordering match the CPU host publication without full QP D2H.",
+    "Add a narrow QP-publication shadow that compares live device QP columns against CPU-compatible columns at iteration 1/block boundaries, then remove the host-republish D2H once the live publication is row-clean.",
+    "After live QP publication is repaired, rerun the D1/D1p/D1N trajectory probe without host republish and require exact rows plus low D2H before considering any force-family residency promotion."
+  ]
+}

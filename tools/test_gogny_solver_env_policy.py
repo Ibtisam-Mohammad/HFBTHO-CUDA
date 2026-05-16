@@ -3714,6 +3714,45 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             solver,
         )
         self.assertIn("(.Not. non_d1s_builtin_force_cpu_boundary) .And. &", solver)
+        self.assertIn("(.Not. hfb742_force_family_trajectory_probe_is_enabled())", solver)
+
+    def test_hfb742_force_family_trajectory_probe_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE")
+        }
+
+        self.assertIn("hfb742_force_family_trajectory_probe_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE'",
+            utilities,
+        )
+        self.assertIn("hfb742_force_family_trajectory_probe_is_enabled", solver)
+        self.assertGreaterEqual(
+            solver.count("(.Not. hfb742_force_family_trajectory_probe_is_enabled())"),
+            2,
+        )
+        self.assertIn("unsafe-probe", policy_statuses)
+
+    def test_hfb742_force_family_host_qp_republish_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH")
+        }
+
+        self.assertIn("hfb742_force_family_host_qp_republish_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH'",
+            utilities,
+        )
+        self.assertIn("hfb742_force_family_host_qp_republish_active", solver)
+        self.assertIn("qpvec_device_sync_enabled = .False.", solver)
+        self.assertIn("HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
 
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

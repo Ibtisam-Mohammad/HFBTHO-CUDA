@@ -764,6 +764,16 @@
       "pattern": "^HFBTHO_GOGNY_(XMIX_TRACE(_START|_END)?|FIXED_POINT_[A-Z0-9_]+|RESIDUAL_POINT_[A-Z0-9_]+|QP_[A-Z0-9_]+)$",
       "status": "audit-telemetry",
       "note": "Small-D1S fixed-point, residual, QP, and xmix localization traces."
+    },
+    {
+      "pattern": "^HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE$",
+      "status": "unsafe-probe",
+      "note": "Default-off D1/D1p/D1N built-in force-family diagnostic that bypasses the conservative CPU HFBdiag/density boundary only to localize GPU trajectory divergence; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB742 diagnostic that forces CPU-compatible QP host publication before republishing to device for non-D1S force-family GPU-density localization; not promotion evidence."
     }
   ]
 }

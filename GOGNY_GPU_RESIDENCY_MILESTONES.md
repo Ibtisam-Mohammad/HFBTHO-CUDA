@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-741 removes the full one-time local-pack geometry
+Latest compact update: HFB-742 localizes the built-in non-D1S D1/D1p/D1N
+wrong GPU trajectory to live device-QP publication. The guarded default D1
+control is unchanged (`24/24`, `H2D/D2H=8.395/0.000 MiB`). The unsafe full-GPU
+D1 probe remains wrong, and deterministic density does not repair it; but
+forcing HFBdiag to publish CPU-compatible QP columns and republishing those
+columns to device before GPU density makes D1/D1p/D1N exact against CPU
+(`24/24`, `24/24`, `28/28`). This is decisive localization, not a performance
+promotion: the clean diagnostic path pays `44-52 MiB` D2H dominated by
+`hfbdiag.qp_vu_eval`. Production force-family defaults therefore remain
+CPU-authoritative. Evidence:
+`metadata/hfb742_force_family_qp_publication_boundary.json`.
+
+Previous compact update: HFB-741 removes the full one-time local-pack geometry
 upload from the parity-clean HFB106 D1/D1p/D1N diagnostic path. The new guard
 seeds QHLA/FI1R/FI1Z/FI2D/y on device from compact HO Gauss nodes and basis
 quantum numbers only for explicit HFB106 force-family field opt-ins. Cr50

@@ -467,6 +467,10 @@ Module HFBTHO_utilities
   Logical, Save :: hfb615_icoum4_min_packet_default_enabled = .False.
   Logical, Save :: hfb314_timing_profile_initialized = .False.
   Logical, Save :: hfb314_timing_profile_enabled = .False.
+  Logical, Save :: hfb742_force_family_trajectory_probe_initialized = .False.
+  Logical, Save :: hfb742_force_family_trajectory_probe_enabled = .False.
+  Logical, Save :: hfb742_force_family_host_qp_republish_initialized = .False.
+  Logical, Save :: hfb742_force_family_host_qp_republish_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -4920,6 +4924,42 @@ Contains
     Call init_hfb314_timing_profile()
     hfb314_timing_profile_is_enabled = hfb314_timing_profile_enabled
   End Function hfb314_timing_profile_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family trajectory-localization probe
+  !=======================================================================
+  Subroutine init_hfb742_force_family_trajectory_probe()
+    If(hfb742_force_family_trajectory_probe_initialized) Return
+
+    hfb742_force_family_trajectory_probe_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE', &
+         hfb742_force_family_trajectory_probe_enabled)
+    hfb742_force_family_trajectory_probe_initialized = .True.
+  End Subroutine init_hfb742_force_family_trajectory_probe
+  !=======================================================================
+  !> True only for unsafe D1/D1p/D1N GPU-trajectory localization runs
+  !=======================================================================
+  Logical Function hfb742_force_family_trajectory_probe_is_enabled()
+    Call init_hfb742_force_family_trajectory_probe()
+    hfb742_force_family_trajectory_probe_is_enabled = hfb742_force_family_trajectory_probe_enabled
+  End Function hfb742_force_family_trajectory_probe_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family host-QP republish diagnostic
+  !=======================================================================
+  Subroutine init_hfb742_force_family_host_qp_republish()
+    If(hfb742_force_family_host_qp_republish_initialized) Return
+
+    hfb742_force_family_host_qp_republish_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB742_FORCE_FAMILY_HOST_QP_REPUBLISH', &
+         hfb742_force_family_host_qp_republish_enabled)
+    hfb742_force_family_host_qp_republish_initialized = .True.
+  End Subroutine init_hfb742_force_family_host_qp_republish
+  !=======================================================================
+  !> True only for unsafe HFB742 QP publication localization runs
+  !=======================================================================
+  Logical Function hfb742_force_family_host_qp_republish_is_enabled()
+    Call init_hfb742_force_family_host_qp_republish()
+    hfb742_force_family_host_qp_republish_is_enabled = hfb742_force_family_host_qp_republish_enabled
+  End Function hfb742_force_family_host_qp_republish_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

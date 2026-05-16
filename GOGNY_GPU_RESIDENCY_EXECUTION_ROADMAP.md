@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 13:00 UTC
+Last updated: 2026-05-16 13:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-741 removes the full one-time local-pack
+Latest validation increment: HFB-742 localizes the built-in non-D1S
+D1/D1p/D1N trajectory failure to the live device-QP publication boundary, not
+to the density formulas themselves. The default guarded D1 control remains
+unchanged (`24/24`, `H2D/D2H=8.395/0.000 MiB`). The unsafe full-GPU D1 probe
+still gives the wrong trajectory (`energy=-456.375807`, `row_status=1`), and
+deterministic density does not repair it. However, when HFBdiag is forced to
+publish CPU-compatible QP columns and those columns are republished to device
+before GPU density, Cr50 D1/D1p/D1N all match CPU exactly at reported
+precision (`24/24`, `24/24`, `28/28`). This proves GPU densit can reproduce the
+CPU force-family trajectory when fed the correct QP columns. It is not a
+promotion or speedup because the diagnostic route pays `44-52 MiB` D2H,
+dominated by `hfbdiag.qp_vu_eval`; production D1/D1p/D1N therefore stay under
+the HFB-740 CPU boundary. Next target: repair live device QP ordering/active
+column publication so GPU density consumes CPU-equivalent resident QP buffers
+without full QP D2H. Evidence:
+`metadata/hfb742_force_family_qp_publication_boundary.json`.
+
+Previous validation increment: HFB-741 removes the full one-time local-pack
 geometry upload from the parity-clean HFB106 D1/D1p/D1N force-family diagnostic
 path. The code now seeds QHLA/FI1R/FI1Z/FI2D/y on device from compact HO Gauss
 nodes and basis quantum numbers before `gpu_state_ensure_pack_geometry()` can
