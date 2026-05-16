@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 17:23 UTC
+Last updated: 2026-05-16 17:34 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-758 removes the remaining HFB-750 full
+Latest validation increment: HFB-759 removes the HFB-746 active-pass
+`pn/Eqp` scalar-pair D2H packet from the guarded HFB-755 built-in
+D1/D1p/D1N no-Coulomb `icanon=0` path. The pass keeps scalar metadata resident
+and routes static reductions/`ALambda` through the device metadata path, while
+explicitly staying out of the no-V/U final-canonical metadata shortcut so the
+resident V/U density path is still populated. Fresh Cr50 D1/D1p/D1N
+no-Coulomb runs remain exact against CPU (`24/24`, `24/24`, `28/28`) with
+final-observable max diff `2.046e-12`, `1.478e-12`, and `3.411e-13`; H2D/D2H
+is now `1.040/6.546`, `1.040/6.545`, and `1.203/7.625 MiB`. The removed
+`D2H:hfb746.force_family_scalar.pair_bulk` label is absent in accepted roots.
+This is a real residency/transfer cleanup, not a runtime breakthrough: elapsed
+is still dominated by `densit.full_bulk_with_norm_sums` and CPU brin/Broyden
+feedback. Evidence: `metadata/hfb759_force_family_active_scalar_metadata.json`.
+
+Previous validation increment: HFB-758 removes the remaining HFB-750 full
 V/U/eigenvalue D2H packet from the guarded HFB-755/HFB-747 built-in
 D1/D1p/D1N no-Coulomb final-canonical norm-improvement path. The replacement
 uses resident device `pn/eigenvalue` metadata and calls the CPU-order device
@@ -5763,6 +5777,17 @@ Immediate next milestone:
   final-only canonical projection labels drop from `34x` to `8x` tiny-only
   calls, and H2D/D2H becomes `1.040/8.235`, `1.040/8.234`, and
   `1.203/9.335 MiB`.
+- [x] HFB-758: replace the guarded force-family final-canonical norm full-QP
+  packet with resident scalar metadata plus CPU-order device `ALambda`. Cr50
+  D1/D1p/D1N remain exact and H2D/D2H becomes `1.040/6.660`,
+  `1.040/6.659`, and `1.203/7.759 MiB`; the one-block scalar shortcut is
+  rejected as physics-wrong.
+- [x] HFB-759: remove the active-pass HFB-746 scalar-pair D2H packet with
+  guarded resident scalar metadata while preserving device V/U publication for
+  density. Cr50 D1/D1p/D1N remain exact and H2D/D2H becomes `1.040/6.546`,
+  `1.040/6.545`, and `1.203/7.625 MiB`. This is a transfer/residency cleanup;
+  runtime remains dominated by full density publication and CPU brin/Broyden
+  feedback.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

@@ -1,0 +1,161 @@
+{
+  "hfb": 759,
+  "title": "Remove force-family active-pass scalar pair D2H with guarded device scalar metadata",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-759 removes the HFB-746 pn/Eqp scalar-pair D2H packet from the guarded HFB-755 built-in D1/D1p/D1N no-Coulomb icanon=0 path. The new pass keeps the diagonalization scalar metadata resident and routes the lambda/scalar reductions through the device metadata path while still publishing V/U columns to device for density and finite-range follow-up work.",
+  "physics_scope": {
+    "included": [
+      "finite-range built-in D1, D1p/D1P, and D1N",
+      "icou=0 with no Coulomb Gaussian",
+      "n00 <= 12",
+      "even-even, zero-temperature, no WEL/restart, no blocking",
+      "no constraints, no projection/AMP/PNP, no canonical-wavefunction restart, no fitting, no collective inertia, no fission fragments",
+      "HFB-754/HFB-755 source-default force-family packet chain on non-norm icanon=0 passes"
+    ],
+    "excluded": [
+      "D1S",
+      "READ/WEL force-family cases",
+      "odd-A/odd-odd blocking",
+      "finite-temperature Gogny variants",
+      "projection, constraints, collective/fission variants",
+      "full density/finite-range field/Broyden residency promotion"
+    ]
+  },
+  "source_changes": [
+    "Added hfb759_force_family_active_scalar_metadata_pass for guarded force-family non-norm icanon=0 passes when resident device pn/eigenvalue metadata is available.",
+    "Suppressed the HFB-746 hfb746.force_family_scalar.pair_bulk D2H packet when the HFB-759 metadata pass is active.",
+    "Kept HFB-759 out of the final-canonical no-V/U metadata-only diagonalization branch; it uses the metadata call with d_Vqp/d_Uqp so the resident density/rk-ak producers still receive V/U columns.",
+    "Extended the static scalar metadata and ALambda paths to accept HFB-759 while preserving CPU-order device ALambda semantics and avoiding the faster one-block fused shortcut.",
+    "Preserved resident scalar metadata through the post-loop QP metadata host-to-device sync for the HFB-759 path.",
+    "Extended policy tests to require the HFB-759 guard, HFB-746 suppression, CPU-order ALambda handoff, and scalar metadata preservation."
+  ],
+  "validation": {
+    "commands": {
+      "policy": "git diff --check && /usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb759_force_family_active_scalar_metadata_d1_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb759_force_family_active_scalar_metadata_d1p_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb759_force_family_active_scalar_metadata_d1n_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "fatal_scan": "rg -n \"hfb746\\.force_family_scalar\\.pair_bulk|CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb759_force_family_active_scalar_metadata_d1_20260516 audit_runs/hfb759_force_family_active_scalar_metadata_d1p_20260516 audit_runs/hfb759_force_family_active_scalar_metadata_d1n_20260516 -g '*.*'"
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:25.82",
+      "maxrss_kb": 662504,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 190,
+      "wall_seconds": 1.47,
+      "maxrss_kb": 31360
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb759_force_family_active_scalar_metadata_d1_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.9,
+        "wall_seconds": 19.05,
+        "maxrss_kb": 353404,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 2.046363e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.3,
+        "gpu_mean_util_pct": 60.5,
+        "gpu_max_mem_mib": 2389,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.040,
+        "D2H_MiB": 6.546,
+        "transfer_time_sec": 0.594760,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x",
+        "top_transfer_3": "H2D:hfb747.force_family.final_brin_sync:0.1MiB/2x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb759_force_family_active_scalar_metadata_d1p_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.0,
+        "wall_seconds": 17.62,
+        "maxrss_kb": 353904,
+        "energy_diff": 0.0,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.477929e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.1,
+        "gpu_mean_util_pct": 61.8,
+        "gpu_max_mem_mib": 2389,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.040,
+        "D2H_MiB": 6.545,
+        "transfer_time_sec": 0.579424,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x",
+        "top_transfer_3": "H2D:hfb747.force_family.final_brin_sync:0.1MiB/2x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb759_force_family_active_scalar_metadata_d1n_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.9,
+        "wall_seconds": 20.36,
+        "maxrss_kb": 353624,
+        "energy_diff": 0.0,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 3.410605e-13,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.7,
+        "gpu_mean_util_pct": 62.4,
+        "gpu_max_mem_mib": 2389,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.203,
+        "D2H_MiB": 7.625,
+        "transfer_time_sec": 0.693320,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.5MiB/28x",
+        "top_transfer_2": "H2D:gamdel.brin_cpu_mix:1.1MiB/27x",
+        "top_transfer_3": "H2D:hfb747.force_family.final_brin_sync:0.1MiB/2x"
+      }
+    ],
+    "fatal_or_fallback_scan": {
+      "status": "passed",
+      "rg_exit_code": 1,
+      "meaning": "No matches for the removed HFB-746 transfer label, fatal GPU/runtime strings, STOP, NaN, or HFB479 fallback markers in accepted HFB-759 roots."
+    }
+  },
+  "performance_delta_vs_hfb758": {
+    "d1": {
+      "H2D_MiB": "1.040 -> 1.040",
+      "D2H_MiB": "6.660 -> 6.546",
+      "removed": "D2H:hfb746.force_family_scalar.pair_bulk:0.116MiB/46x",
+      "runtime_note": "No meaningful speedup yet; the run remains dominated by density publication and CPU field/mixing work."
+    },
+    "d1p": {
+      "H2D_MiB": "1.040 -> 1.040",
+      "D2H_MiB": "6.659 -> 6.545",
+      "removed": "D2H:hfb746.force_family_scalar.pair_bulk:0.116MiB/46x",
+      "runtime_note": "No meaningful speedup yet; the run remains dominated by density publication and CPU field/mixing work."
+    },
+    "d1n": {
+      "H2D_MiB": "1.203 -> 1.203",
+      "D2H_MiB": "7.759 -> 7.625",
+      "removed": "D2H:hfb746.force_family_scalar.pair_bulk:about 0.135MiB/54x",
+      "runtime_note": "No meaningful speedup yet; the run remains dominated by density publication and CPU field/mixing work."
+    }
+  },
+  "remaining_boundaries": [
+    "D2H densit.full_bulk_with_norm_sums remains the dominant CPU finite-range field input boundary.",
+    "H2D gamdel.brin_cpu_mix remains the CPU Broyden/mixing feedback boundary.",
+    "H2D hfb747.force_family.final_brin_sync remains a final small force-family brin sync.",
+    "D2H hfb752.static_alambda_pair_bulk and the zero-pairing nth/nth_next scalar labels remain tiny but frequent.",
+    "Full publication promotion remains blocked until density, finite-range field, and brin/Broyden feedback are made one row-stable device-owned transaction."
+  ]
+}

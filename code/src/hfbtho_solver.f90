@@ -3363,6 +3363,7 @@ Contains
                hfb748_force_family_device_scalar_norm_active, hfb748_force_family_device_scalar_norm_pass, &
                hfb750_force_family_canonical_norm_qp_bulk_active, &
                hfb758_force_family_final_norm_scalar_metadata_pass, &
+               hfb759_force_family_active_scalar_metadata_pass, &
                hfb754_force_family_packet_source_default, &
                hfb755_force_family_builtin_family, hfb755_force_family_chain_source_default, &
                hfb755_force_family_chain_active, &
@@ -3639,6 +3640,7 @@ Contains
 		    thermal_final_canonical_metadata_only = .False.
 		    thermal_final_canonical_scalar_metadata_pass = .False.
 		    hfb758_force_family_final_norm_scalar_metadata_pass = .False.
+		    hfb759_force_family_active_scalar_metadata_pass = .False.
 		    small_final_canonical_bulk_metadata = .False.
 		    small_final_canonical_bulk_metadata_ready = .False.
 		    small_final_canonical_bulk_metadata_count = 0
@@ -4196,6 +4198,7 @@ Contains
     hfb748_force_family_device_scalar_norm_pass = .False.
     hfb750_force_family_canonical_norm_qp_bulk_active = .False.
     hfb758_force_family_final_norm_scalar_metadata_pass = .False.
+    hfb759_force_family_active_scalar_metadata_pass = .False.
     If(hfb748_force_family_device_scalar_norm_active .And. gogny_residency_trace_enabled_local) Then
        Write(*,'(a,5(a,i0,1x),8(a,l1,1x))') '[HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM]', &
             'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, 'icou=', icou, &
@@ -4621,6 +4624,10 @@ Contains
             hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve .And. &
             hfb754_force_family_packet_source_default .And. C_Associated(d_qp_pn_active) .And. &
             C_Associated(d_qp_eval_active)
+       hfb759_force_family_active_scalar_metadata_pass = &
+            hfb746_force_family_scalar_pair_bulk_active .And. hfb754_force_family_packet_source_default .And. &
+            (.Not. norm_to_improve) .And. (icanon == 0) .And. C_Associated(d_qp_pn_active) .And. &
+            C_Associated(d_qp_eval_active)
        If(hfb748_force_family_device_scalar_norm_pass .And. gogny_residency_trace_enabled_local) Then
           Write(*,'(a,4(a,i0,1x),5(a,l1,1x),2(a,es24.16,1x))') &
                '[HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM_PASS]', &
@@ -4964,8 +4971,9 @@ Contains
 	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
 	            small_final_canonical_scalar_metadata_pass .Or. &
 	            hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+	            hfb759_force_family_active_scalar_metadata_pass .Or. &
 	            block_hfbdiag_wel_device_alambda) &
-	            Call gpu_state_mark_qp_scalar_metadata_dirty(it)
+	                  Call gpu_state_mark_qp_scalar_metadata_dirty(it)
        If(block_hfbdiag_wel_active_tuple_store) Call gpu_state_mark_qp_active_tuple_dirty(it)
        block_device_alambda_pack_active = .False.
        block_device_alambda_pack_valid = .False.
@@ -5629,9 +5637,10 @@ Contains
 	                     large_final_canonical_report_only_block
 	                small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak
 	             End If
-		             qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
+			             qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
 	                  thermal_final_canonical_metadata_only .Or. &
 	                  hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+	                  hfb759_force_family_active_scalar_metadata_pass .Or. &
 	                  ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
                   (numberCons == 0) .And. &
@@ -5666,10 +5675,11 @@ Contains
 	                ier = 0
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
-			                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+				                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
 	                        large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
 	                        thermal_final_canonical_scalar_metadata_pass .Or. &
-	                        hfb758_force_family_final_norm_scalar_metadata_pass) Then
+	                        hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+	                        hfb759_force_family_active_scalar_metadata_pass) Then
 	                   If(hfbdiag_trace_enabled_local) Then
 	                      Call system_clock(trace_diag_start, trace_count_rate)
 	                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
@@ -7014,10 +7024,11 @@ Contains
 		               ' elapsed_seconds=', trace_loop_seconds
 		          Call Flush(6)
 		       End If
-			       If(hfb745_force_family_scalar_host_packet_bulk_active .And. &
-			            (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
-			            (qpmeta_diag_offset > 0) .And. &
-			            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
+				       If(hfb745_force_family_scalar_host_packet_bulk_active .And. &
+				            (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
+				            (.Not. hfb759_force_family_active_scalar_metadata_pass) .And. &
+				            (qpmeta_diag_offset > 0) .And. &
+				            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
 		          hfb745_force_family_scalar_host_packet_bulk_count = qpmeta_diag_offset
 		          If(hfb745_force_family_scalar_host_packet_bulk_count > 0) Then
 			             Allocate(hfb745_force_family_scalar_host_pn(hfb745_force_family_scalar_host_packet_bulk_count), &
@@ -8665,13 +8676,15 @@ Contains
              End If
              Cycle
           End If
-		          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-		                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
-		                    thermal_final_canonical_scalar_metadata_pass .Or. &
-		                    hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
-		                    qp_metadata_only_block .And. &
-		                    ((.Not. hfb744_force_family_scalar_host_packet_active) .Or. &
-		                    hfb748_force_family_device_scalar_norm_pass)) Then
+			          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+			                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
+			                    thermal_final_canonical_scalar_metadata_pass .Or. &
+			                    hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+			                    hfb759_force_family_active_scalar_metadata_pass) .And. &
+			                    qp_metadata_only_block .And. &
+			                    ((.Not. hfb744_force_family_scalar_host_packet_active) .Or. &
+			                    hfb748_force_family_device_scalar_norm_pass .Or. &
+			                    hfb759_force_family_active_scalar_metadata_pass)) Then
              kaib=kl
              Do k=1,nd
                 i_eqp=i_eqp+1
@@ -9294,20 +9307,24 @@ Contains
        End If
 	       zero_temp_static_alambda_fused_ready = .False.
 	       thermal_static_alambda_fused_ready = .False.
-			       If((gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
-			            small_final_canonical_scalar_metadata_pass .Or. &
-			            hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
-			            ((.Not. hfb744_force_family_scalar_host_packet_active) .Or. &
-			            hfb748_force_family_device_scalar_norm_pass)) Then
-	          zero_temp_static_alambda_fused_allowed = (gpu_scalar_metadata_enabled .Or. &
-	               large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
-	               hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
-	               (.Not. switch_on_temperature) .And. (iparenti(it) == 0) .And. &
-	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
-	               (.Not. hfb743_force_family_scalar_cpu_order_active) .And. &
-	               (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
-	               (.Not. hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
-	               (.Not. hfbdiag_trace_enabled_local) .And. &
+				       If((gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+				            small_final_canonical_scalar_metadata_pass .Or. &
+				            hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+				            hfb759_force_family_active_scalar_metadata_pass) .And. &
+				            ((.Not. hfb744_force_family_scalar_host_packet_active) .Or. &
+				            hfb748_force_family_device_scalar_norm_pass .Or. &
+				            hfb759_force_family_active_scalar_metadata_pass)) Then
+		          zero_temp_static_alambda_fused_allowed = (gpu_scalar_metadata_enabled .Or. &
+		               large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass .Or. &
+		               hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+		               hfb759_force_family_active_scalar_metadata_pass) .And. &
+		               (.Not. switch_on_temperature) .And. (iparenti(it) == 0) .And. &
+		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
+		               (.Not. hfb743_force_family_scalar_cpu_order_active) .And. &
+		               (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
+		               (.Not. hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
+		               (.Not. hfb759_force_family_active_scalar_metadata_pass) .And. &
+		               (.Not. hfbdiag_trace_enabled_local) .And. &
 	               (.Not. gogny_qp_scalar_metadata_trace_active) .And. &
 	               (.Not. gogny_qp_scalar_value_trace_active) .And. &
 	               (.Not. gogny_qp_reduction_trace_active) .And. &
@@ -9814,11 +9831,12 @@ Contains
                'eqpmin=', eqpmin(it), 'sitest=', sitest, 'si=', si, 'temper=', temper
           Call Flush(6)
        End If
-	       If((.Not. gpu_scalar_metadata_enabled) .And. (.Not. thermal_device_alambda_active) .And. &
-	            (.Not. large_final_canonical_scalar_metadata_pass) .And. &
-	            (.Not. small_final_canonical_scalar_metadata_pass) .And. &
-	            (.Not. thermal_final_canonical_scalar_metadata_pass) .And. &
-	            (.Not. hfb758_force_family_final_norm_scalar_metadata_pass)) Then
+		       If((.Not. gpu_scalar_metadata_enabled) .And. (.Not. thermal_device_alambda_active) .And. &
+		            (.Not. large_final_canonical_scalar_metadata_pass) .And. &
+		            (.Not. small_final_canonical_scalar_metadata_pass) .And. &
+		            (.Not. thermal_final_canonical_scalar_metadata_pass) .And. &
+		            (.Not. hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
+		            (.Not. hfb759_force_family_active_scalar_metadata_pass)) Then
           Do k=1,kl
              If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
                 Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &
@@ -10012,14 +10030,16 @@ Contains
                   ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
              Call Flush(6)
           End If
-		          If(.Not. zero_temp_static_alambda_fused_ready) Then
-			             If(hfb744_force_family_scalar_host_packet_active .And. &
-			                  (.Not. hfb748_force_family_device_scalar_norm_pass)) Then
-			                Call ALambda(al,it,kl,thermal_device_ft_lambda)
-			             Else
-			                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr, &
-			                     hfb758_force_family_final_norm_scalar_metadata_pass, &
-			                     hfb748_force_family_device_scalar_norm_pass .And. &
+			          If(.Not. zero_temp_static_alambda_fused_ready) Then
+				             If(hfb744_force_family_scalar_host_packet_active .And. &
+				                  (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
+				                  (.Not. hfb759_force_family_active_scalar_metadata_pass)) Then
+				                Call ALambda(al,it,kl,thermal_device_ft_lambda)
+				             Else
+				                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr, &
+				                     hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+				                     hfb759_force_family_active_scalar_metadata_pass, &
+				                     hfb748_force_family_device_scalar_norm_pass .And. &
 			                     (hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled() .Or. &
 			                     hfb754_force_family_packet_source_default))
 		             End If
@@ -10130,9 +10150,10 @@ Contains
 	               (.Not. block_hfbdiag_wel_convergence_trace)
 	          If(.Not. alast_metadata_defer_active) Then
 	             ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
-	             If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
-	                  small_final_canonical_scalar_metadata_pass .Or. &
-	                  hfb758_force_family_final_norm_scalar_metadata_pass) Then
+		             If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+		                  small_final_canonical_scalar_metadata_pass .Or. &
+		                  hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+		                  hfb759_force_family_active_scalar_metadata_pass) Then
 	                alast_copy_bytes = Int(kl, C_Long_Long) * 8_C_Long_Long
 	                Call gpu_transfer_audit_begin(audit_t0)
 	                Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it), alast_copy_bytes)
@@ -10332,9 +10353,10 @@ Contains
        If (qpvec_device_sync_enabled) Then
 	          Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
 	               reuse_structure=finite_range, &
-	               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
-	               preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active) .And. &
-	               gpu_state_qp_scalar_metadata_is_ready(it)), active_count=kl)
+		               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
+		               preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+		               hfb759_force_family_active_scalar_metadata_pass) .And. &
+		               gpu_state_qp_scalar_metadata_is_ready(it)), active_count=kl)
        Else
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag')
        End If

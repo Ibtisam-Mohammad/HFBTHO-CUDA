@@ -1499,7 +1499,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call ALambda_gpu_thermal", solver)
         self.assertIn("Subroutine gpu_qp_static_thermal_metadata", (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("k_qp_alambda_thermal_reduction_cpu_order", (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore"))
-        self.assertIn("preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active)", solver)
+        self.assertIn("preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &", solver)
         ft_trace_body = utilities.split("Subroutine init_thermal_device_ft_trace()", 1)[1].split(
             "End Subroutine init_thermal_device_ft_trace", 1
         )[0]
@@ -3588,9 +3588,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. large_final_canonical_scalar_metadata_pass) .And. &", solver)
         self.assertIn("(.Not. small_final_canonical_scalar_metadata_pass) .And. &", solver)
         self.assertIn("(.Not. thermal_final_canonical_scalar_metadata_pass) .And. &", solver)
-        self.assertIn("(.Not. hfb758_force_family_final_norm_scalar_metadata_pass)) Then", solver)
+        self.assertIn("(.Not. hfb758_force_family_final_norm_scalar_metadata_pass) .And. &", solver)
+        self.assertIn("(.Not. hfb759_force_family_active_scalar_metadata_pass)) Then", solver)
         self.assertIn("Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr, &", solver)
-        self.assertIn("hfb758_force_family_final_norm_scalar_metadata_pass, &", solver)
+        self.assertIn("hfb758_force_family_final_norm_scalar_metadata_pass .Or. &", solver)
+        self.assertIn("hfb759_force_family_active_scalar_metadata_pass, &", solver)
         self.assertIn("hfb748_force_family_device_scalar_norm_pass .And. &", solver)
         self.assertIn("validation-opt-in", policy_statuses)
 
@@ -3827,6 +3829,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             utilities,
         )
         self.assertIn("hfb746_force_family_scalar_pair_bulk_active", solver)
+        self.assertIn("hfb759_force_family_active_scalar_metadata_pass", solver)
+        self.assertIn("(.Not. hfb759_force_family_active_scalar_metadata_pass) .And. &", solver)
+        self.assertIn("hfb759_force_family_active_scalar_metadata_pass .Or. &", solver)
         self.assertIn("hfb746.force_family_scalar.pair_bulk", solver)
         self.assertIn("HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK", solver)
         self.assertIn("unsafe-probe", policy_statuses)
