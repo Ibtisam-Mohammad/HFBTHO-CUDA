@@ -1,0 +1,158 @@
+{
+  "issue": "HFB-708",
+  "title": "Small D1S no-Coulomb minimal final packet source default",
+  "date_utc": "2026-05-16",
+  "classification": "production source default; final/reporting-only residency cleanup",
+  "default_behavior_changed": true,
+  "source_retained": true,
+  "env": {
+    "opt_out": "HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT=0"
+  },
+  "hypothesis": "After HFB-707 proved the one-column finite-range field relation is row-sensitive, the safe next residency gain is not another hot-loop field takeover. The HFB-655 small-D1S no-Coulomb final packet can be narrowed further by omitting final host rho/ak and computing final J from resident rk/ak, provided the change is confined to final reporting and guarded by resident rk/ak availability.",
+  "implementation": {
+    "utilities": "Adds a default-on HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT switch with opt-out semantics.",
+    "solver": "Adds small_final_nocoul_min_packet_default_chain as a stricter sub-chain of the HFB-655 final-packet envelope, requiring gpu_state_rkak_is_ready and associated d_rk/d_ak pointers before enabling no-rho/no-ak final packet mode.",
+    "multipole": "Promotes final J reporting for the same HFB-655 small no-Coulomb envelope to the device rk/ak path only when HFB-708 remains enabled.",
+    "policy": "Registers HFB-708 as production-or-runner-mode/source-default, with explicit opt-out restoration of the HFB-655 compact packet."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "result": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "result": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_env_switch_registry.json",
+        "result": "pass"
+      }
+    ],
+    "unit_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": 151,
+      "elapsed_sec": 1.646
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 -j1 -B hfbtho_gpu",
+      "result": "pass",
+      "elapsed": "1:19.31",
+      "maxrss_kb": 636160,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu variable iz_abdc declared but never referenced."
+      ]
+    }
+  },
+  "runs": [
+    {
+      "name": "cr50_nocoul_min_final_default",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb708_cr50_nocoul_min_final_default_20260516",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb708_cr50_nocoul_min_final_default_20260516 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.5",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "elapsed_sec": 11.8,
+      "wrapper_elapsed": "0:13.50",
+      "wrapper_maxrss_kb": 365388,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -0.000001,
+      "final_observable_diff": 0.000001,
+      "h2d_mib": 0.798,
+      "d2h_mib": 0.771,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_max_util_pct": "71.5/86",
+      "gpu_mem_mib_min_max": "2188/3009",
+      "gpu_burst_count": 1,
+      "top_transfers": [
+        "D2H:densit.ro:0.732 MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x",
+        "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x",
+        "H2D:multipole.jx_cache.packet:0.018 MiB/1x"
+      ],
+      "marker_scan": "No HFB479 fallback, HFB488/HFB490 rejection, CUDA/cuSOLVER, NaN, fatal, or error markers; solver-ended lines only."
+    },
+    {
+      "name": "cr50_nocoul_min_final_optout",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb708_cr50_nocoul_min_final_optout_20260516",
+      "reference_root": "audit_runs/hfb659_reference_alias_20260515/cpu-gogny",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb708_cr50_nocoul_min_final_optout_20260516 --reference-root audit_runs/hfb659_reference_alias_20260515/cpu-gogny --timeout-sec 240 --sample-interval 0.5 --env HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT=0",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "elapsed_sec": 12.1,
+      "wrapper_elapsed": "0:14.35",
+      "wrapper_maxrss_kb": 366292,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -0.000001,
+      "final_observable_diff": 0.000001,
+      "h2d_mib": 0.779,
+      "d2h_mib": 0.812,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.5,
+      "gpu_mean_max_util_pct": "71.1/85",
+      "gpu_mem_mib_min_max": "2193/3014",
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:densit.ro:0.732 MiB/30x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x",
+        "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x"
+      ],
+      "marker_scan": "No HFB479 fallback, HFB488/HFB490 rejection, CUDA/cuSOLVER, NaN, fatal, or error markers; solver-ended lines only."
+    },
+    {
+      "name": "cr50_icoum4_guard",
+      "case": "cr50_d1s_n08_icou_m4",
+      "run": "audit_runs/hfb708_cr50_icoum4_guard_20260516",
+      "reference_root": "audit_runs/hfb705_cr50_icoum4_default_guard_20260516/gpu-audit",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb708_cr50_icoum4_guard_20260516 --reference-root audit_runs/hfb705_cr50_icoum4_default_guard_20260516/gpu-audit --timeout-sec 240 --sample-interval 0.5",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": "exact_rows=45",
+      "elapsed_sec": 9.6,
+      "wrapper_elapsed": "0:11.43",
+      "wrapper_maxrss_kb": 374316,
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "h2d_mib": 1.041,
+      "d2h_mib": 1.064,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.9,
+      "gpu_mean_max_util_pct": "67.7/86",
+      "gpu_mem_mib_min_max": "2191/3129",
+      "gpu_burst_count": 2,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk:0.977 MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.977 MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.076 MiB/2x"
+      ],
+      "marker_scan": "No fallback, CUDA/cuSOLVER, NaN, fatal, or error markers; solver-ended lines only."
+    }
+  ],
+  "decision": {
+    "status": "promoted_bounded_final_reporting_default",
+    "promotion": "yes, within the HFB-655 small-D1S no-Coulomb final-reporting envelope",
+    "performance_delta": {
+      "hfbdiag_small_final_packet_bulk": "0.062 MiB/2x -> 0.022 MiB/2x",
+      "total_d2h": "0.812 MiB -> 0.771 MiB",
+      "total_h2d": "0.779 MiB -> 0.798 MiB because final device J needs one multipole.jx_cache.packet upload"
+    },
+    "physics_scope": "Final reporting only. The hot-loop density/finite-range local-field/Broyden source-authority boundary is unchanged.",
+    "remaining_blocker": "The dominant transfers are still D2H densit.ro 30x/0.732 MiB and H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB. HFB-108 remains blocked until that fixed-point producer is made row-safe and device-owned."
+  }
+}

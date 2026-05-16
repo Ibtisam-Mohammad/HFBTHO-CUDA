@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-707 classifies the HFB-706 one-column CPU-`tUr0`
+Latest compact update: HFB-708 promotes a bounded small-D1S no-Coulomb
+final/reporting-only packet narrowing. Inside the HFB-655 final-packet
+envelope, and only when resident `rk/ak` are available, the source default now
+omits final host `rho/ak` publication and makes final `<Jx^2>` device-owned.
+Cr50 D1S no-Coulomb remains solver-clean at `62/62` rows with the same
+near-threshold tail classification, while `hfbdiag.small_final_packet_bulk`
+drops from `0.062 MiB/2x` to `0.022 MiB/2x` and total D2H drops from
+`0.812 MiB` to `0.771 MiB`. The opt-out
+`HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT=0` restores the HFB-655
+compact packet (`0.812 MiB` D2H). The Cr50 D1S `icou=-4` guard remains exact
+at `45/45`, `delta_energy=0`, `H2D/D2H=1.041/1.064 MiB`. This is real
+final/reporting residency cleanup, but it does not remove the dominant hot-loop
+`densit.ro` D2H and CPU-authoritative field H2D boundary.
+
+Previous compact update: HFB-707 classifies the HFB-706 one-column CPU-`tUr0`
 blocker. The accepted two-column CPU `tUr0/tUr1` packet and the device
 relation reconstruction agree at roundoff for Cr50 D1S no-Coulomb:
 `max_tUr1_abs <= 1.78e-15`, no points above `1e-14`, and full-field

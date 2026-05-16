@@ -314,7 +314,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &", solver)
         self.assertIn("[HFB657_SMALL_NOCOUL_FINAL_BRIN_D2D]", solver)
         self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. &", solver)
-        self.assertIn("hfb655_small_nocoul_final_packet_default_is_enabled()) j_from_rkak = .True.", multipole)
+        self.assertIn("hfb655_small_nocoul_final_packet_default_is_enabled()) Then", multipole)
+        self.assertIn("production-or-runner-mode", policy_statuses)
+
+    def test_hfb708_small_nocoul_min_final_packet_default_is_final_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT")
+        }
+
+        self.assertIn("hfb708_small_nocoul_min_final_packet_default_enabled = .True.", utilities)
+        self.assertIn("HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT", utilities)
+        self.assertIn("small_final_nocoul_min_packet_default_chain", solver)
+        self.assertIn("hfb708_small_nocoul_min_final_packet_default_is_enabled() .And. &", solver)
+        self.assertIn("gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk)", solver)
+        self.assertIn("small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &", solver)
+        self.assertIn("small_final_nocoul_min_packet_default_chain .Or. &", solver)
+        self.assertIn("If(hfb708_small_nocoul_min_final_packet_default_is_enabled()) j_device_rkak = .True.", multipole)
         self.assertIn("production-or-runner-mode", policy_statuses)
 
     def test_hfb568_icoum4_final_brin_d2d_requires_full_packet_chain(self) -> None:

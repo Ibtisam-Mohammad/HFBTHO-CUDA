@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 06:25 UTC
+Last updated: 2026-05-16 06:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-707 adds a default-off small D1S no-Coulomb
+Latest validation increment: HFB-708 promotes a bounded small D1S no-Coulomb
+final/reporting-only minimal packet as source default. It layers only on the
+HFB-655 final-packet envelope, requires resident `rk/ak`, and keeps the
+finite-range density/local-field fixed-point boundary unchanged. Cr50 D1S
+no-Coulomb validates without env overrides at `62/62` rows, same
+`near_threshold_tail` classification, sustained GPU, `H2D/D2H=0.798/0.771 MiB`,
+wrapper `0:13.50`, and `hfbdiag.small_final_packet_bulk=0.022 MiB/2x`. The
+explicit opt-out restores the HFB-655 compact packet (`H2D/D2H=0.779/0.812 MiB`,
+`hfbdiag.small_final_packet_bulk=0.062 MiB/2x`). The Cr50 D1S `icou=-4` guard
+is unchanged and exact against the HFB-705 guard (`45/45`, `delta_energy=0`,
+`H2D/D2H=1.041/1.064 MiB`). This is accepted source-level residency progress
+on final publication traffic only; HFB-108 remains blocked by the repeated
+hot-loop `densit.ro` D2H and
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device` H2D boundary.
+
+Previous validation increment: HFB-707 adds a default-off small D1S no-Coulomb
 full-field equivalence diagnostic for the HFB-706 one-column CPU-`tUr0`
 relation path. The accepted two-column CPU `tUr0/tUr1` field packet and the
 device relation reconstruction agree to roundoff over all 30 Cr50 hot-loop

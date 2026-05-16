@@ -352,6 +352,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb490_small_nocoul_norho_packet_enabled = .False.
   Logical, Save :: hfb655_small_nocoul_final_packet_default_initialized = .False.
   Logical, Save :: hfb655_small_nocoul_final_packet_default_enabled = .True.
+  Logical, Save :: hfb708_small_nocoul_min_final_packet_default_initialized = .False.
+  Logical, Save :: hfb708_small_nocoul_min_final_packet_default_enabled = .True.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3568,6 +3570,26 @@ Contains
     Call init_hfb655_small_nocoul_final_packet_default()
     hfb655_small_nocoul_final_packet_default_is_enabled = hfb655_small_nocoul_final_packet_default_enabled
   End Function hfb655_small_nocoul_final_packet_default_is_enabled
+  !=======================================================================
+  !> Initialize source-default small-D1S no-Coulomb minimal final packet.
+  !>
+  !> This is a final/reporting-only narrowing layered on the HFB-655 envelope:
+  !> when resident rk/ak are available, final canonical publication can omit
+  !> host rho and ak and use device-owned final J reporting instead.
+  !=======================================================================
+  Subroutine init_hfb708_small_nocoul_min_final_packet_default()
+    If(hfb708_small_nocoul_min_final_packet_default_initialized) Return
+
+    hfb708_small_nocoul_min_final_packet_default_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT', &
+         hfb708_small_nocoul_min_final_packet_default_enabled)
+    hfb708_small_nocoul_min_final_packet_default_initialized = .True.
+  End Subroutine init_hfb708_small_nocoul_min_final_packet_default
+  !=======================================================================
+  Logical Function hfb708_small_nocoul_min_final_packet_default_is_enabled()
+    Call init_hfb708_small_nocoul_min_final_packet_default()
+    hfb708_small_nocoul_min_final_packet_default_is_enabled = hfb708_small_nocoul_min_final_packet_default_enabled
+  End Function hfb708_small_nocoul_min_final_packet_default_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

@@ -275,6 +275,11 @@
       "owner": "source_default",
       "note": "Small-D1S no-Coulomb final-reporting compact rho/ak packet default; leaves finite-range field/expect takeover disabled and publishes final canonical data without broad QP-column D2H."
     },
+    "HFBTHO_HFB708_SMALL_NOCOUL_MIN_FINAL_PACKET_DEFAULT": {
+      "status": "production-mode",
+      "owner": "source_default",
+      "note": "Small-D1S no-Coulomb final-reporting minimal rho/ak packet default layered on HFB-655; env=0 restores the HFB-655 compact rho/ak packet."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",

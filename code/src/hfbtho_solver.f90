@@ -3191,6 +3191,7 @@ Contains
 	                                           hfb488_small_nocoul_noak_packet_is_enabled, &
 	                                           hfb490_small_nocoul_norho_packet_is_enabled, &
 	                                           hfb655_small_nocoul_final_packet_default_is_enabled, &
+	                                           hfb708_small_nocoul_min_final_packet_default_is_enabled, &
 	                                           hfb680_thermal_final_packet_is_enabled, &
 	                                           hfb523_icoum4_min_final_packet_is_enabled, &
 	                                           hfb615_icoum4_min_packet_default_is_enabled, &
@@ -3317,6 +3318,7 @@ Contains
 					                       small_final_nocoul_metadata_chain, small_final_icou2_metadata_chain, &
 					                       small_final_nocoul_packet_chain, small_final_icou2_packet_chain, &
 					                       small_final_nocoul_packet_default_chain, &
+					                       small_final_nocoul_min_packet_default_chain, &
 					                       small_final_icoum4_device_chain, small_final_icoum4_compact_default_chain, &
 					                       small_final_icoum4_full_packet_chain, &
 					                       small_final_icoum4_full_packet_bulk_chain, &
@@ -3588,6 +3590,7 @@ Contains
 		    small_final_icou2_metadata_chain = .False.
 		    small_final_nocoul_packet_chain = .False.
 		    small_final_icou2_packet_chain = .False.
+		    small_final_nocoul_min_packet_default_chain = .False.
 		    small_final_icoum4_compact_default_chain = .False.
 		    small_final_icoum4_final_packet_default_chain = .False.
 		    small_final_icoum4_full_packet_chain = .False.
@@ -4462,6 +4465,11 @@ Contains
 		            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
 		            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
 		            (.Not. fission_fragments) .And. (kindhfb >= 0)
+		       small_final_nocoul_min_packet_default_chain = &
+		            small_final_nocoul_packet_default_chain .And. &
+		            hfb708_small_nocoul_min_final_packet_default_is_enabled() .And. &
+		            gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+		            C_Associated(Main_State%d_ak)
 		       small_final_nocoul_metadata_chain = small_final_nocoul_metadata_chain .Or. &
 		            small_final_nocoul_packet_default_chain
 			       small_final_icou2_metadata_chain = &
@@ -4581,6 +4589,7 @@ Contains
 	            hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	            hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
+	            small_final_nocoul_min_packet_default_chain .Or. &
 	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 	            small_final_icoum4_min_packet_default_chain .Or. &
 	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
@@ -4588,6 +4597,7 @@ Contains
 	            large_final_canonical_report_only_packet_bulk)
 	       small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 	            (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+	            small_final_nocoul_min_packet_default_chain .Or. &
 	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 	            small_final_icoum4_min_packet_default_chain .Or. &
 	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
@@ -5120,6 +5130,11 @@ Contains
 			                  (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
 			                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
 			                  (.Not. fission_fragments) .And. (kindhfb >= 0)
+			             small_final_nocoul_min_packet_default_chain = &
+			                  small_final_nocoul_packet_default_chain .And. &
+			                  hfb708_small_nocoul_min_final_packet_default_is_enabled() .And. &
+			                  gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+			                  C_Associated(Main_State%d_ak)
 			             small_final_nocoul_metadata_chain = small_final_nocoul_metadata_chain .Or. &
 			                  small_final_nocoul_packet_default_chain
 				             small_final_icou2_metadata_chain = &
@@ -5244,17 +5259,19 @@ Contains
 		             small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 		                  (.Not. small_final_canonical_vanishing_packet_chain) .And. &
 		                  ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
-		                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
-		                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
-		                  hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
-		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
-		                  small_final_icoum4_min_packet_default_chain .Or. &
-		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
-		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
-			             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-			                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+			                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+			                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+			                  hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
+			                  small_final_nocoul_min_packet_default_chain .Or. &
 			                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 			                  small_final_icoum4_min_packet_default_chain .Or. &
+		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
+				             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+				                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+				                  small_final_nocoul_min_packet_default_chain .Or. &
+				                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+				                  small_final_icoum4_min_packet_default_chain .Or. &
 			                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 			                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
                          If(small_final_canonical_packet_no_ak .Or. small_final_canonical_packet_no_rho) &
@@ -6866,6 +6883,11 @@ Contains
 			               (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
 			               (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
 			               (.Not. fission_fragments) .And. (kindhfb >= 0)
+			          small_final_nocoul_min_packet_default_chain = &
+			               small_final_nocoul_packet_default_chain .And. &
+			               hfb708_small_nocoul_min_final_packet_default_is_enabled() .And. &
+			               gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+			               C_Associated(Main_State%d_ak)
 			          small_final_nocoul_metadata_chain = small_final_nocoul_metadata_chain .Or. &
 			               small_final_nocoul_packet_default_chain
 				          small_final_icou2_metadata_chain = &
@@ -6987,12 +7009,14 @@ Contains
 	               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	               hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
+	               small_final_nocoul_min_packet_default_chain .Or. &
 	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 	               small_final_icoum4_min_packet_default_chain .Or. &
 	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 	               (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+	               small_final_nocoul_min_packet_default_chain .Or. &
 	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
 	               small_final_icoum4_min_packet_default_chain .Or. &
 	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
