@@ -1479,6 +1479,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             self.assertIn("(.Not. switch_on_temperature)", guarded_tiny_body)
             self.assertIn("(nd < 3)", guarded_tiny_body)
             self.assertIn("small_final_icoum4_final_packet_default_chain", guarded_tiny_body)
+            self.assertIn("small_final_icou2_packet_chain", guarded_tiny_body)
             self.assertNotIn("small_final_icoum4_min_packet_default_chain", guarded_tiny_body)
             self.assertTrue(
                 "C_Associated(d_small_final_packet_bulk)" in guarded_tiny_body
@@ -3042,7 +3043,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_icoum4_min_packet_default_chain .Or. &", solver)
         self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
         self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)", solver)
-        self.assertIn("small_final_icoum4_final_packet_default_chain .And. (.Not. canonical_wavefunctions)", solver)
+        self.assertIn(
+            "(small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &",
+            solver,
+        )
         self.assertIn("unsafe-probe", policy_statuses)
 
     def test_hfb641_fixed_point_input_trace_uses_device_global_stats(self) -> None:

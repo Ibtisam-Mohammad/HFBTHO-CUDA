@@ -1,0 +1,138 @@
+{
+  "id": "HFB-699",
+  "title": "Extend tiny final full-packet ownership to guarded D1S icou=2",
+  "date_utc": "2026-05-16",
+  "status": "source-default guarded final/reporting transfer cleanup",
+  "problem": "After HFB-698, the Cr50 D1S icou=2 path still emitted final-only tiny-block hfbdiag.qp_vu_eval, canonical.hfbcan_projection, and canonical.ekdk_projection labels even though the existing small_final_icou2_packet_chain already owned the validated final-packet contract for paired blocks.",
+  "physics_boundary": {
+    "accepted": "The tiny full-packet chain now accepts either the D1S icou=-4 final-packet default owner or the already validated D1S icou=2 packet owner. It remains zero-temperature, finite-range D1S, paired, nd<3 at production/decode, non-canonical-wavefunction, packet-ready/allocated, and final/reporting-only.",
+    "unchanged": "The HFB-615 icou=-4 min-packet default remains excluded and default-off. The density, finite-range field, Coulomb, Broyden, stop policy, occupations, and fixed-point iteration trajectory are not changed.",
+    "reason": "For tiny paired final blocks, the final packet carries the canonical orbitals and ek/dk metadata needed by Canonical without a separate host canonical projection upload/download pair."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Extended small_final_canonical_tiny_full_packet_chain ownership from only small_final_icoum4_final_packet_default_chain to small_final_icoum4_final_packet_default_chain OR small_final_icou2_packet_chain."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updated policy coverage so the tiny full-packet path requires both guarded owners in source and still rejects small_final_icoum4_min_packet_default_chain."
+    }
+  ],
+  "rejected_hypothesis": {
+    "name": "Fresh MIN_ITER=31 with fused Broyden curvature disabled",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --env HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 --env HFBTHO_HFB596_D1S_RESIDUAL_TAIL_MIN_ITER=31 --env HFBTHO_HFB596_D1S_RESIDUAL_TAIL_THRESHOLD=1.0e-6 --env HFBTHO_HFB575_BROYDEN_FUSED_CURV=0 --reference-root audit_runs/hfb698_cr50_icoum4_tiny_final_packet_fix_20260516/gpu-audit --output-root audit_runs/hfb699_cr50_min31_fused_off_20260516 --timeout-sec 600 --sample-interval 0.5",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "49/45",
+      "row_status": "near_threshold_tail",
+      "energy": -441.183150,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.990,
+      "d2h_mib": 1.017,
+      "solver_elapsed_sec": 12.1,
+      "wrapper_elapsed": "0:14.15",
+      "wrapper_maxrss_kb": 375520
+    },
+    "interpretation": "The stale HFB-622 fused-off gap is now freshly closed. Disabling fused curvature does not make the lower-transfer MIN_ITER=31 C5 boundary row-promotable; the validated min_iter=32 guard remains correct."
+  },
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 152,
+      "reported_unittest_time": "4.604s",
+      "elapsed": "0:01.88",
+      "maxrss_kb": 33740
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:21.26",
+      "maxrss_kb": 623208,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2095) unused iz_abdc."
+    }
+  ],
+  "accepted_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb699_cr50_icou_p2_transfer_probe_20260516/gpu-audit --output-root audit_runs/hfb699_cr50_icou_p2_tiny_full_packet_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb699_cr50_icou_p2_transfer_probe_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb699_cr50_icou_p2_tiny_full_packet_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "26/26",
+        "row_status": 0,
+        "energy": -441.141157,
+        "energy_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.024,
+        "d2h_mib": 0.029,
+        "solver_elapsed_sec": 5.6,
+        "wrapper_elapsed": "0:07.76",
+        "wrapper_maxrss_kb": 365068
+      },
+      "removed_transfer_labels": [
+        "D2H hfbdiag.qp_vu_eval 8x",
+        "H2D canonical.hfbcan_projection 8x",
+        "D2H canonical.ekdk_projection 8x"
+      ],
+      "remaining_top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.023 MiB",
+        "H2D multipole.jx_cache.packet 1x/0.018 MiB",
+        "D2H broyden.beta_work_dot_packet 23x/0.005 MiB"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb698_cr50_icoum4_tiny_final_packet_fix_20260516/gpu-audit --output-root audit_runs/hfb699_cr50_icoum4_icou2_tiny_guard_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb698_cr50_icoum4_tiny_final_packet_fix_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb699_cr50_icoum4_icou2_tiny_guard_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.041,
+        "d2h_mib": 1.064,
+        "solver_elapsed_sec": 10.4,
+        "wrapper_elapsed": "0:12.41",
+        "wrapper_maxrss_kb": 374048
+      },
+      "interpretation": "The previous HFB-698 icou=-4 guard remains exact after admitting the icou=2 packet owner."
+    },
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case ca48_d1s_n08_icou_p2 --mode gpu-audit --output-root audit_runs/hfb699_ca48_icou_p2_tiny_guard_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "output_root": "audit_runs/hfb699_ca48_icou_p2_tiny_guard_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/0",
+        "row_status": "no_reference",
+        "energy": -423.767233,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.024,
+        "d2h_mib": 0.024,
+        "solver_elapsed_sec": 4.7,
+        "wrapper_elapsed": "0:06.77",
+        "wrapper_maxrss_kb": 362900
+      },
+      "interpretation": "Independent icou=2 smoke remains solver-clean and has no tiny canonical projection or hfbdiag.qp_vu_eval labels in the transfer summary."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"canonical\\.(hfbcan|ekdk)_projection|hfbdiag\\.qp_vu_eval|CUDA Error|GPU_ERROR|CUSOLVER Error|fatal|NaN|nan|ERRORS IN HFBTHO_SOLVER|error_flag\" <run.log/hfbtho.out/stderr.log for HFB-699 accepted runs>",
+    "result": "No tiny projection/QP labels or failure markers were found in run.log, hfbtho.out, or stderr.log for the accepted HFB-699 runs."
+  },
+  "remaining_blockers": [
+    "For icou=2, the largest remaining non-final metadata transfer is multipole.jx_cache.packet 1x/0.018 MiB; repeated Broyden beta/work and gamma packets are still present.",
+    "For icou=-4, HFB-108 remains blocked by the pre-iteration-32 CPU density/local-field boundary: D2H densit.ro_dj_bulk and H2D state.field_arrays_d1s_compact_no_pair_bulk remain 20x/0.977 MiB each.",
+    "The fresh MIN_ITER=31 fused-off rejection confirms that the next C5 fix must repair fixed-point source authority, not just disable Broyden fused curvature."
+  ]
+}

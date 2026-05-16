@@ -4513,7 +4513,8 @@ Contains
 	       small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 	            (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-	            small_final_icoum4_final_packet_default_chain .And. (.Not. canonical_wavefunctions) .And. &
+	            (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
+	            (.Not. canonical_wavefunctions) .And. &
 	            (.Not. gogny_qp_producer_trace_active)
 	       thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
@@ -5165,7 +5166,7 @@ Contains
 			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			                  (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 			                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-			                  small_final_icoum4_final_packet_default_chain .And. &
+			                  (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
 			                  (.Not. canonical_wavefunctions) .And. C_Associated(d_small_final_packet_bulk) .And. &
 			                  (.Not. gogny_qp_producer_trace_active)
 			             thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
@@ -6885,7 +6886,8 @@ Contains
 			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			               (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 			               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-			               small_final_icoum4_final_packet_default_chain .And. (.Not. canonical_wavefunctions) .And. &
+			               (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain) .And. &
+			               (.Not. canonical_wavefunctions) .And. &
 			               small_final_canonical_packet_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
 			          thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
 			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &

@@ -48,7 +48,16 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-698 removes the final-only tiny canonical projection
+Current update: HFB-699 extends the tiny full final-packet cleanup to guarded
+D1S `icou=2` paired tiny blocks. Cr50 `icou=2` remains exact against the
+pre-change GPU reference (`26/26`, `delta_energy=0`, sustained GPU,
+`H2D/D2H=0.024/0.029 MiB`) and removes final-only `hfbdiag.qp_vu_eval`,
+`canonical.hfbcan_projection`, and `canonical.ekdk_projection` labels (`8x`
+each before the change). Cr50 `icou=-4` remains exact, Ca48 `icou=2` is
+solver-clean, and a fresh `MIN_ITER=31` fused-curvature-off C5 probe remains
+row-rejected (`49/45`), so the C5 production floor stays at iteration 32.
+
+Previous update: HFB-698 removes the final-only tiny canonical projection
 transfers from the exact Cr50 D1S `icou=-4` default path by routing paired
 zero-temperature `nd<3` final canonical blocks through packet mode 11 under the
 validated final-packet default envelope. The run remains exact against HFB-697

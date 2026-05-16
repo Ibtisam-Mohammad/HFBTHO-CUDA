@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 02:51 UTC
+Last updated: 2026-05-16 03:03 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-698 routes the remaining tiny zero-temperature
+Latest validation increment: HFB-699 extends the HFB-698 tiny final full-packet
+cleanup to the guarded D1S `icou=2` packet owner. Cr50 `icou=2` remains exact
+against the pre-change GPU reference (`26/26`, `delta_energy=0`, sustained GPU,
+`H2D/D2H=0.024/0.029 MiB`, wrapper `0:07.76`) while removing final-only
+`hfbdiag.qp_vu_eval`, `canonical.hfbcan_projection`, and
+`canonical.ekdk_projection` labels (`8x` each before the change). The Cr50
+`icou=-4` HFB-698 guard remains exact (`45/45`, `delta_energy=0`,
+`H2D/D2H=1.041/1.064 MiB`), and Ca48 `icou=2` stays solver-clean with no tiny
+projection labels (`34` rows, no local reference, `0.024/0.024 MiB`). A fresh
+retest of the stale HFB-622 `MIN_ITER=31` fused-curvature-off hypothesis is
+still row-rejected (`49/45`), so the validated iteration-32 C5 boundary remains
+the correct production guard.
+
+Previous validation increment: HFB-698 routes the remaining tiny zero-temperature
 D1S `icou=-4` final canonical `nd<3` blocks through the already validated
 final-packet default envelope instead of the inactive/unsafe min-packet gate.
 This removes the final-only `canonical.hfbcan_projection` and
