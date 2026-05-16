@@ -1416,6 +1416,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             self.assertIn("(.Not. norm_to_improve)", guarded_full_body)
             self.assertIn("(nd >= 3)", guarded_full_body)
             self.assertIn("(Abs(ept(it)) < 0.0001_pr)", guarded_full_body)
+        self.assertIn("thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain", solver)
+        self.assertIn("(.Not. thermal_final_canonical_full_noak_packet_chain)", solver)
         weakpair_bulk_body = solver.split(
             "thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns", 1
         )[1].split("small_final_canonical_vanishing_packet_chain", 1)[0]
@@ -2403,6 +2405,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("final_canonical_packet_mode = 7", solver)
         self.assertIn("final_canonical_packet_mode = 8", solver)
         self.assertIn("final_canonical_packet_mode = 10", solver)
+        self.assertIn("final_canonical_packet_mode = 11", solver)
         self.assertIn("h_ak=qp_packet_ak", solver)
         self.assertIn("ak(n12,m)=qp_packet_ak(n1,n2); ak(n21,m)=qp_packet_ak(n2,n1)", solver)
         self.assertIn("thermal_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0) .And. &", solver)
@@ -2434,13 +2437,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfbdiag.small_final_packet_bulk", solver)
         self.assertIn("thermal_final_canonical_compact_ak_packet_chain .Or. &", solver)
         self.assertIn("thermal_final_canonical_full_ak_packet_chain .Or. &", solver)
+        self.assertIn("thermal_final_canonical_full_noak_packet_chain .Or. &", solver)
         self.assertIn("thermal_final_qp_vu_eval_bulk", solver)
         self.assertIn("Call gpu_diagonalize_brin_block_qp_columns_to_device", solver)
         self.assertIn("hfbdiag.qp_vu_eval_bulk", solver)
         self.assertIn("Subroutine gpu_diagonalize_brin_block_qp_columns_to_device", bridge)
         self.assertIn("c_packet_mode == 10_C_Int", bridge)
+        self.assertIn("c_packet_mode == 11_C_Int", bridge)
         self.assertIn(
             "k_pack_thermal_final_paired_canonical_full_report_ak_packet_block",
+            (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore"),
+        )
+        self.assertIn(
+            "k_pack_thermal_final_paired_canonical_full_report_noak_packet_block",
             (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore"),
         )
         bulk_call_body = solver.split(
@@ -2448,7 +2457,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[1].split("If(ier == 0)", 1)[0]
         self.assertIn("thermal_temperature=Merge(temper, zero, &", bulk_call_body)
         self.assertIn("thermal_final_canonical_compact_ak_packet_chain .Or. &", bulk_call_body)
-        self.assertIn("thermal_final_canonical_full_ak_packet_chain))", bulk_call_body)
+        self.assertIn("thermal_final_canonical_full_ak_packet_chain .Or. &", bulk_call_body)
+        self.assertIn("thermal_final_canonical_full_noak_packet_chain))", bulk_call_body)
         self.assertIn("Integer(ipr), Save :: small_final_packet_bulk_capacity = 0", solver)
         self.assertIn("small_final_packet_bulk_host_capacity", solver)
         self.assertIn("Type(C_PTR), Save :: d_small_final_packet_bulk = C_NULL_PTR", solver)

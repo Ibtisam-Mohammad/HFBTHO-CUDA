@@ -1432,11 +1432,12 @@ Contains
 	      If (info /= 0) Return
 
 	      rho_prefix_size = 0
-	      If(c_packet_mode == 10_C_Int) rho_prefix_size = nd*(nd+1)/2
+	      If(c_packet_mode == 10_C_Int .Or. c_packet_mode == 11_C_Int) rho_prefix_size = nd*(nd+1)/2
 	      If(c_packet_mode == 4_C_Int .Or. c_packet_mode == 5_C_Int) Then
 	         matrix_size = 0
 	      Else If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int .Or. &
-	           c_packet_mode == 6_C_Int .Or. c_packet_mode == 10_C_Int) Then
+	           c_packet_mode == 6_C_Int .Or. c_packet_mode == 10_C_Int .Or. &
+	           c_packet_mode == 11_C_Int) Then
 	         matrix_size = nd*nd
 	      Else
 	         matrix_size = nd*(nd+1)/2
@@ -1446,6 +1447,8 @@ Contains
 	           c_packet_mode == 8_C_Int .Or. c_packet_mode == 10_C_Int) kappa_size = nd*(nd+1)/2
 	      If(c_packet_mode == 10_C_Int) Then
 	         packet_size = rho_prefix_size + matrix_size + kappa_size + 7*nd
+	      Else If(c_packet_mode == 11_C_Int) Then
+	         packet_size = rho_prefix_size + matrix_size + 7*nd
 	      Else If(c_packet_mode == 7_C_Int .Or. c_packet_mode == 8_C_Int) Then
 	         packet_size = matrix_size + kappa_size + 9*nd
 	      Else If(c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then
@@ -1464,7 +1467,7 @@ Contains
 	      Call gpu_get_matrix_d2h(Int(packet_size, C_Int), 1_C_Int, d_packet, h_packet_flat)
 	      Call gpu_transfer_audit_end('hfbdiag.final_canonical_packet', 'D2H', Int(packet_size, i8) * 8_i8, audit_t0)
 
-	      If(c_packet_mode == 10_C_Int) Then
+	      If(c_packet_mode == 10_C_Int .Or. c_packet_mode == 11_C_Int) Then
 	         h_rho(1:nd,1:nd) = 0.0_8
 	         idx = 0
 	         Do i = 1, nd
@@ -1476,7 +1479,7 @@ Contains
 	         End Do
 	         If(Present(h_can_orbitals)) h_can_orbitals(1:nd,1:nd) = &
 	              Reshape(h_packet_flat(rho_prefix_size+1:rho_prefix_size+matrix_size), (/ nd, nd /))
-	         If(Present(h_ak)) Then
+	         If(c_packet_mode == 10_C_Int .And. Present(h_ak)) Then
 	            idx = rho_prefix_size + matrix_size
 	            Do i = 1, nd
 	               Do j = 1, i
@@ -1485,6 +1488,8 @@ Contains
 	                  h_ak(j,i) = h_packet_flat(idx)
 	               End Do
 	            End Do
+	         Else If(Present(h_ak)) Then
+	            h_ak(1:nd,1:nd) = 0.0_8
 	         End If
 	         meta_offset = rho_prefix_size + matrix_size + kappa_size
 	         If(Present(h_can_evvk)) h_can_evvk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
@@ -1690,11 +1695,12 @@ Contains
 	      If(info /= 0) Return
 
 	      rho_prefix_size = 0
-	      If(c_packet_mode == 10_C_Int) rho_prefix_size = nd*(nd+1)/2
+	      If(c_packet_mode == 10_C_Int .Or. c_packet_mode == 11_C_Int) rho_prefix_size = nd*(nd+1)/2
 	      If(c_packet_mode == 4_C_Int .Or. c_packet_mode == 5_C_Int) Then
 	         matrix_size = 0
 	      Else If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int .Or. &
-	           c_packet_mode == 6_C_Int .Or. c_packet_mode == 10_C_Int) Then
+	           c_packet_mode == 6_C_Int .Or. c_packet_mode == 10_C_Int .Or. &
+	           c_packet_mode == 11_C_Int) Then
 	         matrix_size = nd*nd
 	      Else
 	         matrix_size = nd*(nd+1)/2
@@ -1704,6 +1710,8 @@ Contains
 	           c_packet_mode == 8_C_Int .Or. c_packet_mode == 10_C_Int) kappa_size = nd*(nd+1)/2
 	      If(c_packet_mode == 10_C_Int) Then
 	         packet_size = rho_prefix_size + matrix_size + kappa_size + 7*nd
+	      Else If(c_packet_mode == 11_C_Int) Then
+	         packet_size = rho_prefix_size + matrix_size + 7*nd
 	      Else If(c_packet_mode == 7_C_Int .Or. c_packet_mode == 8_C_Int) Then
 	         packet_size = matrix_size + kappa_size + 9*nd
 	      Else If(c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then

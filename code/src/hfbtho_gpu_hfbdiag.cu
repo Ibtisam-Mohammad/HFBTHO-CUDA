@@ -1446,6 +1446,87 @@ __global__ void k_pack_thermal_final_paired_canonical_full_report_ak_packet_bloc
     }
 }
 
+__global__ void k_pack_thermal_final_paired_canonical_full_report_noak_packet_block(
+    int nd,
+    double temper,
+    const double* d_hfb_eigenvectors,
+    const double* d_hfb_eigenvalues,
+    const double* d_can_eigenvectors,
+    const double* d_can_eigenvalues,
+    const double* d_can_ekdk,
+    double* d_packet
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int rho_size = nd * (nd + 1) / 2;
+    int matrix_size = nd * nd;
+    int orbit_offset = rho_size;
+    int meta_offset = orbit_offset + matrix_size;
+    int total_size = meta_offset + 7 * nd;
+    if (idx >= total_size) return;
+    (void)temper;
+
+    int nhfb = 2 * nd;
+    if (idx < rho_size) {
+        int row = 0;
+        int rem = idx;
+        while (rem > row) {
+            rem -= (row + 1);
+            ++row;
+        }
+        int col = rem;
+        double rho = 0.0;
+        for (int k = 0; k < nd; ++k) {
+            int qp_col = nd + k;
+            double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
+            double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
+            rho += v_row * v_col;
+        }
+        d_packet[idx] = 2.0 * rho;
+        return;
+    }
+
+    if (idx < meta_offset) {
+        int rem = idx - orbit_offset;
+        d_packet[idx] = d_can_eigenvectors[rem];
+        return;
+    }
+
+    int meta = idx - meta_offset;
+    int k = meta % nd;
+    int group = meta / nd;
+    int qp_col = nd + k;
+    if (group == 0) {
+        d_packet[meta_offset + k] = d_can_eigenvalues[k];
+    } else if (group == 1) {
+        d_packet[meta_offset + nd + k] = d_can_ekdk[k];
+    } else if (group == 2) {
+        d_packet[meta_offset + 2 * nd + k] = d_can_ekdk[nd + k];
+    } else if (group == 3) {
+        double pn = 0.0;
+        for (int n = 0; n < nd; ++n) {
+            double v = d_hfb_eigenvectors[(nd + n) + qp_col * nhfb];
+            pn += v * v;
+        }
+        d_packet[meta_offset + 3 * nd + k] = pn;
+    } else if (group == 4) {
+        d_packet[meta_offset + 4 * nd + k] = d_hfb_eigenvalues[nd + k];
+    } else if (group == 5) {
+        double best = 0.0;
+        int best_n = 0;
+        for (int n = 0; n < nd; ++n) {
+            double u = fabs(d_hfb_eigenvectors[n + qp_col * nhfb]);
+            double v = fabs(d_hfb_eigenvectors[(nd + n) + qp_col * nhfb]);
+            double val = fmax(u, v);
+            if (val > best) {
+                best = val;
+                best_n = n;
+            }
+        }
+        d_packet[meta_offset + 5 * nd + k] = best;
+        d_packet[meta_offset + 6 * nd + k] = (double)(best_n + 1);
+    }
+}
+
 __global__ void k_pack_final_paired_canonical_compact_report_packet_block(
     int nd,
     int include_rho,
@@ -2111,16 +2192,19 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     int nhfb = 2 * nd;
     if (nd <= 0 || nhfb <= 0) return;
 
-    size_t rho_prefix_size = (packet_mode == 10) ?
+    size_t rho_prefix_size = (packet_mode == 10 || packet_mode == 11) ?
         ((size_t)nd * (size_t)(nd + 1) / 2) : 0;
     size_t matrix_size = (packet_mode == 4 || packet_mode == 5) ? 0 :
-        ((packet_mode == 1 || packet_mode == 2 || packet_mode == 6 || packet_mode == 10) ?
+        ((packet_mode == 1 || packet_mode == 2 || packet_mode == 6 ||
+          packet_mode == 10 || packet_mode == 11) ?
          ((size_t)nd * (size_t)nd) :
          ((size_t)nd * (size_t)(nd + 1) / 2));
     size_t kappa_size = (packet_mode == 6 || packet_mode == 7 || packet_mode == 8 || packet_mode == 10) ?
         ((size_t)nd * (size_t)(nd + 1) / 2) : 0;
     size_t packet_size = (packet_mode == 10) ?
         (rho_prefix_size + matrix_size + kappa_size + (size_t)7 * (size_t)nd) :
+        ((packet_mode == 11) ?
+        (rho_prefix_size + matrix_size + (size_t)7 * (size_t)nd) :
         ((packet_mode == 7 || packet_mode == 8) ?
         (matrix_size + kappa_size + (size_t)9 * (size_t)nd) :
         ((packet_mode == 2 || packet_mode == 6) ?
@@ -2129,11 +2213,11 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
          (matrix_size + (size_t)9 * (size_t)nd) :
          ((packet_mode == 5) ?
           (matrix_size + (size_t)6 * (size_t)nd) :
-          (matrix_size + (size_t)4 * (size_t)nd)))));
+          (matrix_size + (size_t)4 * (size_t)nd))))));
     if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
         !ensure_hfbdiag_qp_vu_cols(packet_size) ||
         ((packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 ||
-          packet_mode == 7 || packet_mode == 8 || packet_mode == 10) &&
+          packet_mode == 7 || packet_mode == 8 || packet_mode == 10 || packet_mode == 11) &&
          !ensure_hfbdiag_canonical_scratch((size_t)nd * nd, (size_t)nd, (size_t)2 * nd))) {
         *info = -4;
         return;
@@ -2182,10 +2266,10 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     if (*info != 0) return;
 
     if (packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 ||
-        packet_mode == 7 || packet_mode == 8 || packet_mode == 10) {
+        packet_mode == 7 || packet_mode == 8 || packet_mode == 10 || packet_mode == 11) {
         blocks = (nd * nd + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
-        if (packet_mode == 8 || packet_mode == 10) {
+        if (packet_mode == 8 || packet_mode == 10 || packet_mode == 11) {
             k_build_thermal_paired_canonical_density_block<<<blocks, threads>>>(
                 nd, thermal_temperature, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
                 d_hfbdiag_canonical_A_cached);
@@ -2237,6 +2321,11 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
         if (blocks < 1) blocks = 1;
         if (packet_mode == 10) {
             k_pack_thermal_final_paired_canonical_full_report_ak_packet_block<<<blocks, threads>>>(
+                nd, thermal_temperature, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+                d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_W_cached,
+                d_hfbdiag_canonical_ekdk_cached, d_hfbdiag_qp_vu_cols_cached);
+        } else if (packet_mode == 11) {
+            k_pack_thermal_final_paired_canonical_full_report_noak_packet_block<<<blocks, threads>>>(
                 nd, thermal_temperature, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
                 d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_W_cached,
                 d_hfbdiag_canonical_ekdk_cached, d_hfbdiag_qp_vu_cols_cached);
