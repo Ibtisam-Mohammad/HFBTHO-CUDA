@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-734 fuses the CUDA launch orchestration inside the
+Latest compact update: HFB-735 fuses final/reporting device-J reduction
+launches. `gpu_jx_from_rkak_reductions` now computes the four
+isospin/matrix-kind trace groups in one all-lane kernel instead of four
+separate launches, and `gpu_jx_from_thermal_packet_reductions` now computes the
+two thermal matrix-kind groups in one all-lane kernel instead of two launches.
+Cr50 D1S no-Coulomb remains exact against HFB-734 at `62/62`, sustained GPU,
+and removes three launches from the accepted final/reporting rk/ak J-reduction
+call. Cr50 D1S `icou=-4` remains exact at `45/45` and removes the same three
+launches from its final/reporting rk/ak J-reduction call. Cr50 D1S T=1.5
+remains exact at `31/31` and removes two launches across the two observed
+thermal J-packet reduction calls. Transfer bytes and packet counts are
+unchanged; this is launch-orchestration cleanup in accepted final observable
+paths, not HFB-108 row-tail or source-authority promotion.
+
+Previous compact update: HFB-734 fuses the CUDA launch orchestration inside the
 accepted QP static/ALambda packets. The zero-temperature one-block path now
 uses one combined 256-thread kernel for static metadata plus ALambda solve
 while preserving the existing reduction tree and five-scalar packet; the

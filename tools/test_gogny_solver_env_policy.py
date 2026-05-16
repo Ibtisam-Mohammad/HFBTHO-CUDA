@@ -3469,10 +3469,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        body = reductions.split("void gpu_jx_from_rkak_reductions", 1)[1].split(
+            "void gpu_jx_from_thermal_packet_reductions", 1
+        )[0]
         self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", multipole)
         self.assertIn("gpu_state_rkak_is_ready()", multipole)
         self.assertIn("gpu_jx_from_rkak_reductions", bridge)
         self.assertIn("k_jx_from_rkak_reduce", reductions)
+        self.assertIn("k_jx_from_rkak_reduce_all", reductions)
+        self.assertIn("k_jx_from_rkak_reduce_all<<<", body)
+        self.assertNotIn("k_jx_from_rkak_reduce<<<", body)
         self.assertIn("jx_cache_ready", reductions)
         self.assertIn("gpu_jx_cache_signature", reductions)
         self.assertIn("gpu_jx_packet_buffer", reductions)
@@ -3488,8 +3494,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_jx_from_thermal_packet_reductions", 1)[1].split(
+            "void gpu_expect_multipole_reductions", 1
+        )[0]
         self.assertIn("gpu_jx_from_thermal_packet_reductions", bridge)
         self.assertIn("k_jx_from_thermal_packet_reduce", reductions)
+        self.assertIn("k_jx_from_thermal_packet_reduce_all", reductions)
+        self.assertIn("k_jx_from_thermal_packet_reduce_all<<<", body)
+        self.assertNotIn("k_jx_from_thermal_packet_reduce<<<", body)
         self.assertIn("jx_thermal_packet_matrix_value", reductions)
         self.assertIn('"multipole.jx_from_thermal_packet"', reductions)
         self.assertIn("thermal_packet_device_j_reset", multipole)

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 11:34 UTC
+Last updated: 2026-05-16 11:42 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-734 fuses redundant CUDA launches inside the
+Latest validation increment: HFB-735 fuses final/reporting device-J reduction
+launches. `gpu_jx_from_rkak_reductions` now launches one all-lane kernel for
+the four isospin/matrix-kind trace groups instead of four separate reduction
+kernels; `gpu_jx_from_thermal_packet_reductions` now launches one all-lane
+kernel for the two thermal matrix-kind trace groups instead of two separate
+kernels. Each lane still uses the same accepted auxiliary expression, index
+traversal, reduction topology, packet interpretation, and host final-observable
+formula. Cr50 D1S no-Coulomb remains exact against HFB-734 at `62/62`,
+sustained GPU, `energy_diff=0`, and `final_observable_diff=0`; its
+final/reporting rk/ak J-reduction call removes three launches. Cr50 D1S
+`icou=-4` remains exact at `45/45`, sustained GPU, and removes the same three
+launches. Cr50 D1S T=1.5 remains exact at `31/31`, sustained GPU, and removes
+two launches across the two observed thermal J-packet reduction calls. Transfer
+bytes and packet counts are unchanged. Single-run timing is mixed
+(`13.6 s` no-Coulomb, `10.1 s` icou=-4, `6.1 s` thermal), so this is a
+launch-orchestration/residency-surface consolidation rather than a broad
+wall-time speedup claim. HFB-108 remains blocked by density/local-field/Broyden
+source authority and near-threshold row-tail parity.
+
+Previous validation increment: HFB-734 fuses redundant CUDA launches inside the
 accepted QP static/ALambda packet wrappers. The zero-temperature one-block
 wrapper now launches `k_qp_static_zero_temp_alambda_solve_oneblock` once,
 preserving the same 256-thread static reduction tree and ALambda solve loop

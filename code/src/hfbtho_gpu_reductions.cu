@@ -1407,6 +1407,74 @@ __global__ void k_jx_from_rkak_reduce(
     }
 }
 
+__global__ void k_jx_from_rkak_reduce_all(
+    int nt,
+    int nb,
+    int nbx,
+    int ld_rk,
+    int nnz,
+    const int* d_jx_row,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_rk,
+    const double* d_ak,
+    double* d_traces
+) {
+    long long total = (long long)nnz + (long long)nt * (long long)nt;
+    long long stride = (long long)blockDim.x * (long long)gridDim.x;
+    double local[8];
+    for (int lane = 0; lane < 8; ++lane) local[lane] = 0.0;
+
+    for (long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += stride) {
+        for (int out_idx = 0; out_idx < 4; ++out_idx) {
+            int isospin = out_idx / 2 + 1;
+            int matrix_kind = out_idx % 2;
+            if (idx < nnz) {
+                int e = (int)idx;
+                double aux = jx_aux_value(
+                    nnz, nb, nbx, ld_rk, isospin, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                    d_id, d_ia, d_rk, d_ak, d_jx_col[e], d_jx_row[e]);
+                local[2 * out_idx] += d_jx_val[e] * aux;
+            } else {
+                long long dense = idx - nnz;
+                int i = (int)(dense % nt);
+                int j = (int)(dense / nt);
+                double aux_ij = jx_aux_value(
+                    nnz, nb, nbx, ld_rk, isospin, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                    d_id, d_ia, d_rk, d_ak, i, j);
+                double aux_ji = jx_aux_value(
+                    nnz, nb, nbx, ld_rk, isospin, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                    d_id, d_ia, d_rk, d_ak, j, i);
+                local[2 * out_idx + 1] += aux_ij * aux_ji;
+            }
+        }
+    }
+
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    for (int lane = 0; lane < 8; ++lane) {
+        sdata[lane * blockDim.x + tid] = local[lane];
+    }
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            for (int lane = 0; lane < 8; ++lane) {
+                sdata[lane * blockDim.x + tid] += sdata[lane * blockDim.x + tid + s];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int lane = 0; lane < 8; ++lane) {
+            atomicAdd(&d_traces[lane], sdata[lane * blockDim.x]);
+        }
+    }
+}
+
 __global__ void k_jx_from_thermal_packet_reduce(
     int nt,
     int nb,
@@ -1464,6 +1532,70 @@ __global__ void k_jx_from_thermal_packet_reduce(
     if (tid == 0) {
         atomicAdd(&d_traces[0], sdata[0]);
         atomicAdd(&d_traces[1], sdata[blockDim.x]);
+    }
+}
+
+__global__ void k_jx_from_thermal_packet_reduce_all(
+    int nt,
+    int nb,
+    int nnz,
+    int paired,
+    const int* d_jx_row,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_packet,
+    double* d_traces
+) {
+    long long total = (long long)nnz + (long long)nt * (long long)nt;
+    long long stride = (long long)blockDim.x * (long long)gridDim.x;
+    double local[4];
+    for (int lane = 0; lane < 4; ++lane) local[lane] = 0.0;
+
+    for (long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += stride) {
+        for (int matrix_kind = 0; matrix_kind <= 1; ++matrix_kind) {
+            if (idx < nnz) {
+                int e = (int)idx;
+                double aux = jx_thermal_packet_aux_value(
+                    nnz, nb, paired, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                    d_id, d_ia, d_packet, d_jx_col[e], d_jx_row[e]);
+                local[2 * matrix_kind] += d_jx_val[e] * aux;
+            } else {
+                long long dense = idx - nnz;
+                int i = (int)(dense % nt);
+                int j = (int)(dense / nt);
+                double aux_ij = jx_thermal_packet_aux_value(
+                    nnz, nb, paired, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                    d_id, d_ia, d_packet, i, j);
+                double aux_ji = jx_thermal_packet_aux_value(
+                    nnz, nb, paired, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                    d_id, d_ia, d_packet, j, i);
+                local[2 * matrix_kind + 1] += aux_ij * aux_ji;
+            }
+        }
+    }
+
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    for (int lane = 0; lane < 4; ++lane) {
+        sdata[lane * blockDim.x + tid] = local[lane];
+    }
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            for (int lane = 0; lane < 4; ++lane) {
+                sdata[lane * blockDim.x + tid] += sdata[lane * blockDim.x + tid + s];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int lane = 0; lane < 4; ++lane) {
+            atomicAdd(&d_traces[lane], sdata[lane * blockDim.x]);
+        }
     }
 }
 
@@ -3719,23 +3851,18 @@ extern "C" {
         int blocks = (int)(((long long)nnz + (long long)nt * (long long)nt + threads - 1) / threads);
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
-        const size_t shared_bytes = (size_t)2 * (size_t)threads * sizeof(double);
+        const size_t shared_bytes = (size_t)8 * (size_t)threads * sizeof(double);
 
-        for (int it = 1; it <= 2; ++it) {
-            for (int kind = 0; kind <= 1; ++kind) {
-                int out_offset = (it - 1) * 2 + kind;
-                double* d_trace_pair = d_jx_trace_cached + 2 * out_offset;
-                k_jx_from_rkak_reduce<<<blocks, threads, shared_bytes>>>(
-                    nt, nb, nbx, ld_rk, nnz, it, kind, d_jx_row_cached, d_jx_col_cached,
-                    d_jx_val_cached, d_jx_id_cached, d_jx_ia_cached, d_rk, d_ak, d_trace_pair);
-                err = cudaGetLastError();
-                if (err != cudaSuccess) {
-                    fprintf(stderr, "CUDA Error: multipole jx rkak reduction launch failed: %s\n",
-                            cudaGetErrorString(err));
-                    *info = -7;
-                    return;
-                }
-            }
+        k_jx_from_rkak_reduce_all<<<blocks, threads, shared_bytes>>>(
+            nt, nb, nbx, ld_rk, nnz, d_jx_row_cached, d_jx_col_cached,
+            d_jx_val_cached, d_jx_id_cached, d_jx_ia_cached, d_rk, d_ak,
+            d_jx_trace_cached);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: multipole jx rkak fused reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            *info = -7;
+            return;
         }
 
         double traces[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
@@ -3839,20 +3966,18 @@ extern "C" {
         int blocks = (int)(((long long)nnz + (long long)nt * (long long)nt + threads - 1) / threads);
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
-        const size_t shared_bytes = (size_t)2 * (size_t)threads * sizeof(double);
+        const size_t shared_bytes = (size_t)4 * (size_t)threads * sizeof(double);
 
-        for (int kind = 0; kind <= 1; ++kind) {
-            double* d_trace_pair = d_jx_trace_cached + 2 * kind;
-            k_jx_from_thermal_packet_reduce<<<blocks, threads, shared_bytes>>>(
-                nt, nb, nnz, packet_signature_mode, kind, d_jx_row_cached, d_jx_col_cached,
-                d_jx_val_cached, d_jx_id_cached, d_jx_ia_cached, d_packet, d_trace_pair);
-            err = cudaGetLastError();
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: thermal packet jx reduction launch failed: %s\n",
-                        cudaGetErrorString(err));
-                *info = -7;
-                return;
-            }
+        k_jx_from_thermal_packet_reduce_all<<<blocks, threads, shared_bytes>>>(
+            nt, nb, nnz, packet_signature_mode, d_jx_row_cached, d_jx_col_cached,
+            d_jx_val_cached, d_jx_id_cached, d_jx_ia_cached, d_packet,
+            d_jx_trace_cached);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: thermal packet jx fused reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            *info = -7;
+            return;
         }
 
         double traces[4] = {0.0, 0.0, 0.0, 0.0};

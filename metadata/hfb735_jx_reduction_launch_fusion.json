@@ -1,0 +1,145 @@
+{
+  "id": "HFB-735",
+  "title": "Fuse final/reporting device-J reduction launches",
+  "date_utc": "2026-05-16",
+  "status": "accepted-source-default",
+  "summary": "The final/reporting device-J reduction wrappers now compute all requested trace lanes in one CUDA launch per call instead of launching one kernel per isospin/matrix-kind lane group. Transfer labels, packet contents, host publication order, and final observable formulas are unchanged.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Added k_jx_from_rkak_reduce_all and routed gpu_jx_from_rkak_reductions through one all-lane reduction launch instead of four k_jx_from_rkak_reduce launches."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Added k_jx_from_thermal_packet_reduce_all and routed gpu_jx_from_thermal_packet_reductions through one all-lane reduction launch instead of two k_jx_from_thermal_packet_reduce launches."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated policy coverage to require the all-lane Jx reduction kernels and reject the old multi-launch wrapper bodies."
+    }
+  ],
+  "physics_assessment": {
+    "changed_numerics": false,
+    "rkak_reason": "Each output lane uses the same jx_aux_value expression, the same idx traversal, the same block-level sum-reduction pattern, and the same final host formulas as the previous per-isospin/per-matrix-kind launches. The fused kernel only combines independent trace lanes into one launch.",
+    "thermal_reason": "Each thermal output lane uses the same jx_thermal_packet_aux_value expression, same idx traversal, same reduction topology, and same host packet interpretation as the previous per-matrix-kind launches.",
+    "publication_scope": "This is launch-orchestration cleanup for accepted final/reporting device-J reductions. It does not alter density production, finite-range fields, Broyden iteration ownership, or strict row/tail behavior."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 171,
+        "elapsed_sec": 2.210
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:18.72",
+      "maxrss_kb": 640652,
+      "warnings": [
+        "Known hfbtho_gpu_kernels.cu iz_abdc unused warning only"
+      ]
+    },
+    "runtime_cases": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "reference": "audit_runs/hfb734_cr50_nocoul_qp_launch_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb735_cr50_nocoul_jx_launch_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": 0,
+        "energy": -542.724909,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 13.6,
+        "wrapper_elapsed": "0:16.16",
+        "maxrss_kb": 413104,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.0,
+        "gpu_mean_util_pct": 67.1,
+        "gpu_max_util_pct": 84,
+        "gpu_memory_mib_min_max": "2186-3006",
+        "gpu_burst_count": 3,
+        "gpu_longest_idle_samples": 1,
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "removed_kernel_launches": 3
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "reference": "audit_runs/hfb734_cr50_icoum4_qp_launch_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb735_cr50_icoum4_jx_launch_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 10.1,
+        "wrapper_elapsed": "0:10.78",
+        "maxrss_kb": 376880,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 94.7,
+        "gpu_mean_util_pct": 69.9,
+        "gpu_max_util_pct": 85,
+        "gpu_memory_mib_min_max": "2186-3124",
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 1.039,
+        "transfer_d2h_mib": 1.098,
+        "removed_kernel_launches": 3
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "reference": "audit_runs/hfb734_cr50_t15_qp_launch_fusion_20260516/gpu-audit",
+        "output": "audit_runs/hfb735_cr50_t15_jx_launch_fusion_20260516",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "final_observable_diff": "0.000000e+00",
+        "elapsed_sec": 6.1,
+        "wrapper_elapsed": "0:08.24",
+        "maxrss_kb": 359496,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 91.7,
+        "gpu_mean_util_pct": 64.4,
+        "gpu_max_util_pct": 81,
+        "gpu_memory_mib_min_max": "2186-2410",
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 0.022,
+        "transfer_d2h_mib": 0.045,
+        "removed_kernel_launches": 2
+      }
+    ],
+    "fatal_scan": {
+      "patterns": "GPU_ERROR|GPU_FATAL|CUDA Error|fatal|nan|infinity|SIGSEGV|cuSOLVER",
+      "status": "no matches in all HFB-735 runtime roots"
+    }
+  },
+  "performance_effect": {
+    "transfer_bytes_changed": false,
+    "packet_counts_changed": false,
+    "kernel_launch_reduction": "gpu_jx_from_rkak_reductions now removes three launches per call by replacing four per-lane launches with one all-lane launch. gpu_jx_from_thermal_packet_reductions now removes one launch per call by replacing two per-lane launches with one all-lane launch.",
+    "measured_runtime_note": "Single-run wall times are run-sensitive: no-Coulomb was slower than HFB-734 in this run, icou=-4 improved, and thermal was similar. Treat HFB-735 as reduced launch scheduling overhead and code-path consolidation, not as a broad wall-time speedup claim."
+  },
+  "remaining_blockers": [
+    "Repeated density mirrors and normalization scalar synchronization remain dominant D2H surfaces.",
+    "Compact D1S field uploads still reflect CPU-field-authoritative finite-range ownership.",
+    "Broyden beta/work packets remain CPU-owned synchronization surfaces.",
+    "HFB-108 publication promotion remains blocked by strict CPU/GPU row-tail parity and source-authority boundaries."
+  ],
+  "next_recommended_step": "Prioritize a physics-safe density/local-field ownership change or a smaller scalar synchronization removal with CPU-vs-GPU evidence. Do not spend further effort on launch-only cleanup unless it directly unlocks a source-authority boundary."
+}
