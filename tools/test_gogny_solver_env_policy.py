@@ -2501,6 +2501,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaFree(d_min_alnorm)", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_qp_alambda_zero_temp_reduction_reuses_cached_packet(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_qp_alambda_zero_temp_reduction(", 1)[1].split(
+            "void gpu_qp_alambda_zero_temp_reduction_cpu_order", 1
+        )[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        self.assertIn("static double* d_qp_alambda_reduction_out_cached", reductions)
+        self.assertIn("static double* h_qp_alambda_reduction_out_cached", reductions)
+        self.assertIn("cudaHostAlloc((void**)&h_qp_alambda_reduction_out_cached", reductions)
+        self.assertIn("gpu_qp_alambda_reduction_buffers(count)", body)
+        self.assertIn("hfbdiag.qp_alambda_zero_temp_reduction_packet", body)
+        self.assertIn("gpu_qp_alambda_release_host_out_buffer();", finalizer)
+        self.assertIn("cudaFree(d_qp_alambda_reduction_out_cached)", finalizer)
+        self.assertNotIn("cudaMalloc(&d_sn", body)
+        self.assertNotIn("cudaMalloc(&d_dez", body)
+        self.assertNotIn("malloc(blocks", body)
+        self.assertNotIn("free(h_sn)", body)
+        self.assertNotIn("free(h_dez)", body)
+        self.assertNotIn("cudaFree(d_sn)", body)
+        self.assertNotIn("cudaFree(d_dez)", body)
+        self.assertNotIn("cudaDeviceSynchronize()", body)
+
     def test_expect_reduction_kernels_are_deterministic_block_partials(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         kernel_names = [

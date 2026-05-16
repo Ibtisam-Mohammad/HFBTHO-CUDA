@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 08:50 UTC
+Last updated: 2026-05-16 08:54 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-718 makes the zero-temperature QP static
+Latest validation increment: HFB-719 makes the zero-temperature QP ALambda
+scalar-reduction wrapper reuse cached device and pinned-host packets. This
+removes per-call allocation/free churn, replaces two unlabelled C-side D2H
+copies with one audited `hfbdiag.qp_alambda_zero_temp_reduction_packet`, and
+removes an explicit wrapper synchronization. The kernel, blocked-state
+exclusion, ALambda formula, and host block summation order are unchanged. Cr50
+D1S no-Coulomb remains `62/62` with the accepted near-threshold tail and
+sustained GPU; the audited run exposes `1258` ALambda packets (`0.019 MiB`) and
+the production-style no-audit run completes in `11.8s`. The Cr50 D1S `icou=-4`
+guard remains exact at `45/45` and exposes `1055` ALambda packets (`0.016
+MiB`). The audited D2H total rises by the newly visible packet because this
+traffic was previously hidden from transfer summaries; this is audit visibility
+and CPU-orchestration cleanup, not a physics/transfer regression and not HFB-108
+promotion.
+
+Previous validation increment: HFB-718 makes the zero-temperature QP static
 scalar-reduction wrapper reuse cached device and pinned-host packets. This
 removes per-call allocation/free churn, replaces three tiny C-side D2H copies
 with one audited `hfbdiag.qp_static_zero_temp_reduction_packet`, and removes an

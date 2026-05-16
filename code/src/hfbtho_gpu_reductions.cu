@@ -18,6 +18,11 @@ static size_t d_qp_static_reduction_out_count_cached = 0;
 static double* h_qp_static_reduction_out_cached = nullptr;
 static size_t h_qp_static_reduction_out_count_cached = 0;
 static bool h_qp_static_reduction_out_pinned_cached = false;
+static double* d_qp_alambda_reduction_out_cached = nullptr;
+static size_t d_qp_alambda_reduction_out_count_cached = 0;
+static double* h_qp_alambda_reduction_out_cached = nullptr;
+static size_t h_qp_alambda_reduction_out_count_cached = 0;
+static bool h_qp_alambda_reduction_out_pinned_cached = false;
 static double* d_expect_scalar_out_cached = nullptr;
 static size_t d_expect_scalar_out_count_cached = 0;
 static double* h_expect_scalar_out_cached = nullptr;
@@ -208,6 +213,67 @@ static bool gpu_qp_static_reduction_buffers(size_t count) {
             return false;
         }
         h_qp_static_reduction_out_count_cached = count;
+    }
+
+    return true;
+}
+
+static void gpu_qp_alambda_release_host_out_buffer() {
+    if (h_qp_alambda_reduction_out_cached == nullptr) return;
+    if (h_qp_alambda_reduction_out_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_qp_alambda_reduction_out_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda reduction host cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_qp_alambda_reduction_out_cached);
+    }
+    h_qp_alambda_reduction_out_cached = nullptr;
+    h_qp_alambda_reduction_out_count_cached = 0;
+    h_qp_alambda_reduction_out_pinned_cached = false;
+}
+
+static bool gpu_qp_alambda_reduction_buffers(size_t count) {
+    if (count == 0) return false;
+
+    if (d_qp_alambda_reduction_out_count_cached < count ||
+        d_qp_alambda_reduction_out_cached == nullptr) {
+        if (d_qp_alambda_reduction_out_cached != nullptr) {
+            cudaFree(d_qp_alambda_reduction_out_cached);
+            d_qp_alambda_reduction_out_cached = nullptr;
+            d_qp_alambda_reduction_out_count_cached = 0;
+        }
+        cudaError_t err = cudaMalloc((void**)&d_qp_alambda_reduction_out_cached,
+                                     count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda reduction device cache allocation failed: %s\n",
+                    cudaGetErrorString(err));
+            d_qp_alambda_reduction_out_cached = nullptr;
+            d_qp_alambda_reduction_out_count_cached = 0;
+            return false;
+        }
+        d_qp_alambda_reduction_out_count_cached = count;
+    }
+
+    if (h_qp_alambda_reduction_out_count_cached < count ||
+        h_qp_alambda_reduction_out_cached == nullptr) {
+        gpu_qp_alambda_release_host_out_buffer();
+        cudaError_t host_err = cudaHostAlloc((void**)&h_qp_alambda_reduction_out_cached,
+                                             count * sizeof(double), cudaHostAllocDefault);
+        if (host_err == cudaSuccess) {
+            h_qp_alambda_reduction_out_pinned_cached = true;
+        } else {
+            h_qp_alambda_reduction_out_cached = (double*)malloc(count * sizeof(double));
+            h_qp_alambda_reduction_out_pinned_cached = false;
+        }
+        if (h_qp_alambda_reduction_out_cached == nullptr) {
+            fprintf(stderr, "CUDA Error: QP ALambda reduction host cache allocation failed count=%zu pinned_err=%s\n",
+                    count, cudaGetErrorString(host_err));
+            h_qp_alambda_reduction_out_count_cached = 0;
+            return false;
+        }
+        h_qp_alambda_reduction_out_count_cached = count;
     }
 
     return true;
@@ -2288,6 +2354,14 @@ extern "C" {
         if (h_qp_static_reduction_out_cached != nullptr) {
             gpu_qp_static_release_host_out_buffer();
         }
+        if (d_qp_alambda_reduction_out_cached != nullptr) {
+            cudaFree(d_qp_alambda_reduction_out_cached);
+            d_qp_alambda_reduction_out_cached = nullptr;
+            d_qp_alambda_reduction_out_count_cached = 0;
+        }
+        if (h_qp_alambda_reduction_out_cached != nullptr) {
+            gpu_qp_alambda_release_host_out_buffer();
+        }
         if (d_expect_scalar_out_cached != nullptr) {
             cudaFree(d_expect_scalar_out_cached);
             d_expect_scalar_out_cached = nullptr;
@@ -3149,23 +3223,45 @@ extern "C" {
 
     void gpu_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double al_ref, double al_curr,
                                             double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        out_vals[1] = 0.0;
+        if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
         int threads = 256;
         int blocks = (kl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
 
-        double *d_sn = nullptr, *d_dez = nullptr;
-        cudaMalloc(&d_sn, blocks * sizeof(double));
-        cudaMalloc(&d_dez, blocks * sizeof(double));
+        const size_t count = (size_t)2 * (size_t)blocks;
+        if (!gpu_qp_alambda_reduction_buffers(count)) return;
+
+        double* d_sn = d_qp_alambda_reduction_out_cached;
+        double* d_dez = d_qp_alambda_reduction_out_cached + blocks;
 
         k_qp_alambda_zero_temp_reduction<<<blocks, threads, 2 * threads * sizeof(double)>>>(
             kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, d_sn, d_dez);
-        cudaDeviceSynchronize();
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
 
-        double* h_sn = (double*)malloc(blocks * sizeof(double));
-        double* h_dez = (double*)malloc(blocks * sizeof(double));
-        cudaMemcpy(h_sn, d_sn, blocks * sizeof(double), cudaMemcpyDeviceToHost);
-        cudaMemcpy(h_dez, d_dez, blocks * sizeof(double), cudaMemcpyDeviceToHost);
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_alambda_reduction_out_cached,
+                         d_qp_alambda_reduction_out_cached,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP ALambda zero-temp reduction result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_alambda_zero_temp_reduction_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        double* h_sn = h_qp_alambda_reduction_out_cached;
+        double* h_dez = h_qp_alambda_reduction_out_cached + blocks;
 
         double sn = 0.0;
         double dez = 0.0;
@@ -3176,11 +3272,6 @@ extern "C" {
 
         out_vals[0] = sn;
         out_vals[1] = dez;
-
-        free(h_sn);
-        free(h_dez);
-        cudaFree(d_sn);
-        cudaFree(d_dez);
     }
 
     void gpu_qp_alambda_zero_temp_reduction_cpu_order(int kl, int blocked_k, double al_ref, double al_curr,
