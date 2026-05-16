@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 21:10 UTC
+Last updated: 2026-05-16 21:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-776 removes redundant final-canonical
+Latest validation increment: HFB-777 removes the redundant tiny-block
+canonical projection sync left by the accepted force-family final packet path.
+HFB-775 already included `nd<3` blocks in final packet mode 3; HFB-777 now
+passes the tiny packet's `evvk/ek/dk/ovmax/numax` slices directly into
+`Canonical()` instead of re-uploading host `hfbcan` and downloading projected
+`ek/dk`. Cr50 D1/D1p/D1N no-ambient source-default runs exit status `0`,
+remain exact against CPU (`24/24`, `24/24`, `28/28`), and retain
+final-observable max diff `6.025e-12`, `1.835e-10`, and `2.718e-10`.
+The HFB-776 `canonical.hfbcan_projection` and `canonical.ekdk_projection`
+labels, each `8x` per run, are absent. Rounded total H2D/D2H remains
+`0.064/0.075`, `0.064/0.075`, and `0.064/0.080 MiB`, but the accepted path has
+16 fewer tiny final-canonical synchronization points. Remaining top
+force-family boundaries are final packet payload, the initial
+`gamdel.brin_cpu_mix` seed, trajectory-defining pre-converged HFB752 scalar
+packets, `multipole.jx_cache`, READ/WEL, blocking/finite-temperature/
+constraint/Coulomb variants, and broader nuclei. Evidence:
+`metadata/hfb777_force_family_tiny_packet_canonical.json`.
+
+Previous validation increment: HFB-776 removes redundant final-canonical
 force-family HFB752 norm-improvement packets after the static ALambda
 pair-bound packet has already selected the Fermi interval. The guard is narrow:
 HFB750 final canonical norm QP bulk must be active for the current pass,
@@ -6148,6 +6166,10 @@ Immediate next milestone:
   the HFB752 static ALambda pair-bound packet in the already-converged
   source-default path. Cr50 D1/D1p/D1N remain exact and
   `hfb752.static_alambda_pair_bulk` drops to `762/764/895` packets.
+- [x] HFB-777: pass force-family `nd<3` final-packet canonical metadata
+  directly into `Canonical()` instead of reprojecting host `hfbcan` on device.
+  Cr50 D1/D1p/D1N remain exact and the `canonical.hfbcan_projection` and
+  `canonical.ekdk_projection` labels disappear.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

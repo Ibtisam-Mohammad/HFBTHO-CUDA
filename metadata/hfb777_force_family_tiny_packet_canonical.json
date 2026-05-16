@@ -1,0 +1,151 @@
+{
+  "id": "HFB-777",
+  "title": "Reuse force-family tiny final-packet canonical metadata",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "d103d5b428a9b26e90dad6935c0aeeacbab64db8",
+  "problem": {
+    "summary": "After HFB-776, force-family final HFBdiag packet mode 3 already carried compact canonical metadata for nd<3 blocks, but the solver did not pass those packet slices into Canonical because the tiny allhfb block has too few columns for the normal compact-report storage layout.",
+    "physics_requirement": "Preserve final canonical occupations, canonical single-particle energies, pairing gaps, final observables, strict rows, and resident device rk/ak ownership. The change may only reuse metadata already produced by the accepted final packet.",
+    "performance_symptom": "HFB-776 Cr50 D1/D1p/D1N source-default no-Coulomb runs still emitted 8 canonical.hfbcan_projection H2D and 8 canonical.ekdk_projection D2H calls from tiny final-canonical blocks."
+  },
+  "change": {
+    "source_files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py",
+      "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+    ],
+    "method": [
+      "For hfb747_force_family_final_packet_active with nd<3, compute the final packet mode-3 metadata offset directly from small_final_canonical_packet_block_offset and the triangular rho payload size.",
+      "Call Canonical with packet_paired_evvk, packet_paired_ek, packet_paired_dk, packet_paired_ovmax, and packet_paired_numax slices from small_final_packet_bulk instead of calling Canonical with only skip_qp_max_from_host.",
+      "This makes tiny force-family final-canonical blocks use the same packet-owned canonical metadata path already used by nd>=3 blocks, without adding a new environment switch or broadening no-rho/no-ak behavior."
+    ],
+    "physics_shortcut": false,
+    "guard": "Only the accepted HFB747/HFB775 source-default force-family final packet path for nd<3 blocks. The packet still includes host rho/rk plus canonical metadata; no final publication field is synthesized or dropped."
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": 0
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": 0,
+        "tests": 203,
+        "elapsed_sec": 2.216,
+        "max_rss_kb": 32468
+      },
+      {
+        "command": "python3 -m json.tool metadata/hfb777_force_family_tiny_packet_canonical.json",
+        "status": 0
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": 0,
+      "elapsed": "1:20.73",
+      "max_rss_kb": 678916,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "run_dir": "audit_runs/hfb777_d1_force_family_tiny_packet_canonical_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 6.025402e-12,
+        "elapsed_sec": 12.9,
+        "wall_time": "0:15.21",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.8,
+        "gpu_mean_util_pct": 65.8,
+        "gpu_max_util_pct": 79,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.105968,
+        "canonical_projection_labels": "absent",
+        "removed_labels_from_hfb776": [
+          "H2D canonical.hfbcan_projection 8 calls",
+          "D2H canonical.ekdk_projection 8 calls"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "run_dir": "audit_runs/hfb777_d1p_force_family_tiny_packet_canonical_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.834906e-10,
+        "elapsed_sec": 13.0,
+        "wall_time": "0:14.88",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 66.5,
+        "gpu_max_util_pct": 82,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.108863,
+        "canonical_projection_labels": "absent",
+        "removed_labels_from_hfb776": [
+          "H2D canonical.hfbcan_projection 8 calls",
+          "D2H canonical.ekdk_projection 8 calls"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "run_dir": "audit_runs/hfb777_d1n_force_family_tiny_packet_canonical_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.718252e-10,
+        "elapsed_sec": 15.0,
+        "wall_time": "0:14.50",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.4,
+        "gpu_mean_util_pct": 66.5,
+        "gpu_max_util_pct": 80,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.080,
+        "transfer_time_sec": 0.122056,
+        "canonical_projection_labels": "absent",
+        "removed_labels_from_hfb776": [
+          "H2D canonical.hfbcan_projection 8 calls",
+          "D2H canonical.ekdk_projection 8 calls"
+        ]
+      }
+    ]
+  },
+  "conclusion": {
+    "accepted": true,
+    "reason": "The solver now reuses canonical metadata already packed by the accepted final packet. D1/D1p/D1N source-default no-Coulomb smokes remain strict-row exact and final-observable clean, while the redundant tiny-block canonical projection transfers disappear.",
+    "impact": "Removes 16 tiny final-canonical transfer calls per Cr50 force-family smoke. Total MiB remains rounded at HFB-776 levels because the packets are very small, but the accepted path now has fewer CPU/GPU synchronization points and more complete final-packet residency.",
+    "remaining_boundaries": [
+      "hfbdiag.small_final_packet_bulk remains the largest D2H payload at 0.043 MiB",
+      "gamdel.brin_cpu_mix remains the largest H2D payload at 0.041 MiB",
+      "pre-converged hfb752.static_alambda_pair_bulk remains the dominant trajectory-defining D2H time owner",
+      "multipole.jx_cache.packet remains a one-shot H2D boundary",
+      "READ/WEL, blocking, finite temperature, constraints, Coulomb variants, and broader nuclei remain outside this accepted source-default envelope"
+    ]
+  }
+}

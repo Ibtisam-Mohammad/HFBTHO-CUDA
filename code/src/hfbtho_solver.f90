@@ -9141,8 +9141,27 @@ Contains
 			                           packet_paired_ovmax=allhfb(ib)%arr(nd+1:nhfb,3), &
 			                           packet_paired_numax=allhfb(ib)%arr(nd+1:nhfb,4))
 			                   Else If(hfb747_force_family_final_packet_active) Then
+			                      small_final_canonical_packet_rho_size = nd*(nd+1)/2
+			                      small_final_canonical_packet_meta_offset = &
+			                           small_final_canonical_packet_block_offset + &
+			                           small_final_canonical_packet_rho_size
 			                      Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
-			                           skip_qp_max_from_host=.True.)
+			                           skip_qp_max_from_host=.True., &
+			                           packet_paired_evvk=small_final_packet_bulk( &
+			                           small_final_canonical_packet_meta_offset+1: &
+			                           small_final_canonical_packet_meta_offset+nd), &
+			                           packet_paired_ek=small_final_packet_bulk( &
+			                           small_final_canonical_packet_meta_offset+nd+1: &
+			                           small_final_canonical_packet_meta_offset+2*nd), &
+			                           packet_paired_dk=small_final_packet_bulk( &
+			                           small_final_canonical_packet_meta_offset+2*nd+1: &
+			                           small_final_canonical_packet_meta_offset+3*nd), &
+			                           packet_paired_ovmax=small_final_packet_bulk( &
+			                           small_final_canonical_packet_meta_offset+3*nd+1: &
+			                           small_final_canonical_packet_meta_offset+4*nd), &
+			                           packet_paired_numax=small_final_packet_bulk( &
+			                           small_final_canonical_packet_meta_offset+4*nd+1: &
+			                           small_final_canonical_packet_meta_offset+5*nd))
 			                   Else
 			                      Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
 			                           skip_qp_max_from_host=.True., &
