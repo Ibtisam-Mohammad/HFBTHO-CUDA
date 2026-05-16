@@ -3897,6 +3897,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("densit.full_bulk_with_norm_sums", reductions)
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb750_force_family_canonical_norm_qp_bulk_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK")
+        }
+
+        self.assertIn("hfb750_force_family_canonical_norm_qp_bulk_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK'",
+            utilities,
+        )
+        self.assertIn("hfb750_force_family_canonical_norm_qp_bulk_active", solver)
+        self.assertIn("hfb747_force_family_final_packet_active .And. &", solver)
+        self.assertIn("(hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve)", solver)
+        self.assertIn("hfb750.force_family_canonical_norm_qp_bulk", solver)
+        self.assertIn("gpu_diagonalize_brin_block_qp_columns_to_device", solver)
+        self.assertIn("unsafe-probe", policy_statuses)
+
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

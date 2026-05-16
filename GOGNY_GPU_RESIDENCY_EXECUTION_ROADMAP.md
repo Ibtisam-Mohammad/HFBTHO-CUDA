@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 15:34 UTC
+Last updated: 2026-05-16 15:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-749 adds a default-off full-density mirror
+Latest validation increment: HFB-750 adds a default-off final-canonical
+normalization QP bulk packet for the non-D1S no-Coulomb force-family diagnostic
+chain. The first HFB-750 probe is rejected as over-gated: it matched Cr50 D1
+CPU but left the old `hfbdiag.qp_vu_eval` `680`-copy path active because
+`qpvec_device_sync_enabled` is false in the targeted final-canonical
+normalization calls. The accepted path removes that wrong gate and reuses the
+existing final-QP bulk staging buffer only for `norm_to_improve` passes. Cr50
+D1/D1p/D1N no-Coulomb remain exact against CPU (`24/24`, `24/24`, `28/28`) with
+final-observable max diff `1.933e-12`, `1.023e-12`, and `0`; H2D/D2H remains
+`1.726/8.242`, `1.726/8.240`, and `1.889/9.341 MiB` because the host
+final-canonical consumer still receives the same QP bytes. The useful increment
+is synchronization topology: on Cr50 D1, QP publication changes from
+`D2H:hfbdiag.qp_vu_eval:1.6MiB/680x/0.054s` to
+`D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x/0.003s`. This is a
+real packetization improvement, not promotion: `densit.full_bulk_with_norm_sums`
+still dominates D2H, and CPU Broyden/mixing plus finite-range host consumers
+remain. Evidence: `metadata/hfb750_force_family_canonical_norm_qp_bulk.json`.
+
+Previous validation increment: HFB-749 adds a default-off full-density mirror
 bulk packet for the non-D1S no-Coulomb force-family diagnostic chain. The
 first HFB-749 probe is rejected as a double-publication bug: it produced a
 correct Cr50 D1 result but copied both the new bulk packet and the old

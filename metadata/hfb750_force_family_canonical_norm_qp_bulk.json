@@ -1,0 +1,151 @@
+{
+  "hfb": 750,
+  "title": "Default-off non-D1S force-family final-canonical norm QP bulk packet",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-750 preserves the current non-D1S force-family final-canonical normalization semantics, but replaces repeated per-block QP V/U/eigenvalue D2H readbacks during norm-improvement passes with one bulk packet per pass. This reduces QP publication burst topology without claiming full QP or density residency.",
+  "physics_assumption": "This is a packetization-only diagnostic inside the HFB-747/HFB-749 force-family chain. The same device QP columns and eigenvalues are copied to the same host final-canonical consumers before normalization logic uses them; CPU finite-range fields, CPU Broyden/mixing, and host density publication remain authoritative.",
+  "gate": {
+    "env": "HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK",
+    "default": false,
+    "policy": "unsafe-probe",
+    "active_when": [
+      "HFB747 force-family final packet path is active",
+      "HFB750 env is explicitly enabled",
+      "the pass is a norm_to_improve final-canonical pass",
+      "hfbdiag and QP-producer traces are not forcing publication-safe scalar diagnostics"
+    ]
+  },
+  "source_changes": [
+    "Added hfb750_force_family_canonical_norm_qp_bulk_is_enabled() and default-off unsafe-probe policy coverage.",
+    "Reused the existing final_qp_vu_eval_bulk staging/readback buffer for non-D1S force-family normalization passes.",
+    "Added an HFB750-specific transfer-audit label so the collapsed QP publication owner can be distinguished from generic hfbdiag.qp_vu_eval_bulk traffic.",
+    "Kept HFB747 final non-norm publication and all host finite-range/density/Broyden boundaries unchanged."
+  ],
+  "rejected_probe": {
+    "run": "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "reason": "The first implementation was over-gated on qpvec_device_sync_enabled. That flag is false for the final-canonical normalization calls being targeted, so the run was physics-clean but HFB750 inactive.",
+    "solver": "ended_without_errors",
+    "rows": "24/24",
+    "energy": -366.444089,
+    "H2D_MiB": 1.726,
+    "D2H_MiB": 8.242,
+    "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+    "top_transfer_2": "D2H:hfbdiag.qp_vu_eval:1.6MiB/680x"
+  },
+  "validation": {
+    "commands": {
+      "policy": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "small_d1": "python3 tools/gpu_serial_run.py --name hfb750_cr50_d1_v2 --log-root audit_runs/hfb750_force_family_canonical_norm_qp_bulk_v2_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb750_force_family_canonical_norm_qp_bulk_v2_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1",
+      "d1p": "python3 tools/gpu_serial_run.py --name hfb750_cr50_d1p --log-root audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1",
+      "d1n": "python3 tools/gpu_serial_run.py --name hfb750_cr50_d1n --log-root audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1 --env HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK=1"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 183,
+      "elapsed_seconds": 2.732
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:18.66",
+      "maxrss_kb": 658268,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.8,
+        "wrapper_elapsed_seconds": 17.624,
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.932676e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 56.1,
+        "gpu_max_util_pct": 70,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.242,
+        "transfer_time_sec": 0.833299,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.7,
+        "wrapper_elapsed_seconds": 17.952,
+        "energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.023182e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 57.1,
+        "gpu_max_util_pct": 70,
+        "gpu_burst_count": 1,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.240,
+        "transfer_time_sec": 0.816405,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.9MiB/23x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.8,
+        "wrapper_elapsed_seconds": 20.038,
+        "energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 59.5,
+        "gpu_max_util_pct": 70,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.889,
+        "D2H_MiB": 9.341,
+        "transfer_time_sec": 0.923590,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.5MiB/28x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.6MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:1.1MiB/27x"
+      }
+    ],
+    "fatal_marker_scan": {
+      "status": "passed",
+      "patterns": "STOP|NaN|CUDA Error|fatal|CUSOLVER|SIGSEGV",
+      "roots": [
+        "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul"
+      ]
+    }
+  },
+  "transfer_delta_vs_hfb749_cr50_d1": {
+    "baseline_run": "audit_runs/hfb749_force_family_full_density_mirror_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "accepted_run": "audit_runs/hfb750_force_family_canonical_norm_qp_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "total_D2H_MiB_before": 8.242,
+    "total_D2H_MiB_after": 8.242,
+    "qp_publication_label_before": "hfbdiag.qp_vu_eval",
+    "qp_publication_label_after": "hfb750.force_family_canonical_norm_qp_bulk",
+    "qp_publication_call_count_before": 680,
+    "qp_publication_call_count_after": 40,
+    "qp_publication_MiB_before": 1.577,
+    "qp_publication_MiB_after": 1.577,
+    "qp_publication_time_sec_before": 0.054,
+    "qp_publication_time_sec_after": 0.003,
+    "interpretation": "Bytes are unchanged because the host final-canonical normalization consumer still needs the same QP packet. The useful change is reducing the synchronization/call topology from per-block readbacks to one bulk packet per normalization pass."
+  },
+  "remaining_boundaries": [
+    "Full density host publication remains the dominant D2H owner: densit.full_bulk_with_norm_sums is 6.446 MiB/24 calls for Cr50 D1 and 7.520 MiB/28 calls for Cr50 D1N.",
+    "CPU Broyden/mixing still owns gamdel.brin_cpu_mix H2D in the hot loop.",
+    "Final rk/ak packets remain H2D-owned by HFB747 final publication.",
+    "HFB-750 is not a publication promotion because it does not remove CPU finite-range field ownership or host-density publication."
+  ]
+}

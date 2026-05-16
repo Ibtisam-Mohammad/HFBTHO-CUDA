@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-749 fuses the non-D1S force-family full-density host
+Latest compact update: HFB-750 collapses the non-D1S force-family
+final-canonical norm-improvement QP publication from repeated per-block D2H
+readbacks into one bulk packet per norm pass. Cr50 D1/D1p/D1N no-Coulomb remain
+exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff
+`1.933e-12`, `1.023e-12`, and `0`; byte totals remain
+`1.726/8.242`, `1.726/8.240`, and `1.889/9.341 MiB` because the host
+final-canonical consumer still needs the same packet. The real improvement is
+call/synchronization topology: on Cr50 D1, `hfbdiag.qp_vu_eval` drops from
+`680` D2H calls / `1.577 MiB` / `0.054 s` to
+`hfb750.force_family_canonical_norm_qp_bulk` at `40` D2H calls /
+`1.577 MiB` / `0.003 s`. This remains default-off and unpromoted because full
+density publication and CPU Broyden/finite-range boundaries still dominate.
+Evidence: `metadata/hfb750_force_family_canonical_norm_qp_bulk.json`.
+
+Previous compact update: HFB-749 fuses the non-D1S force-family full-density host
 mirror into one default-off bulk packet. The rejected first attempt was
 physics-clean but performance-wrong because it double-published the new packet
 and old per-array mirrors (`D2H=14.101 MiB`). The accepted path keeps Cr50

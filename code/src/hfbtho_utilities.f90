@@ -485,6 +485,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb748_force_family_device_scalar_norm_enabled = .False.
   Logical, Save :: hfb749_force_family_full_density_mirror_bulk_initialized = .False.
   Logical, Save :: hfb749_force_family_full_density_mirror_bulk_enabled = .False.
+  Logical, Save :: hfb750_force_family_canonical_norm_qp_bulk_initialized = .False.
+  Logical, Save :: hfb750_force_family_canonical_norm_qp_bulk_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5100,6 +5102,24 @@ Contains
     Call init_hfb749_force_family_full_density_mirror_bulk()
     hfb749_force_family_full_density_mirror_bulk_is_enabled = hfb749_force_family_full_density_mirror_bulk_enabled
   End Function hfb749_force_family_full_density_mirror_bulk_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family final-canonical norm QP bulk packet
+  !=======================================================================
+  Subroutine init_hfb750_force_family_canonical_norm_qp_bulk()
+    If(hfb750_force_family_canonical_norm_qp_bulk_initialized) Return
+
+    hfb750_force_family_canonical_norm_qp_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK', &
+         hfb750_force_family_canonical_norm_qp_bulk_enabled)
+    hfb750_force_family_canonical_norm_qp_bulk_initialized = .True.
+  End Subroutine init_hfb750_force_family_canonical_norm_qp_bulk
+  !=======================================================================
+  !> True only for unsafe HFB750 final-canonical normalization QP bulk runs
+  !=======================================================================
+  Logical Function hfb750_force_family_canonical_norm_qp_bulk_is_enabled()
+    Call init_hfb750_force_family_canonical_norm_qp_bulk()
+    hfb750_force_family_canonical_norm_qp_bulk_is_enabled = hfb750_force_family_canonical_norm_qp_bulk_enabled
+  End Function hfb750_force_family_canonical_norm_qp_bulk_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

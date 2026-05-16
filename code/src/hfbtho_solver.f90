@@ -3219,6 +3219,7 @@ Contains
 	                                           hfb746_force_family_scalar_pair_bulk_is_enabled, &
 	                                           hfb747_force_family_final_packet_is_enabled, &
 	                                           hfb748_force_family_device_scalar_norm_is_enabled, &
+	                                           hfb750_force_family_canonical_norm_qp_bulk_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3356,6 +3357,7 @@ Contains
                hfb745_force_family_scalar_host_packet_bulk_active, hfb745_force_family_scalar_host_packet_bulk_ready, &
                hfb746_force_family_scalar_pair_bulk_active, hfb747_force_family_final_packet_active, &
                hfb748_force_family_device_scalar_norm_active, hfb748_force_family_device_scalar_norm_pass, &
+               hfb750_force_family_canonical_norm_qp_bulk_active, &
                gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -4146,6 +4148,7 @@ Contains
          (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
          (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb748_force_family_device_scalar_norm_pass = .False.
+    hfb750_force_family_canonical_norm_qp_bulk_active = .False.
     If(hfb748_force_family_device_scalar_norm_active .And. gogny_residency_trace_enabled_local) Then
        Write(*,'(a,5(a,i0,1x),7(a,l1,1x))') '[HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM]', &
             'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, 'icou=', icou, &
@@ -4169,6 +4172,10 @@ Contains
          (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
          (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
          (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb750_force_family_canonical_norm_qp_bulk_active = hfb747_force_family_final_packet_active .And. &
+         hfb750_force_family_canonical_norm_qp_bulk_is_enabled() .And. &
+         (.Not. hfbdiag_trace_enabled_local) .And. &
+         (.Not. gogny_qp_producer_trace_active)
     gogny_small_final_force_ok = (Trim(skyrme) == 'D1S') .Or. hfb747_force_family_final_packet_active
     If(hfb747_force_family_final_packet_active .And. gogny_residency_trace_enabled_local) Then
        Write(*,'(a,5(a,i0,1x),6(a,l1,1x))') '[HFB747_FORCE_FAMILY_FINAL_PACKET]', &
@@ -4179,6 +4186,15 @@ Contains
             'pair_bulk=', hfb746_force_family_scalar_pair_bulk_is_enabled(), &
             'final_packet=', hfb747_force_family_final_packet_is_enabled(), &
             'use_device=', use_device_hfb_build
+       Call Flush(6)
+    End If
+    If(hfb750_force_family_canonical_norm_qp_bulk_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,5(a,i0,1x),5(a,l1,1x))') '[HFB750_FORCE_FAMILY_CANONICAL_NORM_QP_BULK]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, 'icou=', icou, &
+            'final_packet=', hfb747_force_family_final_packet_is_enabled(), &
+            'canonical_norm_qp_bulk=', hfb750_force_family_canonical_norm_qp_bulk_is_enabled(), &
+            'qp_sync=', qpvec_device_sync_enabled, 'use_device=', use_device_hfb_build, &
+            'trace_safe=', .Not. hfbdiag_trace_enabled_local
        Call Flush(6)
     End If
 	    block_hfbdiag_wel_active_tuple_store = block_hfbdiag_wel_active_tuple_store .And. &
@@ -4752,6 +4768,8 @@ Contains
 	            (Abs(ept(it)) < 0.0001_pr) .And. finite_range .And. gogny_small_final_force_ok .And. &
 	            (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
 	            (.Not. gogny_qp_producer_trace_active)
+	       thermal_final_qp_vu_eval_bulk = thermal_final_qp_vu_eval_bulk .Or. &
+	            (hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve)
 	       large_final_canonical_report_only_packet_bulk = large_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 	            (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
@@ -5446,6 +5464,9 @@ Contains
 			                  C_Associated(d_final_qp_vu_eval_bulk) .And. (.Not. gogny_qp_producer_trace_active) .And. &
 			                  (.Not. thermal_final_canonical_full_ak_packet_chain) .And. &
 			                  (.Not. thermal_final_canonical_full_noak_packet_chain)
+			             thermal_final_qp_vu_eval_bulk = thermal_final_qp_vu_eval_bulk .Or. &
+			                  (hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve .And. &
+			                  (nd > 0) .And. C_Associated(d_final_qp_vu_eval_bulk))
 			             small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			                  (nd > 0) .And. finite_range .And. gogny_small_final_force_ok .And. &
@@ -7193,8 +7214,13 @@ Contains
 	          Call gpu_transfer_audit_begin(audit_t0)
 	          Call gpu_get_matrix_d2h(Int(final_qp_vu_eval_bulk_size, C_Int), 1_C_Int, &
 	               d_final_qp_vu_eval_bulk, final_qp_vu_eval_bulk)
-	          Call gpu_transfer_audit_end('hfbdiag.qp_vu_eval_bulk', 'D2H', &
-	               Int(final_qp_vu_eval_bulk_size, i8) * 8_i8, audit_t0)
+	          If(hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve) Then
+	             Call gpu_transfer_audit_end('hfb750.force_family_canonical_norm_qp_bulk', 'D2H', &
+	                  Int(final_qp_vu_eval_bulk_size, i8) * 8_i8, audit_t0)
+	          Else
+	             Call gpu_transfer_audit_end('hfbdiag.qp_vu_eval_bulk', 'D2H', &
+	                  Int(final_qp_vu_eval_bulk_size, i8) * 8_i8, audit_t0)
+	          End If
 	          thermal_final_qp_vu_eval_bulk_ready = .True.
 	       End If
 #endif
@@ -7398,6 +7424,9 @@ Contains
 			               thermal_final_qp_vu_eval_bulk_ready .And. (.Not. gogny_qp_producer_trace_active) .And. &
 			               (.Not. thermal_final_canonical_full_ak_packet_chain) .And. &
 			               (.Not. thermal_final_canonical_full_noak_packet_chain)
+			          thermal_final_qp_vu_eval_bulk = thermal_final_qp_vu_eval_bulk .Or. &
+			               (hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve .And. &
+			               (nd > 0) .And. thermal_final_qp_vu_eval_bulk_ready)
 			          small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 			               (nd > 0) .And. finite_range .And. gogny_small_final_force_ok .And. &
