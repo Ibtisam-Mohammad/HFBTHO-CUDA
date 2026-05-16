@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-15 17:58 UTC
+Last updated: 2026-05-16 02:51 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-662 adds a default-off compact no-pair
+Latest validation increment: HFB-698 routes the remaining tiny zero-temperature
+D1S `icou=-4` final canonical `nd<3` blocks through the already validated
+final-packet default envelope instead of the inactive/unsafe min-packet gate.
+This removes the final-only `canonical.hfbcan_projection` and
+`canonical.ekdk_projection` transfer labels from the Cr50 `icou=-4` audit while
+preserving exact physics against HFB-697 (`45/45` rows, `delta_energy=0`,
+sustained GPU, `H2D/D2H=1.041/1.064 MiB`, wrapper `0:12.50`). A shared
+finite-temperature regression remains exact for Cr50 T=1.5 (`31/31` rows,
+`delta_energy=0`, `H2D/D2H=0.003/0.064 MiB`, wrapper `0:08.61`). This is a
+real final/reporting residency cleanup, not a C5 source-authority promotion:
+the dominant remaining Cr50 `icou=-4` transfers are still
+`densit.ro_dj_bulk` D2H and
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D, each `20x/0.977 MiB`.
+
+Previous validation increment: HFB-662 adds a default-off compact no-pair
 device-field refinement for the HFB-471 small D1S no-Coulomb field-owner probe.
 The default guard is inert (`60/62`, `H2D/D2H=0.805/1.593 MiB`). The isolated
 HFB-471+HFB-662 discriminator removes the repeated field H2D packet

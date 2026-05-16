@@ -8,7 +8,7 @@ This file is retained as the previous concise tracker. New state changes should
 be summarized in the execution roadmap and backed by `metadata/hfbNNN_*.json`
 evidence.
 
-Last updated: 2026-05-15
+Last updated: 2026-05-16
 
 This is the canonical day-to-day tracker for the Gogny GPU-residency effort.
 Keep the long historical narrative in `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -48,7 +48,17 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-679 rejects the HFB-472/HFB-473 small-D1S no-Coulomb
+Current update: HFB-698 removes the final-only tiny canonical projection
+transfers from the exact Cr50 D1S `icou=-4` default path by routing paired
+zero-temperature `nd<3` final canonical blocks through packet mode 11 under the
+validated final-packet default envelope. The run remains exact against HFB-697
+(`45/45`, `delta_energy=0`, sustained GPU, `H2D/D2H=1.041/1.064 MiB`) and the
+shared Cr50 T=1.5 regression remains exact (`31/31`, `0.003/0.064 MiB`). The
+dominant blocker is unchanged: repeated `densit.ro_dj_bulk` D2H plus
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D still carry the C5
+CPU-field-authoritative boundary, so HFB-108 remains blocked.
+
+Previous update: HFB-679 rejects the HFB-472/HFB-473 small-D1S no-Coulomb
 finite-range expect takeover chain. The composed HFB471/472/473/662 opt-in can
 reduce Cr50 no-Coulomb D2H to `0.118 MiB`, but it is not physically valid:
 one probe is `108/62` rows, and a tail-gated variant converges to the wrong

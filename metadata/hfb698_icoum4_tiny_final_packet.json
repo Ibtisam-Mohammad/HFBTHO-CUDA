@@ -1,0 +1,92 @@
+{
+  "id": "HFB-698",
+  "title": "Route tiny zero-temperature D1S icou=-4 final canonical blocks through the validated final packet",
+  "date_utc": "2026-05-16",
+  "status": "source-default guarded transfer-label cleanup",
+  "problem": "After HFB-697, Cr50 D1S icou=-4 still emitted tiny final-only canonical projection transfers, canonical.hfbcan_projection and canonical.ekdk_projection, for nd<3 blocks even though the guarded final packet path already owned the same final canonical data contract.",
+  "physics_boundary": {
+    "accepted": "The new path applies only to finite-range D1S, zero-temperature, non-canonical-wavefunction, paired final canonical blocks with nd<3 inside the already validated small_final_icoum4_final_packet_default_chain.",
+    "rejected_boundary": "The unsafe HFB-615 min-packet default remains default-off and is not used to justify this source-default path.",
+    "reason": "This changes final/reporting packet ownership only. It does not change density construction, finite-range Gogny fields, local fields, Broyden feedback, occupations, eigenvalues, or the fixed-point iteration trajectory."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Added small_final_canonical_tiny_full_packet_chain and routed nd<3 paired zero-temperature D1S icou=-4 final canonical blocks through final packet mode 11 under the final-packet default envelope."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added policy checks that the tiny full-packet path is zero-temperature, nd<3, packet-ready/allocated, final-packet-default guarded, and not tied to the unsafe min-packet default."
+    }
+  ],
+  "validation": [
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+      "result": "passed",
+      "tests": 152,
+      "reported_unittest_time": "3.710s",
+      "elapsed": "0:03.94",
+      "maxrss_kb": 33592
+    },
+    {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:16.94",
+      "maxrss_kb": 631140,
+      "notes": "Only known warning: hfbtho_gpu_kernels.cu(2095) unused iz_abdc."
+    }
+  ],
+  "accepted_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb697_cr50_icoum4_qp_structure_d2d_guard_20260516/gpu-audit --output-root audit_runs/hfb698_cr50_icoum4_tiny_final_packet_fix_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb697_cr50_icoum4_qp_structure_d2d_guard_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb698_cr50_icoum4_tiny_final_packet_fix_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.041,
+        "d2h_mib": 1.064,
+        "solver_elapsed_sec": 10.6,
+        "wrapper_elapsed": "0:12.50",
+        "wrapper_maxrss_kb": 373656
+      },
+      "transfer_change": "canonical.hfbcan_projection and canonical.ekdk_projection are absent; remaining top transfers are D2H densit.ro_dj_bulk 20x/0.977 MiB, H2D state.field_arrays_d1s_compact_no_pair_bulk 20x/0.977 MiB, and D2H hfbdiag.small_final_packet_bulk 2x/0.076 MiB."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb697_cr50_t15_qp_structure_d2d_20260516/gpu-audit --output-root audit_runs/hfb698_cr50_t15_tiny_final_packet_regression_20260516 --timeout-sec 600 --sample-interval 0.5",
+      "reference_root": "audit_runs/hfb697_cr50_t15_qp_structure_d2d_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb698_cr50_t15_tiny_final_packet_regression_20260516",
+      "result": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": 0,
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.064,
+        "solver_elapsed_sec": 6.3,
+        "wrapper_elapsed": "0:08.61",
+        "wrapper_maxrss_kb": 361024
+      },
+      "interpretation": "The shared final-canonical packet logic remains exact for the guarded thermal D1S case."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"canonical\\.(hfbcan|ekdk)_projection|CUDA Error|GPU_ERROR|CUSOLVER Error|fatal|NaN|nan|ERRORS IN HFBTHO_SOLVER|error_flag\" audit_runs/hfb698_cr50_icoum4_tiny_final_packet_fix_20260516 audit_runs/hfb698_cr50_t15_tiny_final_packet_regression_20260516",
+    "result": "projection labels absent in the icou=-4 transfer summary; no failure markers observed in accepted run summaries/log scans performed during validation."
+  },
+  "remaining_blockers": [
+    "The dominant Cr50 D1S icou=-4 boundary remains the repeated C5 density/field transaction: densit.ro_dj_bulk D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D, each 20x/0.977 MiB in this run.",
+    "HFB-580/HFB-581/HFB-643/HFB-629 evidence still rejects earlier full device field/source takeover for this envelope because row/tail behavior changes or is near threshold.",
+    "This is not an HFB-108 publication promotion; it is a safe final/reporting transfer cleanup inside an already exact default path."
+  ]
+}

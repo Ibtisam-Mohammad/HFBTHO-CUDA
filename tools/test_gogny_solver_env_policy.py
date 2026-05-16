@@ -1470,6 +1470,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("packet_paired_orbitals=Reshape(small_final_packet_bulk", solver)
         self.assertIn("thermal_final_canonical_full_noak_packet_chain = thermal_final_canonical_full_ak_packet_chain", solver)
         self.assertIn("(.Not. thermal_final_canonical_full_noak_packet_chain)", solver)
+        tiny_full_assignments = solver.split(
+            "small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns"
+        )[1:]
+        self.assertGreaterEqual(len(tiny_full_assignments), 2)
+        for tiny_body in tiny_full_assignments[1:]:
+            guarded_tiny_body = tiny_body.split("thermal_final_qp_vu_eval_bulk", 1)[0]
+            self.assertIn("(.Not. switch_on_temperature)", guarded_tiny_body)
+            self.assertIn("(nd < 3)", guarded_tiny_body)
+            self.assertIn("small_final_icoum4_final_packet_default_chain", guarded_tiny_body)
+            self.assertNotIn("small_final_icoum4_min_packet_default_chain", guarded_tiny_body)
+            self.assertTrue(
+                "C_Associated(d_small_final_packet_bulk)" in guarded_tiny_body
+                or "small_final_canonical_packet_bulk_ready" in guarded_tiny_body
+            )
+        self.assertIn("If(small_final_canonical_tiny_full_packet_chain) final_canonical_packet_mode = 11", solver)
+        self.assertIn("small_final_canonical_tiny_full_packet_chain) Then", solver)
+        self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)", solver)
         weakpair_bulk_body = solver.split(
             "thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns", 1
         )[1].split("small_final_canonical_vanishing_packet_chain", 1)[0]
@@ -3024,10 +3041,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. small_final_icoum4_min_packet_default_chain)", solver)
         self.assertIn("small_final_icoum4_min_packet_default_chain .Or. &", solver)
         self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
-        self.assertIn(
-            "small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. (nd >= 3)",
-            solver,
-        )
+        self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain)", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain .And. (.Not. canonical_wavefunctions)", solver)
         self.assertIn("unsafe-probe", policy_statuses)
 
     def test_hfb641_fixed_point_input_trace_uses_device_global_stats(self) -> None:
