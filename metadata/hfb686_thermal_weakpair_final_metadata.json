@@ -1,0 +1,131 @@
+{
+  "id": "HFB-686",
+  "title": "Use scalar metadata for weak-pairing thermal final-canonical normalization",
+  "date_utc": "2026-05-16",
+  "base_commit": "248b5cec3af57d4d267b356858dc77d4711c3ea8",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Relaxes the weak-pairing guard only for thermal_final_canonical_metadata_only so final-canonical normalization can consume device scalar metadata without full QP-column D2H."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds regression assertions that weak-pairing scalar metadata is allowed while the physics-sensitive thermal compact final packet remains guarded by nd >= 3 and Abs(ept(it)) >= 0.0001_pr."
+    }
+  ],
+  "physics_scope": {
+    "promoted_path": "even-even finite-temperature D1S no-Coulomb final-canonical normalization, including weak-pairing/collapsed-pairing cases",
+    "guarded_path": "thermal final compact AK packet remains disabled for weak-pairing/collapsed-pairing cases",
+    "guard_condition": "thermal_final_canonical_compact_ak_packet_chain still requires (nd >= 3) and (Abs(ept(it)) >= 0.0001_pr)",
+    "reason": "The final-canonical normalization loops need scalar pn/eval metadata only; the compact packet changes final AK/J physics in collapsed-pairing cases and remains unsafe until separately repaired."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:16.66",
+    "maxrss_kb": 603704,
+    "warnings": [
+      "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+    ]
+  },
+  "unit_tests": {
+    "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry",
+    "status": "passed",
+    "tests": 150,
+    "elapsed_sec": 4.788
+  },
+  "diagnostic_trace": {
+    "run_dir": "audit_runs/hfb686_ca48_weakpair_qp_producer_all_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+    "classification": "All 459 device_qp_columns producer events were final icanon=1 events, not iterative density. Iterative finite-temperature production stayed on device_metadata/post_metadata; the remaining large D2H floor was isolated to final-canonical normalization.",
+    "source_summary": {
+      "device_metadata": 4573,
+      "post_metadata": 4573,
+      "device_qp_columns": 459,
+      "post_fill": 459
+    }
+  },
+  "runs": [
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb686_ca48_weakpair_final_metadata_20260516/gpu-audit/ca48_d1s_n08_temp_t05_weakpair",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.8,
+      "energy": -495.609384,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.6,
+      "gpu_mean_util_pct": 66.5,
+      "gpu_max_util_pct": 82,
+      "h2d_mib": 0.044,
+      "d2h_mib": 0.092,
+      "previous_hfb685_d2h_mib": 1.078,
+      "previous_hfb685_qp_vu_eval_count": 459,
+      "qp_vu_eval_count": 34,
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 34x 0.079 MiB",
+        "H2D canonical.hfbcan_projection 34x 0.038 MiB",
+        "D2H broyden.beta_work_dot_packet 31x 0.007 MiB",
+        "D2H canonical.ekdk_projection 34x 0.005 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb685_ca48_t05_weakpair_guard_20260515/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+        "overall_max_abs_diff": 1.137e-13
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb686_cr50_t30_scalar_metadata_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t30_high",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "energy": -515.114182,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.0,
+      "gpu_mean_util_pct": 63.2,
+      "gpu_max_util_pct": 83,
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "previous_hfb685_d2h_mib": 0.070,
+      "top_transfers": [
+        "D2H hfbdiag.final_canonical_packet 26x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 26x 0.006 MiB",
+        "D2H hfbdiag.qp_vu_eval 8x 0.000 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb685_cr50_t30_thermal_final_metadata_20260515/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+        "overall_max_abs_diff": 0.0
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "run_dir": "audit_runs/hfb686_cr50_t15_scalar_metadata_regression_20260516/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.4,
+      "energy": -538.912328,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 65.5,
+      "gpu_max_util_pct": 82,
+      "h2d_mib": 0.006,
+      "d2h_mib": 0.070,
+      "previous_hfb685_d2h_mib": 0.070,
+      "top_transfers": [
+        "D2H hfbdiag.final_canonical_packet 26x 0.062 MiB",
+        "D2H broyden.beta_work_dot_packet 28x 0.006 MiB",
+        "D2H hfbdiag.qp_vu_eval 8x 0.000 MiB"
+      ],
+      "comparison": {
+        "against": "audit_runs/hfb685_cr50_t15_thermal_final_metadata_20260515/gpu-audit/cr50_d1s_n08_temp_t15/thoout.dat",
+        "overall_max_abs_diff": 0.0
+      }
+    }
+  ],
+  "conclusion": "The weak-pairing finite-temperature final-canonical full-column D2H floor is reduced from 1.078 MiB to 0.092 MiB without observable drift. The remaining 34 hfbdiag.qp_vu_eval transfers are final reporting/canonical projection traffic and should be handled separately from the compact packet physics repair."
+}

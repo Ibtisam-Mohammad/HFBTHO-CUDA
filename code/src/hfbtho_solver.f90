@@ -5030,8 +5030,7 @@ Contains
 			                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		             thermal_final_canonical_metadata_only = thermal_final_canonical_qp_columns .And. norm_to_improve .And. &
 		                  (iparenti(it) == 0) .And. switch_on_temperature .And. &
-		                  (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. &
-		                  (Trim(skyrme) == 'D1S') .And. (.Not. canonical_wavefunctions) .And. &
+		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. (.Not. canonical_wavefunctions) .And. &
 		                  hfb680_thermal_final_packet_is_enabled()
 		             thermal_final_canonical_scalar_metadata_pass = thermal_final_canonical_metadata_only .And. &
 		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)

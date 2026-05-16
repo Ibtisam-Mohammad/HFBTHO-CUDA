@@ -1386,6 +1386,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB680_THERMAL_FINAL_PACKET")}
         self.assertIn("promoted-thermal-d1s-limited", statuses)
+        metadata_body = solver.split(
+            "thermal_final_canonical_metadata_only = thermal_final_canonical_qp_columns", 1
+        )[1].split("thermal_final_canonical_scalar_metadata_pass", 1)[0]
+        self.assertIn("norm_to_improve", metadata_body)
+        self.assertIn("switch_on_temperature", metadata_body)
+        self.assertIn("finite_range .And. (Trim(skyrme) == 'D1S')", metadata_body)
+        self.assertNotIn("Abs(ept(it)) >= 0.0001_pr", metadata_body)
+        compact_body = solver.split(
+            "thermal_final_canonical_compact_ak_packet_chain = thermal_final_canonical_qp_columns", 1
+        )[1].split("small_final_canonical_vanishing_packet_chain", 1)[0]
+        self.assertIn("(.Not. norm_to_improve)", compact_body)
+        self.assertIn("(nd >= 3)", compact_body)
+        self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", compact_body)
 
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
