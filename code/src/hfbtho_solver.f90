@@ -27166,31 +27166,30 @@ Contains
 #if(USE_GPU==1)
        If(gogny_fields_device_authoritative) Then
           Block
-	             Use Iso_C_Binding
-	             Use HFBTHO_GPU_State
-	             Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
+             Use Iso_C_Binding
+             Use HFBTHO_GPU_State
+             Use HFBTHO_GPU, Only: gpu_launch_gogny_coulomb_gaussian_traces
 
-	             If(.Not. gpu_state_rkak_is_ready()) Then
-	                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_coul_g')
-	             End If
+             Integer(C_Int) :: coul_trace_do_dir, coul_trace_do_exc
+             Real(C_Double) :: coul_trace_vals(6)
 
-	             If(icou == -1 .Or. icou <= -3) Then
-                Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                     Main_State%d_id, d_coulf_g_dir, Main_State%d_rk, ecodi)
-                ecodi = ecodi * 0.5_pr
+             If(.Not. gpu_state_rkak_is_ready()) Then
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_coul_g')
              End If
 
-             If(icou == -2 .Or. icou <= -4) Then
-                Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                     Main_State%d_id, d_coulf_g_exc, Main_State%d_rk, ecoex)
-                ecoex = ecoex * 0.5_pr
-             End If
+             coul_trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)
+             coul_trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)
 
-             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_coulf_d_dir, Main_State%d_rk, cdelrho1, cdelrho2)
+             Call gpu_launch_gogny_coulomb_gaussian_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  coul_trace_do_dir, coul_trace_do_exc, Main_State%d_id, d_coulf_g_dir, d_coulf_g_exc, &
+                  d_coulf_d_dir, Main_State%d_rk, Main_State%d_ak, coul_trace_vals)
 
-             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_coulf_d_dir, Main_State%d_ak, cdelkap1, cdelkap2)
+             If(coul_trace_do_dir /= 0_C_Int) ecodi = Real(coul_trace_vals(1), pr) * 0.5_pr
+             If(coul_trace_do_exc /= 0_C_Int) ecoex = Real(coul_trace_vals(2), pr) * 0.5_pr
+             cdelrho1 = Real(coul_trace_vals(3), pr)
+             cdelrho2 = Real(coul_trace_vals(4), pr)
+             cdelkap1 = Real(coul_trace_vals(5), pr)
+             cdelkap2 = Real(coul_trace_vals(6), pr)
           End Block
        Else
           If(icou == -1 .Or. icou <= -3) ecodi = trace_product(coulf_g_dir,rk)*0.5_pr

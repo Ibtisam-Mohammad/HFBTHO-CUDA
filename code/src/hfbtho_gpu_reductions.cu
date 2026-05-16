@@ -3175,6 +3175,75 @@ extern "C" {
         for (int i = 0; i < 6; ++i) out_vals[i] = h_trace_product_out_cached[i];
     }
 
+    void gpu_launch_gogny_coulomb_gaussian_traces(int nb, int nbx, int ndx, int do_dir, int do_exc,
+                                                  int* d_id, double* d_coul_g_dir, double* d_coul_g_exc,
+                                                  double* d_coul_d_dir, double* d_rk, double* d_ak,
+                                                  double* out_vals) {
+        if (out_vals == nullptr) return;
+        for (int i = 0; i < 6; ++i) out_vals[i] = 0.0;
+        if (nb <= 0 || nbx < 0 || ndx <= 0 || d_id == nullptr ||
+            d_coul_d_dir == nullptr || d_rk == nullptr || d_ak == nullptr ||
+            (do_dir != 0 && d_coul_g_dir == nullptr) ||
+            (do_exc != 0 && d_coul_g_exc == nullptr)) {
+            return;
+        }
+
+        const size_t count = 6;
+        if (!gpu_trace_product_buffers(count)) return;
+        double* d_out = d_trace_product_out_cached;
+        cudaError_t err = cudaMemset(d_out, 0, count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: Coulomb Gaussian trace memset failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+
+        int threads = 128;
+        if (do_dir != 0) {
+            k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_g_dir, d_rk, d_out + 0);
+            err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: Coulomb Gaussian direct trace launch failed: %s\n", cudaGetErrorString(err));
+                return;
+            }
+        }
+
+        if (do_exc != 0) {
+            k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_g_exc, d_rk, d_out + 1);
+            err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: Coulomb Gaussian exchange trace launch failed: %s\n", cudaGetErrorString(err));
+                return;
+            }
+        }
+
+        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_d_dir, d_rk,
+                                                                         d_out + 2, d_out + 3);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: Coulomb Gaussian delta-density trace launch failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+
+        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_d_dir, d_ak,
+                                                                         d_out + 4, d_out + 5);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: Coulomb Gaussian delta-pair trace launch failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_trace_product_out_cached, d_out,
+                         count * sizeof(double), cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: Coulomb Gaussian trace result copy failed: %s\n", cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "gogny.trace_coulomb_gaussian_packet",
+                                   count * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        for (int i = 0; i < 6; ++i) out_vals[i] = h_trace_product_out_cached[i];
+    }
+
     void gpu_jx_from_rkak_reductions(int nt, int nb, int nbx, int ld_rk, int nnz,
                                      const int* h_jx_row0, const int* h_jx_col0,
                                      const double* h_jx_val, const int* h_id, const int* h_ia,

@@ -1,0 +1,138 @@
+{
+  "id": "HFB-731",
+  "title": "Fuse Coulomb-Gaussian Gogny trace-product completion packets",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "514e614942e0b9d2437de33ef5970d09d229df30",
+  "executable_sha256": "4bb0396e13ab3b9707eebe472ac7a1e51e857f793ec4ba4f30406127f402201c",
+  "scope": {
+    "changed": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py",
+      "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "GOGNY_GPU_RESIDENCY_MILESTONES.md"
+    ],
+    "physics_boundary": "GPU-authoritative Coulomb-Gaussian expectation traces",
+    "not_changed": [
+      "trace-product kernels and arithmetic",
+      "finite-range trace wrapper from HFB-730",
+      "density normalization and density mirror ownership",
+      "local-field construction ownership",
+      "Broyden residual/mixing ownership",
+      "Coulomb-Gaussian field construction"
+    ]
+  },
+  "implementation": {
+    "wrapper": "gpu_launch_gogny_coulomb_gaussian_traces",
+    "bridge": "Subroutine gpu_launch_gogny_coulomb_gaussian_traces",
+    "solver_path": "coulomb_gaussian && gogny_fields_device_authoritative",
+    "method": "Launch the existing accepted Coulomb direct/exchange/delta trace kernels and copy one six-double host packet instead of separate trace-result packets.",
+    "audit_label": "gogny.trace_coulomb_gaussian_packet",
+    "icou_predicates_preserved": {
+      "direct": "icou == -1 .Or. icou <= -3",
+      "exchange": "icou == -2 .Or. icou <= -4"
+    },
+    "kernel_reuse": [
+      "k_trace_product for coulf_g_dir with rk when direct predicate is true",
+      "k_trace_product for coulf_g_exc with rk when exchange predicate is true",
+      "k_trace_product_2 for coulf_d_dir with rk",
+      "k_trace_product_2 for coulf_d_dir with ak"
+    ],
+    "correctness_argument": "The patch changes only packet orchestration. It preserves the accepted trace kernels, the original icou direct/exchange guards, the scalar half-factors, and the host sign convention for cdelrho."
+  },
+  "build_and_policy": {
+    "policy_tests": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "170 tests passed",
+      "elapsed": "0:02.52",
+      "maxrss_kb": 30776
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:19.67",
+      "maxrss_kb": 640680,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+      ]
+    }
+  },
+  "validation_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "variant": "even-even zero-temperature Coulomb-Gaussian icou=-4",
+      "reference_root": "audit_runs/hfb730_cr50_icoum4_fr_trace_fused_20260516/gpu-audit",
+      "output_root": "audit_runs/hfb731_cr50_icoum4_coul_trace_fused_20260516",
+      "wrapper_elapsed": "0:11.56",
+      "solver_elapsed_sec": 10.0,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": 0,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 68.6,
+      "gpu_max_util_pct": 84,
+      "gpu_min_mem_mib": 2200,
+      "gpu_max_mem_mib": 3138,
+      "transfer_h2d_mib": 1.041,
+      "transfer_d2h_mib": 1.098,
+      "transfer_time_sec": 0.923230,
+      "trace_before": {
+        "gogny.trace_finite_range_packet": {
+          "count": 44,
+          "seconds": 0.002885
+        },
+        "gogny.trace_product_packet": {
+          "count": 88,
+          "seconds": 0.005537,
+          "source": "Coulomb-Gaussian trace block"
+        },
+        "gogny.trace_product2_packet": {
+          "count": 88,
+          "seconds": 0.005653,
+          "source": "Coulomb-Gaussian trace block"
+        }
+      },
+      "trace_after": {
+        "gogny.trace_finite_range_packet": {
+          "count": 44,
+          "mib": 0.002,
+          "seconds": 0.003367
+        },
+        "gogny.trace_coulomb_gaussian_packet": {
+          "count": 44,
+          "mib": 0.002,
+          "seconds": 0.003422
+        }
+      }
+    }
+  ],
+  "fatal_marker_scan": {
+    "command": "rg -n \"CUDA Error|STOP:|NaN|Inf|did not converge|Traceback|ERROR|fatal\" audit_runs/hfb731_cr50_icoum4_coul_trace_fused_20260516 || true",
+    "result": "no matches"
+  },
+  "assessment": {
+    "progress": "Coulomb-Gaussian trace-product completion now has one D2H packet per expectation call on the accepted GPU-authoritative path.",
+    "publication_status": "not promotable by itself",
+    "why_not_publication": [
+      "dominant density/local-field fixed-point D2H/H2D traffic remains",
+      "density-normalization scalar completion remains",
+      "Broyden scalar feedback remains host-completed",
+      "HFB-108 row-tail and broad-variant promotion gates remain unresolved"
+    ],
+    "next_targets": [
+      "density normalization completion and density mirror/field upload ownership",
+      "Broyden beta-work and si-mix packet ownership",
+      "larger broad-matrix replay after the next density/local-field boundary change"
+    ]
+  }
+}

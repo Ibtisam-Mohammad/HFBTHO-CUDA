@@ -10,7 +10,18 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-730 fuses the finite-range Gogny trace-product
+Latest compact update: HFB-731 applies the HFB-730 packet method to the separate
+Coulomb-Gaussian trace block. The wrapper preserves the original `icou`
+direct/exchange predicates and always computes the two Coulomb delta traces
+with the same accepted trace kernels, then copies one six-scalar
+`gogny.trace_coulomb_gaussian_packet`. Cr50 D1S `icou=-4` remains exact against
+HFB-730 at `45/45`, `energy_diff=0`, and `final_observable_diff=0`; the old
+Coulomb-Gaussian `88+88` `gogny.trace_product*` packets are replaced by `44`
+fused Coulomb-Gaussian packets. This completes trace-packet fusion for the
+accepted finite-range plus Coulomb-Gaussian expectation trace surface, while
+the dominant density/local-field/Broyden boundary remains unchanged.
+
+Previous compact update: HFB-730 fuses the finite-range Gogny trace-product
 completion packets for GPU-authoritative finite-range expectation calls. The
 new wrapper launches the same accepted `k_trace_product` and
 `k_trace_product_2` kernels for direct gamma, exchange gamma, density delta,

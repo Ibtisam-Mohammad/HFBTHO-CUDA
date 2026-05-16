@@ -2453,7 +2453,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         fused_body = reductions.split("void gpu_launch_gogny_finite_range_traces(", 1)[1].split(
-            "void gpu_jx_from_rkak_reductions", 1
+            "void gpu_launch_gogny_coulomb_gaussian_traces", 1
         )[0]
         finite_range_body = solver.split("! Finite range traces", 1)[1].split(
             "! Coulomb Gaussians traces", 1
@@ -2473,6 +2473,36 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_launch_gogny_finite_range_traces", finite_range_gpu_body)
         self.assertNotIn("Call gpu_launch_trace_product(", finite_range_gpu_body)
         self.assertNotIn("Call gpu_launch_trace_product_2(", finite_range_gpu_body)
+
+    def test_coulomb_gaussian_traces_are_fused_into_one_packet(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        fused_body = reductions.split("void gpu_launch_gogny_coulomb_gaussian_traces(", 1)[1].split(
+            "void gpu_jx_from_rkak_reductions", 1
+        )[0]
+        coulomb_body = solver.split("! Coulomb Gaussians traces", 1)[1].split(
+            "! after the integration", 1
+        )[0]
+        coulomb_gpu_body = coulomb_body.split("If(gogny_fields_device_authoritative) Then", 1)[1].split(
+            "Else", 1
+        )[0]
+        self.assertIn("const size_t count = 6;", fused_body)
+        self.assertIn("gpu_trace_product_buffers(count)", fused_body)
+        self.assertIn("(do_dir != 0 && d_coul_g_dir == nullptr)", fused_body)
+        self.assertIn("(do_exc != 0 && d_coul_g_exc == nullptr)", fused_body)
+        self.assertIn("k_trace_product<<<", fused_body)
+        self.assertIn("k_trace_product_2<<<", fused_body)
+        self.assertIn("cudaMemcpy(h_trace_product_out_cached, d_out", fused_body)
+        self.assertIn("gogny.trace_coulomb_gaussian_packet", fused_body)
+        self.assertNotIn("cudaDeviceSynchronize()", fused_body)
+        self.assertIn("Subroutine gpu_launch_gogny_coulomb_gaussian_traces", bridge)
+        self.assertIn("Bind(C, Name=\"gpu_launch_gogny_coulomb_gaussian_traces\")", bridge)
+        self.assertIn("coul_trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)", coulomb_gpu_body)
+        self.assertIn("coul_trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)", coulomb_gpu_body)
+        self.assertIn("Call gpu_launch_gogny_coulomb_gaussian_traces", coulomb_gpu_body)
+        self.assertNotIn("Call gpu_launch_trace_product(", coulomb_gpu_body)
+        self.assertNotIn("Call gpu_launch_trace_product_2(", coulomb_gpu_body)
 
     def test_expect_scalar_reductions_reuse_output_buffer(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

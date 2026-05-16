@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 10:46 UTC
+Last updated: 2026-05-16 10:51 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-730 fuses the finite-range Gogny trace-product
+Latest validation increment: HFB-731 fuses the Coulomb-Gaussian trace-product
+completion packets on the GPU-authoritative Coulomb-Gaussian expectation path.
+The wrapper preserves the original `icou` direct/exchange predicates
+(`icou==-1 or <=-3` for direct; `icou==-2 or <=-4` for exchange), always
+computes the two Coulomb delta traces with the same accepted
+`k_trace_product_2` kernels, and copies one six-double packet with audit label
+`gogny.trace_coulomb_gaussian_packet`. Cr50 D1S `icou=-4` remains exact
+against HFB-730 at `45/45`, sustained GPU, `energy_diff=0`, and
+`final_observable_diff=0`; the HFB-730 Coulomb-Gaussian `88`
+`gogny.trace_product_packet` plus `88` `gogny.trace_product2_packet` copies are
+replaced by `44` fused Coulomb-Gaussian packets. The transfer audit now shows
+`44` finite-range packets and `44` Coulomb-Gaussian packets, with no remaining
+old `gogny.trace_product*` labels for this Cr50 `icou=-4` trace surface.
+This is validated synchronization/orchestration cleanup; HFB-108 remains
+blocked by density/local-field/Broyden ownership and row-tail promotion gates.
+
+Previous validation increment: HFB-730 fuses the finite-range Gogny trace-product
 completion packets on the GPU-authoritative finite-range expectation path. The
 new C bridge deliberately reuses the accepted `k_trace_product` and
 `k_trace_product_2` kernels and their accumulation semantics for direct gamma,
