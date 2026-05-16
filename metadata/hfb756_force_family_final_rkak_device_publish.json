@@ -1,0 +1,146 @@
+{
+  "hfb": 756,
+  "title": "Device-publish final rk/ak for guarded built-in force-family defaults",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-756 removes the final hfb747.final_packet_rkak host-to-device republish from the guarded HFB-755 built-in D1/D1p/D1N no-Coulomb default path. The final canonical packet already publishes final V/U columns to resident device buffers; this change builds final rk/ak directly on device from those columns and the resident Kpwi/Kqp/fT structure. If the HFB-755 source-default guard or any device prerequisite is missing, the original host sync remains the fallback.",
+  "physics_scope": {
+    "included": [
+      "finite-range built-in D1, D1p/D1P, and D1N",
+      "icou=0 with no Coulomb Gaussian",
+      "n00 <= 12",
+      "even-even, zero-temperature, no WEL/restart, no blocking",
+      "no constraints, no projection/AMP/PNP, no canonical-wavefunction restart, no fitting, no collective inertia, no fission fragments"
+    ],
+    "excluded": [
+      "D1S paths, which have separate D1S residency gates",
+      "READ/WEL force-family cases",
+      "blocking, finite temperature, projection, constraints, collective/fission variants",
+      "full density/finite-range field/Broyden residency promotion"
+    ],
+    "fallback": "Call gpu_state_sync_rkak_host_to_device(..., 'hfb747.final_packet_rkak') when the HFB-755 envelope or device prerequisites are absent."
+  },
+  "source_changes": [
+    "Added hfb756_force_family_final_rkak_device_publish inside hfbdiag final-packet publication.",
+    "Under hfb755_force_family_chain_source_default, gpu_state_qp_is_ready(it), and associated resident V/U/rk/ak/QP-structure pointers, final rk/ak are rebuilt with gpu_build_rkak_device_column for each block.",
+    "The original hfb747.final_packet_rkak H2D sync remains as an explicit fallback path.",
+    "Added a static policy regression test to require the guarded device-publish path and fallback label."
+  ],
+  "validation": {
+    "commands": {
+      "build": "/usr/bin/time -v make -C code/src gpu",
+      "policy": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+      "d1": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb756_force_family_final_rkak_device_publish_d1_20260516 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1p": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb756_force_family_final_rkak_device_publish_d1p_20260516 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "d1n": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb756_force_family_final_rkak_device_publish_d1n_20260516 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "fatal_and_fallback_scan": "rg -n \"hfb747.final_packet_rkak|CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb756_force_family_final_rkak_device_publish_d1_20260516 audit_runs/hfb756_force_family_final_rkak_device_publish_d1p_20260516 audit_runs/hfb756_force_family_final_rkak_device_publish_d1n_20260516 -g '*.*'"
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:23.62",
+      "maxrss_kb": 663020,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 189,
+      "elapsed_seconds": 2.553,
+      "wall_seconds": 2.67,
+      "maxrss_kb": 31604
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb756_force_family_final_rkak_device_publish_d1_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.6,
+        "wall_seconds": 15.71,
+        "maxrss_kb": 355788,
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.932676e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 60.4,
+        "gpu_max_mem_mib": 2395,
+        "gpu_mem_delta_mib": 209,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.078,
+        "D2H_MiB": 8.240,
+        "transfer_time_sec": 0.570994,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.446MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.937MiB/23x",
+        "removed_transfer": "hfb747.final_packet_rkak.rk/ak absent; HFB756 trace reports device_publish=T host_sync=F for both isospins"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb756_force_family_final_rkak_device_publish_d1p_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 14.8,
+        "wall_seconds": 15.01,
+        "maxrss_kb": 353300,
+        "energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.023182e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 62.3,
+        "gpu_max_mem_mib": 2395,
+        "gpu_mem_delta_mib": 208,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.078,
+        "D2H_MiB": 8.239,
+        "transfer_time_sec": 0.565664,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.446MiB/24x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:0.937MiB/23x",
+        "removed_transfer": "hfb747.final_packet_rkak.rk/ak absent; HFB756 trace reports device_publish=T host_sync=F for both isospins"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb756_force_family_final_rkak_device_publish_d1n_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.4,
+        "wall_seconds": 19.71,
+        "maxrss_kb": 353884,
+        "energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 63.5,
+        "gpu_max_mem_mib": 2395,
+        "gpu_mem_delta_mib": 208,
+        "gpu_burst_count": 2,
+        "H2D_MiB": 1.241,
+        "D2H_MiB": 9.339,
+        "transfer_time_sec": 0.665051,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.520MiB/28x",
+        "top_transfer_2": "D2H:hfb750.force_family_canonical_norm_qp_bulk:1.577MiB/40x",
+        "top_transfer_3": "H2D:gamdel.brin_cpu_mix:1.100MiB/27x",
+        "removed_transfer": "hfb747.final_packet_rkak.rk/ak absent; HFB756 trace reports device_publish=T host_sync=F for both isospins"
+      }
+    ],
+    "fatal_and_fallback_scan": {
+      "status": "passed",
+      "exit_code": 1,
+      "meaning": "No fatal markers, CUDA/CUSOLVER errors, final-J fallback, or hfb747.final_packet_rkak fallback labels were found in the clean HFB756 D1/D1p/D1N evidence roots."
+    }
+  },
+  "performance_delta_vs_hfb755": {
+    "d1_h2d_mib": "1.726 -> 1.078",
+    "d1p_h2d_mib": "1.726 -> 1.078",
+    "d1n_h2d_mib": "1.889 -> 1.241",
+    "interpretation": "The reduction is the two final rk/ak matrix host-to-device packets, about 0.648 MiB per representative run. D2H is unchanged because the dominant finite-range density publication remains CPU-field input."
+  },
+  "remaining_boundaries": [
+    "densit.full_bulk_with_norm_sums remains the dominant D2H transfer and is a real CPU finite-range field input boundary.",
+    "hfb750.force_family_canonical_norm_qp_bulk remains a final/norm reporting publication boundary.",
+    "gamdel.brin_cpu_mix remains CPU Broyden/mixing input.",
+    "READ/WEL, blocking, finite temperature, constraints, projection, and collective/fission variants remain outside this guarded force-family default path."
+  ]
+}

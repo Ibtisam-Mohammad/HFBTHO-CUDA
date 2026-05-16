@@ -4004,6 +4004,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", moments)
         self.assertIn("production-or-runner-mode", policy_statuses)
 
+    def test_hfb756_force_family_final_rkak_uses_device_publish_under_hfb755(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("hfb756_force_family_final_rkak_device_publish", solver)
+        self.assertIn("hfb755_force_family_chain_source_default .And. gpu_state_qp_is_ready(it)", solver)
+        self.assertIn("Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, 0, &", solver)
+        self.assertIn("Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &", solver)
+        self.assertIn("'hfb747.final_packet_rkak'", solver)
+        self.assertIn("[HFB756_FINAL_PACKET_RKAK_PUBLISH]", solver)
+
     def test_hfb753_force_family_iter_j_is_source_default_under_existing_probe_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

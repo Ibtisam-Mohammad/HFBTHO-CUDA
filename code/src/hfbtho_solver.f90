@@ -3365,6 +3365,7 @@ Contains
                hfb754_force_family_packet_source_default, &
                hfb755_force_family_builtin_family, hfb755_force_family_chain_source_default, &
                hfb755_force_family_chain_active, &
+               hfb756_force_family_final_rkak_device_publish, &
                hfb752_force_family_static_alambda_pair_bulk_pass, &
                gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
@@ -3385,7 +3386,8 @@ Contains
 			                    thermal_final_min_meta_offset, final_qp_vu_eval_bulk_size, &
 			                    final_qp_vu_eval_bulk_diag_offset, final_qp_vu_eval_bulk_block_offset, &
 			                    final_qp_vu_eval_bulk_entry_size, final_qp_vu_eval_bulk_idx, hfb513_qp_elems, &
-			                    hfb745_force_family_scalar_host_packet_bulk_count
+			                    hfb745_force_family_scalar_host_packet_bulk_count, &
+			                    hfb756_force_family_final_rkak_blocks
 	    Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
 	    Integer(ipr), Save :: small_final_packet_compact_bulk_capacity = 0
 	    Integer(ipr), Save :: small_final_packet_bulk_host_capacity = 0
@@ -3607,6 +3609,8 @@ Contains
 	    thermal_static_alambda_fused_ready = .False.
 	    thermal_static_alambda_fused_status = 1_ipr
 	    thermal_static_alambda_fused_al_start = zero
+    hfb756_force_family_final_rkak_device_publish = .False.
+    hfb756_force_family_final_rkak_blocks = 0
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Keep fixed-point diagnostics available for the device-capable Gaussian
     ! Coulomb branches while preserving CPU-owned exclusions.
@@ -9105,12 +9109,57 @@ Contains
                C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
              Call gpu_state_mark_qp_device_published(it, .True.)
           End If
-          Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
-               'hfb747.final_packet_rkak')
+          hfb756_force_family_final_rkak_device_publish = &
+               hfb755_force_family_chain_source_default .And. gpu_state_qp_is_ready(it) .And. &
+               C_Associated(d_RVqp_active) .And. C_Associated(d_RUqp_active) .And. &
+               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
+          If(hfb756_force_family_final_rkak_device_publish) Then
+             If(it == 1) Then
+                d_Kpwi_shadow = d_KpwiN_persist
+                d_Kqp_shadow = d_KqpN_persist
+                d_fT_shadow = d_fn_T_persist
+             Else
+                d_Kpwi_shadow = d_KpwiP_persist
+                d_Kqp_shadow = d_KqpP_persist
+                d_fT_shadow = d_fp_T_persist
+             End If
+             hfb756_force_family_final_rkak_device_publish = C_Associated(d_Kpwi_shadow) .And. &
+                  C_Associated(d_Kqp_shadow) .And. C_Associated(d_fT_shadow)
+          End If
+          If(hfb756_force_family_final_rkak_device_publish) Then
+             blocked_ib = 0
+             If(keyblo(it) > 0) blocked_ib = bloblo(keyblo(it),it)
+             hfb756_force_family_final_rkak_blocks = 0
+             Do ib = 1, nb
+                nd = id(ib)
+                If(nd <= 0) Cycle
+                kdib = kd(ib,it)
+                If(kdib <= 0) Cycle
+                kaib = ka(ib,it)
+                m = ib + (it-1)*nbx
+                shadow_blocked = 0
+                If(blocked_ib == ib) shadow_blocked = blok1k2d(it)
+                Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, 0, &
+                     d_RVqp_active, d_RUqp_active, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                hfb756_force_family_final_rkak_blocks = hfb756_force_family_final_rkak_blocks + 1
+             End Do
+             If(hfb756_force_family_final_rkak_blocks > 0) Then
+                Call gpu_state_mark_rkak_ready()
+             Else
+                hfb756_force_family_final_rkak_device_publish = .False.
+             End If
+          End If
+          If(.Not. hfb756_force_family_final_rkak_device_publish) Then
+             Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
+                  'hfb747.final_packet_rkak')
+          End If
           gogny_fields_device_authoritative = .False.
           If(gogny_residency_trace_enabled_local) Then
-             Write(*,'(a,2(a,i0,1x),a,l1)') '[HFB747_FINAL_PACKET_RKAK_SYNC]', &
-                  'iter=', iiter, 'it=', it, 'host_fields=', .True.
+             Write(*,'(a,3(a,i0,1x),2(a,l1,1x))') '[HFB756_FINAL_PACKET_RKAK_PUBLISH]', &
+                  'iter=', iiter, 'it=', it, 'blocks=', hfb756_force_family_final_rkak_blocks, &
+                  'device_publish=', hfb756_force_family_final_rkak_device_publish, &
+                  'host_sync=', .Not. hfb756_force_family_final_rkak_device_publish
              Call Flush(6)
           End If
        End If

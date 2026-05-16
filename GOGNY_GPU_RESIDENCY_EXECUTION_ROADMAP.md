@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 16:50 UTC
+Last updated: 2026-05-16 17:02 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-755 promotes the row-clean built-in
+Latest validation increment: HFB-756 removes the final `rk/ak` host republish
+from the guarded HFB-755 built-in D1/D1p/D1N no-Coulomb default path. The
+final canonical packet already publishes the final V/U columns on device; HFB-756
+builds final `rk/ak` directly from those resident columns plus the resident
+`Kpwi/Kqp/fT` structure, and only falls back to the old
+`hfb747.final_packet_rkak` host sync if the HFB-755 source-default guard or
+device prerequisites are missing. Fresh Cr50 D1/D1p/D1N no-Coulomb runs remain
+exact against CPU (`24/24`, `24/24`, `28/28`) with final-observable max diff
+`1.933e-12`, `1.023e-12`, and `0`; H2D/D2H is now `1.078/8.240`,
+`1.078/8.239`, and `1.241/9.339 MiB`; GPU sampling remains sustained. The
+removed `hfb747.final_packet_rkak.rk/ak` traffic is a real residency win
+(`~0.648 MiB` H2D per representative run), but the path still has CPU
+finite-range field, full-density publication, and CPU Broyden/mixing
+boundaries. Evidence:
+`metadata/hfb756_force_family_final_rkak_device_publish.json`.
+
+Previous validation increment: HFB-755 promotes the row-clean built-in
 D1/D1p/D1N no-Coulomb source chain to guarded default behavior for small
 even-even, zero-temperature, no-WEL/no-blocking/no-constraint/no-projection
 runs while keeping CPU finite-range field/Broyden authority intact. The
@@ -5708,6 +5724,11 @@ Immediate next milestone:
   transfer time drops slightly to `0.585/0.589/0.728 s`. This is the cleanest
   current default-off scalar-host-packet diagnostic, but it still leaves the
   host scalar loop and `hfbdiag.full_eigenvectors` boundary.
+- [x] HFB-756: remove final force-family `rk/ak` host republish under the
+  guarded HFB-755 source-default envelope by rebuilding final `rk/ak` directly
+  on device from resident final V/U columns and resident QP structure. Cr50
+  D1/D1p/D1N remain exact and H2D drops by `~0.648 MiB`; this does not remove
+  the full-density CPU field boundary.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default
