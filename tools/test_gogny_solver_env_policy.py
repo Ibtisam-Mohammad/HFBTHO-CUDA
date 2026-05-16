@@ -3875,6 +3875,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM_PASS", solver)
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb749_force_family_full_density_mirror_bulk_is_default_off_unsafe_probe(self) -> None:
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK")
+        }
+
+        self.assertIn("hfb749_force_family_full_density_mirror_bulk_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK'",
+            utilities,
+        )
+        self.assertIn("hfb749_force_family_full_density_mirror_bulk_is_enabled()", densit)
+        self.assertIn("host_mirror_mode == densit_host_mirror_full", densit)
+        self.assertIn("22_C_INT", densit)
+        self.assertIn("unpack_full_density_mirror_host_packet", densit)
+        self.assertIn("mirror_cols == 22", reductions)
+        self.assertIn("densit.full_bulk_with_norm_sums", reductions)
+        self.assertIn("unsafe-probe", policy_statuses)
+
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

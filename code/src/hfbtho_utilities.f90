@@ -483,6 +483,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb747_force_family_final_packet_enabled = .False.
   Logical, Save :: hfb748_force_family_device_scalar_norm_initialized = .False.
   Logical, Save :: hfb748_force_family_device_scalar_norm_enabled = .False.
+  Logical, Save :: hfb749_force_family_full_density_mirror_bulk_initialized = .False.
+  Logical, Save :: hfb749_force_family_full_density_mirror_bulk_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -5080,6 +5082,24 @@ Contains
     Call init_hfb748_force_family_device_scalar_norm()
     hfb748_force_family_device_scalar_norm_is_enabled = hfb748_force_family_device_scalar_norm_enabled
   End Function hfb748_force_family_device_scalar_norm_is_enabled
+  !=======================================================================
+  !> Initialize default-off force-family full-density mirror bulk diagnostic
+  !=======================================================================
+  Subroutine init_hfb749_force_family_full_density_mirror_bulk()
+    If(hfb749_force_family_full_density_mirror_bulk_initialized) Return
+
+    hfb749_force_family_full_density_mirror_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK', &
+         hfb749_force_family_full_density_mirror_bulk_enabled)
+    hfb749_force_family_full_density_mirror_bulk_initialized = .True.
+  End Subroutine init_hfb749_force_family_full_density_mirror_bulk
+  !=======================================================================
+  !> True only for unsafe HFB749 bulk full-density mirror runs
+  !=======================================================================
+  Logical Function hfb749_force_family_full_density_mirror_bulk_is_enabled()
+    Call init_hfb749_force_family_full_density_mirror_bulk()
+    hfb749_force_family_full_density_mirror_bulk_is_enabled = hfb749_force_family_full_density_mirror_bulk_enabled
+  End Function hfb749_force_family_full_density_mirror_bulk_is_enabled
   !=======================================================================
   !> Emit a truth-set-compatible GPU profile timing line
   !=======================================================================

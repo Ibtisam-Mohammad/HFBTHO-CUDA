@@ -1792,7 +1792,23 @@ __global__ void k_normalize_pack_density_mirror_with_sums(
             d_nablaz[global_idx] *= factor2;
         }
 
-        d_packet[global_idx] = d_ro[global_idx];
+        if (mirror_cols == 22) {
+            const size_t span = (size_t)total_density;
+            const size_t pos = (size_t)global_idx;
+            d_packet[0 * span + pos] = d_ro[global_idx];
+            d_packet[1 * span + pos] = d_tau[global_idx];
+            d_packet[2 * span + pos] = d_dro[global_idx];
+            d_packet[3 * span + pos] = d_dj[global_idx];
+            d_packet[4 * span + pos] = d_aka[global_idx];
+            d_packet[5 * span + pos] = d_nablar[global_idx];
+            d_packet[6 * span + pos] = d_nablaz[global_idx];
+            d_packet[7 * span + pos] = d_szfi[global_idx];
+            d_packet[8 * span + pos] = d_sfiz[global_idx];
+            d_packet[9 * span + pos] = d_srfi[global_idx];
+            d_packet[10 * span + pos] = d_sfir[global_idx];
+        } else {
+            d_packet[global_idx] = d_ro[global_idx];
+        }
         if (mirror_cols == 4) {
             d_packet[total_density + global_idx] = d_dj[global_idx];
         }
@@ -4196,7 +4212,7 @@ extern "C" {
                                                double* d_srfi, double* d_sfir, double* d_wdcori,
                                                double tz_n, double tz_p, double* mirror_out) {
         if (mirror_out == nullptr) return;
-        if (!(mirror_cols == 2 || mirror_cols == 4)) return;
+        if (!(mirror_cols == 2 || mirror_cols == 4 || mirror_cols == 22)) return;
         if (nghl <= 0) return;
         const size_t packet_count = (size_t)mirror_cols * (size_t)nghl + 4;
         for (int i = 0; i < 4; ++i) {
@@ -4281,9 +4297,11 @@ extern "C" {
                     cudaGetErrorString(copy_err));
             return;
         }
+        const char* audit_label = "densit.ro_with_norm_sums";
+        if (mirror_cols == 4) audit_label = "densit.ro_dj_bulk_with_norm_sums";
+        if (mirror_cols == 22) audit_label = "densit.full_bulk_with_norm_sums";
         gpu_transfer_audit_print_c("D2H",
-                                   mirror_cols == 4 ? "densit.ro_dj_bulk_with_norm_sums" :
-                                                      "densit.ro_with_norm_sums",
+                                   audit_label,
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
     }
 

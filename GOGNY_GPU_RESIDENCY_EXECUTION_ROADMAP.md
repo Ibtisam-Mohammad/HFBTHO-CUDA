@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 13:55 UTC
+Last updated: 2026-05-16 15:34 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-748 removes the repeated HFB746 paired
+Latest validation increment: HFB-749 adds a default-off full-density mirror
+bulk packet for the non-D1S no-Coulomb force-family diagnostic chain. The
+first HFB-749 probe is rejected as a double-publication bug: it produced a
+correct Cr50 D1 result but copied both the new bulk packet and the old
+per-array mirrors, increasing D2H to `14.101 MiB`. The accepted path suppresses
+the later per-array full mirror after the fused packet has populated host
+`ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir` and the normalization
+sums. Cr50 D1/D1p/D1N no-Coulomb remain exact against CPU (`24/24`, `24/24`,
+`28/28`) with final-observable max diff `1.933e-12`, `1.023e-12`, and `0`;
+H2D/D2H remains `1.726/8.242`, `1.726/8.240`, and `1.889/9.341 MiB` because
+the host full-density mirror bytes are still intentionally published. The real
+increment is synchronization topology: on Cr50 D1 the density-family D2H labels
+collapse from `288` copies / `6.447 MiB` to `24` copies / `6.446 MiB`, and the
+normalization-sum packet disappears into `densit.full_bulk_with_norm_sums`.
+Default-off control without HFB-749 preserves the prior HFB-748 behavior and
+labels. This is a safe packetization/residency-preparation step, not full
+density residency or promotion. Evidence:
+`metadata/hfb749_force_family_full_density_mirror_bulk.json`.
+
+Previous validation increment: HFB-748 removes the repeated HFB746 paired
 `pn/Eqp` D2H during non-D1S no-Coulomb force-family norm-improvement passes,
 while deliberately keeping the final non-norm host packet for downstream host
 publication. The first HFB-748 hypothesis was rejected because it used the

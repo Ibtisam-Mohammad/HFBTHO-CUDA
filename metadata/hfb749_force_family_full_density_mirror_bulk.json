@@ -1,0 +1,191 @@
+{
+  "hfb": 749,
+  "title": "Default-off non-D1S force-family full-density mirror bulk packet",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "HFB-749 preserves the current full host-density publication boundary for non-D1S no-Coulomb force-family diagnostics, but fuses the normalized density-family mirror and normalization sums into one D2H packet. It reduces bursty density mirror call topology without claiming full density residency.",
+  "physics_assumption": "This path is a packetization-only diagnostic: host ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir receive the same normalized device density arrays as before, and CPU finite-range/local-field consumers remain authoritative.",
+  "gate": {
+    "env": "HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK",
+    "default": false,
+    "policy": "unsafe-probe",
+    "active_when": [
+      "GPU densit is active",
+      "get_densit_host_mirror_mode() == densit_host_mirror_full",
+      "HFB749 env is explicitly enabled",
+      "gogny_densit_point_trace is not forcing raw shadow publication"
+    ]
+  },
+  "source_changes": [
+    "Added hfb749_force_family_full_density_mirror_bulk_is_enabled() and policy/test coverage.",
+    "Extended gpu_sum_normalize_pack_density_mirror to accept mirror_cols=22 and pack all eleven two-isospin density arrays plus four normalization sums.",
+    "Added unpack_full_density_mirror_host_packet() in hfbtho_densit_gpu.f90 to populate the existing host density arrays from the bulk packet.",
+    "Suppressed the later per-array full-density mirror branch only after the fused HFB749 full packet has already published the host arrays."
+  ],
+  "rejected_probe": {
+    "run": "audit_runs/hfb749_force_family_full_density_mirror_bulk_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "reason": "The first implementation packed the full-density packet but did not suppress the later per-array full mirror, so it double-published density data.",
+    "solver": "ended_without_errors",
+    "rows": "24/24",
+    "energy": -366.444089,
+    "H2D_MiB": 1.726,
+    "D2H_MiB": 14.101,
+    "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x",
+    "double_publication_labels_present": [
+      "densit.tau",
+      "densit.dro",
+      "densit.dj",
+      "densit.aka",
+      "densit.nablar",
+      "densit.nablaz",
+      "densit.szfi",
+      "densit.sfiz",
+      "densit.srfi",
+      "densit.sfir"
+    ]
+  },
+  "validation": {
+    "commands": {
+      "policy": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "small_d1": "python3 tools/gpu_serial_run.py --name hfb749_cr50_d1_v2 --log-root audit_runs/hfb749_force_family_full_density_mirror_bulk_v2_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb749_force_family_full_density_mirror_bulk_v2_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1",
+      "d1p": "python3 tools/gpu_serial_run.py --name hfb749_cr50_d1p --log-root audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1p_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1",
+      "d1n": "python3 tools/gpu_serial_run.py --name hfb749_cr50_d1n --log-root audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1n_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1 --env HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK=1",
+      "default_off_control": "python3 tools/gpu_serial_run.py --name hfb749_default_off_cr50_d1 --log-root audit_runs/hfb749_default_off_control_20260516/gpu-serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb749_default_off_control_20260516 --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --env HFBTHO_HFB742_FORCE_FAMILY_TRAJECTORY_PROBE=1 --env HFBTHO_HFB744_FORCE_FAMILY_SCALAR_HOST_PACKET=1 --env HFBTHO_HFB745_FORCE_FAMILY_SCALAR_HOST_PACKET_BULK=1 --env HFBTHO_HFB746_FORCE_FAMILY_SCALAR_PAIR_BULK=1 --env HFBTHO_HFB747_FORCE_FAMILY_FINAL_PACKET=1 --env HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM=1"
+    },
+    "policy_tests": {
+      "status": "passed",
+      "count": 182,
+      "elapsed_seconds": 2.118
+    },
+    "build": {
+      "status": "passed",
+      "elapsed": "1:20.73",
+      "maxrss_kb": 650080,
+      "known_warning": "hfbtho_gpu_kernels.cu(2367): warning #177-D variable iz_abdc unused"
+    },
+    "accepted_cases": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "run": "audit_runs/hfb749_force_family_full_density_mirror_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.7,
+        "wrapper_elapsed": "0:17.53",
+        "maxrss_kb": 355700,
+        "energy": -366.444089,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.932676e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 59.6,
+        "gpu_max_util_pct": 71,
+        "gpu_burst_count": 1,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.242,
+        "transfer_time_sec": 0.861531,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "run": "audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 15.2,
+        "wrapper_elapsed": "0:17.32",
+        "maxrss_kb": 355188,
+        "energy": -358.522058,
+        "rows": "24/24",
+        "row_status": 0,
+        "final_observable_diff": 1.023182e-12,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 60.7,
+        "gpu_max_util_pct": 70,
+        "gpu_burst_count": 1,
+        "H2D_MiB": 1.726,
+        "D2H_MiB": 8.240,
+        "transfer_time_sec": 0.845903,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:6.4MiB/24x"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "run": "audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "solver": "ended_without_errors",
+        "elapsed_solver_seconds": 17.8,
+        "wrapper_elapsed": "0:18.04",
+        "maxrss_kb": 353996,
+        "energy": -342.612006,
+        "rows": "28/28",
+        "row_status": 0,
+        "final_observable_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 63.4,
+        "gpu_max_util_pct": 72,
+        "gpu_burst_count": 1,
+        "H2D_MiB": 1.889,
+        "D2H_MiB": 9.341,
+        "transfer_time_sec": 1.007919,
+        "top_transfer_1": "D2H:densit.full_bulk_with_norm_sums:7.5MiB/28x"
+      }
+    ],
+    "default_off_control": {
+      "run": "audit_runs/hfb749_default_off_control_20260516/gpu-audit/cr50_d1_n08_nocoul",
+      "solver": "ended_without_errors",
+      "elapsed_solver_seconds": 15.9,
+      "wrapper_elapsed": "0:15.75",
+      "energy": -366.444089,
+      "rows": "24/24",
+      "row_status": 0,
+      "final_observable_diff": 1.932676e-12,
+      "gpu_shape": "sustained",
+      "H2D_MiB": 1.726,
+      "D2H_MiB": 8.242,
+      "transfer_time_sec": 0.880089,
+      "hfb749_marker_present": false,
+      "top_transfer_1": "D2H:hfbdiag.qp_vu_eval:1.6MiB/680x",
+      "density_labels_preserved": [
+        "densit.ro",
+        "densit.tau",
+        "densit.dro",
+        "densit.dj",
+        "densit.aka",
+        "densit.nablar",
+        "densit.nablaz",
+        "densit.szfi",
+        "densit.sfiz",
+        "densit.srfi",
+        "densit.sfir",
+        "densit.normalize_sums_device_norm_packet"
+      ]
+    },
+    "fatal_marker_scan": {
+      "status": "passed",
+      "patterns": "STOP|NaN|CUDA Error|fatal|CUSOLVER|SIGSEGV",
+      "roots": [
+        "audit_runs/hfb749_force_family_full_density_mirror_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+        "audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516/gpu-audit/cr50_d1p_n08_nocoul",
+        "audit_runs/hfb749_force_family_full_density_mirror_bulk_broad_20260516/gpu-audit/cr50_d1n_n08_nocoul",
+        "audit_runs/hfb749_default_off_control_20260516/gpu-audit/cr50_d1_n08_nocoul"
+      ]
+    }
+  },
+  "transfer_delta_vs_hfb748_cr50_d1": {
+    "baseline_run": "audit_runs/hfb748_device_scalar_norm_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "accepted_run": "audit_runs/hfb749_force_family_full_density_mirror_bulk_v2_20260516/gpu-audit/cr50_d1_n08_nocoul",
+    "total_D2H_MiB_before": 8.242,
+    "total_D2H_MiB_after": 8.242,
+    "total_D2H_call_count_before": 3674,
+    "total_D2H_call_count_after": 3410,
+    "density_D2H_call_count_before": 288,
+    "density_D2H_call_count_after": 24,
+    "density_D2H_MiB_before": 6.447,
+    "density_D2H_MiB_after": 6.446,
+    "density_D2H_time_sec_before": 0.494919,
+    "density_D2H_time_sec_after": 0.462622,
+    "interpretation": "Bytes are unchanged because host full-density publication remains required. The useful change is reducing the density mirror from many per-array bursts to one packet per densit() call."
+  },
+  "remaining_boundaries": [
+    "Full density bytes remain the dominant D2H owner because CPU field/expect consumers still require host density publication.",
+    "hfbdiag.qp_vu_eval remains the largest non-density D2H owner.",
+    "gamdel.brin_cpu_mix remains the largest hot-loop H2D owner.",
+    "HFB-749 does not solve full GPU density/field/Broyden residency or promote force-family defaults."
+  ]
+}

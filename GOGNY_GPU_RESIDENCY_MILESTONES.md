@@ -10,7 +10,18 @@ evidence.
 
 Last updated: 2026-05-16
 
-Latest compact update: HFB-748 keeps the established HFB746 final scalar
+Latest compact update: HFB-749 fuses the non-D1S force-family full-density host
+mirror into one default-off bulk packet. The rejected first attempt was
+physics-clean but performance-wrong because it double-published the new packet
+and old per-array mirrors (`D2H=14.101 MiB`). The accepted path keeps Cr50
+D1/D1p/D1N no-Coulomb exact against CPU (`24/24`, `24/24`, `28/28`) with the
+same byte totals as HFB-748 (`8.242/8.240/9.341 MiB`) while collapsing Cr50 D1
+density-family D2H from `288` copies / `6.447 MiB` to `24` copies /
+`6.446 MiB`. This reduces bursty host-publication topology but is still full
+host-density publication, not density residency promotion. Evidence:
+`metadata/hfb749_force_family_full_density_mirror_bulk.json`.
+
+Previous compact update: HFB-748 keeps the established HFB746 final scalar
 host-packet boundary but skips it during non-D1S no-Coulomb force-family
 norm-improvement passes. The rejected first attempt used the paired GPU
 ALambda solve and changed Cr50 D1 physics (`energy=-424.073144`, `25/24`);

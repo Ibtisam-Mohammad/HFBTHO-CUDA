@@ -804,6 +804,11 @@
       "pattern": "^HFBTHO_HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM$",
       "status": "unsafe-probe",
       "note": "Default-off HFB748 diagnostic that keeps HFB746 host scalar packets for final publication but uses resident PN/Eqp metadata for non-D1S no-Coulomb norm-improvement scalar reductions; not promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB749_FORCE_FAMILY_FULL_DENSITY_MIRROR_BULK$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB749 diagnostic that preserves full host density publication but fuses the normalized density-family mirror and normalization sums into one bulk D2H packet; not promotion evidence."
     }
   ]
 }
