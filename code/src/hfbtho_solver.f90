@@ -16529,6 +16529,7 @@ Contains
                                  hfb705_small_nocoul_rho_power_pretail_active, &
                                  hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled, &
                                  hfb710_small_nocoul_tail_broyden_device_gamma_start_iter, &
+                                 hfb755_force_family_builtin_source_default_is_enabled, &
                                  force_cpu_densit_is_enabled, &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled, &
                                  hfb288_icou2_field_takeover_is_enabled, &
@@ -16588,9 +16589,15 @@ Contains
     Logical :: device_no_mixing_brin_copy
 	    Logical :: device_no_mixing_final_canonical_device_brin
 	    Logical :: device_no_mixing_final_canonical_nocoul_brin
-	    Logical :: device_no_mixing_final_canonical_nocoul_default_brin
+    Logical :: device_no_mixing_final_canonical_nocoul_default_brin
 	    Logical :: device_no_mixing_final_canonical_icoum4_brin
     Logical :: device_no_mixing_final_canonical_hfb584_brin
+    Logical :: device_no_mixing_final_canonical_force_family_brin
+    Logical :: hfb768_force_family_device_field_enabled_gamdel
+    Logical :: hfb768_force_family_field_shadow_requested_gamdel
+    Logical :: hfb769_force_family_mirror_none_enabled_gamdel
+    Logical :: hfb770_force_family_final_rkak_reuse_enabled_gamdel
+    Logical :: hfb771_force_family_final_brin_d2d_enabled
     Character(Len=24) :: gogny_field_source_label
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
@@ -16683,6 +16690,12 @@ Contains
     device_no_mixing_final_canonical_nocoul_brin = .False.
     device_no_mixing_final_canonical_icoum4_brin = .False.
     device_no_mixing_final_canonical_hfb584_brin = .False.
+    device_no_mixing_final_canonical_force_family_brin = .False.
+    hfb768_force_family_device_field_enabled_gamdel = .True.
+    hfb768_force_family_field_shadow_requested_gamdel = .False.
+    hfb769_force_family_mirror_none_enabled_gamdel = .True.
+    hfb770_force_family_final_rkak_reuse_enabled_gamdel = .True.
+    hfb771_force_family_final_brin_d2d_enabled = .True.
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
@@ -16886,6 +16899,69 @@ Contains
                (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
                (.Not. projection_like_runtime)
           If(hfb106_d1n_device_field_requested) gogny_gpu_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb768_force_family_field_shadow_requested_gamdel = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb768_force_family_device_field_enabled_gamdel = .False.
+       Case('1','t','T','y','Y')
+          hfb768_force_family_device_field_enabled_gamdel = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb769_force_family_mirror_none_enabled_gamdel = .False.
+       Case('1','t','T','y','Y')
+          hfb769_force_family_mirror_none_enabled_gamdel = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb770_force_family_final_rkak_reuse_enabled_gamdel = .False.
+       Case('1','t','T','y','Y')
+          hfb770_force_family_final_rkak_reuse_enabled_gamdel = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb771_force_family_final_brin_d2d_enabled = .False.
+       Case('1','t','T','y','Y')
+          hfb771_force_family_final_brin_d2d_enabled = .True.
        End Select
     End If
     force_family_broyden_device_gamma_active = &
@@ -18891,15 +18967,26 @@ Contains
 	            hfb562_icoum4_vanishing_packet_bulk_is_enabled()) .Or. &
              device_no_mixing_final_canonical_hfb584_brin)
 
+       device_no_mixing_final_canonical_force_family_brin = &
+            hfb771_force_family_final_brin_d2d_enabled .And. &
+            hfb770_force_family_final_rkak_reuse_enabled_gamdel .And. &
+            hfb769_force_family_mirror_none_enabled_gamdel .And. &
+            hfb768_force_family_device_field_enabled_gamdel .And. &
+            (.Not. hfb768_force_family_field_shadow_requested_gamdel) .And. &
+            hfb755_force_family_builtin_source_default_is_enabled() .And. &
+            force_family_broyden_device_gamma_active .And. &
+            (.Not. canonical_wavefunctions)
+
        device_no_mixing_final_canonical_device_brin = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
             gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
             C_Associated(Main_State%d_brin) .And. (numberCons == 0) .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
             (.Not. projection_like_runtime) .And. finite_range .And. &
             hfbdiag_gpu_is_enabled() .And. (.Not. switch_on_temperature) .And. &
-            (Trim(skyrme) == 'D1S') .And. &
+            (((Trim(skyrme) == 'D1S') .And. &
             (device_no_mixing_final_canonical_nocoul_brin .Or. &
-            device_no_mixing_final_canonical_icoum4_brin)
+            device_no_mixing_final_canonical_icoum4_brin)) .Or. &
+            device_no_mixing_final_canonical_force_family_brin)
 
        ! Resident promoted slices keep the final brin=brout no-mixing handoff
        ! on device. Fallback/unpromoted paths retain the CPU mirror.
@@ -18922,6 +19009,13 @@ Contains
 	             Do iw=lout,lfile
 	                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB657_SMALL_NOCOUL_FINAL_BRIN_D2D]', &
 	                     'iter=', iiter, 'source=hfb655_final_packet_default'
+	                Flush(iw)
+	             End Do
+	          End If
+	          If(device_no_mixing_final_canonical_force_family_brin) Then
+	             Do iw=lout,lfile
+	                Write(iw,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D]', &
+	                     'iter=', iiter, 'force=', Trim(skyrme), 'source=resident_final_no_mixing_brin'
 	                Flush(iw)
 	             End Do
 	          End If

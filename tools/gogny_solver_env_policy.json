@@ -571,6 +571,11 @@
       "note": "Default-enabled only inside the guarded HFB769 force-family mirror-none envelope when resident final rk/ak are already device-ready; env=0 restores the final HFB106 rk/ak H2D sync for regression isolation."
     },
     {
+      "pattern": "^HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D$",
+      "status": "production-or-runner-mode",
+      "note": "Default-enabled only inside the guarded HFB768/HFB769/HFB770 force-family final residency envelope; env=0 restores the final gamdel.brout_no_mixing D2H and HFB747 final brin H2D sync."
+    },
+    {
       "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE|BETA_CHOLESKY))$",
       "status": "validation-opt-in",
       "note": "READ/WEL localization and debug-bridge probes; beta Cholesky is a diagnostic override because default GPU Broyden uses CPU-matching DSYTRF/DSYTRI."

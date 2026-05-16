@@ -1,0 +1,268 @@
+{
+  "id": "HFB-771",
+  "title": "Keep force-family final no-mixing brout-to-brin handoff on device",
+  "date_utc": "2026-05-16",
+  "branch": "experimental-symphony-orchestration",
+  "summary": "The guarded HFB106 D1/D1p/D1N no-Coulomb force-family final no-mixing handoff now copies resident brout to resident brin on device. This removes the final gamdel.brout_no_mixing D2H plus the following HFB747 final brin H2D sync when the HFB768/HFB769/HFB770 final residency chain is active. The old CPU round-trip is restored with HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D=0.",
+  "physics_envelope": {
+    "forces": [
+      "D1",
+      "D1p",
+      "D1P",
+      "D1N"
+    ],
+    "conditions": [
+      "finite_range",
+      "n00 <= 12",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "HFB106 D1/D1p/D1N device-field request active",
+      "HFB755 force-family source-default chain active",
+      "HFB768 device-field owner enabled",
+      "HFB769 mirror-none density owner enabled",
+      "HFB770 resident final rk/ak reuse enabled",
+      "HFB768 force-family field shadow not requested",
+      "gogny_fields_device_authoritative",
+      "resident brout and brin pointers associated",
+      "final no-mixing path",
+      "zero temperature",
+      "no READ/WEL",
+      "no constraints",
+      "no blocking",
+      "no pairing regularization",
+      "use_TMR_pairing == 0",
+      "no projection-like runtime",
+      "no canonical wavefunction output",
+      "no DO_FITT",
+      "no collective inertia",
+      "no fission fragments",
+      "kindhfb >= 0"
+    ],
+    "resident_final_contract": "HFB-771 reuses the existing validated no-mixing D2D mechanism already used by promoted D1S final/reporting slices. It does not alter finite-range field construction, Broyden mixing, HFBdiag eigensolver arithmetic, or final observable formulas; it only avoids refreshing a host brout/brin mirror for final paths whose final HFBdiag and expect consumers are already device-owned.",
+    "regression_exits": [
+      "HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D=0 restores gamdel.brout_no_mixing D2H and hfb747.force_family.final_brin_sync H2D.",
+      "HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE=0 blocks HFB-771 by requiring the old final rk/ak boundary.",
+      "HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE=0, HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD=0, or HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW=1 block HFB-771 by blocking the upstream resident final envelope."
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": "Extends gamdel() final no-mixing device brin handoff with an HFB-771 force-family guard, reads HFB768/HFB769/HFB770/HFB771 controls locally for consistency with expect()/field(), emits an HFB771 marker, and leaves the old brout D2H path as fallback."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "details": "Registers HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D as a production/runner opt-out switch inside the guarded HFB768/HFB769/HFB770 final residency envelope."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": "Adds structural coverage for HFB-771 gating, upstream dependency checks, D2D handoff use, marker emission, and fallback transfer label retention."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "details": "Updates the compact tracker with HFB-771 evidence and the remaining dominant boundaries."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": "Updates the active roadmap with HFB-771 evidence, transfer deltas, and next targets."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "status": "pass"
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 200,
+        "elapsed_sec": 2.225
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed": "1:21.12",
+      "max_rss_kb": 676304,
+      "warnings": [
+        "hfbtho_gpu_kernels.cu(2421): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb771_d1_force_family_final_brin_d2d_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "2.796696e-11",
+        "elapsed_solver_sec": 16.2,
+        "wall_time": "0:18.38",
+        "max_rss_kb": 360180,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.4,
+        "gpu_mean_util_pct": 64.1,
+        "gpu_max_util_pct": 77,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2196,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.064,
+        "d2h_mib": 0.102,
+        "transfer_time_sec": 0.603101,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+          "D2H:hfb752.static_alambda_pair_bulk:0.0MiB/952x"
+        ],
+        "markers": [
+          "[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D] iter=22 force=D1 source=resident_final_no_mixing_brin",
+          "[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE] iter=22 force=D1 source=resident_final_rkak rkak_ready=T"
+        ],
+        "removed_transfers": [
+          "D2H:gamdel.brout_no_mixing",
+          "H2D:hfb747.force_family.final_brin_sync"
+        ]
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb771_d1p_force_family_final_brin_d2d_20260516",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "3.808509e-11",
+        "elapsed_solver_sec": 15.0,
+        "wall_time": "0:14.89",
+        "max_rss_kb": 361652,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 65.7,
+        "gpu_max_util_pct": 78,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2200,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.064,
+        "d2h_mib": 0.101,
+        "transfer_time_sec": 0.591517,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+          "D2H:hfb752.static_alambda_pair_bulk:0.0MiB/916x"
+        ],
+        "markers": [
+          "[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D] iter=22 force=D1p source=resident_final_no_mixing_brin",
+          "[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE] iter=22 force=D1p source=resident_final_rkak rkak_ready=T"
+        ],
+        "removed_transfers": [
+          "D2H:gamdel.brout_no_mixing",
+          "H2D:hfb747.force_family.final_brin_sync"
+        ]
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb771_d1n_force_family_final_brin_d2d_20260516",
+        "status": 0,
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "1.261924e-10",
+        "elapsed_solver_sec": 17.4,
+        "wall_time": "0:18.93",
+        "max_rss_kb": 360272,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.6,
+        "gpu_mean_util_pct": 67.6,
+        "gpu_max_util_pct": 79,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2196,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.064,
+        "d2h_mib": 0.108,
+        "transfer_time_sec": 0.697228,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "D2H:hfb752.static_alambda_pair_bulk:0.0MiB/1085x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x"
+        ],
+        "markers": [
+          "[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D] iter=26 force=D1N source=resident_final_no_mixing_brin",
+          "[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE] iter=26 force=D1N source=resident_final_rkak rkak_ready=T"
+        ],
+        "removed_transfers": [
+          "D2H:gamdel.brout_no_mixing",
+          "H2D:hfb747.force_family.final_brin_sync"
+        ]
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb771_d1_force_family_final_brin_d2d_optout_20260516",
+        "env": "HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D=0",
+        "status": 0,
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": "0",
+        "final_observable_diff": "2.796696e-11",
+        "elapsed_solver_sec": 15.3,
+        "wall_time": "0:16.87",
+        "max_rss_kb": 360116,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.2,
+        "gpu_mean_util_pct": 67.7,
+        "gpu_max_util_pct": 78,
+        "gpu_min_mem_mib": 1971,
+        "gpu_max_mem_mib": 2196,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.105,
+        "d2h_mib": 0.143,
+        "transfer_time_sec": 0.628210,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+          "D2H:gamdel.brout_no_mixing:0.0MiB/1x"
+        ],
+        "restored_transfers": [
+          "D2H:gamdel.brout_no_mixing:0.041MiB/1x",
+          "H2D:hfb747.force_family.final_brin_sync:0.041MiB/1x"
+        ],
+        "purpose": "Confirms HFB-771 opt-out restores the prior final brout/brin CPU round-trip while retaining HFB-770 resident final rk/ak reuse."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|Traceback|Error Stop|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb771_d1_force_family_final_brin_d2d_20260516 audit_runs/hfb771_d1p_force_family_final_brin_d2d_20260516 audit_runs/hfb771_d1n_force_family_final_brin_d2d_20260516 audit_runs/hfb771_d1_force_family_final_brin_d2d_optout_20260516 -g '*.*'",
+      "status": "pass",
+      "matches": 0
+    }
+  },
+  "delta_from_hfb770": {
+    "d1": {
+      "h2d_mib": "0.105 -> 0.064",
+      "d2h_mib": "0.143 -> 0.102",
+      "removed_boundary": "gamdel.brout_no_mixing D2H + hfb747.force_family.final_brin_sync H2D"
+    },
+    "d1p": {
+      "h2d_mib": "0.105 -> 0.064",
+      "d2h_mib": "0.142 -> 0.101",
+      "removed_boundary": "gamdel.brout_no_mixing D2H + hfb747.force_family.final_brin_sync H2D"
+    },
+    "d1n": {
+      "h2d_mib": "0.105 -> 0.064",
+      "d2h_mib": "0.149 -> 0.108",
+      "removed_boundary": "gamdel.brout_no_mixing D2H + hfb747.force_family.final_brin_sync H2D"
+    },
+    "interpretation": "The final brout/brin CPU round-trip is removed without changing row parity or final observables. Remaining dominant force-family boundaries are final HFBdiag packet publication, the initial/final gamdel.brin_cpu_mix seed, static ALambda scalar packets, tiny density normalization packets, and multipole Jx host cache publication."
+  }
+}

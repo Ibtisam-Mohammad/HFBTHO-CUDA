@@ -4104,6 +4104,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD", solver)
         self.assertIn("HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE", solver)
         self.assertIn("HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE", solver)
+        self.assertIn("HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D", solver)
         self.assertIn("hfb768_force_family_field_shadow_active", solver)
         self.assertIn("hfb768_force_family_device_field_active", solver)
         self.assertIn("hfb768_force_family_field_envelope", solver)
@@ -4167,6 +4168,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE]", solver)
         self.assertIn("Trim(hfb106_final_rkak_label)", solver)
         self.assertIn("hfb106_final_rkak_source = 'device_field_expect_rkak_sync'", solver)
+
+    def test_hfb771_force_family_final_brin_d2d_reuses_no_mixing_device_handoff(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D")
+        }
+
+        self.assertIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D", solver)
+        self.assertIn("hfb771_force_family_final_brin_d2d_enabled = .True.", solver)
+        self.assertIn("hfb770_force_family_final_rkak_reuse_enabled_gamdel .And. &", solver)
+        self.assertIn("hfb769_force_family_mirror_none_enabled_gamdel .And. &", solver)
+        self.assertIn("hfb768_force_family_device_field_enabled_gamdel .And. &", solver)
+        self.assertIn("(.Not. hfb768_force_family_field_shadow_requested_gamdel) .And. &", solver)
+        self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", solver)
+        self.assertIn("force_family_broyden_device_gamma_active .And. &", solver)
+        self.assertIn("device_no_mixing_final_canonical_force_family_brin", solver)
+        self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)", solver)
+        self.assertIn("[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D]", solver)
+        self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
 
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

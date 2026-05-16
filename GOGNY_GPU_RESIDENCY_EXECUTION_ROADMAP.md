@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 19:43 UTC
+Last updated: 2026-05-16 19:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-770 removes the final-only HFB106 built-in
+Latest validation increment: HFB-771 keeps the final no-mixing HFB106
+force-family `brout -> brin` handoff on device once the HFB-768/HFB-769/HFB-770
+residency chain is active. The accepted path emits
+`[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D]` and removes both
+`gamdel.brout_no_mixing` D2H and `hfb747.force_family.final_brin_sync` H2D;
+`HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D=0` restores the old round-trip.
+Cr50 D1/D1p/D1N HFB106 opt-ins remain exact against CPU (`24/24`, `24/24`,
+`28/28`) with final-observable max diff `2.797e-11`, `3.809e-11`, and
+`1.262e-10`. H2D/D2H is now `0.064/0.102`, `0.064/0.101`, and
+`0.064/0.108 MiB`; the opt-out restores D1 to HFB-770 transfer levels
+(`0.105/0.143 MiB`) with the old brout/brin labels. Remaining top ownership
+boundaries are final HFBdiag packet publication, the remaining
+`gamdel.brin_cpu_mix` seed, static ALambda scalar packets, tiny
+density-normalization packets, `multipole.jx_cache.packet`, READ/WEL,
+blocking/finite-temperature/constraint/Coulomb variants, and broader nuclei.
+Evidence: `metadata/hfb771_force_family_final_brin_d2d.json`.
+
+Previous validation increment: HFB-770 removes the final-only HFB106 built-in
 force-family `rk/ak` host-to-device refresh when HFB-756 has already published
 final resident device `rk/ak` and the HFB-769 mirror-none envelope is active.
 The solver now emits `[HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE]`, labels the
