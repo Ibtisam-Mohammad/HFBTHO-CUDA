@@ -2734,6 +2734,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertLess(body.index("k_normalize_pack_density_mirror_with_sums"), body.index("cudaMemcpy(mirror_out"))
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_density_mirror_ro_only_spin_skips_inactive_local_normalization(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        kernel = reductions.split("void k_sum_normalize_pack_density_mirror_local_oneblock_exact(", 1)[1].split(
+            "__global__ void k_max_abs_values", 1
+        )[0]
+        self.assertIn("const bool mirror_ro_only_spin = (mirror_cols == 2);", kernel)
+        self.assertLess(kernel.index("d_ro[global_idx] *= factor;"), kernel.index("if (!mirror_ro_only_spin)"))
+        self.assertLess(kernel.index("d_tau[global_idx] *= factor;"), kernel.index("if (!mirror_ro_only_spin)"))
+        self.assertLess(kernel.index("d_dro[global_idx] *= factor2;"), kernel.index("if (!mirror_ro_only_spin)"))
+        self.assertLess(kernel.index("d_dj[global_idx] *= factor2;"), kernel.index("if (!mirror_ro_only_spin)"))
+        inactive_block = kernel.split("if (!mirror_ro_only_spin)", 1)[1].split("d_packet[global_idx]", 1)[0]
+        for inactive_density in (
+            "d_aka[global_idx]",
+            "d_szfi[global_idx]",
+            "d_sfiz[global_idx]",
+            "d_srfi[global_idx]",
+            "d_sfir[global_idx]",
+            "d_nablar[global_idx]",
+            "d_nablaz[global_idx]",
+        ):
+            self.assertIn(inactive_density, inactive_block)
+
     def test_qp_static_zero_temp_reductions_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_static_zero_temp_reductions(", 1)[1].split(

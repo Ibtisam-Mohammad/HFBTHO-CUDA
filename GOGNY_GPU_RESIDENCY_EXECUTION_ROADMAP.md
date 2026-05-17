@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 08:31 UTC
+Last updated: 2026-05-17 08:41 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest residency-audit increment: HFB-789 makes the trace honest about the
+Latest residency-audit increment: HFB-790 makes a small source-level
+throughput improvement in the accepted small-D1S no-Coulomb ro-only density
+mirror without changing the CPU-field-authoritative physics contract. In the
+local one-block `mirror_cols=2` CUDA kernel, `ro/tau/dro/dj` normalization
+remains active, while inactive local-density arrays (`aka`, gradients, and
+spin-tensor arrays that this host mirror zeros or does not publish) are skipped
+under an explicit ro-only guard. Two fresh Cr50 D1S no-Coulomb audits
+(`audit_runs/hfb790_ro2_inactive_density_norm_skip_20260517` and
+`audit_runs/hfb790_ro2_inactive_density_norm_skip_repeat_20260517`) remain
+solver-clean, known `62/62 near_threshold_tail`, final-observable diff
+`3.195419e-08`, sustained GPU, and unchanged H2D/D2H `0.795/0.812 MiB`.
+The repeat audit improves `densit.ro_with_norm_sums` from HFB-789
+`0.557162 s` to `0.509763 s`, and total transfer-audited time from
+`0.675411 s` to `0.614527 s`.
+
+HFB-790 is not publication promotion and not true boundary removal. The first
+30 iterations still publish `D2H:densit.ro_with_norm_sums` and upload
+`H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device`; the trace still
+separates `cpu_field_h2d` from later `device_field` authority. The next
+meaningful source target remains a row-safe device-owned producer for that
+first-30 D1S density/local-field transaction. Evidence:
+`metadata/hfb790_ro2_inactive_density_norm_skip.json`.
+
+Previous residency-audit increment: HFB-789 makes the trace honest about the
 remaining D1S no-Coulomb field boundary. The per-iteration
 `[GOGNY_RESIDENCY] iter=` line now carries the exact `field_source=` label set
 by the `gamdel` field/pack decision, so a run can show both `fields=device` and

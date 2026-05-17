@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-789 hardens the Gogny residency trace after a set
+Latest compact update: HFB-790 keeps the accepted small-D1S no-Coulomb
+`mirror_cols=2` one-block density mirror physics contract but skips inactive
+local-density normalization writes inside the CUDA kernel. The ro-only/spin
+device packet still normalizes `ro/tau/dro/dj`; only `aka`, gradients, and
+spin-tensor arrays that the active host mirror zeros or does not publish are
+guarded. Two fresh Cr50 D1S no-Coulomb audits stay solver-clean at `62/62`
+with the known `near_threshold_tail`, final-observable diff `3.195419e-08`,
+sustained GPU, and unchanged H2D/D2H `0.795/0.812 MiB`. The repeat run lowers
+`densit.ro_with_norm_sums` wait from the HFB-789 baseline `0.557162 s` to
+`0.509763 s` and total transfer-audited time from `0.675411 s` to
+`0.614527 s`. This is a limited throughput improvement, not HFB-108 promotion:
+the first-30 CPU-field boundary and repeated density D2H remain. Evidence:
+`metadata/hfb790_ro2_inactive_density_norm_skip.json`.
+
+Previous compact update: HFB-789 hardens the Gogny residency trace after a set
 of rejected D1S no-Coulomb boundary probes. The per-iteration
 `[GOGNY_RESIDENCY] iter=` line now prints the same `field_source=` label
 derived in `gamdel`, so `fields=device` is no longer ambiguous when field

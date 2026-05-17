@@ -1,0 +1,129 @@
+{
+  "id": "HFB-790",
+  "title": "Skip inactive local-density normalization writes in the accepted small-D1S ro-only mirror",
+  "date_utc": "2026-05-17",
+  "commit_base": "022a65f0b64e7ebda2c5fdf5bdce975e88834072",
+  "classification": "limited-density-mirror-throughput",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "For the local one-block density mirror kernel, treat mirror_cols == 2 as the ro-only/spin-device packet and avoid normalizing inactive aka/nablar/nablaz/szfi/sfiz/srfi/sfir resident arrays while preserving ro, tau, dro, and dj normalization."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Add a structural policy test proving that ro/tau/dro/dj remain normalized outside the ro-only guard and only inactive local-density arrays are skipped for mirror_cols == 2."
+    }
+  ],
+  "physics_decision": {
+    "promoted_performance_path": true,
+    "publication_promotion": false,
+    "reason": "The change is restricted to arrays that the accepted d1s_ro_only_spin_device host mirror zeros or does not publish for the Cr50 D1S no-Coulomb envelope. CPU/GPU final observables and row classification are unchanged in two fresh audits.",
+    "scope_limit": "This is a small throughput improvement inside the existing CPU-field-authoritative boundary. It does not reduce D2H/H2D volume, does not move the first-30 D1S field producer to device ownership, and does not change HFB-108 publication status.",
+    "current_blocker": "Cr50 D1S no-Coulomb still spends the first 30 iterations publishing ro plus normalization sums to host and uploading compact CPU-produced fields: densit.ro_with_norm_sums remains 30x/0.733 MiB and state.field_arrays_d1s_compact_no_pair_vnvp_spin_device remains 30x/0.732 MiB."
+  },
+  "baseline_comparison": {
+    "baseline_id": "HFB-789",
+    "baseline_output_root": "audit_runs/hfb789_field_source_trace_nocoul_20260517",
+    "baseline_transfer_time_sec": 0.675411,
+    "baseline_densit_ro_with_norm_sums_sec": 0.557162,
+    "baseline_elapsed_sec": 11.9,
+    "hfb790_repeat_transfer_time_sec": 0.614527,
+    "hfb790_repeat_densit_ro_with_norm_sums_sec": 0.509763,
+    "hfb790_repeat_elapsed_sec": 11.0,
+    "interpretation": "The repeated audit shows about 9% lower transfer-audited time and about 8.5% lower densit.ro_with_norm_sums wait versus HFB-789, with unchanged transfer volume and unchanged physics. The first cold HFB-790 audit had worse wall time because of system/page-cache noise but the same local densit.ro_with_norm_sums improvement."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:29.07",
+      "maxrss_kb": 679828,
+      "warnings": [
+        "hfbtho_gpu_kernels.cu(2458): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_density_mirror_ro_only_spin_skips_inactive_local_normalization",
+        "status": "passed",
+        "tests": 1
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 204,
+        "elapsed": "0:02.40",
+        "maxrss_kb": 25464
+      }
+    ],
+    "audit_runs": [
+      {
+        "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb790_ro2_inactive_density_norm_skip_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "output_root": "audit_runs/hfb790_ro2_inactive_density_norm_skip_20260517",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 13.0,
+        "wrapper_elapsed": "0:15.02",
+        "maxrss_kb": 415808,
+        "energy": -542.724908,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.195419e-08,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+        "gpu_shape": "sustained",
+        "gpu_samples": 46,
+        "gpu_active10_pct": 87.0,
+        "gpu_max_util_pct": 84,
+        "gpu_mem_mib": {
+          "min": 1984,
+          "max": 3103,
+          "delta": 1119
+        },
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "transfer_time_sec": 0.633819,
+        "top_transfers": [
+          "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.509562 s",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x/0.004000 s",
+          "D2H:hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet:0.036 MiB/931x/0.061876 s"
+        ],
+        "error_scan": "rg -ni 'cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\binf\\b|SIGSEGV|STOP' run.log returned no matches"
+      },
+      {
+        "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb790_ro2_inactive_density_norm_skip_repeat_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "output_root": "audit_runs/hfb790_ro2_inactive_density_norm_skip_repeat_20260517",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 11.0,
+        "wrapper_elapsed": "0:12.79",
+        "maxrss_kb": 367092,
+        "energy": -542.724908,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.195419e-08,
+        "rows": "62/62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+        "gpu_shape": "sustained",
+        "gpu_samples": 39,
+        "gpu_active10_pct": 94.9,
+        "gpu_max_util_pct": 86,
+        "gpu_mem_mib": {
+          "min": 1954,
+          "max": 2790,
+          "delta": 836
+        },
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "transfer_time_sec": 0.614527,
+        "top_transfers": [
+          "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.509763 s",
+          "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x/0.000000 s",
+          "D2H:hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet:0.036 MiB/931x/0.055465 s"
+        ],
+        "error_scan": "rg -ni 'cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\binf\\b|SIGSEGV|STOP' run.log returned no matches"
+      }
+    ]
+  },
+  "next_source_target": "The next meaningful residency milestone is still to remove or device-own the first-30 D1S no-Coulomb ro/field transaction. HFB-790 should not justify more local-write shaving until the CPU-authoritative field producer is addressed."
+}

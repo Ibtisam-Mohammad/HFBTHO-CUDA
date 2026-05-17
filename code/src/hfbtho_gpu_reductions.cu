@@ -2158,6 +2158,7 @@ __global__ void k_sum_normalize_pack_density_mirror_local_oneblock_exact(
     __syncthreads();
 
     const int total_density = 2 * nghl;
+    const bool mirror_ro_only_spin = (mirror_cols == 2);
     const bool valid_norm = (norm_factors[2] >= 0.5);
     for (int global_idx = tid; global_idx < total_density; global_idx += blockDim.x) {
         int local_idx = global_idx;
@@ -2171,17 +2172,19 @@ __global__ void k_sum_normalize_pack_density_mirror_local_oneblock_exact(
             double factor = d_wdcori[local_idx] * piu;
             d_ro[global_idx] *= factor;
             d_tau[global_idx] *= factor;
-            d_aka[global_idx] *= (0.5 * factor);
-            d_szfi[global_idx] *= factor;
-            d_sfiz[global_idx] *= factor;
-            d_srfi[global_idx] *= factor;
-            d_sfir[global_idx] *= factor;
 
             double factor2 = 2.0 * factor;
             d_dro[global_idx] *= factor2;
             d_dj[global_idx] *= factor2;
-            d_nablar[global_idx] *= factor2;
-            d_nablaz[global_idx] *= factor2;
+            if (!mirror_ro_only_spin) {
+                d_aka[global_idx] *= (0.5 * factor);
+                d_szfi[global_idx] *= factor;
+                d_sfiz[global_idx] *= factor;
+                d_srfi[global_idx] *= factor;
+                d_sfir[global_idx] *= factor;
+                d_nablar[global_idx] *= factor2;
+                d_nablaz[global_idx] *= factor2;
+            }
         }
 
         d_packet[global_idx] = d_ro[global_idx];
