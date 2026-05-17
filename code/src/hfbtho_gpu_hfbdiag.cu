@@ -86,6 +86,8 @@ static bool gpu_launch_gap_trace_env_initialized = false;
 static bool gpu_launch_gap_trace_env_enabled = false;
 static bool hfb314_timing_profile_env_initialized = false;
 static bool hfb314_timing_profile_env_enabled = false;
+static bool hfb314_hfbdiag_device_events_env_initialized = false;
+static bool hfb314_hfbdiag_device_events_env_enabled = false;
 static bool hfbdiag_batch_streams_env_initialized = false;
 static int hfbdiag_batch_stream_count_cached = 1;
 static bool hfbdiag_batch_queue_all_env_initialized = false;
@@ -127,6 +129,16 @@ static bool hfb314_timing_profile_runtime_enabled() {
         hfb314_timing_profile_env_initialized = true;
     }
     return hfb314_timing_profile_env_enabled;
+}
+
+static bool hfb314_hfbdiag_device_events_runtime_enabled() {
+    if (!hfb314_hfbdiag_device_events_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS");
+        hfb314_hfbdiag_device_events_env_enabled =
+            (env != nullptr && env[0] != '\0' && env[0] != '0');
+        hfb314_hfbdiag_device_events_env_initialized = true;
+    }
+    return hfb314_hfbdiag_device_events_env_enabled;
 }
 
 static double monotonic_time_ms() {
@@ -2524,6 +2536,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     const bool trace_enabled = hfbdiag_trace_runtime_enabled();
     const bool launch_gap_trace_enabled = gpu_launch_gap_trace_runtime_enabled();
     const bool hfb314_profile_enabled = hfb314_timing_profile_runtime_enabled();
+    const bool hfb314_device_events_enabled =
+        hfb314_profile_enabled && hfb314_hfbdiag_device_events_runtime_enabled();
+    const bool event_timing_enabled = trace_enabled || launch_gap_trace_enabled || hfb314_device_events_enabled;
     const bool timing_enabled = trace_enabled || launch_gap_trace_enabled || hfb314_profile_enabled;
     const double wall_start_ms = monotonic_time_ms();
     cudaEvent_t stage_start = nullptr;
@@ -2542,7 +2557,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     int wave_count = 0;
     int enqueue_ops_total = 0;
 
-    if (timing_enabled) {
+    if (event_timing_enabled) {
         cudaError_t err_start = cudaEventCreate(&stage_start);
         cudaError_t err_end = cudaEventCreate(&stage_end);
         if (err_start == cudaSuccess && err_end == cudaSuccess) {
@@ -2802,7 +2817,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             cudaEvent_t* metadata_start_events = nullptr;
             cudaEvent_t* metadata_end_events = nullptr;
             bool* block_trace_ready = nullptr;
-            if (timing_enabled) {
+            if (event_timing_enabled) {
                 if (ensure_hfbdiag_queue_timing_event_cache(nb)) {
                     build_start_events = h_hfbdiag_queue_build_start_events_cached;
                     build_end_events = h_hfbdiag_queue_build_end_events_cached;
@@ -3016,7 +3031,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     return;
                 }
 
-                if (timing_enabled) {
+                if (event_timing_enabled) {
                     cudaError_t err = cudaSuccess;
                     err = cudaEventCreate(&build_start_events[lane]);
                     if (err == cudaSuccess) err = cudaEventCreate(&build_end_events[lane]);
@@ -3181,10 +3196,12 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         }
         if (hfb314_profile_enabled) {
             hfb314_gpu_profile_report("hfb314_hfbdiag_total_wall", nb, lane_count, wall_ms / 1000.0);
-            hfb314_gpu_profile_report("hfb314_hfbdiag_device_path", nb, lane_count, (double)device_path_ms_total / 1000.0);
-            hfb314_gpu_profile_report("hfb314_hfbdiag_build_device", nb, lane_count, (double)build_ms_total / 1000.0);
-            hfb314_gpu_profile_report("hfb314_hfbdiag_solve_device", nb, lane_count, (double)solve_ms_total / 1000.0);
-            hfb314_gpu_profile_report("hfb314_hfbdiag_metadata_device", nb, lane_count, (double)metadata_ms_total / 1000.0);
+            if (event_timing_enabled) {
+                hfb314_gpu_profile_report("hfb314_hfbdiag_device_path", nb, lane_count, (double)device_path_ms_total / 1000.0);
+                hfb314_gpu_profile_report("hfb314_hfbdiag_build_device", nb, lane_count, (double)build_ms_total / 1000.0);
+                hfb314_gpu_profile_report("hfb314_hfbdiag_solve_device", nb, lane_count, (double)solve_ms_total / 1000.0);
+                hfb314_gpu_profile_report("hfb314_hfbdiag_metadata_device", nb, lane_count, (double)metadata_ms_total / 1000.0);
+            }
             hfb314_gpu_profile_report("hfb314_hfbdiag_info_copy", nb, lane_count, (double)info_copy_ms / 1000.0);
             hfb314_gpu_profile_report("hfb314_hfbdiag_host_submit", nb, lane_count, submit_ms_total / 1000.0);
             hfb314_gpu_profile_report("hfb314_hfbdiag_sync_copy", nb, lane_count, sync_copy_ms_total / 1000.0);

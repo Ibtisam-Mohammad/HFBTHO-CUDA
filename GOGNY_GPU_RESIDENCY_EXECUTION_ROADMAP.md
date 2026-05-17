@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 11:35 UTC
+Last updated: 2026-05-17 11:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest current-source localization result: HFB-804 rejects an attempted
+Latest instrumentation/source-control result: HFB-805 adds an explicit
+`HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS=1` gate for deep per-block HFBdiag CUDA
+event timing. Normal `HFBTHO_HFB314_TIMING_PROFILE=1` still reports HFBdiag
+wall/submit/sync timing, but it no longer emits build/solve/metadata device
+event labels unless the new gate is set. This is accepted only as
+instrumentation hygiene: the normal Cr50 D1S no-Coulomb audit remains
+row-identical to HFB-804 (`62/62`, final-observable diff `3.195419e-08`,
+sustained GPU, `H2D/D2H=0.795/0.812 MiB`) and the profiled runs did not show a
+runtime speedup. Compatibility is preserved: the explicit gate restores the
+detailed `hfb314_hfbdiag_solve_device`, `device_path`, `build_device`, and
+`metadata_device` labels. Rejected HFB-805 probes: a `kl<=32` static-ALambda
+launch was row-safe but slower (`0.060996 s` versus HFB-802 `0.055500 s`), and
+HFBdiag stream8 was row-safe but slower (`12.9 s`). Evidence:
+`metadata/hfb805_hfbdiag_profile_event_gate.json`.
+
+Previous current-source localization result: HFB-804 rejects an attempted
 CUDA-side pinned staging packet for `densit.ro_with_norm_sums`: the Fortran
 mirror is already allocated through `gpu_allocate_pinned_double`, and the
 extra host copy preserved rows but did not beat HFB-802 timings

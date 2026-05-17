@@ -2874,6 +2874,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call ALambda_gpu_zero_temp", solver)
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
+    def test_hfb314_hfbdiag_profile_device_events_are_explicit(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS", hfbdiag)
+        self.assertIn(
+            "const bool event_timing_enabled = trace_enabled || launch_gap_trace_enabled || hfb314_device_events_enabled;",
+            hfbdiag,
+        )
+        self.assertIn("if (event_timing_enabled) {", hfbdiag)
+        self.assertIn("if (hfb314_profile_enabled) {", hfbdiag)
+        self.assertLess(
+            hfbdiag.index("if (hfb314_profile_enabled) {"),
+            hfbdiag.index("if (event_timing_enabled) {\n                hfb314_gpu_profile_report(\"hfb314_hfbdiag_device_path\""),
+        )
+
     def test_qp_alambda_zero_temp_reduction_reuses_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_alambda_zero_temp_reduction(", 1)[1].split(

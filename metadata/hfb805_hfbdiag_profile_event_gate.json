@@ -1,0 +1,139 @@
+{
+  "id": "HFB-805",
+  "title": "Gate deep HFBdiag CUDA event timing behind an explicit HFB-314 profile switch",
+  "date_utc": "2026-05-17",
+  "classification": "accepted instrumentation source change; no production residency or speedup promotion",
+  "summary": "HFB-314 timing profile runs no longer force per-block HFBdiag CUDA build/solve/metadata event timing by default. The detailed HFBdiag device-event labels are now emitted only when HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS=1 is set. Normal production paths are unchanged because the new switch is consulted only inside the HFB-314 timing/profile branch.",
+  "physics_contract": {
+    "unchanged": [
+      "HFBdiag matrix construction and cuSOLVER calls",
+      "QP metadata contents and publication order",
+      "density/local-field/Broyden fixed-point ownership",
+      "all production behavior when HFBTHO_HFB314_TIMING_PROFILE is unset"
+    ],
+    "not_claimed": [
+      "HFB-108 publication promotion",
+      "small-D1S no-Coulomb density/local-field residency",
+      "production runtime speedup",
+      "row-tail repair"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Adds HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS and separates low-overhead HFB-314 wall/submit/sync profile timing from detailed CUDA event timing for HFBdiag build/solve/metadata phases."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS as audit telemetry."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "summary": "Registers the new switch as manual validation/audit infrastructure, not campaign-default evidence."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds structural coverage that detailed HFBdiag event labels require the explicit device-events gate."
+    }
+  ],
+  "validation": {
+    "static_and_policy": [
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb314_hfbdiag_profile_device_events_are_explicit tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_static_alambda_zero_temp_fused_oneblock_packet_is_guarded",
+        "status": "passed",
+        "tests": 2,
+        "elapsed": "0:00.40",
+        "maxrss_kb": 32760
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && python3 -m json.tool tools/gogny_env_switch_registry.json >/dev/null && git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 208,
+        "elapsed": "0:03.30",
+        "maxrss_kb": 25612
+      }
+    ],
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:28.99",
+      "maxrss_kb": 675192,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "normal_profile_gate_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb805_hfbdiag_profile_gate_normal_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb805_hfbdiag_profile_gate_normal_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "elapsed_sec": 12.1,
+      "wrapper_elapsed": "0:13.61",
+      "wrapper_maxrss_kb": 364004,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "row_compare_to_hfb804": "current_rows_physics.txt identical",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.237851,
+      "final_observable_diff_vs_cpu": "3.195419e-08",
+      "overall_max_abs_diff_vs_cpu": "3.195e-08",
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:30x/0.733MiB/0.108267s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.732MiB/0.002000s",
+        "D2H:hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet:931x/0.036MiB/0.070376s"
+      ],
+      "error_scan": "clean for fatal/CUDA/cuSOLVER/cuBLAS/NaN/STOP markers"
+    },
+    "light_hfb314_profile_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb805_hfb314_light_profile_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb805_hfb314_light_profile_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "elapsed_sec": 14.7,
+      "wrapper_elapsed": "0:16.45",
+      "wrapper_maxrss_kb": 366272,
+      "rows": "62/62",
+      "row_compare_to_hfb804": "current_rows_physics.txt identical",
+      "profile_shape": "hfb314_hfbdiag_total_wall/host_submit/sync_copy retained; hfb314_hfbdiag_device_path/build_device/solve_device/metadata_device absent by default",
+      "gpu_profile_top": [
+        "hfb314_iter_total_wall:12.928s/61x",
+        "hfb314_hfbdiag_driver_wall:9.673s/61x",
+        "hfb314_hfbdiag_total_wall:7.458558s/891x",
+        "hfb314_hfbdiag_host_submit:7.336998s/891x"
+      ],
+      "assessment": "Correct and lower-detail, but not measured faster than the prior current-source profile; do not claim speedup."
+    },
+    "deep_hfb314_device_events_profile_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb805_hfb314_device_events_profile_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb805_hfb314_device_events_profile_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "elapsed_sec": 15.4,
+      "wrapper_elapsed": "0:17.11",
+      "rows": "62/62",
+      "row_compare_to_hfb804": "current_rows_physics.txt identical",
+      "gpu_profile_top": [
+        "hfb314_hfbdiag_solve_device:13.903038s/891x",
+        "hfb314_iter_total_wall:13.721s/61x",
+        "hfb314_hfbdiag_driver_wall:10.601s/61x",
+        "hfb314_hfbdiag_device_path:2.642986s/891x"
+      ],
+      "assessment": "Compatibility run: explicit gate restores detailed HFBdiag CUDA event labels. It is a diagnostic mode and is not speedup evidence."
+    }
+  },
+  "rejected_hypotheses": [
+    {
+      "hypothesis": "Further narrow static ALambda one-block launch to 32 threads for kl <= 32",
+      "run_dir": "audit_runs/hfb805_static_alambda_threads32_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "result": "Rejected. Rows stayed 62/62 and row-identical to HFB-804/HFB-802, but hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet was 0.060996s versus accepted HFB-802 0.055500s."
+    },
+    {
+      "hypothesis": "Use HFBdiag stream count 8 for the small-D1S no-Coulomb case",
+      "run_dir": "audit_runs/hfb805_hfbdiag_stream8_probe_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "result": "Rejected. Rows stayed 62/62, but solver elapsed was 12.9s, worse than the current default-stream validation run in this batch."
+    }
+  ],
+  "publication_assessment": "HFB-805 is useful for preventing profiling-mode evidence from being confused with production bottlenecks, but it does not advance full Gogny residency. HFB-108 remains blocked by the first-30 small-D1S density/local-field CPU authority and the coherent fixed-point transaction boundary.",
+  "next_target": "Return to source-level residency work: either prove a row-safe device-owned first-30 D1S density/local-field producer, or move to another Gogny branch where the next measured transfer owner can be removed without changing strict physics behavior."
+}

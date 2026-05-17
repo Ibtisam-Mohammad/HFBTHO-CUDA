@@ -140,6 +140,11 @@
       "owner": "profile_extra_env",
       "note": "Timing-profile telemetry emitted by the icou=-4 Coulomb-Gaussian resident candidate profile."
     },
+    "HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS": {
+      "status": "audit-infrastructure",
+      "owner": "manual_validation_env",
+      "note": "HFB-805 explicit deep HFBdiag CUDA event timing for HFB-314 profile runs; omitted by normal profiles unless detailed device build/solve/metadata timings are required."
+    },
     "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER": {
       "status": "experimental-opt-in",
       "owner": "profile_extra_env",

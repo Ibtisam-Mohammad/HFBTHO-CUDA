@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-804 refreshes the current-source small-D1S
+Latest compact update: HFB-805 separates low-overhead HFB-314 HFBdiag timing
+from deep per-block CUDA event timing. `HFBTHO_HFB314_TIMING_PROFILE=1` now
+keeps HFBdiag wall/submit/sync labels without emitting device build/solve/
+metadata event labels unless `HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS=1` is set.
+This is accepted as instrumentation hygiene only: normal Cr50 D1S no-Coulomb
+production behavior stays row-identical to HFB-804 (`62/62`, final-observable
+diff `3.195419e-08`, sustained GPU, `H2D/D2H=0.795/0.812 MiB`), but the
+profile runs did not show a speedup. The rejected HFB-805 side probes are a
+32-thread static-ALambda launch (`0.060996 s`, worse than HFB-802
+`0.055500 s`) and HFBdiag stream8 (`12.9 s`, worse than the default-stream
+run in this batch). Evidence:
+`metadata/hfb805_hfbdiag_profile_event_gate.json`.
+
+Previous compact update: HFB-804 refreshes the current-source small-D1S
 no-Coulomb scalar trajectory and rejects redundant density-copy staging. The
 accepted density mirror host packet is already pinned through
 `gpu_allocate_pinned_double`; a CUDA-side pinned staging copy preserved rows
