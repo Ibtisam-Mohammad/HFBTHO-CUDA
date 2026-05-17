@@ -1,0 +1,170 @@
+{
+  "id": "HFB-816",
+  "title": "Parallelize thermal fused static-ALambda shared-cache fill",
+  "date_utc": "2026-05-17",
+  "summary": "The guarded finite-temperature D1S fused static-observable plus ALambda packet now populates its shared pn/eqp/er/dr cache in parallel before the existing serial static metadata pass. The static sum_norm, emin, alnorm, and entropy accumulation order is preserved, while the HFB-815 parallel Newton sn/dez/dfz reductions reuse the cache. The host-visible seven-double packet contract is unchanged.",
+  "decision": "Accept as source-default finite-temperature throughput cleanup for the existing guarded D1S thermal residency envelope. This is not HFB-108 promotion because zero-temperature small-D1S no-Coulomb remains blocked by the density/local-field source-authority boundary.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Moves pn/eqp/er/dr shared-cache initialization in k_qp_static_thermal_alambda_solve_parallel_packet from thread 0 to a strided block-wide fill, then keeps the static metadata loop serial over the shared cache. The audit label is now hfb816.qp_static_alambda_thermal_cachefill_packet."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extends structural coverage to require the parallel cache-fill loop before the serial thread-0 static metadata pass and checks the HFB-816 audit label."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Records HFB-816 as the current source-level cleanup and keeps HFB-108 blocked on the D1S density/local-field boundary."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Adds the HFB-816 concise milestone summary."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "pass",
+      "elapsed": "0:05.02",
+      "maxrss_kb": 198528,
+      "notes": "Fresh GPU rebuild after touching hfbtho_gpu_reductions.cu."
+    },
+    "unit_tests": [
+      {
+        "command": "/usr/bin/time -v env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_thermal_cpu_order_reductions_reuse_cached_packet",
+        "result": "pass",
+        "tests": 1,
+        "elapsed": "0:00.39",
+        "maxrss_kb": 32848
+      },
+      {
+        "command": "/usr/bin/time -v env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "pass",
+        "tests": 210,
+        "elapsed": "0:03.03",
+        "maxrss_kb": 25448
+      }
+    ],
+    "marker_scan": "No CUDA/cuSOLVER/cuBLAS/NaN/fatal/error/STOP markers found in the accepted HFB-816 thermal runs or the zero-temperature D1S no-Coulomb guard run.",
+    "discarded_preflight": "An initial HFB-816 T=1.5 harness attempt used a relative --exe path and failed before solver execution with no physics output. Final validation uses the absolute executable path."
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "run": "audit_runs/hfb816_thermal_cachefill_label_t15_20260517",
+      "reference_root": "audit_runs/hfb815_thermal_parallel_packet_t15_r2_20260517/gpu-audit",
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "energy": -538.912328,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.0,
+      "gpu_mean_util_pct": 64.6,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib_range": "3489..3714",
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 2,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.037,
+      "transfer_time_sec": 0.120366,
+      "packet": "hfb816.qp_static_alambda_thermal_cachefill_packet 202x/0.011 MiB/0.078030 s",
+      "hfb815_packet_seconds": 0.091989,
+      "hfb815_transfer_time_sec": 0.130268,
+      "wrapper": {
+        "elapsed": "0:07.79",
+        "maxrss_kb": 360700
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "run": "audit_runs/hfb816_thermal_cachefill_label_t30_20260517",
+      "reference_root": "audit_runs/hfb815_thermal_parallel_packet_t30_20260517/gpu-audit",
+      "solver_status": "ended_without_errors",
+      "rows": "29/29",
+      "energy": -515.114182,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.9,
+      "gpu_mean_util_pct": 61.8,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_mib_range": "3489..3714",
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 2,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.035,
+      "transfer_time_sec": 0.117447,
+      "packet": "hfb816.qp_static_alambda_thermal_cachefill_packet 173x/0.009 MiB/0.079197 s",
+      "hfb815_packet_seconds": 0.101216,
+      "hfb815_transfer_time_sec": 0.13858,
+      "wrapper": {
+        "elapsed": "0:07.15",
+        "maxrss_kb": 358700
+      }
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "run": "audit_runs/hfb816_thermal_cachefill_label_ca48_20260517",
+      "reference_root": "audit_runs/hfb815_thermal_parallel_packet_ca48_20260517/gpu-audit",
+      "solver_status": "ended_without_errors",
+      "rows": "34/34",
+      "energy": -495.609384,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.0,
+      "gpu_mean_util_pct": 66.4,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib_range": "3489..3769",
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 2,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.095,
+      "transfer_time_sec": 0.125719,
+      "packet": "hfb816.qp_static_alambda_thermal_cachefill_packet 294x/0.016 MiB/0.084996 s",
+      "hfb815_packet_seconds": 0.10917,
+      "hfb815_transfer_time_sec": 0.152041,
+      "wrapper": {
+        "elapsed": "0:09.18",
+        "maxrss_kb": 359912
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb816_thermal_cachefill_label_nocoul_guard_20260517",
+      "reference_root": "audit_runs/hfb815_thermal_parallel_packet_nocoul_guard_20260517/gpu-audit",
+      "purpose": "zero-temperature D1S no-Coulomb guard; thermal cache-fill path should be inactive",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.1,
+      "gpu_mean_util_pct": 73.7,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib_range": "3491..4367",
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 2,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.236806,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB/0.106426 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB/0.004000 s",
+        "D2H hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet 931x/0.036 MiB/0.067749 s"
+      ],
+      "wrapper": {
+        "elapsed": "0:13.38",
+        "maxrss_kb": 367712
+      }
+    }
+  ],
+  "physics_interpretation": "HFB-816 changes only the cache-fill work distribution before the guarded thermal ALambda Newton solve. Static thermal metadata still follows the previous serial order and all tested finite-temperature final observables are bitwise identical to the HFB-815 GPU references. The zero-temperature D1S no-Coulomb guard is unchanged; HFB-108 remains blocked by the coherent density/local-field/Broyden source-authority problem."
+}

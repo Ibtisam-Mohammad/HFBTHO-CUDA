@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 13:54 UTC
+Last updated: 2026-05-17 14:03 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level cleanup: HFB-815 parallelizes the repeated Newton
+Latest source-level cleanup: HFB-816 parallelizes the shared-cache fill inside
+the guarded finite-temperature D1S fused static-observable plus ALambda packet.
+Each thread now loads its `pn/eqp/er/dr` entries into shared memory, while
+thread 0 still performs the static `sum_norm`, `emin`, `alnorm`, and `entropy`
+accumulation in the prior serial order. The host-visible seven-double packet
+contract is unchanged and the audit label is now
+`hfb816.qp_static_alambda_thermal_cachefill_packet`. Validation: focused
+thermal policy passes, full policy is `210/210`, GPU rebuild passes in
+`0:05.02`, Cr50 D1S T=1.5 is exact against HFB-815 at `31/31`, Cr50 D1S
+T=3.0 is exact at `29/29`, and Ca48 D1S weak-pairing T=0.5 is exact at
+`34/34`. All three runs have zero final-observable diff, sustained GPU, and
+no CUDA/cuSOLVER/NaN/fatal markers. Packet seconds improve from HFB-815
+`0.091989/0.101216/0.109170 s` to `0.078030/0.079197/0.084996 s`; total
+audited transfer time improves from HFB-815 `0.130268/0.138580/0.152041 s`
+to `0.120366/0.117447/0.125719 s`. The zero-temperature Cr50 D1S no-Coulomb
+guard remains exact against HFB-815 at `62/62` with the same dominant
+`densit.ro_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device` boundary. Evidence:
+`metadata/hfb816_thermal_cachefill_packet.json`.
+
+Previous source-level cleanup: HFB-815 parallelizes the repeated Newton
 `sn/dez/dfz` reductions inside the guarded finite-temperature D1S fused
 static-observable plus ALambda packet. The static thermal metadata
 (`sum_norm`, `emin`, `alnorm`, and `entropy`) is still computed in the original

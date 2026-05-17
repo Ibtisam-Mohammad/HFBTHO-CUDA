@@ -3024,6 +3024,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("out_vals[3] = h_qp_cpu_order_reduction_out_cached[3];", static_body)
         self.assertIn("const size_t count = 7;", fused_body)
         self.assertIn("THERMAL_ALAMBDA_SHARED_KL_MAX", reductions)
+        parallel_kernel = reductions.split("k_qp_static_thermal_alambda_solve_parallel_packet", 1)[1].split(
+            "__global__ void k_qp_selected_blocking_scalar", 1
+        )[0]
+        self.assertIn("for (int i = tid; i < kl; i += blockDim.x)", parallel_kernel)
+        self.assertIn("const double pn = pn_cache[i];", parallel_kernel)
+        self.assertIn("const double eqp = eqp_cache[i];", parallel_kernel)
+        self.assertLess(
+            parallel_kernel.index("for (int i = tid; i < kl; i += blockDim.x)"),
+            parallel_kernel.index("if (tid == 0)"),
+        )
         self.assertIn("int threads = 256;", fused_body)
         self.assertIn("if (kl <= 64) {", fused_body)
         self.assertIn("threads = 64;", fused_body)
@@ -3036,7 +3046,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cache_qp_invariants", reductions)
         self.assertNotIn("k_qp_static_thermal_reduction_cpu_order<<<1, 1>>>", fused_body)
         self.assertNotIn("k_qp_alambda_thermal_solve_cpu_order<<<1, 1>>>", fused_body)
-        self.assertIn("hfb815.qp_static_alambda_thermal_parallel_packet", fused_body)
+        self.assertIn("hfb816.qp_static_alambda_thermal_cachefill_packet", fused_body)
         self.assertIn("for (int i = 0; i < 7; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];", fused_body)
         self.assertIn("const size_t count = 2;", alambda_body)
         self.assertIn("hfbdiag.qp_alambda_thermal_cpu_order_packet", alambda_body)

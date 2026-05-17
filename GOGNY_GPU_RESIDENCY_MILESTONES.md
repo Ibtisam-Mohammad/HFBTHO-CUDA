@@ -10,7 +10,26 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest throughput update: HFB-815 parallelizes the repeated Newton
+Latest throughput update: HFB-816 parallelizes the shared-cache fill in the
+guarded finite-temperature D1S fused static-observable plus ALambda packet.
+The `pn/eqp/er/dr` cache is now populated by all threads before thread 0
+performs the same serial static metadata pass, so `sum_norm`, `emin`,
+`alnorm`, and `entropy` keep the prior order while the repeated Newton
+reductions still use the HFB-815 parallel packet. The host-visible seven-double
+packet contract is unchanged, and the hot packet label is now
+`hfb816.qp_static_alambda_thermal_cachefill_packet`. Validation: focused
+policy passes, full policy is `210/210`, GPU rebuild passes in `0:05.02`, and
+Cr50 D1S no-Coulomb T=1.5, Cr50 D1S no-Coulomb T=3.0, and Ca48 D1S
+weak-pairing T=0.5 remain exact against HFB-815 GPU thermal references at
+`31/31`, `29/29`, and `34/34` rows with zero final-observable diff. Packet
+seconds improve from HFB-815 `0.091989/0.101216/0.109170 s` to
+`0.078030/0.079197/0.084996 s`; total audited transfer time drops to
+`0.120366/0.117447/0.125719 s`. The zero-temperature Cr50 D1S no-Coulomb
+guard remains exact against HFB-815 at `62/62` with the same
+density/local-field blocker. Evidence:
+`metadata/hfb816_thermal_cachefill_packet.json`.
+
+Previous throughput update: HFB-815 parallelizes the repeated Newton
 `sn/dez/dfz` reductions inside the guarded finite-temperature D1S fused
 static-observable plus ALambda packet, while preserving the original serial
 static metadata pass for `sum_norm`, `emin`, `alnorm`, and `entropy`. The

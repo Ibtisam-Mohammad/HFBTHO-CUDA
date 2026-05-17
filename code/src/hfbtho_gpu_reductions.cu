@@ -3676,6 +3676,18 @@ __global__ void k_qp_static_thermal_alambda_solve_parallel_packet(int kl, int bl
 
     const int tid = threadIdx.x;
 
+    for (int i = tid; i < kl; i += blockDim.x) {
+        const double pn = d_pn_all[i];
+        const double eqp = d_qp_eval_all[i];
+        const double ela = eqp * (1.0 - 2.0 * pn);
+
+        pn_cache[i] = pn;
+        eqp_cache[i] = eqp;
+        er_cache[i] = ela + al_ref;
+        dr_cache[i] = sqrt(fabs(eqp * eqp - ela * ela));
+    }
+    __syncthreads();
+
     if (tid == 0) {
         double sum_norm = 0.0;
         double emin = 1.0e300;
@@ -3683,15 +3695,9 @@ __global__ void k_qp_static_thermal_alambda_solve_parallel_packet(int kl, int bl
         double entropy = 0.0;
 
         for (int i = 0; i < kl; ++i) {
-            const double pn = d_pn_all[i];
-            const double eqp = d_qp_eval_all[i];
-            const double ela = eqp * (1.0 - 2.0 * pn);
+            const double pn = pn_cache[i];
+            const double eqp = eqp_cache[i];
             double fT = 0.0;
-
-            pn_cache[i] = pn;
-            eqp_cache[i] = eqp;
-            er_cache[i] = ela + al_ref;
-            dr_cache[i] = sqrt(fabs(eqp * eqp - ela * ela));
 
             if (temper > 1.0e-12) {
                 fT = 0.5 * (1.0 - tanh(0.5 * eqp / temper));
@@ -5976,7 +5982,7 @@ extern "C" {
                     cudaGetErrorString(err));
             return;
         }
-        gpu_transfer_audit_print_c("D2H", "hfb815.qp_static_alambda_thermal_parallel_packet",
+        gpu_transfer_audit_print_c("D2H", "hfb816.qp_static_alambda_thermal_cachefill_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
 
         for (int i = 0; i < 7; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];
