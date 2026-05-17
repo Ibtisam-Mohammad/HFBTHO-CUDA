@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-850 extends the HFB-846 no-`emin`
+Latest D1S source-level update: HFB-851 repairs the Gogny Broyden shadow
+range diagnostic by separating history warmup from report-window emission.
+The previous range-only gate could cold-start `broyden_min_shadow` at
+iteration 30 and segfault because its saved Broyden history is initialized
+only at iteration 1. The repaired diagnostic rebuilds cleanly in `1:12.92`,
+policy is `226/226`, validation hygiene is `26/26`, env-switch registry is
+`6/6`, planner profiles are `11/11`, and the default Cr50 D1S `icou=-4`
+guard remains unchanged at `45/45` rows with `H2D/D2H=1.014/1.042 MiB`.
+The unsafe tail13 mirror-none/device-field discriminator now completes without
+the old SIGSEGV and reports CPU-shadow/GPU Broyden max deltas from
+`2.316e-22` to `1.735e-18` over iterations 30-34, with matching mix decisions.
+It still remains row-rejected at `41/45`, so HFB-108 is still blocked; the
+evidence shifts the next source target back to density/local-field or
+fixed-point feedback authority before Broyden. Evidence:
+`metadata/hfb851_broyden_shadow_range_history.json`.
+
+Previous D1S source-level update: HFB-850 extends the HFB-846 no-`emin`
 ALambda packet to the guarded HFB-849 small-D1S `icou=-5` final compact-AK
 path. Cr50 D1S `icou=-5` stays exact at `29/29` rows with row max-abs diff
 `0`, energy diff `0`, and final-observable/component diff `8.981260e-12`;

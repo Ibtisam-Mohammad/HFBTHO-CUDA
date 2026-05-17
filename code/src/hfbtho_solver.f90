@@ -16932,7 +16932,7 @@ Contains
     Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
                                  hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
                                  set_gogny_large_gpu_field_runtime_active, &
-                                 gogny_broyden_shadow_is_enabled, gogny_broyden_shadow_target_iteration, &
+                                 gogny_broyden_shadow_history_active, gogny_broyden_shadow_in_range, &
                                  gogny_broyden_shadow_report, read_wel_broyden_trace_in_range, &
                                  read_wel_upstream_trace_in_range, &
                                  read_wel_broyden_trace_state_report, read_wel_broyden_trace_delta_report, &
@@ -17063,6 +17063,7 @@ Contains
     Character(Len=24) :: gogny_field_source_label
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
+    Logical :: report_gogny_broyden_shadow
     Logical :: read_wel_broyden_trace_active
     Logical :: read_wel_device_broyden_active
     Logical :: read_wel_full_device_loop_active
@@ -17164,6 +17165,7 @@ Contains
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
+    report_gogny_broyden_shadow = .False.
     read_wel_broyden_trace_active = .False.
     read_wel_device_broyden_active = .False.
     read_wel_full_device_loop_active = .False.
@@ -20053,7 +20055,8 @@ Contains
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
              End If
           End If
-          do_gogny_broyden_shadow = gogny_broyden_shadow_is_enabled()
+          do_gogny_broyden_shadow = gogny_broyden_shadow_history_active(iiter)
+          report_gogny_broyden_shadow = gogny_broyden_shadow_in_range(iiter)
           If(do_gogny_broyden_shadow) Then
              Block
                 Use Iso_C_Binding
@@ -20149,7 +20152,7 @@ Contains
                   gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
                   brin_h2d_after_cpu_mix, gpu_broyden_used)
           End If
-          If(do_gogny_broyden_shadow .And. iiter == gogny_broyden_shadow_target_iteration()) Then
+          If(report_gogny_broyden_shadow) Then
              Block
                 Use Iso_C_Binding
                 Use HFBTHO_GPU, Only : gpu_get_matrix_d2h

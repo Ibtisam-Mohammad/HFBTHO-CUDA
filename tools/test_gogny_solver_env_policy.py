@@ -963,6 +963,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("vn = gpu_field_shadow(:, 1)", solver)
         self.assertIn("ro = trace_ro_save", solver)
 
+    def test_gogny_broyden_shadow_uses_iteration_range(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+
+        self.assertIn("HFBTHO_GOGNY_BROYDEN_ITER_END", utilities)
+        self.assertIn("gogny_broyden_shadow_end_iteration", utilities)
+        self.assertIn("gogny_broyden_shadow_history_active", utilities)
+        self.assertIn("gogny_broyden_shadow_in_range", utilities)
+        self.assertIn("do_gogny_broyden_shadow = gogny_broyden_shadow_history_active(iiter)", solver)
+        self.assertIn("report_gogny_broyden_shadow = gogny_broyden_shadow_in_range(iiter)", solver)
+        self.assertIn("If(do_gogny_broyden_shadow) Then", solver)
+        self.assertIn("If(report_gogny_broyden_shadow) Then", solver)
+        self.assertNotIn("iiter == gogny_broyden_shadow_target_iteration()", solver)
+        self.assertIn("GOGNY_BROYDEN_ITER_END", policy)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

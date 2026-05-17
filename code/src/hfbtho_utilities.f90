@@ -257,6 +257,7 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_broyden_shadow_initialized = .False.
   Logical, Save :: gogny_broyden_shadow_enabled = .False.
   Integer(ipr), Save :: gogny_broyden_shadow_iteration = 2
+  Integer(ipr), Save :: gogny_broyden_shadow_end_iteration = 2
   Logical, Save :: gogny_residual_point_trace_initialized = .False.
   Logical, Save :: gogny_residual_point_trace_enabled = .False.
   Integer(ipr), Save :: gogny_residual_point_trace_idx_value = 1
@@ -2001,8 +2002,14 @@ Contains
     If(gogny_broyden_shadow_initialized) Return
     gogny_broyden_shadow_enabled = .False.
     gogny_broyden_shadow_iteration = 2
+    gogny_broyden_shadow_end_iteration = 2
     Call load_rkak_golden_logical_env('HFBTHO_GOGNY_BROYDEN_SHADOW', gogny_broyden_shadow_enabled)
     Call load_rkak_golden_integer_env('HFBTHO_GOGNY_BROYDEN_ITER', gogny_broyden_shadow_iteration)
+    gogny_broyden_shadow_end_iteration = gogny_broyden_shadow_iteration
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_BROYDEN_ITER_END', gogny_broyden_shadow_end_iteration)
+    If(gogny_broyden_shadow_iteration < 1) gogny_broyden_shadow_iteration = Huge(0_ipr)
+    If(gogny_broyden_shadow_end_iteration < gogny_broyden_shadow_iteration) &
+         gogny_broyden_shadow_end_iteration = gogny_broyden_shadow_iteration
     gogny_broyden_shadow_initialized = .True.
   End Subroutine init_gogny_broyden_shadow
   !=======================================================================
@@ -2019,6 +2026,28 @@ Contains
     Call init_gogny_broyden_shadow()
     gogny_broyden_shadow_target_iteration = gogny_broyden_shadow_iteration
   End Function gogny_broyden_shadow_target_iteration
+  !=======================================================================
+  !> Whether the large Gogny GPU-Broyden shadow report is active for iteration
+  !=======================================================================
+  Logical Function gogny_broyden_shadow_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gogny_broyden_shadow()
+    gogny_broyden_shadow_in_range = gogny_broyden_shadow_enabled .And. &
+         iteration >= gogny_broyden_shadow_iteration .And. &
+         iteration <= gogny_broyden_shadow_end_iteration
+  End Function gogny_broyden_shadow_in_range
+  !=======================================================================
+  !> Whether the Broyden shadow history must be advanced for this iteration
+  !=======================================================================
+  Logical Function gogny_broyden_shadow_history_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gogny_broyden_shadow()
+    gogny_broyden_shadow_history_active = gogny_broyden_shadow_enabled .And. &
+         gogny_broyden_shadow_iteration < Huge(0_ipr) .And. &
+         iteration >= 1 .And. iteration <= gogny_broyden_shadow_end_iteration
+  End Function gogny_broyden_shadow_history_active
   !=======================================================================
   !> Report CPU-shadow vs GPU Broyden differences
   !=======================================================================

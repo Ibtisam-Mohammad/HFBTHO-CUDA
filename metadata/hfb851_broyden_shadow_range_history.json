@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-851",
+  "title": "Range-capable Gogny Broyden shadow with history warmup",
+  "created_utc": "2026-05-17T21:31:44Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "27c31ea41b1dc2d7838c4f0a1d9a1be549af45c3",
+  "classification": "accepted-diagnostic-blocker-localization",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is a default-off diagnostic source fix used to classify the Cr50 D1S icou=-4 full-residency blocker without changing production defaults.",
+  "source_changes": [
+    "Added HFBTHO_GOGNY_BROYDEN_ITER_END and an inclusive report-range predicate for the Gogny Broyden shadow diagnostic.",
+    "Added gogny_broyden_shadow_history_active(iteration), because broyden_min_shadow owns saved Broyden history and must be advanced from the first active iteration through the requested report-window end.",
+    "Updated gamdel so pre-Broyden CPU-shadow history advances through the configured end iteration, while post-Broyden GPU-vs-CPU comparison reports are emitted only inside the requested iteration range.",
+    "Updated solver environment policy coverage and static tests for the new range/history split."
+  ],
+  "physics_interpretation": {
+    "diagnostic_question": "Does the unsafe tail13 mirror-none/device-field path diverge because the GPU Broyden update differs from a CPU-order Broyden update when fed the same brout/brin vectors?",
+    "answer": "No. With history warmup enabled, CPU-shadow Broyden and GPU Broyden agree at roundoff over iterations 30-34 while the unsafe tail path remains row-rejected. This points away from Broyden update algebra as the first divergence producer and back toward density/local-field source authority or fixed-point feedback before Broyden.",
+    "promotion_status": "Rejected as promotion evidence because the tail13 path is still near-threshold-tail row-rejected at 41/45 rows."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:12.92",
+    "maxrss_kb": 687860,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "226/226 OK",
+    "validation_hygiene": "26/26 OK",
+    "env_switch_registry": "6/6 OK",
+    "planner_profiles": "11/11 OK",
+    "json_policy_syntax": "OK"
+  },
+  "runs": {
+    "default_icoum4_guard": {
+      "path": "audit_runs/hfb851_icoum4_default_guard_rerun_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "elapsed_sec": 8.7,
+      "wall_elapsed": "0:11.04",
+      "maxrss_kb": 373392,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_samples": 30,
+      "gpu_active_pct": 96.7,
+      "gpu_active10_pct": 86.7,
+      "gpu_mean_util_pct": 68.7,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 4,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042,
+      "transfer_time_sec": 0.266612,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB"
+      ]
+    },
+    "tail13_broyden_shadow_range": {
+      "path": "audit_runs/hfb851_tail13_broyden_shadow_rerun_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "env": {
+        "HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT": "0",
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK": "1",
+        "HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START": "13",
+        "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER": "1",
+        "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER": "1",
+        "HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE": "1",
+        "HFBTHO_HFB581_D1S_TAIL_MIRROR_NONE_START": "13",
+        "HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD": "1",
+        "HFBTHO_HFB580_D1S_TAIL_DEVICE_FIELD_START": "13",
+        "HFBTHO_GOGNY_BROYDEN_SHADOW": "1",
+        "HFBTHO_GOGNY_BROYDEN_ITER": "30",
+        "HFBTHO_GOGNY_BROYDEN_ITER_END": "34",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1"
+      },
+      "elapsed_sec": 8.3,
+      "wall_elapsed": "0:10.73",
+      "maxrss_kb": 377676,
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail:first_mismatch=33,row_delta=4,tail_si=1e-08,final_payload_diff=0",
+      "energy_diff": 0,
+      "final_observable_diff": 1.89209e-09,
+      "gpu_shape": "sustained",
+      "gpu_samples": 29,
+      "gpu_active_pct": 96.6,
+      "gpu_active10_pct": 86.2,
+      "gpu_mean_util_pct": 65.9,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 4,
+      "transfer_h2d_mib": 0.062,
+      "transfer_d2h_mib": 0.086,
+      "transfer_time_sec": 0.084255,
+      "broyden_shadow_reports": [
+        {
+          "iteration": 30,
+          "max_abs_delta": 2.316106e-22,
+          "idx": 1175,
+          "cpu_si": 1.694507e-08,
+          "gpu_si": 1.694507e-08,
+          "cpu_mix": "B",
+          "gpu_mix": "B"
+        },
+        {
+          "iteration": 31,
+          "max_abs_delta": 2.710505e-20,
+          "idx": 3569,
+          "cpu_si": 2.448905e-08,
+          "gpu_si": 2.448905e-08,
+          "cpu_mix": "B",
+          "gpu_mix": "B"
+        },
+        {
+          "iteration": 32,
+          "max_abs_delta": 1.734723e-18,
+          "idx": 268,
+          "cpu_si": 1.786259e-08,
+          "gpu_si": 1.786259e-08,
+          "cpu_mix": "B",
+          "gpu_mix": "B"
+        },
+        {
+          "iteration": 33,
+          "max_abs_delta": 5.988788e-21,
+          "idx": 2216,
+          "cpu_si": 2.290974e-09,
+          "gpu_si": 2.290974e-09,
+          "cpu_mix": "B",
+          "gpu_mix": "B"
+        },
+        {
+          "iteration": 34,
+          "max_abs_delta": 4.336809e-19,
+          "idx": 4029,
+          "cpu_si": 9.07351e-09,
+          "gpu_si": 9.07351e-09,
+          "cpu_mix": "B",
+          "gpu_mix": "B"
+        }
+      ],
+      "classification": "diagnostic completed without the previous SIGSEGV, but the unsafe full-residency tail remains row-rejected and is not publication-promotable"
+    },
+    "iter2_shadow_wiring_probe": {
+      "path": "audit_runs/hfb851_broyden_shadow_iter2_probe_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "elapsed_sec": 9.5,
+      "wall_elapsed": "0:10.53",
+      "maxrss_kb": 375888,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "broyden_shadow": "iteration 2 max_abs_delta=7.105427e-15, cpu_si=gpu_si=1.127523e+01, cpu_mix=gpu_mix=B"
+    }
+  },
+  "error_scan": {
+    "command": "grep -a -i -n \"segmentation\\|sigsegv\\|cuda\\|cusolver\\|fatal\\| nan\\|stop:\" <default and tail run logs>",
+    "matches": 0
+  },
+  "decision": "Accept the diagnostic repair. The previous range-only implementation could cold-start broyden_min_shadow at iteration 30 and segfault because saved Broyden history was uninitialized. HFB-851 fixes that by warming the shadow history through the report-window end, proves production/default icou=-4 behavior is unchanged, and shows same-input Broyden update parity in the rejected tail path.",
+  "remaining_boundaries": [
+    "HFB-108 remains blocked by row-safe density/local-field/fixed-point feedback authority, not by Broyden update algebra.",
+    "The default guarded icou=-4 path still carries repeated D2H densit.ro_dj_bulk_with_norm_sums and H2D state.field_arrays_d1s_compact_no_pair_bulk traffic.",
+    "The low-transfer tail13 mirror-none/device-field path remains unsafe and row-rejected at 41/45 rows even though Broyden shadow parity is clean."
+  ],
+  "next_targets": [
+    "Use density/field/fixed-point trace evidence around the first tail row split, especially near iterations 31-35 and row mismatch onset at 33.",
+    "Do not promote HFB311/HFB312/HFB581 early-tail ownership unless strict rows and final components match CPU over the publication matrix.",
+    "Target the source-authority boundary before Broyden rather than Broyden algebra or scalar packet relabeling."
+  ]
+}

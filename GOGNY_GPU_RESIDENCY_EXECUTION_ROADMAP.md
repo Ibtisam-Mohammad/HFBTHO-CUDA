@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 21:17 UTC
+Last updated: 2026-05-17 21:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,33 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-850 extends the HFB-846 no-`emin`
+Latest D1S source-level update: HFB-851 repairs the default-off Gogny
+Broyden shadow diagnostic so iteration-range reports do not cold-start the
+shadow Broyden history. The first range-only attempt could enter
+`broyden_min_shadow` at iteration 30 with its saved history uninitialized and
+segfault. The accepted source split now advances CPU-shadow Broyden history
+from iteration 1 through `HFBTHO_GOGNY_BROYDEN_ITER_END`, while emitting the
+post-Broyden CPU/GPU comparison only inside
+`HFBTHO_GOGNY_BROYDEN_ITER:HFBTHO_GOGNY_BROYDEN_ITER_END`. Validation: GPU
+rebuild passes in `1:12.92` with max RSS `687860 KB` and only the known
+`iz_abdc` CUDA warning; policy is `226/226`, validation hygiene is `26/26`,
+env-switch registry is `6/6`, planner profiles are `11/11`, JSON policy
+syntax and `git diff --check` are clean. The default Cr50 D1S `icou=-4`
+guard remains unchanged against HFB-850 at `45/45` rows, energy diff `0`,
+final-observable diff `0`, sustained GPU, and `H2D/D2H=1.014/1.042 MiB`.
+The unsafe tail13 mirror-none/device-field Broyden-shadow run now completes
+instead of crashing (`status=0`, `solver=ended_without_errors`, `8.3 s`,
+`H2D/D2H=0.062/0.086 MiB`, sustained GPU) but remains non-promotable at
+`41/45` rows with `near_threshold_tail:first_mismatch=33,row_delta=4`. Its
+CPU-shadow-vs-GPU Broyden reports over iterations 30-34 are roundoff-scale:
+max deltas `2.316e-22`, `2.711e-20`, `1.735e-18`, `5.989e-21`, and
+`4.337e-19`, with matching `B` mix decisions and matching printed `si`.
+This rules out same-input Broyden update algebra as the first active tail13
+divergence producer; HFB-108 remains blocked by row-safe density/local-field
+or fixed-point feedback source authority before Broyden. Evidence:
+`metadata/hfb851_broyden_shadow_range_history.json`.
+
+Previous D1S source-level update: HFB-850 extends the HFB-846 no-`emin`
 ALambda packet to the guarded HFB-849 `icou=-5` final compact-AK path. This
 removes the residual
 `D2H:hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x`
