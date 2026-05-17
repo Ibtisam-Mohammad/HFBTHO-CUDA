@@ -181,6 +181,7 @@ Module HFBTHO_solver
   Real(pr), Allocatable, Save :: hfb659_field_tur0(:), hfb659_field_tur1(:)
   Real(pr), Allocatable, Save :: hfb676_field_rho0_sigma(:)
   Logical, Save :: hfb659_field_tur_ready = .False.
+  Character(Len=24), Save :: gogny_last_field_source_label = 'host_field'
   Real(pr), Save :: hfb373_cpu_fixed_lane_df(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_dv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_curv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
@@ -2995,11 +2996,12 @@ Contains
                 Any(nkblo_INI /= 0)))
           Write(*,'(a,1x,a,i0,5(1x,a,es13.5))') '[GOGNY_TIMING]', 'iter=', iiter, &
                'total=', time, 'hfbdiag=', time_diag, 'expect=', time_expect, 'field=', time_field, 'gamdel=', time_gamdel
-          Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', 'iter=', iiter, &
+          Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', 'iter=', iiter, &
 	               'brin=', Trim(Merge('device', 'host  ', brin_device_owner)), &
 	               'rkak=', Trim(Merge('device', 'host  ', rkak_device_owner)), &
 	               'density=', Trim(Merge('device', 'host  ', density_device_owner)), &
 	               'fields=', Trim(Merge('device', 'host  ', field_device_owner)), &
+	               'field_source=', Trim(gogny_last_field_source_label), &
 	               'broyden=', Trim(Merge('gpu', 'cpu', broyden_device_owner))
 	          Call Flush(6)
 	       End If
@@ -19997,6 +19999,7 @@ Contains
 	       Else
 	          gogny_field_source_label = 'host_field'
 	       End If
+	       gogny_last_field_source_label = gogny_field_source_label
 	       Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', &
 	            'gamdel_iter=', iiter, &
 	            'field_path=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &

@@ -1,0 +1,124 @@
+{
+  "id": "HFB-789",
+  "title": "Make Gogny residency trace distinguish CPU-field uploads from device-owned fields",
+  "date_utc": "2026-05-17",
+  "commit_base": "90fb4c83f0e17f25995032a4eef580953cd914b7",
+  "classification": "residency-trace-hardening",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Persist the precise gamdel field-source label and print it in the per-iteration [GOGNY_RESIDENCY] line so fields=device is not misread as device-owned field arithmetic when the source was CPU-field-H2D."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Strengthen the solver policy test so the iter-level trace must expose the persisted field_source label."
+    }
+  ],
+  "physics_decision": {
+    "promoted_performance_path": false,
+    "reason": "This change does not alter physics, transfers, or convergence. It prevents false publication claims by making the first-30-iteration CPU-field boundary visible on the same per-iteration residency line that previously reported fields=device.",
+    "current_blocker": "Cr50 D1S no-Coulomb still has first-30 density/local-field CPU authority: D2H densit.ro_with_norm_sums and H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device remain the dominant fixed-point boundary."
+  },
+  "rejected_or_nonpromoted_hypotheses_since_hfb787": [
+    {
+      "hypothesis": "Use 128 threads for small D1S static ALambda one-block solve",
+      "output_root": "audit_runs/hfb789_static_alambda_threads128_nocoul_20260517",
+      "result": "Rejected; Cr50 D1S no-Coulomb stayed solver-clean but hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet worsened to 0.065701 s versus accepted HFB-786 0.062332 s."
+    },
+    {
+      "hypothesis": "Move no-Coulomb residual-tail/device-field takeover to iteration 30",
+      "output_root": "audit_runs/hfb789_early_tail_iter30_probe_nocoul_20260517",
+      "result": "Rejected; transfers fell, but strict row behavior worsened to 54/62, so the finite-range fixed-point trajectory is not publication-promotable."
+    },
+    {
+      "hypothesis": "Force CPU-order Broyden reductions",
+      "output_root": "audit_runs/hfb789_broyden_cpu_order_probe_nocoul_20260517",
+      "result": "Rejected; Cr50 D1S no-Coulomb worsened to 78/62 rows and elapsed time increased to 16.7 s."
+    },
+    {
+      "hypothesis": "Use tail Broyden device-gamma handoff",
+      "output_roots": [
+        "audit_runs/hfb789_tail_device_gamma_start54_nocoul_20260517",
+        "audit_runs/hfb789_tail_device_gamma_start1_nocoul_20260517"
+      ],
+      "result": "Rejected or not useful; start54 reduced beta packets only 59 to 52 without timing improvement, while start1 worsened rows to 72/62."
+    },
+    {
+      "hypothesis": "Use explicit RN compact-field arithmetic",
+      "output_root": "audit_runs/hfb789_compact_field_rn_probe_nocoul_20260517",
+      "result": "Rejected again; Cr50 D1S no-Coulomb worsened to 85/62 rows."
+    },
+    {
+      "hypothesis": "Enable full small-D1S field takeover switches broadly",
+      "output_root": "audit_runs/hfb789_full_field_takeover_probe_nocoul_20260517",
+      "result": "Nonpromoted; 61/62 rows and the first-30 density D2H count remained because the accepted path already switches to device_field only after the guarded tail."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:27.24",
+      "maxrss_kb": 679756,
+      "warnings": [
+        "hfbtho_gpu_kernels.cu(2458): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_gogny_residency_trace_reports_field_source_not_just_ready_device",
+        "status": "passed",
+        "tests": 1
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 203,
+        "elapsed": "0:02.67",
+        "maxrss_kb": 25336
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "audit_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb789_field_source_trace_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "output_root": "audit_runs/hfb789_field_source_trace_nocoul_20260517",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.9,
+      "wrapper_elapsed": "0:13.87",
+      "maxrss_kb": 367612,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_samples": 41,
+      "gpu_active10_pct": 95.1,
+      "gpu_max_util_pct": 86,
+      "gpu_mem_mib": {
+        "min": 1937,
+        "max": 2767,
+        "delta": 830
+      },
+      "transfer_h2d_mib": 0.795,
+      "transfer_d2h_mib": 0.812,
+      "transfer_time_sec": 0.675411,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.557162 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x/0.002000 s",
+        "D2H:hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet:0.036 MiB/931x/0.058287 s"
+      ],
+      "trace_evidence": [
+        "iter=1 brin=device rkak=device density=device fields=device field_source=cpu_field_h2d broyden=gpu",
+        "iter=31 brin=device rkak=device density=device fields=device field_source=device_field broyden=gpu"
+      ],
+      "error_scan": "rg -ni 'cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\binf\\b|SIGSEGV|STOP' run.log returned no matches"
+    }
+  },
+  "next_source_target": "Stop tuning tail thresholds or Broyden ordering for this case. The next real performance/residency target is a row-safe device-owned producer for the first-30 D1S density/local-field transaction, or a proof that CPU-authoritative two-column central field upload is required while remaining transfer floors are removed elsewhere."
+}

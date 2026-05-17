@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 08:02 UTC
+Last updated: 2026-05-17 08:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-787 improves the currently exercised
+Latest residency-audit increment: HFB-789 makes the trace honest about the
+remaining D1S no-Coulomb field boundary. The per-iteration
+`[GOGNY_RESIDENCY] iter=` line now carries the exact `field_source=` label set
+by the `gamdel` field/pack decision, so a run can show both `fields=device` and
+`field_source=cpu_field_h2d` when the device buffers are ready only because CPU
+central fields were uploaded. The fresh Cr50 D1S no-Coulomb audit
+(`audit_runs/hfb789_field_source_trace_nocoul_20260517`) remains solver-clean,
+known `62/62 near_threshold_tail`, final-observable diff `3.195419e-08`,
+sustained GPU, and H2D/D2H `0.795/0.812 MiB`. The trace now explicitly shows
+iteration 1 as `field_source=cpu_field_h2d` and iteration 31 as
+`field_source=device_field`, matching the known guarded tail handoff.
+
+HFB-789 also records the rejected post-HFB-787 hypotheses: adaptive 128-thread
+D1S static-ALambda one-block solve was slower, early-tail iteration-30 takeover
+reduced transfer but worsened rows to `54/62`, CPU-order Broyden reductions
+worsened to `78/62`, tail device-gamma did not improve timing or worsened rows,
+compact-field RN worsened to `85/62`, and broad small-D1S field-takeover
+switches remained nonpromotable. The next source target remains a row-safe
+device-owned producer for the first-30 D1S density/local-field transaction, not
+threshold tuning or Broyden-order fallback. Evidence:
+`metadata/hfb789_field_source_trace_and_boundary_probes.json`.
+
+Previous validation increment: HFB-787 improves the currently exercised
 force-family static-ALambda pair-bound kernel without changing its physics
 contract. The `k_qp_static_zero_temp_alambda_pair` CUDA kernel now computes the
 same `eqp*(1-2*pn)+al_ref` boundary values and selects the same `ntz/ntz+1`
@@ -6376,6 +6398,12 @@ Immediate next milestone:
   non-comparable (`115` rows, different energy), so this is a residency
   synchronization improvement inside the accepted GPU thermal slice, not a new
   CPU-publication promotion.
+- [x] HFB-789: carry the `gamdel` field-source classification into the
+  per-iteration residency trace. Cr50 D1S no-Coulomb remains solver-clean with
+  the known `62/62 near_threshold_tail`, and the trace now distinguishes
+  first-30 `field_source=cpu_field_h2d` iterations from the guarded
+  iteration-31 `field_source=device_field` tail. This is trace correctness and
+  rejected-hypothesis evidence, not a speedup or HFB-108 promotion.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

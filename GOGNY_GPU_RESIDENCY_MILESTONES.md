@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-787 parallelizes the currently exercised
+Latest compact update: HFB-789 hardens the Gogny residency trace after a set
+of rejected D1S no-Coulomb boundary probes. The per-iteration
+`[GOGNY_RESIDENCY] iter=` line now prints the same `field_source=` label
+derived in `gamdel`, so `fields=device` is no longer ambiguous when field
+content is CPU-produced and uploaded through the compact H2D packet. Fresh Cr50
+D1S no-Coulomb audit remains solver-clean (`62/62`, known
+`near_threshold_tail`, final-observable diff `3.195419e-08`, sustained GPU,
+H2D/D2H `0.795/0.812 MiB`), and trace lines now show iterations 1-30 as
+`field_source=cpu_field_h2d` before the guarded iteration-31
+`field_source=device_field` tail. No performance path is promoted here:
+adaptive static-ALambda threading, early-tail iteration-30 takeover, Broyden
+CPU-order reductions, tail device-gamma probes, compact-field RN, and broad
+field-takeover switches were rejected or nonpromotable. Evidence:
+`metadata/hfb789_field_source_trace_and_boundary_probes.json`.
+
+Previous compact update: HFB-787 parallelizes the currently exercised
 force-family `hfb752.static_alambda_pair_bulk` Fermi-boundary selection kernel.
 The host-visible five-double packet contract is unchanged, but the CUDA kernel
 now uses a shared-memory bitonic selection over the 256-lane block instead of a

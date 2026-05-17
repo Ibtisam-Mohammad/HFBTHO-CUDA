@@ -670,7 +670,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_gogny_residency_trace_reports_field_source_not_just_ready_device(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("gogny_last_field_source_label", solver)
         self.assertIn("gogny_field_source_label", solver)
+        self.assertIn("gogny_last_field_source_label = gogny_field_source_label", solver)
+        self.assertIn("'field_source=', Trim(gogny_last_field_source_label)", solver)
         self.assertIn("field_source=", solver)
         self.assertIn("cpu_field_h2d", solver)
         self.assertIn("device_field", solver)
