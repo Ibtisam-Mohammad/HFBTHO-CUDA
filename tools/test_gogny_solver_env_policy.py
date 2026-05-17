@@ -3957,6 +3957,52 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("unsafe-probe", policy_statuses)
 
+    def test_hfb824_icoum4_default_final_packet_can_skip_host_ak_with_resident_rkak(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("small_final_icoum4_full_noak_packet_bulk_chain", solver)
+        self.assertIn("small_final_icoum4_full_noak_packet_bulk_chain = &", solver)
+        self.assertIn("(nd >= 3) .And. &", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain .And. &", solver)
+        self.assertIn("gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &", solver)
+        self.assertIn("C_Associated(Main_State%d_ak)", solver)
+        self.assertIn("(.Not. small_final_icoum4_full_noak_packet_bulk_chain)", solver)
+        self.assertIn(
+            "If(small_final_icoum4_full_noak_packet_bulk_chain) final_canonical_packet_mode = 2",
+            solver,
+        )
+        self.assertRegex(
+            solver,
+            r"Else If\(small_final_icoum4_full_noak_packet_bulk_chain\) Then\s+"
+            r"small_final_canonical_packet_entry_size = nd\*nd \+ 7\*nd",
+        )
+        self.assertIn(
+            "Else If(small_final_icoum4_full_packet_bulk_chain .Or. &",
+            solver,
+        )
+        self.assertIn(
+            "small_final_icoum4_full_noak_packet_bulk_chain) Then",
+            solver,
+        )
+        self.assertIn(
+            "small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + nd*nd",
+            solver,
+        )
+        self.assertRegex(
+            solver,
+            re.compile(
+                r"If\(small_final_icoum4_full_packet_bulk_chain\) Then.*?"
+                r"Else\s+! This packet is report-only: the resident device ak is authoritative\..*?"
+                r"small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset \+ nd\*nd",
+                re.S,
+            ),
+        )
+        noak_decode_tail = solver.split(
+            "! This packet is report-only: the resident device ak is authoritative.",
+            1,
+        )[1].split("End If", 1)[0]
+        self.assertNotIn("ak(n12,m)=zero", noak_decode_tail)
+
     def test_hfb641_fixed_point_input_trace_uses_device_global_stats(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         helper = solver.split("Subroutine gogny_fixed_point_input_device_stats_report", 1)[1].split(

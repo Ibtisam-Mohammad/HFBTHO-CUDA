@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S residency update: HFB-823 compacts the guarded iterative small-D1S
+Latest D1S residency update: HFB-824 narrows the source-default D1S `icou=-4`
+final canonical packet only for `nd >= 3` non-vanishing blocks where resident
+device `rk/ak` is already authoritative. The final packet now uses mode 2
+(`nd*nd + 7*nd`) for those large blocks and keeps `nd < 3` tiny blocks on the
+validated mode-11 rho-prefix layout. Two rejected sub-hypotheses are recorded:
+letting mode 2 cover tiny blocks corrupts final canonical/lambda reporting
+(`overall_max_abs_diff_vs_cpu=7.03`), and preserving host `ak` does not repair
+that layout error. Accepted validation: GPU rebuild passes in `0:43.12`, full
+policy is `211/211`, Cr50 D1S `icou=-4` remains `45/45 near_threshold_tail`
+with overall observable diff `1.000000e-06`, and Pb208 Coulomb exact remains
+`39/39` with overall diff `1.046e-11`. Cr50 `hfbdiag.small_final_packet_bulk`
+drops from HFB-823 `2x/0.076 MiB` to `2x/0.056 MiB`; total D2H drops from
+`1.087` to `1.066 MiB`. This is accepted final-packet byte cleanup only; the
+dominant density/field transfers still block HFB-108. Evidence:
+`metadata/hfb824_icoum4_noak_final_packet_ndge3.json`.
+
+Previous D1S residency update: HFB-823 compacts the guarded iterative small-D1S
 zero-temperature ALambda packet for the accepted no-Coulomb and `icou=-4`
 Coulomb-Gaussian envelopes. Iterative `icanon=0` passes now return a
 three-double packet (`sum_pn`, `al`, `status`) while final/reporting and all

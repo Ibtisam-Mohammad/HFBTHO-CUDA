@@ -3363,6 +3363,7 @@ Contains
 					                       small_final_icoum4_device_chain, small_final_icoum4_compact_default_chain, &
 					                       small_final_icoum4_full_packet_chain, &
 					                       small_final_icoum4_full_packet_bulk_chain, &
+					                       small_final_icoum4_full_noak_packet_bulk_chain, &
 					                       small_final_icoum4_vanishing_packet_bulk_chain, &
 					                       small_final_icoum4_min_packet_default_chain, &
 					                       small_final_icoum4_final_packet_default_chain, &
@@ -3708,6 +3709,7 @@ Contains
 		    small_final_icoum4_final_packet_default_chain = .False.
 		    small_final_icoum4_full_packet_chain = .False.
 		    small_final_icoum4_full_packet_bulk_chain = .False.
+		    small_final_icoum4_full_noak_packet_bulk_chain = .False.
 		    small_final_icoum4_vanishing_packet_bulk_chain = .False.
 		    small_final_icoum4_min_packet_default_chain = .False.
 		    small_final_icoum4_metadata_chain = .False.
@@ -4825,6 +4827,15 @@ Contains
 		            (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
 		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 		            (.Not. small_final_icoum4_min_packet_default_chain)
+		       small_final_icoum4_full_noak_packet_bulk_chain = &
+		            small_final_icoum4_full_packet_bulk_chain .And. &
+		            (nd >= 3) .And. &
+		            small_final_icoum4_final_packet_default_chain .And. &
+		            gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+		            C_Associated(Main_State%d_ak)
+		       small_final_icoum4_full_packet_bulk_chain = &
+		            small_final_icoum4_full_packet_bulk_chain .And. &
+		            (.Not. small_final_icoum4_full_noak_packet_bulk_chain)
 		       small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 		            (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
 		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
@@ -4947,6 +4958,7 @@ Contains
 	            finite_range .And. gogny_small_final_force_ok .And. &
 		            (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
 		            small_final_icoum4_full_packet_bulk_chain .Or. &
+		            small_final_icoum4_full_noak_packet_bulk_chain .Or. &
 		            small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 		            small_final_icoum4_min_packet_default_chain .Or. &
 	            (small_final_icoum4_compact_default_chain .And. &
@@ -4961,6 +4973,7 @@ Contains
 	       small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
 	            (small_final_icoum4_device_chain .Or. &
 			            small_final_icoum4_full_packet_bulk_chain .Or. &
+			            small_final_icoum4_full_noak_packet_bulk_chain .Or. &
 			            small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 			            small_final_icoum4_min_packet_default_chain .Or. &
 			            (small_final_icoum4_compact_default_chain .And. &
@@ -5022,6 +5035,9 @@ Contains
 	                Else If(small_final_icoum4_full_packet_bulk_chain) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
 	                        nd*nd + nd*(nd+1)/2 + 7*nd
+	                Else If(small_final_icoum4_full_noak_packet_bulk_chain) Then
+	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
+	                        nd*nd + 7*nd
 	                Else If(large_final_canonical_report_only_packet_bulk .And. &
 	                     (Abs(ept(it)) < 0.0001_pr)) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd
@@ -5511,6 +5527,15 @@ Contains
 			                  (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
 			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 			                  (.Not. small_final_icoum4_min_packet_default_chain)
+			             small_final_icoum4_full_noak_packet_bulk_chain = &
+			                  small_final_icoum4_full_packet_bulk_chain .And. &
+			                  (nd >= 3) .And. &
+			                  small_final_icoum4_final_packet_default_chain .And. &
+			                  gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+			                  C_Associated(Main_State%d_ak)
+			             small_final_icoum4_full_packet_bulk_chain = &
+			                  small_final_icoum4_full_packet_bulk_chain .And. &
+			                  (.Not. small_final_icoum4_full_noak_packet_bulk_chain)
 			             small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 			                  (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
 			                  small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
@@ -5653,11 +5678,13 @@ Contains
 			                  thermal_final_canonical_full_noak_packet_chain .Or. &
 			                  small_final_canonical_tiny_full_packet_chain .Or. &
 			                  small_final_icoum4_full_packet_bulk_chain .Or. &
+			                  small_final_icoum4_full_noak_packet_bulk_chain .Or. &
 			                  small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 			                  small_final_icoum4_min_packet_default_chain .Or. &
 			                  small_final_canonical_vanishing_packet_chain) .And. &
 				                  (small_final_icoum4_device_chain .Or. &
 				                  small_final_icoum4_full_packet_bulk_chain .Or. &
+				                  small_final_icoum4_full_noak_packet_bulk_chain .Or. &
 				                  small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 				                  small_final_icoum4_min_packet_default_chain .Or. &
 				                  (small_final_icoum4_compact_default_chain .And. &
@@ -6082,12 +6109,13 @@ Contains
 		                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 7
 		                   If(thermal_final_canonical_compact_ak_packet_chain .And. &
 		                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 8
-		                   If(thermal_final_canonical_full_ak_packet_chain) final_canonical_packet_mode = 10
-		                   If(thermal_final_canonical_full_noak_packet_chain) final_canonical_packet_mode = 11
-		                   If(small_final_canonical_packet_no_ak) final_canonical_packet_mode = 3
-		                   If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4
-		                   If(small_final_canonical_tiny_full_packet_chain) final_canonical_packet_mode = 11
-		                   If(small_final_canonical_packet_bulk) Then
+			                   If(thermal_final_canonical_full_ak_packet_chain) final_canonical_packet_mode = 10
+			                   If(thermal_final_canonical_full_noak_packet_chain) final_canonical_packet_mode = 11
+			                   If(small_final_canonical_packet_no_ak) final_canonical_packet_mode = 3
+			                   If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4
+			                   If(small_final_canonical_tiny_full_packet_chain) final_canonical_packet_mode = 11
+			                   If(small_final_icoum4_full_noak_packet_bulk_chain) final_canonical_packet_mode = 2
+			                   If(small_final_canonical_packet_bulk) Then
 		                      small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
 		                      If(thermal_final_canonical_compact_min_packet_chain) Then
 		                         small_final_canonical_packet_entry_size = 9*nd
@@ -6104,6 +6132,8 @@ Contains
 		                         small_final_canonical_packet_entry_size = nd*nd + 4*nd
 		                      Else If(small_final_icoum4_full_packet_bulk_chain) Then
 		                         small_final_canonical_packet_entry_size = nd*nd + nd*(nd+1)/2 + 7*nd
+		                      Else If(small_final_icoum4_full_noak_packet_bulk_chain) Then
+		                         small_final_canonical_packet_entry_size = nd*nd + 7*nd
 		                      Else If(small_final_canonical_packet_no_rho) Then
 		                         small_final_canonical_packet_entry_size = 9*nd
 		                      Else If(small_final_canonical_packet_no_ak) Then
@@ -7492,6 +7522,15 @@ Contains
 			               (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
 			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 			               (.Not. small_final_icoum4_min_packet_default_chain)
+			          small_final_icoum4_full_noak_packet_bulk_chain = &
+			               small_final_icoum4_full_packet_bulk_chain .And. &
+			               (nd >= 3) .And. &
+			               small_final_icoum4_final_packet_default_chain .And. &
+			               gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+			               C_Associated(Main_State%d_ak)
+			          small_final_icoum4_full_packet_bulk_chain = &
+			               small_final_icoum4_full_packet_bulk_chain .And. &
+			               (.Not. small_final_icoum4_full_noak_packet_bulk_chain)
 			          small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 			               (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
 			               small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
@@ -7628,11 +7667,13 @@ Contains
 			               thermal_final_canonical_full_noak_packet_chain .Or. &
 			               small_final_canonical_tiny_full_packet_chain .Or. &
 			               small_final_icoum4_full_packet_bulk_chain .Or. &
+			               small_final_icoum4_full_noak_packet_bulk_chain .Or. &
 			               small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 			               small_final_icoum4_min_packet_default_chain .Or. &
 			               small_final_canonical_vanishing_packet_chain) .And. &
 				               (small_final_icoum4_device_chain .Or. &
 				               small_final_icoum4_full_packet_bulk_chain .Or. &
+				               small_final_icoum4_full_noak_packet_bulk_chain .Or. &
 				               small_final_icoum4_vanishing_packet_bulk_chain .Or. &
 				               small_final_icoum4_min_packet_default_chain .Or. &
 				               (small_final_icoum4_compact_default_chain .And. &
@@ -7803,6 +7844,8 @@ Contains
 	                small_final_canonical_packet_entry_size = nd*nd + 4*nd
 	             Else If(small_final_icoum4_full_packet_bulk_chain) Then
 	                small_final_canonical_packet_entry_size = nd*nd + nd*(nd+1)/2 + 7*nd
+	             Else If(small_final_icoum4_full_noak_packet_bulk_chain) Then
+	                small_final_canonical_packet_entry_size = nd*nd + 7*nd
 	             Else If(small_final_canonical_packet_no_rho) Then
 	                small_final_canonical_packet_entry_size = 9*nd
 	             Else If(small_final_canonical_packet_no_ak) Then
@@ -7906,27 +7949,34 @@ Contains
 	                      End Do
 	                   End Do
 	                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset
-	                Else If(small_final_icoum4_full_packet_bulk_chain) Then
-	                   small_final_canonical_packet_idx = small_final_canonical_packet_block_offset
-	                   Do n2=1,nd
-	                      Do n1=1,nd
-	                         small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
-	                         If(nd >= 3) allhfb(ib)%arr(n1,nd+n2) = &
-	                              small_final_packet_bulk(small_final_canonical_packet_idx)
-	                      End Do
-	                   End Do
-	                   small_final_canonical_packet_rho_size = nd*(nd+1)/2
-	                   small_final_canonical_packet_idx = small_final_canonical_packet_block_offset + nd*nd
-	                   Do n1=1,nd
-	                      Do n2=1,n1
-	                         small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
-	                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
-	                         ak(n12,m)=small_final_packet_bulk(small_final_canonical_packet_idx)
-	                         ak(n21,m)=small_final_packet_bulk(small_final_canonical_packet_idx)
-	                      End Do
-	                   End Do
-	                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
-	                        nd*nd + small_final_canonical_packet_rho_size
+		                Else If(small_final_icoum4_full_packet_bulk_chain .Or. &
+		                     small_final_icoum4_full_noak_packet_bulk_chain) Then
+		                   small_final_canonical_packet_idx = small_final_canonical_packet_block_offset
+		                   Do n2=1,nd
+		                      Do n1=1,nd
+		                         small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
+		                         If(nd >= 3) allhfb(ib)%arr(n1,nd+n2) = &
+		                              small_final_packet_bulk(small_final_canonical_packet_idx)
+		                      End Do
+		                   End Do
+		                   small_final_canonical_packet_rho_size = nd*(nd+1)/2
+		                   If(small_final_icoum4_full_packet_bulk_chain) Then
+		                      small_final_canonical_packet_idx = small_final_canonical_packet_block_offset + nd*nd
+		                      Do n1=1,nd
+		                         Do n2=1,n1
+		                            small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
+		                            n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+		                            ak(n12,m)=small_final_packet_bulk(small_final_canonical_packet_idx)
+		                            ak(n21,m)=small_final_packet_bulk(small_final_canonical_packet_idx)
+		                         End Do
+		                      End Do
+		                      small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
+		                           nd*nd + small_final_canonical_packet_rho_size
+		                   Else
+		                      ! This packet is report-only: the resident device ak is authoritative.
+		                      ! Do not mark host ak as current by zeroing or fabricating it here.
+		                      small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + nd*nd
+		                   End If
 	                   If(nd >= 3) Then
 	                      allhfb(ib)%arr(nd+1:nhfb,3) = &
 	                           small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
@@ -8016,8 +8066,9 @@ Contains
 	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+5*nd+1:small_final_canonical_packet_meta_offset+6*nd)
 	                Else If(small_final_icoum4_vanishing_packet_bulk_chain) Then
 	                   Continue
-	                Else If(small_final_icoum4_full_packet_bulk_chain) Then
-	                   Continue
+		                Else If(small_final_icoum4_full_packet_bulk_chain .Or. &
+		                     small_final_icoum4_full_noak_packet_bulk_chain) Then
+		                   Continue
 	                Else If(thermal_final_canonical_full_noak_packet_chain .Or. &
 	                     small_final_canonical_tiny_full_packet_chain) Then
 	                   Continue

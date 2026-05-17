@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 16:41 UTC
+Last updated: 2026-05-17 16:59 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level D1S cleanup: HFB-823 compacts the guarded iterative
+Latest source-level D1S cleanup: HFB-824 narrows the source-default D1S
+`icou=-4` final canonical packet without repeating the HFB-615 mistake. The
+accepted path skips the host `ak` payload only for non-vanishing `nd >= 3`
+blocks with resident device `rk/ak` ready; `nd < 3` tiny blocks keep the
+validated mode-11 rho-prefix layout. The audit rejected two broader
+sub-hypotheses first: all-block mode-2 no-`ak` corrupted final canonical/lambda
+reporting (`overall_max_abs_diff_vs_cpu=7.03`), and preserving host `ak` did
+not repair that packet-layout error. Accepted validation: GPU rebuild passes in
+`0:43.12`, full env-policy tests are `211/211`, Cr50 D1S `icou=-4` remains
+`45/45 near_threshold_tail` with overall observable diff `1.000000e-06`, and
+Pb208 Coulomb exact remains `39/39` with overall diff `1.046e-11`. Cr50
+`hfbdiag.small_final_packet_bulk` drops from HFB-823 `2x/0.076 MiB` to
+`2x/0.056 MiB`, and total D2H drops from `1.087` to `1.066 MiB`. This is
+accepted final-packet byte cleanup, not HFB-108 publication promotion; the
+dominant boundary remains `densit.ro_dj_bulk_with_norm_sums` D2H plus
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D. Evidence:
+`metadata/hfb824_icoum4_noak_final_packet_ndge3.json`.
+
+Previous source-level D1S cleanup: HFB-823 compacts the guarded iterative
 small-D1S zero-temperature ALambda packet one step further for the accepted
 `icanon=0` D1S no-Coulomb and `icou=-4` Coulomb-Gaussian envelopes. Iterative
 passes now return only `sum_pn`, `al`, and `status`; `emin` is not recomputed
