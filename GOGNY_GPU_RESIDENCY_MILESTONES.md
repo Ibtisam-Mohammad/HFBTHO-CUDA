@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-779 fuses the finite-range Gogny expectation trace
+Latest compact update: HFB-780 extends the HFB-779 trace-kernel launch cleanup
+to Coulomb-Gaussian Gogny trace wrappers. The Coulomb-only wrapper and the
+combined finite+Coulomb wrapper now each use one CUDA kernel before the existing
+host packet; scalar publication and energy semantics are unchanged. A fresh
+Cr50 D1S `icou=-4` CPU reference is solver-clean at `6.8 s` and
+`-441.183151`; the GPU audit remains solver-clean against it with `45/45` rows
+still classified as `near_threshold_tail`, sustained GPU sampling, energy diff
+about `1.0e-6`, and final-observable max diff `1.0e-6`. The audited
+`gogny.trace_finite_coulomb_packet` wait drops from the HFB-732 packet-fused
+baseline `0.003826 s` to `0.003037 s`. This remains a small trace-launch
+cleanup, not an HFB-108 promotion: repeated `densit.ro*_with_norm_sums`,
+compact field uploads, density normalization packets, static ALambda packets,
+Broyden scalar packets, and row-tail classification remain. Evidence:
+`metadata/hfb780_coulomb_trace_kernel_fusion.json`.
+
+Previous compact update: HFB-779 fuses the finite-range Gogny expectation trace
 products into one CUDA kernel while keeping the already-accepted six-double
 host packet and the same trace scalar semantics. The change affects the
 GPU-authoritative finite-range trace path only: density normalization, density

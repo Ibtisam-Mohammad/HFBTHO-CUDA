@@ -1274,6 +1274,166 @@ __global__ void k_gogny_finite_range_trace_packet(
     }
 }
 
+__global__ void k_gogny_coulomb_gaussian_trace_packet(
+    int nb,
+    int nbx,
+    int ndx,
+    int do_dir,
+    int do_exc,
+    int* d_id,
+    double* d_coul_g_dir,
+    double* d_coul_g_exc,
+    double* d_coul_d_dir,
+    double* d_rk,
+    double* d_ak,
+    double* d_out
+) {
+    int ib = blockIdx.x + 1;
+    if (ib > nb) return;
+
+    int ibx = ib + nbx;
+    int nd = d_id[ib - 1];
+    int stride = ndx * ndx;
+    int total_pairs = nd * (nd + 1) / 2;
+    double sum[6];
+    for (int i = 0; i < 6; ++i) sum[i] = 0.0;
+
+    for (int idx = threadIdx.x; idx < total_pairs; idx += blockDim.x) {
+        int n1 = (int)((sqrt(8.0 * idx + 1.0) + 1.0) / 2.0);
+        int n2 = idx - n1 * (n1 - 1) / 2 + 1;
+
+        double fac = (n1 == n2) ? 1.0 : 2.0;
+        int n12 = n1 + (n2 - 1) * nd;
+        int idx_ib = (n12 - 1) + (ib - 1) * stride;
+        int idx_ibx = (n12 - 1) + (ibx - 1) * stride;
+
+        double rk_ib = d_rk[idx_ib];
+        double rk_ibx = d_rk[idx_ibx];
+        double coul_d_ib = d_coul_d_dir[idx_ib];
+        double coul_d_ibx = d_coul_d_dir[idx_ibx];
+
+        if (do_dir != 0) {
+            sum[0] += fac * d_coul_g_dir[idx_ib] * rk_ib;
+            sum[0] += fac * d_coul_g_dir[idx_ibx] * rk_ibx;
+        }
+        if (do_exc != 0) {
+            sum[1] += fac * d_coul_g_exc[idx_ib] * rk_ib;
+            sum[1] += fac * d_coul_g_exc[idx_ibx] * rk_ibx;
+        }
+        sum[2] += fac * coul_d_ib * rk_ib;
+        sum[3] += fac * coul_d_ibx * rk_ibx;
+        sum[4] += fac * coul_d_ib * d_ak[idx_ib];
+        sum[5] += fac * coul_d_ibx * d_ak[idx_ibx];
+    }
+
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    for (int i = 0; i < 6; ++i) {
+        sdata[i * blockDim.x + tid] = sum[i];
+    }
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            for (int i = 0; i < 6; ++i) {
+                sdata[i * blockDim.x + tid] += sdata[i * blockDim.x + tid + s];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int i = 0; i < 6; ++i) atomicAdd(d_out + i, sdata[i * blockDim.x]);
+    }
+}
+
+__global__ void k_gogny_finite_coulomb_trace_packet(
+    int nb,
+    int nbx,
+    int ndx,
+    int do_coul_dir,
+    int do_coul_exc,
+    int* d_id,
+    double* d_gamma_dir,
+    double* d_gamma_exc,
+    double* d_delta_dir,
+    double* d_coul_g_dir,
+    double* d_coul_g_exc,
+    double* d_coul_d_dir,
+    double* d_rk,
+    double* d_ak,
+    double* d_out
+) {
+    int ib = blockIdx.x + 1;
+    if (ib > nb) return;
+
+    int ibx = ib + nbx;
+    int nd = d_id[ib - 1];
+    int stride = ndx * ndx;
+    int total_pairs = nd * (nd + 1) / 2;
+    double sum[12];
+    for (int i = 0; i < 12; ++i) sum[i] = 0.0;
+
+    for (int idx = threadIdx.x; idx < total_pairs; idx += blockDim.x) {
+        int n1 = (int)((sqrt(8.0 * idx + 1.0) + 1.0) / 2.0);
+        int n2 = idx - n1 * (n1 - 1) / 2 + 1;
+
+        double fac = (n1 == n2) ? 1.0 : 2.0;
+        int n12 = n1 + (n2 - 1) * nd;
+        int idx_ib = (n12 - 1) + (ib - 1) * stride;
+        int idx_ibx = (n12 - 1) + (ibx - 1) * stride;
+
+        double rk_ib = d_rk[idx_ib];
+        double rk_ibx = d_rk[idx_ibx];
+        double delta_ib = d_delta_dir[idx_ib];
+        double delta_ibx = d_delta_dir[idx_ibx];
+        double coul_d_ib = d_coul_d_dir[idx_ib];
+        double coul_d_ibx = d_coul_d_dir[idx_ibx];
+
+        sum[0] += fac * d_gamma_dir[idx_ib] * rk_ib;
+        sum[0] += fac * d_gamma_dir[idx_ibx] * rk_ibx;
+        sum[1] += fac * d_gamma_exc[idx_ib] * rk_ib;
+        sum[1] += fac * d_gamma_exc[idx_ibx] * rk_ibx;
+        sum[2] += fac * delta_ib * rk_ib;
+        sum[3] += fac * delta_ibx * rk_ibx;
+        sum[4] += fac * delta_ib * d_ak[idx_ib];
+        sum[5] += fac * delta_ibx * d_ak[idx_ibx];
+
+        if (do_coul_dir != 0) {
+            sum[6] += fac * d_coul_g_dir[idx_ib] * rk_ib;
+            sum[6] += fac * d_coul_g_dir[idx_ibx] * rk_ibx;
+        }
+        if (do_coul_exc != 0) {
+            sum[7] += fac * d_coul_g_exc[idx_ib] * rk_ib;
+            sum[7] += fac * d_coul_g_exc[idx_ibx] * rk_ibx;
+        }
+        sum[8] += fac * coul_d_ib * rk_ib;
+        sum[9] += fac * coul_d_ibx * rk_ibx;
+        sum[10] += fac * coul_d_ib * d_ak[idx_ib];
+        sum[11] += fac * coul_d_ibx * d_ak[idx_ibx];
+    }
+
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    for (int i = 0; i < 12; ++i) {
+        sdata[i * blockDim.x + tid] = sum[i];
+    }
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            for (int i = 0; i < 12; ++i) {
+                sdata[i * blockDim.x + tid] += sdata[i * blockDim.x + tid + s];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int i = 0; i < 12; ++i) atomicAdd(d_out + i, sdata[i * blockDim.x]);
+    }
+}
+
 __device__ double jx_rkak_matrix_value(
     int nb,
     int nbx,
@@ -3968,37 +4128,12 @@ extern "C" {
         }
 
         int threads = 128;
-        if (do_dir != 0) {
-            k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_g_dir, d_rk, d_out + 0);
-            err = cudaGetLastError();
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: Coulomb Gaussian direct trace launch failed: %s\n", cudaGetErrorString(err));
-                return;
-            }
-        }
-
-        if (do_exc != 0) {
-            k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_g_exc, d_rk, d_out + 1);
-            err = cudaGetLastError();
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: Coulomb Gaussian exchange trace launch failed: %s\n", cudaGetErrorString(err));
-                return;
-            }
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_d_dir, d_rk,
-                                                                         d_out + 2, d_out + 3);
+        k_gogny_coulomb_gaussian_trace_packet<<<nb, threads, 6 * threads * sizeof(double)>>>(
+            nb, nbx, ndx, do_dir, do_exc, d_id, d_coul_g_dir, d_coul_g_exc,
+            d_coul_d_dir, d_rk, d_ak, d_out);
         err = cudaGetLastError();
         if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: Coulomb Gaussian delta-density trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_d_dir, d_ak,
-                                                                         d_out + 4, d_out + 5);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: Coulomb Gaussian delta-pair trace launch failed: %s\n", cudaGetErrorString(err));
+            fprintf(stderr, "CUDA Error: Coulomb Gaussian fused trace launch failed: %s\n", cudaGetErrorString(err));
             return;
         }
 
@@ -4039,67 +4174,13 @@ extern "C" {
         }
 
         int threads = 128;
-        k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_gamma_dir, d_rk, d_out + 0);
+        k_gogny_finite_coulomb_trace_packet<<<nb, threads, 12 * threads * sizeof(double)>>>(
+            nb, nbx, ndx, do_coul_dir, do_coul_exc, d_id, d_gamma_dir,
+            d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc,
+            d_coul_d_dir, d_rk, d_ak, d_out);
         err = cudaGetLastError();
         if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite+Coulomb finite gamma direct trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_gamma_exc, d_rk, d_out + 1);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite+Coulomb finite gamma exchange trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_delta_dir, d_rk,
-                                                                         d_out + 2, d_out + 3);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite+Coulomb finite delta-density trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_delta_dir, d_ak,
-                                                                         d_out + 4, d_out + 5);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite+Coulomb finite delta-pair trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        if (do_coul_dir != 0) {
-            k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_g_dir, d_rk, d_out + 6);
-            err = cudaGetLastError();
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: finite+Coulomb Coulomb direct trace launch failed: %s\n", cudaGetErrorString(err));
-                return;
-            }
-        }
-
-        if (do_coul_exc != 0) {
-            k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_g_exc, d_rk, d_out + 7);
-            err = cudaGetLastError();
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: finite+Coulomb Coulomb exchange trace launch failed: %s\n", cudaGetErrorString(err));
-                return;
-            }
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_d_dir, d_rk,
-                                                                         d_out + 8, d_out + 9);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite+Coulomb Coulomb delta-density trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_coul_d_dir, d_ak,
-                                                                         d_out + 10, d_out + 11);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite+Coulomb Coulomb delta-pair trace launch failed: %s\n", cudaGetErrorString(err));
+            fprintf(stderr, "CUDA Error: finite+Coulomb fused trace launch failed: %s\n", cudaGetErrorString(err));
             return;
         }
 

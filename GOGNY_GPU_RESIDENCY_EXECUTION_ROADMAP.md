@@ -6203,6 +6203,13 @@ Immediate next milestone:
   `gogny.trace_finite_range_packet` wait drops to `0.003661 s` for D1S and
   `0.001176 s` for D1. This is a small trace-kernel cleanup; the density/field
   feedback boundary remains the HFB-108 blocker.
+- [x] HFB-780: extend the same one-kernel trace cleanup to Coulomb-Gaussian
+  and combined finite+Coulomb Gogny trace packets. A fresh Cr50 D1S `icou=-4`
+  CPU reference is solver-clean; the GPU audit remains `45/45
+  near_threshold_tail` against CPU with sustained GPU sampling and no
+  CUDA/fatal/NaN markers. The `gogny.trace_finite_coulomb_packet` wait drops
+  from HFB-732 `0.003826 s` to `0.003037 s`. This does not change Coulomb or
+  finite-range physics ownership and does not promote HFB-108.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

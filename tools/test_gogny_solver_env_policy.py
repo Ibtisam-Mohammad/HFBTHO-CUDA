@@ -2481,7 +2481,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("Call gpu_launch_trace_product(", finite_range_gpu_body)
         self.assertNotIn("Call gpu_launch_trace_product_2(", finite_range_gpu_body)
 
-    def test_coulomb_gaussian_traces_are_fused_into_one_packet(self) -> None:
+    def test_coulomb_gaussian_traces_are_fused_into_one_kernel_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2498,8 +2498,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_trace_product_buffers(count)", fused_body)
         self.assertIn("(do_dir != 0 && d_coul_g_dir == nullptr)", fused_body)
         self.assertIn("(do_exc != 0 && d_coul_g_exc == nullptr)", fused_body)
-        self.assertIn("k_trace_product<<<", fused_body)
-        self.assertIn("k_trace_product_2<<<", fused_body)
+        self.assertIn("k_gogny_coulomb_gaussian_trace_packet<<<", fused_body)
+        self.assertIn("6 * threads * sizeof(double)", fused_body)
+        self.assertNotIn("k_trace_product<<<", fused_body)
+        self.assertNotIn("k_trace_product_2<<<", fused_body)
         self.assertIn("cudaMemcpy(h_trace_product_out_cached, d_out", fused_body)
         self.assertIn("gogny.trace_coulomb_gaussian_packet", fused_body)
         self.assertNotIn("cudaDeviceSynchronize()", fused_body)
@@ -2511,7 +2513,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("Call gpu_launch_trace_product(", coulomb_gpu_body)
         self.assertNotIn("Call gpu_launch_trace_product_2(", coulomb_gpu_body)
 
-    def test_finite_and_coulomb_traces_share_one_packet_when_both_active(self) -> None:
+    def test_finite_and_coulomb_traces_share_one_kernel_packet_when_both_active(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2526,8 +2528,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("const size_t count = 12;", fused_body)
         self.assertIn("gpu_trace_product_buffers(count)", fused_body)
-        self.assertIn("k_trace_product<<<", fused_body)
-        self.assertIn("k_trace_product_2<<<", fused_body)
+        self.assertIn("k_gogny_finite_coulomb_trace_packet<<<", fused_body)
+        self.assertIn("12 * threads * sizeof(double)", fused_body)
+        self.assertNotIn("k_trace_product<<<", fused_body)
+        self.assertNotIn("k_trace_product_2<<<", fused_body)
         self.assertIn("cudaMemcpy(h_trace_product_out_cached, d_out", fused_body)
         self.assertIn("gogny.trace_finite_coulomb_packet", fused_body)
         self.assertNotIn("cudaDeviceSynchronize()", fused_body)
