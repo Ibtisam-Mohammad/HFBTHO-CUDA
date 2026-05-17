@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 19:08 UTC
+Last updated: 2026-05-17 19:15 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-840 removes the guarded small-D1S
+Latest D1S source-level update: HFB-841 reduces the remaining guarded
+small-D1S `icou=-5` compact local-field upload by reusing the existing D1S
+one-column `tUr0` relation. The local field is still produced on the CPU, but
+the repeated H2D payload now sends only `tUr0`; `tUr1` and spin-orbit central
+terms are reconstructed on device from resident `ro/dj`. Validation: GPU
+rebuild passes in `1:11.36`, policy is `217/217`, validation hygiene is
+`26/26`, Cr50 D1S `icou=-5` remains exact at `29/29` with final-observable
+diff `3.359446e-09`, no fatal/CUDA/cuSOLVER/NaN/GPU_WARN or HFB479 fallback
+markers, and `H2D/D2H=0.386/0.831 MiB`. This replaces
+`H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 28x/0.684 MiB`
+from HFB-840 with
+`H2D:state.field_arrays_d1s_compact_no_pair_tur0_relation 28x/0.342 MiB`.
+The shared Cr50 `icou=-4` regression remains `45/45 near_threshold_tail` with
+`H2D/D2H=1.014/1.042 MiB`. Current HFB-108 blockers are now the repeated
+`D2H:densit.ro_with_norm_sums 29x/0.709 MiB`, the remaining one-column
+`tUr0` field upload, and final/reporting packet/tiny metadata tails. Evidence:
+`metadata/hfb841_icoum5_tur0_relation_field.json`.
+
+Previous D1S source-level update: HFB-840 removes the guarded small-D1S
 `icou=-5` final/reporting full-QP publication by routing final canonical
 output through the compact AK packet and computing final `<Jx^2>` from
 resident reconstructed `rk/ak`. The accepted path is deliberately narrower

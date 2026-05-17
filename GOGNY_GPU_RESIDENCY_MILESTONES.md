@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-840 routes the guarded small-D1S
+Latest D1S source-level update: HFB-841 extends the existing D1S one-column
+`tUr0` local-field relation to the guarded small-D1S `icou=-5` ro-only
+spin-device envelope. This halves the repeated compact local-field upload by
+sending `tUr0` only and reconstructing `tUr1` plus spin-orbit central terms on
+device. Validation: GPU rebuild passes in `1:11.36`, full policy is `217/217`,
+validation hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact at `29/29`
+with final-observable diff `3.359446e-09`, and the shared Cr50 `icou=-4`
+regression remains `45/45 near_threshold_tail`. The accepted `icou=-5` H2D
+drops from HFB-840 `0.727 MiB` to `0.386 MiB`; the old
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 28x/0.684 MiB`
+packet is replaced by
+`state.field_arrays_d1s_compact_no_pair_tur0_relation 28x/0.342 MiB`.
+Evidence: `metadata/hfb841_icoum5_tur0_relation_field.json`.
+
+Previous D1S source-level update: HFB-840 routes the guarded small-D1S
 `icou=-5` final/reporting canonical path through the compact AK final packet
 instead of publishing the full final V/U/eigenvalue payload. The accepted
 version also keeps norm-improve scalar metadata on device and computes final

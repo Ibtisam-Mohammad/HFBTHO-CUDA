@@ -15358,6 +15358,7 @@ Contains
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
+    Logical :: hfb841_icoum5_tur0_relation_capture_active
     Logical :: hfb676_field_rho_power_capture_active
     Logical :: hfb671_field_tur_capture_default_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
@@ -15397,6 +15398,7 @@ Contains
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
+    hfb841_icoum5_tur0_relation_capture_active = .False.
     hfb676_field_rho_power_capture_active = .False.
     If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
     hfb659_field_tur_capture_active = .False.
@@ -15515,7 +15517,17 @@ Contains
     hfb671_field_tur_capture_default_active = hfb471_small_nocoul_field_takeover_is_enabled() .And. &
          hfb662_small_nocoul_compact_field_is_enabled() .And. &
          hfb670_small_nocoul_residual_tail_is_enabled()
-    hfb659_field_tur_capture_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+    hfb841_icoum5_tur0_relation_capture_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (n00 <= 12) .And. coulomb_gaussian .And. (icou == -5) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device) .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb659_field_tur_capture_active = (finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (n00 <= 12) .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
          (hfb659_d1s_ro_only_spin_device_is_enabled() .Or. hfb671_field_tur_capture_default_active) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device) .And. &
@@ -15525,7 +15537,8 @@ Contains
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
          (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
-         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)) .Or. &
+         hfb841_icoum5_tur0_relation_capture_active
     If(hfb659_field_tur_capture_active) Then
        If(Allocated(hfb659_field_tur0)) Then
           If(Size(hfb659_field_tur0) /= nghl) Deallocate(hfb659_field_tur0, hfb659_field_tur1)
@@ -15535,6 +15548,7 @@ Contains
        hfb659_field_tur1 = zero
     End If
     hfb676_field_rho_power_capture_active = hfb659_field_tur_capture_active .And. &
+         ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
          (hfb676_small_nocoul_rho_power_field_is_enabled() .Or. &
          hfb705_small_nocoul_rho_power_pretail_is_enabled())
     If(hfb676_field_rho_power_capture_active) Then
@@ -16974,6 +16988,7 @@ Contains
     Logical :: hfb580_d1s_tail_device_field_density_ready
     Logical :: hfb676_small_nocoul_rho_power_field_active
     Logical :: hfb706_small_nocoul_tur0_relation_field_now
+    Logical :: hfb841_icoum5_tur0_relation_field_now
     Logical :: hfb707_tur_relation_stats_reported
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
@@ -17058,6 +17073,7 @@ Contains
     hfb642_host_pack_device_broyden_bridge = .False.
     hfb676_small_nocoul_rho_power_field_active = .False.
     hfb706_small_nocoul_tur0_relation_field_now = .False.
+    hfb841_icoum5_tur0_relation_field_now = .False.
     hfb707_tur_relation_stats_reported = .False.
     hfb707_tur_relation_stats = zero
     compact_force_family_no_pair_field_sync_active = .False.
@@ -18042,6 +18058,20 @@ Contains
                   (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
                   (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
                   (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr)
+             hfb841_icoum5_tur0_relation_field_now = &
+                  hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
+                  Size(hfb659_field_tur0) == nghl .And. &
+                  finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
+                  (icou == -5) .And. (n00 <= 12) .And. &
+                  (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device) .And. &
+                  (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+                  (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+                  (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+                  (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+                  (.Not. projection_like_runtime) .And. (.Not. DO_FITT) .And. &
+                  (.Not. collective_inertia) .And. (.Not. fission_fragments)
              hfb676_small_nocoul_rho_power_field_active = hfb676_small_nocoul_rho_power_field_is_enabled() .And. &
                   hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                   Size(hfb676_field_rho0_sigma) == nghl .And. &
@@ -18055,7 +18085,7 @@ Contains
                      (.Not. hfb706_small_nocoul_tur0_relation_field_now) .And. &
                      hfb705_small_nocoul_rho_power_pretail_active(iiter)
              End If
-             If(hfb706_small_nocoul_tur0_relation_field_now) Then
+             If(hfb706_small_nocoul_tur0_relation_field_now .Or. hfb841_icoum5_tur0_relation_field_now) Then
                 field_scalars = 0.0_C_Double
                 field_scalars(5) = Real(Ctau(0), C_Double)
                 field_scalars(6) = Real(Ctau(1), C_Double)
@@ -18875,6 +18905,20 @@ Contains
                      (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
                      (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
                      (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr)
+                hfb841_icoum5_tur0_relation_field_now = &
+                     hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
+                     Size(hfb659_field_tur0) == nghl .And. &
+                     finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
+                     (icou == -5) .And. (n00 <= 12) .And. &
+                     (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device) .And. &
+                     (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+                     (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+                     (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+                     (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+                     (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                     (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+                     (.Not. projection_like_runtime) .And. (.Not. DO_FITT) .And. &
+                     (.Not. collective_inertia) .And. (.Not. fission_fragments)
                 hfb676_small_nocoul_rho_power_field_active = hfb676_small_nocoul_rho_power_field_is_enabled() .And. &
                      hfb659_field_tur_ready .And. Allocated(hfb676_field_rho0_sigma) .And. &
                      Size(hfb676_field_rho0_sigma) == nghl .And. &
@@ -18888,7 +18932,7 @@ Contains
                         (.Not. hfb706_small_nocoul_tur0_relation_field_now) .And. &
                         hfb705_small_nocoul_rho_power_pretail_active(iiter)
                 End If
-                If(hfb706_small_nocoul_tur0_relation_field_now) Then
+                If(hfb706_small_nocoul_tur0_relation_field_now .Or. hfb841_icoum5_tur0_relation_field_now) Then
                    field_scalars = 0.0_C_Double
                    field_scalars(5) = Real(Ctau(0), C_Double)
                    field_scalars(6) = Real(Ctau(1), C_Double)

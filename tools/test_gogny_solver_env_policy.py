@@ -532,6 +532,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(icou == -5) .And. (n00 <= 12) .And. (.Not. switch_on_temperature)", multipole)
         self.assertIn("(.Not. canonical_wavefunctions)) j_from_rkak = .True.", multipole)
 
+    def test_hfb841_icoum5_field_uses_one_column_tur0_relation(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("hfb841_icoum5_tur0_relation_capture_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &", solver)
+        self.assertIn("(n00 <= 12) .And. coulomb_gaussian .And. (icou == -5) .And. &", solver)
+        self.assertIn("(get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device) .And. &", solver)
+        self.assertIn("hfb659_field_tur_capture_active = (finite_range .And. (Trim(skyrme) == 'D1S') .And. &", solver)
+        self.assertIn("hfb841_icoum5_tur0_relation_capture_active", solver)
+        self.assertIn("hfb841_icoum5_tur0_relation_field_now = &", solver)
+        self.assertIn("hfb706_small_nocoul_tur0_relation_field_now .Or. hfb841_icoum5_tur0_relation_field_now", solver)
+        self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

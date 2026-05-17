@@ -1,0 +1,113 @@
+{
+  "id": "HFB-841",
+  "created_utc": "2026-05-17T19:15:49Z",
+  "title": "One-column tUr0 relation field upload for guarded Cr50 D1S icou=-5",
+  "status": "accepted source-default field-transfer reduction for the guarded small-D1S icou=-5 envelope",
+  "claim_scope": {
+    "force": "D1S",
+    "coulomb": "Coulomb-Gaussian icou=-5",
+    "basis": "basis == 1 and n00 <= 12",
+    "validated_case": "cr50_d1s_n08_icou_m5",
+    "shared_regression": "cr50_d1s_n08_icou_m4",
+    "excluded": [
+      "icou=-3/-2/-1",
+      "finite-temperature",
+      "blocking",
+      "projection",
+      "canonical-wavefunction mode",
+      "pairing regularization",
+      "READ/WEL",
+      "collective inertia",
+      "fission fragments",
+      "broad negative-Coulomb publication promotion"
+    ]
+  },
+  "implementation": {
+    "approach": "Extend the existing D1S local-field tUr0/tUr1 capture to the guarded icou=-5 ro-only spin-device envelope, then use the established one-column tUr0 relation unpacker to reconstruct tUr1 and central spin-orbit terms on device.",
+    "physics_contract": "The path fires only when the D1S local-density coefficients that would invalidate the tUr0 relation are zero, local pairing is inactive, the density mirror is the ro-only spin-device contract, and the same small even-even zero-temperature publication envelope used by HFB-840 is active.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "key_guards": [
+      "finite_range and Trim(skyrme) == 'D1S'",
+      "coulomb_gaussian and icou == -5",
+      "n00 <= 12",
+      "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device",
+      "CpV0(0) == zero and CpV0(1) == zero",
+      "Abs(Crho(0/1)) <= 1e-12, Abs(Cdrho(0)+Cdrho(1)) <= 1e-12, Abs(Ctau(0/1)) <= 1e-12",
+      "not switch_on_temperature",
+      "not wel_file_read_attempted",
+      "numberCons == 0",
+      "not Any(nkblo_INI /= 0)",
+      "not projection_like_runtime",
+      "not DO_FITT",
+      "not collective_inertia",
+      "not fission_fragments"
+    ]
+  },
+  "build_and_static_validation": {
+    "diff_check": "git diff --check -> clean",
+    "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu -> elapsed=1:11.36 maxrss_kb=685340",
+    "hfbtho_gpu_sha256": "e6e255c29b65a9f4116fc18d866600c9362c769bb166e83b216c8680403b4a34",
+    "policy": "python3 tools/test_gogny_solver_env_policy.py -> 217/217 OK in 2.684s",
+    "hygiene": "python3 tools/test_gogny_validation_hygiene.py -> 26/26 OK in 4.251s",
+    "known_warning": "hfbtho_gpu_kernels.cu(2458): warning #177-D variable iz_abdc was declared but never referenced"
+  },
+  "baseline_before_change": {
+    "run": "audit_runs/hfb840_icoum5_compact_ak_metadata_j_20260517/gpu-audit/cr50_d1s_n08_icou_m5",
+    "rows": "29/29 exact_rows=29",
+    "gpu": "bursty active=83.3% active10=66.7% mean=50.8% max=77% mem=2786-3725MiB",
+    "energy_diff": "0",
+    "final_observable_diff": "3.371724e-09",
+    "transfers": "H2D=0.727MiB D2H=0.831MiB transfer_time=0.186917s",
+    "top_transfers": [
+      "D2H densit.ro_with_norm_sums 29x 0.709 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 28x 0.684 MiB",
+      "D2H hfbdiag.small_final_packet_bulk 2x 0.062 MiB"
+    ]
+  },
+  "accepted_validation": {
+    "icou_m5": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb841_icoum5_tur0_relation_field_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180",
+      "solver": "status=0 ended_without_errors elapsed=4.8s",
+      "rows": "29/29 exact_rows=29",
+      "gpu": "bursty active=80.0% active10=60.0% mean=49.2% max=83% mem=2786-3725MiB burst_count=1 longest_idle=2",
+      "energy_diff": "0",
+      "final_observable_diff": "3.359446e-09",
+      "transfers": "H2D=0.386MiB D2H=0.831MiB transfer_time=0.188865s",
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 29x 0.709 MiB 0.093210s",
+        "H2D state.field_arrays_d1s_compact_no_pair_tur0_relation 28x 0.342 MiB 0.003000s",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.062 MiB"
+      ],
+      "error_scan": "rg CUDA Error|fatal|NaN|CUSOLVER|cuSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN|HFB479_J_DEVICE_RKAK_FALLBACK over accepted icou=-5 and icou=-4 roots returned no matches."
+    },
+    "icou_m4_regression": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb841_icoum4_regression_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 180",
+      "solver": "status=0 ended_without_errors elapsed=8.8s",
+      "rows": "45/45 near_threshold_tail",
+      "gpu": "sustained active=88.9% active10=77.8% mean=62.2% max=83% mem=2786-3725MiB burst_count=1 longest_idle=2",
+      "energy_diff": "0",
+      "final_observable_diff": "1.000000e-06",
+      "transfers": "H2D=1.014MiB D2H=1.042MiB transfer_time=0.270512s",
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x 0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x 0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.056 MiB"
+      ],
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/HFB479 fallback markers in accepted root"
+    }
+  },
+  "interpretation": {
+    "progress": "Real field-boundary residency progress for guarded icou=-5: the repeated compact D1S local-field upload is halved by transferring only tUr0 and reconstructing tUr1 plus spin-orbit central terms on device.",
+    "transfer_delta_vs_hfb840": "H2D drops from 0.727 MiB to 0.386 MiB, a 0.341 MiB reduction. D2H remains 0.831 MiB, so the total H2D+D2H transfer drops from 1.558 MiB to 1.217 MiB.",
+    "scientific_caveat": "This remains a CPU local-field boundary because tUr0 is still produced on host. It is not full field residency or HFB-108 all-Gogny promotion.",
+    "remaining_hotspots": [
+      "D2H densit.ro_with_norm_sums remains repeated 29x at 0.709 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_tur0_relation remains repeated 28x at 0.342 MiB",
+      "D2H hfbdiag.small_final_packet_bulk remains 2x at 0.062 MiB"
+    ],
+    "next_source_target": "Eliminate or defer the repeated ro density mirror, or move the remaining tUr0 local-field producer to a resident device kernel."
+  }
+}
