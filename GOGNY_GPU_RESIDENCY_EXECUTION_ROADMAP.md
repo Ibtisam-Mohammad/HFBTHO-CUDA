@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 16:18 UTC
+Last updated: 2026-05-17 16:41 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+Latest source-level D1S cleanup: HFB-823 compacts the guarded iterative
+small-D1S zero-temperature ALambda packet one step further for the accepted
+`icanon=0` D1S no-Coulomb and `icou=-4` Coulomb-Gaussian envelopes. Iterative
+passes now return only `sum_pn`, `al`, and `status`; `emin` is not recomputed
+or copied in this packet because final/reporting `icanon=1` paths and any
+non-guarded physics path retain the HFB-820 packet. The guard excludes
+READ/WEL, blocking, constraints, projection-like runtime, canonical
+wavefunctions, DO_FITT, collective inertia, fission, non-D1S forces, and bases
+outside the one-block small-D1S envelope. Validation: GPU rebuild passes in
+`0:42.67`, full env-policy tests are `210/210`, Cr50 D1S no-Coulomb remains
+`62/62 near_threshold_tail` with final-observable diff `3.195419e-08`, and
+Cr50 D1S `icou=-4` remains `45/45 near_threshold_tail` with final-observable
+diff `1.000000e-06`. Observable comparison keeps finite-range
+direct/exchange/total/pairing components unchanged at printed precision for
+both cases; `icou=-4` also keeps Coulomb total/direct/exchange unchanged at
+printed precision. The new packet is
+`hfb823.qp_static_alambda_zero_temp_sum_al_packet`: no-Coulomb `891x/0.020 MiB`
+plus final/reporting fallback `hfb820 40x/0.001 MiB`; `icou=-4`
+`700x/0.016 MiB` plus fallback `32x/0.001 MiB`. D1 force-family guarding is
+unchanged at strict-row exact `24/24` with no HFB-823 packet label. This is
+accepted scalar-packet byte cleanup only; HFB-108 remains blocked by the
+strict-tail D1S density/local-field/Broyden fixed-point source-authority
+problem. Evidence: `metadata/hfb823_d1s_iter_noemin_alambda_packet.json`.
+
 Latest source-level force-family cleanup: HFB-822 compacts the remaining hot
 force-family static-ALambda midpoint packet for the accepted non-LN
 D1/D1p/D1N source-default no-Coulomb path. HFB-812 still copied `alnorm`;

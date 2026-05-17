@@ -1004,6 +1004,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_static_ztemp_alambda_noalnorm
 
+        Subroutine gpu_qp_static_ztemp_alambda_sum_al_noemin(kl, blocked_k, al_ref, al_in, tz, &
+             d_pn_all, d_qp_eval_all, out_vals) Bind(C, Name="gpu_qp_static_ztemp_alambda_sum_al_noemin")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl, blocked_k
+            Real(C_Double), Value :: al_ref, al_in, tz
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_static_ztemp_alambda_sum_al_noemin
+
         Subroutine gpu_qp_alambda_zero_temp_reduction(kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, out_vals) Bind(C, Name="gpu_qp_alambda_zero_temp_reduction")
             Use Iso_C_Binding
             Integer(C_Int), Value :: kl, blocked_k
@@ -2325,6 +2334,27 @@ Contains
       al_out = Real(out_vals(3), Kind=8)
       status = Int(Nint(out_vals(4)))
     End Subroutine gpu_qp_static_ztemp_alambda_noalnorm_metadata
+
+    Subroutine gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata(kl, blocked_k, al_ref, al_in, tz, &
+         d_pn_all, d_qp_eval_all, sum_pn, al_out, status)
+      Implicit None
+      Integer, Intent(In) :: kl, blocked_k
+      Real(8), Intent(In) :: al_ref, al_in, tz
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: sum_pn, al_out
+      Integer, Intent(Out) :: status
+      Real(C_Double) :: out_vals(3)
+
+      out_vals = 0.0_C_Double
+      out_vals(2) = Real(al_in, C_Double)
+      out_vals(3) = 2.0_C_Double
+      Call gpu_qp_static_ztemp_alambda_sum_al_noemin(Int(kl, C_Int), Int(blocked_k, C_Int), &
+           Real(al_ref, C_Double), Real(al_in, C_Double), Real(tz, C_Double), &
+           d_pn_all, d_qp_eval_all, out_vals)
+      sum_pn = Real(out_vals(1), Kind=8)
+      al_out = Real(out_vals(2), Kind=8)
+      status = Int(Nint(out_vals(3)))
+    End Subroutine gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Compute the zero-temperature ALambda Newton sums

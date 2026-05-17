@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest force-family residency update: HFB-822 compacts the force-family
+Latest D1S residency update: HFB-823 compacts the guarded iterative small-D1S
+zero-temperature ALambda packet for the accepted no-Coulomb and `icou=-4`
+Coulomb-Gaussian envelopes. Iterative `icanon=0` passes now return a
+three-double packet (`sum_pn`, `al`, `status`) while final/reporting and all
+non-guarded paths retain the HFB-820 four-double packet. Validation: GPU
+rebuild passes in `0:42.67`, full policy is `210/210`, Cr50 D1S no-Coulomb
+remains `62/62 near_threshold_tail` with final-observable diff
+`3.195419e-08`, and Cr50 D1S `icou=-4` remains `45/45 near_threshold_tail`
+with final-observable diff `1.000000e-06`. Finite-range components are
+unchanged at printed precision in both observable compares. This is scalar
+packet byte cleanup only; HFB-108 remains blocked by the D1S
+density/local-field/Broyden source-authority problem. Evidence:
+`metadata/hfb823_d1s_iter_noemin_alambda_packet.json`.
+
+Previous force-family residency update: HFB-822 compacts the force-family
 static-ALambda midpoint packet from four doubles to three for the accepted
 non-LN D1/D1p/D1N source-default no-Coulomb path. It omits `alnorm` only when
 `kindhfb >= 0`, while LN and bracket-trace diagnostics retain the older

@@ -1,0 +1,180 @@
+{
+  "id": "HFB-823",
+  "title": "Compact iterative D1S zero-temperature ALambda packet without emin",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "a79aaa37d3830cc328cc0d9c1cf60429180a1ead",
+  "classification": "accepted guarded D1S scalar-packet transfer-byte cleanup; not HFB-108 publication promotion",
+  "physics_scope": {
+    "applies_to": "small zero-temperature D1S iterative icanon=0 GPU metadata path for the no-Coulomb and icou=-4 Coulomb-Gaussian guards",
+    "guard": [
+      "finite_range and Trim(skyrme) == D1S",
+      "n00 <= 12",
+      "icanon == 0",
+      "icou == 0 with no Coulomb Gaussian, or icou == -4 with Coulomb Gaussian",
+      "no READ/WEL restart attempt",
+      "no initial blocking nkblo_INI entries",
+      "numberCons == 0",
+      "no projection-like runtime, final canonical wavefunctions, DO_FITT, collective inertia, or fission fragments"
+    ],
+    "excluded": [
+      "final/reporting icanon=1 passes",
+      "Lipkin-Nogami alnorm consumers",
+      "blocking candidate/final reporting paths",
+      "READ/WEL restart paths",
+      "large bases outside the one-block small-D1S envelope",
+      "constrained, projection, collective-inertia, fission, and canonical-wavefunction paths",
+      "non-D1S built-in force-family paths"
+    ],
+    "unchanged": [
+      "density construction and normalization",
+      "finite-range Gogny direct/exchange/pairing field arithmetic",
+      "HFBdiag eigen-solve arithmetic",
+      "Broyden feedback and xmix trajectory logic",
+      "final canonical/reporting observable definitions"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "extends the fused one-block zero-temperature static/ALambda kernel to emit mode 2, skipping the min-eigenvalue/alnorm reduction and returning only sum_pn, al, and status; exposes gpu_qp_static_ztemp_alambda_sum_al_noemin with audit label hfb823.qp_static_alambda_zero_temp_sum_al_packet"
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "adds the C binding and Fortran metadata wrapper for the three-double iterative D1S sum/al/status packet"
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "routes only the guarded iterative small-D1S icanon=0 path through the no-emin packet, leaves final/reporting and non-guarded paths on the HFB-820 packet, and preserves the host mirror by setting gpu_emin to the previous eqpmin(it)"
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "guards the new symbol, three-double packet contract, audit label, solver guard, and fallback branch"
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_time": "0:42.67",
+      "max_rss_kb": 683564
+    },
+    "focused_policy": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_static_alambda_zero_temp_fused_oneblock_packet_is_guarded",
+      "status": "pass",
+      "tests": "1/1",
+      "wall_time": "0:00.60",
+      "max_rss_kb": 32892
+    },
+    "policy_suite": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "pass",
+      "tests": "210/210",
+      "wall_time": "0:02.64",
+      "max_rss_kb": 25384
+    },
+    "cr50_d1s_n08_nocoul_data": {
+      "root": "audit_runs/hfb823_d1s_iter_sum_al_packet_r2_20260517",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 11.2,
+      "wall_time": "0:13.17",
+      "max_rss_kb": 368544,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "observable_compare": {
+        "overall_max_abs_diff_vs_cpu": 3.195e-08,
+        "total_energy_diff": 0.0,
+        "finite_range_direct_diff": 0.0,
+        "finite_range_exchange_diff": 0.0,
+        "finite_range_total_diff": 0.0,
+        "finite_range_pairing_diff": 0.0,
+        "particle_number_diff": 0.0
+      },
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.7,
+      "gpu_mean_util_pct": 69.5,
+      "gpu_max_util_pct": 84.0,
+      "gpu_memory_mib": "3230..4051",
+      "transfer_h2d_mib": 0.795,
+      "transfer_d2h_mib": 0.798,
+      "transfer_time_sec": 0.213474,
+      "hfb823_packet": "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 891x 0.020 MiB 0.061098 s",
+      "fallback_packet": "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 40x 0.001 MiB 0.001883 s",
+      "dominant_boundaries": [
+        "D2H densit.ro_with_norm_sums 30x 0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB",
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ]
+    },
+    "cr50_d1s_n08_icou_m4": {
+      "root": "audit_runs/hfb823_d1s_icoum4_sum_al_packet_r2_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 9.4,
+      "wall_time": "0:12.40",
+      "max_rss_kb": 376900,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "observable_compare": {
+        "overall_max_abs_diff_vs_cpu": 1.0e-06,
+        "total_energy_diff": 1.0e-06,
+        "finite_range_direct_diff": 0.0,
+        "finite_range_exchange_diff": 0.0,
+        "finite_range_total_diff": 0.0,
+        "finite_range_pairing_diff": 0.0,
+        "coulomb_total_diff": 0.0,
+        "particle_number_diff": 0.0
+      },
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.4,
+      "gpu_mean_util_pct": 69.4,
+      "gpu_max_util_pct": 83.0,
+      "gpu_memory_mib": "3230..4169",
+      "transfer_h2d_mib": 1.039,
+      "transfer_d2h_mib": 1.087,
+      "transfer_time_sec": 0.287818,
+      "hfb823_packet": "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 700x 0.016 MiB 0.048077 s",
+      "fallback_packet": "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x 0.001 MiB 0.002235 s",
+      "dominant_boundaries": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 20x 0.977 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x 0.977 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB"
+      ]
+    },
+    "force_family_guard": {
+      "root": "audit_runs/hfb823_d1_force_guard_20260517",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "case": "cr50_d1_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "rows": "24/24",
+      "rows_status": "exact",
+      "final_observable_diff": 8.071765e-12,
+      "interpretation": "the HFB-823 D1S-only no-emin packet did not leak into the accepted D1 force-family path"
+    },
+    "error_scan": {
+      "patterns": "cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|inf|SIGSEGV|STOP|Traceback|cuSOLVER",
+      "status": "clean in the D1S no-Coulomb, D1S icou=-4, and D1 guard runs"
+    }
+  },
+  "performance_interpretation": {
+    "accepted_claim": "narrow D2H byte cleanup for the repeated small-D1S iterative zero-temperature ALambda packet",
+    "nocoul_packet_change": "HFB-820 no-Coulomb packet was 931x/0.028 MiB; HFB-823 moves 891 iterative calls to a 3-double packet at 0.020 MiB and leaves 40 final/reporting calls on the HFB-820 fallback at 0.001 MiB",
+    "icou_m4_packet_change": "HFB-820 icou=-4 packet was 732x/0.022 MiB; HFB-823 moves 700 iterative calls to a 3-double packet at 0.016 MiB and leaves 32 final/reporting calls on the HFB-820 fallback at 0.001 MiB",
+    "not_claimed": "broad wall-time speedup or D1S publication promotion; single-run wall time is still dominated by the solver, synchronization overhead, density mirror D2H, and CPU-authoritative field refresh"
+  },
+  "remaining_blockers": [
+    "HFB-108 remains blocked because the D1S Cr50 publication preflight is still near-threshold-tail rather than strict-row promotable",
+    "dominant repeated boundaries remain density mirror D2H and CPU-authoritative finite-range field H2D",
+    "the HFB-676/HFB-706/HFB-707/HFB-785/HFB-806 one-column and residual-gated field shortcuts remain rejected and must not be promoted",
+    "the next real performance target is source-authoritative D1S density/local-field/Broyden fixed-point ownership, not further scalar packet trimming"
+  ]
+}

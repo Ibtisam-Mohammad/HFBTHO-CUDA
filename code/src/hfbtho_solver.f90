@@ -3377,6 +3377,7 @@ Contains
 		                       large_final_canonical_report_only_packet_bulk, &
 	                       fixed_txn_input_trace_active, alast_metadata_defer_active
     Logical :: zero_temp_static_alambda_fused_allowed, zero_temp_static_alambda_fused_ready, &
+               zero_temp_static_alambda_noemin_allowed, &
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
     Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active, &
                hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active, &
@@ -3630,6 +3631,7 @@ Contains
 	    thermal_device_alambda_active = .False.
 	    zero_temp_static_alambda_fused_allowed = .False.
 	    zero_temp_static_alambda_fused_ready = .False.
+	    zero_temp_static_alambda_noemin_allowed = .False.
 	    hfb752_force_family_static_alambda_pair_bulk_pass = .False.
 	    zero_temp_static_alambda_fused_status = 2_ipr
 	    zero_temp_static_alambda_fused_al_start = zero
@@ -9475,7 +9477,21 @@ Contains
 	               (.Not. block_selected_scalar_alambda_ready)
 	          If(zero_temp_static_alambda_fused_allowed) Then
 	             zero_temp_static_alambda_fused_al_start = al
-	             If(kindhfb >= 0) Then
+	             zero_temp_static_alambda_noemin_allowed = (icanon == 0) .And. &
+	                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+	                  (n00 <= 12) .And. (.Not. wel_file_read_attempted) .And. &
+	                  (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
+	                  ((icou == -4) .And. coulomb_gaussian)) .And. &
+	                  (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
+	                  (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+	                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
+	             If(kindhfb >= 0 .And. zero_temp_static_alambda_noemin_allowed) Then
+	                Call gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata(kl, 0_ipr, al_ref_hfb, &
+	                     zero_temp_static_alambda_fused_al_start, tz(it), d_qp_pn_active, d_qp_eval_active, &
+	                     gpu_sum_pn, al, zero_temp_static_alambda_fused_status)
+	                gpu_emin = eqpmin(it)
+	                gpu_alnorm = zero
+	             Else If(kindhfb >= 0) Then
 	                Call gpu_qp_static_ztemp_alambda_noalnorm_metadata(kl, 0_ipr, al_ref_hfb, &
 	                     zero_temp_static_alambda_fused_al_start, tz(it), d_qp_pn_active, d_qp_eval_active, &
 	                     gpu_sum_pn, gpu_emin, al, zero_temp_static_alambda_fused_status)
