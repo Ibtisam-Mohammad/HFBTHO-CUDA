@@ -131,6 +131,11 @@
       "note": "HFB-842 source-default guarded small-D1S icou=-5 compact device-field owner; env=0 restores the HFB-841 CPU tUr0 boundary for fallback comparisons."
     },
     {
+      "pattern": "^HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE$",
+      "status": "promoted-guarded-d1s-limited",
+      "note": "HFB-843 source-default final/reporting expect() mirror-none promotion for the already-promoted small-D1S icou=-5 device-field path; env=0 restores the HFB-842 final density mirror."
+    },
+    {
       "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
       "status": "production-or-runner-mode",
       "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary, values below 1 disable the guarded hybrid path, and later-than-boundary manual starts are clamped unless the HFB604 unsafe-probe override is explicitly enabled."

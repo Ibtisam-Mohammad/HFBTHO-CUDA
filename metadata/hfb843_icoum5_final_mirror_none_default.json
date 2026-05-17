@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-843",
+  "title": "Promote guarded icou=-5 final expect mirror-none density",
+  "created_utc": "2026-05-17T19:41:31Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "e42e554bd0ad2cd79f302c159c5f874914f50841",
+  "classification": "accepted-branch-local-residency-progress",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is restricted to the guarded even-even zero-temperature D1S Coulomb-Gaussian icou=-5 n00<=12 envelope already promoted by HFB-842.",
+  "source_changes": [
+    "Added HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE as a guarded source-default final/reporting expect() mirror-none switch with env=0 opt-out.",
+    "Allowed hfb842_icoum5_full_device_density_active to remain active for lpr final/reporting expect() only when the HFB-843 switch is enabled.",
+    "Final/reporting expect() now keeps densit_host_mirror_none and emits [HFB843_ICOUM5_FINAL_MIRROR_NONE] for the guarded icou=-5 path.",
+    "Updated solver environment policy/tests so the switch is promoted-guarded-d1s-limited."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -5,
+    "n00_max": 12,
+    "requires_finite_range": true,
+    "requires_coulomb_gaussian": true,
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "constraints",
+      "blocking",
+      "projection-like runtime",
+      "collective inertia",
+      "fission fragments",
+      "pairing regularization",
+      "local pairing",
+      "nonzero Hartree direct field",
+      "nonzero Crho",
+      "nonzero Ctau"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:11.54",
+    "maxrss_kb": 687088,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "219/219 OK",
+    "validation_hygiene": "26/26 OK",
+    "policy_json": "valid"
+  },
+  "runs": {
+    "opt_in_probe": {
+      "path": "audit_runs/hfb843_icoum5_final_mirror_none_probe_20260517",
+      "env": {
+        "HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE": "1"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.3,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 3.358423e-09,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 83.3,
+      "gpu_mean_util_pct": 53.7,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_mib": "2786-3725",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.123
+    },
+    "source_default": {
+      "path": "audit_runs/hfb843_icoum5_final_mirror_none_default_20260517",
+      "env": {},
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.1,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 3.358423e-09,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 75.0,
+      "gpu_active10_pct": 75.0,
+      "gpu_mean_util_pct": 53.0,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_mib": "2786-3725",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.123,
+      "transfer_time_sec": 0.363701,
+      "removed_transfer": "D2H densit.ro_with_norm_sums 1x/0.024 MiB",
+      "top_remaining_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.062 MiB",
+        "D2H gamdel.brout_no_mixing 1x/0.041 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB",
+        "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 319x/0.010 MiB",
+        "D2H broyden.beta_work_dot_packet 26x/0.006 MiB"
+      ]
+    },
+    "opt_out_control": {
+      "path": "audit_runs/hfb843_icoum5_final_mirror_none_optout_20260517",
+      "env": {
+        "HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE": "0"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.1,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 3.358423e-09,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.148,
+      "restored_transfer": "D2H densit.ro_with_norm_sums 1x/0.024 MiB"
+    },
+    "icoum4_regression": {
+      "path": "audit_runs/hfb843_icoum4_regression_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "elapsed_sec": 8.7,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue\" audit_runs/hfb843_icoum5_final_mirror_none_default_20260517 audit_runs/hfb843_icoum5_final_mirror_none_optout_20260517 audit_runs/hfb843_icoum4_regression_20260517",
+    "matches": 0
+  },
+  "decision": "Promote as guarded source-default because CPU rows/final observables remain unchanged, opt-out restores the removed final density D2H packet, and the neighboring icou=-4 path is unchanged.",
+  "next_targets": [
+    "Remove or classify final gamdel.brout_no_mixing D2H and brin_cpu_mix H2D for the same guarded icou=-5 path.",
+    "Inspect hfbdiag.small_final_packet_bulk to determine whether final observable output can be further compacted without losing publication data.",
+    "Investigate the repeated tiny densit.normalize_sums_device_norm_packet timing cost separately from residency byte volume."
+  ]
+}

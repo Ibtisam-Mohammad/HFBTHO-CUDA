@@ -562,6 +562,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb842_icoum5_full_device_field_active", solver)
         self.assertIn("[HFB842_ICOUM5_FULL_DEVICE_FIELD]", solver)
 
+    def test_hfb843_icoum5_final_mirror_none_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE")
+        }
+
+        self.assertIn("HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE", utilities)
+        self.assertIn("hfb843_icoum5_final_mirror_none_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("hfb843_icoum5_final_mirror_none_is_enabled", solver)
+        self.assertIn("((.Not. lpr) .Or. hfb843_icoum5_final_mirror_none_is_enabled()) .And. &", solver)
+        self.assertIn("[HFB843_ICOUM5_FINAL_MIRROR_NONE]", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

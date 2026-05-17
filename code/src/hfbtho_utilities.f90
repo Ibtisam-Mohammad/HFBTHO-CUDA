@@ -389,6 +389,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
   Logical, Save :: hfb842_icoum5_full_device_field_initialized = .False.
   Logical, Save :: hfb842_icoum5_full_device_field_enabled = .True.
+  Logical, Save :: hfb843_icoum5_final_mirror_none_initialized = .False.
+  Logical, Save :: hfb843_icoum5_final_mirror_none_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
@@ -4981,6 +4983,24 @@ Contains
     Call init_hfb842_icoum5_full_device_field()
     hfb842_icoum5_full_device_field_is_enabled = hfb842_icoum5_full_device_field_enabled
   End Function hfb842_icoum5_full_device_field_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-843 final icou=-5 mirror-none validation probe
+  !=======================================================================
+  Subroutine init_hfb843_icoum5_final_mirror_none()
+    If(hfb843_icoum5_final_mirror_none_initialized) Return
+
+    hfb843_icoum5_final_mirror_none_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE', &
+         hfb843_icoum5_final_mirror_none_enabled)
+    hfb843_icoum5_final_mirror_none_initialized = .True.
+  End Subroutine init_hfb843_icoum5_final_mirror_none
+  !=======================================================================
+  !> True only when final icou=-5 expect() may keep density fully resident
+  !=======================================================================
+  Logical Function hfb843_icoum5_final_mirror_none_is_enabled()
+    Call init_hfb843_icoum5_final_mirror_none()
+    hfb843_icoum5_final_mirror_none_is_enabled = hfb843_icoum5_final_mirror_none_enabled
+  End Function hfb843_icoum5_final_mirror_none_is_enabled
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>

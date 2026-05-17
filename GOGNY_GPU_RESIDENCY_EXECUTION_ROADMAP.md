@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 19:28 UTC
+Last updated: 2026-05-17 19:41 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-842 promotes the guarded small-D1S
+Latest D1S source-level update: HFB-843 promotes the guarded small-D1S
+`icou=-5` final/reporting `expect()` density path to mirror-none source
+default after HFB-842 made the compact field fully device-owned. The new
+default keeps final observables on resident device density reductions instead
+of publishing one last host `ro` mirror; `HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE=0`
+restores the HFB-842 final density boundary for comparison. Validation: GPU
+rebuild passes in `1:11.54` with max RSS `687088 KB` and only the known
+`iz_abdc` CUDA warning, policy is `219/219`, validation hygiene is `26/26`,
+and Cr50 D1S `icou=-5` remains exact at `29/29` rows with energy diff `0` and
+final-observable diff `3.358423e-09`. Default transfers are now
+`H2D/D2H=0.044/0.123 MiB`; the top final-density copy
+`D2H:densit.ro_with_norm_sums 1x/0.024 MiB` is absent, while the opt-out
+control restores `H2D/D2H=0.044/0.148 MiB` and that exact density copy. No
+fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers are present. The shared Cr50
+`icou=-4` regression remains `45/45 near_threshold_tail` with
+`H2D/D2H=1.014/1.042 MiB`. This is accepted branch-local residency progress,
+not all-Gogny HFB-108 publication promotion. Evidence:
+`metadata/hfb843_icoum5_final_mirror_none_default.json`.
+
+Previous D1S source-level update: HFB-842 promotes the guarded small-D1S
 `icou=-5` compact local-field owner to source-default full device ownership.
 The non-final branch now uses `densit_host_mirror_none`, launches the compact
 D1S no-pair field kernel from resident device density/current state, and skips

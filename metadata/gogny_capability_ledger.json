@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-842",
-  "updated_utc": "2026-05-17T19:27:53Z",
+  "latest_issue": "HFB-843",
+  "updated_utc": "2026-05-17T19:41:31Z",
+  "latest_hfb843_evidence": {
+    "metadata": "metadata/hfb843_icoum5_final_mirror_none_default.json",
+    "classification": "HFB-843 promotes guarded small-D1S icou=-5 final/reporting expect density to mirror-none source default. This is accepted branch-local residency progress, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-843 extends the already-promoted HFB-842 icou=-5 mirror-none/device-field path through final/reporting expect(), so final observables use resident device density reductions instead of publishing one last host ro mirror. HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE=0 restores the HFB-842 boundary. Policy passes 219/219, validation hygiene passes 26/26, git diff --check is clean, and the GPU rebuild passes in 1:11.54 with max RSS 687088 KB plus the known iz_abdc warning. Cr50 D1S icou=-5 remains solver-clean and exact at 29/29 rows with energy diff 0 and final-observable diff 3.358423e-09, sustained GPU, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers. H2D/D2H drop from HFB-842 0.044/0.148 MiB to 0.044/0.123 MiB; D2H densit.ro_with_norm_sums 1x/0.024 MiB is absent. The opt-out control restores H2D/D2H 0.044/0.148 MiB and the final densit.ro_with_norm_sums copy. The shared Cr50 icou=-4 regression remains solver-clean at 45/45 near_threshold_tail with H2D/D2H 1.014/1.042 MiB."
+  },
   "latest_hfb842_evidence": {
     "metadata": "metadata/hfb842_icoum5_full_device_field_default.json",
     "classification": "HFB-842 promotes guarded small-D1S icou=-5 compact local-field ownership to a source-default full device path. This is accepted branch-local residency progress, not HFB-108 all-Gogny publication promotion.",

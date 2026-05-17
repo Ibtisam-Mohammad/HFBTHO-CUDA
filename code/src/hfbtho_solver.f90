@@ -27306,6 +27306,7 @@ Contains
 	                                 hfb311_coulgauss_expect_is_enabled, &
 	                                 hfb312_coulgauss_field_is_enabled, &
 	                                 hfb842_icoum5_full_device_field_is_enabled, &
+	                                 hfb843_icoum5_final_mirror_none_is_enabled, &
 	                                 hfb556_coulgauss_field_tail_cpu_active, &
 	                                 hfb594_icoum4_final_packet_default_is_enabled, &
 	                                 hfb581_d1s_tail_mirror_none_active, &
@@ -27893,7 +27894,8 @@ Contains
     hfb842_icoum5_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
                                  hfb842_icoum5_full_device_field_is_enabled() .And. &
                                  coulomb_gaussian .And. (icou == -5) .And. (n00 <= 12) .And. &
-                                 (.Not. lpr) .And. (Maxval(Abs(vDHartree)) == zero) .And. &
+                                 ((.Not. lpr) .Or. hfb843_icoum5_final_mirror_none_is_enabled()) .And. &
+                                 (Maxval(Abs(vDHartree)) == zero) .And. &
                                  (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
                                  (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
                                  (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
@@ -28009,6 +28011,13 @@ Contains
     Else If(hfb842_icoum5_full_device_density_active) Then
        ! Branch-local icou=-5 default: the compact D1S device field is the
        ! source authority, so the hot-loop CPU density mirror is not needed.
+       If(lpr .And. hfb843_icoum5_final_mirror_none_is_enabled()) Then
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,a)') '[HFB843_ICOUM5_FINAL_MIRROR_NONE]', &
+                  'iter=', iiter, 'source=final_expect_resident_density'
+             Flush(iw)
+          End Do
+       End If
        Call set_densit_host_mirror_mode(densit_host_mirror_none)
     Else If(coulg_d1s_local_density_mirror_active) Then
        ! HFB-544: keep CPU local fields as the row authority, but mirror only

@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-842 promotes the guarded small-D1S
+Latest D1S source-level update: HFB-843 promotes the guarded small-D1S
+`icou=-5` final/reporting density path to mirror-none source default after
+HFB-842 made the compact field device-owned. Final `expect()` now consumes
+resident device density reductions instead of publishing one last host `ro`
+mirror; `HFBTHO_HFB843_ICOUM5_FINAL_MIRROR_NONE=0` restores the HFB-842 final
+density copy. Validation: GPU rebuild passes in `1:11.54`, policy is
+`219/219`, validation hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact at
+`29/29` rows with final-observable diff `3.358423e-09`, and the shared Cr50
+`icou=-4` regression remains `45/45 near_threshold_tail`. The accepted
+`icou=-5` transfer total drops from HFB-842 `H2D/D2H=0.044/0.148 MiB` to
+`0.044/0.123 MiB` by removing `D2H:densit.ro_with_norm_sums 1x/0.024 MiB`;
+the opt-out control restores that copy. Evidence:
+`metadata/hfb843_icoum5_final_mirror_none_default.json`.
+
+Previous D1S source-level update: HFB-842 promotes the guarded small-D1S
 `icou=-5` compact local-field owner to source-default full device ownership.
 The accepted branch uses `densit_host_mirror_none` in the non-final hot loop,
 launches the compact D1S no-pair device field from resident density/current
