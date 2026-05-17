@@ -3392,6 +3392,7 @@ Contains
                hfb755_force_family_chain_active, &
                hfb756_force_family_final_rkak_device_publish, &
                hfb775_force_family_noak_final_packet_active, &
+               hfb821_force_family_norho_final_packet_active, &
                hfb752_force_family_static_alambda_pair_bulk_pass, &
 	               hfb772_force_family_zero_pairing_norm_shortcut_active, &
 	               hfb776_force_family_final_norm_shortcut_active, &
@@ -3640,6 +3641,7 @@ Contains
 	    thermal_static_alambda_fused_al_start = zero
     hfb756_force_family_final_rkak_device_publish = .False.
     hfb775_force_family_noak_final_packet_active = .False.
+    hfb821_force_family_norho_final_packet_active = .False.
     hfb776_force_family_final_norm_shortcut_active = .False.
     hfb756_force_family_final_rkak_blocks = 0
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
@@ -4541,6 +4543,17 @@ Contains
             'rkak_targets=', C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
        Call Flush(6)
     End If
+    hfb821_force_family_norho_final_packet_active = hfb775_force_family_noak_final_packet_active .And. &
+         hfb754_force_family_packet_source_default .And. hfb755_force_family_chain_source_default
+    If(hfb821_force_family_norho_final_packet_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,3(a,i0,1x),4(a,l1,1x))') '[HFB821_FORCE_FAMILY_NORHO_FINAL_PACKET]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, &
+            'source_default=', hfb755_force_family_chain_source_default, &
+            'rk_ready=', C_Associated(Main_State%d_rk), &
+            'ak_ready=', C_Associated(Main_State%d_ak), &
+            'qp_ready=', C_Associated(d_RVqp_active) .And. C_Associated(d_RUqp_active)
+       Call Flush(6)
+    End If
 	    If(use_device_hfb_build .And. blocking_hfbdiag_gpu_optin) Then
 	       If (.Not. C_Associated(Main_State%d_brin)) Then
 	          Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
@@ -4975,14 +4988,18 @@ Contains
 	            C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) .Or. &
 	            large_final_canonical_report_only_packet_bulk)
 	       small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-	            (.Not. hfb775_force_family_noak_final_packet_active) .And. &
-	            (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
-	            small_final_nocoul_min_packet_default_chain .Or. &
-	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
-	            small_final_icoum4_min_packet_default_chain .Or. &
-	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
-	            C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) .Or. &
-	            large_final_canonical_report_only_packet_bulk)
+	            hfb821_force_family_norho_final_packet_active
+	       If(.Not. small_final_canonical_packet_no_rho) Then
+	          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+	               (.Not. hfb775_force_family_noak_final_packet_active) .And. &
+	               (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+	               small_final_nocoul_min_packet_default_chain .Or. &
+	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	               small_final_icoum4_min_packet_default_chain .Or. &
+	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) .Or. &
+	               large_final_canonical_report_only_packet_bulk)
+	       End If
 	       If(small_final_canonical_packet_bulk) Then
 	          Do ib=1,nb
 	             nd=id(ib)
@@ -5666,13 +5683,17 @@ Contains
 		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 				             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-				                  (.Not. hfb775_force_family_noak_final_packet_active) .And. &
-				                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
-				                  small_final_nocoul_min_packet_default_chain .Or. &
-				                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
-				                  small_final_icoum4_min_packet_default_chain .Or. &
-			                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
-			                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
+				                  hfb821_force_family_norho_final_packet_active
+                         If(.Not. small_final_canonical_packet_no_rho) Then
+                            small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+                                 (.Not. hfb775_force_family_noak_final_packet_active) .And. &
+                                 (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+                                 small_final_nocoul_min_packet_default_chain .Or. &
+                                 (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+                                 small_final_icoum4_min_packet_default_chain .Or. &
+                                 (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+                                 C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
+                         End If
                          If(small_final_canonical_packet_no_ak .Or. small_final_canonical_packet_no_rho) &
                               small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
                               ((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain .Or. &
@@ -7637,13 +7658,17 @@ Contains
 	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
 	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-	               (.Not. hfb775_force_family_noak_final_packet_active) .And. &
-	               (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
-	               small_final_nocoul_min_packet_default_chain .Or. &
-	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
-	               small_final_icoum4_min_packet_default_chain .Or. &
-	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
-	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
+	               hfb821_force_family_norho_final_packet_active
+                  If(.Not. small_final_canonical_packet_no_rho) Then
+                     small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+                          (.Not. hfb775_force_family_noak_final_packet_active) .And. &
+                          (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+                          small_final_nocoul_min_packet_default_chain .Or. &
+                          (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+                          small_final_icoum4_min_packet_default_chain .Or. &
+                          (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+                          C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
+                  End If
                   If(small_final_canonical_packet_no_ak .Or. small_final_canonical_packet_no_rho) &
                        small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
                        ((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain .Or. &
@@ -9177,7 +9202,8 @@ Contains
 			                           packet_paired_ovmax=allhfb(ib)%arr(nd+1:nhfb,3), &
 			                           packet_paired_numax=allhfb(ib)%arr(nd+1:nhfb,4))
 			                   Else If(hfb747_force_family_final_packet_active) Then
-			                      small_final_canonical_packet_rho_size = nd*(nd+1)/2
+			                      small_final_canonical_packet_rho_size = &
+			                           Merge(0_ipr, nd*(nd+1)/2, small_final_canonical_packet_no_rho)
 			                      small_final_canonical_packet_meta_offset = &
 			                           small_final_canonical_packet_block_offset + &
 			                           small_final_canonical_packet_rho_size

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 15:49 UTC
+Last updated: 2026-05-17 16:12 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level cleanup/localization: HFB-820 compacts the hot
+Latest source-level force-family cleanup: HFB-821 promotes a guarded no-rho
+final-canonical packet for the accepted D1/D1p/D1N source-default no-Coulomb
+force-family path. The previous HFB-775 no-rho probe failed because tiny
+`nd < 3` force-family canonical metadata was decoded with a phantom triangular
+rho prefix; HFB-821 fixes that offset and routes the already device-owned
+final `rk/ak` path through packet mode 4. Validation: GPU rebuild passes in
+`0:50.10`, full env-policy tests are `210/210`, and Cr50 D1/D1p/D1N
+no-Coulomb smokes remain strict-row exact at `24/24`, `24/24`, and `28/28`.
+Final-observable diffs vs CPU are `8.071765e-12`, `1.880380e-10`, and
+`2.640945e-10`; all three runs are sustained-GPU with no
+CUDA/cuSOLVER/NaN/fatal markers. The final packet is now
+`hfbdiag.small_final_packet_bulk 2x/0.023 MiB`, down from the accepted
+mode-3 `2x/0.043 MiB`; total audited D2H is `0.049`, `0.049`, and
+`0.053 MiB`. This is accepted final-reporting residency progress for the
+non-D1S built-in force family, not D1S HFB-108 promotion. Evidence:
+`metadata/hfb821_force_family_norho_final_packet.json`.
+
+Previous source-level cleanup/localization: HFB-820 compacts the hot
 zero-temperature fused static-ALambda packet for non-Lipkin-Nogami
 (`kindhfb >= 0`) runs from five doubles to four by not returning `alnorm`,
 which is not consumed outside the `kindhfb < 0` LN update. LN keeps the

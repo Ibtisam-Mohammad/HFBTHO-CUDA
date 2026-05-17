@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact/localization update: HFB-820 adds a physics-guarded compact
+Latest force-family residency update: HFB-821 promotes a guarded no-rho
+final-canonical packet for the already accepted D1/D1p/D1N source-default
+no-Coulomb force-family path. The repair fixes the tiny `nd < 3` metadata
+offset that made the previous no-rho probe corrupt final canonical tail
+observables, then uses packet mode 4 because final `rk/ak` are rebuilt and
+consumed from resident device buffers. Validation: GPU rebuild passes in
+`0:50.10`, full policy is `210/210`, and Cr50 D1/D1p/D1N no-Coulomb smokes
+remain strict-row exact at `24/24`, `24/24`, and `28/28` with final-observable
+diffs `8.071765e-12`, `1.880380e-10`, and `2.640945e-10`. The final packet is
+now `2x/0.023 MiB` instead of the accepted mode-3 `2x/0.043 MiB`; total D2H is
+`0.049`, `0.049`, and `0.053 MiB`. This is not D1S HFB-108 promotion.
+Evidence: `metadata/hfb821_force_family_norho_final_packet.json`.
+
+Previous compact/localization update: HFB-820 adds a physics-guarded compact
 zero-temperature fused static-ALambda packet for non-Lipkin-Nogami
 (`kindhfb >= 0`) paths. The GPU bridge now returns four doubles
 (`sum_pn`, `emin`, `al`, `status`) and leaves the original five-double packet

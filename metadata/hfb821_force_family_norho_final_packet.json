@@ -1,0 +1,179 @@
+{
+  "id": "HFB-821",
+  "title": "Promote force-family no-rho final canonical packet after tiny-block offset repair",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "5fa15d2b8c93ba80dd6760af8c44a1fe0a251fdd",
+  "classification": "accepted source-level force-family final-reporting residency cleanup; not D1S HFB-108 promotion",
+  "problem": {
+    "summary": "The accepted D1/D1p/D1N source-default final packet still copied host rho/rk even though final rk/ak are rebuilt and consumed from resident device buffers. The earlier no-rho probe failed because tiny nd<3 force-family canonical metadata was decoded as if a rho prefix were still present.",
+    "physics_requirement": "Preserve strict rows, final canonical occupations, Sum canonical e_v*V^2_k, finite-range direct/exchange/pairing observables, final energy, and resident device rk/ak ownership."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "adds hfb821_force_family_norho_final_packet_active inside the HFB755/HFB775 source-default force-family final path, routes it through final packet mode 4, and decodes nd<3 compact canonical metadata without adding a phantom triangular-rho offset"
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "guards the HFB821 force-family no-rho final packet marker, mode-4 routing, and tiny-block zero-rho metadata offset"
+    }
+  ],
+  "physics_scope": {
+    "applies_to": "built-in D1/D1p/D1P/D1N, finite-range, zero-temperature, no-Coulomb, small even-even source-default force-family final-canonical path",
+    "guard": [
+      "hfb747_force_family_final_packet_active",
+      "hfb775_force_family_noak_final_packet_active",
+      "hfb754_force_family_packet_source_default",
+      "hfb755_force_family_chain_source_default",
+      "resident final QP vectors and metadata are associated",
+      "Main_State%d_rk and Main_State%d_ak are associated",
+      "HFBdiag and QP-producer traces are inactive"
+    ],
+    "unchanged": [
+      "HFBdiag eigen-solve arithmetic",
+      "canonical metadata definitions",
+      "finite-range Gogny field arithmetic",
+      "Broyden feedback",
+      "D1S fixed-point path",
+      "READ/WEL, blocking, finite-temperature, constraints, and Coulomb variants"
+    ]
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": "210/210",
+        "wall_time": "0:03.274"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_time": "0:50.10",
+      "max_rss_kb": 679404
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "run_root": "audit_runs/hfb821_d1_force_family_norho_final_packet_20260517",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "command_wall_time": "0:16.73",
+        "command_max_rss_kb": 361784,
+        "solver_elapsed_sec": 13.6,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.071765e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.3,
+        "gpu_mean_util_pct": 58.7,
+        "gpu_max_util_pct": 74,
+        "gpu_memory_mib": "3157..3484",
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.049,
+        "transfer_time_sec": 0.104017,
+        "final_packet": "D2H hfbdiag.small_final_packet_bulk 2x 0.023 MiB",
+        "top_transfer": "D2H hfb812.static_alambda_pair_al_bulk 752x 0.023 MiB 0.051723 s"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "run_root": "audit_runs/hfb821_d1p_force_family_norho_final_packet_20260517",
+        "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "command_wall_time": "0:15.36",
+        "command_max_rss_kb": 360640,
+        "solver_elapsed_sec": 13.1,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.88038e-10,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 58.3,
+        "gpu_max_util_pct": 71,
+        "gpu_memory_mib": "3202..3442",
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.049,
+        "transfer_time_sec": 0.085335,
+        "final_packet": "D2H hfbdiag.small_final_packet_bulk 2x 0.023 MiB",
+        "top_transfer": "D2H hfb812.static_alambda_pair_al_bulk 756x 0.023 MiB 0.049477 s"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "run_root": "audit_runs/hfb821_d1n_force_family_norho_final_packet_20260517",
+        "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "command_wall_time": "0:18.08",
+        "command_max_rss_kb": 360400,
+        "solver_elapsed_sec": 14.8,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.640945e-10,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 93.3,
+        "gpu_mean_util_pct": 64.4,
+        "gpu_max_util_pct": 77,
+        "gpu_memory_mib": "3232..3471",
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.053,
+        "transfer_time_sec": 0.091981,
+        "final_packet": "D2H hfbdiag.small_final_packet_bulk 2x 0.023 MiB",
+        "top_transfer": "D2H hfb812.static_alambda_pair_al_bulk 885x 0.027 MiB 0.055622 s"
+      }
+    ],
+    "component_comparison": {
+      "tool": "tools/compare_thoout_observables.py",
+      "overall_max_abs_diff_vs_cpu": {
+        "D1": 8.071765e-12,
+        "D1p": 1.88038e-10,
+        "D1N": 2.640945e-10
+      },
+      "notable_checked_observables": [
+        "Sum canonical e_v*V^2_k",
+        "particle numbers",
+        "pairing energy",
+        "finite_range_direct",
+        "finite_range_exchange",
+        "finite_range_pairing",
+        "total_energy"
+      ]
+    },
+    "error_scan": {
+      "roots": [
+        "audit_runs/hfb821_d1_force_family_norho_final_packet_20260517",
+        "audit_runs/hfb821_d1p_force_family_norho_final_packet_20260517",
+        "audit_runs/hfb821_d1n_force_family_norho_final_packet_20260517"
+      ],
+      "patterns": "CUDA Error|CUSOLVER|GPU_ERROR|GPU_FATAL|fatal|NaN|nan|Infinity|inf|SIGSEGV|STOP|Traceback|Error Stop|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "status": "clean"
+    }
+  },
+  "performance_interpretation": {
+    "accepted_claim": "removes the remaining host-rho prefix from the accepted force-family final-canonical packet while preserving publication observables",
+    "final_packet_change": "hfbdiag.small_final_packet_bulk is now 2x/0.023 MiB for D1/D1p/D1N, down from the HFB-775/HFB-777 mode-3 2x/0.043 MiB packet",
+    "total_d2h_change": "D1/D1p drop to 0.049 MiB and D1N to 0.053 MiB in current audited smokes; previous accepted HFB-777/HFB-783 class was about 0.075, 0.075, and 0.080 MiB",
+    "not_claimed": "D1S HFB-108 promotion or removal of trajectory-defining pre-converged ALambda packets"
+  },
+  "remaining_blockers": [
+    "force-family pre-converged hfb812.static_alambda_pair_al_bulk remains the dominant D2H time owner",
+    "D1S HFB-108 remains blocked by fixed-point/QP-HFBdiag trajectory coherence, not by this final-reporting packet",
+    "READ/WEL, blocking, finite-temperature, constraints, and Coulomb variants still need separate residency validation"
+  ]
+}
