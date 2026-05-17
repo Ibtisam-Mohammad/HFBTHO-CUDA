@@ -1,0 +1,157 @@
+{
+  "id": "HFB-807",
+  "title": "Reject narrower local density mirror thread topology for D1S fixed-point paths",
+  "date_utc": "2026-05-17",
+  "classification": "unsafe validation probe; rejected for production promotion",
+  "summary": "HFB-807 tests whether the fused local density mirror/normalization kernel can use fewer CUDA threads inside the already accepted mirror_cols=2/4, nghl<=4096 one-block envelope. The no-Coulomb two-column ro mirror and the Coulomb-Gaussian four-column ro/dj mirror are both row-sensitive to this reduction-topology change. The source default is restored to 256 threads; HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS remains only as a manual validation override for future confirmation.",
+  "physics_contract": {
+    "unchanged_by_default": [
+      "D1S no-Coulomb production density mirror remains 256-thread local one-block reduction",
+      "D1S icou=-4 production density mirror remains 256-thread local one-block reduction",
+      "density normalization factors, ro/dj host packets, CPU field authority, and Broyden ownership are unchanged",
+      "no HFB-108 publication or HFB312 field-residency promotion is claimed"
+    ],
+    "rejected_hypothesis": "The fused density mirror local reduction topology is part of the accepted fixed-point numerical trajectory. Reducing thread count changes the reduction order enough to alter near-threshold row behavior even when final observables remain close."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Adds HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS as a manual override for the local fused density mirror/normalization thread count. The production default is 256 threads after validation rejected narrower defaults."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+    "summary": "Classifies HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS as an unsafe probe, not a production evidence switch."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "summary": "Registers the HFB-807 override and accepted values 32, 64, 128, 256."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds structural coverage for the HFB-807 default, accepted override values, and policy classification."
+    }
+  ],
+  "validation": {
+    "targeted_policy_tests": {
+      "command": "/usr/bin/time -f 'HFB807_TARGETED_TESTS wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_density_mirror_can_fuse_normalization_sums_tail tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb807_density_mirror_thread_override_is_unsafe_probe",
+      "status": "passed",
+      "tests": 2,
+      "elapsed": "0:00.34",
+      "maxrss_kb": 32640
+    },
+    "full_policy_tests": {
+      "command": "/usr/bin/time -f 'HFB807_POLICY2 wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "passed",
+      "tests": 210,
+      "elapsed": "0:03.36",
+      "maxrss_kb": 32892
+    },
+    "gpu_build_rejected_128_default": {
+      "command": "/usr/bin/time -f 'HFB807_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:30.99",
+      "maxrss_kb": 675720,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "gpu_build_restored_256_default": {
+      "command": "/usr/bin/time -f 'HFB807_RESTORE_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:29.75",
+      "maxrss_kb": 676408,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "no_coulomb_thread_sweep": [
+      {
+        "threads": 128,
+        "run_dir": "audit_runs/hfb807_density_mirror_threads128_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "rows": "44/62",
+        "row_status": "near_threshold_tail:first_mismatch=32,row_delta=18",
+        "h2d_mib": 0.795,
+        "d2h_mib": 0.793,
+        "density_packet": "densit.ro_with_norm_sums:30x/0.733MiB/0.106229s",
+        "wrapper_elapsed": "0:10.92",
+        "wrapper_maxrss_kb": 363908,
+        "assessment": "Rejected: wrong row count; shorter runtime is invalid because the trajectory ends early."
+      },
+      {
+        "threads": 64,
+        "run_dir": "audit_runs/hfb807_density_mirror_threads64_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "rows": "63/62",
+        "row_status": "near_threshold_tail:first_mismatch=30,row_delta=1",
+        "h2d_mib": 0.795,
+        "d2h_mib": 0.807,
+        "density_packet": "densit.ro_with_norm_sums:30x/0.733MiB/0.097894s",
+        "wrapper_elapsed": "0:11.65",
+        "wrapper_maxrss_kb": 364104,
+        "assessment": "Rejected: strict row behavior changes."
+      },
+      {
+        "threads": 32,
+        "run_dir": "audit_runs/hfb807_density_mirror_threads32_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "rows": "74/62",
+        "row_status": "near_threshold_tail:first_mismatch=30,row_delta=12",
+        "h2d_mib": 0.795,
+        "d2h_mib": 0.822,
+        "density_packet": "densit.ro_with_norm_sums:30x/0.733MiB/0.102412s",
+        "wrapper_elapsed": "0:16.29",
+        "wrapper_maxrss_kb": 367816,
+        "assessment": "Rejected: strict row behavior changes and runtime worsens."
+      },
+      {
+        "threads": 256,
+        "run_dir": "audit_runs/hfb807_density_mirror_threads256_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 0.795,
+        "d2h_mib": 0.812,
+        "density_packet": "densit.ro_with_norm_sums:30x/0.733MiB/0.103470s",
+        "wrapper_elapsed": "0:13.73",
+        "wrapper_maxrss_kb": 366032,
+        "assessment": "Accepted current topology; confirms 256 threads are required for the current strict-row trajectory."
+      }
+    ],
+    "restored_default_no_coulomb": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb807_density_mirror_restored_default_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb807_density_mirror_restored_default_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "density_packet": "densit.ro_with_norm_sums:30x/0.733MiB/0.098508s",
+      "wrapper_elapsed": "0:13.26",
+      "wrapper_maxrss_kb": 365436,
+      "error_scan": "clean for CUDA/fatal/cuSOLVER/cuBLAS/NaN/STOP markers"
+    },
+    "icou_m4_guard": {
+      "current_default": {
+        "run_dir": "audit_runs/hfb807_current_icoum4_probe_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 1.039,
+        "d2h_mib": 1.098,
+        "density_packet": "densit.ro_dj_bulk_with_norm_sums:20x/0.977MiB/0.191878s"
+      },
+      "threads_128": {
+        "run_dir": "audit_runs/hfb807_density_mirror_threads128_icoum4_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": "ended_without_errors",
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 1.039,
+        "d2h_mib": 1.092,
+        "density_packet": "densit.ro_dj_bulk_with_norm_sums:20x/0.977MiB/0.196237s",
+        "assessment": "Rejected: the 4-column Coulomb-Gaussian mirror is also row-sensitive to the narrower local reduction."
+      }
+    }
+  },
+  "conclusion": {
+    "promotion_decision": "Do not narrow the fused density mirror local one-block reduction below 256 threads for D1S fixed-point production paths.",
+    "next_valid_target": "Continue with source-authoritative fixed-point ownership or non-reduction-order transfer removals. Density mirror launch micro-tuning is not a safe remaining performance path for HFB-108/HFB312."
+  }
+}

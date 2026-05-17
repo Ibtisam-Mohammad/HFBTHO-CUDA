@@ -231,6 +231,11 @@
       "note": "HFB-806 default-off residual-gated HFB-706 variant; uses the one-column tUr0 relation only after the previous nonlinear residual is below threshold, targeting converged pre-tail field-transfer overhead without changing early trajectory-forming iterations."
     },
     {
+      "pattern": "^HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS$",
+      "status": "unsafe-probe",
+      "note": "HFB-807 local fused density mirror/normalization thread override for mirror_cols=2/4 and nghl<=4096. Non-256 values are row-rejected for D1S fixed-point production paths and must not be used as promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS(_START|_END)?$",
       "status": "validation-opt-in",
       "note": "HFB-707 default-off tiny stats probe; compares the accepted CPU tUr0/tUr1 packet against the HFB-706 device tUr0 relation reconstruction without changing field ownership."

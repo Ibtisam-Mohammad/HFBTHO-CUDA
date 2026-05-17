@@ -10,7 +10,18 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-806 rejects residual-gated promotion of the
+Latest compact update: HFB-807 rejects narrowing the local fused density
+mirror/normalization reduction below 256 threads for the accepted D1S
+fixed-point paths. The manual
+`HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS` sweep shows Cr50 D1S no-Coulomb
+is row-sensitive at 128 (`44/62`), 64 (`63/62`), and 32 (`74/62`) threads,
+while 256 restores the accepted `62/62`. The neighboring Cr50 D1S `icou=-4`
+four-column mirror is also sensitive: 128 threads changes `45/45` to `42/45`.
+The source default remains 256; the override is manual validation only. This
+closes density-mirror launch micro-tuning as a safe HFB-108 repair path.
+Evidence: `metadata/hfb807_density_mirror_thread_topology_rejection.json`.
+
+Previous compact update: HFB-806 rejects residual-gated promotion of the
 small-D1S no-Coulomb one-column `tUr0 -> tUr1` field relation. The default-off
 `HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION=1` probe reduced compact
 field H2D from 30 full two-column packets (`0.732 MiB`) to 21 full packets

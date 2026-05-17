@@ -82,6 +82,23 @@ static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
 static constexpr int LAST_BOUND_INSERT_MAX_NTH = 128;
 static constexpr int THERMAL_ALAMBDA_SHARED_KL_MAX = 512;
+static int hfb807_density_mirror_local_threads_initialized = 0;
+static int hfb807_density_mirror_local_threads_cached = 0;
+
+static int hfb807_density_mirror_local_threads() {
+    if (!hfb807_density_mirror_local_threads_initialized) {
+        hfb807_density_mirror_local_threads_cached = 256;
+        const char* env = getenv("HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS");
+        if (env != nullptr && env[0] != '\0') {
+            int requested = atoi(env);
+            if (requested == 32 || requested == 64 || requested == 128 || requested == 256) {
+                hfb807_density_mirror_local_threads_cached = requested;
+            }
+        }
+        hfb807_density_mirror_local_threads_initialized = 1;
+    }
+    return hfb807_density_mirror_local_threads_cached;
+}
 
 static bool gpu_transfer_audit_enabled_c() {
     const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
@@ -4875,11 +4892,11 @@ extern "C" {
             mirror_out[(size_t)mirror_cols * (size_t)nghl + (size_t)i] = 0.0;
         }
 
-        int threads = 256;
+        const bool use_local_oneblock = ((mirror_cols == 2 || mirror_cols == 4) && nghl <= 4096);
+        int threads = use_local_oneblock ? hfb807_density_mirror_local_threads() : 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
-        const bool use_local_oneblock = ((mirror_cols == 2 || mirror_cols == 4) && nghl <= 4096);
 
         if (d_density_mirror_sums_cached == nullptr || d_density_mirror_sums_count_cached < packet_count) {
             if (d_density_mirror_sums_cached != nullptr) {

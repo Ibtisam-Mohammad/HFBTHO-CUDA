@@ -185,6 +185,11 @@
       "owner": "source-validation",
       "note": "Residual threshold for HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION; default source value is 1e-8."
     },
+    "HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS": {
+      "status": "unsafe-probe",
+      "owner": "performance-validation",
+      "note": "Overrides the HFB-807 local fused density mirror/normalization launch topology for mirror_cols=2/4 and nghl<=4096. Accepted values are 32, 64, 128, or 256; unset uses the HFB-807 source default."
+    },
     "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS": {
       "status": "experimental-opt-in",
       "owner": "source-validation",

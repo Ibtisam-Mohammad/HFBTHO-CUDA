@@ -2734,7 +2734,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_pack_density_mirror_with_sums", reductions)
         self.assertIn("k_normalize_pack_density_mirror_with_sums", reductions)
         self.assertIn("k_sum_normalize_pack_density_mirror_local_oneblock_exact", reductions)
+        self.assertIn("HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS", reductions)
+        self.assertIn("hfb807_density_mirror_local_threads_cached = 256;", reductions)
+        self.assertIn("requested == 32 || requested == 64 || requested == 128 || requested == 256", reductions)
         self.assertIn("const bool use_local_oneblock = ((mirror_cols == 2 || mirror_cols == 4) && nghl <= 4096);", body)
+        self.assertIn("int threads = use_local_oneblock ? hfb807_density_mirror_local_threads() : 256;", body)
         self.assertIn("if (use_local_oneblock)", body)
         self.assertIn("densit.ro_with_norm_sums", body)
         self.assertIn("densit.ro_dj_bulk_with_norm_sums", body)
@@ -2749,6 +2753,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertLess(body.index("k_normalize_pack_density_mirror_with_sums"), body.index("cudaMemcpy(mirror_out"))
         self.assertNotIn("cudaDeviceSynchronize()", body)
+
+    def test_hfb807_density_mirror_thread_override_is_unsafe_probe(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS")
+        }
+
+        self.assertIn("HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS", reductions)
+        self.assertIn("hfb807_density_mirror_local_threads_cached = 256;", reductions)
+        self.assertIn("requested == 32 || requested == 64 || requested == 128 || requested == 256", reductions)
+        self.assertEqual(statuses, {"unsafe-probe"})
 
     def test_density_mirror_ro_only_spin_skips_inactive_local_normalization(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

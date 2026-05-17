@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 12:03 UTC
+Last updated: 2026-05-17 12:14 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest blocker-localization result: HFB-806 rejects residual-gated promotion
+Latest blocker-localization result: HFB-807 rejects local density-mirror
+launch-topology narrowing as a safe HFB-108/HFB312 repair. The new manual
+`HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS` override tested 128, 64, and 32
+threads against the accepted 256-thread fused mirror/normalization reduction.
+For Cr50 D1S no-Coulomb, all narrower topologies are solver-clean but
+row-rejected (`44/62`, `63/62`, and `74/62`), while 256 threads and the
+restored default preserve `62/62`. The Cr50 D1S `icou=-4` guard is also
+sensitive: forcing 128 threads changes the accepted `45/45` to `42/45`. The
+source default therefore remains 256 threads, and the override is classified
+as manual validation only. The physics conclusion is that the current density
+mirror reduction order is part of the fixed-point trajectory; further
+density-mirror micro-topology tuning is not a valid shortcut to remove the
+first-30 density/local-field boundary. Evidence:
+`metadata/hfb807_density_mirror_thread_topology_rejection.json`.
+
+Previous blocker-localization result: HFB-806 rejects residual-gated promotion
 of the small-D1S no-Coulomb one-column `tUr0 -> tUr1` field relation. The
 default-off `HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION=1` source
 probe reduced pre-tail compact field H2D by replacing 9 of 30 full two-column
