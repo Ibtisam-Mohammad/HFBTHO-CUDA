@@ -397,6 +397,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb845_icoum5_deferred_norm_enabled = .True.
   Logical, Save :: hfb846_icoum5_noemin_alambda_packet_initialized = .False.
   Logical, Save :: hfb846_icoum5_noemin_alambda_packet_enabled = .True.
+  Logical, Save :: hfb847_icoum5_broyden_device_gamma_initialized = .False.
+  Logical, Save :: hfb847_icoum5_broyden_device_gamma_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
@@ -5061,6 +5063,24 @@ Contains
     Call init_hfb846_icoum5_noemin_alambda_packet()
     hfb846_icoum5_noemin_alambda_packet_is_enabled = hfb846_icoum5_noemin_alambda_packet_enabled
   End Function hfb846_icoum5_noemin_alambda_packet_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-847 icou=-5 Broyden device-gamma context probe
+  !=======================================================================
+  Subroutine init_hfb847_icoum5_broyden_device_gamma()
+    If(hfb847_icoum5_broyden_device_gamma_initialized) Return
+
+    hfb847_icoum5_broyden_device_gamma_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA', &
+         hfb847_icoum5_broyden_device_gamma_enabled)
+    hfb847_icoum5_broyden_device_gamma_initialized = .True.
+  End Subroutine init_hfb847_icoum5_broyden_device_gamma
+  !=======================================================================
+  !> True only when guarded icou=-5 Broyden gamma may remain on device
+  !=======================================================================
+  Logical Function hfb847_icoum5_broyden_device_gamma_is_enabled()
+    Call init_hfb847_icoum5_broyden_device_gamma()
+    hfb847_icoum5_broyden_device_gamma_is_enabled = hfb847_icoum5_broyden_device_gamma_enabled
+  End Function hfb847_icoum5_broyden_device_gamma_is_enabled
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>

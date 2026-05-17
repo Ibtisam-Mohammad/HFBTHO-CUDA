@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-846 promotes reuse of the existing HFB-823
+Latest D1S source-level update: HFB-847 promotes the existing HFB-691 Broyden
+device-gamma implementation as a guarded source-default context for the
+small-D1S `icou=-5` resident path composed from HFB-842/HFB-843/HFB-844/HFB-845/HFB-846.
+Validation: GPU rebuild passes in `1:11.07`, policy is `223/223`, validation
+hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact at `29/29` rows with
+energy diff `0` and final-observable diff `9.436008e-12`, and the shared Cr50
+`icou=-4` regression remains `45/45 near_threshold_tail`. Fresh default
+transfers are `H2D/D2H=0.044/0.075 MiB`; opt-out restores
+`0.044/0.081 MiB` and `D2H:broyden.beta_work_dot_packet`
+`26x/0.006 MiB/0.004153 s`. The default run has no
+`broyden.beta_work_dot_packet` or `broyden.gamma_vector` transfer labels. This
+is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication
+promotion. Evidence:
+`metadata/hfb847_icoum5_broyden_device_gamma_default.json`.
+
+Previous D1S source-level update: HFB-846 promotes reuse of the existing HFB-823
 no-`emin` iterative ALambda packet for the guarded small-D1S `icou=-5`
 resident path composed from HFB-842/HFB-843/HFB-844/HFB-845. Validation: GPU
 rebuild passes in `1:11.92`, policy is `222/222`, validation hygiene is

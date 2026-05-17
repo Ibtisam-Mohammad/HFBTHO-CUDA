@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-847",
+  "title": "Promote guarded icou=-5 Broyden device-gamma context",
+  "created_utc": "2026-05-17T20:29:48Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "f19f9a1c7b0d31a34f0300cfcd532d7f48a45719",
+  "classification": "accepted-branch-local-residency-cleanup",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is restricted to the guarded even-even zero-temperature D1S Coulomb-Gaussian icou=-5 n00<=12 envelope already promoted by HFB-842 through HFB-846.",
+  "source_changes": [
+    "Added HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA as a guarded source-default switch with env=0 opt-out.",
+    "Extended the existing HFB-691 solver-provided Broyden device-gamma context to the HFB-842 through HFB-846 small-D1S icou=-5 resident path.",
+    "Kept the global HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA manual override semantics unchanged; HFB-847 only supplies a narrow source-default context.",
+    "Updated solver environment policy/tests so the HFB-847 switch is promoted-guarded-d1s-limited."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -5,
+    "n00_max": 12,
+    "requires_finite_range": true,
+    "requires_coulomb_gaussian": true,
+    "requires_zero_temperature": true,
+    "requires_even_even": true,
+    "requires_hfb842_device_field": true,
+    "requires_hfb843_final_mirror_none": true,
+    "requires_hfb844_final_brin_d2d": true,
+    "requires_hfb845_deferred_norm": true,
+    "requires_hfb846_noemin_alambda_packet": true,
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "blocking",
+      "constraints",
+      "projection",
+      "canonical wavefunction output",
+      "Lipkin-Nogami fitting",
+      "collective inertia",
+      "fission fragments"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:11.07",
+    "maxrss_kb": 691636,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "223/223 OK",
+    "validation_hygiene": "26/26 OK",
+    "policy_json": "valid"
+  },
+  "runs": {
+    "fresh_source_default": {
+      "path": "audit_runs/hfb847_icoum5_broyden_device_gamma_default_20260517",
+      "env": {},
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "outer_elapsed": "0:07.29",
+      "outer_maxrss_kb": 374332,
+      "elapsed_sec": 5.4,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 9.436008e-12,
+      "gpu_shape": "sustained",
+      "gpu_samples": 6,
+      "gpu_active_pct": 83.3,
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 49.8,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib": "2781-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 1,
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.075,
+      "transfer_time_sec": 0.058019,
+      "removed_packet": "D2H broyden.beta_work_dot_packet absent",
+      "gamma_upload": "broyden.gamma_vector absent",
+      "top_remaining_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.062 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 298x/0.007 MiB/0.021789 s",
+        "D2H gogny.trace_finite_coulomb_packet 28x/0.003 MiB/0.001987 s",
+        "D2H broyden.si_mix_packet_deferred 27x/0.001 MiB/0.005459 s"
+      ]
+    },
+    "fresh_opt_out_control": {
+      "path": "audit_runs/hfb847_icoum5_broyden_device_gamma_optout_20260517",
+      "env": {
+        "HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA": "0"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "outer_elapsed": "0:07.04",
+      "outer_maxrss_kb": 374044,
+      "elapsed_sec": 5.2,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 1.011813e-11,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.081,
+      "transfer_time_sec": 0.059884,
+      "restored_packet": "D2H broyden.beta_work_dot_packet 26x/0.006 MiB/0.004153 s"
+    },
+    "icoum4_regression": {
+      "path": "audit_runs/hfb847_icoum4_regression_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "outer_elapsed": "0:10.84",
+      "outer_maxrss_kb": 375480,
+      "elapsed_sec": 9.1,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_samples": 9,
+      "gpu_active_pct": 88.9,
+      "gpu_active10_pct": 77.8,
+      "gpu_mean_util_pct": 62.2,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib": "2781-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 2,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042,
+      "transfer_time_sec": 0.268813,
+      "guard_leak_check": "D2H broyden.beta_work_dot_packet remains present at 42x/0.010 MiB, proving HFB-847 did not activate on icou=-4."
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue\" audit_runs/hfb847_icoum5_broyden_device_gamma_default_20260517 audit_runs/hfb847_icoum5_broyden_device_gamma_optout_20260517 audit_runs/hfb847_icoum4_regression_20260517",
+    "matches": 0
+  },
+  "decision": "Promote as guarded source-default because CPU rows/final observables remain unchanged, opt-out restores the old beta/work packet, and the neighboring icou=-4 path is unchanged. The measured gain is small but real: default D2H drops from HFB-846/opt-out 0.081 MiB to 0.075 MiB by removing D2H broyden.beta_work_dot_packet 26x/0.006 MiB.",
+  "remaining_boundaries": [
+    "The final publication packet hfbdiag.small_final_packet_bulk remains required; HFB-847 does not narrow it because prior no-rho/no-ak probes produced wrong final observables.",
+    "The one-time gamdel.brin_cpu_mix H2D remains an iteration-0 CPU seed boundary, not repeated hot-loop traffic.",
+    "The repeated hfb823 ALambda scalar packet remains small but visible and may be the next safe aggregation/defer target."
+  ],
+  "next_targets": [
+    "Investigate whether the HFB-823 iterative ALambda packet can be deferred or aggregated without changing lambda iteration semantics.",
+    "Keep final-packet narrowing rejected unless a full final-observable owner is implemented.",
+    "Do not broaden Broyden device-gamma beyond guarded contexts without fresh strict-row evidence, because unrestricted HFB-691 remains unsafe for Cr50 icou=-4."
+  ]
+}

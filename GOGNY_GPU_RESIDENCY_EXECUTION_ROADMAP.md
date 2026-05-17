@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 20:10 UTC
+Last updated: 2026-05-17 20:29 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-846 promotes reuse of the existing HFB-823
+Latest D1S source-level update: HFB-847 promotes the existing HFB-691 Broyden
+device-gamma implementation as a guarded source-default context for the
+small-D1S `icou=-5` resident path composed from HFB-842/HFB-843/HFB-844/HFB-845/HFB-846.
+The new default keeps Broyden beta/work and gamma on device only when the
+already-promoted `icou=-5` resident envelope is active; `HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA=0`
+restores the HFB-846 beta/work D2H packet, and the global
+`HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA` manual override semantics remain
+unchanged. Validation: GPU rebuild passes in `1:11.07` with max RSS
+`691636 KB` and only the known `iz_abdc` CUDA warning, policy is `223/223`,
+validation hygiene is `26/26`, and Cr50 D1S `icou=-5` remains exact at `29/29`
+rows with energy diff `0` and final-observable diff `9.436008e-12`. Fresh
+source-default transfers are `H2D/D2H=0.044/0.075 MiB`, with no
+`broyden.beta_work_dot_packet` or `broyden.gamma_vector` transfer labels.
+Opt-out restores `H2D/D2H=0.044/0.081 MiB` and
+`D2H:broyden.beta_work_dot_packet 26x/0.006 MiB/0.004153 s`. No
+fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers are present. The shared Cr50
+`icou=-4` regression remains `45/45 near_threshold_tail` with
+`H2D/D2H=1.014/1.042 MiB`, proving the new guard does not leak into the
+unrestricted HFB-691-rejected Coulomb-Gaussian path. This is accepted
+branch-local residency cleanup, not all-Gogny HFB-108 publication promotion.
+Evidence: `metadata/hfb847_icoum5_broyden_device_gamma_default.json`.
+
+Previous D1S source-level update: HFB-846 promotes reuse of the existing HFB-823
 no-`emin` iterative ALambda packet for the guarded small-D1S `icou=-5`
 resident path composed from HFB-842/HFB-843/HFB-844/HFB-845. The source default
 is active only when those earlier resident gates are enabled, `icou=-5` uses

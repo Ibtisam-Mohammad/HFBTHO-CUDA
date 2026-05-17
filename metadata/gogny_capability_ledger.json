@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-846",
-  "updated_utc": "2026-05-17T20:10:56Z",
+  "latest_issue": "HFB-847",
+  "updated_utc": "2026-05-17T20:29:48Z",
+  "latest_hfb847_evidence": {
+    "metadata": "metadata/hfb847_icoum5_broyden_device_gamma_default.json",
+    "classification": "HFB-847 promotes guarded small-D1S icou=-5 Broyden device-gamma context to source default. This is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-847 composes with the HFB-842/HFB-843/HFB-844/HFB-845/HFB-846 resident icou=-5 path and enables the existing HFB-691 device-gamma Broyden implementation only through a narrow solver-provided context. HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA=0 restores the HFB-846 beta/work D2H packet while leaving the global HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA manual override semantics unchanged. Policy passes 223/223, validation hygiene passes 26/26, git diff --check is clean, and the GPU rebuild passes in 1:11.07 with max RSS 691636 KB plus the known iz_abdc warning. Fresh Cr50 D1S icou=-5 remains solver-clean and exact at 29/29 rows with energy diff 0 and final-observable diff 9.436008e-12, sustained GPU, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers. H2D/D2H improve from opt-out 0.044/0.081 MiB to default 0.044/0.075 MiB; D2H broyden.beta_work_dot_packet 26x/0.006 MiB/0.004153 s is absent in the default run and restored by opt-out. The shared Cr50 icou=-4 regression remains solver-clean at 45/45 near_threshold_tail with H2D/D2H 1.014/1.042 MiB, proving the guard does not leak into the unrestricted HFB-691-rejected path."
+  },
   "latest_hfb846_evidence": {
     "metadata": "metadata/hfb846_icoum5_noemin_alambda_packet_default.json",
     "classification": "HFB-846 promotes guarded small-D1S icou=-5 no-emin iterative ALambda packet reuse to source default. This is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication promotion.",

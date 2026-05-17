@@ -151,6 +151,11 @@
       "note": "HFB-846 source-default reuse of the HFB-823 no-emin iterative ALambda packet for the HFB-842 through HFB-845 small-D1S icou=-5 resident path; env=0 restores the HFB-820 four-double packet for all icou=-5 calls."
     },
     {
+      "pattern": "^HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA$",
+      "status": "promoted-guarded-d1s-limited",
+      "note": "HFB-847 source-default Broyden device-gamma context for the HFB-842 through HFB-846 small-D1S icou=-5 resident path; env=0 restores the HFB-846 beta/work D2H packet while leaving the global HFB-691 manual override unchanged."
+    },
+    {
       "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
       "status": "production-or-runner-mode",
       "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary, values below 1 disable the guarded hybrid path, and later-than-boundary manual starts are clamped unless the HFB604 unsafe-probe override is explicitly enabled."
@@ -713,7 +718,7 @@
     {
       "pattern": "^HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA$",
       "status": "promoted-guarded-d1s-limited",
-      "note": "Source-default only through solver-provided guarded D1S contexts: large zero-temperature even-even no-Coulomb, finite-temperature even-even no-Coulomb, and zero-temperature even-even icou=2 with the promoted Coulomb/expect/final packet chain active. cuBLAS writes beta/work to device memory, a stabilized Cholesky solve produces gamma on device, and the fused curvature kernel consumes gamma without the beta/work D2H packet or gamma H2D upload. Env=0 disables the guarded default; env=1 remains a manual validation override and is not globally promotable because Cr50 D1S icou=-4 rejects unrestricted use."
+      "note": "Source-default only through solver-provided guarded D1S contexts: large zero-temperature even-even no-Coulomb, finite-temperature even-even no-Coulomb, zero-temperature even-even icou=2 with the promoted Coulomb/expect/final packet chain active, and the HFB-847 small-D1S icou=-5 resident path. cuBLAS writes beta/work to device memory, a stabilized Cholesky solve produces gamma on device, and the fused curvature kernel consumes gamma without the beta/work D2H packet or gamma H2D upload. Env=0 disables the guarded default; env=1 remains a manual validation override and is not globally promotable because Cr50 D1S icou=-4 rejects unrestricted use."
     },
     {
       "pattern": "^HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS$",

@@ -634,6 +634,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb846_icoum5_noemin_alambda_packet_is_enabled())) .And. &", solver)
         self.assertIn("Call gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata", solver)
 
+    def test_hfb847_icoum5_broyden_device_gamma_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA")
+        }
+
+        self.assertIn("HFBTHO_HFB847_ICOUM5_BROYDEN_DEVICE_GAMMA", utilities)
+        self.assertIn("hfb847_icoum5_broyden_device_gamma_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("icoum5_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature) .And. &", solver)
+        self.assertIn("(n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == -5) .And. coulomb_gaussian .And. &", solver)
+        self.assertIn("hfb842_icoum5_full_device_field_is_enabled() .And. &", solver)
+        self.assertIn("hfb846_icoum5_noemin_alambda_packet_is_enabled() .And. &", solver)
+        self.assertIn("hfb847_icoum5_broyden_device_gamma_is_enabled()", solver)
+        self.assertIn("icou2_broyden_device_gamma_active .Or. &", solver)
+        self.assertIn("icoum5_broyden_device_gamma_active .Or. small_nocoul_tail_broyden_device_gamma_active", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
