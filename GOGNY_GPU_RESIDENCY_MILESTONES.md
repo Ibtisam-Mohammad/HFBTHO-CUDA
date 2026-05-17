@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest localization update: HFB-819 adds full-stage
+Latest compact/localization update: HFB-820 adds a physics-guarded compact
+zero-temperature fused static-ALambda packet for non-Lipkin-Nogami
+(`kindhfb >= 0`) paths. The GPU bridge now returns four doubles
+(`sum_pn`, `emin`, `al`, `status`) and leaves the original five-double packet
+for `kindhfb < 0`, where `alnorm` is consumed by the LN update. Validation:
+GPU rebuild passes in `1:11.98`, full policy is `210/210`, Cr50 D1S
+no-Coulomb remains `62/62 near_threshold_tail` with final-observable diff
+`3.195419e-08`, and Cr50 D1S `icou=-4` remains `45/45 near_threshold_tail`
+with final-observable diff `1.000000e-06`. Packet D2H drops to
+`931x/0.028 MiB` and `732x/0.022 MiB` in the two guard cases. The paired
+producer trace keeps resident/host `brin` deltas at zero and localizes the
+earliest CPU/GPU split to roundoff-scale QP metadata, so HFB-108 remains
+blocked by fixed-point trajectory coherence rather than stale host `brin` or
+isolated one-column field shortcuts. Evidence:
+`metadata/hfb820_noalnorm_static_alambda_packet.json`.
+
+Previous localization update: HFB-819 adds full-stage
 `GOGNY_FIXED_POINT_TXN_DEVICE_PAIR` companion rows under the existing
 `HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE` gate. The helper reads the
 selected resident device `brin/brout` lane and the

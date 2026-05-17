@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 14:33 UTC
+Last updated: 2026-05-17 15:49 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level localization: HFB-819 adds trace-gated
+Latest source-level cleanup/localization: HFB-820 compacts the hot
+zero-temperature fused static-ALambda packet for non-Lipkin-Nogami
+(`kindhfb >= 0`) runs from five doubles to four by not returning `alnorm`,
+which is not consumed outside the `kindhfb < 0` LN update. LN keeps the
+original packet. Validation: GPU rebuild passes in `1:11.98`, full
+env-policy tests are `210/210`, Cr50 D1S no-Coulomb remains
+`62/62 near_threshold_tail` with final-observable diff `3.195419e-08`, and
+Cr50 D1S `icou=-4` remains `45/45 near_threshold_tail` with
+final-observable diff `1.000000e-06`; both runs are sustained-GPU and have no
+CUDA/cuSOLVER/NaN/fatal markers. The no-Coulomb packet is now
+`931x/0.028 MiB` and the `icou=-4` packet is `732x/0.022 MiB`, but the
+dominant boundaries remain density mirror D2H and CPU-authoritative
+finite-range field H2D. The paired HFB-820 producer trace also shows
+`84/84` CPU post-fill and GPU post-metadata producer records match by key,
+resident/host brin deltas are zero inside the GPU trace, and the earliest
+CPU/GPU split is already roundoff-scale QP metadata
+(`pn_sum` first delta `1.776e-15`, max `eval_sum` delta `1.160e-11` by
+inner 2). This is accepted transfer-byte cleanup plus localization only, not
+HFB-108 promotion; the next repair target remains QP/HFBdiag fixed-point
+trajectory coherence under identical `brin`. Evidence:
+`metadata/hfb820_noalnorm_static_alambda_packet.json`.
+
+Previous source-level localization: HFB-819 adds trace-gated
 `GOGNY_FIXED_POINT_TXN_DEVICE_PAIR` companion rows for the fixed-point
 transaction stages that previously printed host-only `brin/brout` mirrors:
 `iter_begin`, `brin_pre_hfbdiag`, `hfbdiag_commit`, `density_commit`,

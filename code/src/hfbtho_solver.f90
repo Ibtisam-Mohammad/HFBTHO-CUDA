@@ -9449,9 +9449,16 @@ Contains
 	               (.Not. block_selected_scalar_alambda_ready)
 	          If(zero_temp_static_alambda_fused_allowed) Then
 	             zero_temp_static_alambda_fused_al_start = al
-	             Call gpu_qp_static_zero_temp_alambda_solve_oneblock_metadata(kl, 0_ipr, al_ref_hfb, &
-	                  zero_temp_static_alambda_fused_al_start, tz(it), d_qp_pn_active, d_qp_eval_active, &
-	                  gpu_sum_pn, gpu_emin, gpu_alnorm, al, zero_temp_static_alambda_fused_status)
+	             If(kindhfb >= 0) Then
+	                Call gpu_qp_static_ztemp_alambda_noalnorm_metadata(kl, 0_ipr, al_ref_hfb, &
+	                     zero_temp_static_alambda_fused_al_start, tz(it), d_qp_pn_active, d_qp_eval_active, &
+	                     gpu_sum_pn, gpu_emin, al, zero_temp_static_alambda_fused_status)
+	                gpu_alnorm = zero
+	             Else
+	                Call gpu_qp_static_zero_temp_alambda_solve_oneblock_metadata(kl, 0_ipr, al_ref_hfb, &
+	                     zero_temp_static_alambda_fused_al_start, tz(it), d_qp_pn_active, d_qp_eval_active, &
+	                     gpu_sum_pn, gpu_emin, gpu_alnorm, al, zero_temp_static_alambda_fused_status)
+	             End If
 	             zero_temp_static_alambda_fused_ready = (zero_temp_static_alambda_fused_status == 0)
 	             If(.Not. zero_temp_static_alambda_fused_ready) al = zero_temp_static_alambda_fused_al_start
 	          End If
