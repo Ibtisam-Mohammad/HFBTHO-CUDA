@@ -1,0 +1,138 @@
+{
+  "id": "HFB-804",
+  "title": "Refresh current-source small-D1S scalar trajectory and reject redundant density-copy staging",
+  "date_utc": "2026-05-17",
+  "classification": "localization evidence; no source promotion",
+  "summary": "After HFB-803 rejected scalar CPU-order reductions as a repair, HFB-804 checked the next obvious transfer hypothesis and refreshed the current-source scalar trajectory trace. The density mirror is already allocated as pinned Fortran-visible host memory, so an extra CUDA-side pinned staging packet was redundant and slightly slower. Fresh scalar-value traces over iterations 1..30 show the CPU/GPU scalar split is present from the first iteration at roundoff scale, grows past 1e-10 by iteration 29, and reaches the near-threshold row-tail scale by iteration 30. This keeps the HFB-108 blocker on the coherent fixed-point transaction trajectory rather than on density-copy pinning or scalar reduction order.",
+  "source_state": {
+    "base_commit": "65a1671ab04dd2d4e2d7802ddb976000596ce9c9",
+    "accepted_source_changes": [],
+    "reverted_experiment": "A CUDA-side cached pinned staging buffer was tested inside gpu_sum_normalize_pack_density_mirror but reverted before commit because code/src/hfbtho_densit_gpu.f90 already allocates d1s_ro_dj_bulk_mirror_host through gpu_allocate_pinned_double and exposes it directly to cudaMemcpy."
+  },
+  "density_copy_experiment": {
+    "status": "rejected and reverted",
+    "reason": "The existing Fortran mirror packet is already pinned; adding a second pinned staging copy adds host memcpy overhead and does not reduce the audited density mirror cost.",
+    "evidence_run": "audit_runs/hfb804_density_mirror_pinned_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+    "result": {
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "row_compare_to_hfb802": "current_rows_physics.txt identical",
+      "final_observable_diff_vs_cpu": "3.195419e-08",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.207406,
+      "densit_ro_with_norm_sums_sec": 0.098137,
+      "hfb802_baseline_transfer_time_sec": 0.204633,
+      "hfb802_baseline_densit_ro_with_norm_sums_sec": 0.096175
+    },
+    "decision": "Do not add CUDA-side pinned staging for densit.ro_with_norm_sums. If this boundary is optimized further, it must remove the CPU density/field transaction or change the Fortran-visible allocation strategy without an extra host copy."
+  },
+  "validation_after_revert": {
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "success",
+      "elapsed": "1:29.91",
+      "maxrss_kb": 675072,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    }
+  },
+  "current_source_scalar_trace": {
+    "cpu_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode cpu-gogny --output-root audit_runs/hfb804_qp_scalar_value_cpu_1_30_20260517 --timeout-sec 300 --sample-interval 1 --env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 --env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=1 --env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30",
+      "run_dir": "audit_runs/hfb804_qp_scalar_value_cpu_1_30_20260517/cpu-gogny/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "elapsed_sec": 6.5,
+      "wall": "0:08.73",
+      "maxrss_kb": 314452,
+      "rows": 62,
+      "energy": -542.724908
+    },
+    "gpu_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb804_qp_scalar_value_gpu_1_30_20260517 --reference-root audit_runs/hfb804_qp_scalar_value_cpu_1_30_20260517/cpu-gogny --timeout-sec 300 --sample-interval 1 --env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 --env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=1 --env HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb804_qp_scalar_value_gpu_1_30_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "elapsed_sec": 12.6,
+      "wall": "0:14.54",
+      "maxrss_kb": 363848,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "final_observable_diff_vs_cpu": "3.195419e-08",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 64.1,
+      "gpu_max_util_pct": 78,
+      "gpu_mem_mib_range": "2703..3525",
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.250191,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums: 30 calls, 0.733 MiB, 0.099922 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device: 30 calls, 0.732 MiB, 0.004000 s",
+        "D2H hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet: 613 calls, 0.023 MiB, 0.039742 s"
+      ]
+    },
+    "trace_comparison": {
+      "cpu_records": 1575,
+      "gpu_records": 1590,
+      "matched_records": 1575,
+      "cpu_only_records": 0,
+      "gpu_only_records": 15,
+      "first_delta_gt_1e_minus_15": {
+        "key": "stage=1 iter=1 it=1 inner=0",
+        "field": "sumnz",
+        "abs_delta": "1.4210854715202004e-14"
+      },
+      "first_delta_gt_1e_minus_12": {
+        "key": "stage=1 iter=1 it=2 inner=1",
+        "field": "sumnz",
+        "abs_delta": "1.652011860642233e-12"
+      },
+      "first_delta_gt_1e_minus_11": {
+        "key": "stage=1 iter=28 it=1 inner=0",
+        "field": "sumnz",
+        "abs_delta": "1.5717205315013416e-11"
+      },
+      "first_delta_gt_1e_minus_10": {
+        "key": "stage=1 iter=29 it=1 inner=0",
+        "field": "sumnz",
+        "abs_delta": "2.106901320075849e-10"
+      },
+      "first_delta_gt_1e_minus_9": {
+        "key": "stage=1 iter=29 it=2 inner=10",
+        "field": "sumnz",
+        "abs_delta": "1.2186234243927174e-09"
+      },
+      "max_deltas": {
+        "sumnz": {
+          "key": "stage=2 iter=30 it=2 inner=7",
+          "cpu": "2.7968383164989064e-09",
+          "gpu": "-1.3414691579782811e-10",
+          "delta_gpu_minus_cpu": "-2.9309852322967345e-09"
+        },
+        "sum_pn": {
+          "key": "stage=2 iter=30 it=2 inner=7",
+          "cpu": "12.000000001398419",
+          "gpu": "11.999999999932927",
+          "delta_gpu_minus_cpu": "-1.4654926161483672e-09"
+        },
+        "ala_alast": {
+          "key": "stage=3 iter=30 it=2 inner=6",
+          "delta_gpu_minus_cpu": "1.3231087336862402e-09"
+        },
+        "si": {
+          "key": "stage=3 iter=30 it=2 inner=0",
+          "cpu": "3.6590037666428543e-09",
+          "gpu": "2.6194371116616821e-09",
+          "delta_gpu_minus_cpu": "-1.0395666549811722e-09"
+        }
+      }
+    }
+  },
+  "health_scan": {
+    "logs_only": "clean for fatal/CUDA/cuSOLVER/cuBLAS/NaN/stop in run.log/stderr.log; CPU summary.tsv has expected missing-reference energy_diff=nan and is not an error marker"
+  },
+  "publication_assessment": "No HFB-108 promotion. The trace confirms a near-floor fixed-point trajectory split that starts at roundoff scale and amplifies across iterations. The dominant residency boundary remains repeated density mirror D2H plus compact CPU field H2D, but local copy pinning and scalar reduction order are not repair paths.",
+  "next_target": "The next source-level repair must own the coherent fixed-point transaction that couples current lambda, HFBdiag/QP scalar values, density normalization, local field publication, residual/xmix, and Broyden feedback. Avoid isolated density-copy staging, scalar CPU-order probes, and deterministic density/finite-range atomic-order retries unless new evidence changes the owner."
+}

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 11:23 UTC
+Last updated: 2026-05-17 11:35 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest blocker-localization result: HFB-803 adds a default-off
+Latest current-source localization result: HFB-804 rejects an attempted
+CUDA-side pinned staging packet for `densit.ro_with_norm_sums`: the Fortran
+mirror is already allocated through `gpu_allocate_pinned_double`, and the
+extra host copy preserved rows but did not beat HFB-802 timings
+(`densit.ro_with_norm_sums` `0.098137 s` versus HFB-802 `0.096175 s`).
+Fresh scalar-value traces over iterations 1..30 show the CPU/GPU split starts
+at roundoff scale in iteration 1 (`sumnz` delta `1.42e-14`, then `1.65e-12`),
+grows past `1e-10` at iteration 29, and reaches `2.93e-09` in `sumnz` plus
+`1.04e-09` in `si` at iteration 30. This keeps the next repair target on the
+coherent fixed-point transaction coupling current lambda, HFBdiag/QP scalar
+values, density normalization, local-field publication, residual/xmix, and
+Broyden feedback. Evidence:
+`metadata/hfb804_current_scalar_trace_and_density_copy_rejection.json`.
+
+Previous blocker-localization result: HFB-803 adds a default-off
 `HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER=1` probe that keeps the static
 zero-temperature QP scalar inputs resident on device but serializes the scalar
 metadata and ALambda path in CPU-order CUDA loops. The Cr50 D1S no-Coulomb

@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-803 rejects scalar CPU-order reduction as the
+Latest compact update: HFB-804 refreshes the current-source small-D1S
+no-Coulomb scalar trajectory and rejects redundant density-copy staging. The
+accepted density mirror host packet is already pinned through
+`gpu_allocate_pinned_double`; a CUDA-side pinned staging copy preserved rows
+but did not improve the audited density mirror time. Fresh iteration 1..30
+scalar traces show the CPU/GPU split starts at roundoff scale in iteration 1,
+crosses `1e-10` at iteration 29, and reaches `sumnz` delta `2.93e-09` plus
+`si` delta `1.04e-09` at iteration 30. This is localization evidence only: the
+next repair remains a coherent fixed-point transaction owner, not copy pinning
+or scalar reduction-order tuning. Evidence:
+`metadata/hfb804_current_scalar_trace_and_density_copy_rejection.json`.
+
+Previous compact update: HFB-803 rejects scalar CPU-order reduction as the
 small-D1S no-Coulomb repair. The new
 `HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER=1` switch is default-off and
 classified as an unsafe probe: it keeps QP scalar inputs resident but evaluates
