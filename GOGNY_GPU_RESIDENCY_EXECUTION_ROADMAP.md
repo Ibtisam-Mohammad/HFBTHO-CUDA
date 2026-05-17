@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 20:29 UTC
+Last updated: 2026-05-17 20:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,35 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-847 promotes the existing HFB-691 Broyden
+Latest D1S source-level update: HFB-848 promotes guarded startup Woods-Saxon
+field seeding for the already-promoted small-D1S `icou=-5` resident path. It
+composes only with HFB-842/HFB-843/HFB-844/HFB-845/HFB-846/HFB-847, D1S,
+`icou=-5`, Coulomb-Gaussian, `n00<=12`, zero-temperature even-even, no
+READ/WEL/blocking/constraints/projection/pairing-regularization/TMR/fitting/
+collective-inertia/fission. The first `gamdel(.true.)` call now uses device
+local pack plus GPU Broyden:
+`gamdel_iter=0 field_path=device field_source=device_field pack_fallback=no
+brin_h2d_after_cpu_mix=no broyden=gpu`. The previous opt-out path remains
+available through `HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED=0` and restores
+`gamdel_iter=0 field_path=host ... brin_h2d_after_cpu_mix=yes broyden=cpu`.
+Validation: GPU rebuild passes in `1:13.38` with max RSS `691748 KB` and only
+the known `iz_abdc` CUDA warning, policy is `224/224`, validation hygiene is
+`26/26`, env-switch registry is `6/6`, and Cr50 D1S `icou=-5` remains exact at
+`29/29` rows with row max-abs diff `0`, energy diff `0`, and
+final-observable/component diff `8.981260e-12`. Fresh source-default transfers
+are `H2D/D2H=0.003/0.075 MiB`; opt-out restores `0.044/0.075 MiB` and
+`H2D:gamdel.brin_cpu_mix 1x/0.041 MiB`. The new default replaces that upload
+with `H2D:state.ws_field_seed 1x/80 bytes`. No fatal/CUDA/cuSOLVER/NaN/
+GPU_WARN/fallback markers are present. The shared Cr50 `icou=-4` regression
+remains `45/45 near_threshold_tail` with `H2D/D2H=1.014/1.042 MiB` and retains
+its old startup boundary, proving the guard does not leak into the unrestricted
+Coulomb-Gaussian path. `tools/test_gogny_default_path_regression.py` still
+fails because many historical CPU reference roots are absent from this
+workspace; no HFB-848 source failure is indicated. This is accepted
+branch-local startup residency cleanup, not all-Gogny HFB-108 publication
+promotion. Evidence: `metadata/hfb848_icoum5_ws_field_seed_default.json`.
+
+Previous D1S source-level update: HFB-847 promotes the existing HFB-691 Broyden
 device-gamma implementation as a guarded source-default context for the
 small-D1S `icou=-5` resident path composed from HFB-842/HFB-843/HFB-844/HFB-845/HFB-846.
 The new default keeps Broyden beta/work and gamma on device only when the

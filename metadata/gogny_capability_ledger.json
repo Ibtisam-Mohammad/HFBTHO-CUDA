@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-847",
-  "updated_utc": "2026-05-17T20:29:48Z",
+  "latest_issue": "HFB-848",
+  "updated_utc": "2026-05-17T20:43:11Z",
+  "latest_hfb848_evidence": {
+    "metadata": "metadata/hfb848_icoum5_ws_field_seed_default.json",
+    "classification": "HFB-848 promotes guarded small-D1S icou=-5 startup Woods-Saxon field seeding to source default. This is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-848 composes with the HFB-842/HFB-843/HFB-844/HFB-845/HFB-846/HFB-847 resident icou=-5 path and seeds the initial Woods-Saxon local fields on device so the first gamdel(.true.) call can use device local pack plus GPU Broyden. HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED=0 restores the old iteration-0 CPU field/CPU Broyden boundary. Policy passes 224/224, validation hygiene passes 26/26, env-switch registry passes 6/6 after adding the missing unsafe-probe status definition, git diff --check is clean, and the GPU rebuild passes in 1:13.38 with max RSS 691748 KB plus the known iz_abdc warning. Fresh Cr50 D1S icou=-5 remains solver-clean and exact at 29/29 rows with energy diff 0, row max_abs_diff 0, final-observable/component diff 8.981260e-12, sustained GPU, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers. H2D/D2H improve from opt-out 0.044/0.075 MiB to default 0.003/0.075 MiB; H2D gamdel.brin_cpu_mix 1x/0.041 MiB is absent and replaced by H2D state.ws_field_seed 1x/80 bytes. The shared Cr50 icou=-4 regression remains solver-clean at 45/45 near_threshold_tail with H2D/D2H 1.014/1.042 MiB and retains its gamdel.brin_cpu_mix startup boundary, proving the guard does not leak into the unrestricted Coulomb-Gaussian path. tools/test_gogny_default_path_regression.py still fails for pre-existing missing historical CPU reference roots, not for the HFB-848 source change."
+  },
   "latest_hfb847_evidence": {
     "metadata": "metadata/hfb847_icoum5_broyden_device_gamma_default.json",
     "classification": "HFB-847 promotes guarded small-D1S icou=-5 Broyden device-gamma context to source default. This is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication promotion.",

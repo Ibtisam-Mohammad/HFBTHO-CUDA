@@ -399,6 +399,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb846_icoum5_noemin_alambda_packet_enabled = .True.
   Logical, Save :: hfb847_icoum5_broyden_device_gamma_initialized = .False.
   Logical, Save :: hfb847_icoum5_broyden_device_gamma_enabled = .True.
+  Logical, Save :: hfb848_icoum5_ws_field_seed_initialized = .False.
+  Logical, Save :: hfb848_icoum5_ws_field_seed_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
@@ -5081,6 +5083,24 @@ Contains
     Call init_hfb847_icoum5_broyden_device_gamma()
     hfb847_icoum5_broyden_device_gamma_is_enabled = hfb847_icoum5_broyden_device_gamma_enabled
   End Function hfb847_icoum5_broyden_device_gamma_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-848 icou=-5 startup Woods-Saxon device-field seed
+  !=======================================================================
+  Subroutine init_hfb848_icoum5_ws_field_seed()
+    If(hfb848_icoum5_ws_field_seed_initialized) Return
+
+    hfb848_icoum5_ws_field_seed_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED', &
+         hfb848_icoum5_ws_field_seed_enabled)
+    hfb848_icoum5_ws_field_seed_initialized = .True.
+  End Subroutine init_hfb848_icoum5_ws_field_seed
+  !=======================================================================
+  !> True only when guarded icou=-5 startup local fields may be seeded on GPU
+  !=======================================================================
+  Logical Function hfb848_icoum5_ws_field_seed_is_enabled()
+    Call init_hfb848_icoum5_ws_field_seed()
+    hfb848_icoum5_ws_field_seed_is_enabled = hfb848_icoum5_ws_field_seed_enabled
+  End Function hfb848_icoum5_ws_field_seed_is_enabled
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>

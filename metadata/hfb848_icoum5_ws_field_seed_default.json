@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-848",
+  "title": "Promote guarded icou=-5 startup Woods-Saxon field seed",
+  "created_utc": "2026-05-17T20:43:11Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "f767534ad41d50e73c788b6ff5a81053950ab073",
+  "classification": "accepted-branch-local-residency-cleanup",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is restricted to the guarded even-even zero-temperature D1S Coulomb-Gaussian icou=-5 n00<=12 envelope already promoted by HFB-842 through HFB-847.",
+  "source_changes": [
+    "Added HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED as a guarded source-default switch with env=0 opt-out.",
+    "Extended start() so the already validated HFB-842 through HFB-847 icou=-5 resident path seeds the initial Woods-Saxon local fields on device.",
+    "The first gamdel(.true.) call can now use device local pack and GPU Broyden instead of the iteration-0 CPU field/CPU Broyden boundary.",
+    "Updated solver environment policy/tests so the HFB-848 switch is promoted-guarded-d1s-limited."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -5,
+    "n00_max": 12,
+    "requires_finite_range": true,
+    "requires_coulomb_gaussian": true,
+    "requires_zero_temperature": true,
+    "requires_even_even": true,
+    "requires_hfb842_device_field": true,
+    "requires_hfb843_final_mirror_none": true,
+    "requires_hfb844_final_brin_d2d": true,
+    "requires_hfb845_deferred_norm": true,
+    "requires_hfb846_noemin_alambda_packet": true,
+    "requires_hfb847_broyden_device_gamma": true,
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "blocking",
+      "constraints",
+      "projection",
+      "Lipkin-Nogami fitting",
+      "collective inertia",
+      "fission fragments",
+      "manual CPU density mode"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:13.38",
+    "maxrss_kb": 691748,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "224/224 OK",
+    "validation_hygiene": "26/26 OK",
+    "env_switch_registry": "6/6 OK after adding the missing unsafe-probe status definition",
+    "policy_json": "valid",
+    "registry_json": "valid",
+    "default_path_regression": "not passed: pre-existing missing historical CPU reference roots; no HFB-848 source failure was indicated"
+  },
+  "runs": {
+    "fresh_source_default": {
+      "path": "audit_runs/hfb848_icoum5_ws_seed_default_20260517",
+      "env": {},
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.1,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 8.981260e-12,
+      "row_compare": "29/29 exact, max_abs_diff=0",
+      "component_compare": "overall_max_abs_diff_vs_cpu=8.981e-12; finite-range direct/exchange/total/pairing and Coulomb direct/exchange/total/pairing match at printed precision",
+      "gpu_shape": "sustained",
+      "gpu_samples": 5,
+      "gpu_active_pct": 80.0,
+      "gpu_active10_pct": 80.0,
+      "gpu_mean_util_pct": 62.8,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_mib": "2781-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 1,
+      "transfer_h2d_mib": 0.003,
+      "transfer_d2h_mib": 0.075,
+      "transfer_time_sec": 0.057697,
+      "startup_path": "gamdel_iter=0 field_path=device field_source=device_field pack_fallback=no brin_h2d_after_cpu_mix=no broyden=gpu",
+      "removed_packet": "H2D gamdel.brin_cpu_mix absent",
+      "new_seed_packet": "H2D state.ws_field_seed 1x/80 bytes",
+      "top_remaining_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.062 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 298x/0.007 MiB/0.020941 s",
+        "D2H gogny.trace_finite_coulomb_packet 29x/0.003 MiB/0.002015 s",
+        "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x/0.001 MiB/0.001807 s",
+        "D2H broyden.si_mix_packet_deferred 27x/0.001 MiB/0.005489 s"
+      ]
+    },
+    "fresh_opt_out_control": {
+      "path": "audit_runs/hfb848_icoum5_ws_seed_optout_20260517",
+      "env": {
+        "HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED": "0"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.1,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 9.436008e-12,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.075,
+      "transfer_time_sec": 0.055553,
+      "restored_packet": "H2D gamdel.brin_cpu_mix 1x/0.041 MiB",
+      "restored_startup_path": "gamdel_iter=0 field_path=host field_source=cpu_field_h2d pack_fallback=yes brin_h2d_after_cpu_mix=yes broyden=cpu"
+    },
+    "icoum4_regression": {
+      "path": "audit_runs/hfb848_icoum4_regression_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "elapsed_sec": 8.9,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_samples": 9,
+      "gpu_active_pct": 88.9,
+      "gpu_active10_pct": 88.9,
+      "gpu_mean_util_pct": 66.8,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_mib": "2781-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 1,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042,
+      "transfer_time_sec": 0.272966,
+      "guard_leak_check": "H2D gamdel.brin_cpu_mix remains present and no state.ws_field_seed appears for icou=-4."
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue|ERROR|Error\" audit_runs/hfb848_icoum5_ws_seed_default_20260517 audit_runs/hfb848_icoum5_ws_seed_optout_20260517 audit_runs/hfb848_icoum4_regression_20260517",
+    "matches": 0
+  },
+  "decision": "Promote as guarded source-default because CPU rows, final observables, and finite-range/Coulomb components remain unchanged, the opt-out restores the old iteration-0 CPU Broyden and gamdel.brin_cpu_mix path, and the neighboring icou=-4 regression is unchanged. The measured gain is real startup residency progress: H2D drops from opt-out 0.044 MiB to default 0.003 MiB by replacing the 42,720-byte gamdel.brin_cpu_mix upload with an 80-byte state.ws_field_seed packet.",
+  "remaining_boundaries": [
+    "The final publication packet hfbdiag.small_final_packet_bulk remains required until final observable/reporting ownership is moved cleanly to GPU.",
+    "The repeated ALambda scalar packets remain convergence feedback and should not be suppressed without preserving lambda iteration semantics.",
+    "The finite-Coulomb trace packet is row/output physics accounting, not debug traffic."
+  ],
+  "next_targets": [
+    "Investigate the residual HFB820 final/reporting ALambda packet only as a guarded scratch probe because the expected byte gain is tiny.",
+    "A larger future target is full final observable/reporting ownership to reduce hfbdiag.small_final_packet_bulk safely.",
+    "Do not broaden startup WS seeding beyond the HFB-842 through HFB-847 icou=-5 envelope without strict-row/component evidence."
+  ]
+}

@@ -13410,12 +13410,20 @@ Contains
                                  gpu_state_seed_pack_geometry_ho_from_nodes
     Use HFBTHO_utilities, Only : set_gogny_large_gpu_field_runtime_active, &
                                  densit_gpu_large_is_enabled, expect_skip_iter_j_is_enabled, &
+                                 hfbdiag_gpu_is_enabled, gogny_gpu_broyden_is_enabled, &
                                  thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, &
                                  thermal_device_alambda_is_enabled, &
                                  hfb336_coulgauss_icoum4_resident_is_enabled, &
                                  hfb755_force_family_builtin_source_default_is_enabled, &
                                  hfb471_small_nocoul_field_takeover_is_enabled, &
-                                 force_cpu_densit_is_enabled
+                                 force_cpu_densit_is_enabled, &
+                                 hfb842_icoum5_full_device_field_is_enabled, &
+                                 hfb843_icoum5_final_mirror_none_is_enabled, &
+                                 hfb844_icoum5_final_brin_d2d_is_enabled, &
+                                 hfb845_icoum5_deferred_norm_is_enabled, &
+                                 hfb846_icoum5_noemin_alambda_packet_is_enabled, &
+                                 hfb847_icoum5_broyden_device_gamma_is_enabled, &
+                                 hfb848_icoum5_ws_field_seed_is_enabled
     Use HFBTHO_multipole_moments, Only : numberCons
     Use UNEDF, Only : finite_range, use_TMR_pairing, coulomb_gaussian
 #if(USE_GPU==1)
@@ -13428,7 +13436,7 @@ Contains
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,cou,alphi,ak,rk,brin,iiter,r0,  &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou,ala, &
                        Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,nz,nr,nl,ntx, &
-                       pairing_regularization
+                       pairing_regularization, DO_FITT, collective_inertia, fission_fragments
 
     Integer(ipr) :: iw,ih,il,ihl,it,ita
     Real(pr) :: zb(ngh),rrb(ngl),rb(ngl),rav,rao,vpws,vls,fac,facb,zz,rr,r,ctet,s,u,w,f,rc,c,beta00, &
@@ -13436,7 +13444,7 @@ Contains
     Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
     Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
     Logical :: seed_ws_icoum4_on_device, seed_pack_geometry_icoum4_on_device
-    Logical :: seed_pack_geometry_icoum5_on_device
+    Logical :: seed_ws_icoum5_on_device, seed_pack_geometry_icoum5_on_device
     Logical :: seed_pack_geometry_small_nocoul_on_device, seed_ws_force_family_on_device
     Logical :: seed_ws_thermal_on_device, seed_ws_small_nocoul_on_device
 
@@ -13652,6 +13660,20 @@ Contains
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    seed_ws_icoum5_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -5) .And. &
+         coulomb_gaussian .And. (n00 <= 12) .And. hfbdiag_gpu_is_enabled() .And. &
+         gogny_gpu_broyden_is_enabled() .And. hfb842_icoum5_full_device_field_is_enabled() .And. &
+         hfb843_icoum5_final_mirror_none_is_enabled() .And. &
+         hfb844_icoum5_final_brin_d2d_is_enabled() .And. &
+         hfb845_icoum5_deferred_norm_is_enabled() .And. &
+         hfb846_icoum5_noemin_alambda_packet_is_enabled() .And. &
+         hfb847_icoum5_broyden_device_gamma_is_enabled() .And. &
+         hfb848_icoum5_ws_field_seed_is_enabled() .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     seed_ws_force_family_on_device = finite_range .And. &
          ((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p') .Or. &
          (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')) .And. &
@@ -13665,7 +13687,7 @@ Contains
     seed_ws_thermal_on_device = seed_pack_geometry_thermal_on_device
     seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device .Or. &
          seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device .Or. &
-         seed_ws_force_family_on_device
+         seed_ws_icoum5_on_device .Or. seed_ws_force_family_on_device
     seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device .Or. &
          seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_icoum5_on_device .Or. &
          seed_pack_geometry_small_nocoul_on_device

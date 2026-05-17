@@ -10,6 +10,7 @@
     "stable-expect-runtime-gated": "Switch used by stable resident/expect paths; capability gates still determine whether this is production evidence, preflight-blocked audit evidence, or fallback behavior.",
     "large-fast-candidate": "Candidate-only large-path switch. It is not a broad default unless a future promotion updates the default-path guard.",
     "experimental-opt-in": "Reviewed opt-in acceleration or diagnostic switch. It must not be treated as production default evidence by itself.",
+    "unsafe-probe": "Diagnostic switch that is intentionally not production evidence and must not be emitted by ordinary campaign plans.",
     "promoted-branch-limited": "Switch in the validated HFB-302/HFB-303 small-D1S icou=2 branch-limited stable-core default chain.",
     "promoted-large-limited": "Switch in the validated HFB-309 large even-even D1S no-Coulomb branch-limited stable-core default chain.",
     "rejected-no-go": "Classified no-go or obsolete experiment. The campaign planner must not emit this switch."

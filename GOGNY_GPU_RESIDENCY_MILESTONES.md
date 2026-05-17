@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-847 promotes the existing HFB-691 Broyden
+Latest D1S source-level update: HFB-848 promotes guarded startup Woods-Saxon
+field seeding for the small-D1S `icou=-5` resident path composed from
+HFB-842/HFB-843/HFB-844/HFB-845/HFB-846/HFB-847. The first
+`gamdel(.true.)` call now uses device local pack plus GPU Broyden instead of
+the iteration-0 CPU field/CPU Broyden boundary; `HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED=0`
+restores the old startup path. Validation: GPU rebuild passes in `1:13.38`,
+policy is `224/224`, validation hygiene is `26/26`, Cr50 D1S `icou=-5`
+remains exact at `29/29` rows with energy diff `0`, row max-abs diff `0`, and
+final-observable/component diff `8.981260e-12`. Fresh default transfers are
+`H2D/D2H=0.003/0.075 MiB`; opt-out restores `0.044/0.075 MiB` and
+`H2D:gamdel.brin_cpu_mix 1x/0.041 MiB`. The new default replaces that upload
+with `H2D:state.ws_field_seed 1x/80 bytes`, and the shared Cr50 `icou=-4`
+regression remains `45/45 near_threshold_tail` with the old startup boundary
+present. This is accepted branch-local startup residency cleanup, not HFB-108
+all-Gogny publication promotion. Evidence:
+`metadata/hfb848_icoum5_ws_field_seed_default.json`.
+
+Previous D1S source-level update: HFB-847 promotes the existing HFB-691 Broyden
 device-gamma implementation as a guarded source-default context for the
 small-D1S `icou=-5` resident path composed from HFB-842/HFB-843/HFB-844/HFB-845/HFB-846.
 Validation: GPU rebuild passes in `1:11.07`, policy is `223/223`, validation

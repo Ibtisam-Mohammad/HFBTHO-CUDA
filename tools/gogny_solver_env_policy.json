@@ -156,6 +156,11 @@
       "note": "HFB-847 source-default Broyden device-gamma context for the HFB-842 through HFB-846 small-D1S icou=-5 resident path; env=0 restores the HFB-846 beta/work D2H packet while leaving the global HFB-691 manual override unchanged."
     },
     {
+      "pattern": "^HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED$",
+      "status": "promoted-guarded-d1s-limited",
+      "note": "HFB-848 source-default startup Woods-Saxon field seed for the HFB-842 through HFB-847 small-D1S icou=-5 resident path; env=0 restores the one-shot iteration-0 CPU field/CPU Broyden boundary and gamdel.brin_cpu_mix upload."
+    },
+    {
       "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
       "status": "production-or-runner-mode",
       "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary, values below 1 disable the guarded hybrid path, and later-than-boundary manual starts are clamped unless the HFB604 unsafe-probe override is explicitly enabled."

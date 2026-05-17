@@ -653,6 +653,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("icou2_broyden_device_gamma_active .Or. &", solver)
         self.assertIn("icoum5_broyden_device_gamma_active .Or. small_nocoul_tail_broyden_device_gamma_active", solver)
 
+    def test_hfb848_icoum5_ws_field_seed_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED")
+        }
+
+        self.assertIn("HFBTHO_HFB848_ICOUM5_WS_FIELD_SEED", utilities)
+        self.assertIn("hfb848_icoum5_ws_field_seed_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("seed_ws_icoum5_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -5) .And. &", solver)
+        self.assertIn("hfb842_icoum5_full_device_field_is_enabled() .And. &", solver)
+        self.assertIn("hfb847_icoum5_broyden_device_gamma_is_enabled() .And. &", solver)
+        self.assertIn("hfb848_icoum5_ws_field_seed_is_enabled() .And. (.Not. switch_on_temperature) .And. &", solver)
+        self.assertIn("seed_ws_icoum5_on_device .Or. seed_ws_force_family_on_device", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
