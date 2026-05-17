@@ -2773,6 +2773,9 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
     __syncthreads();
 
     for (int size = 2; size <= blockDim.x; size <<= 1) {
+        if (size > warpSize) {
+            __syncthreads();
+        }
         for (int stride = size >> 1; stride > 0; stride >>= 1) {
             const int partner = tid ^ stride;
             if (partner > tid) {
@@ -2784,9 +2787,14 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
                     s_bound[partner] = a;
                 }
             }
-            __syncthreads();
+            if (stride < warpSize) {
+                __syncwarp();
+            } else {
+                __syncthreads();
+            }
         }
     }
+    __syncthreads();
 
     for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
         if (tid < offset) {
@@ -2796,7 +2804,11 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
                 s_min_alnorm[tid] = s_min_alnorm[tid + offset];
             }
         }
-        __syncthreads();
+        if (offset < warpSize) {
+            __syncwarp();
+        } else {
+            __syncthreads();
+        }
     }
 
     if (tid == 0) {

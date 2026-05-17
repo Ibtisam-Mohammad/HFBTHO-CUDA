@@ -4081,6 +4081,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_qp_static_zero_temp_alambda_pair", reductions)
         self.assertIn("double* s_bound = &sdata[3 * blockDim.x];", reductions)
         self.assertIn("for (int size = 2; size <= blockDim.x; size <<= 1)", reductions)
+        self.assertIn("if (size > warpSize)", reductions)
+        self.assertIn("__syncwarp();", reductions)
         self.assertIn("k_qp_static_zero_temp_alambda_pair<<<1, 256, 4 * 256 * sizeof(double)>>>", reductions)
         self.assertIn("unsafe-probe", policy_statuses)
 

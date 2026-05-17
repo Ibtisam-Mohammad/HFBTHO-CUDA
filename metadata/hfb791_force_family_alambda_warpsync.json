@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-791",
+  "title": "Reduce force-family HFB752 ALambda pair-bound synchronization cost",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "1aca180aa93417ce78c7dd5fb52fca6f7628271e",
+  "classification": "accepted exact-row force-family kernel throughput improvement",
+  "summary": "HFB-791 keeps the HFB752 force-family static ALambda pair-bound packet contract unchanged, but replaces unnecessary block-wide barriers inside the 256-lane bitonic selection/reduction kernel with warp-scope synchronization where dependencies are intra-warp. Full barriers are retained before cross-warp stages and before the reduction consumes sorted bounds.",
+  "physics_contract": {
+    "default_behavior_changed": true,
+    "scope": "D1/D1p/D1N built-in finite-range no-Coulomb zero-temperature source-default force-family runs using the existing HFB752 static ALambda pair-bound packet.",
+    "unchanged_contract": [
+      "same 256-lane kernel launch",
+      "same s_bound shared-memory values",
+      "same eqp*(1-2*pn)+al_ref boundary formula",
+      "same nth and nth+1 selected bounds",
+      "same sum/min/alnorm output packet",
+      "same hfb752.static_alambda_pair_bulk D2H packet count and byte volume",
+      "no feedback skip or row-policy relaxation",
+      "no D1S density/local-field ownership change"
+    ],
+    "changed_implementation_detail": "Only synchronization scope changes for bitonic stages and final reductions whose data dependencies are contained within one warp."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "In k_qp_static_zero_temp_alambda_pair, use __syncwarp for intra-warp bitonic/reduction stages, keep __syncthreads for cross-warp stages, and add explicit full barriers before cross-warp stages and before reduction."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extend HFB752 structural policy coverage so the optimized pair-bound kernel keeps the bitonic shared-memory path and contains the warp-scope synchronization guard."
+    }
+  ],
+  "discarded_probe": {
+    "summary": "A preceding ro-only D1S no-Coulomb density probe that skipped resident d_dro normalization preserved 62/62 rows but did not improve the dominant densit.ro_with_norm_sums wait versus HFB-790, so it was reverted and is not source evidence.",
+    "output_roots": [
+      "audit_runs/hfb791_ro2_skip_dro_norm_probe_20260517",
+      "audit_runs/hfb791_ro2_skip_dro_norm_probe_repeat_20260517"
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:15.32",
+      "maxrss_kb": 679888,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): warning #177-D variable iz_abdc unused"
+    },
+    "static_tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb752_force_family_static_alambda_pair_bulk_is_default_off_unsafe_probe",
+        "status": "passed",
+        "tests": 1
+      },
+      {
+        "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 204,
+        "elapsed": "0:02.66",
+        "maxrss_kb": 25296
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "output_root": "audit_runs/hfb791_hfb752_warpsync_d1_20260517",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "rows_physics_diff_status": "0",
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.071765e-12,
+        "elapsed_sec": 12.2,
+        "wrapper_elapsed": "0:14.04",
+        "maxrss_kb": 413940,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 83.7,
+        "gpu_max_util_pct": 80,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.067973,
+        "hfb752_static_alambda_pair_bulk": {
+          "count": 762,
+          "mib": 0.029,
+          "seconds": 0.03353,
+          "hfb787_seconds": 0.054306,
+          "improvement_percent": 38.26
+        }
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "output_root": "audit_runs/hfb791_hfb752_warpsync_d1p_20260517",
+        "reference_root": "audit_runs/hfb777_d1p_force_family_tiny_packet_canonical_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "rows_physics_diff_status": "0",
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.547474e-12,
+        "elapsed_sec": 11.8,
+        "wrapper_elapsed": "0:13.30",
+        "maxrss_kb": 360776,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 90.2,
+        "gpu_max_util_pct": 79,
+        "gpu_mem_delta_mib": 225,
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.084327,
+        "hfb752_static_alambda_pair_bulk": {
+          "count": 764,
+          "mib": 0.029,
+          "seconds": 0.037141,
+          "hfb787_seconds": 0.049697,
+          "improvement_percent": 25.26
+        }
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "output_root": "audit_runs/hfb791_hfb752_warpsync_d1n_20260517",
+        "reference_root": "audit_runs/hfb777_d1n_force_family_tiny_packet_canonical_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "rows_physics_diff_status": "0",
+        "energy_diff": 0.0,
+        "final_observable_diff": 7.730705e-12,
+        "elapsed_sec": 13.2,
+        "wrapper_elapsed": "0:14.86",
+        "maxrss_kb": 362504,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 91.5,
+        "gpu_max_util_pct": 80,
+        "gpu_mem_delta_mib": 224,
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.080,
+        "transfer_time_sec": 0.074949,
+        "hfb752_static_alambda_pair_bulk": {
+          "count": 895,
+          "mib": 0.034,
+          "seconds": 0.042216,
+          "hfb787_seconds": 0.058165,
+          "improvement_percent": 27.42
+        }
+      }
+    ],
+    "negative_marker_scan": {
+      "command": "rg -ni 'cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\binf\\b|SIGSEGV|STOP|cuSOLVER' audit_runs/hfb791_hfb752_warpsync_d1_20260517 audit_runs/hfb791_hfb752_warpsync_d1p_20260517 audit_runs/hfb791_hfb752_warpsync_d1n_20260517",
+      "status": "passed_no_matches"
+    }
+  },
+  "assessment": {
+    "accepted": true,
+    "reason": "All three D1/D1p/D1N representatives remain exact-row and final-observable clean, while the repeated HFB752 ALambda pair-bound packet wait decreases by 25-38%.",
+    "impact": "This is real force-family kernel throughput progress. Transfer volume is unchanged because the host still consumes the trajectory-defining lambda packet.",
+    "not_claimed": [
+      "D1S HFB-108 publication promotion",
+      "D1S no-Coulomb density/local-field boundary removal",
+      "HFB752 packet removal",
+      "READ/WEL/blocking/finite-temperature force-family promotion"
+    ],
+    "next_target": "Continue with row-safe force-family trajectory feedback reduction or return to the D1S first-30 density/local-field owner; do not spend more work on D1S local substitutions already classified as row-sensitive."
+  }
+}

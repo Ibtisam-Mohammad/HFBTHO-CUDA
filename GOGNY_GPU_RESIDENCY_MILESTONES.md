@@ -10,7 +10,17 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-790 keeps the accepted small-D1S no-Coulomb
+Latest compact update: HFB-791 reduces synchronization overhead inside the
+accepted HFB752 force-family static ALambda pair-bound kernel without changing
+its physics packet contract. Cr50 D1/D1p/D1N remain exact (`24/24`, `24/24`,
+`28/28`) with sustained GPU and unchanged transfer volume, while
+`hfb752.static_alambda_pair_bulk` wait drops from HFB-787
+`0.054306 -> 0.033530 s`, `0.049697 -> 0.037141 s`, and
+`0.058165 -> 0.042216 s`. This is force-family throughput progress only; D1S
+HFB-108 remains blocked by the first-30 density/local-field boundary. Evidence:
+`metadata/hfb791_force_family_alambda_warpsync.json`.
+
+Previous compact update: HFB-790 keeps the accepted small-D1S no-Coulomb
 `mirror_cols=2` one-block density mirror physics contract but skips inactive
 local-density normalization writes inside the CUDA kernel. The ro-only/spin
 device packet still normalizes `ro/tau/dro/dj`; only `aka`, gradients, and

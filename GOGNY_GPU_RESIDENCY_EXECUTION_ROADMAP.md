@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 08:41 UTC
+Last updated: 2026-05-17 09:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+Latest force-family performance increment: HFB-791 reduces synchronization
+overhead inside the already accepted HFB752 force-family static ALambda
+pair-bound kernel. The packet contract is unchanged: the same 256-lane kernel
+computes the same `eqp*(1-2*pn)+al_ref` boundaries, publishes the same five
+doubles, and keeps the same `hfb752.static_alambda_pair_bulk` D2H count and
+byte volume. The implementation now uses warp-scope synchronization for
+intra-warp bitonic/reduction stages while retaining full barriers before
+cross-warp stages and before reduction consumption. Cr50 D1/D1p/D1N remain
+solver-clean and exact (`24/24`, `24/24`, `28/28`), with final-observable diffs
+`8.071765e-12`, `4.547474e-12`, and `7.730705e-12`, sustained GPU, and
+unchanged H2D/D2H `0.021/0.075`, `0.021/0.075`, and `0.021/0.080 MiB`.
+The HFB752 wait drops from HFB-787 `0.054306 -> 0.033530 s` for D1,
+`0.049697 -> 0.037141 s` for D1p, and `0.058165 -> 0.042216 s` for D1N.
+This is real force-family kernel throughput progress, not D1S HFB-108
+promotion or density/local-field boundary removal. Evidence:
+`metadata/hfb791_force_family_alambda_warpsync.json`.
+
 Latest residency-audit increment: HFB-790 makes a small source-level
 throughput improvement in the accepted small-D1S no-Coulomb ro-only density
 mirror without changing the CPU-field-authoritative physics contract. In the
