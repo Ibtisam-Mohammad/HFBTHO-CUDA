@@ -10,7 +10,25 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-797 specializes the accepted small-D1S
+Latest compact update: HFB-799 removes idle-thread zero atomics from the CUDA
+density accumulation path. Threads whose `ro/tau/dro/dj` accumulator is exactly
+zero no longer issue the active-density atomic group, and the inactive-density
+atomic group is likewise skipped when all inactive accumulators are zero. This
+does not change nonzero accumulation or the CPU-authoritative density/field
+contract. The Gogny force-constant cache host packet also uses pinned memory
+with malloc fallback; that is a minor one-shot transfer cleanup. Cr50 D1S
+no-Coulomb repeat remains solver-clean against the HFB-778 CPU reference
+(`62/62`, known `near_threshold_tail`, final-observable diff `3.195419e-08`)
+and row-identical to HFB-797. The repeat audit lowers
+`densit.ro_with_norm_sums` from HFB-797 `0.297975 s` to `0.185971 s` and total
+audited transfer time from `0.409852 s` to `0.300517 s`. The Cr50 D1S
+`icou=-4` guard remains clean (`45/45`), row-identical to HFB-797, and lowers
+`densit.ro_dj_bulk_with_norm_sums` from `0.471980 s` to `0.198313 s`. This is
+real density-producer throughput progress; the first-30 density mirror and
+CPU-field upload still block HFB-108. Evidence:
+`metadata/hfb799_zero_atomic_density_guard.json`.
+
+Previous compact update: HFB-797 specializes the accepted small-D1S
 no-Coulomb ro-only/spin-device density producer for the zero-temperature,
 unblocked V-only case. Under the existing `local_ro_dj_only` guard, with
 temperature off and no blocked state, U amplitudes cannot contribute to

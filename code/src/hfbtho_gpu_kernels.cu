@@ -3414,6 +3414,7 @@ static double* h_gogny_Bg_cached = NULL;
 static double* h_gogny_Hg_cached = NULL;
 static double* h_gogny_Mg_cached = NULL;
 static double* h_gogny_V_coul_cached = NULL;
+static int h_gogny_force_constants_pinned_cached = 0;
 static int gogny_force_count_cached = 0;
 static int gogny_coulomb_count_cached = 0;
 static int gogny_force_values_cached = 0;
@@ -3713,7 +3714,10 @@ static void hfb314_gogny_profile_report(const char* label, int iteration, int pa
 
 static void free_gogny_force_cache() {
     if (d_gogny_force_constants_cached != NULL) cudaFree(d_gogny_force_constants_cached);
-    if (h_gogny_force_constants_cached != NULL) free(h_gogny_force_constants_cached);
+    if (h_gogny_force_constants_cached != NULL) {
+        if (h_gogny_force_constants_pinned_cached) cudaFreeHost(h_gogny_force_constants_cached);
+        else free(h_gogny_force_constants_cached);
+    }
     d_gogny_force_constants_cached = NULL;
     d_gogny_Wg_cached = NULL;
     d_gogny_Bg_cached = NULL;
@@ -3726,6 +3730,7 @@ static void free_gogny_force_cache() {
     h_gogny_Hg_cached = NULL;
     h_gogny_Mg_cached = NULL;
     h_gogny_V_coul_cached = NULL;
+    h_gogny_force_constants_pinned_cached = 0;
     gogny_force_count_cached = 0;
     gogny_coulomb_count_cached = 0;
     gogny_force_values_cached = 0;
@@ -4081,9 +4086,17 @@ static int ensure_gogny_force_cache(
             free_gogny_force_cache();
             return 0;
         }
-        h_gogny_force_constants_cached = (double*)malloc(force_packet_bytes);
+        cudaError_t host_err = cudaHostAlloc((void**)&h_gogny_force_constants_cached,
+                                             force_packet_bytes, cudaHostAllocDefault);
+        if (host_err == cudaSuccess) {
+            h_gogny_force_constants_pinned_cached = 1;
+        } else {
+            h_gogny_force_constants_cached = (double*)malloc(force_packet_bytes);
+            h_gogny_force_constants_pinned_cached = 0;
+        }
         if (h_gogny_force_constants_cached == NULL) {
-            printf("[GPU_ERROR] gogny host force-constant mirror allocation failed n_g=%d\n", n_g);
+            printf("[GPU_ERROR] gogny host force-constant mirror allocation failed n_g=%d pinned_err=%s\n",
+                   n_g, cudaGetErrorString(host_err));
             free_gogny_force_cache();
             return 0;
         }
@@ -9328,18 +9341,23 @@ __device__ void densit_accumulate_body(
         switch_temp, d_y_opt, it, is_proton, parity,
         d_id, d_ia, d_ns, rv_max, offset, qhla_stride, local_ro_dj_only);
 
-    atomicAdd(&d_ro[ihil + offset], acc.ro);
-    atomicAdd(&d_tau[ihil + offset], acc.tau);
-    atomicAdd(&d_dro[ihil + offset], acc.dro);
-    atomicAdd(&d_dj[ihil + offset], acc.dj);
+    if (acc.ro != 0.0 || acc.tau != 0.0 || acc.dro != 0.0 || acc.dj != 0.0) {
+        atomicAdd(&d_ro[ihil + offset], acc.ro);
+        atomicAdd(&d_tau[ihil + offset], acc.tau);
+        atomicAdd(&d_dro[ihil + offset], acc.dro);
+        atomicAdd(&d_dj[ihil + offset], acc.dj);
+    }
     if (!local_ro_dj_only) {
-        atomicAdd(&d_aka[ihil + offset], acc.aka);
-        atomicAdd(&d_nablar[ihil + offset], acc.nablar);
-        atomicAdd(&d_nablaz[ihil + offset], acc.nablaz);
-        atomicAdd(&d_szfi[ihil + offset], acc.szfi);
-        atomicAdd(&d_sfiz[ihil + offset], acc.sfiz);
-        atomicAdd(&d_sfir[ihil + offset], acc.sfir);
-        atomicAdd(&d_srfi[ihil + offset], acc.srfi);
+        if (acc.aka != 0.0 || acc.nablar != 0.0 || acc.nablaz != 0.0 ||
+            acc.szfi != 0.0 || acc.sfiz != 0.0 || acc.sfir != 0.0 || acc.srfi != 0.0) {
+            atomicAdd(&d_aka[ihil + offset], acc.aka);
+            atomicAdd(&d_nablar[ihil + offset], acc.nablar);
+            atomicAdd(&d_nablaz[ihil + offset], acc.nablaz);
+            atomicAdd(&d_szfi[ihil + offset], acc.szfi);
+            atomicAdd(&d_sfiz[ihil + offset], acc.sfiz);
+            atomicAdd(&d_sfir[ihil + offset], acc.sfir);
+            atomicAdd(&d_srfi[ihil + offset], acc.srfi);
+        }
     }
 }
 

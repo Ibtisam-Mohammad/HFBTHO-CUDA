@@ -2787,8 +2787,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("sum_pf", v_only_body)
         self.assertIn("double val_u = d_RUqp[rv_idx];", normal_body)
         self.assertIn("if (!local_ro_dj_only)", densit_body)
+        self.assertIn("if (acc.ro != 0.0 || acc.tau != 0.0 || acc.dro != 0.0 || acc.dj != 0.0)", accumulate_body)
         self.assertIn("atomicAdd(&d_ro[ihil + offset], acc.ro);", accumulate_body)
         inactive_atomic_block = accumulate_body.split("if (!local_ro_dj_only)", 1)[1]
+        self.assertIn("acc.aka != 0.0 || acc.nablar != 0.0 || acc.nablaz != 0.0", inactive_atomic_block)
         for inactive_density in (
             "d_aka[ihil + offset]",
             "d_nablar[ihil + offset]",
@@ -2822,6 +2824,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaFree(d_min_eval)", body)
         self.assertNotIn("cudaFree(d_min_alnorm)", body)
         self.assertNotIn("cudaDeviceSynchronize()", body)
+
+    def test_gogny_force_constants_cache_uses_pinned_host_packet(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        cache_body = kernels.split("static int ensure_gogny_force_cache(", 1)[1].split(
+            "void gpu_gogny_kernel_scratch_finalize", 1
+        )[0]
+        release_body = kernels.split("static void free_gogny_force_cache()", 1)[1].split(
+            "static int create_gogny_event_array", 1
+        )[0]
+
+        self.assertIn("static int h_gogny_force_constants_pinned_cached = 0;", kernels)
+        self.assertIn("cudaHostAlloc((void**)&h_gogny_force_constants_cached", cache_body)
+        self.assertIn("h_gogny_force_constants_pinned_cached = 1;", cache_body)
+        self.assertIn("h_gogny_force_constants_cached = (double*)malloc(force_packet_bytes);", cache_body)
+        self.assertIn("if (h_gogny_force_constants_pinned_cached) cudaFreeHost(h_gogny_force_constants_cached);", release_body)
+        self.assertIn("h_gogny_force_constants_pinned_cached = 0;", release_body)
+        self.assertIn('"H2D", "gogny.force.constants"', cache_body)
 
     def test_qp_static_alambda_zero_temp_fused_oneblock_packet_is_guarded(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

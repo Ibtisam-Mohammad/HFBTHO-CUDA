@@ -1,0 +1,130 @@
+{
+  "issue": "HFB-799",
+  "title": "Skip all-zero per-thread density atomics and pin Gogny force constants host packet",
+  "date_utc": "2026-05-17",
+  "classification": "accepted source-level density-producer performance progress",
+  "summary": "The CUDA density accumulation path now skips atomicAdd groups when a thread's per-density accumulator is exactly zero. This removes idle-thread zero atomics from the small-D1S ro-only/spin-device density producer without changing any nonzero accumulation or the CPU-authoritative density/local-field contract. The force-constant cache host packet is also allocated with cudaHostAlloc when possible, with malloc fallback; this is secondary and not treated as a material residency change.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu guards ro/tau/dro/dj atomics behind a nonzero accumulator test.",
+    "code/src/hfbtho_gpu_kernels.cu guards aka/gradient/spin-density atomics behind a separate nonzero accumulator test when local_ro_dj_only is false.",
+    "code/src/hfbtho_gpu_kernels.cu allocates the cached Gogny force-constant host packet as pinned memory with malloc fallback and frees it with cudaFreeHost when applicable.",
+    "tools/test_gogny_solver_env_policy.py adds structural checks for the zero-atomic guard and pinned force-constant packet."
+  ],
+  "validation": {
+    "focused_policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_ro_only_spin_density_skips_inactive_local_accumulation tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_gogny_force_constants_cache_uses_pinned_host_packet",
+      "result": "2 tests OK",
+      "elapsed": "0:00.21",
+      "maxrss_kb": 32804
+    },
+    "full_policy_suite": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "206 tests OK",
+      "elapsed": "0:02.67",
+      "maxrss_kb": 25228
+    },
+    "gpu_build": {
+      "command": "make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:28.60",
+      "maxrss_kb": 677668,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(2458): variable iz_abdc unused"
+      ]
+    },
+    "cr50_d1s_n08_nocoul_data_repeat": {
+      "root": "audit_runs/hfb799_zero_atomic_density_nocoul_repeat_20260517",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb797": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.300517,
+      "top_transfer": "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.185971 s",
+      "densit_ro_with_norm_sums_sec": 0.185971,
+      "solver_elapsed_sec": 11.6,
+      "fatal_cuda_nan_scan": "clean"
+    },
+    "cr50_d1s_n08_icou_m4_guard": {
+      "root": "audit_runs/hfb799_zero_atomic_density_icoum4_guard_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb797": 0,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 1.039,
+      "d2h_mib": 1.098,
+      "transfer_time_sec": 0.294891,
+      "top_transfer": "D2H:densit.ro_dj_bulk_with_norm_sums:0.977 MiB/20x/0.198313 s",
+      "densit_ro_dj_bulk_with_norm_sums_sec": 0.198313,
+      "solver_elapsed_sec": 9.4,
+      "fatal_cuda_nan_scan": "clean"
+    }
+  },
+  "performance_delta_vs_hfb797": {
+    "cr50_d1s_n08_nocoul_data_repeat": {
+      "baseline_root": "audit_runs/hfb797_ro_only_density_v_only_specialized_nocoul_repeat_20260517",
+      "densit_ro_with_norm_sums_sec": {
+        "baseline": 0.297975,
+        "current": 0.185971,
+        "delta_sec": -0.112004,
+        "improvement_pct": 37.588388
+      },
+      "transfer_time_sec": {
+        "baseline": 0.409852,
+        "current": 0.300517,
+        "delta_sec": -0.109335,
+        "improvement_pct": 26.676703
+      },
+      "solver_elapsed_sec": {
+        "baseline": 11.3,
+        "current": 11.6,
+        "delta_sec": 0.3,
+        "improvement_pct": -2.654867
+      }
+    },
+    "cr50_d1s_n08_icou_m4_guard": {
+      "baseline_root": "audit_runs/hfb797_ro_only_density_v_only_specialized_icoum4_guard_20260517",
+      "densit_ro_dj_bulk_with_norm_sums_sec": {
+        "baseline": 0.47198,
+        "current": 0.198313,
+        "delta_sec": -0.273667,
+        "improvement_pct": 57.982754
+      },
+      "transfer_time_sec": {
+        "baseline": 0.576651,
+        "current": 0.294891,
+        "delta_sec": -0.28176,
+        "improvement_pct": 48.861443
+      },
+      "solver_elapsed_sec": {
+        "baseline": 11.9,
+        "current": 9.4,
+        "delta_sec": -2.5,
+        "improvement_pct": 21.008403
+      }
+    }
+  },
+  "limitations": [
+    "This does not remove the repeated density D2H mirror or compact CPU-field H2D upload; it reduces the work and synchronization pressure feeding those existing boundaries.",
+    "The pinned force-constant packet is a minor one-shot transfer cleanup and is not a residency promotion claim.",
+    "No-Coulomb wall time remains noisy; the accepted hard claim is reduced density mirror wait and reduced audited transfer time with unchanged physics."
+  ],
+  "next_steps": [
+    "Continue toward a deterministic device-owned density/local-field/Broyden transaction if HFB-108 publication promotion is the target.",
+    "Do not use this as a substitute for first-30 field_source=cpu_field_h2d removal; that source-authority boundary remains the blocker.",
+    "Use the zero-atomic guard as the new density-producer baseline for future small-D1S no-Coulomb and icou=-4 probes."
+  ]
+}

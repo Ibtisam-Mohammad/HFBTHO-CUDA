@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 10:10 UTC
+Last updated: 2026-05-17 11:00 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S no-Coulomb density-producer increment: HFB-797 adds a strict
+Latest D1S density-producer increment: HFB-799 removes idle-thread zero atomics
+from the CUDA density accumulation path. The kernel now skips the
+`ro/tau/dro/dj` atomic group when a thread's accumulator is exactly zero, and
+similarly skips the inactive-density atomic group when all of those
+accumulators are zero. This preserves all nonzero accumulation and keeps the
+existing CPU-authoritative density/local-field boundary, but reduces atomic
+pressure in the small-D1S ro-only/spin-device path. The cached Gogny
+force-constant host packet now uses pinned memory with malloc fallback; this is
+a minor one-shot transfer cleanup, not a residency promotion. Fresh Cr50 D1S
+no-Coulomb repeat remains `62/62`, row-identical to HFB-797, final-observable
+diff `3.195419e-08`, sustained GPU, and unchanged H2D/D2H `0.795/0.812 MiB`.
+The accepted repeat lowers `densit.ro_with_norm_sums` from HFB-797
+`0.297975 s` to `0.185971 s` and total audited transfer time from
+`0.409852 s` to `0.300517 s`. The neighboring Cr50 D1S `icou=-4` guard
+remains `45/45`, row-identical to HFB-797, and lowers
+`densit.ro_dj_bulk_with_norm_sums` from `0.471980 s` to `0.198313 s` with
+total audited transfer time `0.576651 s -> 0.294891 s`. This is real
+density-producer throughput progress; HFB-108 remains blocked because the
+first-30 density mirror and compact CPU-field upload still exist. Evidence:
+`metadata/hfb799_zero_atomic_density_guard.json`.
+
+Previous D1S no-Coulomb density-producer increment: HFB-797 adds a strict
 V-only specialization inside the accepted small-D1S ro-only/spin-device density
 producer. When `local_ro_dj_only` is active, temperature is off, and no blocked
 state is present, U amplitudes are physically inactive for `ro/dj/tau/dro`, so
