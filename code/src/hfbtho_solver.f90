@@ -9635,6 +9635,7 @@ Contains
 	          If(zero_temp_static_alambda_fused_allowed) Then
 	             zero_temp_static_alambda_fused_al_start = al
 	             zero_temp_static_alambda_noemin_allowed = ((icanon == 0) .Or. &
+	                  small_final_icoum4_final_packet_default_chain .Or. &
 	                  small_final_icoum5_tiny_full_packet_chain) .And. &
 	                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 	                  (n00 <= 12) .And. (.Not. wel_file_read_attempted) .And. &
@@ -13468,7 +13469,9 @@ Contains
                                  hfb845_icoum5_deferred_norm_is_enabled, &
                                  hfb846_icoum5_noemin_alambda_packet_is_enabled, &
                                  hfb847_icoum5_broyden_device_gamma_is_enabled, &
-                                 hfb848_icoum5_ws_field_seed_is_enabled
+                                 hfb848_icoum5_ws_field_seed_is_enabled, &
+                                 hfb856_icoum4_ws_field_seed_is_enabled, &
+                                 hfb558_coulgauss_hybrid_is_enabled
     Use HFBTHO_multipole_moments, Only : numberCons
     Use UNEDF, Only : finite_range, use_TMR_pairing, coulomb_gaussian
 #if(USE_GPU==1)
@@ -13488,7 +13491,8 @@ Contains
                 b1_ws,b2_ws,b3_ws,b4_ws,pleg1,pleg2,pleg3,pleg4,zcm
     Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
     Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
-    Logical :: seed_ws_icoum4_on_device, seed_pack_geometry_icoum4_on_device
+    Logical :: seed_ws_icoum4_on_device, seed_ws_icoum4_hfb336_on_device
+    Logical :: seed_ws_icoum4_hfb856_on_device, seed_pack_geometry_icoum4_on_device
     Logical :: seed_ws_icoum5_on_device, seed_pack_geometry_icoum5_on_device
     Logical :: seed_pack_geometry_small_nocoul_on_device, seed_ws_force_family_on_device
     Logical :: seed_ws_thermal_on_device, seed_ws_small_nocoul_on_device
@@ -13690,11 +13694,20 @@ Contains
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. force_cpu_densit_is_enabled())
-    seed_ws_icoum4_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &
+    seed_ws_icoum4_hfb336_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &
          hfb336_coulgauss_icoum4_resident_is_enabled() .And. (.Not. switch_on_temperature) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    seed_ws_icoum4_hfb856_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &
+         coulomb_gaussian .And. (n00 <= 12) .And. hfbdiag_gpu_is_enabled() .And. &
+         gogny_gpu_broyden_is_enabled() .And. hfb558_coulgauss_hybrid_is_enabled() .And. &
+         hfb856_icoum4_ws_field_seed_is_enabled() .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    seed_ws_icoum4_on_device = seed_ws_icoum4_hfb336_on_device .Or. seed_ws_icoum4_hfb856_on_device
     seed_pack_geometry_icoum4_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &

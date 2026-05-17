@@ -643,6 +643,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb845_icoum5_deferred_norm_is_enabled() .And. &", solver)
         self.assertIn("hfb846_icoum5_noemin_alambda_packet_is_enabled())) .And. &", solver)
         self.assertIn("zero_temp_static_alambda_noemin_allowed = ((icanon == 0) .Or. &", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain .Or. &", solver)
         self.assertIn("small_final_icoum5_tiny_full_packet_chain) .And. &", solver)
         self.assertIn("Call gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata", solver)
 
@@ -681,6 +682,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb847_icoum5_broyden_device_gamma_is_enabled() .And. &", solver)
         self.assertIn("hfb848_icoum5_ws_field_seed_is_enabled() .And. (.Not. switch_on_temperature) .And. &", solver)
         self.assertIn("seed_ws_icoum5_on_device .Or. seed_ws_force_family_on_device", solver)
+
+    def test_hfb856_icoum4_ws_field_seed_is_default_off_unsafe_probe(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB856_ICOUM4_WS_FIELD_SEED")
+        }
+
+        self.assertIn("HFBTHO_HFB856_ICOUM4_WS_FIELD_SEED", utilities)
+        self.assertIn("hfb856_icoum4_ws_field_seed_enabled = .False.", utilities)
+        self.assertEqual(policy_statuses, {"unsafe-probe"})
+        self.assertIn("seed_ws_icoum4_hfb856_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &", solver)
+        self.assertIn("coulomb_gaussian .And. (n00 <= 12) .And. hfbdiag_gpu_is_enabled() .And. &", solver)
+        self.assertIn("gogny_gpu_broyden_is_enabled() .And. hfb558_coulgauss_hybrid_is_enabled() .And. &", solver)
+        self.assertIn("hfb856_icoum4_ws_field_seed_is_enabled() .And. (.Not. switch_on_temperature) .And. &", solver)
+        self.assertIn("seed_ws_icoum4_on_device = seed_ws_icoum4_hfb336_on_device .Or. seed_ws_icoum4_hfb856_on_device", solver)
+        self.assertIn("seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device .Or. &", solver)
 
     def test_hfb849_icoum5_tiny_final_packet_is_source_default_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1849,8 +1868,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("seed_pack_geometry_thermal_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0)", solver)
         self.assertIn("seed_pack_geometry_small_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0)", solver)
         self.assertIn("(.Not. force_cpu_densit_is_enabled())", solver)
-        self.assertIn("seed_ws_icoum4_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4)", solver)
+        self.assertIn("seed_ws_icoum4_hfb336_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4)", solver)
         self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled() .And. (.Not. switch_on_temperature)", solver)
+        self.assertIn("seed_ws_icoum4_on_device = seed_ws_icoum4_hfb336_on_device .Or. seed_ws_icoum4_hfb856_on_device", solver)
         self.assertIn("seed_pack_geometry_icoum4_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4)", solver)
         self.assertIn("seed_pack_geometry_icoum5_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -5)", solver)
         self.assertIn("(.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted)", solver)
@@ -3214,6 +3234,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_qp_static_zero_temp_alambda_solve_oneblock_metadata", solver)
         self.assertIn("Call gpu_qp_static_ztemp_alambda_noalnorm_metadata", solver)
         self.assertIn("zero_temp_static_alambda_noemin_allowed = ((icanon == 0) .Or. &", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain .Or. &", solver)
         self.assertIn("small_final_icoum5_tiny_full_packet_chain) .And. &", solver)
         self.assertIn("(n00 <= 12) .And. (.Not. wel_file_read_attempted)", solver)
         self.assertIn("((icou == -4) .And. coulomb_gaussian)", solver)
@@ -4480,6 +4501,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("C_Associated(Main_State%d_rk) .And. &", solver)
         self.assertIn("small_final_canonical_tiny_full_packet_chain .Or. &", solver)
         self.assertIn("((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &", solver)
+        self.assertIn("small_final_icoum4_final_packet_default_chain .Or. &", solver)
         self.assertIn("small_final_icoum5_tiny_full_packet_chain) .And. &", solver)
         self.assertIn("Else If(hfb747_force_family_final_packet_active) Then", solver)
         self.assertIn("Merge(0_ipr, nd*(nd+1)/2, small_final_canonical_packet_no_rho)", solver)

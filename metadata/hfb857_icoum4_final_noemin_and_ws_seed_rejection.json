@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-857",
+  "title": "Promote icou=-4 final no-emin ALambda packet reuse and reject startup WS seed",
+  "created_utc": "2026-05-17T23:10:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "bd07abdef29a0537f68227fcdb2f0310bb957fa7",
+  "classification": "accepted-small-residency-cleanup-with-rejected-startup-probe",
+  "publication_scope": "This is accepted guarded small-D1S icou=-4 final-report scalar-packet cleanup plus a rejected default-off startup probe. It is not HFB-108 all-Gogny publication promotion and does not solve the full HFB312 fixed-point tail blocker.",
+  "source_changes": [
+    "Extended zero_temp_static_alambda_noemin_allowed so the already-promoted small_final_icoum4_final_packet_default_chain may use gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata instead of gpu_qp_static_ztemp_alambda_noalnorm_metadata in final compact reporting.",
+    "Added HFBTHO_HFB856_ICOUM4_WS_FIELD_SEED as a default-off unsafe probe for startup Woods-Saxon device-field seeding in the accepted HFB-558 icou=-4 hybrid envelope.",
+    "Kept the existing HFB336 icou=-4 startup seed path separate so historical HFB336 opt-in semantics are preserved.",
+    "Updated solver env policy tests to classify HFB856 as unsafe-probe and to require icou=-4 final no-emin packet coverage."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -4,
+    "requires_coulomb_gaussian": true,
+    "requires_n00_max": 12,
+    "requires_finite_range": true,
+    "requires_zero_temperature": true,
+    "requires_even_even": true,
+    "requires_existing_final_packet_chain": "small_final_icoum4_final_packet_default_chain",
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "blocking",
+      "constraints",
+      "projection",
+      "Lipkin-Nogami fitting",
+      "collective inertia",
+      "fission fragments"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "status": 0,
+    "elapsed": "1:11.91",
+    "maxrss_kb": 689660,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "json_policy": "python3 -m json.tool tools/gogny_solver_env_policy.json passed",
+    "policy_tests": "python3 -m unittest tools.test_gogny_solver_env_policy -q passed 228/228",
+    "git_diff_check": "clean"
+  },
+  "accepted_runs": {
+    "cr50_icoum4_final_noemin_default": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb857_icoum4_final_noemin_default_20260517 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb857_icoum4_final_noemin_default_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.0,
+      "current_energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0",
+      "final_observable_diff": 1.0e-6,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 96.9,
+      "gpu_mean_util_pct": 67.9,
+      "gpu_max_util_pct": 83,
+      "gpu_burst_count": 1,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042,
+      "transfer_time_sec": 0.271055,
+      "removed_transfer": "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet absent",
+      "replacement_transfer": "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 733x/0.017 MiB/0.047737 s",
+      "startup_boundary": "H2D gamdel.brin_cpu_mix remains present; HFB856 default is off"
+    },
+    "pb208_icoum4_guard": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny --output-root audit_runs/hfb857_pb208_final_noemin_default_20260517 --timeout-sec 600 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb857_pb208_final_noemin_default_20260517/gpu-audit/pb208_coul_exact",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.3,
+      "current_energy": -1648.700670,
+      "reference_energy": -1648.700670,
+      "energy_diff": 0.0,
+      "rows": "39/39",
+      "rows_status": "exact_rows=39",
+      "final_observable_diff": 1.068656e-11,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 87.7,
+      "gpu_mean_util_pct": 72.4,
+      "gpu_max_util_pct": 98,
+      "gpu_burst_count": 3,
+      "transfer_h2d_mib": 1.248,
+      "transfer_d2h_mib": 1.222,
+      "transfer_time_sec": 0.521561,
+      "note": "Pb208 does not use the hfb820/hfb823 final no-emin packet branch in this guard; it validates that the source change does not leak into the large Coulomb-Gaussian row path."
+    }
+  },
+  "rejected_runs": {
+    "hfb856_icoum4_ws_seed_unsafe_optin": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb857_icoum4_ws_seed_unsafe_optin_20260517 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB856_ICOUM4_WS_FIELD_SEED=1",
+      "run_dir": "audit_runs/hfb857_icoum4_ws_seed_unsafe_optin_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 39.2,
+      "current_energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "202/45",
+      "rows_status": "rejected rows_mismatch:current=202,reference=45",
+      "final_observable_diff": 1.0e-6,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.974,
+      "transfer_d2h_mib": 1.182,
+      "transfer_time_sec": 0.547465,
+      "removed_transfer": "H2D gamdel.brin_cpu_mix absent",
+      "new_transfer": "H2D state.ws_field_seed 1x",
+      "interpretation": "The startup CPU field/CPU Broyden boundary is part of the accepted icou=-4 fixed-point trajectory. Removing it causes a long non-promotable trajectory even though the run remains solver-clean."
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue|ERROR|Error\" audit_runs/hfb857_pb208_final_noemin_default_20260517 audit_runs/hfb857_icoum4_final_noemin_default_20260517 audit_runs/hfb857_icoum4_ws_seed_unsafe_optin_20260517 || true",
+    "result": "no matches"
+  },
+  "decision": {
+    "accepted": "Promote icou=-4 final no-emin ALambda packet reuse inside the existing final packet chain because Cr50 remains 45/45 and Pb208 remains 39/39 with clean logs.",
+    "rejected": "Keep HFBTHO_HFB856_ICOUM4_WS_FIELD_SEED default-off and unsafe because the opt-in is 202/45 and slower.",
+    "remaining_blocker": "The dominant HFB-108 blocker is still row-safe density/local-field/fixed-point feedback authority for the HFB312 tail; this change only removes a small final scalar-packet payload."
+  }
+}

@@ -161,6 +161,11 @@
       "note": "HFB-848 source-default startup Woods-Saxon field seed for the HFB-842 through HFB-847 small-D1S icou=-5 resident path; env=0 restores the one-shot iteration-0 CPU field/CPU Broyden boundary and gamdel.brin_cpu_mix upload."
     },
     {
+      "pattern": "^HFBTHO_HFB856_ICOUM4_WS_FIELD_SEED$",
+      "status": "unsafe-probe",
+      "note": "HFB-856 default-off startup Woods-Saxon field seed probe for the accepted HFB-558 small-D1S icou=-4 Coulomb-Gaussian hybrid path. The source-default attempt was row-rejected, so this must not be campaign-emitted or treated as promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB849_ICOUM5_TINY_FINAL_PACKET$",
       "status": "promoted-guarded-d1s-limited",
       "note": "HFB-849 source-default tiny-block final-canonical packet reuse for guarded small-D1S icou=-5 final reporting; env=0 restores the nd<3 hfbdiag.qp_vu_eval plus canonical projection fallback."

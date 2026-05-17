@@ -402,6 +402,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb847_icoum5_broyden_device_gamma_enabled = .True.
   Logical, Save :: hfb848_icoum5_ws_field_seed_initialized = .False.
   Logical, Save :: hfb848_icoum5_ws_field_seed_enabled = .True.
+  Logical, Save :: hfb856_icoum4_ws_field_seed_initialized = .False.
+  Logical, Save :: hfb856_icoum4_ws_field_seed_enabled = .False.
   Logical, Save :: hfb849_icoum5_tiny_final_packet_initialized = .False.
   Logical, Save :: hfb849_icoum5_tiny_final_packet_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
@@ -5132,6 +5134,24 @@ Contains
     Call init_hfb848_icoum5_ws_field_seed()
     hfb848_icoum5_ws_field_seed_is_enabled = hfb848_icoum5_ws_field_seed_enabled
   End Function hfb848_icoum5_ws_field_seed_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-856 icou=-4 startup Woods-Saxon device-field seed
+  !=======================================================================
+  Subroutine init_hfb856_icoum4_ws_field_seed()
+    If(hfb856_icoum4_ws_field_seed_initialized) Return
+
+    hfb856_icoum4_ws_field_seed_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB856_ICOUM4_WS_FIELD_SEED', &
+         hfb856_icoum4_ws_field_seed_enabled)
+    hfb856_icoum4_ws_field_seed_initialized = .True.
+  End Subroutine init_hfb856_icoum4_ws_field_seed
+  !=======================================================================
+  !> True only when guarded icou=-4 startup local fields may be seeded on GPU
+  !=======================================================================
+  Logical Function hfb856_icoum4_ws_field_seed_is_enabled()
+    Call init_hfb856_icoum4_ws_field_seed()
+    hfb856_icoum4_ws_field_seed_is_enabled = hfb856_icoum4_ws_field_seed_enabled
+  End Function hfb856_icoum4_ws_field_seed_is_enabled
   !=======================================================================
   !> Initialize the HFB-849 icou=-5 tiny final-canonical packet promotion
   !=======================================================================

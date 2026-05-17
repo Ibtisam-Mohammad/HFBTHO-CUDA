@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-854 adds a default-off HFB524 local-pack
+Latest D1S source-level update: HFB-857 promotes guarded `icou=-4` final
+no-`emin` ALambda packet reuse inside the existing final packet chain and
+keeps the attempted startup Woods-Saxon device-field seed default-off/unsafe.
+GPU rebuild passes in `1:11.91`, policy is `228/228`, and `git diff --check`
+is clean. Cr50 D1S `icou=-4` remains solver-clean at `45/45` rows with energy
+diff `0`, final-observable diff `1.0e-6`, sustained GPU, and
+`H2D/D2H=1.014/1.042 MiB`; the residual
+`D2H:hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet` label
+is absent and HFB823 carries the final no-`emin` scalar packet. Pb208 exact
+Coulomb remains exact at `39/39` rows with final-observable diff
+`1.068656e-11` and `H2D/D2H=1.248/1.222 MiB`. The HFB856 startup WS-field seed
+opt-in is explicitly rejected at `202/45` rows, so the startup CPU
+field/Broyden boundary cannot be removed by that shortcut. HFB-108 remains
+blocked by row-safe density/local-field/fixed-point feedback authority.
+Evidence: `metadata/hfb857_icoum4_final_noemin_and_ws_seed_rejection.json`.
+
+Previous D1S source-level update: HFB-854 adds a default-off HFB524 local-pack
 `brout/brin` snapshot so dynamic post-Gogny residual lanes recover their
 local pre-Gogny values even when they were not in the fixed selected-point
 local list. Device snapshots are audited as
