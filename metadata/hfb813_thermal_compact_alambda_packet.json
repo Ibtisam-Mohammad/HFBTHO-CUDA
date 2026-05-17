@@ -1,0 +1,143 @@
+{
+  "id": "HFB-813",
+  "title": "Compact finite-temperature fused ALambda packet",
+  "date_utc": "2026-05-17",
+  "classification": "accepted source-level transfer-byte cleanup for D1S finite-temperature Gogny path",
+  "summary": "The fused finite-temperature static-observable plus ALambda CPU-order device packet now copies only the seven values consumed by the Fortran bridge: sum_norm, emin, alnorm, entropy, al_out, al_fT, and status. The previous fused packet also copied internal Newton diagnostics that were not read by the bridge. The standalone thermal ALambda diagnostic packet is unchanged.",
+  "physics_scope": {
+    "affected": [
+      "Cr50 D1S finite-temperature no-Coulomb T=1.5",
+      "Cr50 D1S finite-temperature no-Coulomb T=3.0",
+      "Ca48 D1S finite-temperature no-Coulomb weak-pairing boundary T=0.5"
+    ],
+    "unaffected_by_design": [
+      "zero-temperature static ALambda packets",
+      "standalone thermal ALambda diagnostic packet",
+      "D1S density/local-field fixed-point source authority",
+      "force-family D1/D1p/D1N zero-temperature packet path"
+    ],
+    "not_claimed": [
+      "HFB-108 publication promotion",
+      "full D1S field/density residency",
+      "broad wall-time speedup"
+    ]
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Compacts k_qp_static_thermal_alambda_solve_cpu_order and gpu_qp_static_thermal_alambda_solve_cpu_order from a twelve-double host packet to a seven-double host packet with label hfb813.qp_static_alambda_thermal_solve_compact_packet."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "change": "Narrows gpu_qp_static_thermal_alambda_solve_metadata out_vals from 12 to 7 doubles and reads status from the compact seventh field."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updates thermal packet policy coverage to require the fused seven-double compact packet while preserving the standalone thermal ALambda packet."
+    }
+  ],
+  "validation": {
+    "focused_policy": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_thermal_cpu_order_reductions_reuse_cached_packet tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_thermal_static_alambda_packets_are_fused_with_safe_fallback",
+      "status": "pass",
+      "tests": "2/2"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "status": "pass",
+      "elapsed": "1:22.47",
+      "maxrss_kb": 678304,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(2458): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "output_root": "audit_runs/hfb813_thermal_compact_packet_t15_20260517",
+        "reference_root": "audit_runs/hfb794_thermal_alambda_shared_cache_t15_20260517/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "31/31",
+        "row_status": "0",
+        "rows_reason": "exact_rows=31",
+        "final_observable_diff": "0.000000e+00",
+        "solver_elapsed_sec": 6.3,
+        "wrapper_elapsed": "0:07.93",
+        "maxrss_kb": 411068,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 78.3,
+        "gpu_mean_util_pct": 53.6,
+        "gpu_max_util_pct": 81,
+        "gpu_memory_mib": "3360..3585",
+        "h2d_mib": 0.022,
+        "d2h_mib": 0.037,
+        "compact_packet": "hfb813.qp_static_alambda_thermal_solve_compact_packet 202x 0.011 MiB 0.331663 s",
+        "previous_hfb794_packet": "hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet 202x 0.018 MiB 0.324090 s",
+        "previous_hfb794_total_d2h_mib": 0.045
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t30_high",
+        "output_root": "audit_runs/hfb813_thermal_compact_packet_t30_20260517",
+        "reference_root": "audit_runs/hfb794_thermal_alambda_shared_cache_t30_20260517/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "29/29",
+        "row_status": "0",
+        "rows_reason": "exact_rows=29",
+        "final_observable_diff": "0.000000e+00",
+        "solver_elapsed_sec": 5.0,
+        "wrapper_elapsed": "0:06.95",
+        "maxrss_kb": 362160,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 83.3,
+        "gpu_mean_util_pct": 60.4,
+        "gpu_max_util_pct": 80,
+        "gpu_memory_mib": "3360..3585",
+        "h2d_mib": 0.022,
+        "d2h_mib": 0.035,
+        "compact_packet": "hfb813.qp_static_alambda_thermal_solve_compact_packet 173x 0.009 MiB 0.300825 s",
+        "previous_hfb794_packet": "hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet 173x 0.016 MiB 0.293604 s",
+        "previous_hfb794_total_d2h_mib": 0.042
+      },
+      {
+        "case": "ca48_d1s_n08_temp_t05_weakpair",
+        "output_root": "audit_runs/hfb813_thermal_compact_packet_ca48_20260517",
+        "reference_root": "audit_runs/hfb794_thermal_alambda_shared_cache_ca48_weakpair_20260517/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "34/34",
+        "row_status": "0",
+        "rows_reason": "exact_rows=34",
+        "final_observable_diff": "0.000000e+00",
+        "solver_elapsed_sec": 6.7,
+        "wrapper_elapsed": "0:08.42",
+        "maxrss_kb": 358856,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 87.5,
+        "gpu_mean_util_pct": 65.4,
+        "gpu_max_util_pct": 82,
+        "gpu_memory_mib": "3360..3585",
+        "h2d_mib": 0.022,
+        "d2h_mib": 0.095,
+        "compact_packet": "hfb813.qp_static_alambda_thermal_solve_compact_packet 294x 0.016 MiB 0.356561 s",
+        "previous_hfb794_packet": "hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet 294x 0.027 MiB 0.348065 s",
+        "previous_hfb794_total_d2h_mib": 0.107
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -ni 'cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\binf\\b|SIGSEGV|STOP|cuSOLVER' audit_runs/hfb813_thermal_compact_packet_t15_20260517 audit_runs/hfb813_thermal_compact_packet_t30_20260517 audit_runs/hfb813_thermal_compact_packet_ca48_20260517",
+      "status": "no matches"
+    }
+  },
+  "performance_interpretation": {
+    "byte_progress": "The fused thermal static+ALambda packet is reduced from twelve doubles to seven doubles. Packet byte totals drop from HFB-794 0.018/0.016/0.027 MiB to HFB-813 0.011/0.009/0.016 MiB for T=1.5, T=3.0, and Ca48 weak-pairing respectively.",
+    "overall_transfer_progress": "Total D2H drops from HFB-794 0.045/0.042/0.107 MiB to HFB-813 0.037/0.035/0.095 MiB for the three validation cases.",
+    "timing_note": "Audited packet seconds are dominated by synchronization/noise and are not interpreted as speedup. This is a transfer-byte cleanup only.",
+    "remaining_bottleneck": "The HFB-108 D1S publication blocker remains the density/local-field fixed-point source-authority boundary, especially repeated density D2H and CPU-owned finite-range field publication."
+  },
+  "decision": "Accept the compact finite-temperature fused ALambda packet as source-default transfer-byte cleanup. Do not use it as evidence that HFB-108 is promotable."
+}

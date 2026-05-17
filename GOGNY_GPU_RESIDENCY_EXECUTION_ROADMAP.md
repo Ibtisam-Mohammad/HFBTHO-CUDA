@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 13:25 UTC
+Last updated: 2026-05-17 13:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level cleanup: HFB-812 reduces the built-in D1/D1p/D1N
+Latest source-level cleanup: HFB-813 reduces the fused finite-temperature D1S
+static-observable plus ALambda CPU-order packet from twelve doubles to seven
+doubles, keeping only the values consumed by `gpu_qp_static_thermal_alambda_solve_metadata`.
+The standalone thermal ALambda diagnostic packet and all CPU-order arithmetic
+are unchanged. Validation: focused thermal packet policy passes, GPU rebuild
+passes in `1:22.47` with only the known `iz_abdc` warning, and Cr50 D1S
+T=1.5, Cr50 D1S T=3.0, and Ca48 D1S weak-pairing T=0.5 all remain exact
+against accepted HFB-794 GPU thermal references at `31/31`, `29/29`, and
+`34/34` rows with zero final-observable diff. Transfer evidence: the compact
+packet is `202x/0.011 MiB`, `173x/0.009 MiB`, and `294x/0.016 MiB`, versus
+HFB-794 `0.018`, `0.016`, and `0.027 MiB`; total D2H drops to
+`0.037/0.035/0.095 MiB` from `0.045/0.042/0.107 MiB`. This is accepted as
+finite-temperature transfer-byte cleanup only; it does not resolve the D1S
+density/local-field source-authority blocker or promote HFB-108. Evidence:
+`metadata/hfb813_thermal_compact_alambda_packet.json`.
+
+Previous source-level cleanup: HFB-812 reduces the built-in D1/D1p/D1N
 force-family static-ALambda pair packet from five doubles to four doubles for
 normal pre-converged packets. The CUDA pair-selection kernel now has a compact
 mode that emits the midpoint ALambda directly, and the solver uses that

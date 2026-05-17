@@ -2361,13 +2361,13 @@ Contains
       Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
       Real(8), Intent(Out) :: sum_norm, emin, alnorm, entropy, al_out, al_fT
       Integer, Intent(Out) :: status
-      Real(C_Double) :: out_vals(12)
+      Real(C_Double) :: out_vals(7)
 
       out_vals = 0.0_C_Double
       out_vals(2) = 1.0e300_C_Double
       out_vals(5) = Real(al_in, C_Double)
       out_vals(6) = Real(al_in, C_Double)
-      out_vals(12) = 1.0_C_Double
+      out_vals(7) = 1.0_C_Double
       Call gpu_qp_static_thermal_alambda_solve_cpu_order(Int(kl, C_Int), Int(blocked_k, C_Int), &
            Real(al_ref, C_Double), Real(al_in, C_Double), Real(tz, C_Double), Real(temper, C_Double), &
            d_pn_all, d_qp_eval_all, out_vals)
@@ -2377,7 +2377,7 @@ Contains
       entropy = Real(out_vals(4), Kind=8)
       al_out = Real(out_vals(5), Kind=8)
       al_fT = Real(out_vals(6), Kind=8)
-      status = Int(Nint(out_vals(12)))
+      status = Int(Nint(out_vals(7)))
     End Subroutine gpu_qp_static_thermal_alambda_solve_metadata
 
     Subroutine gpu_qp_alambda_thermal_metadata(kl, blocked_k, al_ref, al_curr, temper, d_pn_all, d_qp_eval_all, sn, dez)

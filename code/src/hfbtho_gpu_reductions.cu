@@ -3559,7 +3559,6 @@ __global__ void k_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_
     double ez = 0.0;
     double absez = 0.0;
     int status = 1;
-    int lit_done = 0;
 
     for (int lit = 1; lit <= 500; ++lit) {
         al_ft = al;
@@ -3639,7 +3638,6 @@ __global__ void k_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_
         }
         if (al < xinf || al > xsup) al = 0.5 * (xinf + xsup);
 
-        lit_done = lit;
         if (absez <= 1.0e-10) {
             status = 0;
             break;
@@ -3648,12 +3646,7 @@ __global__ void k_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_
 
     d_out[4] = al;
     d_out[5] = al_ft;
-    d_out[6] = sn;
-    d_out[7] = ez;
-    d_out[8] = dez;
-    d_out[9] = absez;
-    d_out[10] = (double)lit_done;
-    d_out[11] = (double)status;
+    d_out[6] = (double)status;
 }
 
 __global__ void k_qp_selected_blocking_scalar(int nd, int k, int uv_offset, int qp_offset, double al_ref,
@@ -5762,14 +5755,14 @@ extern "C" {
                                                        double* d_pn_all, double* d_qp_eval_all,
                                                        double* out_vals) {
         if (out_vals == nullptr) return;
-        for (int i = 0; i < 12; ++i) out_vals[i] = 0.0;
+        for (int i = 0; i < 7; ++i) out_vals[i] = 0.0;
         out_vals[1] = 1.0e300;
         out_vals[4] = al_in;
         out_vals[5] = al_in;
-        out_vals[11] = 1.0;
+        out_vals[6] = 1.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        const size_t count = 12;
+        const size_t count = 7;
         if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
         double* d_out = d_qp_cpu_order_reduction_out_cached;
 
@@ -5793,10 +5786,10 @@ extern "C" {
                     cudaGetErrorString(err));
             return;
         }
-        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet",
+        gpu_transfer_audit_print_c("D2H", "hfb813.qp_static_alambda_thermal_solve_compact_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
 
-        for (int i = 0; i < 12; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];
+        for (int i = 0; i < 7; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];
     }
 
     void gpu_qp_alambda_thermal_reduction_cpu_order(int kl, int blocked_k, double al_ref,

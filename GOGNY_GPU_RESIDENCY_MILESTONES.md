@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-812 compacts the built-in D1/D1p/D1N
+Latest compact update: HFB-813 compacts the fused finite-temperature D1S
+static-observable plus ALambda CPU-order device packet from twelve doubles to
+the seven values consumed by the Fortran bridge: `sum_norm`, `emin`,
+`alnorm`, `entropy`, `al_out`, `al_fT`, and `status`. The standalone thermal
+ALambda diagnostic packet is unchanged. Validation: focused thermal packet
+policy passes, GPU rebuild passes in `1:22.47` with only the known `iz_abdc`
+warning, and Cr50 D1S no-Coulomb T=1.5, Cr50 D1S no-Coulomb T=3.0, and Ca48
+D1S weak-pairing T=0.5 all remain exact against accepted HFB-794 GPU thermal
+references at `31/31`, `29/29`, and `34/34` rows with zero final-observable
+diff. Transfer-byte progress is narrow but real: the thermal fused ALambda
+packet drops from HFB-794 `0.018/0.016/0.027 MiB` to HFB-813
+`0.011/0.009/0.016 MiB`, and total D2H drops from
+`0.045/0.042/0.107 MiB` to `0.037/0.035/0.095 MiB` for those three cases.
+Single-run packet seconds remain synchronization/noise dominated, so this is
+not claimed as broad wall-time speedup or HFB-108 promotion. Evidence:
+`metadata/hfb813_thermal_compact_alambda_packet.json`.
+
+Previous compact update: HFB-812 compacts the built-in D1/D1p/D1N
 force-family static-ALambda pair packet. The normal pre-converged HFB752 path
 now computes the already-used midpoint `al = 0.5*(last_bound+next_bound)` on
 device and copies `sum_pn`, `emin`, `alnorm`, and `al` as a four-double packet
