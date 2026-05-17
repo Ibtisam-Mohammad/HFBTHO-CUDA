@@ -9844,7 +9844,7 @@ void gpu_launch_densit(
     // Check dims
     if (nghl <= 0 || nb <= 0) return;
 
-    dim3 threads(local_ro_dj_only ? 128 : 256);
+    dim3 threads(local_ro_dj_only ? 64 : 256);
     dim3 blocks(nghl, nb); // Grid: x=ihil (0..nghl-1), y=ib (0..nb-1)
     
     size_t shared_mem = 0; 
@@ -9893,7 +9893,7 @@ void gpu_launch_densit_pair(
             d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
             d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only);
     } else {
-        dim3 threads(local_ro_dj_only ? 128 : 256);
+        dim3 threads(local_ro_dj_only ? 64 : 256);
         dim3 blocks(nghl, nb, 2);
         k_densit_pair<<<blocks, threads, 0>>>(
             nghl, nb, n_states_n, n_states_p,

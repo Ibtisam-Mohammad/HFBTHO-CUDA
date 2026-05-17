@@ -1,0 +1,156 @@
+{
+  "issue": "HFB-801",
+  "title": "Finalize narrower ro-only density launch at 64 threads",
+  "date_utc": "2026-05-17",
+  "classification": "accepted source-level no-Coulomb ro-only density throughput progress",
+  "summary": "The accepted small-D1S no-Coulomb local_ro_dj_only density launch is narrowed from the HFB-800 128-thread topology to 64 threads. This keeps the same physics envelope and preserves the 256-thread topology for thermal, blocking, non-ro-only, Coulomb-Gaussian, and deterministic-owner validation paths.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu selects dim3 threads(local_ro_dj_only ? 64 : 256) in gpu_launch_densit.",
+    "code/src/hfbtho_gpu_kernels.cu applies the same local_ro_dj_only 64-thread selection to the normal gpu_launch_densit_pair path.",
+    "tools/test_gogny_solver_env_policy.py updates the ro-only density policy check to require the 64-thread guarded launch topology."
+  ],
+  "physics_scope": {
+    "active_default_envelope": "small D1S no-Coulomb, zero temperature, unblocked, local_ro_dj_only ro-only/spin-device density producer",
+    "unchanged_paths": [
+      "finite-temperature density",
+      "blocked density",
+      "non-ro-only density",
+      "Coulomb-Gaussian icou=-4 density",
+      "deterministic-owner validation path"
+    ],
+    "publication_boundary": "CPU-authoritative density mirror and compact CPU-field H2D remain present; this is throughput progress only."
+  },
+  "validation": {
+    "focused_policy_test": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_ro_only_spin_density_skips_inactive_local_accumulation",
+      "result": "1 test OK",
+      "elapsed": "0:00.25",
+      "maxrss_kb": 32496
+    },
+    "full_policy_suite": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "206 tests OK",
+      "elapsed": "0:02.71",
+      "maxrss_kb": 25780
+    },
+    "gpu_build": {
+      "command": "make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:29.25",
+      "maxrss_kb": 678504,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(2458): variable iz_abdc unused"
+      ]
+    },
+    "cr50_d1s_n08_nocoul_data_first": {
+      "root": "audit_runs/hfb801_ro_only_density_64_threads_nocoul_20260517",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb800": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.207920,
+      "top_transfer": "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.097234 s",
+      "densit_ro_with_norm_sums_sec": 0.097234,
+      "solver_elapsed_sec": 11.2,
+      "fatal_cuda_nan_scan": "clean"
+    },
+    "cr50_d1s_n08_nocoul_data_repeat": {
+      "root": "audit_runs/hfb801_ro_only_density_64_threads_nocoul_repeat_20260517",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb800": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.211376,
+      "top_transfer": "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.098376 s",
+      "densit_ro_with_norm_sums_sec": 0.098376,
+      "solver_elapsed_sec": 10.9,
+      "fatal_cuda_nan_scan": "clean"
+    },
+    "cr50_d1s_n08_icou_m4_guard": {
+      "root": "audit_runs/hfb801_ro_only_density_64_threads_icoum4_guard_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb800": 0,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 1.039,
+      "d2h_mib": 1.098,
+      "transfer_time_sec": 0.281304,
+      "top_transfer": "D2H:densit.ro_dj_bulk_with_norm_sums:0.977 MiB/20x/0.189740 s",
+      "solver_elapsed_sec": 9.2,
+      "fatal_cuda_nan_scan": "clean"
+    }
+  },
+  "performance_delta": {
+    "vs_hfb800_nocoul_repeat": {
+      "baseline_root": "audit_runs/hfb800_ro_only_density_128_threads_nocoul_repeat_20260517",
+      "densit_ro_with_norm_sums_sec": {
+        "baseline": 0.111145,
+        "current": 0.098376,
+        "delta_sec": -0.012769,
+        "improvement_pct": 11.488596
+      },
+      "transfer_time_sec": {
+        "baseline": 0.220608,
+        "current": 0.211376,
+        "delta_sec": -0.009232,
+        "improvement_pct": 4.184798
+      },
+      "solver_elapsed_sec": {
+        "baseline": 11.5,
+        "current": 10.9,
+        "delta_sec": -0.6,
+        "improvement_pct": 5.217391
+      }
+    },
+    "vs_hfb797_nocoul_repeat": {
+      "baseline_root": "audit_runs/hfb797_ro_only_density_v_only_specialized_nocoul_repeat_20260517",
+      "densit_ro_with_norm_sums_sec": {
+        "baseline": 0.297975,
+        "current": 0.098376,
+        "delta_sec": -0.199599,
+        "improvement_pct": 66.985150
+      },
+      "transfer_time_sec": {
+        "baseline": 0.409852,
+        "current": 0.211376,
+        "delta_sec": -0.198476,
+        "improvement_pct": 48.426261
+      }
+    },
+    "icou_m4_guard": {
+      "interpretation": "Guard remains row-identical; local_ro_dj_only is not active for this path, so no density-topology speedup is claimed."
+    }
+  },
+  "limitations": [
+    "This is launch-topology throughput progress only; it does not remove density D2H or CPU-field H2D.",
+    "The 64-thread topology is intentionally restricted to local_ro_dj_only so broader finite-temperature, blocking, and Coulomb-Gaussian paths keep their established launch shape.",
+    "The incremental gain over HFB-800 is modest; further density launch micro-tuning should stop unless a new physics-safe reason appears."
+  ],
+  "next_steps": [
+    "Use HFB-801 as the final current small-D1S no-Coulomb density-producer topology baseline.",
+    "Shift next work away from density launch micro-tuning and toward the first-30 density/local-field source-authority boundary or the zero-temperature static ALambda packet.",
+    "Keep field_source=cpu_field_h2d visible in promotion evidence until a coherent source-owner repair is validated."
+  ]
+}

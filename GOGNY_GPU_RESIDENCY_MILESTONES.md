@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-800 narrows the CUDA density launch topology only
+Latest compact update: HFB-801 finalizes the current `local_ro_dj_only`
+density launch topology at 64 threads. This is narrower than HFB-800's
+128-thread launch, but remains restricted to the same small-D1S no-Coulomb
+ro-only/spin-device envelope; thermal, blocking, non-ro-only, Coulomb-Gaussian,
+and deterministic-owner paths keep their established 256-thread topology.
+Cr50 D1S no-Coulomb repeat remains solver-clean against the HFB-778 CPU
+reference (`62/62`, known `near_threshold_tail`, final-observable diff
+`3.195419e-08`) and row-identical to HFB-800. The repeat audit lowers
+`densit.ro_with_norm_sums` from HFB-800 `0.111145 s` to `0.098376 s` and total
+audited transfer time from `0.220608 s` to `0.211376 s`. The Cr50 D1S
+`icou=-4` guard remains clean (`45/45`) and row-identical to HFB-800. This is
+the last current density-launch micro-topology increment; density D2H and
+CPU-field H2D still block HFB-108. Evidence:
+`metadata/hfb801_ro_only_density_64_threads.json`.
+
+Previous compact update: HFB-800 narrows the CUDA density launch topology only
 inside the accepted `local_ro_dj_only` envelope. The small-D1S no-Coulomb
 ro-only/spin-device density producer now launches 128 threads instead of 256,
 while thermal, blocking, non-ro-only, Coulomb-Gaussian, and deterministic-owner
