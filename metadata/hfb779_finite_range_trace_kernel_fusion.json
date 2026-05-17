@@ -1,0 +1,137 @@
+{
+  "hfb": 779,
+  "title": "Fuse finite-range Gogny trace products into one CUDA kernel",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "409b73934bdbedfc5d1d519a2b71d0f08ed22598",
+  "summary": "HFB-779 keeps the HFB-730 six-double finite-range trace packet but replaces the four separate trace-product kernel launches with one fused kernel for the GPU-authoritative finite-range expectation path.",
+  "physics_classification": {
+    "accepted_scope": "GPU-authoritative finite-range Gogny expectation traces for even-even zero-temperature no-Coulomb D1S and guarded HFB106 force-family D1 validation cases.",
+    "method": "The fused kernel computes the same six scalar traces used by expect(): gamma direct with rk, gamma exchange with rk, delta direct with rk for neutron/proton columns, and delta direct with ak for neutron/proton columns. Host scalar post-factors and the delrho sign convention are unchanged.",
+    "not_changed": [
+      "density normalization",
+      "density mirror ownership",
+      "local-field ownership",
+      "Broyden ownership",
+      "HFBdiag ownership",
+      "finite-range force constants",
+      "host publication variables for total energy"
+    ],
+    "publication_boundary": "This is a small trace-kernel launch cleanup. It does not resolve the HFB-108 blocker because repeated densit.ro_with_norm_sums, repeated D1S compact field uploads, Broyden scalar packets, static ALambda packets, and near-threshold-tail strict row behavior remain."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added k_gogny_finite_range_trace_packet and routed gpu_launch_gogny_finite_range_traces through one fused kernel launch before the existing six-double D2H packet."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updated the structural regression test to require the fused finite-range trace kernel and reject the older four-kernel wrapper inside gpu_launch_gogny_finite_range_traces."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-779 as the latest compact state and explicitly retained the remaining HFB-108 blockers."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Added HFB-778/HFB-779 checklist entries near the active force-family/D1S progression."
+    }
+  ],
+  "validation": {
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "targeted_policy_test": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_finite_range_traces_are_fused_into_one_kernel_packet",
+      "result": "passed",
+      "tests": 1
+    },
+    "full_policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "passed",
+      "tests": 203,
+      "elapsed_seconds": 2.848
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:48.68",
+      "maxrss_kb": 674428,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb779_d1s_fr_trace_kernel_fused_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb779_d1s_fr_trace_kernel_fused_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 14.0,
+        "wrapper_elapsed": "0:16.20",
+        "wrapper_maxrss_kb": 413536,
+        "energy": -542.724908,
+        "reference_energy": -542.724908,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.195419e-08,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 87.8,
+        "gpu_mean_util_pct": 65.1,
+        "gpu_max_util_pct": 87,
+        "gpu_mem_mib_min_max": "1064/1890",
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "transfer_time_sec": 0.687780,
+        "trace_packet_before_hfb778_sec": 0.004487,
+        "trace_packet_after_hfb779_sec": 0.003661,
+        "trace_packet_improvement_pct": 18.4,
+        "dominant_remaining_transfers": [
+          "D2H densit.ro_with_norm_sums 30x 0.733 MiB 0.570032 s",
+          "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB 0.002000 s",
+          "D2H hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet 931x 0.036 MiB 0.061108 s"
+        ]
+      },
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "mode": "gpu-audit",
+        "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb779_d1_fr_trace_kernel_fused_20260517 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB106_D1_DEVICE_FIELD=1 --env HFBTHO_HFB106_D1_EXPECT_TRACE=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb779_d1_fr_trace_kernel_fused_20260517/gpu-audit/cr50_d1_n08_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.8,
+        "wrapper_elapsed": "0:15.15",
+        "wrapper_maxrss_kb": 361992,
+        "energy": -366.444089,
+        "reference_energy": -366.444089,
+        "energy_diff": 0.0,
+        "final_observable_diff": 6.025402e-12,
+        "rows": "24/24",
+        "row_status": "exact_rows=24",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.6,
+        "gpu_mean_util_pct": 65.4,
+        "gpu_max_util_pct": 78,
+        "gpu_mem_mib_min_max": "1064/1294",
+        "transfer_h2d_mib": 0.064,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.105165,
+        "trace_packet_before_hfb778_sec": 0.001552,
+        "trace_packet_after_hfb779_sec": 0.001176,
+        "trace_packet_improvement_pct": 24.2
+      }
+    ],
+    "error_scan": {
+      "commands": [
+        "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb779_d1s_fr_trace_kernel_fused_20260517 -S",
+        "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb779_d1_fr_trace_kernel_fused_20260517 -S"
+      ],
+      "result": "no matches"
+    }
+  },
+  "next_step": "Do not claim HFB-108 promotion from this cleanup. The next high-value D1S task remains a deterministic device-owned density/local-field/Broyden transaction or another safe scalar synchronization reduction with strict CPU/GPU evidence."
+}

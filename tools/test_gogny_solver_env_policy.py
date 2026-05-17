@@ -2453,7 +2453,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             self.assertNotIn("cudaFree(d_tr", body)
             self.assertNotIn("cudaDeviceSynchronize()", body)
 
-    def test_finite_range_traces_are_fused_into_one_packet(self) -> None:
+    def test_finite_range_traces_are_fused_into_one_kernel_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2468,8 +2468,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("const size_t count = 6;", fused_body)
         self.assertIn("gpu_trace_product_buffers(count)", fused_body)
-        self.assertIn("k_trace_product<<<", fused_body)
-        self.assertIn("k_trace_product_2<<<", fused_body)
+        self.assertIn("k_gogny_finite_range_trace_packet<<<", fused_body)
+        self.assertIn("6 * threads * sizeof(double)", fused_body)
+        self.assertNotIn("k_trace_product<<<", fused_body)
+        self.assertNotIn("k_trace_product_2<<<", fused_body)
         self.assertIn("cudaMemcpy(h_trace_product_out_cached, d_out", fused_body)
         self.assertIn("gogny.trace_finite_range_packet", fused_body)
         self.assertNotIn("cudaDeviceSynchronize()", fused_body)

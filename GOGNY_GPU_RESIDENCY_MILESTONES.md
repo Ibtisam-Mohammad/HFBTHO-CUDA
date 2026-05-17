@@ -8,9 +8,26 @@ This file is retained as the previous concise tracker. New state changes should
 be summarized in the execution roadmap and backed by `metadata/hfbNNN_*.json`
 evidence.
 
-Last updated: 2026-05-16
+Last updated: 2026-05-17
 
-Latest compact update: HFB-778 removes the separate D1S no-Coulomb
+Latest compact update: HFB-779 fuses the finite-range Gogny expectation trace
+products into one CUDA kernel while keeping the already-accepted six-double
+host packet and the same trace scalar semantics. The change affects the
+GPU-authoritative finite-range trace path only: density normalization, density
+mirror ownership, field ownership, Broyden ownership, scalar post-factors, and
+host publication variables are unchanged. Current-source Cr50 D1S no-Coulomb
+remains solver-clean against the CPU baseline with `62/62` rows still
+classified as `near_threshold_tail` and final-observable max diff
+`3.195e-08`; Cr50 D1 force-family remains exact at `24/24` rows with
+final-observable max diff `6.025e-12`. The audited
+`gogny.trace_finite_range_packet` wait drops from HFB-778 `0.004487 s` to
+`0.003661 s` for D1S and from `0.001552 s` to `0.001176 s` for D1. This is a
+small kernel-launch/trace cleanup, not an HFB-108 promotion: repeated
+`densit.ro_with_norm_sums`, repeated D1S compact field uploads, static ALambda
+packets, Broyden scalar packets, and the row-tail classification remain.
+Evidence: `metadata/hfb779_finite_range_trace_kernel_fusion.json`.
+
+Previous compact update: HFB-778 removes the separate D1S no-Coulomb
 density-normalization synchronization in the guarded small-shell tail
 mirror-none/residual-tail envelope. The device normalization arithmetic is
 unchanged; only the four-scalar host publication is delayed until after the

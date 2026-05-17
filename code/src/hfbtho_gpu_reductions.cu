@@ -1184,6 +1184,96 @@ __global__ void k_trace_product_2(int nb, int nbx, int ndx, int* d_id, double* d
     }
 }
 
+__global__ void k_gogny_finite_range_trace_packet(
+    int nb,
+    int nbx,
+    int ndx,
+    int* d_id,
+    double* d_gamma_dir,
+    double* d_gamma_exc,
+    double* d_delta_dir,
+    double* d_rk,
+    double* d_ak,
+    double* d_out
+) {
+    int ib = blockIdx.x + 1;
+    if (ib > nb) return;
+
+    int ibx = ib + nbx;
+    int nd = d_id[ib - 1];
+    int stride = ndx * ndx;
+    int total_pairs = nd * (nd + 1) / 2;
+
+    double sum0 = 0.0;
+    double sum1 = 0.0;
+    double sum2 = 0.0;
+    double sum3 = 0.0;
+    double sum4 = 0.0;
+    double sum5 = 0.0;
+
+    for (int idx = threadIdx.x; idx < total_pairs; idx += blockDim.x) {
+        int n1 = (int)((sqrt(8.0 * idx + 1.0) + 1.0) / 2.0);
+        int n2 = idx - n1 * (n1 - 1) / 2 + 1;
+
+        double fac = (n1 == n2) ? 1.0 : 2.0;
+        int n12 = n1 + (n2 - 1) * nd;
+        int idx_ib = (n12 - 1) + (ib - 1) * stride;
+        int idx_ibx = (n12 - 1) + (ibx - 1) * stride;
+
+        double rk_ib = d_rk[idx_ib];
+        double rk_ibx = d_rk[idx_ibx];
+        double delta_ib = d_delta_dir[idx_ib];
+        double delta_ibx = d_delta_dir[idx_ibx];
+
+        sum0 += fac * d_gamma_dir[idx_ib] * rk_ib;
+        sum0 += fac * d_gamma_dir[idx_ibx] * rk_ibx;
+        sum1 += fac * d_gamma_exc[idx_ib] * rk_ib;
+        sum1 += fac * d_gamma_exc[idx_ibx] * rk_ibx;
+        sum2 += fac * delta_ib * rk_ib;
+        sum3 += fac * delta_ibx * rk_ibx;
+        sum4 += fac * delta_ib * d_ak[idx_ib];
+        sum5 += fac * delta_ibx * d_ak[idx_ibx];
+    }
+
+    extern __shared__ double sdata[];
+    double* s0 = sdata;
+    double* s1 = s0 + blockDim.x;
+    double* s2 = s1 + blockDim.x;
+    double* s3 = s2 + blockDim.x;
+    double* s4 = s3 + blockDim.x;
+    double* s5 = s4 + blockDim.x;
+
+    int tid = threadIdx.x;
+    s0[tid] = sum0;
+    s1[tid] = sum1;
+    s2[tid] = sum2;
+    s3[tid] = sum3;
+    s4[tid] = sum4;
+    s5[tid] = sum5;
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            s0[tid] += s0[tid + s];
+            s1[tid] += s1[tid + s];
+            s2[tid] += s2[tid + s];
+            s3[tid] += s3[tid + s];
+            s4[tid] += s4[tid + s];
+            s5[tid] += s5[tid + s];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        atomicAdd(d_out + 0, s0[0]);
+        atomicAdd(d_out + 1, s1[0]);
+        atomicAdd(d_out + 2, s2[0]);
+        atomicAdd(d_out + 3, s3[0]);
+        atomicAdd(d_out + 4, s4[0]);
+        atomicAdd(d_out + 5, s5[0]);
+    }
+}
+
 __device__ double jx_rkak_matrix_value(
     int nb,
     int nbx,
@@ -3834,33 +3924,12 @@ extern "C" {
         }
 
         int threads = 128;
-        k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_gamma_dir, d_rk, d_out + 0);
+        k_gogny_finite_range_trace_packet<<<nb, threads, 6 * threads * sizeof(double)>>>(
+            nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
+            d_rk, d_ak, d_out);
         err = cudaGetLastError();
         if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite range gamma direct trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product<<<nb, threads, threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_gamma_exc, d_rk, d_out + 1);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite range gamma exchange trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_delta_dir, d_rk,
-                                                                         d_out + 2, d_out + 3);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite range delta-density trace launch failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        k_trace_product_2<<<nb, threads, 2 * threads * sizeof(double)>>>(nb, nbx, ndx, d_id, d_delta_dir, d_ak,
-                                                                         d_out + 4, d_out + 5);
-        err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: finite range delta-pair trace launch failed: %s\n", cudaGetErrorString(err));
+            fprintf(stderr, "CUDA Error: finite range fused trace launch failed: %s\n", cudaGetErrorString(err));
             return;
         }
 

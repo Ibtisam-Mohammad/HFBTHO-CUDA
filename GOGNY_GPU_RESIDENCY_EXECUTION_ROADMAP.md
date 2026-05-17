@@ -6189,6 +6189,20 @@ Immediate next milestone:
   directly into `Canonical()` instead of reprojecting host `hfbcan` on device.
   Cr50 D1/D1p/D1N remain exact and the `canonical.hfbcan_projection` and
   `canonical.ekdk_projection` labels disappear.
+- [x] HFB-778: defer guarded small-shell D1S no-Coulomb tail density
+  normalization scalar publication until after the required `expect_basic`
+  synchronization. Cr50 D1S no-Coulomb remains solver-clean and
+  finite-range-observable-clean against CPU, but still `near_threshold_tail`;
+  the old `densit.normalize_sums_device_norm_packet` label is absent and the
+  deferred normalization wait is about `0.0033 s`.
+- [x] HFB-779: fuse the GPU-authoritative finite-range Gogny expectation trace
+  products into one CUDA kernel while preserving the six-scalar host packet and
+  energy semantics. Cr50 D1S no-Coulomb remains `62/62 near_threshold_tail`
+  against CPU with final-observable diff `3.195e-08`; Cr50 D1 remains exact
+  at `24/24` with final-observable diff `6.025e-12`. The
+  `gogny.trace_finite_range_packet` wait drops to `0.003661 s` for D1S and
+  `0.001176 s` for D1. This is a small trace-kernel cleanup; the density/field
+  feedback boundary remains the HFB-108 blocker.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default
