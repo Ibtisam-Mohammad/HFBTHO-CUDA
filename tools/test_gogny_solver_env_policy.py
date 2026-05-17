@@ -2666,6 +2666,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter)", densit)
         self.assertIn("d1s_small_coulgauss_deferred_norm_active", densit)
         self.assertIn("coulomb_gaussian .And. (icou == -4)", densit)
+        self.assertIn("d1s_thermal_deferred_norm_active", densit)
+        self.assertIn("switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled()", densit)
         self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter)", densit)
         self.assertIn("Call gpu_sum_and_normalize_density_pair_deferred", densit)
         self.assertIn("density_norm_sums_deferred_pending = .True.", densit)

@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-781 extends the deferred density-normalization
+Latest compact update: HFB-782 extends the deferred density-normalization
+scalar publication pattern to the accepted finite-temperature D1S no-Coulomb
+GPU-resident slice. The thermal `host_mirror_none` path now publishes the same
+four density-normalization bookkeeping scalars after the required
+`expect_basic` synchronization, rather than synchronizing immediately in
+`densit()`. Cr50 D1S `T=1.5` remains solver-clean and exact against the
+accepted HFB-738 GPU reference (`31/31` rows, final-observable diff `0`), while
+the fresh CPU thermal run remains non-comparable (`115` rows and different
+energy), so it is recorded as a baseline limitation rather than promotion
+evidence. The old thermal `densit.normalize_sums_device_norm_packet` label is
+absent, replaced by `densit.normalize_sums_deferred_expect_packet`
+`31x/0.002867 s`; the previous HFB-738 packet was `31x/0.641762 s`. Evidence:
+`metadata/hfb782_thermal_deferred_density_norm.json`.
+
+Previous compact update: HFB-781 extends the deferred density-normalization
 scalar publication pattern to guarded Cr50-sized D1S Coulomb-Gaussian
 `icou=-4` mirror-none iterations. The device normalization arithmetic is
 unchanged; only the four host bookkeeping scalars are published after the

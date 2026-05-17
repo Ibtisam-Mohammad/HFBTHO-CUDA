@@ -6220,6 +6220,16 @@ Immediate next milestone:
   near_threshold_tail`, and no-Coulomb D1S remains clean at `62/62
   near_threshold_tail`. The density/field feedback boundary remains the
   HFB-108 blocker.
+- [x] HFB-782: defer the accepted finite-temperature D1S no-Coulomb
+  mirror-none density-normalization scalar publication until after
+  `expect_basic`. Cr50 D1S `T=1.5` remains exact against the accepted HFB-738
+  GPU reference (`31/31`, final-observable diff `0`), and the old
+  `densit.normalize_sums_device_norm_packet` label is absent, replaced by
+  `densit.normalize_sums_deferred_expect_packet` `31x/0.002867 s` versus the
+  HFB-738 `0.641762 s` wait. A fresh CPU thermal baseline is recorded as
+  non-comparable (`115` rows, different energy), so this is a residency
+  synchronization improvement inside the accepted GPU thermal slice, not a new
+  CPU-publication promotion.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default
