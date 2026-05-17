@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-841 extends the existing D1S one-column
+Latest D1S source-level update: HFB-842 promotes the guarded small-D1S
+`icou=-5` compact local-field owner to source-default full device ownership.
+The accepted branch uses `densit_host_mirror_none` in the non-final hot loop,
+launches the compact D1S no-pair device field from resident density/current
+state, and skips the CPU local-field loop; env
+`HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD=0` restores the HFB-841 CPU-`tUr0`
+boundary. Validation: GPU rebuild passes in `1:12.07`, policy is `218/218`,
+validation hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact at `29/29`
+with final-observable diff `3.358423e-09`, and the shared Cr50 `icou=-4`
+regression remains `45/45 near_threshold_tail`. The accepted `icou=-5`
+transfer total drops from HFB-841 `H2D/D2H=0.386/0.831 MiB` to
+`0.044/0.148 MiB`: the repeated `densit.ro_with_norm_sums 29x/0.709 MiB`
+D2H and `state.field_arrays_d1s_compact_no_pair_tur0_relation 28x/0.342 MiB`
+H2D are removed, leaving one final/reporting density copy. Evidence:
+`metadata/hfb842_icoum5_full_device_field_default.json`.
+
+Previous D1S source-level update: HFB-841 extends the existing D1S one-column
 `tUr0` local-field relation to the guarded small-D1S `icou=-5` ro-only
 spin-device envelope. This halves the repeated compact local-field upload by
 sending `tUr0` only and reconstructing `tUr1` plus spin-orbit central terms on

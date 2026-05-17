@@ -387,6 +387,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb311_coulgauss_expect_enabled = .False.
   Logical, Save :: hfb312_coulgauss_field_initialized = .False.
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
+  Logical, Save :: hfb842_icoum5_full_device_field_initialized = .False.
+  Logical, Save :: hfb842_icoum5_full_device_field_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
@@ -4961,6 +4963,24 @@ Contains
     Call init_hfb312_coulgauss_field()
     hfb312_coulgauss_field_is_enabled = hfb312_coulgauss_field_enabled
   End Function hfb312_coulgauss_field_is_enabled
+  !=======================================================================
+  !> Initialize HFB-842 guarded icou=-5 full device-field source default
+  !=======================================================================
+  Subroutine init_hfb842_icoum5_full_device_field()
+    If(hfb842_icoum5_full_device_field_initialized) Return
+
+    hfb842_icoum5_full_device_field_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD', &
+         hfb842_icoum5_full_device_field_enabled)
+    hfb842_icoum5_full_device_field_initialized = .True.
+  End Subroutine init_hfb842_icoum5_full_device_field
+  !=======================================================================
+  !> True only for the guarded HFB-842 branch-local icou=-5 field owner
+  !=======================================================================
+  Logical Function hfb842_icoum5_full_device_field_is_enabled()
+    Call init_hfb842_icoum5_full_device_field()
+    hfb842_icoum5_full_device_field_is_enabled = hfb842_icoum5_full_device_field_enabled
+  End Function hfb842_icoum5_full_device_field_is_enabled
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>

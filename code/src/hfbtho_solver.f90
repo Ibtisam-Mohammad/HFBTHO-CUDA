@@ -15287,6 +15287,7 @@ Contains
                                  hfb294_icou2_gpu_vc_takeover_is_enabled, &
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb312_coulgauss_field_is_enabled, &
+                                 hfb842_icoum5_full_device_field_is_enabled, &
                                  hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb581_d1s_tail_mirror_none_active, &
                                  hfb670_small_nocoul_residual_tail_active, &
@@ -15346,6 +15347,7 @@ Contains
     Logical :: hfb291_icou2_device_coulomb_active
     Logical :: hfb298_icou2_bootstrap_device_coulomb_active
     Logical :: hfb312_coulgauss_field_active
+    Logical :: hfb842_icoum5_full_device_field_active
     Logical :: hfb581_d1s_tail_mirror_none_field_active
     Logical :: hfb312_d1s_compact_no_pair_field_active
     Logical :: hfb768_force_family_field_shadow_active
@@ -15387,6 +15389,7 @@ Contains
     hfb291_icou2_device_coulomb_active = .False.
     hfb298_icou2_bootstrap_device_coulomb_active = .False.
     hfb312_coulgauss_field_active = .False.
+    hfb842_icoum5_full_device_field_active = .False.
     hfb581_d1s_tail_mirror_none_field_active = .False.
     hfb312_d1s_compact_no_pair_field_active = .False.
     hfb768_force_family_field_shadow_active = .False.
@@ -15650,6 +15653,20 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb842_icoum5_full_device_field_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == -5) .And. &
+         hfb842_icoum5_full_device_field_is_enabled() .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
+         (Maxval(Abs(vDHartree)) == zero) .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+         (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
+         (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb581_d1s_tail_mirror_none_field_active = finite_range .And. (n00 <= 12) .And. &
          (Trim(skyrme) == 'D1S') .And. &
          ((coulomb_gaussian .And. (icou == -4) .And. hfb581_d1s_tail_mirror_none_active(iiter)) .Or. &
@@ -15665,7 +15682,8 @@ Contains
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb312_d1s_compact_no_pair_field_active = &
-         (hfb312_coulgauss_field_active .Or. hfb581_d1s_tail_mirror_none_field_active .Or. &
+         (hfb312_coulgauss_field_active .Or. hfb842_icoum5_full_device_field_active .Or. &
+         hfb581_d1s_tail_mirror_none_field_active .Or. &
          hfb662_small_nocoul_compact_field_active) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
     env_value = ''
@@ -15729,6 +15747,7 @@ Contains
     ! HFB-312 deliberately reuses the generic resident local-field/pack handoff
     ! marker: the physics distinction is the guarded icou=-4 Coulomb-Gaussian owner.
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb312_coulgauss_field_active
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb842_icoum5_full_device_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. &
          gogny_large_gpu_field_shadow_in_range(iiter)
@@ -16054,6 +16073,13 @@ Contains
                      'iter=', iiter, 'tail_cpu_boundary=', hfb556_coulgauss_field_tail_cpu_active(iiter), &
                      'mirror_none=', get_densit_host_mirror_mode() == densit_host_mirror_none, &
                      'source=resident_density_field_skip_cpu_loop'
+                Flush(iw)
+             End Do
+          End If
+          If(hfb842_icoum5_full_device_field_active) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB842_ICOUM5_FULL_DEVICE_FIELD]', &
+                     'iter=', iiter, 'source=icoum5_compact_no_pair_device_field_cpu_loop_skipped'
                 Flush(iw)
              End Do
           End If
@@ -27279,6 +27305,7 @@ Contains
 	                                 hfb300_icou2_final_expect_is_enabled, &
 	                                 hfb311_coulgauss_expect_is_enabled, &
 	                                 hfb312_coulgauss_field_is_enabled, &
+	                                 hfb842_icoum5_full_device_field_is_enabled, &
 	                                 hfb556_coulgauss_field_tail_cpu_active, &
 	                                 hfb594_icoum4_final_packet_default_is_enabled, &
 	                                 hfb581_d1s_tail_mirror_none_active, &
@@ -27370,6 +27397,7 @@ Contains
     Logical :: icou2_final_expect_active
     Logical :: coulg_expect_takeover_active
     Logical :: coulg_full_device_density_active
+    Logical :: hfb842_icoum5_full_device_density_active
     Logical :: coulg_d1s_local_density_mirror_active, d1s_nocoul_local_density_mirror_active
     Logical :: coulg_d1s_no_tau_kinetic_active, d1s_nocoul_no_tau_kinetic_active
     Logical :: hfb659_ro_only_spin_device_active
@@ -27862,6 +27890,14 @@ Contains
                                  coulg_expect_takeover_active .And. hfb312_coulgauss_field_is_enabled() .And. &
                                  (.Not. hfb556_coulgauss_field_tail_cpu_active(iiter)) .And. &
                                  (.Not. lpr)
+    hfb842_icoum5_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
+                                 hfb842_icoum5_full_device_field_is_enabled() .And. &
+                                 coulomb_gaussian .And. (icou == -5) .And. (n00 <= 12) .And. &
+                                 (.Not. lpr) .And. (Maxval(Abs(vDHartree)) == zero) .And. &
+                                 (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+                                 (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr)
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
@@ -27895,6 +27931,7 @@ Contains
                                  (.Not. projection_like_runtime) .And. (.Not. force_cpu_densit_is_enabled()))
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. icou2_expect_scalar_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. coulg_expect_takeover_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb842_icoum5_full_device_density_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb769_force_family_mirror_none_active
 #ifdef USE_GPU
@@ -27968,6 +28005,10 @@ Contains
        ! Default-off full-residency probe: when both Coulomb-Gaussian expect
        ! and local fields are device-owned, the hot-loop CPU density mirror is
        ! no longer a physics input. Final reporting remains conservative.
+       Call set_densit_host_mirror_mode(densit_host_mirror_none)
+    Else If(hfb842_icoum5_full_device_density_active) Then
+       ! Branch-local icou=-5 default: the compact D1S device field is the
+       ! source authority, so the hot-loop CPU density mirror is not needed.
        Call set_densit_host_mirror_mode(densit_host_mirror_none)
     Else If(coulg_d1s_local_density_mirror_active) Then
        ! HFB-544: keep CPU local fields as the row authority, but mirror only

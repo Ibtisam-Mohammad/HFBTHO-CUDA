@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 19:15 UTC
+Last updated: 2026-05-17 19:28 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-841 reduces the remaining guarded
+Latest D1S source-level update: HFB-842 promotes the guarded small-D1S
+`icou=-5` compact local-field owner to source-default full device ownership.
+The non-final branch now uses `densit_host_mirror_none`, launches the compact
+D1S no-pair field kernel from resident device density/current state, and skips
+the CPU local-field loop. The opt-out
+`HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD=0` restores the HFB-841 CPU-`tUr0`
+boundary. Validation: GPU rebuild passes in `1:12.07`, policy is `218/218`,
+validation hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact at `29/29`
+with energy diff `0` and final-observable diff `3.358423e-09`, no
+fatal/CUDA/cuSOLVER/NaN/GPU_WARN or HFB479 fallback markers are present, and
+`H2D/D2H=0.044/0.148 MiB`. This removes the HFB-841 hot-loop
+`D2H:densit.ro_with_norm_sums 29x/0.709 MiB` and
+`H2D:state.field_arrays_d1s_compact_no_pair_tur0_relation 28x/0.342 MiB`
+boundaries; only one final/reporting `densit.ro_with_norm_sums 1x/0.024 MiB`
+copy remains. The opt-out control restores `H2D/D2H=0.386/0.831 MiB`, and the
+shared Cr50 `icou=-4` regression remains `45/45 near_threshold_tail` with
+`H2D/D2H=1.014/1.042 MiB`. This is accepted branch-local residency progress,
+not all-Gogny HFB-108 publication promotion. Evidence:
+`metadata/hfb842_icoum5_full_device_field_default.json`.
+
+Previous D1S source-level update: HFB-841 reduces the remaining guarded
 small-D1S `icou=-5` compact local-field upload by reusing the existing D1S
 one-column `tUr0` relation. The local field is still produced on the CPU, but
 the repeated H2D payload now sends only `tUr0`; `tUr1` and spin-orbit central

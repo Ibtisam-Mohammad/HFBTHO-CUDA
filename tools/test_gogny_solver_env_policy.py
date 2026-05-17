@@ -544,6 +544,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb706_small_nocoul_tur0_relation_field_now .Or. hfb841_icoum5_tur0_relation_field_now", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))", solver)
 
+    def test_hfb842_icoum5_full_device_field_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD")
+        }
+
+        self.assertIn("HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD", utilities)
+        self.assertIn("hfb842_icoum5_full_device_field_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("hfb842_icoum5_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &", solver)
+        self.assertIn("hfb842_icoum5_full_device_field_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &", solver)
+        self.assertIn("(Trim(skyrme) == 'D1S') .And. (icou == -5) .And. &", solver)
+        self.assertIn("(get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &", solver)
+        self.assertIn("large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb842_icoum5_full_device_field_active", solver)
+        self.assertIn("[HFB842_ICOUM5_FULL_DEVICE_FIELD]", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

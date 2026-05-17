@@ -1,0 +1,172 @@
+{
+  "id": "HFB-842",
+  "title": "Promote guarded icou=-5 compact D1S full device-field ownership",
+  "date_utc": "2026-05-17",
+  "status": "accepted source-default guarded small-D1S icou=-5 residency promotion",
+  "objective": "Remove the remaining repeated guarded small-D1S icou=-5 CPU density/local-field boundary after HFB-841 while preserving CPU-baseline rows, final observables, and the existing icou=-4 regression behavior.",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD as a guarded source-default switch with env=0 opt-out.",
+    "code/src/hfbtho_solver.f90 adds hfb842_icoum5_full_device_density_active so non-final guarded icou=-5 expect/densit uses densit_host_mirror_none.",
+    "code/src/hfbtho_solver.f90 adds hfb842_icoum5_full_device_field_active so field() skips the CPU local-field loop and reuses gpu_launch_field_skyrme_d1s_no_pair_compact from resident density/current state.",
+    "tools/gogny_solver_env_policy.json classifies HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD as promoted-guarded-d1s-limited.",
+    "tools/test_gogny_solver_env_policy.py adds static coverage for the HFB-842 guard, source default, policy status, mirror-none density, compact device-field activation, and provenance marker."
+  ],
+  "physics_guard": {
+    "force": "D1S",
+    "basis_shell_limit": "n00 <= 12",
+    "coulomb_branch": "coulomb_gaussian and icou == -5",
+    "temperature": "off",
+    "wel_read": "off",
+    "constraints": "numberCons == 0",
+    "blocking": "nkblo_INI all zero",
+    "projection_like_runtime": "iLST == 0, iproj == 0, PNP_is_on <= 0, AMP_is_on <= 0",
+    "pairing": "pairing_regularization false, use_TMR_pairing == 0, CpV0(0:1) == 0",
+    "collective_and_fission": "collective_inertia false, fission_fragments false",
+    "local_field_coefficients": "Crho(0:1) approximately zero, Cdrho(0)+Cdrho(1) approximately zero, Ctau(0:1) approximately zero",
+    "hartree_guard": "Maxval(Abs(vDHartree)) == 0",
+    "final_reporting": "final/reporting remains conservative; one final densit.ro_with_norm_sums copy remains"
+  },
+  "baseline_before_change": {
+    "source": "HFB-841 source-default guarded icou=-5 path",
+    "metadata": "metadata/hfb841_icoum5_tur0_relation_field.json",
+    "h2d_mib": 0.386,
+    "d2h_mib": 0.831,
+    "top_transfers": [
+      "D2H densit.ro_with_norm_sums 29x 0.709 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_tur0_relation 28x 0.342 MiB",
+      "D2H hfbdiag.small_final_packet_bulk 2x 0.062 MiB"
+    ]
+  },
+  "validation": [
+    {
+      "name": "diff_check",
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    {
+      "name": "policy_json",
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+      "status": "pass"
+    },
+    {
+      "name": "solver_env_policy_tests",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "pass",
+      "tests": 218
+    },
+    {
+      "name": "validation_hygiene",
+      "command": "python3 tools/test_gogny_validation_hygiene.py",
+      "status": "pass",
+      "tests": 26
+    },
+    {
+      "name": "gpu_rebuild_after_source_default",
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "elapsed": "1:12.07",
+      "maxrss_kb": 686248,
+      "warnings": [
+        "known hfbtho_gpu_kernels.cu iz_abdc unused-variable warning"
+      ]
+    }
+  ],
+  "accepted_validation": {
+    "icou_m5_opt_in_probe_before_default": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb842_icoum5_full_device_field_probe_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180 --env HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD=1",
+      "root": "audit_runs/hfb842_icoum5_full_device_field_probe_20260517",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.0,
+      "energy_diff": 0.0,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "final_observable_diff": 3.358423e-09,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 80.0,
+      "gpu_active10_pct": 80.0,
+      "gpu_mean_util_pct": 57.0,
+      "gpu_max_util_pct": 82,
+      "gpu_memory_mib": "2786-3725",
+      "h2d_mib": 0.044,
+      "d2h_mib": 0.148,
+      "transfer_time_sec": 0.358039
+    },
+    "icou_m5_source_default": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb842_icoum5_full_device_field_default_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180",
+      "root": "audit_runs/hfb842_icoum5_full_device_field_default_20260517",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.0,
+      "energy_diff": 0.0,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "final_observable_diff": 3.358423e-09,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 75.0,
+      "gpu_active10_pct": 75.0,
+      "gpu_mean_util_pct": 43.0,
+      "gpu_max_util_pct": 83,
+      "gpu_memory_mib": "2786-3725",
+      "h2d_mib": 0.044,
+      "d2h_mib": 0.148,
+      "transfer_time_sec": 0.358717,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.062 MiB",
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB",
+        "D2H gamdel.brout_no_mixing 1x 0.041 MiB",
+        "D2H densit.ro_with_norm_sums 1x 0.024 MiB",
+        "D2H densit.normalize_sums_device_norm_packet 28x 0.001 MiB"
+      ],
+      "removed_hot_loop_transfers": [
+        "D2H densit.ro_with_norm_sums 29x/0.709 MiB is reduced to one final/reporting copy 1x/0.024 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_tur0_relation 28x/0.342 MiB is absent"
+      ]
+    },
+    "icou_m5_optout_control": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb842_icoum5_full_device_field_optout_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180 --env HFBTHO_HFB842_ICOUM5_FULL_DEVICE_FIELD=0",
+      "root": "audit_runs/hfb842_icoum5_full_device_field_optout_20260517",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.9,
+      "energy_diff": 0.0,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "final_observable_diff": 3.359446e-09,
+      "h2d_mib": 0.386,
+      "d2h_mib": 0.831,
+      "interpretation": "env=0 restores the HFB-841 CPU tUr0 field boundary and repeated density D2H"
+    },
+    "icou_m4_regression": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb842_icoum4_regression_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 180",
+      "root": "audit_runs/hfb842_icoum4_regression_20260517",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.3,
+      "energy_diff": 0.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.014,
+      "d2h_mib": 1.042,
+      "interpretation": "shared icou=-4 regression remains at the established HFB-841 transfer/row shape"
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"GPU_FATAL|GPU_ERROR|CUDA error|cuSOLVER|NaN|nan|fatal|STOP|HFB479|fallback\" audit_runs/hfb842_icoum5_full_device_field_default_20260517 audit_runs/hfb842_icoum5_full_device_field_optout_20260517 audit_runs/hfb842_icoum4_regression_20260517 -S",
+    "status": "clean",
+    "notes": "Only suite-summary header fields named fallback were matched; no runtime fallback/error markers were present."
+  },
+  "transfer_delta": {
+    "versus_hfb841": {
+      "h2d_mib": "0.386 -> 0.044",
+      "d2h_mib": "0.831 -> 0.148",
+      "total_mib": "1.217 -> 0.192",
+      "total_reduction_pct": 84.2
+    }
+  },
+  "decision": "Promote HFB-842 as a guarded source-default for the small even-even zero-temperature D1S Coulomb-Gaussian icou=-5 envelope. This is real residency progress for that branch because the repeated CPU density D2H and CPU tUr0 field upload are removed while exact rows and final observables are preserved.",
+  "remaining_blockers": [
+    "This does not promote all Gogny cases or all Coulomb branches; icou=-3,-2,-1, finite temperature, blocking, READ/WEL, constraints, projection, collective inertia, and fission remain outside this guard.",
+    "One final/reporting densit.ro_with_norm_sums copy remains because final reporting is still conservative.",
+    "The largest remaining icou=-5 packets are final HFBdiag packet bulk, gamdel brin/brout CPU-mix/no-mixing handoff, and small scalar metadata packets.",
+    "HFB-108 publication promotion still requires broader matrix validation and component-level promotion gates, not this Cr50 branch alone."
+  ]
+}
