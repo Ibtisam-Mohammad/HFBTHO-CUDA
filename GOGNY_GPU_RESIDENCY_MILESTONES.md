@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-default update: HFB-826 promotes the HFB-825-safe `icou=-4`
+Latest D1S source-default update: HFB-827 promotes the HFB-826 residual-tail
+predecessor density mirror from `ro+dj` to `ro-only` for the guarded small-D1S
+`icou=-4` Coulomb-Gaussian envelope. It is source-default only at the same
+HFB-596 predecessor boundary and requires the HFB-826/HFB-653 device spin
+contract; `HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT=0`
+restores the previous ro+dj mirror. Validation: GPU rebuild passes in
+`1:10.90`, full policy is `214/214`, Cr50 remains `45/45 near_threshold_tail`
+with overall diff `1.000000e-06`, and Pb208 remains `39/39` with overall diff
+`1.364e-11`. Cr50 D2H drops from opt-out `1.067 MiB` to source-default
+`1.042 MiB`; Pb208 D2H is `1.222 MiB`. The transfer split is
+`densit.ro_dj_bulk_with_norm_sums 19x` plus one `densit.ro_with_norm_sums`
+packet. Evidence: `metadata/hfb827_icoum4_pretail_ro_only_default.json`.
+
+Previous D1S source-default update: HFB-826 promotes the HFB-825-safe `icou=-4`
 two-column spin-device field packet through the residual-tail predecessor
 guard rather than a raw exact-iteration override. The default is active only
 when HFB-596 residual-tail is enabled, the current iteration is

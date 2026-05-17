@@ -211,6 +211,11 @@
       "note": "HFB-826 source-default D1S icou=-4 residual-tail predecessor spin-device packet. It only replaces the one CPU-field H2D packet immediately before the validated HFB-596 residual-tail handoff when the same residual threshold is already satisfied; env=0 restores the HFB-824/HFB-825 default field packet."
     },
     {
+      "pattern": "^HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-827 source-default D1S icou=-4 residual-tail predecessor ro-only density mirror. It omits host dj only for the HFB-826 packet and relies on resident d_dj central spin-current repair; env=0 restores the HFB-826 ro+dj mirror boundary."
+    },
+    {
       "pattern": "^HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE$",
       "status": "production-or-runner-mode",
       "note": "HFB-672 source-default D1S no-Coulomb ro-only/spin-device density mirror; isolated HFB659 preserves Cr50 no-Coulomb row-count parity while changing densit.ro_dj_bulk D2H into the smaller densit.ro packet. Explicit env remains available as an override."

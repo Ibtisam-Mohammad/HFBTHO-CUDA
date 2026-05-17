@@ -481,6 +481,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &", solver)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
+    def test_hfb827_icoum4_pretail_ro_only_spin_device_is_source_default(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT")
+        }
+
+        self.assertIn("HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT", utilities)
+        self.assertIn("hfb827_icoum4_pretail_ro_only_spin_device_enabled = .True.", utilities)
+        self.assertIn("hfb653_d1s_spin_orbit_device_unpack_is_enabled()", utilities)
+        self.assertIn("hfb596_d1s_residual_pretail_ready", utilities)
+        self.assertIn("hfb826_icoum4_pretail_spin_device_enabled", utilities)
+        self.assertIn("hfb827_icoum4_pretail_ro_only_spin_device_active(iiter)", solver)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)", solver)
+        self.assertEqual(policy_statuses, {"production-or-runner-mode"})
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

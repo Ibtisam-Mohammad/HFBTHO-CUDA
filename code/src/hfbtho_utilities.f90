@@ -412,6 +412,8 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: hfb825_icoum4_late_spin_device_start = Huge(0_ipr)
   Logical, Save :: hfb826_icoum4_pretail_spin_device_initialized = .False.
   Logical, Save :: hfb826_icoum4_pretail_spin_device_enabled = .True.
+  Logical, Save :: hfb827_icoum4_pretail_ro_only_spin_device_initialized = .False.
+  Logical, Save :: hfb827_icoum4_pretail_ro_only_spin_device_enabled = .True.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_initialized = .False.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .True.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_initialized = .False.
@@ -459,6 +461,8 @@ Module HFBTHO_utilities
   Real(pr), Save :: hfb596_d1s_residual_tail_threshold = 1.0e-6_pr
   Integer(ipr), Save :: hfb596_d1s_residual_tail_iter = -1_ipr
   Logical, Save :: hfb596_d1s_residual_tail_ready = .False.
+  Integer(ipr), Save :: hfb596_d1s_residual_pretail_iter = -1_ipr
+  Logical, Save :: hfb596_d1s_residual_pretail_ready = .False.
   Logical, Save :: hfb670_small_nocoul_residual_tail_initialized = .False.
   Logical, Save :: hfb670_small_nocoul_residual_tail_enabled = .True.
   Integer(ipr), Save :: hfb670_small_nocoul_residual_tail_min_iter = 31_ipr
@@ -4250,6 +4254,38 @@ Contains
          (residual <= hfb596_d1s_residual_tail_threshold)
   End Function hfb826_icoum4_pretail_spin_device_active
   !=======================================================================
+  !> Initialize HFB-827 icou=-4 ro-only mirror source-default.
+  !>
+  !> This is stronger than HFB-826: it also omits host dj from the one
+  !> residual-tail predecessor density mirror and relies on resident d_dj to
+  !> repair central spin-current fields during device unpack. The predicate is
+  !> intentionally tied to the same residual-tail predecessor gate, with this
+  !> env as the regression opt-out.
+  !=======================================================================
+  Subroutine init_hfb827_icoum4_pretail_ro_only_spin_device()
+    If(hfb827_icoum4_pretail_ro_only_spin_device_initialized) Return
+
+    hfb827_icoum4_pretail_ro_only_spin_device_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT', &
+         hfb827_icoum4_pretail_ro_only_spin_device_enabled)
+    hfb827_icoum4_pretail_ro_only_spin_device_initialized = .True.
+  End Subroutine init_hfb827_icoum4_pretail_ro_only_spin_device
+  !=======================================================================
+  !> True when the source-default may omit host dj for the HFB-826 packet.
+  !=======================================================================
+  Logical Function hfb827_icoum4_pretail_ro_only_spin_device_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb827_icoum4_pretail_ro_only_spin_device()
+    Call init_hfb826_icoum4_pretail_spin_device()
+    hfb827_icoum4_pretail_ro_only_spin_device_active = &
+         hfb827_icoum4_pretail_ro_only_spin_device_enabled .And. &
+         hfb826_icoum4_pretail_spin_device_enabled .And. &
+         hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+         hfb596_d1s_residual_pretail_ready .And. &
+         (iteration == hfb596_d1s_residual_pretail_iter)
+  End Function hfb827_icoum4_pretail_ro_only_spin_device_active
+  !=======================================================================
   !> Initialize HFB-659 D1S no-Coulomb ro-only CPU mirror probe.
   !>
   !> This default-off probe keeps CPU central-field algebra for all terms
@@ -4779,6 +4815,10 @@ Contains
     hfb596_d1s_residual_tail_iter = iteration
     hfb596_d1s_residual_tail_ready = hfb596_d1s_residual_tail_default_is_enabled() .And. &
          (iteration >= hfb596_d1s_residual_tail_min_iter) .And. &
+         (residual <= hfb596_d1s_residual_tail_threshold)
+    hfb596_d1s_residual_pretail_iter = iteration
+    hfb596_d1s_residual_pretail_ready = hfb596_d1s_residual_tail_default_is_enabled() .And. &
+         (iteration + 1_ipr == hfb596_d1s_residual_tail_min_iter) .And. &
          (residual <= hfb596_d1s_residual_tail_threshold)
     hfb670_small_nocoul_residual_tail_iter = iteration
     hfb670_small_nocoul_residual_tail_ready = hfb670_small_nocoul_residual_tail_is_enabled() .And. &

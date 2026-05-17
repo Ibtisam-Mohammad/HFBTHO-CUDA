@@ -1,0 +1,102 @@
+{
+  "id": "HFB-827",
+  "created_utc": "2026-05-17T17:40:46Z",
+  "title": "Promote icou=-4 residual-tail predecessor ro-only density mirror",
+  "status": "source-default promoted in the guarded small-D1S icou=-4 envelope",
+  "claim_scope": {
+    "force": "D1S",
+    "coulomb": "Coulomb-Gaussian icou=-4",
+    "basis": "basis == 1 and n00 <= 12",
+    "excluded": [
+      "finite-temperature",
+      "blocking",
+      "projection",
+      "pairing regularization",
+      "READ/WEL",
+      "collective inertia",
+      "fission fragments",
+      "full HFB-312 field residency"
+    ],
+    "predicate": "same residual-tail predecessor used by HFB-826: HFB-596 default enabled, iteration + 1 == HFB596_MIN_ITER, residual <= HFB596 threshold"
+  },
+  "implementation": {
+    "env": "HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT",
+    "default": true,
+    "optout": "set HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT=0",
+    "density_mirror_change": "replace one densit.ro_dj_bulk_with_norm_sums D2H mirror with one densit.ro_with_norm_sums D2H mirror",
+    "field_repair": "gpu_unpack_d1s_no_pair_fields_device_spin repairs central spin-current terms from resident d_dj during device unpack",
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "build_and_static_validation": {
+    "policy": "python3 tools/test_gogny_solver_env_policy.py -> 214/214 OK in 3.849s",
+    "diff_check": "git diff --check -> clean",
+    "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src USE_GPU=1 hfbtho_gpu -> elapsed=1:10.90 maxrss_kb=683588",
+    "hfbtho_gpu_sha256": "be1c74170d26d9f0792375befebc6402923567f9fbc777ac56b66adaacaf3904"
+  },
+  "runs": {
+    "cr50_default": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb827_cr50_default_promotion_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 180",
+      "wall": "elapsed=0:12.95 maxrss_kb=373692",
+      "solver": "status=0 ended_without_errors elapsed=10.1s",
+      "rows": "45/45 near_threshold_tail",
+      "gpu": "sustained",
+      "energy": "-441.183151",
+      "transfers": "H2D=1.014MiB D2H=1.042MiB",
+      "density_transfer_split": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x 0.928 MiB",
+        "D2H densit.ro_with_norm_sums 1x 0.024 MiB"
+      ],
+      "field_transfer_split": [
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x 0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 1x 0.024 MiB"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06; total energy exact at printed precision; finite_range_total, finite_range_pairing, coulomb_total, coulomb_direct, and coulomb_exchange unchanged at printed precision",
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/Inf/backtrace matches"
+    },
+    "pb208_default": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case pb208_coul_exact --mode gpu-audit --output-root audit_runs/hfb827_pb208_default_promotion_20260517 --reference-root audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny --timeout-sec 240",
+      "wall": "elapsed=0:18.64 maxrss_kb=491628",
+      "solver": "status=0 ended_without_errors elapsed=17.8s",
+      "rows": "39/39",
+      "gpu": "sustained",
+      "energy": "-1648.700670",
+      "transfers": "H2D=1.248MiB D2H=1.222MiB",
+      "density_transfer_split": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x 0.928 MiB",
+        "D2H densit.ro_with_norm_sums 1x 0.024 MiB"
+      ],
+      "field_transfer_split": [
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x 0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 1x 0.024 MiB"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.364e-11; finite-range and Coulomb components unchanged at printed precision",
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/Inf/backtrace matches"
+    },
+    "cr50_optout": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb827_cr50_default_optout_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 180 --env HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT=0",
+      "wall": "elapsed=0:12.54 maxrss_kb=374888",
+      "solver": "status=0 ended_without_errors elapsed=10.0s",
+      "rows": "45/45 near_threshold_tail",
+      "gpu": "sustained",
+      "energy": "-441.183150",
+      "transfers": "H2D=1.014MiB D2H=1.067MiB",
+      "density_transfer_split": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 20x 0.977 MiB",
+        "no densit.ro_with_norm_sums packet"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/Inf/backtrace matches"
+    }
+  },
+  "interpretation": {
+    "progress": "real but narrow: removes one residual-tail predecessor host dj density mirror from the accepted small-D1S icou=-4 default path",
+    "cr50_delta_vs_hfb826": "D2H 1.067 MiB opt-out/restored boundary -> 1.042 MiB source-default",
+    "pb208_delta_vs_hfb826": "D2H 1.246 MiB prior HFB-826 default -> 1.222 MiB source-default",
+    "remaining_blocker": "dominant repeated density and CPU local-field authority remain; HFB-108 all-Gogny publication promotion is still blocked"
+  }
+}

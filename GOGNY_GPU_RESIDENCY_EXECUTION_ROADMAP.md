@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 17:27 UTC
+Last updated: 2026-05-17 17:40 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-default update: HFB-826 promotes the HFB-825-safe
+Latest D1S source-default update: HFB-827 promotes the matching HFB-826
+residual-tail predecessor density mirror from `ro+dj` to `ro-only` for the
+guarded small-D1S `icou=-4` Coulomb-Gaussian envelope. The default is still
+strictly tied to the HFB-596 residual-tail predecessor predicate
+(`iteration + 1 == HFB596_MIN_ITER`, residual below the HFB596 threshold) and
+requires HFB-826 plus HFB-653 spin-device unpack; setting
+`HFBTHO_HFB827_ICOUM4_PRETAIL_RO_ONLY_SPIN_DEVICE_DEFAULT=0` restores the
+HFB-826 ro+dj mirror boundary. Validation: GPU rebuild passes in `1:10.90`,
+full policy is `214/214`, Cr50 D1S `icou=-4` default remains
+`45/45 near_threshold_tail` with overall observable diff `1.000000e-06`, and
+Pb208 Coulomb exact default remains `39/39` with overall diff `1.364e-11`.
+Cr50 default D2H drops from opt-out `1.067 MiB` to `1.042 MiB`, with
+`densit.ro_dj_bulk_with_norm_sums` reduced from `20x` to `19x` and one
+`densit.ro_with_norm_sums` packet added. Pb208 shows the same split and drops
+to `D2H=1.222 MiB`. This is a narrow source-default CPU-density-boundary
+reduction, not HFB-108 promotion or full HFB312 field residency. Evidence:
+`metadata/hfb827_icoum4_pretail_ro_only_default.json`.
+
+Previous D1S source-default update: HFB-826 promotes the HFB-825-safe
 `icou=-4` spin-device field packet through a residual-tail predecessor guard
 instead of an exact debug iteration. The new default is active only when
 HFB-596 residual-tail residency is enabled, the current iteration is
