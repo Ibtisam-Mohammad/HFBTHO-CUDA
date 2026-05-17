@@ -1,0 +1,163 @@
+{
+  "hfb": 781,
+  "title": "Defer Coulomb-Gaussian D1S mirror-none density normalization scalar publication",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "96ed84130278b9ad2150d960b75360e014ce64ce",
+  "summary": "HFB-781 extends the HFB-778 deferred density-normalization scalar publication path to guarded small-shell D1S Coulomb-Gaussian icou=-4 mirror-none iterations. Device normalization arithmetic and host bookkeeping values are unchanged; the four raw normalization sums are copied after the already-required expect_basic synchronization.",
+  "physics_classification": {
+    "accepted_scope": "Cr50-sized D1S icou=-4 Coulomb-Gaussian, zero-temperature, no WEL/restart, no blocking, no constraints, no pairing-regularization, host_mirror_none density iterations.",
+    "method": "When the D1S icou=-4 path has already selected densit_host_mirror_none, densit() launches gpu_sum_and_normalize_density_pair_deferred instead of immediately copying normalization sums. expect() then calls gpu_density_normalization_sums_deferred_d2h after gpu_expect_basic_reductions has synchronized the stream and publishes the same drhoi/Sumnz/DNFactor/varmas values through complete_densit_gpu_deferred_norm_from_sums.",
+    "not_changed": [
+      "raw density reduction arithmetic",
+      "device density normalization formula",
+      "Coulomb-Gaussian field ownership",
+      "finite-range field ownership",
+      "Broyden ownership",
+      "HFBdiag ownership",
+      "density mirror policy",
+      "host normalization bookkeeping values"
+    ],
+    "publication_boundary": "This is a synchronization reduction inside an already mirror-none density path. It does not remove the dominant ro/dj density mirror or compact field upload and does not promote HFB-108."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "Added d1s_small_coulgauss_deferred_norm_active and included it in density_norm_deferred_active under the existing host_mirror_none guard."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended the deferred density-normalization structural test to cover the D1S icou=-4 Coulomb-Gaussian predicate."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-781 as the latest compact state and kept HFB-108 blockers explicit."
+    },
+    {
+      "file": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Added the HFB-781 checklist entry."
+    }
+  ],
+  "validation": {
+    "targeted_policy_test": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb774_force_family_deferred_density_norm_publishes_after_expect_sync",
+      "result": "passed",
+      "tests": 1
+    },
+    "full_policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "passed",
+      "tests": 203,
+      "elapsed_seconds": 5.184
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "builds": [
+      {
+        "scope": "tail-only probe",
+        "command": "/usr/bin/time -v make -C code/src gpu",
+        "result": "passed",
+        "elapsed": "1:30.84",
+        "maxrss_kb": 678668,
+        "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+      },
+      {
+        "scope": "full mirror-none accepted predicate",
+        "command": "/usr/bin/time -v make -C code/src gpu",
+        "result": "passed",
+        "elapsed": "1:32.53",
+        "maxrss_kb": 678036,
+        "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "classification": "intermediate tail-only probe",
+        "run_dir": "audit_runs/hfb781_icoum4_deferred_tail_norm_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+        "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.6,
+        "wrapper_elapsed": "0:13.36",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "energy_diff": 9.99999997475e-07,
+        "final_observable_diff": 1.0e-06,
+        "transfer_time_sec": 0.654177,
+        "density_norm_result": "partial: 14 deferred packets plus 11 old device_norm packets"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "classification": "accepted full mirror-none predicate",
+        "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb781_icoum4_full_deferred_norm_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb781_icoum4_full_deferred_norm_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.0,
+        "wrapper_elapsed": "0:11.90",
+        "wrapper_maxrss_kb": 375072,
+        "energy": -441.183150,
+        "reference_energy": -441.183151,
+        "energy_diff": 9.99999997475e-07,
+        "final_observable_diff": 1.0e-06,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 97.2,
+        "gpu_mean_util_pct": 68.4,
+        "gpu_max_util_pct": 85,
+        "gpu_mem_mib_min_max": "1545/2579",
+        "transfer_h2d_mib": 1.039,
+        "transfer_d2h_mib": 1.098,
+        "transfer_time_sec": 0.446821,
+        "old_device_norm_packet": "absent",
+        "deferred_norm_packet": "D2H densit.normalize_sums_deferred_expect_packet 25x 0.001 MiB 0.002371 s",
+        "previous_hfb780_device_norm_packet": "D2H densit.normalize_sums_device_norm_packet 25x 0.001 MiB 0.488748 s",
+        "normalization_wait_improvement_pct": 99.5,
+        "transfer_time_improvement_vs_hfb780_pct": 54.2,
+        "dominant_remaining_transfers": [
+          "D2H densit.ro_dj_bulk_with_norm_sums 20x 0.977 MiB 0.344635 s",
+          "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x 0.977 MiB 0.004000 s",
+          "D2H hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet 732x 0.028 MiB 0.051500 s"
+        ]
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "classification": "no-Coulomb regression",
+        "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb781_nocoul_regression_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb781_nocoul_regression_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 12.1,
+        "wrapper_elapsed": "0:14.05",
+        "wrapper_maxrss_kb": 366324,
+        "energy": -542.724908,
+        "reference_energy": -542.724908,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.195419e-08,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 0.795,
+        "transfer_d2h_mib": 0.812,
+        "transfer_time_sec": 0.690692,
+        "deferred_norm_packet": "D2H densit.normalize_sums_deferred_expect_packet 32x 0.001 MiB 0.003322 s"
+      }
+    ],
+    "error_scan": {
+      "commands": [
+        "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb781_icoum4_full_deferred_norm_20260517 -S",
+        "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb781_nocoul_regression_20260517 -S"
+      ],
+      "result": "no matches"
+    }
+  },
+  "next_step": "The remaining high-value D1S work is the true density/local-field feedback boundary: ro/ro_dj mirror removal or device-owned compact local-field production without strict-row drift."
+}

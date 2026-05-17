@@ -179,6 +179,7 @@ Contains
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: density_norm_deferred_active, d1s_small_nocoul_deferred_norm_active
+    Logical :: d1s_small_coulgauss_deferred_norm_active
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
@@ -853,8 +854,13 @@ Contains
             (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. &
             (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter))
+       d1s_small_coulgauss_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+            coulomb_gaussian .And. (icou == -4) .And. (n00 <= 12) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+            (.Not. Any(nkblo_INI /= 0))
        density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none) .And. &
-            (hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active) .And. &
+            (hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active .Or. &
+            d1s_small_coulgauss_deferred_norm_active) .And. &
             (.Not. gogny_densit_point_trace) .And. &
             (.Not. hfb101_densit_input_trace) .And. (.Not. gogny_qp_trajectory_trace)
        

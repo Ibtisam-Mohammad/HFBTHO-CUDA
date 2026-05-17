@@ -6210,6 +6210,16 @@ Immediate next milestone:
   CUDA/fatal/NaN markers. The `gogny.trace_finite_coulomb_packet` wait drops
   from HFB-732 `0.003826 s` to `0.003037 s`. This does not change Coulomb or
   finite-range physics ownership and does not promote HFB-108.
+- [x] HFB-781: defer guarded Cr50-sized D1S Coulomb-Gaussian `icou=-4`
+  mirror-none density-normalization scalar publication until after the required
+  `expect_basic` synchronization. The old
+  `densit.normalize_sums_device_norm_packet` label is absent in the accepted
+  `icou=-4` run, replaced by `densit.normalize_sums_deferred_expect_packet`
+  `25x/0.002371 s`; total audited transfer time drops from `0.975734 s` to
+  `0.446821 s`. The CPU comparison remains solver-clean at `45/45
+  near_threshold_tail`, and no-Coulomb D1S remains clean at `62/62
+  near_threshold_tail`. The density/field feedback boundary remains the
+  HFB-108 blocker.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
 - [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
   slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default

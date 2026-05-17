@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-780 extends the HFB-779 trace-kernel launch cleanup
+Latest compact update: HFB-781 extends the deferred density-normalization
+scalar publication pattern to guarded Cr50-sized D1S Coulomb-Gaussian
+`icou=-4` mirror-none iterations. The device normalization arithmetic is
+unchanged; only the four host bookkeeping scalars are published after the
+already-required `expect_basic` synchronization. A fresh Cr50 D1S `icou=-4`
+CPU reference remains the comparison baseline; the GPU audit stays solver-clean
+against it with `45/45` rows still classified as `near_threshold_tail`, energy
+diff about `1.0e-6`, final-observable max diff `1.0e-6`, and sustained GPU
+sampling. The old `densit.normalize_sums_device_norm_packet` label disappears
+from the `icou=-4` run, replaced by `densit.normalize_sums_deferred_expect_packet`
+`25x/0.002371 s`; total audited transfer time drops from HFB-780 `0.975734 s`
+to `0.446821 s`. The D1S no-Coulomb HFB-778 path remains clean (`62/62
+near_threshold_tail`, final-observable diff `3.195e-08`). HFB-108 remains
+blocked by repeated density mirrors, compact field uploads, static ALambda
+packets, Broyden scalar packets, and strict row-tail behavior. Evidence:
+`metadata/hfb781_coulgauss_deferred_density_norm.json`.
+
+Previous compact update: HFB-780 extends the HFB-779 trace-kernel launch cleanup
 to Coulomb-Gaussian Gogny trace wrappers. The Coulomb-only wrapper and the
 combined finite+Coulomb wrapper now each use one CUDA kernel before the existing
 host packet; scalar publication and energy semantics are unchanged. A fresh
