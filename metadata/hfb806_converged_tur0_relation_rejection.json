@@ -1,0 +1,97 @@
+{
+  "id": "HFB-806",
+  "title": "Reject residual-gated small-D1S no-Coulomb one-column tUr0 relation as a publication repair",
+  "date_utc": "2026-05-17",
+  "classification": "default-off validation probe; rejected for promotion",
+  "summary": "HFB-806 tests whether the HFB-706 one-column tUr0 relation can be used only after the previous nonlinear residual is small, reducing late pre-tail compact D1S field uploads without touching the earliest trajectory-forming iterations. The useful-transfer setting reduced compact field H2D packets from 30 full two-column uploads to 21 full uploads plus 9 half-size tUr0 packets, but it changed Cr50 D1S no-Coulomb convergence from the accepted 62 rows to 98 rows. Tightening the residual gate to 1e-12 preserved the accepted 62/62 row behavior, but the probe never activated before the existing device-field tail and therefore removed no transfer. This rejects residual-gated one-column field publication as an HFB-108 repair.",
+  "physics_contract": {
+    "unchanged_by_default": [
+      "HFB-706 one-column tUr0 relation remains default-off",
+      "Accepted D1S no-Coulomb production path remains CPU two-column field authoritative through the pre-tail boundary",
+      "Existing iteration-31 device-field tail remains the only accepted small-D1S no-Coulomb field-residency handoff",
+      "No HFB-108 publication promotion is claimed"
+    ],
+    "rejected_hypothesis": "A residual threshold alone is not a safe physical proxy for switching field source authority. Even after the scalar residual is below 1e-8, replacing the two-column CPU field packet by a one-column device relation in iterations 21..30 perturbs the fixed-point trajectory enough to add 36 rows."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Adds default-off HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION and HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION_SI_MAX parsing plus a residual-gated activity predicate."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Allows the compact D1S no-pair field sync to use the existing one-column tUr0 relation only when the HFB-706 gate or the new HFB-806 residual gate is explicitly active."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFB-806 switches as validation-opt-in, not production defaults."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "summary": "Registers HFB-806 switches as experimental source-validation probes."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds structural coverage that the HFB-806 probe is default-off and policy-gated."
+    }
+  ],
+  "validation": {
+    "targeted_policy_tests": {
+      "command": "/usr/bin/time -f 'HFB806_TARGETED_TESTS wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb706_small_nocoul_tur0_relation_field_is_opt_in_one_column_probe tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb806_converged_tur0_relation_is_residual_gated_opt_in_probe",
+      "status": "passed",
+      "tests": 2,
+      "elapsed": "0:00.33",
+      "maxrss_kb": 32816
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'HFB806_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:30.53",
+      "maxrss_kb": 675644,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "useful_transfer_probe": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb806_converged_tur0_relation_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION=1",
+      "run_dir": "audit_runs/hfb806_converged_tur0_relation_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "elapsed_sec": 19.3,
+      "wrapper_elapsed": "0:20.72",
+      "wrapper_maxrss_kb": 364032,
+      "rows": "98/62",
+      "row_status": "rows_mismatch:current=98,reference=62",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.685,
+      "d2h_mib": 0.851,
+      "transfer_time_sec": 0.288065,
+      "final_observable_diff_vs_cpu": "9.999999e-07",
+      "compact_field_uploads": [
+        "state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:21x/0.513MiB",
+        "state.field_arrays_d1s_compact_no_pair_tur0_relation:9x/0.110MiB"
+      ],
+      "assessment": "Rejected. This is the only tested HFB-806 setting that reduced pre-tail compact field H2D, and it changed the nonlinear trajectory."
+    },
+    "strict_threshold_probe": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb806_converged_tur0_relation_si1em12_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION=1 --env HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION_SI_MAX=1.0e-12",
+      "run_dir": "audit_runs/hfb806_converged_tur0_relation_si1em12_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "wrapper_elapsed": "0:13.34",
+      "wrapper_maxrss_kb": 364244,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.214268,
+      "final_observable_diff_vs_cpu": "3.195419e-08",
+      "compact_field_uploads": [
+        "state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.732MiB"
+      ],
+      "assessment": "Correct but inactive for the target boundary. It preserves the current accepted behavior by avoiding the one-column replacement before the existing tail handoff, so it provides no residency progress."
+    }
+  },
+  "conclusion": {
+    "promotion_decision": "Do not promote HFB-806 or HFB-706 one-column tUr0 relation for Cr50 D1S no-Coulomb publication preflight.",
+    "next_valid_target": "The remaining HFB-108 blocker is a coherent fixed-point transaction owner spanning QP scalar values/current lambda, density normalization, local-field publication, residual/xmix, and Broyden feedback. Single-boundary field-source swaps are not sufficient."
+  }
+}

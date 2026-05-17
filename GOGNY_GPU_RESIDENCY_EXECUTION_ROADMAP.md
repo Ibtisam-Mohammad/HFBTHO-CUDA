@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 11:50 UTC
+Last updated: 2026-05-17 12:03 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest instrumentation/source-control result: HFB-805 adds an explicit
+Latest blocker-localization result: HFB-806 rejects residual-gated promotion
+of the small-D1S no-Coulomb one-column `tUr0 -> tUr1` field relation. The
+default-off `HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION=1` source
+probe reduced pre-tail compact field H2D by replacing 9 of 30 full two-column
+CPU field uploads with half-size `tUr0` packets (`H2D=0.685 MiB` versus
+current-source `0.795 MiB`), but it changed Cr50 D1S no-Coulomb convergence
+from the accepted `62/62` rows to `98/62`. Tightening the residual gate to
+`SI_MAX=1.0e-12` preserved `62/62` rows and the normal final-observable diff
+(`3.195419e-08`), but the probe did not activate before the existing
+iteration-31 device-field tail and restored the same `0.795/0.812 MiB`
+H2D/D2H footprint. The physics conclusion is that residual size alone is not a
+safe handoff criterion for changing field source authority; the next valid
+repair remains the coupled fixed-point transaction owner for QP scalar values,
+current lambda, density normalization, field publication, residual/xmix, and
+Broyden feedback. Evidence:
+`metadata/hfb806_converged_tur0_relation_rejection.json`.
+
+Previous instrumentation/source-control result: HFB-805 adds an explicit
 `HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS=1` gate for deep per-block HFBdiag CUDA
 event timing. Normal `HFBTHO_HFB314_TIMING_PROFILE=1` still reports HFBdiag
 wall/submit/sync timing, but it no longer emits build/solve/metadata device

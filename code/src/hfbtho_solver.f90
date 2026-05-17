@@ -16662,6 +16662,7 @@ Contains
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  hfb706_small_nocoul_tur0_relation_field_is_enabled, &
                                  hfb706_small_nocoul_tur0_relation_field_active, &
+                                 hfb806_small_nocoul_converged_tur0_relation_active, &
                                  hfb707_small_nocoul_tur_relation_stats_in_range, &
                                  hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb705_small_nocoul_rho_power_pretail_active, &
@@ -17833,7 +17834,8 @@ Contains
                   Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
           Else If(compact_d1s_no_pair_field_sync_active) Then
              hfb706_small_nocoul_tur0_relation_field_now = &
-                  hfb706_small_nocoul_tur0_relation_field_active(iiter) .And. &
+                  (hfb706_small_nocoul_tur0_relation_field_active(iiter) .Or. &
+                  hfb806_small_nocoul_converged_tur0_relation_active(iiter, si)) .And. &
                   hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
                   Size(hfb659_field_tur0) == nghl .And. &
                   ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &
@@ -18659,7 +18661,8 @@ Contains
                      Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
              Else If(compact_d1s_no_pair_field_sync_active) Then
                 hfb706_small_nocoul_tur0_relation_field_now = &
-                     hfb706_small_nocoul_tur0_relation_field_active(iiter) .And. &
+                     (hfb706_small_nocoul_tur0_relation_field_active(iiter) .Or. &
+                     hfb806_small_nocoul_converged_tur0_relation_active(iiter, si)) .And. &
                      hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. &
                      Size(hfb659_field_tur0) == nghl .And. &
                      ((.Not. coulomb_gaussian) .And. (icou == 0)) .And. &

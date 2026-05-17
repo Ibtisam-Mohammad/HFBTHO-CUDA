@@ -175,6 +175,16 @@
       "owner": "source-validation",
       "note": "Iteration cutoff for HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD; used to test whether pre-tail use can keep strict-row parity while reducing the hot-loop field H2D packet."
     },
+    "HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Residual-gated small-D1S no-Coulomb HFB706 variant: uploads only CPU tUr0 and derives tUr1 on device after the previous fixed-point residual is already below threshold. Validation-only until strict rows prove promotion safety."
+    },
+    "HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION_SI_MAX": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Residual threshold for HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION; default source value is 1e-8."
+    },
     "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS": {
       "status": "experimental-opt-in",
       "owner": "source-validation",

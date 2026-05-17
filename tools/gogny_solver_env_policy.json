@@ -226,6 +226,11 @@
       "note": "HFB-706 default-off small-D1S no-Coulomb probe; uploads the CPU-authoritative tUr0 field and derives the D1S tUr1 relation from resident ro on device, optionally only through a configured iteration cutoff. It is a one-column transfer-reduction experiment and must not be promoted without strict-row evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION(_SI_MAX)?$",
+      "status": "validation-opt-in",
+      "note": "HFB-806 default-off residual-gated HFB-706 variant; uses the one-column tUr0 relation only after the previous nonlinear residual is below threshold, targeting converged pre-tail field-transfer overhead without changing early trajectory-forming iterations."
+    },
+    {
       "pattern": "^HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS(_START|_END)?$",
       "status": "validation-opt-in",
       "note": "HFB-707 default-off tiny stats probe; compares the accepted CPU tUr0/tUr1 packet against the HFB-706 device tUr0 relation reconstruction without changing field ownership."

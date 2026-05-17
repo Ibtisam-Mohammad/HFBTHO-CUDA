@@ -561,6 +561,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertEqual(policy_statuses, {"validation-opt-in"})
         self.assertEqual(hfb785_statuses, {"validation-opt-in"})
 
+    def test_hfb806_converged_tur0_relation_is_residual_gated_opt_in_probe(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION")
+        }
+
+        self.assertIn("HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION", utilities)
+        self.assertIn("HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION_SI_MAX", utilities)
+        self.assertIn("hfb806_small_nocoul_converged_tur0_relation_enabled = .False.", utilities)
+        self.assertIn("Abs(residual) <= hfb806_small_nocoul_converged_tur0_relation_si_max", utilities)
+        self.assertIn("hfb806_small_nocoul_converged_tur0_relation_active(iiter, si)", solver)
+        self.assertIn("gpu_state_sync_d1s_compact_no_pair_tur0_relation_field", solver)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_hfb707_small_nocoul_tur_relation_stats_is_tiny_opt_in_probe(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

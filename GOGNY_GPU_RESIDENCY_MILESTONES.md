@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-805 separates low-overhead HFB-314 HFBdiag timing
+Latest compact update: HFB-806 rejects residual-gated promotion of the
+small-D1S no-Coulomb one-column `tUr0 -> tUr1` field relation. The default-off
+`HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION=1` probe reduced compact
+field H2D from 30 full two-column packets (`0.732 MiB`) to 21 full packets
+plus 9 half-size `tUr0` packets (`0.513 + 0.110 MiB`), but changed Cr50 D1S
+no-Coulomb from the accepted `62/62` rows to `98/62`. Tightening the gate to
+`SI_MAX=1.0e-12` preserved `62/62` and the usual final-observable diff
+(`3.195419e-08`), but the one-column path did not activate before the existing
+tail handoff and H2D returned to `0.795 MiB`. This confirms the current
+blocker is source-authority sensitivity of the coupled fixed-point
+transaction, not a missing residual threshold around the one-column relation.
+Evidence: `metadata/hfb806_converged_tur0_relation_rejection.json`.
+
+Previous compact update: HFB-805 separates low-overhead HFB-314 HFBdiag timing
 from deep per-block CUDA event timing. `HFBTHO_HFB314_TIMING_PROFILE=1` now
 keeps HFBdiag wall/submit/sync labels without emitting device build/solve/
 metadata event labels unless `HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS=1` is set.

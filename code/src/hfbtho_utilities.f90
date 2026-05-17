@@ -418,6 +418,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb706_small_nocoul_tur0_relation_field_initialized = .False.
   Logical, Save :: hfb706_small_nocoul_tur0_relation_field_enabled = .False.
   Integer(ipr), Save :: hfb706_small_nocoul_tur0_relation_max_iter = Huge(0_ipr)
+  Logical, Save :: hfb806_small_nocoul_converged_tur0_relation_initialized = .False.
+  Logical, Save :: hfb806_small_nocoul_converged_tur0_relation_enabled = .False.
+  Real(pr), Save :: hfb806_small_nocoul_converged_tur0_relation_si_max = 1.0e-8_pr
   Logical, Save :: hfb707_small_nocoul_tur_relation_stats_initialized = .False.
   Logical, Save :: hfb707_small_nocoul_tur_relation_stats_enabled = .False.
   Integer(ipr), Save :: hfb707_small_nocoul_tur_relation_stats_start = 1_ipr
@@ -4290,6 +4293,41 @@ Contains
          hfb706_small_nocoul_tur0_relation_field_enabled .And. &
          (iteration >= 1_ipr) .And. (iteration <= hfb706_small_nocoul_tur0_relation_max_iter)
   End Function hfb706_small_nocoul_tur0_relation_field_active
+  !=======================================================================
+  !> Initialize HFB-806 residual-gated one-column tUr0 relation probe.
+  !>
+  !> HFB-706 proved that all-active one-column replacement is too
+  !> row-sensitive.  This narrower probe allows the one-column packet only
+  !> after the previous nonlinear residual is already below a conservative
+  !> threshold, targeting converged pre-tail transfer overhead.
+  !=======================================================================
+  Subroutine init_hfb806_small_nocoul_converged_tur0_relation()
+    If(hfb806_small_nocoul_converged_tur0_relation_initialized) Return
+
+    hfb806_small_nocoul_converged_tur0_relation_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION', &
+         hfb806_small_nocoul_converged_tur0_relation_enabled)
+    hfb806_small_nocoul_converged_tur0_relation_si_max = 1.0e-8_pr
+    Call load_rkak_golden_real_env('HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION_SI_MAX', &
+         hfb806_small_nocoul_converged_tur0_relation_si_max)
+    If(hfb806_small_nocoul_converged_tur0_relation_si_max < zero) &
+         hfb806_small_nocoul_converged_tur0_relation_si_max = zero
+    hfb806_small_nocoul_converged_tur0_relation_initialized = .True.
+  End Subroutine init_hfb806_small_nocoul_converged_tur0_relation
+  !=======================================================================
+  !> True when HFB-806 may replace the accepted two-column tUr packet with
+  !> the HFB-706 one-column relation after convergence.
+  !=======================================================================
+  Logical Function hfb806_small_nocoul_converged_tur0_relation_active(iteration, residual)
+    Integer(ipr), Intent(In) :: iteration
+    Real(pr), Intent(In) :: residual
+
+    Call init_hfb806_small_nocoul_converged_tur0_relation()
+    hfb806_small_nocoul_converged_tur0_relation_active = &
+         hfb806_small_nocoul_converged_tur0_relation_enabled .And. &
+         (iteration >= 1_ipr) .And. &
+         (Abs(residual) <= hfb806_small_nocoul_converged_tur0_relation_si_max)
+  End Function hfb806_small_nocoul_converged_tur0_relation_active
   !=======================================================================
   !> Initialize HFB-707 compact relation stats for the accepted two-column
   !> tUr packet.
