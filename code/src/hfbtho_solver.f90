@@ -27908,7 +27908,7 @@ Contains
             hfb827_icoum4_pretail_ro_only_spin_device_active(iiter)) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)
        Else If(coulg_d1s_no_tau_kinetic_active .And. coulomb_gaussian .And. &
-            (icou == -5) .And. (.Not. lpr) .And. &
+            (icou == -5) .And. &
             hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
             hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
             (CpV0(0) == zero) .And. (CpV0(1) == zero)) Then
@@ -27967,10 +27967,10 @@ Contains
        End Do
     End If
     hfb659_ro_only_spin_device_active = hfb659_ro_only_spin_device_requested .And. &
-         hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. (.Not. lpr) .And. &
+         hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
          ((d1s_nocoul_no_tau_kinetic_active .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &
-         get_densit_host_mirror_mode() == densit_host_mirror_none)) .Or. &
+         get_densit_host_mirror_mode() == densit_host_mirror_none) .And. (.Not. lpr)) .Or. &
          (coulg_d1s_no_tau_kinetic_active .And. &
          get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))
     If(read_wel_feedback_trace_active) Then

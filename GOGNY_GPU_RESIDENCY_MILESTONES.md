@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-837 promotes the guarded `icou=-5`
+Latest D1S source-level update: HFB-838 extends the guarded `icou=-5`
+ro-only spin-device density mirror to final/reporting `expect`, while keeping
+the no-Coulomb ro-only path non-final-only. Final/reporting spin-orbit
+components continue to come from resident GPU local-EDF scalars, so host `dj`
+is no longer published in the guarded `icou=-5` density mirror family.
+Validation: GPU rebuild passes in `1:24.22`, full policy is `215/215`, Cr50
+D1S `icou=-5` remains exact at `29/29` with final-observable diff
+`3.441301e-10`, and the shared Cr50 `icou=-4` regression remains
+`45/45 near_threshold_tail`. The accepted `icou=-5` D2H drops from HFB-837
+`1.699 MiB` to `1.675 MiB` by removing the last
+`densit.ro_dj_bulk_with_norm_sums` packet. Evidence:
+`metadata/hfb838_icoum5_final_ro_only_spin_device.json`.
+
+Previous D1S source-level update: HFB-837 promotes the guarded `icou=-5`
 non-final density/field boundary from the D1S local no-tau `ro+dj` mirror to
 the ro-only spin-device contract, with row energy repaired by resident GPU
 local-EDF scalars. The first HFB-837 attempt reduced transfers but was rejected

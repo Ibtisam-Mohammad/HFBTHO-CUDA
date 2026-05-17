@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 18:45 UTC
+Last updated: 2026-05-17 18:51 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-837 promotes the guarded `icou=-5`
+Latest D1S source-level update: HFB-838 extends the guarded `icou=-5`
+ro-only spin-device density mirror from non-final rows to final/reporting
+`expect` as well. The no-Coulomb ro-only guard remains non-final-only; this
+change is restricted to the row-exact Coulomb-Gaussian `icou=-5` envelope and
+continues to use resident GPU local-EDF scalars for spin-orbit reporting.
+Validation: GPU rebuild passes in `1:24.22`, full policy is `215/215`, Cr50
+D1S `icou=-5` stays exact at `29/29` rows with final-observable diff
+`3.441301e-10`, no fatal/CUDA/cuSOLVER/NaN/GPU_WARN markers, sustained GPU,
+and `H2D/D2H=0.727/1.675 MiB`. This removes the last
+`densit.ro_dj_bulk_with_norm_sums` packet from the guarded `icou=-5` path by
+replacing it with an additional `densit.ro_with_norm_sums` packet. The shared
+Cr50 `icou=-4` regression remains `45/45 near_threshold_tail` with
+`H2D/D2H=1.014/1.042 MiB`. Evidence:
+`metadata/hfb838_icoum5_final_ro_only_spin_device.json`.
+
+Previous D1S source-level update: HFB-837 promotes the guarded `icou=-5`
 non-final density/field boundary from the D1S local no-tau `ro+dj` mirror to
 the ro-only spin-device contract. The accepted repair keeps the missing
 spin-orbit row term device-owned by applying the existing

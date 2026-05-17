@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-837",
-  "updated_utc": "2026-05-17T18:45:00Z",
+  "latest_issue": "HFB-838",
+  "updated_utc": "2026-05-17T18:51:00Z",
+  "latest_hfb838_evidence": {
+    "metadata": "metadata/hfb838_icoum5_final_ro_only_spin_device.json",
+    "classification": "HFB-838 extends the guarded small-D1S icou=-5 ro-only spin-device density mirror to final/reporting expect. This is accepted final/reporting density-mirror cleanup, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-838 removes the final/reporting icou=-5 ro+dj density mirror by allowing the HFB-837 ro-only spin-device contract during final expect while keeping the no-Coulomb ro-only path non-final-only. Policy passes 215/215, git diff --check is clean, GPU rebuild passes in 1:24.22 with max RSS 681496 KB plus the known iz_abdc warning, Cr50 icou=-5 stays solver-clean and exact at 29/29 rows with final-observable diff 3.441301e-10, sustained GPU, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN markers. H2D/D2H are 0.727/1.675 MiB, down from HFB-837 0.727/1.699 MiB; the last densit.ro_dj_bulk_with_norm_sums packet is gone and densit.ro_with_norm_sums is now 29x/0.709 MiB. The shared Cr50 icou=-4 regression remains solver-clean at 45/45 near_threshold_tail with H2D/D2H 1.014/1.042 MiB."
+  },
   "latest_hfb837_evidence": {
     "metadata": "metadata/hfb837_icoum5_ro_only_spin_device_repair.json",
     "classification": "HFB-837 promotes a guarded small-D1S icou=-5 ro-only spin-device density/field boundary with GPU local-EDF scalar row repair. This is accepted branch-local residency/performance progress, not HFB-108 all-Gogny publication promotion.",

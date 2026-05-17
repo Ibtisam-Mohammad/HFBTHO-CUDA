@@ -501,10 +501,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)", solver)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
-    def test_hfb837_icoum5_nonfinal_ro_only_spin_device_uses_resident_dj(self) -> None:
+    def test_hfb837_icoum5_ro_only_spin_device_uses_resident_dj(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
-        self.assertIn("(icou == -5) .And. (.Not. lpr) .And. &", solver)
+        self.assertIn("(icou == -5) .And. &", solver)
         self.assertIn("hfb659_d1s_ro_only_spin_device_is_enabled() .And. &", solver)
         self.assertIn("hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &", solver)
         self.assertIn("(coulomb_gaussian .And. (icou == -5) .And. &", solver)
@@ -513,6 +513,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             solver,
         )
         self.assertIn("coulg_d1s_no_tau_kinetic_active .And. &", solver)
+        self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_none) .And. (.Not. lpr)", solver)
         self.assertIn("ESO_rho_NABLA_J = expect_local_edf_gpu(5)", solver)
         self.assertIn("ESO_NABLA_rho_J = expect_local_edf_gpu(6)", solver)
         self.assertIn("state.field_arrays_d1s_compact_no_pair_vnvp_spin_device", (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore"))
