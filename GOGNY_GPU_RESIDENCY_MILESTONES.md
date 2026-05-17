@@ -10,7 +10,25 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-809 removes two discarded `__ldg(&d_RVqp[rv_idx])`
+Latest compact update: HFB-812 compacts the built-in D1/D1p/D1N
+force-family static-ALambda pair packet. The normal pre-converged HFB752 path
+now computes the already-used midpoint `al = 0.5*(last_bound+next_bound)` on
+device and copies `sum_pn`, `emin`, `alnorm`, and `al` as a four-double packet
+labelled `hfb812.static_alambda_pair_al_bulk`; the original five-double
+`hfb752.static_alambda_pair_bulk` packet is retained only for final
+norm-shortcut trace points that print bracket diagnostics. Validation: focused
+HFB752 policy passes, GPU rebuild passes in `1:31.05` with only the known
+`iz_abdc` warning, Cr50 D1/D1p/D1N no-Coulomb remain exact against CPU at
+`24/24`, `24/24`, and `28/28`, and the D1S no-Coulomb and D1S `icou=-4`
+guards remain solver-clean at `62/62 near_threshold_tail` and
+`45/45 near_threshold_tail`. Transfer-byte progress is narrow but real:
+D1/D1p/D1N normal ALambda packet payloads are now `0.023`, `0.023`, and
+`0.027 MiB`, with `8-10` five-double trace-bound packets retained. Single-run
+packet seconds are noisy, so this is not claimed as broad wall-time speedup or
+HFB-108 promotion. Evidence:
+`metadata/hfb812_force_family_compact_alambda_packet.json`.
+
+Previous compact update: HFB-809 removes two discarded `__ldg(&d_RVqp[rv_idx])`
 calls from the CUDA density body. Both return values were ignored immediately
 before the real `d_RVqp[rv_idx]` load, so the change removes redundant device
 memory traffic without changing density arithmetic, normalization, row order,

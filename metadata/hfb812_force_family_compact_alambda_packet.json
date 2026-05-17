@@ -1,0 +1,167 @@
+{
+  "id": "HFB-812",
+  "title": "Compact force-family static ALambda pair packet",
+  "date_utc": "2026-05-17",
+  "classification": "accepted source-level transfer-byte cleanup for built-in D1/D1p/D1N force-family path",
+  "summary": "The force-family zero-pairing static ALambda pair path no longer copies both bracket energies for normal production/audit packets. The CUDA kernel can emit the already-used ALambda midpoint directly, so the hot pre-converged packet copies four doubles instead of five. The original five-double bracket packet is retained only for final norm-shortcut trace points that print last_bound/next_bound diagnostics.",
+  "physics_scope": {
+    "affected": [
+      "Cr50 D1 no-Coulomb",
+      "Cr50 D1p no-Coulomb",
+      "Cr50 D1N no-Coulomb"
+    ],
+    "unaffected_guards": [
+      "Cr50 D1S no-Coulomb",
+      "Cr50 D1S icou=-4"
+    ],
+    "not_claimed": [
+      "HFB-108 publication promotion",
+      "small-D1S density/local-field fixed-point source-authority repair",
+      "broad wall-time speedup"
+    ]
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Adds an emit_al_only mode to k_qp_static_zero_temp_alambda_pair and exposes gpu_qp_static_zero_temp_alambda_pair_al with the new D2H label hfb812.static_alambda_pair_al_bulk."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "change": "Adds gpu_qp_static_zero_temp_alambda_pair_al_metadata bridge wrapper returning sum_pn, emin, alnorm, and al_out."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "change": "Routes force-family HFB752 packets through the compact ALambda packet except for norm-shortcut trace points that need printed bracket values."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "change": "Extends the HFB752 policy test to require the compact packet bridge and audit label while retaining the original bracket packet."
+    }
+  ],
+  "validation": {
+    "focused_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb752_force_family_static_alambda_pair_bulk_is_default_off_unsafe_probe",
+      "status": "pass",
+      "elapsed": "0:00.29",
+      "maxrss_kb": 20100
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed": "1:31.05",
+      "maxrss_kb": 678612,
+      "known_warnings": [
+        "hfbtho_gpu_kernels.cu(2458): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "output_root": "audit_runs/hfb812_compact_alambda_d1_20260517",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": "0",
+        "final_observable_diff": "8.071765e-12",
+        "solver_elapsed_sec": 13.6,
+        "wrapper_elapsed": "0:16.04",
+        "maxrss_kb": 358004,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.7,
+        "gpu_mean_util_pct": 65.9,
+        "gpu_max_util_pct": 76,
+        "gpu_memory_mib": "3358..3610",
+        "h2d_mib": 0.021,
+        "d2h_mib": 0.069,
+        "compact_alambda_packet": "hfb812.static_alambda_pair_al_bulk 752x 0.023 MiB 0.054033 s",
+        "retained_trace_bound_packet": "hfb752.static_alambda_pair_bulk 10x 0.000 MiB 0.000676 s",
+        "previous_hfb809_alambda_packet": "hfb752.static_alambda_pair_bulk 762x 0.029 MiB 0.039663 s"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "output_root": "audit_runs/hfb812_compact_alambda_d1p_20260517",
+        "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": "0",
+        "final_observable_diff": "1.880380e-10",
+        "solver_elapsed_sec": 13.6,
+        "wrapper_elapsed": "0:15.88",
+        "maxrss_kb": 357880,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 66.5,
+        "gpu_max_util_pct": 77,
+        "gpu_memory_mib": "3410..3613",
+        "h2d_mib": 0.021,
+        "d2h_mib": 0.069,
+        "compact_alambda_packet": "hfb812.static_alambda_pair_al_bulk 756x 0.023 MiB 0.054129 s",
+        "retained_trace_bound_packet": "hfb752.static_alambda_pair_bulk 8x 0.000 MiB 0.000564 s"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "output_root": "audit_runs/hfb812_compact_alambda_d1n_20260517",
+        "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": "0",
+        "final_observable_diff": "2.640945e-10",
+        "solver_elapsed_sec": 13.6,
+        "wrapper_elapsed": "0:14.66",
+        "maxrss_kb": 357836,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.8,
+        "gpu_mean_util_pct": 67.3,
+        "gpu_max_util_pct": 79,
+        "gpu_memory_mib": "3405..3629",
+        "h2d_mib": 0.021,
+        "d2h_mib": 0.073,
+        "compact_alambda_packet": "hfb812.static_alambda_pair_al_bulk 885x 0.027 MiB 0.049191 s",
+        "retained_trace_bound_packet": "hfb752.static_alambda_pair_bulk 10x 0.000 MiB 0.000603 s",
+        "previous_hfb808_alambda_packet": "hfb752.static_alambda_pair_bulk 895x 0.034 MiB 0.061355 s"
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "output_root": "audit_runs/hfb812_compact_alambda_d1s_nocoul_guard_20260517",
+        "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "final_observable_diff": "3.195419e-08",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.795,
+        "d2h_mib": 0.812
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "output_root": "audit_runs/hfb812_compact_alambda_icoum4_guard_20260517",
+        "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "final_observable_diff": "1.000000e-06",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.039,
+        "d2h_mib": 1.098
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -ni 'cuda error|GPU_ERROR|GPU_FATAL|fatal|nan|infinity|\\binf\\b|SIGSEGV|STOP|cuSOLVER' audit_runs/hfb812_compact_alambda_d1_20260517 audit_runs/hfb812_compact_alambda_d1p_20260517 audit_runs/hfb812_compact_alambda_d1n_20260517 audit_runs/hfb812_compact_alambda_d1s_nocoul_guard_20260517 audit_runs/hfb812_compact_alambda_icoum4_guard_20260517",
+      "status": "no matches"
+    }
+  },
+  "performance_interpretation": {
+    "byte_progress": "The normal force-family ALambda pair packet is reduced from five doubles to four doubles. Representative D1/D1p/D1N packet byte totals are 0.023, 0.023, and 0.027 MiB, with 8-10 retained five-double trace packets for bracket diagnostics.",
+    "timing_note": "Single-run audited packet time is noisy. D1 and D1p packet seconds were higher than their previous comparison logs, while D1N improved versus HFB-808. Do not claim broad wall-time speedup from HFB-812 alone.",
+    "remaining_bottleneck": "The next force-family performance boundary is still the high packet count / synchronization frequency of pre-converged lambda feedback, plus final small packet publication. The D1S HFB-108 blockers remain the density mirror and compact CPU-field boundary."
+  },
+  "decision": "Accept the compact ALambda midpoint packet as source-default force-family transfer-byte cleanup. Do not promote it as a strict-row source-authority repair or as HFB-108 progress."
+}

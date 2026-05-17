@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 12:59 UTC
+Last updated: 2026-05-17 13:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level cleanup: HFB-809 removes two discarded CUDA density-kernel
+Latest source-level cleanup: HFB-812 reduces the built-in D1/D1p/D1N
+force-family static-ALambda pair packet from five doubles to four doubles for
+normal pre-converged packets. The CUDA pair-selection kernel now has a compact
+mode that emits the midpoint ALambda directly, and the solver uses that
+`hfb812.static_alambda_pair_al_bulk` packet except for final norm-shortcut
+trace points that need the original bracket values for diagnostics. Validation:
+focused HFB752 policy passes, GPU rebuild passes in `1:31.05`, Cr50
+D1/D1p/D1N no-Coulomb remain exact against CPU at `24/24`, `24/24`, and
+`28/28`, and the D1S no-Coulomb and `icou=-4` guards remain
+`62/62 near_threshold_tail` and `45/45 near_threshold_tail`. Transfer-byte
+evidence: D1/D1p/D1N compact ALambda packet payloads are `0.023`, `0.023`,
+and `0.027 MiB`, with `8-10` retained five-double trace-bound packets. Timing
+is noisy in single runs, so this is accepted as force-family transfer-byte
+residency cleanup, not HFB-108 publication progress or broad wall-time speedup.
+Evidence: `metadata/hfb812_force_family_compact_alambda_packet.json`.
+
+Previous source-level cleanup: HFB-809 removes two discarded CUDA density-kernel
 `__ldg(&d_RVqp[rv_idx])` calls whose return values were ignored immediately
 before the actual `d_RVqp[rv_idx]` load. The cleanup touches both the
 ro-only/spin-device D1S path and the normal density path, but leaves density
@@ -6106,7 +6122,7 @@ Immediate next milestone:
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
 | M5 | Coulomb-Gaussian `icou=-4` | Active upstream trajectory-state blocker | 75% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
-| M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
+| M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Built-in D1/D1p/D1N source-default partial; READ unpromoted | 77% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Guarded resident scalar path | 45% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked densities, residual map, lambda trajectory, and final reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |

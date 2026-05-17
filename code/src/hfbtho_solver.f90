@@ -9457,10 +9457,19 @@ Contains
 	                     gpu_sum_pn, gpu_emin, gpu_alnorm)
 	                Call ALambda_gpu_zero_temp(al, it, kl, al_ref_hfb, d_qp_pn_active, d_qp_eval_active, 0_ipr, .True.)
 	             Else If(hfb752_force_family_static_alambda_pair_bulk_pass) Then
-	                Call gpu_qp_static_zero_temp_alambda_pair_metadata(kl, al_ref_hfb, ntz, &
-	                     d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm, &
-	                     hfb752_e_ntz, hfb752_e_ntz_next)
-	                al = half*(hfb752_e_ntz + hfb752_e_ntz_next)
+	                If(gogny_residency_trace_enabled_local .And. norm_to_improve .And. &
+	                     (hfb772_force_family_zero_pairing_norm_shortcut_active .Or. &
+	                     hfb776_force_family_final_norm_shortcut_active)) Then
+	                   Call gpu_qp_static_zero_temp_alambda_pair_metadata(kl, al_ref_hfb, ntz, &
+	                        d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm, &
+	                        hfb752_e_ntz, hfb752_e_ntz_next)
+	                   al = half*(hfb752_e_ntz + hfb752_e_ntz_next)
+	                Else
+	                   Call gpu_qp_static_zero_temp_alambda_pair_al_metadata(kl, al_ref_hfb, ntz, &
+	                        d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm, al)
+	                   hfb752_e_ntz = al
+	                   hfb752_e_ntz_next = al
+	                End If
 	                zero_temp_static_alambda_fused_status = 0_ipr
 	                zero_temp_static_alambda_fused_ready = .True.
 	             Else
