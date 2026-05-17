@@ -2704,11 +2704,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaFree(d_density_mirror_sums_cached)", finalizer)
         self.assertIn("k_pack_density_mirror_with_sums", reductions)
         self.assertIn("k_normalize_pack_density_mirror_with_sums", reductions)
+        self.assertIn("k_sum_normalize_pack_density_mirror_ro2_oneblock_exact", reductions)
+        self.assertIn("const bool use_ro2_oneblock = (mirror_cols == 2 && nghl <= 4096);", body)
+        self.assertIn("if (use_ro2_oneblock)", body)
         self.assertIn("densit.ro_with_norm_sums", body)
         self.assertIn("densit.ro_dj_bulk_with_norm_sums", body)
+        self.assertIn("k_sum_normalize_pack_density_mirror_ro2_oneblock_exact<<<", body)
         self.assertIn("k_normalize_pack_density_mirror_with_sums<<<", body)
         self.assertNotIn("k_normalize_density_pair_from_device_factors<<<", body)
         self.assertNotIn("k_pack_density_mirror_with_sums<<<", body)
+        self.assertLess(
+            body.index("k_sum_normalize_pack_density_mirror_ro2_oneblock_exact<<<"),
+            body.index("cudaMemcpy(mirror_out"),
+        )
         self.assertLess(body.index("k_normalize_pack_density_mirror_with_sums"), body.index("cudaMemcpy(mirror_out"))
         self.assertNotIn("cudaDeviceSynchronize()", body)
 

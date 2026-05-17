@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 06:56 UTC
+Last updated: 2026-05-17 07:15 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,33 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-783 extends the existing device-owned scratch
+Latest validation increment: HFB-784 classifies the small-D1S ro-only density
+mirror and scratch-seed boundary. The retained source change is a narrow
+one-block CUDA path for `mirror_cols=2`, `nghl<=4096` that emulates the
+previous block-partial reduction order before normalization and `ro` packing.
+
+- Cr50 D1S no-Coulomb (`audit_runs/hfb784_d1s_ro2_oneblock_final_20260517`):
+  solver-clean, `62/62` rows still classified as `near_threshold_tail` against
+  CPU, final-observable diff `3.195419e-08`, sustained GPU, H2D/D2H
+  `0.795/0.812 MiB`, and identical final observables plus identical
+  `current_rows_physics.txt` versus the HFB-779 GPU run.
+- The top remaining transfers are unchanged in character:
+  `densit.ro_with_norm_sums` remains `30x/0.733 MiB/0.516164 s`, and
+  `state.field_arrays_d1s_compact_no_pair_vnvp_spin_device` remains
+  `30x/0.732 MiB`.
+- A temporary D1S small no-Coulomb Woods-Saxon device scratch-seed probe removed
+  `gamdel.brin_cpu_mix` from the top transfers and reduced H2D from `0.795` to
+  `0.754 MiB`, with solver elapsed `11.1 s`, but worsened strict row parity to
+  `55/62`; that source change was reverted and is not publication-promotable.
+
+This is useful source-level launch cleanup and blocker classification, not an
+HFB-108 promotion. The evidence says the D1S no-Coulomb path should not spend
+more effort on one-shot scratch seed promotion; the real publication path is
+still deterministic device-owned density/local-field/Broyden ownership or an
+equivalent row-policy-backed replacement for CPU tUr field authority. Evidence:
+`metadata/hfb784_d1s_ro2_oneblock_and_ws_seed_boundary.json`.
+
+Previous validation increment: HFB-783 extends the existing device-owned scratch
 Woods-Saxon start seed to the guarded D1/D1p/D1N force-family source-default
 path. This removes the one-shot startup `H2D:gamdel.brin_cpu_mix` handoff by
 letting the first `gamdel(.true.,.true.)` local-pack/Broyden seed consume

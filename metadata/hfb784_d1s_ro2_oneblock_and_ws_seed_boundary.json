@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-784",
+  "title": "Classify small-D1S ro-only mirror launch fusion and scratch-seed boundary",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "20af4266b7c811767e6015b3ca300497c0dcbe25",
+  "classification": "accepted micro-optimization plus rejected D1S scratch-seed promotion",
+  "summary": "HFB-784 adds a narrow one-block CUDA path for the small ro-only density mirror packet used by the accepted D1S no-Coulomb spin-device boundary. The kernel deliberately emulates the previous block-partial reduction order before normalizing and packing ro, preserving the accepted trajectory and final observables. A separate D1S Woods-Saxon scratch-seed probe removed the one-shot gamdel.brin_cpu_mix H2D and shortened elapsed time, but worsened strict row parity, so that source change was reverted and remains non-promotable.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added k_sum_normalize_pack_density_mirror_ro2_oneblock_exact and routes mirror_cols=2, nghl<=4096 through it; wider ro/dj and full-density mirror paths remain on the existing multi-kernel route."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended the density mirror structural test to require the guarded ro-only one-block path while preserving the existing legacy path checks."
+    }
+  ],
+  "physics_contract": {
+    "accepted_scope": "Cr50 D1S n00=8 even-even zero-temperature no-Coulomb accepted ro-only spin-device density mirror path.",
+    "unchanged": [
+      "raw ro/dro normalization sums and normalization factors",
+      "CPU-authoritative D1S tUr0/tUr1 compact field upload",
+      "Broyden ownership and scalar packets",
+      "HFBdiag and final finite-range observables",
+      "D1S scratch Woods-Saxon seed default-off/CPU-owned behavior"
+    ],
+    "changed": [
+      "The ro-only mirror normalization/pack sequence now uses one CUDA launch for small mirror_cols=2 packets instead of sum, finalize, and normalize-pack launches."
+    ],
+    "not_claimed": [
+      "HFB-108 publication promotion",
+      "removal of densit.ro_with_norm_sums D2H",
+      "removal of the D1S compact field H2D",
+      "D1S scratch seed promotion"
+    ]
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 203,
+        "elapsed": "0:02.49",
+        "maxrss_kb": 25364
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:30.00",
+      "maxrss_kb": 677972,
+      "known_warning": "hfbtho_gpu_kernels.cu(2421): warning #177-D variable iz_abdc unused"
+    },
+    "accepted_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb784_d1s_ro2_oneblock_final_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 12.0,
+      "wrapper_elapsed": "0:13.72",
+      "wrapper_maxrss_kb": 365096,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff_vs_cpu": 3.195419e-08,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.2,
+      "gpu_mean_util_pct": 73.5,
+      "gpu_max_util_pct": 86,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.621977,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:30x/0.733MiB/0.516164s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.732MiB/0.002000s",
+        "H2D:gamdel.brin_cpu_mix:1x/0.041MiB/0.000000s"
+      ],
+      "previous_gpu_observable_diff": 0.0,
+      "previous_gpu_rows_file_cmp": "identical current_rows_physics.txt vs HFB-779"
+    },
+    "rejected_probe": {
+      "description": "Temporary D1S small no-Coulomb Woods-Saxon device scratch seed; source reverted.",
+      "output_root": "audit_runs/hfb784_d1s_ws_seed_probe_20260517",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 11.1,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff_vs_cpu": 4.780304e-09,
+      "rows": "55/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.754,
+      "d2h_mib": 0.801,
+      "transfer_time_sec": 0.692134,
+      "effect": "removed gamdel.brin_cpu_mix from top transfers and reduced H2D by about 0.041 MiB, but changed strict row trajectory."
+    },
+    "negative_marker_scan": {
+      "patterns": "CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN",
+      "status": "no matches in accepted or rejected HFB-784 runtime roots"
+    }
+  },
+  "assessment": {
+    "progress": "The ro-only mirror launch fusion is source-safe and preserves the accepted D1S no-Coulomb result, but it does not materially change the remaining residency blocker because densit.ro_with_norm_sums mostly represents a synchronization boundary for preceding density work and host field authority.",
+    "rejected_hypothesis": "Promoting the D1S small no-Coulomb scratch Woods-Saxon seed is not publication-safe even though it reduces H2D and elapsed time; the stricter row trajectory worsens from 62/62 to 55/62.",
+    "next_target": "Stop treating one-shot startup seed removal as the D1S HFB-108 path. The next real blocker remains a deterministic device-owned density/local-field/Broyden transaction, or a row-policy-backed method that removes CPU tUr field authority without changing the fixed-point trajectory."
+  }
+}

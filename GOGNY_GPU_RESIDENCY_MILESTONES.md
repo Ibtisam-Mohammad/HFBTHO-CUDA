@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-783 extends the existing device-owned scratch
+Latest compact update: HFB-784 adds a narrow one-block CUDA path for the
+accepted small-D1S ro-only density mirror packet (`mirror_cols=2`, `nghl<=4096`).
+The kernel intentionally emulates the previous block-partial reduction order
+before applying normalization and packing `ro`, so Cr50 D1S no-Coulomb remains
+solver-clean with the same accepted physics result: `62/62` rows still
+classified as `near_threshold_tail`, final-observable diff versus CPU
+`3.195419e-08`, and identical final observables plus identical
+`current_rows_physics.txt` versus the HFB-779 GPU run. This reduces launch
+count inside the ro-only mirror packet, but it does not materially remove the
+remaining blocker: `densit.ro_with_norm_sums` is still the dominant D2H
+synchronization boundary (`30x`, `0.733 MiB`, `0.516164 s`), and the compact
+D1S field upload remains (`30x`, `0.732 MiB`). HFB-784 also tested and rejected
+promoting the small-D1S Woods-Saxon scratch seed: it removed the one-shot
+`gamdel.brin_cpu_mix` transfer and shortened the run (`11.1 s`), but worsened
+strict row parity to `55/62`, so that source change was reverted. Evidence:
+`metadata/hfb784_d1s_ro2_oneblock_and_ws_seed_boundary.json`.
+
+Previous compact update: HFB-783 extends the existing device-owned scratch
 Woods-Saxon start seed to the guarded D1/D1p/D1N force-family source-default
 path. The first `gamdel(.true.,.true.)` local-pack/Broyden seed now starts from
 device-seeded Woods-Saxon fields and compact HO node geometry, so the one-shot
