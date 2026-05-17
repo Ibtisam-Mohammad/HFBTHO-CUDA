@@ -1,0 +1,114 @@
+{
+  "id": "HFB-818",
+  "title": "Make Gogny xmix trace source-owner aware",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "status": "accepted_localization_instrumentation",
+  "summary": {
+    "problem": "The HFBTHO_GOGNY_XMIX_TRACE diagnostic printed a host residual scan even when the current iteration's Broyden update was device-owned. In that state host brout is not the authoritative residual vector, so using it for first-divergence reasoning can send debugging toward stale host data.",
+    "source_change": "code/src/hfbtho_solver.f90 now queries gpu_broyden_last_residual_pair before the host scan, records dev_iter/dev_n/dev_idx, treats device Broyden as owner only when the returned iteration stamp equals the current iiter, and marks host_residual_valid=false for GPU-owned Broyden iterations. Host brout scanning is retained only for host-owned Broyden iterations.",
+    "physics_scope": "Diagnostic-only. No solver arithmetic, density, finite-range field, Broyden update, xmix policy, or stop policy is changed.",
+    "publication_scope": "This does not promote HFB-108. It prevents a false host-residual interpretation while localizing the small D1S no-Coulomb fixed-point blocker."
+  },
+  "code_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": [
+        "Added xmix_host_residual_valid and xmix_device_broyden_owner diagnostic flags.",
+        "Moved the device residual-pair query ahead of xmix trace host residual reporting.",
+        "Added dev_iter and dev_n to GOGNY_XMIX_TRACE.",
+        "Suppressed host residual max scans when the current iteration has a valid device Broyden residual stamp."
+      ]
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "pass",
+      "elapsed_wall": "0:42.59",
+      "max_rss_kb": 676992
+    },
+    "unit_tests": {
+      "command": "/usr/bin/time -v env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": "210/210",
+      "elapsed_wall": "0:02.88",
+      "max_rss_kb": 25608
+    },
+    "traced_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb818_xmix_device_stamp_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_XMIX_TRACE=1 --env HFBTHO_GOGNY_XMIX_TRACE_START=27 --env HFBTHO_GOGNY_XMIX_TRACE_END=32",
+      "result": "pass",
+      "run_dir": "audit_runs/hfb818_xmix_device_stamp_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": "3.195419e-08",
+      "energy_diff": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.7,
+      "gpu_mean_util_pct": 69.9,
+      "gpu_max_util_pct": 83,
+      "gpu_memory_mib": {
+        "min": 3391,
+        "max": 4215,
+        "delta": 824
+      },
+      "transfer_totals_mib": {
+        "h2d": 0.795,
+        "d2h": 0.812
+      },
+      "transfer_time_sec": 1.977140,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:30x/0.733 MiB/0.098819 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.732 MiB/0.001000 s",
+        "H2D:gamdel.brin_cpu_mix:1x/0.041 MiB/0.000000 s"
+      ],
+      "trace_observation": [
+        "Iterations 27-32 report dev_valid=1, dev_iter=iiter, dev_n=5340, device_broyden_owner=T, host_residual_valid=F.",
+        "The diagnostic trace intentionally disables the HFB-567 deferred-SI fast path, so D2H:broyden.si_max_packet appears here and must not be used as production performance evidence."
+      ],
+      "fatal_marker_scan": "no CUDA/cuSOLVER/fatal/NaN/STOP markers found"
+    },
+    "production_guard_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb818_xmix_device_stamp_nocoul_guard_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "result": "pass",
+      "run_dir": "audit_runs/hfb818_xmix_device_stamp_nocoul_guard_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": "3.195419e-08",
+      "energy_diff": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 89.2,
+      "gpu_mean_util_pct": 71.1,
+      "gpu_max_util_pct": 83,
+      "gpu_memory_mib": {
+        "min": 3391,
+        "max": 4212,
+        "delta": 821
+      },
+      "transfer_totals_mib": {
+        "h2d": 0.795,
+        "d2h": 0.812
+      },
+      "transfer_time_sec": 0.209844,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:30x/0.733 MiB/0.099075 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.732 MiB/0.003000 s",
+        "H2D:gamdel.brin_cpu_mix:1x/0.041 MiB/0.000000 s"
+      ],
+      "production_si_path": "D2H:broyden.si_mix_packet_deferred 60x/0.002 MiB/0.004669 s; no D2H:broyden.si_max_packet label in production guard.",
+      "fatal_marker_scan": "no CUDA/cuSOLVER/fatal/NaN/STOP markers found"
+    }
+  },
+  "conclusion": {
+    "accepted": true,
+    "why": "The diagnostic now reports the actual residual owner at xmix_commit. For the Cr50 D1S no-Coulomb rows 27-32 window, Broyden residual ownership is device-valid for the current iteration, and host brout is not an authoritative residual source.",
+    "next_debug_target": "Use the owner-aware trace together with fixed-point transaction traces to localize the upstream density/local-field scalar producer that creates the row-30 near-threshold tail; do not chase stale host brout values at xmix_commit.",
+    "remaining_blockers": [
+      "HFB-108 remains blocked.",
+      "Repeated D2H:densit.ro_with_norm_sums and H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device remain the dominant production ownership boundaries.",
+      "Strict row/tail behavior remains near-threshold for Cr50 D1S no-Coulomb."
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 14:03 UTC
+Last updated: 2026-05-17 14:33 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+Latest source-level localization: HFB-818 makes the
+`HFBTHO_GOGNY_XMIX_TRACE` diagnostic source-owner aware. The trace now queries
+`gpu_broyden_last_residual_pair` before host residual reporting, prints
+`dev_iter/dev_n/dev_idx`, and suppresses host `brout` residual scans when the
+current iteration has a valid device Broyden residual stamp. This closes a
+misleading diagnostic path: in the Cr50 D1S no-Coulomb row-27..32 window,
+`dev_iter=iiter`, `device_broyden_owner=T`, and `host_residual_valid=F`, so
+host `brout` at `xmix_commit` is stale/non-authoritative for GPU-owned Broyden
+iterations. Validation: GPU rebuild passes in `0:42.59`, full env-policy tests
+are `210/210`, traced Cr50 D1S no-Coulomb remains `62/62 near_threshold_tail`
+with final-observable diff `3.195419e-08`, and the non-trace production guard
+keeps the deferred-SI path (`broyden.si_mix_packet_deferred`, no
+`broyden.si_max_packet`) with `H2D/D2H=0.795/0.812 MiB` and sustained GPU. This
+is localization instrumentation only, not HFB-108 promotion; the next repair
+target remains the upstream density/local-field fixed-point producer rather
+than stale host residuals at xmix. Evidence:
+`metadata/hfb818_xmix_device_owner_trace.json`.
+
 Latest source-level cleanup: HFB-816 parallelizes the shared-cache fill inside
 the guarded finite-temperature D1S fused static-observable plus ALambda packet.
 Each thread now loads its `pn/eqp/er/dr` entries into shared memory, while

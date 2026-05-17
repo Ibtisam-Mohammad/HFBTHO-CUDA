@@ -1520,7 +1520,7 @@ Contains
     Real(C_Double) :: xmix_device_brout_pre_c, xmix_device_brin_pre_c
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
     Real(pr) :: xmix_before_update, siold_before_update
-    Real(pr) :: xmix_host_residual, xmix_host_abs_residual
+    Real(pr) :: xmix_host_residual, xmix_host_abs_residual, xmix_host_brin_post
     Real(pr) :: hfb355_host_residual, hfb355_host_abs_residual
     Real(pr) :: hfb355_host_brin_at_idx, hfb355_host_brout_minus_brin
     Real(pr) :: trace_prev_etot, trace_delta_etot, trace_delta_n, trace_delta_p, trace_delta_total
@@ -1564,6 +1564,7 @@ Contains
     Logical :: iter_large_d1s_nocoul_source_default, iter_large_hfbdiag_enabled_local
     Logical :: launch_gap_trace_enabled
     Logical :: xmix_trace_enabled
+    Logical :: xmix_host_residual_valid, xmix_device_broyden_owner
     Logical :: fixed_txn_trace_enabled, fixed_txn_trace_active, fixed_txn_scaffold_enabled, fixed_txn_scaffold_active
     Logical :: fixed_txn_input_trace_active
     Logical :: fixed_txn_seed_trace_active
@@ -2827,25 +2828,10 @@ Contains
 	               'xmix_owner=', 'host_policy', 'decision=', Trim(xmix_decision), 'sync_marker=', 'xmix_policy_commit'
 		          Call Flush(6)
 		       End If
-		       If(xmix_trace_enabled .And. iiter >= xmix_trace_start .And. iiter <= xmix_trace_end) Then
+       If(xmix_trace_enabled .And. iiter >= xmix_trace_start .And. iiter <= xmix_trace_end) Then
           xmix_res_n = nhhdim4 + lambdaMax
           If(neck_constraints) xmix_res_n = xmix_res_n + 2
           xmix_res_n = Min(xmix_res_n, Size(brout), Size(brin))
-          xmix_host_idx = 0
-          xmix_host_residual = zero
-          xmix_host_abs_residual = zero
-          If(xmix_res_n > 0) Then
-             xmix_host_idx = 1
-             xmix_host_residual = brout(1)
-             xmix_host_abs_residual = Abs(xmix_host_residual)
-             Do xmix_i = 2, xmix_res_n
-                If(Abs(brout(xmix_i)) > xmix_host_abs_residual) Then
-                   xmix_host_idx = xmix_i
-                   xmix_host_residual = brout(xmix_i)
-                   xmix_host_abs_residual = Abs(xmix_host_residual)
-                End If
-             End Do
-          End If
           xmix_device_valid_c = 0_C_Int
           xmix_device_iter_c = -1_C_Int
           xmix_device_n_c = 0_C_Int
@@ -2859,19 +2845,43 @@ Contains
                xmix_device_idx_c, xmix_device_residual_c, xmix_device_si_c, xmix_device_brout_pre_c, &
                xmix_device_brin_pre_c)
 #endif
-	          Write(*,'(a,1x,a,i0,1x,a,a1,1x,a,a,1x,3(a,i0,1x),13(a,es24.16,1x),4(a,l1,1x))') '[GOGNY_XMIX_TRACE]', &
+          xmix_device_broyden_owner = (Int(xmix_device_valid_c, Kind=ipr) /= 0) .And. &
+               (Int(xmix_device_iter_c, Kind=ipr) == iiter)
+          xmix_host_residual_valid = .Not. xmix_device_broyden_owner
+          xmix_host_idx = 0
+          xmix_host_residual = zero
+          xmix_host_abs_residual = zero
+          xmix_host_brin_post = zero
+          If(xmix_host_residual_valid .And. xmix_res_n > 0) Then
+             xmix_host_idx = 1
+             xmix_host_residual = brout(1)
+             xmix_host_brin_post = brin(1)
+             xmix_host_abs_residual = Abs(xmix_host_residual)
+             Do xmix_i = 2, xmix_res_n
+                If(Abs(brout(xmix_i)) > xmix_host_abs_residual) Then
+                   xmix_host_idx = xmix_i
+                   xmix_host_residual = brout(xmix_i)
+                   xmix_host_brin_post = brin(xmix_i)
+                   xmix_host_abs_residual = Abs(xmix_host_residual)
+                End If
+             End Do
+          End If
+          Write(*,'(a,1x,a,i0,1x,a,a1,1x,a,a,1x,5(a,i0,1x),14(a,es24.16,1x),6(a,l1,1x))') '[GOGNY_XMIX_TRACE]', &
 	               'iter=', iiter, 'bb=', bbroyden, 'decision=', Trim(xmix_decision), &
 	               'host_idx=', xmix_host_idx, 'dev_valid=', Int(xmix_device_valid_c, Kind=ipr), &
+               'dev_iter=', Int(xmix_device_iter_c, Kind=ipr), 'dev_n=', Int(xmix_device_n_c, Kind=ipr), &
                'dev_idx=', Int(xmix_device_idx_c, Kind=ipr), &
                'si=', si, 'siold=', siold_before_update, 'delta_si=', si - siold_before_update, &
                'xmix_before=', xmix_before_update, 'xmix_after=', xmix, 'xmax=', xmax, &
                'host_residual=', xmix_host_residual, 'host_abs_residual=', xmix_host_abs_residual, &
+               'host_brin_post=', xmix_host_brin_post, &
                'dev_residual=', Real(xmix_device_residual_c, Kind=pr), 'dev_si=', Real(xmix_device_si_c, Kind=pr), &
                'dev_brout_pre=', Real(xmix_device_brout_pre_c, Kind=pr), &
                'dev_brin_pre=', Real(xmix_device_brin_pre_c, Kind=pr), &
                'dev_residual_check=', Real(xmix_device_brout_pre_c - xmix_device_brin_pre_c, Kind=pr), &
 	               'brin_ready=', gpu_state_brin_is_ready(), 'fields_device=', gogny_fields_device_authoritative, &
-	               'density_device=', gpu_state_density_buffers_ready(), 'rkak_device=', gpu_state_rkak_is_ready()
+	               'density_device=', gpu_state_density_buffers_ready(), 'rkak_device=', gpu_state_rkak_is_ready(), &
+               'device_broyden_owner=', xmix_device_broyden_owner, 'host_residual_valid=', xmix_host_residual_valid
 		          Call Flush(6)
 		       End If
 	       If(hfb355_decision_trace_enabled .And. (iiter >= hfb355_trace_start) .And. &

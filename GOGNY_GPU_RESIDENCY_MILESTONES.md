@@ -10,6 +10,17 @@ evidence.
 
 Last updated: 2026-05-17
 
+Latest localization update: HFB-818 makes `HFBTHO_GOGNY_XMIX_TRACE`
+device-owner aware. The trace now uses the actual
+`gpu_broyden_last_residual_pair` iteration stamp, prints `dev_iter/dev_n`, and
+marks `host_residual_valid=F` when the current xmix row is using device-owned
+Broyden residuals. Cr50 D1S no-Coulomb traced rows 27..32 show
+`dev_iter=iiter`, `device_broyden_owner=T`, and `host_residual_valid=F`; the
+non-trace guard remains clean at `62/62 near_threshold_tail`, sustained GPU,
+and `H2D/D2H=0.795/0.812 MiB`. This is not HFB-108 promotion, but it removes a
+false first-divergence path through stale host `brout` at xmix. Evidence:
+`metadata/hfb818_xmix_device_owner_trace.json`.
+
 Latest throughput update: HFB-816 parallelizes the shared-cache fill in the
 guarded finite-temperature D1S fused static-observable plus ALambda packet.
 The `pn/eqp/er/dr` cache is now populated by all threads before thread 0
