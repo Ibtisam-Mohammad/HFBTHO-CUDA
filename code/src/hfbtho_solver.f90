@@ -2243,6 +2243,7 @@ Contains
 	               'scalar_owner=', Trim(Merge('device', 'host  ', gpu_state_qp_scalar_metadata_is_ready(1) .And. &
 	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'none'
 	          Call Flush(6)
+	          Call gogny_fixed_point_txn_device_pair_report('iter_begin', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 	       End If
 	       If(fixed_txn_input_trace_active) Then
 	          Block
@@ -2391,6 +2392,7 @@ Contains
 	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', &
 	               Trim(Merge('iter.brin_h2d', 'none         ', fixed_txn_brin_h2d_sync))
 	          Call Flush(6)
+	          Call gogny_fixed_point_txn_device_pair_report('brin_pre_hfbdiag', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 	       End If
 	       If(fixed_txn_input_trace_active) Then
 	          Block
@@ -2496,6 +2498,7 @@ Contains
 	                  'density_owner=', Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
 	                  'sync_marker=', 'hfbdiag_scalar_commit'
 	             Call Flush(6)
+	             Call gogny_fixed_point_txn_device_pair_report('hfbdiag_commit', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 	          End If
 	          If(iter_trace_enabled) Then
 	             Call system_clock(wct_tmp2,countrate,countmax)
@@ -2632,6 +2635,7 @@ Contains
 	               'scalar_owner=', Trim(Merge('device', 'host  ', gpu_state_qp_scalar_metadata_is_ready(1) .And. &
 	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'density_commit'
 	          Call Flush(6)
+	          Call gogny_fixed_point_txn_device_pair_report('density_commit', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 	       End If
 	       If(iter_trace_enabled) Then
 	          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] expect_end', ' iter=', iiter, ' seconds=', time_expect
@@ -2689,6 +2693,7 @@ Contains
 	               'scalar_owner=', Trim(Merge('device', 'host  ', gpu_state_qp_scalar_metadata_is_ready(1) .And. &
 	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'field_commit'
 	          Call Flush(6)
+	          Call gogny_fixed_point_txn_device_pair_report('field_commit', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 	       End If
 	       If(iter_trace_enabled) Then
 	          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] field_end', ' iter=', iiter, ' seconds=', time_field
@@ -2768,6 +2773,7 @@ Contains
 	               'scalar_owner=', Trim(Merge('device', 'host  ', gpu_state_qp_scalar_metadata_is_ready(1) .And. &
 	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'broyden_commit'
 	          Call Flush(6)
+	          Call gogny_fixed_point_txn_device_pair_report('gamdel_broyden_commit', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 	       End If
 	       If(iter_trace_enabled) Then
 	          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] gamdel_end', ' iter=', iiter, ' seconds=', time_gamdel
@@ -2827,6 +2833,7 @@ Contains
 	               'field_owner=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
 	               'xmix_owner=', 'host_policy', 'decision=', Trim(xmix_decision), 'sync_marker=', 'xmix_policy_commit'
 		          Call Flush(6)
+		          Call gogny_fixed_point_txn_device_pair_report('xmix_commit', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 		       End If
        If(xmix_trace_enabled .And. iiter >= xmix_trace_start .And. iiter <= xmix_trace_end) Then
           xmix_res_n = nhhdim4 + lambdaMax
@@ -3045,6 +3052,7 @@ Contains
 	               'scalar_owner=', Trim(Merge('device', 'host  ', gpu_state_qp_scalar_metadata_is_ready(1) .And. &
 	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'transaction_commit'
 	          Call Flush(6)
+	          Call gogny_fixed_point_txn_device_pair_report('transaction_end', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
 	          If(fixed_txn_scaffold_active) Call fixed_point_txn_finish(iiter)
 	       End If
 	       Call gpu_transfer_audit_report_iteration(iiter)
@@ -20065,6 +20073,98 @@ Contains
     End If
 
   End Subroutine gamdel
+  !=======================================================================
+  !> Report the resident device pair for a fixed-point transaction lane.
+  !>
+  !> The main fixed-point transaction trace prints the host brin/brout mirrors.
+  !> In GPU-owned iterations those mirrors can be stale, so this companion
+  !> trace reads the selected resident device lane and carries the Broyden
+  !> residual stamp needed to decide which value is authoritative.
+  !=======================================================================
+  Subroutine gogny_fixed_point_txn_device_pair_report(stage, iteration, idx, res_n)
+    Use HFBTHO, Only : Main_State, brin, brout, si, siold, xmix, bbroyden
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_density_buffers_ready, &
+         gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, gpu_state_rkak_is_ready
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h, gpu_broyden_last_residual_pair
+    Use Iso_C_Binding, Only : C_Associated, C_Int, C_Double
+#endif
+
+    Character(*), Intent(In) :: stage
+    Integer(ipr), Intent(In) :: iteration, idx, res_n
+
+    Real(pr) :: device_brin(1), device_brout(1)
+    Logical :: device_brin_valid, device_brout_valid
+    Integer(ipr) :: dev_valid, dev_iter, dev_n, dev_idx
+    Real(pr) :: dev_residual, dev_si, dev_brout_pre, dev_brin_pre
+#if(USE_GPU==1)
+    Integer(C_Int) :: c_valid, c_iter, c_n, c_idx
+    Real(C_Double) :: c_residual, c_si, c_brout_pre, c_brin_pre
+#endif
+
+    If(idx < 1 .Or. idx > Min(Size(brin), Size(brout), res_n)) Return
+
+    device_brin = zero
+    device_brout = zero
+    device_brin_valid = .False.
+    device_brout_valid = .False.
+    dev_valid = 0
+    dev_iter = -1
+    dev_n = 0
+    dev_idx = 0
+    dev_residual = zero
+    dev_si = zero
+    dev_brout_pre = zero
+    dev_brin_pre = zero
+#if(USE_GPU==1)
+    If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+       Call gpu_get_vector_segment_d2h(Int(idx - 1, C_Int), 1_C_Int, Main_State%d_brin, device_brin)
+       device_brin_valid = .True.
+    End If
+    If(C_Associated(Main_State%d_brout)) Then
+       Call gpu_get_vector_segment_d2h(Int(idx - 1, C_Int), 1_C_Int, Main_State%d_brout, device_brout)
+       device_brout_valid = .True.
+    End If
+    c_valid = 0_C_Int
+    c_iter = -1_C_Int
+    c_n = 0_C_Int
+    c_idx = 0_C_Int
+    c_residual = 0.0_C_Double
+    c_si = 0.0_C_Double
+    c_brout_pre = 0.0_C_Double
+    c_brin_pre = 0.0_C_Double
+    Call gpu_broyden_last_residual_pair(c_valid, c_iter, c_n, c_idx, c_residual, c_si, c_brout_pre, c_brin_pre)
+    dev_valid = Int(c_valid, Kind=ipr)
+    dev_iter = Int(c_iter, Kind=ipr)
+    dev_n = Int(c_n, Kind=ipr)
+    dev_idx = Int(c_idx, Kind=ipr)
+    dev_residual = Real(c_residual, Kind=pr)
+    dev_si = Real(c_si, Kind=pr)
+    dev_brout_pre = Real(c_brout_pre, Kind=pr)
+    dev_brin_pre = Real(c_brin_pre, Kind=pr)
+#endif
+
+    Write(*,'(a,1x,a,a,1x,7(a,i0,1x),9(a,l1,1x),14(a,es24.16,1x),2(a,a,1x))') &
+         '[GOGNY_FIXED_POINT_TXN_DEVICE_PAIR]', 'stage=', Trim(stage), &
+         'iter=', iteration, 'idx=', idx, 'res_n=', res_n, &
+         'dev_valid=', dev_valid, 'dev_iter=', dev_iter, 'dev_n=', dev_n, 'dev_idx=', dev_idx, &
+         'brin_ready=', gpu_state_brin_is_ready(), 'device_brin_valid=', device_brin_valid, &
+         'device_brout_valid=', device_brout_valid, 'rkak_ready=', gpu_state_rkak_is_ready(), &
+         'density_ready=', gpu_state_density_buffers_ready(), &
+         'qp_n_ready=', gpu_state_qp_is_ready(1), 'qp_p_ready=', gpu_state_qp_is_ready(2), &
+         'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
+         'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
+         'host_brin_idx=', brin(idx), 'host_brout_idx=', brout(idx), &
+         'host_residual_idx=', brout(idx) - brin(idx), &
+         'device_brin_idx=', device_brin(1), 'device_brout_idx=', device_brout(1), &
+         'device_residual_idx=', device_brout(1) - device_brin(1), &
+         'dev_residual=', dev_residual, 'dev_si=', dev_si, &
+         'dev_brout_pre=', dev_brout_pre, 'dev_brin_pre=', dev_brin_pre, &
+         'dev_residual_check=', dev_brout_pre - dev_brin_pre, &
+         'si=', si, 'siold=', siold, 'xmix=', xmix, &
+         'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE'
+    Call Flush(6)
+  End Subroutine gogny_fixed_point_txn_device_pair_report
   !=======================================================================
   !> Trace the previous-epoch next-brin seed at the Broyden/xmix boundary.
   !>

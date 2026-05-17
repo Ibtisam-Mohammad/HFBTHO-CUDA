@@ -10,7 +10,26 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest localization update: HFB-818 makes `HFBTHO_GOGNY_XMIX_TRACE`
+Latest localization update: HFB-819 adds full-stage
+`GOGNY_FIXED_POINT_TXN_DEVICE_PAIR` companion rows under the existing
+`HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE` gate. The helper reads the
+selected resident device `brin/brout` lane and the
+`gpu_broyden_last_residual_pair` stamp for `iter_begin`,
+`brin_pre_hfbdiag`, `hfbdiag_commit`, `density_commit`, `field_commit`,
+`gamdel_broyden_commit`, `xmix_commit`, and `transaction_end`. Cr50 D1S
+no-Coulomb rows 29..31 now show the GPU host mirrors are stale
+(`host_brin_idx=-40.292...`, `host_brout_idx=0`) while resident device
+values carry the authoritative residuals. CPU resets xmix at iterations 29
+and 30 from residuals `3.659e-09` and `6.757e-09`; GPU increases from device
+residuals `2.619e-09` and `1.297e-09`, then resets at iteration 31 from
+`2.752e-08`. The no-trace guard remains unchanged at `62/62
+near_threshold_tail`, final-observable diff `3.195419e-08`, sustained GPU,
+and `H2D/D2H=0.795/0.812 MiB`, with no fixed-point trace markers. This is
+localization instrumentation only; HFB-108 remains blocked by the upstream
+density/HFBdiag/local-field fixed-point producer. Evidence:
+`metadata/hfb819_fixed_txn_device_pair_trace.json`.
+
+Previous localization update: HFB-818 makes `HFBTHO_GOGNY_XMIX_TRACE`
 device-owner aware. The trace now uses the actual
 `gpu_broyden_last_residual_pair` iteration stamp, prints `dev_iter/dev_n`, and
 marks `host_residual_valid=F` when the current xmix row is using device-owned

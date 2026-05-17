@@ -1,0 +1,135 @@
+{
+  "id": "HFB-819",
+  "title": "Report device-owned fixed-point transaction pairs",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "status": "accepted_localization_instrumentation",
+  "summary": {
+    "problem": "The fixed-point transaction trace printed host brin/brout mirrors at stages where the GPU path can make resident device brin/brout and the device Broyden residual stamp authoritative. This allowed stale host mirrors to be mistaken for the source of the D1S no-Coulomb row-tail split.",
+    "source_change": "code/src/hfbtho_solver.f90 adds a trace-gated gogny_fixed_point_txn_device_pair_report helper. Under HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE it reads the selected resident d_brin/d_brout lane, records gpu_broyden_last_residual_pair, and emits GOGNY_FIXED_POINT_TXN_DEVICE_PAIR companion rows for iter_begin, brin_pre_hfbdiag, hfbdiag_commit, density_commit, field_commit, gamdel_broyden_commit, xmix_commit, and transaction_end.",
+    "physics_scope": "Diagnostic-only. No HFBdiag arithmetic, density construction, finite-range field calculation, Broyden update, xmix policy, stopping condition, or production transfer path is changed.",
+    "publication_scope": "This does not promote HFB-108. It prevents stale host mirrors from being used as proof of a wrong source owner while localizing the remaining Cr50 D1S no-Coulomb near-threshold tail."
+  },
+  "validation": {
+    "build": {
+      "command": "git diff --check && /usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "pass",
+      "elapsed_wall": "0:52.77",
+      "max_rss_kb": 674188
+    },
+    "unit_tests": {
+      "command": "/usr/bin/time -v env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": "210/210",
+      "elapsed_wall": "0:03.69",
+      "max_rss_kb": 24956
+    },
+    "cpu_trace_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode cpu-gogny --output-root audit_runs/hfb819_txn_device_pair_fullstage_cpu_20260517 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1",
+      "result": "pass",
+      "elapsed_tool": "6.5s",
+      "elapsed_wall": "0:07.98",
+      "run_dir": "audit_runs/hfb819_txn_device_pair_fullstage_cpu_20260517/cpu-gogny/cr50_d1s_n08_nocoul_data",
+      "rows": "62/0",
+      "row_status": "no_reference",
+      "gpu_shape": "bursty",
+      "transfer_totals_mib": {
+        "h2d": 0.0,
+        "d2h": 0.0
+      },
+      "trace_counts": {
+        "iter_begin": 3,
+        "brin_pre_hfbdiag": 3,
+        "hfbdiag_commit": 6,
+        "density_commit": 3,
+        "field_commit": 3,
+        "gamdel_broyden_commit": 3,
+        "xmix_commit": 3,
+        "transaction_end": 3
+      }
+    },
+    "gpu_trace_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb819_txn_device_pair_fullstage_gpu_20260517 --reference-root audit_runs/hfb819_txn_device_pair_fullstage_cpu_20260517/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1",
+      "result": "pass",
+      "elapsed_tool": "12.0s",
+      "elapsed_wall": "0:14.68",
+      "run_dir": "audit_runs/hfb819_txn_device_pair_fullstage_gpu_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": "3.195419e-08",
+      "energy_diff": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.7,
+      "gpu_mean_util_pct": 71.5,
+      "gpu_max_util_pct": 84,
+      "transfer_totals_mib": {
+        "h2d": 0.795,
+        "d2h": 0.812
+      },
+      "trace_counts": {
+        "iter_begin": 3,
+        "brin_pre_hfbdiag": 3,
+        "hfbdiag_commit": 6,
+        "density_commit": 3,
+        "field_commit": 3,
+        "gamdel_broyden_commit": 3,
+        "xmix_commit": 3,
+        "transaction_end": 3
+      }
+    },
+    "production_guard_run": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb819_txn_device_pair_fullstage_guard_20260517 --reference-root audit_runs/hfb819_txn_device_pair_fullstage_cpu_20260517/cpu-gogny --timeout-sec 300 --sample-interval 0.25",
+      "result": "pass",
+      "elapsed_tool": "11.7s",
+      "elapsed_wall": "0:14.83",
+      "run_dir": "audit_runs/hfb819_txn_device_pair_fullstage_guard_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail",
+      "final_observable_diff": "3.195419e-08",
+      "energy_diff": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.0,
+      "gpu_mean_util_pct": 69.5,
+      "gpu_max_util_pct": 83,
+      "gpu_memory_mib": {
+        "min": 3374,
+        "max": 4198,
+        "delta": 824
+      },
+      "transfer_totals_mib": {
+        "h2d": 0.795,
+        "d2h": 0.812
+      },
+      "transfer_time_sec": 0.217473,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:30x/0.733 MiB/0.101257 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.732 MiB/0.001000 s",
+        "H2D:gamdel.brin_cpu_mix:1x/0.041 MiB/0.000000 s",
+        "D2H:hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet:931x/0.036 MiB/0.063546 s",
+        "D2H:broyden.si_mix_packet_deferred:60x/0.002 MiB/0.005325 s"
+      ],
+      "production_trace_marker_scan": "no GOGNY_FIXED_POINT_TXN or GOGNY_FIXED_POINT_TXN_DEVICE_PAIR markers",
+      "fatal_marker_scan": "no CUDA/cuSOLVER/fatal/NaN/STOP/Traceback markers found"
+    }
+  },
+  "trace_observations": [
+    "The CPU trace emits companion rows at all expected stages. In CPU mode dev_valid=0 and the device pair is only a mirror of the host brin lane; no device Broyden residual stamp exists.",
+    "The GPU trace emits companion rows at all expected stages. In GPU-owned stages dev_valid=1 and dev_iter follows the current or previous resident Broyden stamp, while host_brin_idx remains stale at -4.0292781133968333E+01 and host_brout_idx remains 0 for the traced lane.",
+    "At iteration 29 gamdel/xmix, CPU host residual is 3.6590037666428543E-09 while GPU device residual is 2.6194371116616821E-09 with dev_iter=29 and dev_idx=1.",
+    "At iteration 30 gamdel/xmix, CPU host residual is 6.7572472062238376E-09 while GPU device residual is 1.2970531315659173E-09 with dev_iter=30 and dev_idx=328.",
+    "At iteration 31 gamdel/xmix, CPU host residual is 5.7548703580323490E-09 while GPU device residual is 2.7520627554622479E-08 with dev_iter=31 and dev_idx=1.",
+    "The xmix decisions follow those residuals: CPU resets at iterations 29 and 30, while GPU increases at iterations 29 and 30 and resets at iteration 31. This is downstream behavior, not an xmix-local bug."
+  ],
+  "conclusion": {
+    "accepted": true,
+    "why": "The diagnostic exposes authoritative device brin/brout and Broyden residual stamps for every fixed-point stage that previously printed host-only mirrors, and the no-trace production guard is unchanged.",
+    "next_debug_target": "The first source repair should target the upstream resident density/HFBdiag/local-field fixed-point producer that creates the device residual trajectory before xmix, not host brout mirrors or local xmix policy.",
+    "remaining_blockers": [
+      "HFB-108 remains blocked.",
+      "Cr50 D1S no-Coulomb remains near_threshold_tail at 62/62 rows with first mismatch at row 30.",
+      "Repeated D2H:densit.ro_with_norm_sums and H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device remain the dominant production ownership boundaries."
+    ]
+  }
+}

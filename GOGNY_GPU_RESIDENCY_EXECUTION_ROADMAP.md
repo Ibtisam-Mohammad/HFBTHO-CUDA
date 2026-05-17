@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level localization: HFB-818 makes the
+Latest source-level localization: HFB-819 adds trace-gated
+`GOGNY_FIXED_POINT_TXN_DEVICE_PAIR` companion rows for the fixed-point
+transaction stages that previously printed host-only `brin/brout` mirrors:
+`iter_begin`, `brin_pre_hfbdiag`, `hfbdiag_commit`, `density_commit`,
+`field_commit`, `gamdel_broyden_commit`, `xmix_commit`, and
+`transaction_end`. Validation: GPU rebuild passes in `0:52.77`, full
+env-policy tests are `210/210`, a Cr50 D1S no-Coulomb CPU trace completes in
+`6.5s`, the matching GPU trace remains `62/62 near_threshold_tail` with
+final-observable diff `3.195419e-08`, and the no-trace production guard keeps
+the same sustained GPU behavior and `H2D/D2H=0.795/0.812 MiB` with no
+fixed-point markers. The trace shows host mirrors are stale in GPU-owned
+iterations (`host_brin_idx=-40.292...`, `host_brout_idx=0`), while resident
+device residual stamps drive the xmix trajectory. CPU residuals at iterations
+29 and 30 are `3.659e-09` and `6.757e-09`; GPU device residuals are
+`2.619e-09` and `1.297e-09`, so the xmix split is downstream of the resident
+fixed-point producer. This is localization instrumentation only, not HFB-108
+promotion; the next repair target remains the upstream
+density/HFBdiag/local-field producer. Evidence:
+`metadata/hfb819_fixed_txn_device_pair_trace.json`.
+
+Previous source-level localization: HFB-818 makes the
 `HFBTHO_GOGNY_XMIX_TRACE` diagnostic source-owner aware. The trace now queries
 `gpu_broyden_last_residual_pair` before host residual reporting, prints
 `dev_iter/dev_n/dev_idx`, and suppresses host `brout` residual scans when the
