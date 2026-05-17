@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-796 extends the accepted small-D1S no-Coulomb
+Latest compact update: HFB-797 specializes the accepted small-D1S
+no-Coulomb ro-only/spin-device density producer for the zero-temperature,
+unblocked V-only case. Under the existing `local_ro_dj_only` guard, with
+temperature off and no blocked state, U amplitudes cannot contribute to
+`ro/dj/tau/dro`, so the CUDA kernel returns through a dedicated V-only path and
+leaves the original U-capable path intact for thermal, blocking, and
+non-ro-only modes. Cr50 D1S no-Coulomb remains solver-clean against the HFB-778
+CPU reference (`62/62`, known `near_threshold_tail`, final-observable diff
+`3.195419e-08`) and row-file identical to HFB-796/HFB-790. The repeat audit
+lowers `densit.ro_with_norm_sums` from HFB-796 `0.310037 s` to `0.297975 s`
+and total audited transfer time from `0.416517 s` to `0.409852 s`; wall time
+is not claimed as improved. The neighboring Cr50 D1S `icou=-4` guard remains
+clean (`45/45`) and row-identical to HFB-786. This is small but real
+density-producer throughput progress; the first-30 density mirror and
+CPU-field upload still block HFB-108. Evidence:
+`metadata/hfb797_ro_only_density_v_only_specialization.json`.
+
+Previous compact update: HFB-796 extends the accepted small-D1S no-Coulomb
 ro-only/spin-device density cleanup from normalization to the density producer
 itself. Under a strict zero-coupling guard (`Ctau`, `CrDr`, `Cnrho`, `Cjdr`,
 `CJ`, and local pairing inactive), the CUDA density kernel still accumulates

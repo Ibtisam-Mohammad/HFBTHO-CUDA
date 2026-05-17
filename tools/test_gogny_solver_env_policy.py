@@ -2774,6 +2774,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Merge(1_C_Int, 0_C_Int, local_ro_dj_density_active)", densit)
         self.assertIn("local_ro_dj_only", bridge)
         self.assertIn("int local_ro_dj_only", kernels)
+        self.assertIn("const bool skip_u_terms = (local_ro_dj_only != 0) && (switch_temp == 0) && (blocked_k0 <= 0);", densit_body)
+        self.assertIn("if (skip_u_terms) {", densit_body)
+        v_only_body = densit_body.split("if (skip_u_terms) {", 1)[1].split("// [RESET]", 1)[0]
+        normal_body = densit_body.split("// [RESET]", 1)[1]
+        self.assertIn("double val_v = d_RVqp[rv_idx];", v_only_body)
+        self.assertIn("my_troihil += temp2;", v_only_body)
+        self.assertIn("my_tdjihil += term_v_j;", v_only_body)
+        self.assertIn("out.ro = my_troihil;", v_only_body)
+        self.assertIn("return out;", v_only_body)
+        self.assertNotIn("d_RUqp", v_only_body)
+        self.assertNotIn("sum_pf", v_only_body)
+        self.assertIn("double val_u = d_RUqp[rv_idx];", normal_body)
         self.assertIn("if (!local_ro_dj_only)", densit_body)
         self.assertIn("atomicAdd(&d_ro[ihil + offset], acc.ro);", accumulate_body)
         inactive_atomic_block = accumulate_body.split("if (!local_ro_dj_only)", 1)[1]

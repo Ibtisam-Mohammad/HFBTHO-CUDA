@@ -1,0 +1,122 @@
+{
+  "issue": "HFB-797",
+  "title": "Specialize ro-only zero-temperature density accumulation to skip unused U amplitudes",
+  "date_utc": "2026-05-17",
+  "classification": "accepted source-level density-producer performance progress",
+  "summary": "The accepted small-D1S no-Coulomb ro-only/spin-device density producer now takes an early V-only CUDA path when local_ro_dj_only is active, temperature is off, and no blocked state is present. In this envelope, U amplitudes do not contribute to ro, dj, tau, or dro; local pairing/spin-gradient components are already inactive under HFB-796. The normal U-capable path remains unchanged for thermal, blocking, and non-ro-only density modes.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu adds a skip_u_terms guard and an early V-only density accumulation path inside densit_compute_body.",
+    "tools/test_gogny_solver_env_policy.py extends the ro-only spin-density policy test to require that the V-only block contains no d_RUqp or sum_pf* use and that the normal path still uses d_RUqp."
+  ],
+  "rejected_subprobes": [
+    {
+      "name": "C-side pinned staging for density mirror D2H",
+      "result": "reverted",
+      "reason": "The Fortran density mirror host packet is already allocated with gpu_allocate_pinned_double; the C-side staging added a second host copy and was not a clean residency improvement."
+    },
+    {
+      "name": "zero-temperature static ALambda shared invariant cache",
+      "result": "reverted",
+      "reason": "The eager cache worsened wall time; the lazy cache changed strict rows to 57/62 for Cr50 D1S no-Coulomb, so it was not physics-preserving."
+    },
+    {
+      "name": "branchy in-loop U skip",
+      "result": "replaced",
+      "reason": "The physics was clean but the runtime branch inside the hottest basis loop worsened densit.ro_with_norm_sums to about 0.333 s."
+    }
+  ],
+  "validation": {
+    "focused_policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_ro_only_spin_density_skips_inactive_local_accumulation tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_density_mirror_ro_only_spin_skips_inactive_local_normalization",
+      "result": "2 tests OK",
+      "elapsed": "0:00.26",
+      "maxrss_kb": 32384
+    },
+    "full_policy_suite": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "205 tests OK",
+      "elapsed": "0:03.06",
+      "maxrss_kb": 25476
+    },
+    "gpu_build": {
+      "command": "make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:25.58",
+      "maxrss_kb": 678504,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(2458): variable iz_abdc unused"
+      ]
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "cr50_d1s_n08_nocoul_data_repeat": {
+      "root": "audit_runs/hfb797_ro_only_density_v_only_specialized_nocoul_repeat_20260517",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb796_repeat": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.409852,
+      "top_transfer": "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.297975 s",
+      "densit_ro_with_norm_sums_sec": 0.297975,
+      "solver_elapsed_sec": 11.3,
+      "fatal_marker_scan": "clean"
+    },
+    "cr50_d1s_n08_icou_m4_guard": {
+      "root": "audit_runs/hfb797_ro_only_density_v_only_specialized_icoum4_guard_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb786": 0,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.039,
+      "d2h_mib": 1.098,
+      "transfer_time_sec": 0.576651,
+      "fatal_marker_scan": "clean"
+    }
+  },
+  "performance_delta_vs_hfb796_repeat": {
+    "baseline_root": "audit_runs/hfb796_ro_only_local_density_skip_repeat_20260517",
+    "densit_ro_with_norm_sums_sec": {
+      "baseline": 0.310037,
+      "current": 0.297975,
+      "delta_sec": -0.012062,
+      "improvement_pct": 3.890503
+    },
+    "transfer_time_sec": {
+      "baseline": 0.416517,
+      "current": 0.409852,
+      "delta_sec": -0.006665,
+      "improvement_pct": 1.600173
+    },
+    "solver_elapsed_sec": {
+      "baseline": 10.9,
+      "current": 11.3,
+      "delta_sec": 0.4,
+      "improvement_pct": -3.669725
+    }
+  },
+  "limitations": [
+    "This is a density-producer throughput cleanup only; it does not remove the first-30 density D2H mirror or compact CPU-field H2D upload.",
+    "The V-only path is intentionally disabled for finite temperature, blocking, and non-ro-only density modes.",
+    "Overall wall time remains noisy and did not improve on the repeat audit; the accepted gain is the measured reduction in the dominant density synchronization wait."
+  ],
+  "next_steps": [
+    "Do not retry ALambda shared-cache rewrites without first adding iteration-count evidence and row-stability diagnostics.",
+    "The next material residency target remains the first-30 D1S density/local-field authority boundary.",
+    "Keep the compact field upload source-authority labels in any future promotion evidence; field_source=cpu_field_h2d remains the HFB-108 blocker."
+  ]
+}

@@ -8983,6 +8983,7 @@ __device__ DensitAccum densit_compute_body(
     if (d_blocked_k0 != nullptr) {
         blocked_k0 = d_blocked_k0[ib_idx + bit_offset];
     }
+    const bool skip_u_terms = (local_ro_dj_only != 0) && (switch_temp == 0) && (blocked_k0 <= 0);
     
     // Safety check for imen
     if (imen <= 0) return out;
@@ -9000,6 +9001,78 @@ __device__ DensitAccum densit_compute_body(
     double my_tszfiihil = 0.0;
     double my_tnablarihil = 0.0;
     double my_tnablazihil = 0.0;
+
+    if (skip_u_terms) {
+        for (int K_local = tid; K_local < imen; K_local += k_stride) {
+            int K_global = k1 + K_local;
+            int kpwi_val = d_kpwi[K_global - 1];
+
+            double sum_fiu = 0.0, sum_fid = 0.0;
+            double sum_fir = 0.0, sum_fidr = 0.0;
+            double sum_fiz = 0.0, sum_fidz = 0.0;
+            double sum_fiud2 = 0.0, sum_fidd2 = 0.0;
+
+            for (int I = 1; I <= ND; I++) {
+                int JA = IM + I;
+                int nsa_val = d_ns[JA - 1];
+
+                long long qhla_idx = (JA - 1) + (long long)qhla_stride * ihil;
+                long long qhla_max = (long long)qhla_stride * nghl;
+                if (qhla_idx < 0 || qhla_idx >= qhla_max) {
+                    printf("[GPU_ERROR] QHLA OOB: JA=%d, ihil=%d, idx=%lld, max=%lld\n", JA, ihil, qhla_idx, qhla_max);
+                    continue;
+                }
+
+                double qhla = d_QHLA[qhla_idx];
+                if (isnan(qhla)) {
+                    printf("[GPU_ERROR] NaN in QHLA at idx %lld (JA=%d, ihil=%d)\n", qhla_idx, JA, ihil);
+                }
+                double fi2d = d_FI2D[qhla_idx];
+                double fi1r = d_FI1R[qhla_idx];
+                double fi1z = d_FI1Z[qhla_idx];
+
+                long long rv_idx = (long long)kpwi_val + (I-1);
+                if (rv_idx >= 0 && rv_idx < rv_max) {
+                    __ldg(&d_RVqp[rv_idx]);
+                    double val_v = d_RVqp[rv_idx];
+                    if (isnan(val_v)) {
+                        printf("[GPU_ERROR] NaN in RV at idx %lld (K=%d)\n", rv_idx, kpwi_val);
+                    }
+
+                    if (nsa_val > 0) {
+                        sum_fiu += qhla * val_v;
+                        sum_fiud2 += fi2d * val_v;
+                        sum_fir   += fi1r * val_v;
+                        sum_fiz   += fi1z * val_v;
+                    } else {
+                        sum_fid += qhla * val_v;
+                        sum_fidd2 += fi2d * val_v;
+                        sum_fidr  += fi1r * val_v;
+                        sum_fidz  += fi1z * val_v;
+                    }
+                }
+            }
+
+            double temp2 = sum_fiu*sum_fiu + sum_fid*sum_fid;
+            my_troihil += temp2;
+
+            double term_v_j = (sum_fir *sum_fidz -sum_fidr *sum_fiz +xlamy*sum_fiu *(sum_fir -sum_fidz) -xlapy*sum_fid *(sum_fidr +sum_fiz));
+            my_tdjihil += term_v_j;
+
+            double tw_t = sum_fir*sum_fir + sum_fidr*sum_fidr + sum_fiz*sum_fiz + sum_fidz*sum_fidz;
+            double temp4 = xlamy2*sum_fiu*sum_fiu + xlapy2*sum_fid*sum_fid + tw_t;
+            my_ttauihil += temp4;
+
+            double temp5 = sum_fiu*sum_fiud2 + sum_fid*sum_fidd2 + tw_t;
+            my_tdroihil += temp5;
+        }
+
+        out.ro = my_troihil;
+        out.dj = my_tdjihil;
+        out.tau = my_ttauihil;
+        out.dro = my_tdroihil;
+        return out;
+    }
 
 // [RESET] Clean working version without complex accumulation refactoring
 // Loop over K states handled by this thread

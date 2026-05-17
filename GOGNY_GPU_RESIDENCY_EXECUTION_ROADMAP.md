@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S no-Coulomb density-producer increment: HFB-796 keeps the accepted
+Latest D1S no-Coulomb density-producer increment: HFB-797 adds a strict
+V-only specialization inside the accepted small-D1S ro-only/spin-device density
+producer. When `local_ro_dj_only` is active, temperature is off, and no blocked
+state is present, U amplitudes are physically inactive for `ro/dj/tau/dro`, so
+the CUDA density producer now returns through a dedicated V-only path before
+the normal U-capable accumulation. Thermal, blocking, and non-ro-only paths
+still use the original U-capable code. Cr50 D1S no-Coulomb remains `62/62`
+against the HFB-778 CPU reference, row-file identical to HFB-796/HFB-790, final
+observable diff `3.195419e-08`, sustained GPU, and unchanged H2D/D2H
+`0.795/0.812 MiB`. The accepted repeat audit reduces
+`densit.ro_with_norm_sums` from HFB-796 `0.310037 s` to `0.297975 s` and total
+audited transfer time from `0.416517 s` to `0.409852 s`; wall time remains
+noise-limited (`11.3 s`) and is not claimed as improved. Cr50 D1S `icou=-4`
+guard remains `45/45` and row-identical to HFB-786. This is incremental
+density-producer throughput progress, not HFB-108 promotion. Rejected side
+probes in the same work item: C-side pinned density staging, zero-temperature
+ALambda invariant caching, and branchy in-loop U skipping. Evidence:
+`metadata/hfb797_ro_only_density_v_only_specialization.json`.
+
+Previous D1S no-Coulomb density-producer increment: HFB-796 keeps the accepted
 small-D1S ro-only/spin-device CPU-field-authoritative contract but reduces the
 work feeding the dominant `densit.ro_with_norm_sums` synchronization point.
 When the active local Gogny couplings make `aka`, gradients, and spin-density
