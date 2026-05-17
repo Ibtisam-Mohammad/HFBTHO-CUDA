@@ -10,7 +10,28 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-852 adds dynamic residual-max lane
+Latest D1S source-level update: HFB-853 repairs the default-off HFB524
+finite-range increment trace so it emits under its own switch rather than
+depending on broad HFB494 stage-point printing. The source now keeps
+host/device selected-point collection active for
+`HFBTHO_HFB524_GOGNY_INCREMENT_TRACE` and calls
+`hfb524_gogny_increment_trace_point` before the HFB494 print gate. GPU rebuild
+passes in `1:10.07`, policy is `227/227`, env-switch registry is `6/6`,
+validation hygiene is `26/26`, planner profiles are `11/11`, and
+`git diff --check` was clean before metadata. The default Cr50 D1S `icou=-4`
+HFB491/HFB524 trace remains exact at `45/45` rows with final-observable diff
+`0`, sustained GPU, and `H2D/D2H=1.014/1.044 MiB`; it emits `40` local and
+`42` post-Gogny HFB524 records with zero HFB494 stage-point records. The
+unsafe tail13 discriminator remains non-promotable at `41/45` with
+`near_threshold_tail:first_mismatch=33,row_delta=4` and
+`H2D/D2H=0.062/0.089 MiB`; it emits `40` local and `40` post-Gogny HFB524
+records with zero HFB494 stage-point records. The finite-range/Gogny
+increment cancels local-pack residuals of `O(70-161)` to `O(1e-8)` on traced
+lanes, confirming the next source target is the density/local-field/finite-
+range transaction before Broyden. Evidence:
+`metadata/hfb853_hfb524_own_gate_increment_trace.json`.
+
+Previous D1S source-level update: HFB-852 adds dynamic residual-max lane
 carry-through to the default-off HFB526 Broyden seed/update provenance trace.
 HFB526 now selects the live pre-Broyden residual-max lane on host/device and
 reuses stored pre-stage lanes for post-Broyden update reporting, avoiding the
@@ -2171,6 +2192,24 @@ HFB-629 checklist:
   because they remain near-threshold-tail at `42/45`.
 - [ ] Next source target remains the coherent HFB312 transaction owner, not
   local field formula substitution or Broyden serial-reduction promotion.
+
+HFB-853 checklist:
+
+- [x] Decouple HFB524 finite-range increment records from broad HFB494
+  selected-point printing.
+- [x] Validate that HFB524 emits under only
+  `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE`: default emits `40` local and `42`
+  point records with zero HFB494 records; tail13 emits `40` local and `40`
+  point records with zero HFB494 records.
+- [x] Validate default Cr50 D1S `icou=-4`: `45/45`, final-observable diff
+  `0`, sustained GPU, and `H2D/D2H=1.014/1.044 MiB`.
+- [x] Validate unsafe tail13 remains a rejection: `41/45`,
+  `near_threshold_tail:first_mismatch=33,row_delta=4`, final-observable diff
+  `1.892090e-09`, and `H2D/D2H=0.062/0.089 MiB`.
+- [x] Use HFB524 to expose the finite-range increment as the cancellation of
+  `O(70-161)` local-pack residuals down to `O(1e-8)` post-Gogny residuals.
+- [ ] Next repair must implement or classify a coherent row-safe device owner
+  for the density/local-field/finite-range transaction before Broyden.
 
 HFB-852 checklist:
 

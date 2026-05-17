@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-853",
+  "title": "HFB524 Gogny increment trace owns its diagnostic gate",
+  "created_utc": "2026-05-17T21:57:02Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "3ba326200bef7149984eac4b6751661c646e5e63",
+  "classification": "accepted-diagnostic-blocker-localization",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is a default-off diagnostic source repair that makes the HFB524 finite-range increment trace usable without enabling broad HFB494 stage-point printing.",
+  "source_changes": [
+    "HFB494 host/device selected-point collection now remains active when HFBTHO_HFB524_GOGNY_INCREMENT_TRACE is enabled, even if broad HFB494/HFB525/HFB526 trace printing is disabled.",
+    "hfb524_gogny_increment_trace_point is called before the HFB494 print gate, so HFB524 emits under its own gate rather than depending on hfb494_broyden_stage_points_enabled.",
+    "The solver env-policy regression now requires the HFB524 gate in the selected-point early-return predicate and requires the HFB524 call to precede the HFB494 print gate."
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:10.07",
+    "maxrss_kb": 688740,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check_before_metadata": "clean",
+    "solver_env_policy": "227/227 OK",
+    "env_switch_registry": "6/6 OK",
+    "validation_hygiene": "26/26 OK",
+    "planner_profiles": "11/11 OK"
+  },
+  "runs": {
+    "default_hfb524_own_gate": {
+      "path": "audit_runs/hfb853_default_hfb524_own_gate_31_35_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "git_commit_at_run": "3ba326200bef7149984eac4b6751661c646e5e63",
+      "git_dirty_at_run": true,
+      "executable_sha256": "d429acdcb2a77aefd35b50d229c67780f41519a3655e907a68e68bfc9264e07c",
+      "elapsed_sec": 9.0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_samples": 31,
+      "gpu_active_pct": 96.8,
+      "gpu_active10_pct": 87.1,
+      "gpu_mean_util_pct": 66.9,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": "2782-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 4,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.044,
+      "transfer_time_sec": 0.470472,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB"
+      ],
+      "trace_counts": {
+        "hfb524_local": 40,
+        "hfb524_point": 42,
+        "hfb494_stage_point": 0
+      },
+      "marker_scan": "no fatal/CUDA/cuSOLVER/NaN/segmentation/traceback markers"
+    },
+    "tail13_hfb524_own_gate": {
+      "path": "audit_runs/hfb853_tail13_hfb524_own_gate_31_35_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "git_commit_at_run": "3ba326200bef7149984eac4b6751661c646e5e63",
+      "git_dirty_at_run": true,
+      "executable_sha256": "d429acdcb2a77aefd35b50d229c67780f41519a3655e907a68e68bfc9264e07c",
+      "elapsed_sec": 8.1,
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail:first_mismatch=33,row_delta=4,tail_si=1e-08,final_payload_diff=0",
+      "energy_diff": 0,
+      "final_observable_diff": 1.89209e-09,
+      "gpu_shape": "sustained",
+      "gpu_samples": 23,
+      "gpu_active_pct": 95.7,
+      "gpu_active10_pct": 95.7,
+      "gpu_mean_util_pct": 76.0,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": "2782-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 1,
+      "transfer_h2d_mib": 0.062,
+      "transfer_d2h_mib": 0.089,
+      "transfer_time_sec": 0.275889,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB",
+        "H2D multipole.jx_cache.packet 1x/0.018 MiB"
+      ],
+      "trace_counts": {
+        "hfb524_local": 40,
+        "hfb524_point": 40,
+        "hfb494_stage_point": 0
+      },
+      "marker_scan": "no fatal/CUDA/cuSOLVER/NaN/segmentation/traceback markers"
+    }
+  },
+  "selected_hfb524_observations": {
+    "default": [
+      {
+        "iteration": 31,
+        "idx": 1,
+        "local_residual": 160.97692259116704,
+        "post_residual": 2.4316676672242465e-08,
+        "gogny_increment": -160.97692256685036
+      },
+      {
+        "iteration": 32,
+        "idx": 1,
+        "local_residual": 160.97692258387758,
+        "post_residual": 2.0353162710762263e-08,
+        "gogny_increment": -160.97692256352443
+      },
+      {
+        "iteration": 33,
+        "idx": 328,
+        "local_residual": 141.95037690164145,
+        "post_residual": 1.0466244759754773e-08,
+        "gogny_increment": -141.95037689117521
+      }
+    ],
+    "tail13": [
+      {
+        "iteration": 31,
+        "idx": 1,
+        "local_residual": 160.97692259546454,
+        "post_residual": 2.4489047234510508e-08,
+        "gogny_increment": -160.97692257097549
+      },
+      {
+        "iteration": 32,
+        "idx": 1,
+        "local_residual": 160.97692257884111,
+        "post_residual": 1.7862589629658032e-08,
+        "gogny_increment": -160.97692256097852
+      },
+      {
+        "iteration": 33,
+        "idx": 1018,
+        "local_residual": 96.28748184321455,
+        "post_residual": -2.290973633023441e-09,
+        "gogny_increment": -96.28748184550553
+      },
+      {
+        "iteration": 34,
+        "idx": 326,
+        "local_residual": 141.9909816642589,
+        "post_residual": -9.0735099433914e-09,
+        "gogny_increment": -141.9909816733324
+      },
+      {
+        "iteration": 35,
+        "idx": 1,
+        "local_residual": 160.97692255136508,
+        "post_residual": 6.052275125512097e-09,
+        "gogny_increment": -160.9769225453128
+      }
+    ]
+  },
+  "physics_interpretation": {
+    "answer": "HFB524 now independently exposes the finite-range/Gogny increment that collapses the local-pack residual from O(70-161) to O(1e-8) on the traced lanes. The default path remains row-clean and the low-transfer tail13 path remains row-rejected, so this is diagnostic source progress rather than a promotable residency path.",
+    "blocker_localization": "Together with HFB-852, the evidence places the active split in the density/local-field/finite-range source transaction that creates the post-Gogny/pre-Broyden residual, not in HFB494 print plumbing or Broyden update algebra.",
+    "next_source_target": "Implement or classify a coherent row-safe device owner for the D1S icou=-4 density/local-field/finite-range transaction. Do not promote tail13 and do not add more row-policy or Broyden-only fixes unless new evidence moves the first divergence upstream or downstream."
+  },
+  "promotion_status": "Accepted as default-off diagnostic source repair. Rejected as HFB-108 promotion evidence because tail13 remains near-threshold-tail row-rejected at 41/45."
+}

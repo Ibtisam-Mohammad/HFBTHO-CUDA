@@ -1207,12 +1207,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_hfb524_gogny_increment_trace_is_selected_point_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        hfb494_print_gate = solver.find("If(.Not. hfb494_broyden_stage_points_enabled) Return")
         self.assertIn("HFBTHO_HFB524_GOGNY_INCREMENT_TRACE", solver)
         self.assertIn("HFBTHO_HFB524_GOGNY_INCREMENT_TRACE_EXTRA_IDX", solver)
         self.assertIn("hfb524_gogny_increment_trace_enabled", solver)
         self.assertIn("hfb524_gogny_increment_trace_point", solver)
         self.assertIn("[HFB524_GOGNY_INCREMENT_LOCAL]", solver)
         self.assertIn("[HFB524_GOGNY_INCREMENT_POINT]", solver)
+        self.assertIn("(.Not. hfb524_gogny_increment_trace_enabled())", solver)
+        self.assertNotEqual(hfb494_print_gate, -1)
+        self.assertLess(
+            solver.find("Call hfb524_gogny_increment_trace_point"),
+            hfb494_print_gate,
+        )
         self.assertIn("gogny_increment=", solver)
         self.assertIn("Index(stage, 'after_local_pack') > 0", solver)
         self.assertIn("Index(stage, 'after_gogny') > 0", solver)

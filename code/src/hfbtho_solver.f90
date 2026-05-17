@@ -24874,6 +24874,7 @@ Contains
 			    Integer(ipr) :: points(16), point_count, p, idx, nlocal
 
 			    If((.Not. hfb494_broyden_stage_points_trace_enabled()) .And. &
+			         (.Not. hfb524_gogny_increment_trace_enabled()) .And. &
 			         (.Not. hfb525_brin_provenance_trace_enabled()) .And. &
 			         (.Not. hfb526_broyden_seed_update_trace_enabled())) Return
 			    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
@@ -24909,6 +24910,7 @@ Contains
 #endif
 
 			    If((.Not. hfb494_broyden_stage_points_trace_enabled()) .And. &
+			         (.Not. hfb524_gogny_increment_trace_enabled()) .And. &
 			         (.Not. hfb525_brin_provenance_trace_enabled()) .And. &
 			         (.Not. hfb526_broyden_seed_update_trace_enabled())) Return
 			    If(n <= 0) Return
@@ -25428,6 +25430,8 @@ Contains
 			    Call hfb526_broyden_seed_update_trace_point(iteration, stage, source, n, idx, brout_val, brin_val, &
 			         point_valid, point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, &
 			         Trim(source) == 'gpu')
+			    Call hfb524_gogny_increment_trace_point(iteration, stage, source, n, idx, brout_val, brin_val, &
+			         point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 			    If(.Not. hfb494_broyden_stage_points_enabled) Return
 			    lane = 'constraint'
 			    If(idx <= nhhdim) Then
@@ -25453,8 +25457,6 @@ Contains
 				            'epsi=', epsi, 'xmix=', xmix, 'broyden_label=', bbroyden, &
 				            'owner=', 'stage_point'
 				    End Do
-				    Call hfb524_gogny_increment_trace_point(iteration, stage, source, n, idx, brout_val, brin_val, &
-				         point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 				    If(hfb505_local_pack_source_trace_enabled() .And. point_valid .And. &
 			         idx > 0 .And. idx <= nhhdim2 .And. Index(stage, 'after_local_pack') > 0) Then
 			       source_stage = 'hfb505_' // Trim(source) // '_' // Trim(stage)

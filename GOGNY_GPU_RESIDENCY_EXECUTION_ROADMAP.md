@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 21:46 UTC
+Last updated: 2026-05-17 21:57 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,32 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-852 adds dynamic residual-max
+Latest D1S source-level update: HFB-853 repairs the default-off HFB524
+finite-range increment trace so it emits under its own switch instead of
+requiring broad HFB494 stage-point printing. The selected-point host/device
+collection now honors `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE`, and the HFB524
+increment reporter runs before the HFB494 print gate; the policy regression
+requires both properties. Validation: GPU rebuild passes in `1:10.07` with
+max RSS `688740 KB` and only the known `iz_abdc` CUDA warning,
+`git diff --check` was clean before metadata, policy is `227/227`, env-switch
+registry is `6/6`, validation hygiene is `26/26`, and planner profiles are
+`11/11`. The default Cr50 D1S `icou=-4` HFB491/HFB524 trace remains exact at
+`45/45` rows, final-observable diff `0`, sustained GPU, and
+`H2D/D2H=1.014/1.044 MiB`; it emits `40` local and `42` post-Gogny HFB524
+records with zero HFB494 stage-point records. The unsafe tail13
+mirror-none/device-field trace remains solver-clean but row-rejected at
+`41/45` with `near_threshold_tail:first_mismatch=33,row_delta=4`,
+final-observable diff `1.892090e-09`, sustained GPU, and
+`H2D/D2H=0.062/0.089 MiB`; it emits `40` local and `40` post-Gogny HFB524
+records with zero HFB494 stage-point records. The traced lanes show the
+finite-range/Gogny increment cancelling local-pack residuals of
+`O(70-161)` down to `O(1e-8)` post-Gogny residuals. This sharpens the next
+source target to the density/local-field/finite-range transaction that
+creates the post-Gogny/pre-Broyden residual; do not promote tail13 or
+continue Broyden-only work without contradictory evidence. Evidence:
+`metadata/hfb853_hfb524_own_gate_increment_trace.json`.
+
+Previous D1S source-level update: HFB-852 adds dynamic residual-max
 carry-through to the default-off HFB526 Broyden seed/update provenance trace.
 The trace now computes the live pre-Broyden residual-max lane on host/device
 and appends stored pre-stage lanes to post-Broyden reporting, so the update

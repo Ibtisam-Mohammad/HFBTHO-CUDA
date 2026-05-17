@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-    "latest_issue": "HFB-852",
-    "updated_utc": "2026-05-17T21:46:05Z",
+    "latest_issue": "HFB-853",
+    "updated_utc": "2026-05-17T21:57:02Z",
+    "latest_hfb853_evidence": {
+        "metadata": "metadata/hfb853_hfb524_own_gate_increment_trace.json",
+        "classification": "HFB-853 repairs the default-off HFB524 Gogny increment trace so it emits under its own gate. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",
+        "summary": "HFB-853 keeps HFB494 host/device selected-point collection active when HFBTHO_HFB524_GOGNY_INCREMENT_TRACE is enabled and calls hfb524_gogny_increment_trace_point before the HFB494 print gate, so HFB524 no longer requires broad HFB494 stage-point printing. The policy regression now checks both gate independence and call ordering. GPU rebuild passes in 1:10.07 with max RSS 688740 KB plus the known iz_abdc warning, git diff --check was clean before metadata, policy passes 227/227, env-switch registry passes 6/6, validation hygiene passes 26/26, and planner profiles pass 11/11. The default Cr50 D1S icou=-4 HFB491/HFB524 run remains exact at 45/45 rows, final-observable diff 0, sustained GPU, H2D/D2H 1.014/1.044 MiB, and emits 40 HFB524 local plus 42 HFB524 post-Gogny records with zero HFB494 stage-point records. The unsafe tail13 mirror-none/device-field run remains solver-clean but row-rejected at 41/45 with near_threshold_tail:first_mismatch=33,row_delta=4, final-observable diff 1.892090e-09, sustained GPU, H2D/D2H 0.062/0.089 MiB, and emits 40 HFB524 local plus 40 HFB524 post-Gogny records with zero HFB494 stage-point records. HFB524 shows the finite-range/Gogny increment cancelling O(70-161) local-pack residuals down to O(1e-8) post-Gogny residuals. This sharpens the first-divergence target to the density/local-field/finite-range source transaction before Broyden; tail13 remains rejected as promotion evidence."
+    },
     "latest_hfb852_evidence": {
         "metadata": "metadata/hfb852_dynamic_broyden_provenance.json",
         "classification": "HFB-852 adds dynamic residual-max lane carry-through to default-off HFB526 Broyden seed/update provenance. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",
