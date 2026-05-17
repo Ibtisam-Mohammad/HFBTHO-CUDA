@@ -146,6 +146,11 @@
       "note": "HFB-845 source-default deferred density-normalization publication for the HFB-842/HFB-843/HFB-844 small-D1S icou=-5 resident path; env=0 restores immediate densit.normalize_sums_device_norm_packet synchronization."
     },
     {
+      "pattern": "^HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET$",
+      "status": "promoted-guarded-d1s-limited",
+      "note": "HFB-846 source-default reuse of the HFB-823 no-emin iterative ALambda packet for the HFB-842 through HFB-845 small-D1S icou=-5 resident path; env=0 restores the HFB-820 four-double packet for all icou=-5 calls."
+    },
+    {
       "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
       "status": "production-or-runner-mode",
       "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary, values below 1 disable the guarded hybrid path, and later-than-boundary manual starts are clamped unless the HFB604 unsafe-probe override is explicitly enabled."

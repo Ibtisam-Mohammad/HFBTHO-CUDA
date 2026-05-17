@@ -395,6 +395,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb844_icoum5_final_brin_d2d_enabled = .True.
   Logical, Save :: hfb845_icoum5_deferred_norm_initialized = .False.
   Logical, Save :: hfb845_icoum5_deferred_norm_enabled = .True.
+  Logical, Save :: hfb846_icoum5_noemin_alambda_packet_initialized = .False.
+  Logical, Save :: hfb846_icoum5_noemin_alambda_packet_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
@@ -5041,6 +5043,24 @@ Contains
     Call init_hfb845_icoum5_deferred_norm()
     hfb845_icoum5_deferred_norm_is_enabled = hfb845_icoum5_deferred_norm_enabled
   End Function hfb845_icoum5_deferred_norm_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-846 icou=-5 no-emin ALambda packet probe
+  !=======================================================================
+  Subroutine init_hfb846_icoum5_noemin_alambda_packet()
+    If(hfb846_icoum5_noemin_alambda_packet_initialized) Return
+
+    hfb846_icoum5_noemin_alambda_packet_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET', &
+         hfb846_icoum5_noemin_alambda_packet_enabled)
+    hfb846_icoum5_noemin_alambda_packet_initialized = .True.
+  End Subroutine init_hfb846_icoum5_noemin_alambda_packet
+  !=======================================================================
+  !> True only when icou=-5 iterative ALambda can reuse HFB-823 no-emin packet
+  !=======================================================================
+  Logical Function hfb846_icoum5_noemin_alambda_packet_is_enabled()
+    Call init_hfb846_icoum5_noemin_alambda_packet()
+    hfb846_icoum5_noemin_alambda_packet_is_enabled = hfb846_icoum5_noemin_alambda_packet_enabled
+  End Function hfb846_icoum5_noemin_alambda_packet_is_enabled
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>

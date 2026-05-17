@@ -3224,6 +3224,11 @@ Contains
 	                                           hfb561_icoum4_full_packet_bulk_is_enabled, &
 	                                           hfb562_icoum4_vanishing_packet_bulk_is_enabled, &
 	                                           hfb568_icoum4_final_brin_d2d_is_enabled, &
+	                                           hfb842_icoum5_full_device_field_is_enabled, &
+	                                           hfb843_icoum5_final_mirror_none_is_enabled, &
+	                                           hfb844_icoum5_final_brin_d2d_is_enabled, &
+	                                           hfb845_icoum5_deferred_norm_is_enabled, &
+	                                           hfb846_icoum5_noemin_alambda_packet_is_enabled, &
 	                                           hfb286_icou2_expect_scalar_takeover_is_enabled, &
 	                                           hfb288_icou2_field_takeover_is_enabled, &
 	                                           hfb289_icou2_coulomb_cache_is_enabled, &
@@ -9589,7 +9594,13 @@ Contains
 	                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 	                  (n00 <= 12) .And. (.Not. wel_file_read_attempted) .And. &
 	                  (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
-	                  ((icou == -4) .And. coulomb_gaussian)) .And. &
+	                  ((icou == -4) .And. coulomb_gaussian) .Or. &
+	                  ((icou == -5) .And. coulomb_gaussian .And. &
+	                  hfb842_icoum5_full_device_field_is_enabled() .And. &
+	                  hfb843_icoum5_final_mirror_none_is_enabled() .And. &
+	                  hfb844_icoum5_final_brin_d2d_is_enabled() .And. &
+	                  hfb845_icoum5_deferred_norm_is_enabled() .And. &
+	                  hfb846_icoum5_noemin_alambda_packet_is_enabled())) .And. &
 	                  (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
 	                  (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 	                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)

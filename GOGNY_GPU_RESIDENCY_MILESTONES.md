@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-845 promotes deferred density-normalization
+Latest D1S source-level update: HFB-846 promotes reuse of the existing HFB-823
+no-`emin` iterative ALambda packet for the guarded small-D1S `icou=-5`
+resident path composed from HFB-842/HFB-843/HFB-844/HFB-845. Validation: GPU
+rebuild passes in `1:11.92`, policy is `222/222`, validation hygiene is
+`26/26`, Cr50 D1S `icou=-5` remains exact at `29/29` rows with
+final-observable diff `1.011813e-11`, and the shared Cr50 `icou=-4`
+regression remains `45/45 near_threshold_tail`. Fresh default transfers are
+`H2D/D2H=0.044/0.081 MiB`; opt-out restores `0.044/0.083 MiB` and the old
+`D2H:hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet`
+`330x/0.010 MiB/0.021949 s`, while default reduces that residual HFB-820
+packet to `32x/0.001 MiB/0.001833 s` and carries the eligible calls through
+`D2H:hfb823.qp_static_alambda_zero_temp_sum_al_packet`
+`298x/0.007 MiB/0.021319 s`. Evidence:
+`metadata/hfb846_icoum5_noemin_alambda_packet_default.json`.
+
+Previous D1S source-level update: HFB-845 promotes deferred density-normalization
 publication for the guarded small-D1S `icou=-5` resident path composed from
 HFB-842/HFB-843/HFB-844. Validation: GPU rebuild passes in `1:10.72`, policy
 is `221/221`, validation hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact

@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-846",
+  "title": "Promote guarded icou=-5 no-emin iterative ALambda packet reuse",
+  "created_utc": "2026-05-17T20:10:56Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "1ea110153c9bc2d025744e529fcbfdc2afe3518d",
+  "classification": "accepted-branch-local-residency-cleanup",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is restricted to the guarded even-even zero-temperature D1S Coulomb-Gaussian icou=-5 n00<=12 envelope already promoted by HFB-842, HFB-843, HFB-844, and HFB-845.",
+  "source_changes": [
+    "Added HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET as a guarded source-default switch with env=0 opt-out.",
+    "Extended zero_temp_static_alambda_noemin_allowed to include icou=-5 only when HFB-842, HFB-843, HFB-844, HFB-845, and HFB-846 gates are enabled.",
+    "Reused gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata for eligible kindhfb>=0 zero-temperature D1S icou=-5 calls, setting gpu_emin from eqpmin(it) and gpu_alnorm to zero as in the HFB-823 no-emin contract.",
+    "Updated solver environment policy/tests so the switch is promoted-guarded-d1s-limited."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -5,
+    "n00_max": 12,
+    "requires_finite_range": true,
+    "requires_coulomb_gaussian": true,
+    "requires_zero_temperature": true,
+    "requires_even_even": true,
+    "requires_hfb842_device_field": true,
+    "requires_hfb843_final_mirror_none": true,
+    "requires_hfb844_final_brin_d2d": true,
+    "requires_hfb845_deferred_norm": true,
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "blocking",
+      "constraints",
+      "projection",
+      "canonical wavefunction output",
+      "Lipkin-Nogami fitting",
+      "collective inertia",
+      "fission fragments"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:11.92",
+    "maxrss_kb": 692028,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "222/222 OK",
+    "validation_hygiene": "26/26 OK",
+    "policy_json": "valid"
+  },
+  "runs": {
+    "opt_in_probe": {
+      "path": "audit_runs/hfb846_icoum5_noemin_alambda_probe_20260517",
+      "env": {
+        "HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET": "1"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.1,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 1.011813e-11,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 80.0,
+      "gpu_mean_util_pct": 56.4,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_mib": "2781-3720",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.081,
+      "transfer_time_sec": 0.057995,
+      "new_packet": "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 298x/0.007 MiB/0.019680 s",
+      "residual_old_packet": "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x/0.001 MiB/0.001634 s"
+    },
+    "fresh_source_default": {
+      "path": "audit_runs/hfb846_icoum5_noemin_alambda_fresh_default_20260517",
+      "env": {},
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.3,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 1.011813e-11,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 75.0,
+      "gpu_active10_pct": 75.0,
+      "gpu_mean_util_pct": 47.5,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_mib": "2781-3720",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.081,
+      "transfer_time_sec": 0.061974,
+      "new_packet": "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 298x/0.007 MiB/0.021319 s",
+      "residual_old_packet": "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x/0.001 MiB/0.001833 s",
+      "top_remaining_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.062 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 298x/0.007 MiB",
+        "D2H broyden.beta_work_dot_packet 26x/0.006 MiB",
+        "D2H gogny.trace_finite_coulomb_packet 28x/0.003 MiB"
+      ]
+    },
+    "fresh_opt_out_control": {
+      "path": "audit_runs/hfb846_icoum5_noemin_alambda_fresh_optout_20260517",
+      "env": {
+        "HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET": "0"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.2,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 1.011813e-11,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.083,
+      "transfer_time_sec": 0.057812,
+      "restored_packet": "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 330x/0.010 MiB/0.021949 s"
+    },
+    "icoum4_regression": {
+      "path": "audit_runs/hfb846_icoum4_regression_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "elapsed_sec": 8.6,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue\" audit_runs/hfb846_icoum5_noemin_alambda_fresh_default_20260517 audit_runs/hfb846_icoum5_noemin_alambda_fresh_optout_20260517 audit_runs/hfb846_icoum4_regression_20260517",
+    "matches": 0
+  },
+  "decision": "Promote as guarded source-default because CPU rows/final observables remain unchanged, opt-out restores the old ALambda packet shape, and the neighboring icou=-4 path is unchanged. The measured gain is small: D2H drops from 0.083 MiB to 0.081 MiB and transfer time is comparable, so this should be described as residency cleanup rather than a major speedup.",
+  "next_targets": [
+    "Classify or reduce the remaining hfbdiag.small_final_packet_bulk 2x/0.062 MiB final packet without losing publication observables.",
+    "Keep gamdel.brin_cpu_mix classified as first-iteration CPU seed unless a broader resident first-iteration field/Broyden owner is implemented.",
+    "Investigate whether hfb823.qp_static_alambda_zero_temp_sum_al_packet can be further deferred or aggregated without changing ALambda iteration semantics."
+  ]
+}

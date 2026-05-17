@@ -616,6 +616,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb844_icoum5_final_brin_d2d_is_enabled() .And. &", densit)
         self.assertIn("hfb845_icoum5_deferred_norm_is_enabled())) .And. (n00 <= 12) .And. &", densit)
 
+    def test_hfb846_icoum5_noemin_alambda_packet_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET")
+        }
+
+        self.assertIn("HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET", utilities)
+        self.assertIn("hfb846_icoum5_noemin_alambda_packet_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("hfb846_icoum5_noemin_alambda_packet_is_enabled", solver)
+        self.assertIn("((icou == -5) .And. coulomb_gaussian .And. &", solver)
+        self.assertIn("hfb842_icoum5_full_device_field_is_enabled() .And. &", solver)
+        self.assertIn("hfb845_icoum5_deferred_norm_is_enabled() .And. &", solver)
+        self.assertIn("hfb846_icoum5_noemin_alambda_packet_is_enabled())) .And. &", solver)
+        self.assertIn("Call gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-845",
-  "updated_utc": "2026-05-17T19:57:57Z",
+  "latest_issue": "HFB-846",
+  "updated_utc": "2026-05-17T20:10:56Z",
+  "latest_hfb846_evidence": {
+    "metadata": "metadata/hfb846_icoum5_noemin_alambda_packet_default.json",
+    "classification": "HFB-846 promotes guarded small-D1S icou=-5 no-emin iterative ALambda packet reuse to source default. This is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-846 composes with the HFB-842/HFB-843/HFB-844/HFB-845 resident icou=-5 path and routes eligible zero-temperature iterative ALambda calls through the existing HFB-823 no-emin packet. HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET=0 restores the HFB-820 four-double packet for this branch. Policy passes 222/222, validation hygiene passes 26/26, git diff --check is clean, and the GPU rebuild passes in 1:11.92 with max RSS 692028 KB plus the known iz_abdc warning. Fresh Cr50 D1S icou=-5 remains solver-clean and exact at 29/29 rows with energy diff 0 and final-observable diff 1.011813e-11, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers. H2D/D2H improve from opt-out 0.044/0.083 MiB to default 0.044/0.081 MiB. The old hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet drops from opt-out 330x/0.010 MiB/0.021949 s to residual default 32x/0.001 MiB/0.001833 s, while hfb823.qp_static_alambda_zero_temp_sum_al_packet carries 298x/0.007 MiB/0.021319 s. The shared Cr50 icou=-4 regression remains solver-clean at 45/45 near_threshold_tail with H2D/D2H 1.014/1.042 MiB."
+  },
   "latest_hfb845_evidence": {
     "metadata": "metadata/hfb845_icoum5_deferred_norm_default.json",
     "classification": "HFB-845 promotes guarded small-D1S icou=-5 deferred density-normalization publication to source default. This is accepted branch-local performance/residency progress, not HFB-108 all-Gogny publication promotion.",

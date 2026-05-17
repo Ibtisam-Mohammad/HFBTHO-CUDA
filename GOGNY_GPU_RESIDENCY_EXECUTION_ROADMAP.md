@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 19:57 UTC
+Last updated: 2026-05-17 20:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-845 promotes deferred density-normalization
+Latest D1S source-level update: HFB-846 promotes reuse of the existing HFB-823
+no-`emin` iterative ALambda packet for the guarded small-D1S `icou=-5`
+resident path composed from HFB-842/HFB-843/HFB-844/HFB-845. The source default
+is active only when those earlier resident gates are enabled, `icou=-5` uses
+Coulomb-Gaussian D1S, `n00<=12`, zero-temperature even-even conditions hold,
+and no READ/WEL/blocking/constraint/projection/fission/collective-inertia
+features are active; `HFBTHO_HFB846_ICOUM5_NOEMIN_ALAMBDA_PACKET=0` restores
+the HFB-820 four-double packet for this branch. Validation: GPU rebuild passes
+in `1:11.92` with max RSS `692028 KB` and only the known `iz_abdc` CUDA
+warning, policy is `222/222`, validation hygiene is `26/26`, and Cr50 D1S
+`icou=-5` remains exact at `29/29` rows with energy diff `0` and
+final-observable diff `1.011813e-11`. Fresh source-default transfers are
+`H2D/D2H=0.044/0.081 MiB`; the old
+`D2H:hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet`
+shrinks from opt-out `330x/0.010 MiB/0.021949 s` to residual
+`32x/0.001 MiB/0.001833 s`, while the HFB-823 no-`emin` packet carries
+`298x/0.007 MiB/0.021319 s`. No fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback
+markers are present. The shared Cr50 `icou=-4` regression remains
+`45/45 near_threshold_tail` with `H2D/D2H=1.014/1.042 MiB`. This is accepted
+branch-local residency cleanup, not all-Gogny HFB-108 publication promotion.
+Evidence: `metadata/hfb846_icoum5_noemin_alambda_packet_default.json`.
+
+Previous D1S source-level update: HFB-845 promotes deferred density-normalization
 publication for the guarded small-D1S `icou=-5` resident path composed from
 HFB-842/HFB-843/HFB-844. The density normalization arithmetic and device
 normalization stay unchanged, but the four host normalization scalars are now
