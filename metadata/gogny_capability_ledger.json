@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-    "latest_issue": "HFB-854",
-    "updated_utc": "2026-05-17T22:04:49Z",
+    "latest_issue": "HFB-855",
+    "updated_utc": "2026-05-17T22:30:00Z",
+    "latest_hfb855_evidence": {
+        "metadata": "metadata/hfb855_gogny_source_feedback_lane_classification.json",
+        "classification": "HFB-855 uses existing HFB374/HFB375/HFB378 source traces to classify the accepted-vs-unsafe Cr50 D1S icou=-4 feedback lane split. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",
+        "summary": "HFB-855 runs six serial source traces on the current HFB-854 source after a fresh GPU rebuild passes in 1:09.36 with max RSS 689692 KB plus the known iz_abdc warning. The accepted default traces at iteration 31 idx=1 and iteration 33 idx=328/1018 remain solver-clean, sustained-GPU, and 45/45 against the CPU reference with H2D/D2H 1.014/1.042 MiB. The unsafe tail13 mirrors remain solver-clean and sustained but rejected at 41/45 with H2D/D2H 0.062/0.086 MiB. Fatal/CUDA/cuSOLVER/NaN scans are clean. Iteration 31 idx=1 rejects a single-entry rk/ak repair: rk_entry differs by only +2.50e-13 and ak_entry by +5.76e-12, while gamma_dir_wsum already differs by +4.253e-05. At iteration 33 idx=328, the accepted dynamic max lane, unsafe-minus-default residual is -1.071e-08, dominated by incoming brin seed delta +1.228e-08 with brout_after +1.566e-09 and gamma_total +1.267e-08. At iteration 33 idx=1018, the unsafe dynamic max lane, residual is -8.068e-09, split between brin +5.268e-09 and brout_after -2.800e-09. This refines the immediate repair target to coherent fixed-point feedback/brin source authority feeding the HFB312/Gogny transaction, not local Gogny formula substitution, single rk/ak scalar, same-input Broyden algebra, or row-policy/xmix override. The low-transfer tail13 path remains rejected as promotion evidence."
+    },
     "latest_hfb854_evidence": {
         "metadata": "metadata/hfb854_hfb524_local_snapshot_dynamic_lanes.json",
         "classification": "HFB-854 adds a default-off HFB524 local-pack brout/brin snapshot so dynamic post-Gogny residual lanes can recover local pre-Gogny values. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",

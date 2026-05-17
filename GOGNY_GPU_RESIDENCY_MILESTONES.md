@@ -2212,6 +2212,25 @@ HFB-629 checklist:
 - [ ] Next source target remains the coherent HFB312 transaction owner, not
   local field formula substitution or Broyden serial-reduction promotion.
 
+HFB-855 checklist:
+
+- [x] Rebuild the current GPU executable before new source-lane evidence:
+  `1:09.36`, max RSS `689692 KB`, only the known `iz_abdc` warning.
+- [x] Run accepted default and unsafe tail13 source traces serially at
+  iteration 31 `idx=1`; default remains `45/45`, tail13 remains rejected at
+  `41/45`, and both runs are solver-clean and sustained-GPU.
+- [x] Run the iteration 33 dynamic-lane split probes for `idx=328` and
+  `idx=1018`; default remains `45/45`, tail13 remains rejected at `41/45`.
+- [x] Reject a single-entry `rk/ak` or local Gogny formula repair:
+  `rk_entry`/`ak_entry` deltas are tiny at the traced lanes, while finite-range
+  direct-column checksums and feedback residuals already diverge.
+- [x] Classify the active iteration-33 residual split as dominated by the
+  incoming `brin`/fixed-point feedback trajectory, especially `idx=328` where
+  the residual delta is `-1.071e-08` and the `brin` delta is `+1.228e-08`.
+- [ ] Next repair must implement or classify a coherent device-owned
+  fixed-point feedback/`brin` transaction feeding HFB312/Gogny; do not promote
+  tail13, force xmix/row policy, or substitute CPU residuals.
+
 HFB-854 checklist:
 
 - [x] Add HFB524 diagnostic local-pack `brout/brin` snapshot storage under

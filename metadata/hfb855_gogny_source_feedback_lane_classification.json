@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-855",
+  "created_utc": "2026-05-17T22:30:00Z",
+  "classification": "accepted diagnostic blocker-localization; not HFB-108 promotion",
+  "summary": "HFB-855 uses the existing HFB374/HFB375/HFB378 source traces on the current HFB-854 source to compare the accepted Cr50 D1S icou=-4 path against the unsafe low-transfer tail13 path at the first useful common source windows. A fresh GPU rebuild passed in 1:09.36 with max RSS 689692 KB and only the known iz_abdc warning. All six serial trace runs were solver-clean, sustained-GPU, and free of fatal/CUDA/cuSOLVER/NaN markers. The accepted default traces remained 45/45 rows against the CPU reference with H2D/D2H 1.014/1.042 MiB; the unsafe tail13 traces remained rejected at 41/45 with H2D/D2H 0.062/0.086 MiB. Iteration 31 idx=1 rejects a single-entry rk/ak source error: rk_entry differs by +2.50e-13 and ak_entry by +5.76e-12, while the finite-range direct column already differs at gamma_dir_wsum by +4.253e-05. Iteration 33 idx=328, the accepted dynamic max lane, has unsafe-minus-default residual delta -1.071e-08 dominated by brin seed delta +1.228e-08, with brout_after +1.566e-09 and gamma_total +1.267e-08. Iteration 33 idx=1018, the unsafe dynamic max lane, has residual delta -8.068e-09 split between brin +5.268e-09 and brout_after -2.800e-09. The immediate repair target is therefore the coherent fixed-point feedback/brin source transaction feeding HFB312/Gogny, not a local Gogny formula, single rk/ak scalar, same-input Broyden algebra, or row-policy/xmix override.",
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:09.36",
+    "maxrss_kb": 689692,
+    "known_warnings": [
+      "hfbtho_gpu_kernels.cu(2458): warning #177-D: variable iz_abdc was declared but never referenced"
+    ]
+  },
+  "runs": [
+    {
+      "name": "default_idx1_iter31",
+      "root": "audit_runs/hfb855_default_source_idx1_i31_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail_vs_cpu_reference",
+      "elapsed_sec": 8.6,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.014,
+      "d2h_mib": 1.042
+    },
+    {
+      "name": "tail13_idx1_iter31",
+      "root": "audit_runs/hfb855_tail13_source_idx1_i31_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail_rejected",
+      "elapsed_sec": 8.0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.062,
+      "d2h_mib": 0.086
+    },
+    {
+      "name": "default_idx328_iter33",
+      "root": "audit_runs/hfb855_default_source_idx328_i33_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail_vs_cpu_reference",
+      "elapsed_sec": 9.2,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.014,
+      "d2h_mib": 1.042
+    },
+    {
+      "name": "tail13_idx328_iter33",
+      "root": "audit_runs/hfb855_tail13_source_idx328_i33_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail_rejected",
+      "elapsed_sec": 7.9,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.062,
+      "d2h_mib": 0.086
+    },
+    {
+      "name": "default_idx1018_iter33",
+      "root": "audit_runs/hfb855_default_source_idx1018_i33_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail_vs_cpu_reference",
+      "elapsed_sec": 8.6,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.014,
+      "d2h_mib": 1.042
+    },
+    {
+      "name": "tail13_idx1018_iter33",
+      "root": "audit_runs/hfb855_tail13_source_idx1018_i33_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail_rejected",
+      "elapsed_sec": 8.2,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.062,
+      "d2h_mib": 0.086
+    }
+  ],
+  "source_deltas_tail_minus_default": {
+    "iter31_idx1": {
+      "residual": 1.723705622680427e-10,
+      "brin": -1.5942092090881488e-09,
+      "brout_after": -1.421838646820106e-09,
+      "gogny_increment": -4.125126906728838e-09,
+      "gamma_g_dir": -4.118817287235288e-09,
+      "gamma_g_exc": -6.318501277746691e-12,
+      "rk_entry": 2.504663143554353e-13,
+      "ak_entry": 5.763018534610254e-12,
+      "rk_col_weighted_sum": -1.8953488734041457e-07,
+      "gamma_dir_wsum": 4.253274528309703e-05,
+      "gamma_exc_wsum": -2.707281964831054e-06
+    },
+    "iter33_idx328": {
+      "residual": -1.0714508391629352e-08,
+      "brin": 1.2280530370389897e-08,
+      "brout_after": 1.5660219787605456e-09,
+      "gogny_increment": 1.2669630677919486e-08,
+      "gamma_g_dir": 1.2330303889029892e-08,
+      "gamma_g_exc": 3.3934277610114805e-10,
+      "rk_entry": -5.043521156267161e-11,
+      "ak_entry": 8.929225414622266e-12,
+      "rk_col_weighted_sum": -5.464889341055823e-08,
+      "gamma_dir_wsum": 1.7532031051814556e-05,
+      "gamma_exc_wsum": -1.5620607882738113e-06
+    },
+    "iter33_idx1018": {
+      "residual": -8.068018253482023e-09,
+      "brin": 5.26823829005707e-09,
+      "brout_after": -2.799779963424953e-09,
+      "gogny_increment": -1.7189023537866888e-09,
+      "gamma_g_dir": -1.36795108574006e-09,
+      "gamma_g_exc": -3.5095426564879517e-10,
+      "rk_entry": 6.755615511444546e-11,
+      "ak_entry": 3.214370436488423e-11,
+      "rk_col_weighted_sum": -4.8567292409984475e-09,
+      "gamma_dir_wsum": 1.8980354070663452e-06,
+      "gamma_exc_wsum": -2.3867505660746247e-07
+    }
+  },
+  "negative_claims": [
+    "No HFB-108 promotion is claimed.",
+    "The unsafe tail13 path remains rejected despite low transfer volume.",
+    "The trace does not justify a row-policy, xmix, or CPU residual substitution.",
+    "The data do not support a single rk/ak scalar repair or local Gogny formula substitution."
+  ],
+  "next_repair_target": "Implement or classify a coherent device-owned fixed-point feedback/brin transaction feeding HFB312/Gogny before Broyden, with explicit source authority for brin, residual, si/siold, xmix inputs, and next-iteration density/field feedback."
+}

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 22:04 UTC
+Last updated: 2026-05-17 22:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-854 repairs the remaining HFB524
+Latest D1S source-level update: HFB-855 uses the existing low-perturbation
+HFB374/HFB375/HFB378 source traces on the current HFB-854 source to compare the
+accepted Cr50 D1S `icou=-4` path with the unsafe low-transfer tail13 path at
+the active feedback lanes. A fresh GPU rebuild passes in `1:09.36` with max RSS
+`689692 KB` and only the known `iz_abdc` warning. Six serial trace runs are
+solver-clean, sustained-GPU, and fatal/CUDA/cuSOLVER/NaN-clean. The accepted
+default traces remain `45/45` against the CPU reference with
+`H2D/D2H=1.014/1.042 MiB`; the unsafe tail13 traces remain rejected at `41/45`
+with `H2D/D2H=0.062/0.086 MiB`. At iteration 31 `idx=1`, single-entry
+`rk/ak` is rejected as the direct source (`rk_entry` delta `+2.50e-13`,
+`ak_entry` delta `+5.76e-12`) while the finite-range direct column already
+differs (`gamma_dir_wsum` delta `+4.253e-05`). At iteration 33 `idx=328`, the
+accepted dynamic max lane, the unsafe-minus-default residual delta is
+`-1.071e-08`, dominated by the incoming `brin` seed delta `+1.228e-08` with a
+smaller post-Gogny field contribution. At iteration 33 `idx=1018`, the unsafe
+dynamic max lane, the residual delta is `-8.068e-09`, split between `brin`
+`+5.268e-09` and `brout_after` `-2.800e-09`. This refines the next repair
+target to coherent fixed-point feedback/`brin` source authority feeding the
+HFB312/Gogny transaction, not local Gogny formula substitution, a single
+`rk/ak` scalar, same-input Broyden algebra, or row-policy/xmix override.
+Evidence: `metadata/hfb855_gogny_source_feedback_lane_classification.json`.
+
+Previous D1S source-level update: HFB-854 repairs the remaining HFB524
 dynamic-lane blind spot by adding a default-off local-pack `brout/brin`
 snapshot under `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE`. Device snapshots are
 audited as `D2H:hfb854.gogny_increment_local_snapshot`; this transfer is
