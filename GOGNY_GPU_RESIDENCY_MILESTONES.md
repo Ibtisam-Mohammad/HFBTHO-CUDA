@@ -10,7 +10,26 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-813 compacts the fused finite-temperature D1S
+Latest throughput update: HFB-815 parallelizes the repeated Newton
+`sn/dez/dfz` reductions inside the guarded finite-temperature D1S fused
+static-observable plus ALambda packet, while preserving the original serial
+static metadata pass for `sum_norm`, `emin`, `alnorm`, and `entropy`. The
+host-visible HFB-813 seven-double packet contract is unchanged, but the hot
+packet label is now `hfb815.qp_static_alambda_thermal_parallel_packet`.
+Validation: focused policy passes, full policy is `210/210`, GPU rebuild
+passes in `0:05.27`, and Cr50 D1S no-Coulomb T=1.5, Cr50 D1S no-Coulomb
+T=3.0, and Ca48 D1S weak-pairing T=0.5 remain clean against HFB-813 GPU
+thermal references at `31/31`, `29/29`, and `34/34` rows. Final-observable
+diffs are roundoff-scale (`7.96e-13`, `6.82e-13`, and `0`), with sustained
+GPU and no CUDA/cuSOLVER/NaN/fatal markers. Packet seconds improve from
+HFB-813 `0.331663/0.300825/0.356561 s` to
+`0.091989/0.101216/0.109170 s`; total audited transfer time drops from
+`0.368337/0.339009/0.392973 s` to `0.130268/0.138580/0.152041 s`. The
+zero-temperature Cr50 D1S no-Coulomb guard remains exact against HFB-812 at
+`62/62` with the same density/local-field blocker. Evidence:
+`metadata/hfb815_thermal_parallel_alambda_packet.json`.
+
+Previous compact update: HFB-813 compacts the fused finite-temperature D1S
 static-observable plus ALambda CPU-order device packet from twelve doubles to
 the seven values consumed by the Fortran bridge: `sum_norm`, `emin`,
 `alnorm`, `entropy`, `al_out`, `al_fT`, and `status`. The standalone thermal

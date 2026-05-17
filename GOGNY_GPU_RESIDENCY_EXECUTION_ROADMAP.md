@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 13:31 UTC
+Last updated: 2026-05-17 13:54 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level cleanup: HFB-813 reduces the fused finite-temperature D1S
+Latest source-level cleanup: HFB-815 parallelizes the repeated Newton
+`sn/dez/dfz` reductions inside the guarded finite-temperature D1S fused
+static-observable plus ALambda packet. The static thermal metadata
+(`sum_norm`, `emin`, `alnorm`, and `entropy`) is still computed in the original
+serial order, and the HFB-813 seven-double host-visible packet contract is
+unchanged. Validation: focused thermal policy passes, full policy is
+`210/210`, GPU rebuild passes in `0:05.27`, Cr50 D1S T=1.5 remains clean
+against HFB-813 at `31/31` rows with final-observable diff `7.958079e-13`,
+Cr50 D1S T=3.0 remains clean at `29/29` with diff `6.821210e-13`, and Ca48
+D1S weak-pairing T=0.5 remains exact at `34/34` with diff `0`. All three runs
+are sustained-GPU with no CUDA/cuSOLVER/NaN/fatal markers. Throughput evidence:
+the thermal fused packet remains `202x/0.011 MiB`, `173x/0.009 MiB`, and
+`294x/0.016 MiB`, but packet seconds drop from HFB-813
+`0.331663/0.300825/0.356561` to `0.091989/0.101216/0.109170`. Total audited
+transfer time drops from `0.368337/0.339009/0.392973 s` to
+`0.130268/0.138580/0.152041 s`. The zero-temperature Cr50 D1S no-Coulomb guard
+remains exact against HFB-812 at `62/62`; its dominant blocker is unchanged:
+`densit.ro_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device`. Evidence:
+`metadata/hfb815_thermal_parallel_alambda_packet.json`.
+
+Previous source-level cleanup: HFB-813 reduces the fused finite-temperature D1S
 static-observable plus ALambda CPU-order packet from twelve doubles to seven
 doubles, keeping only the values consumed by `gpu_qp_static_thermal_alambda_solve_metadata`.
 The standalone thermal ALambda diagnostic packet and all CPU-order arithmetic

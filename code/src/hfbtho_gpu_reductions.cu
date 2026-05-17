@@ -3649,6 +3649,183 @@ __global__ void k_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_
     d_out[6] = (double)status;
 }
 
+// Static metadata stays in the original serial order; only the repeated
+// thermal ALambda Newton sums are parallelized.
+__global__ void k_qp_static_thermal_alambda_solve_parallel_packet(int kl, int blocked_k,
+                                                                  double al_ref, double al_in,
+                                                                  double tz, double temper,
+                                                                  const double* d_pn_all,
+                                                                  const double* d_qp_eval_all,
+                                                                  double* d_out) {
+    if (blockIdx.x != 0) return;
+
+    extern __shared__ double shared_qp[];
+    double* pn_cache = shared_qp;
+    double* eqp_cache = pn_cache + kl;
+    double* er_cache = eqp_cache + kl;
+    double* dr_cache = er_cache + kl;
+    double* s_sn = dr_cache + kl;
+    double* s_dez = s_sn + blockDim.x;
+    double* s_dfz = s_dez + blockDim.x;
+
+    __shared__ double s_al;
+    __shared__ double s_al_ft;
+    __shared__ double s_xinf;
+    __shared__ double s_xsup;
+    __shared__ int s_status;
+
+    const int tid = threadIdx.x;
+
+    if (tid == 0) {
+        double sum_norm = 0.0;
+        double emin = 1.0e300;
+        double alnorm = 0.0;
+        double entropy = 0.0;
+
+        for (int i = 0; i < kl; ++i) {
+            const double pn = d_pn_all[i];
+            const double eqp = d_qp_eval_all[i];
+            const double ela = eqp * (1.0 - 2.0 * pn);
+            double fT = 0.0;
+
+            pn_cache[i] = pn;
+            eqp_cache[i] = eqp;
+            er_cache[i] = ela + al_ref;
+            dr_cache[i] = sqrt(fabs(eqp * eqp - ela * ela));
+
+            if (temper > 1.0e-12) {
+                fT = 0.5 * (1.0 - tanh(0.5 * eqp / temper));
+                if (fT > 0.0 && fT < 1.0) {
+                    const double buffer = 2.0 * fT * log(fT) +
+                                          2.0 * (1.0 - fT) * log(1.0 - fT);
+                    entropy -= buffer;
+                }
+            }
+
+            sum_norm += 2.0 * pn + 2.0 * (1.0 - 2.0 * pn) * fT;
+            if (eqp <= emin && pn > 1.0e-4) {
+                emin = eqp;
+                alnorm = pn;
+            }
+        }
+
+        d_out[0] = sum_norm;
+        d_out[1] = emin;
+        d_out[2] = alnorm;
+        d_out[3] = entropy;
+
+        s_al = al_in;
+        s_al_ft = al_in;
+        s_xinf = -1000.0;
+        s_xsup = 1000.0;
+        s_status = 1;
+    }
+    __syncthreads();
+
+    for (int lit = 1; lit <= 500; ++lit) {
+        const double al_curr = s_al;
+        double local_sn = 0.0;
+        double local_dez = 0.0;
+        double local_dfz = 0.0;
+
+        for (int i = tid; i < kl; i += blockDim.x) {
+            const double y = er_cache[i] - al_curr;
+            const double dr = dr_cache[i];
+            const double scale = fmax(fabs(y), fabs(dr));
+            double smetric = 0.0;
+            double b = 0.0;
+            double vh = 0.0;
+            double dvh = 0.0;
+            double fT = 0.0;
+            double dfT = 0.0;
+
+            if (scale > 2.2250738585072014e-308) {
+                const double ys = y / scale;
+                const double dels = dr / scale;
+                smetric = ys * ys + dels * dels;
+                b = scale * sqrt(smetric);
+                if (b > 0.0) {
+                    vh = 0.5 * (1.0 - y / b);
+                    if (temper > 1.0e-12) {
+                        fT = 0.5 * (1.0 - tanh(0.5 * b / temper));
+                        dfT = y / b / temper * fT * (1.0 - fT);
+                    }
+                    if (fabs(dr) > 1.0e-10 && smetric > 0.0) {
+                        dvh = 0.5 * dels * dels / (scale * smetric * sqrt(smetric));
+                    }
+                }
+            }
+
+            if (vh < 1.0e-12) vh = 0.0;
+            if ((vh - 1.0) > 1.0e-12) vh = 1.0;
+
+            if (blocked_k > 0 && (i + 1) == blocked_k) {
+                vh = 0.5;
+                dvh = 0.0;
+            }
+
+            local_sn += 2.0 * vh + 2.0 * (1.0 - 2.0 * vh) * fT;
+            local_dez += 2.0 * (1.0 - 2.0 * fT) * dvh;
+            local_dfz += 2.0 * (1.0 - 2.0 * vh) * dfT;
+        }
+
+        s_sn[tid] = local_sn;
+        s_dez[tid] = local_dez;
+        s_dfz[tid] = local_dfz;
+        __syncthreads();
+
+        for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+            if (tid < offset) {
+                s_sn[tid] += s_sn[tid + offset];
+                s_dez[tid] += s_dez[tid + offset];
+                s_dfz[tid] += s_dfz[tid + offset];
+            }
+            __syncthreads();
+        }
+
+        if (tid == 0) {
+            const double sn = s_sn[0];
+            const double dez = s_dez[0] + s_dfz[0];
+            const double ez = sn - tz;
+            const double absez = fabs(ez) / tz;
+            double al_next = al_curr;
+
+            s_al_ft = al_curr;
+            if (ez < 0.0) {
+                s_xinf = fmax(s_xinf, al_curr);
+            } else {
+                s_xsup = fmin(s_xsup, al_curr);
+            }
+
+            if (lit == 1) {
+                if (absez <= 0.10) {
+                    al_next = al_curr - ez;
+                } else {
+                    al_next = al_curr - 0.10 * ((ez >= 0.0) ? 1.0 : -1.0);
+                }
+            } else {
+                al_next = al_curr - ez / (dez + 1.0e-20);
+            }
+            if (al_next < s_xinf || al_next > s_xsup) {
+                al_next = 0.5 * (s_xinf + s_xsup);
+            }
+
+            s_al = al_next;
+            if (absez <= 1.0e-10) {
+                s_status = 0;
+            }
+        }
+        __syncthreads();
+        if (s_status == 0) break;
+    }
+
+    if (tid == 0) {
+        d_out[4] = s_al;
+        d_out[5] = s_al_ft;
+        d_out[6] = (double)s_status;
+    }
+}
+
 __global__ void k_qp_selected_blocking_scalar(int nd, int k, int uv_offset, int qp_offset, double al_ref,
                                               const double* d_Vqp, const double* d_Uqp,
                                               const double* d_pn_all, const double* d_qp_eval_all,
@@ -5766,10 +5943,23 @@ extern "C" {
         if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
         double* d_out = d_qp_cpu_order_reduction_out_cached;
 
-        const size_t shared_bytes =
-            (kl > 0 && kl <= THERMAL_ALAMBDA_SHARED_KL_MAX) ? 4 * (size_t)kl * sizeof(double) : 0;
-        k_qp_static_thermal_alambda_solve_cpu_order<<<1, 1, shared_bytes>>>(
-            kl, blocked_k, al_ref, al_in, tz, temper, d_pn_all, d_qp_eval_all, d_out);
+        int threads = 256;
+        if (kl <= 64) {
+            threads = 64;
+        } else if (kl <= 128) {
+            threads = 128;
+        }
+        const bool use_parallel_packet = (kl <= THERMAL_ALAMBDA_SHARED_KL_MAX);
+        const size_t shared_bytes = use_parallel_packet
+            ? (4 * (size_t)kl + 3 * (size_t)threads) * sizeof(double)
+            : 0;
+        if (use_parallel_packet) {
+            k_qp_static_thermal_alambda_solve_parallel_packet<<<1, threads, shared_bytes>>>(
+                kl, blocked_k, al_ref, al_in, tz, temper, d_pn_all, d_qp_eval_all, d_out);
+        } else {
+            k_qp_static_thermal_alambda_solve_cpu_order<<<1, 1, shared_bytes>>>(
+                kl, blocked_k, al_ref, al_in, tz, temper, d_pn_all, d_qp_eval_all, d_out);
+        }
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: fused QP static/ALambda thermal CPU-order launch failed: %s\n",
@@ -5786,7 +5976,7 @@ extern "C" {
                     cudaGetErrorString(err));
             return;
         }
-        gpu_transfer_audit_print_c("D2H", "hfb813.qp_static_alambda_thermal_solve_compact_packet",
+        gpu_transfer_audit_print_c("D2H", "hfb815.qp_static_alambda_thermal_parallel_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
 
         for (int i = 0; i < 7; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];

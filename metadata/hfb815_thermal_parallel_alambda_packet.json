@@ -1,0 +1,131 @@
+{
+  "id": "HFB-815",
+  "title": "Parallelize guarded thermal fused static-ALambda packet",
+  "date_utc": "2026-05-17",
+  "summary": "The finite-temperature fused static-observable plus ALambda packet now preserves the original serial static metadata pass, but evaluates the repeated thermal ALambda Newton sn/dez/dfz sums with one deterministic CUDA block. The host-visible seven-double packet contract from HFB-813 is unchanged, while the transfer label is now hfb815.qp_static_alambda_thermal_parallel_packet.",
+  "decision": "Accept as source-default finite-temperature throughput cleanup for the existing guarded D1S thermal residency envelope. Do not claim HFB-108 promotion: zero-temperature small-D1S no-Coulomb remains blocked by the density/local-field source-authority boundary.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Adds k_qp_static_thermal_alambda_solve_parallel_packet. Thread 0 fills shared pn/eqp/er/dr caches and computes static sum_norm/emin/alnorm/entropy in the previous serial order; all threads then parallel-reduce ALambda Newton sn/dez/dfz sums. The existing CPU-order kernel remains as fallback for kl above THERMAL_ALAMBDA_SHARED_KL_MAX."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updates structural policy coverage for the new guarded parallel thermal packet path and audit label."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "pass",
+      "elapsed": "0:05.27",
+      "maxrss_kb": 198400,
+      "notes": "Forced real GPU rebuild after touching hfbtho_gpu_reductions.cu."
+    },
+    "unit_tests": [
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_thermal_cpu_order_reductions_reuse_cached_packet tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_thermal_static_alambda_packets_are_fused_with_safe_fallback",
+        "result": "pass",
+        "tests": 2
+      },
+      {
+        "command": "/usr/bin/time -v env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "pass",
+        "tests": 210,
+        "elapsed": "0:04.11",
+        "maxrss_kb": 25012
+      }
+    ],
+    "marker_scan": "No CUDA/cuSOLVER/NaN/fatal/error markers found in the accepted HFB-815 thermal runs or the zero-temperature D1S no-Coulomb guard run."
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "run": "audit_runs/hfb815_thermal_parallel_packet_t15_r2_20260517",
+      "reference_root": "audit_runs/hfb813_thermal_compact_packet_t15_20260517/gpu-audit",
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "energy": -538.912328,
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.958079e-13,
+      "gpu_shape": "sustained",
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 3,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.037,
+      "transfer_time_sec": 0.130268,
+      "packet_delta_vs_hfb813": "202 packets, 0.011 MiB unchanged; packet seconds 0.331663 -> 0.091989",
+      "wrapper": {
+        "elapsed": "0:07.62",
+        "maxrss_kb": 411100
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "run": "audit_runs/hfb815_thermal_parallel_packet_t30_20260517",
+      "reference_root": "audit_runs/hfb813_thermal_compact_packet_t30_20260517/gpu-audit",
+      "solver_status": "ended_without_errors",
+      "rows": "29/29",
+      "energy": -515.114182,
+      "energy_diff": 0.0,
+      "final_observable_diff": 6.821210e-13,
+      "gpu_shape": "sustained",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 0,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.035,
+      "transfer_time_sec": 0.138580,
+      "packet_delta_vs_hfb813": "173 packets, 0.009 MiB unchanged; packet seconds 0.300825 -> 0.101216",
+      "wrapper": {
+        "elapsed": "0:07.47",
+        "maxrss_kb": 358356
+      }
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "run": "audit_runs/hfb815_thermal_parallel_packet_ca48_20260517",
+      "reference_root": "audit_runs/hfb813_thermal_compact_packet_ca48_20260517/gpu-audit",
+      "solver_status": "ended_without_errors",
+      "rows": "34/34",
+      "energy": -495.609384,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 0,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.095,
+      "transfer_time_sec": 0.152041,
+      "packet_delta_vs_hfb813": "294 packets, 0.016 MiB unchanged; packet seconds 0.356561 -> 0.109170",
+      "wrapper": {
+        "elapsed": "0:10.52",
+        "maxrss_kb": 362300
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run": "audit_runs/hfb815_thermal_parallel_packet_nocoul_guard_20260517",
+      "reference_root": "audit_runs/hfb812_compact_alambda_d1s_nocoul_guard_20260517/gpu-audit",
+      "purpose": "zero-temperature D1S no-Coulomb guard; thermal path should be inactive",
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.252141,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB",
+        "D2H hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet 931x/0.036 MiB"
+      ],
+      "wrapper": {
+        "elapsed": "0:14.71",
+        "maxrss_kb": 364156
+      }
+    }
+  ],
+  "physics_interpretation": "Thermal rows and final observables remain clean across Cr50 T=1.5, Cr50 T=3.0, and Ca48 weak-pair T=0.5. The change is a deterministic reduction-order change inside the already GPU-owned thermal ALambda solve, so final observable differences against HFB-813 are roundoff-scale rather than bitwise zero. This is acceptable throughput progress for thermal Gogny, but it deliberately does not alter the zero-temperature small-D1S no-Coulomb fixed-point trajectory."
+}
