@@ -391,6 +391,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb842_icoum5_full_device_field_enabled = .True.
   Logical, Save :: hfb843_icoum5_final_mirror_none_initialized = .False.
   Logical, Save :: hfb843_icoum5_final_mirror_none_enabled = .True.
+  Logical, Save :: hfb844_icoum5_final_brin_d2d_initialized = .False.
+  Logical, Save :: hfb844_icoum5_final_brin_d2d_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
@@ -5001,6 +5003,24 @@ Contains
     Call init_hfb843_icoum5_final_mirror_none()
     hfb843_icoum5_final_mirror_none_is_enabled = hfb843_icoum5_final_mirror_none_enabled
   End Function hfb843_icoum5_final_mirror_none_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-844 final icou=-5 brout->brin D2D validation probe
+  !=======================================================================
+  Subroutine init_hfb844_icoum5_final_brin_d2d()
+    If(hfb844_icoum5_final_brin_d2d_initialized) Return
+
+    hfb844_icoum5_final_brin_d2d_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB844_ICOUM5_FINAL_BRIN_D2D', &
+         hfb844_icoum5_final_brin_d2d_enabled)
+    hfb844_icoum5_final_brin_d2d_initialized = .True.
+  End Subroutine init_hfb844_icoum5_final_brin_d2d
+  !=======================================================================
+  !> True only when final icou=-5 no-mixing brin may stay device-owned
+  !=======================================================================
+  Logical Function hfb844_icoum5_final_brin_d2d_is_enabled()
+    Call init_hfb844_icoum5_final_brin_d2d()
+    hfb844_icoum5_final_brin_d2d_is_enabled = hfb844_icoum5_final_brin_d2d_enabled
+  End Function hfb844_icoum5_final_brin_d2d_is_enabled
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>

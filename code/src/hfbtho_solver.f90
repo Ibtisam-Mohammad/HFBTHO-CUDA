@@ -16898,6 +16898,9 @@ Contains
                                  hfb704_d1s_tail_compensated_pack_is_enabled, &
                                  hfb594_icoum4_final_packet_default_is_enabled, &
                                  hfb655_small_nocoul_final_packet_default_is_enabled, &
+                                 hfb842_icoum5_full_device_field_is_enabled, &
+                                 hfb843_icoum5_final_mirror_none_is_enabled, &
+                                 hfb844_icoum5_final_brin_d2d_is_enabled, &
                                  hfb661_d1s_pre_broyden_sync_is_enabled, &
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  hfb706_small_nocoul_tur0_relation_field_is_enabled, &
@@ -16970,6 +16973,7 @@ Contains
 	    Logical :: device_no_mixing_final_canonical_nocoul_brin
     Logical :: device_no_mixing_final_canonical_nocoul_default_brin
 	    Logical :: device_no_mixing_final_canonical_icoum4_brin
+    Logical :: device_no_mixing_final_canonical_icoum5_brin
     Logical :: device_no_mixing_final_canonical_hfb584_brin
     Logical :: device_no_mixing_final_canonical_force_family_brin
     Logical :: hfb768_force_family_device_field_enabled_gamdel
@@ -17072,6 +17076,7 @@ Contains
     device_no_mixing_final_canonical_device_brin = .False.
     device_no_mixing_final_canonical_nocoul_brin = .False.
     device_no_mixing_final_canonical_icoum4_brin = .False.
+    device_no_mixing_final_canonical_icoum5_brin = .False.
     device_no_mixing_final_canonical_hfb584_brin = .False.
     device_no_mixing_final_canonical_force_family_brin = .False.
     hfb768_force_family_device_field_enabled_gamdel = .True.
@@ -19411,7 +19416,7 @@ Contains
             hfb562_icoum4_vanishing_packet_bulk_is_enabled()) .Or. &
             hfb594_icoum4_final_packet_default_is_enabled())
 
-	       device_no_mixing_final_canonical_icoum4_brin = coulomb_gaussian .And. (icou == -4) .And. &
+       device_no_mixing_final_canonical_icoum4_brin = coulomb_gaussian .And. (icou == -4) .And. &
 	            (n00 <= 12) .And. (.Not. canonical_wavefunctions) .And. &
 	            (hfb336_coulgauss_icoum4_resident_is_enabled() .Or. &
 	            (hfb568_icoum4_final_brin_d2d_is_enabled() .And. &
@@ -19419,6 +19424,20 @@ Contains
 	            hfb561_icoum4_full_packet_bulk_is_enabled() .And. &
 	            hfb562_icoum4_vanishing_packet_bulk_is_enabled()) .Or. &
              device_no_mixing_final_canonical_hfb584_brin)
+
+       device_no_mixing_final_canonical_icoum5_brin = coulomb_gaussian .And. (icou == -5) .And. &
+            (Trim(skyrme) == 'D1S') .And. (n00 <= 12) .And. (.Not. canonical_wavefunctions) .And. &
+            hfb842_icoum5_full_device_field_is_enabled() .And. &
+            hfb843_icoum5_final_mirror_none_is_enabled() .And. &
+            hfb844_icoum5_final_brin_d2d_is_enabled() .And. &
+            (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+            (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+            (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+            (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+            (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+            (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+            (.Not. force_cpu_densit_is_enabled())
 
        device_no_mixing_final_canonical_force_family_brin = &
             hfb771_force_family_final_brin_d2d_enabled .And. &
@@ -19438,7 +19457,8 @@ Contains
             hfbdiag_gpu_is_enabled() .And. (.Not. switch_on_temperature) .And. &
             (((Trim(skyrme) == 'D1S') .And. &
             (device_no_mixing_final_canonical_nocoul_brin .Or. &
-            device_no_mixing_final_canonical_icoum4_brin)) .Or. &
+            device_no_mixing_final_canonical_icoum4_brin .Or. &
+            device_no_mixing_final_canonical_icoum5_brin)) .Or. &
             device_no_mixing_final_canonical_force_family_brin)
 
        ! Resident promoted slices keep the final brin=brout no-mixing handoff
@@ -19472,6 +19492,13 @@ Contains
 	                Flush(iw)
 	             End Do
 	          End If
+          If(device_no_mixing_final_canonical_icoum5_brin) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB844_ICOUM5_FINAL_BRIN_D2D]', &
+                     'iter=', iiter, 'source=resident_final_no_mixing_brin'
+                Flush(iw)
+             End Do
+          End If
        Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)

@@ -577,6 +577,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("((.Not. lpr) .Or. hfb843_icoum5_final_mirror_none_is_enabled()) .And. &", solver)
         self.assertIn("[HFB843_ICOUM5_FINAL_MIRROR_NONE]", solver)
 
+    def test_hfb844_icoum5_final_brin_d2d_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB844_ICOUM5_FINAL_BRIN_D2D")
+        }
+
+        final_refresh = solver.split("device_no_mixing_final_canonical_device_brin = ", 1)[1].split(
+            "Else If((.Not. DoMixing)", 1
+        )[0]
+        self.assertIn("HFBTHO_HFB844_ICOUM5_FINAL_BRIN_D2D", utilities)
+        self.assertIn("hfb844_icoum5_final_brin_d2d_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("device_no_mixing_final_canonical_icoum5_brin", solver)
+        self.assertIn("hfb842_icoum5_full_device_field_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb843_icoum5_final_mirror_none_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb844_icoum5_final_brin_d2d_is_enabled() .And. &", final_refresh)
+        self.assertIn("device_no_mixing_final_canonical_icoum5_brin)) .Or. &", final_refresh)
+        self.assertIn("[HFB844_ICOUM5_FINAL_BRIN_D2D]", solver)
+        self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

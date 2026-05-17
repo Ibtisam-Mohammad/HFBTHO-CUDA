@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-843",
-  "updated_utc": "2026-05-17T19:41:31Z",
+  "latest_issue": "HFB-844",
+  "updated_utc": "2026-05-17T19:49:37Z",
+  "latest_hfb844_evidence": {
+    "metadata": "metadata/hfb844_icoum5_final_brin_d2d_default.json",
+    "classification": "HFB-844 promotes guarded small-D1S icou=-5 final no-mixing brout-to-brin device handoff to source default. This is accepted branch-local residency progress, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-844 composes with the HFB-842 device-field and HFB-843 final mirror-none path so final no-mixing brout->brin stays device-owned through gpu_copy_matrix_d2d instead of publishing gamdel.brout_no_mixing to host. HFBTHO_HFB844_ICOUM5_FINAL_BRIN_D2D=0 restores the HFB-843 boundary. Policy passes 220/220, validation hygiene passes 26/26, git diff --check is clean, and the GPU rebuild passes in 1:11.24 with max RSS 688188 KB plus the known iz_abdc warning. Cr50 D1S icou=-5 remains solver-clean and exact at 29/29 rows with energy diff 0 and final-observable diff 1.011813e-11, sustained GPU, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers. H2D/D2H drop from HFB-843 0.044/0.123 MiB to 0.044/0.083 MiB; D2H gamdel.brout_no_mixing 1x/0.041 MiB is absent. The opt-out control restores H2D/D2H 0.044/0.123 MiB and the final gamdel.brout_no_mixing copy. The shared Cr50 icou=-4 regression remains solver-clean at 45/45 near_threshold_tail with H2D/D2H 1.014/1.042 MiB."
+  },
   "latest_hfb843_evidence": {
     "metadata": "metadata/hfb843_icoum5_final_mirror_none_default.json",
     "classification": "HFB-843 promotes guarded small-D1S icou=-5 final/reporting expect density to mirror-none source default. This is accepted branch-local residency progress, not HFB-108 all-Gogny publication promotion.",
