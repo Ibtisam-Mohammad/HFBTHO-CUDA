@@ -255,6 +255,11 @@ Module HFBTHO_solver
   Real(pr), Save :: hfb524_gogny_increment_local_brout(hfb524_gogny_increment_capacity) = 0.0_pr
   Real(pr), Save :: hfb524_gogny_increment_local_brin(hfb524_gogny_increment_capacity) = 0.0_pr
   Real(pr), Save :: hfb524_gogny_increment_local_residual(hfb524_gogny_increment_capacity) = 0.0_pr
+  Integer(ipr), Save :: hfb524_gogny_increment_snapshot_iter = 0
+  Integer(ipr), Save :: hfb524_gogny_increment_snapshot_n = 0
+  Character(Len=16), Save :: hfb524_gogny_increment_snapshot_source = ''
+  Real(pr), Allocatable, Save :: hfb524_gogny_increment_snapshot_brout(:)
+  Real(pr), Allocatable, Save :: hfb524_gogny_increment_snapshot_brin(:)
   Integer(ipr), Parameter :: hfb525_brin_provenance_capacity = 512
   Logical, Save :: hfb525_brin_provenance_initialized = .False.
   Logical, Save :: hfb525_brin_provenance_enabled = .False.
@@ -24879,6 +24884,8 @@ Contains
 			         (.Not. hfb526_broyden_seed_update_trace_enabled())) Return
 			    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
 			    If(nlocal <= 0) Return
+			    If(hfb524_gogny_increment_trace_enabled() .And. Index(stage, 'after_local_pack') > 0) &
+			         Call hfb524_gogny_increment_snapshot_store_host(iteration, 'cpu', nlocal, brout_vals, brin_vals)
 			    Call hfb494_broyden_stage_points(nlocal, points, point_count, residual_max_idx)
 			    Do p = 1, point_count
 			       idx = points(p)
@@ -24890,9 +24897,9 @@ Contains
 			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points_trace_device(iteration, stage, n, &
 			       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, residual_max_idx)
-			    Use HFBTHO_utilities, Only: pr, ipr, zero
+			    Use HFBTHO_utilities, Only: pr, ipr, i8, zero, gpu_transfer_audit_begin, gpu_transfer_audit_end
 #if(USE_GPU==1)
-			    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
+			    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h, gpu_get_matrix_d2h
 			    Use HFBTHO, Only : Main_State
 			    Use Iso_C_Binding, Only : C_Int, C_Associated
 #endif
@@ -24902,7 +24909,7 @@ Contains
 			    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 			    Integer(ipr), Intent(In), Optional :: residual_max_idx
 
-			    Integer(ipr) :: points(16), point_count, p, idx
+			    Integer(ipr) :: points(16), point_count, p, idx, audit_t0
 #if(USE_GPU==1)
 			    Integer(C_Int) :: point_offsets0(16)
 			    Real(pr) :: brout_points(16), brin_points(16)
@@ -24925,6 +24932,17 @@ Contains
 			    End Do
 			    brout_valid = C_Associated(Main_State%d_brout)
 			    brin_valid = C_Associated(Main_State%d_brin) .And. brin_ready
+			    If(hfb524_gogny_increment_trace_enabled() .And. Index(stage, 'after_local_pack') > 0 .And. &
+			         brout_valid .And. brin_valid) Then
+			       Call hfb524_gogny_increment_snapshot_prepare(iteration, 'gpu', n)
+			       Call gpu_transfer_audit_begin(audit_t0)
+			       Call gpu_get_matrix_d2h(Int(n, C_Int), 1_C_Int, Main_State%d_brout, &
+			            hfb524_gogny_increment_snapshot_brout)
+			       Call gpu_get_matrix_d2h(Int(n, C_Int), 1_C_Int, Main_State%d_brin, &
+			            hfb524_gogny_increment_snapshot_brin)
+			       Call gpu_transfer_audit_end('hfb854.gogny_increment_local_snapshot', 'D2H', &
+			            Int(n, i8) * 16_i8, audit_t0)
+			    End If
 			    If(brout_valid) Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
 			         Main_State%d_brout, brout_points)
 			    If(brin_valid) Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
@@ -24938,6 +24956,45 @@ Contains
 #endif
 				  End Subroutine hfb494_broyden_stage_points_trace_device
 				  !=======================================================================
+				  Subroutine hfb524_gogny_increment_snapshot_prepare(iteration, source, n)
+				    Use HFBTHO_utilities, Only: ipr, zero
+
+				    Integer(ipr), Intent(In) :: iteration, n
+				    Character(Len=*), Intent(In) :: source
+
+				    If(n <= 0) Return
+				    If(Allocated(hfb524_gogny_increment_snapshot_brout)) Then
+				       If(Size(hfb524_gogny_increment_snapshot_brout) /= n) Then
+				          Deallocate(hfb524_gogny_increment_snapshot_brout, hfb524_gogny_increment_snapshot_brin)
+				       End If
+				    End If
+				    If(.Not. Allocated(hfb524_gogny_increment_snapshot_brout)) Then
+				       Allocate(hfb524_gogny_increment_snapshot_brout(n), hfb524_gogny_increment_snapshot_brin(n))
+				    End If
+				    hfb524_gogny_increment_snapshot_iter = iteration
+				    hfb524_gogny_increment_snapshot_source = source
+				    hfb524_gogny_increment_snapshot_n = n
+				    hfb524_gogny_increment_snapshot_brout = zero
+				    hfb524_gogny_increment_snapshot_brin = zero
+				  End Subroutine hfb524_gogny_increment_snapshot_prepare
+				  !=======================================================================
+				  Subroutine hfb524_gogny_increment_snapshot_store_host(iteration, source, n, brout_vals, brin_vals)
+				    Use HFBTHO_utilities, Only: pr, ipr
+
+				    Integer(ipr), Intent(In) :: iteration, n
+				    Character(Len=*), Intent(In) :: source
+				    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+
+				    Integer(ipr) :: nlocal
+
+				    If(.Not. hfb524_gogny_increment_trace_enabled()) Return
+				    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
+				    If(nlocal <= 0) Return
+				    Call hfb524_gogny_increment_snapshot_prepare(iteration, source, nlocal)
+				    hfb524_gogny_increment_snapshot_brout(1:nlocal) = brout_vals(1:nlocal)
+				    hfb524_gogny_increment_snapshot_brin(1:nlocal) = brin_vals(1:nlocal)
+				  End Subroutine hfb524_gogny_increment_snapshot_store_host
+				  !=======================================================================
 				  Subroutine hfb524_gogny_increment_trace_point(iteration, stage, source, n, idx, brout_val, brin_val, &
 				       point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 				    Use HFBTHO_utilities, Only: pr, ipr, zero
@@ -24949,7 +25006,7 @@ Contains
 				    Logical, Intent(In) :: point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
 				    Integer(ipr) :: slot, iw
-				    Logical :: local_stage, post_gogny_stage, found
+				    Logical :: local_stage, post_gogny_stage, found, snapshot_local
 				    Real(pr) :: local_brout, local_brin, local_residual, post_residual
 				    Real(pr) :: gogny_increment, brin_delta, residual_delta
 
@@ -24994,6 +25051,7 @@ Contains
 				    End If
 
 				    found = .False.
+				    snapshot_local = .False.
 				    local_brout = zero
 				    local_brin = zero
 				    local_residual = zero
@@ -25008,6 +25066,17 @@ Contains
 				          Exit
 				       End If
 				    End Do
+				    If((.Not. found) .And. hfb524_gogny_increment_snapshot_iter == iteration .And. &
+				         hfb524_gogny_increment_snapshot_n >= idx .And. &
+				         Trim(hfb524_gogny_increment_snapshot_source) == Trim(source) .And. &
+				         Allocated(hfb524_gogny_increment_snapshot_brout) .And. &
+				         Allocated(hfb524_gogny_increment_snapshot_brin)) Then
+				       found = .True.
+				       snapshot_local = .True.
+				       local_brout = hfb524_gogny_increment_snapshot_brout(idx)
+				       local_brin = hfb524_gogny_increment_snapshot_brin(idx)
+				       local_residual = local_brout - local_brin
+				    End If
 				    post_residual = brout_val - brin_val
 				    gogny_increment = zero
 				    brin_delta = zero
@@ -25020,7 +25089,7 @@ Contains
 				    Do iw=lout,lfile
 				       Write(iw,*) '[HFB524_GOGNY_INCREMENT_POINT]', 'iter=', iteration, &
 				            'stage=', Trim(stage), 'source=', Trim(source), 'n=', n, 'idx=', idx, &
-				            'local_valid=', found, 'local_brout=', local_brout, &
+				            'local_valid=', found, 'local_snapshot=', snapshot_local, 'local_brout=', local_brout, &
 				            'post_brout=', brout_val, 'gogny_increment=', gogny_increment, &
 				            'local_brin=', local_brin, 'post_brin=', brin_val, 'brin_delta=', brin_delta, &
 				            'local_residual=', local_residual, 'post_residual=', post_residual, &

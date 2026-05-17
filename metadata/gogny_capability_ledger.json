@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-    "latest_issue": "HFB-853",
-    "updated_utc": "2026-05-17T21:57:02Z",
+    "latest_issue": "HFB-854",
+    "updated_utc": "2026-05-17T22:04:49Z",
+    "latest_hfb854_evidence": {
+        "metadata": "metadata/hfb854_hfb524_local_snapshot_dynamic_lanes.json",
+        "classification": "HFB-854 adds a default-off HFB524 local-pack brout/brin snapshot so dynamic post-Gogny residual lanes can recover local pre-Gogny values. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",
+        "summary": "HFB-854 stores a full local-pack brout/brin snapshot only under HFBTHO_HFB524_GOGNY_INCREMENT_TRACE, audits device snapshot D2H as hfb854.gogny_increment_local_snapshot, and lets HFB524 post-Gogny records fall back to that snapshot when the dynamic lane was absent from the fixed selected-point local list. GPU rebuild passes in 1:10.42 with max RSS 689444 KB plus the known iz_abdc warning, git diff --check is clean, and policy passes 227/227. The default Cr50 D1S icou=-4 snapshot trace remains exact at 45/45 rows, final-observable diff 0, sustained GPU, and H2D/D2H 1.014/1.452 MiB including the diagnostic snapshot. It emits 40 HFB524 local plus 42 HFB524 post-Gogny records with zero local_valid=false; the formerly missing dynamic lanes are now local_snapshot=true: iter34 idx6 has local residual 117.71953032017325, post residual 5.300659466911384e-09, and increment -117.71953031487259, while iter35 idx536 has local residual 119.87022483842966, post residual -2.8693705189652974e-09, and increment -119.87022484129903. The unsafe tail13 control remains solver-clean but row-rejected at 41/45 with final-observable diff 1.892090e-09, sustained GPU, H2D/D2H 0.062/0.496 MiB including the diagnostic snapshot, and zero local_valid=false. This strengthens the first-producer localization to the accepted-vs-unsafe density/local-field/Gogny source inputs feeding the post-Gogny residual cancellation; tail13 remains rejected as promotion evidence."
+    },
     "latest_hfb853_evidence": {
         "metadata": "metadata/hfb853_hfb524_own_gate_increment_trace.json",
         "classification": "HFB-853 repairs the default-off HFB524 Gogny increment trace so it emits under its own gate. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",

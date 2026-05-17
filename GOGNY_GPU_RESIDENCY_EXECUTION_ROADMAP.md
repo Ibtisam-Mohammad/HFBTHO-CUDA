@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 21:57 UTC
+Last updated: 2026-05-17 22:04 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,33 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-853 repairs the default-off HFB524
+Latest D1S source-level update: HFB-854 repairs the remaining HFB524
+dynamic-lane blind spot by adding a default-off local-pack `brout/brin`
+snapshot under `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE`. Device snapshots are
+audited as `D2H:hfb854.gogny_increment_local_snapshot`; this transfer is
+diagnostic-only and must not be used as production residency evidence.
+Validation: GPU rebuild passes in `1:10.42` with max RSS `689444 KB` and only
+the known `iz_abdc` CUDA warning, `git diff --check` is clean, and policy is
+`227/227`. The default Cr50 D1S `icou=-4` HFB491/HFB524 snapshot trace remains
+exact at `45/45` rows, final-observable diff `0`, sustained GPU, and
+`H2D/D2H=1.014/1.452 MiB` including the diagnostic snapshot. It emits `40`
+local and `42` post-Gogny HFB524 records, with zero `local_valid=F`; the two
+extra dynamic lanes now recover local values through `local_snapshot=T`.
+Specifically, default iteration 34 `idx=6` has local residual
+`117.71953032017325`, post residual `5.300659466911384e-09`, and Gogny
+increment `-117.71953031487259`; iteration 35 `idx=536` has local residual
+`119.87022483842966`, post residual `-2.8693705189652974e-09`, and Gogny
+increment `-119.87022484129903`. The unsafe tail13 control remains
+solver-clean but row-rejected at `41/45` with final-observable diff
+`1.892090e-09`, sustained GPU, and `H2D/D2H=0.062/0.496 MiB` including the
+diagnostic snapshot; it also has zero `local_valid=F`. This confirms that the
+dynamic residual lanes share the same large finite-range cancellation
+structure, sharpening the next target to the accepted-vs-unsafe
+density/local-field/Gogny source inputs before post-Gogny residual
+publication. Evidence:
+`metadata/hfb854_hfb524_local_snapshot_dynamic_lanes.json`.
+
+Previous D1S source-level update: HFB-853 repairs the default-off HFB524
 finite-range increment trace so it emits under its own switch instead of
 requiring broad HFB494 stage-point printing. The selected-point host/device
 collection now honors `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE`, and the HFB524

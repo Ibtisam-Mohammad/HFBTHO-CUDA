@@ -10,7 +10,26 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-853 repairs the default-off HFB524
+Latest D1S source-level update: HFB-854 adds a default-off HFB524 local-pack
+`brout/brin` snapshot so dynamic post-Gogny residual lanes recover their
+local pre-Gogny values even when they were not in the fixed selected-point
+local list. Device snapshots are audited as
+`D2H:hfb854.gogny_increment_local_snapshot` and remain diagnostic-only. GPU
+rebuild passes in `1:10.42`, policy is `227/227`, and `git diff --check` is
+clean. The default Cr50 D1S `icou=-4` snapshot trace remains exact at
+`45/45` rows with final-observable diff `0`, sustained GPU, and
+`H2D/D2H=1.014/1.452 MiB` including the diagnostic snapshot. It emits `40`
+local and `42` post-Gogny HFB524 records with zero `local_valid=F`; dynamic
+iteration 34 `idx=6` and iteration 35 `idx=536` now use `local_snapshot=T`
+and show local residuals `117.71953032017325` and `119.87022483842966`
+cancelled to post residuals `5.300659466911384e-09` and
+`-2.8693705189652974e-09`. The unsafe tail13 control remains non-promotable
+at `41/45`, final-observable diff `1.892090e-09`, and
+`H2D/D2H=0.062/0.496 MiB` including the diagnostic snapshot, also with zero
+`local_valid=F`. Evidence:
+`metadata/hfb854_hfb524_local_snapshot_dynamic_lanes.json`.
+
+Previous D1S source-level update: HFB-853 repairs the default-off HFB524
 finite-range increment trace so it emits under its own switch rather than
 depending on broad HFB494 stage-point printing. The source now keeps
 host/device selected-point collection active for
@@ -2192,6 +2211,24 @@ HFB-629 checklist:
   because they remain near-threshold-tail at `42/45`.
 - [ ] Next source target remains the coherent HFB312 transaction owner, not
   local field formula substitution or Broyden serial-reduction promotion.
+
+HFB-854 checklist:
+
+- [x] Add HFB524 diagnostic local-pack `brout/brin` snapshot storage under
+  `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE` only.
+- [x] Audit the device snapshot transfer as
+  `D2H:hfb854.gogny_increment_local_snapshot` so validation output makes the
+  diagnostic overhead explicit.
+- [x] Validate default Cr50 D1S `icou=-4`: `45/45`, final-observable diff
+  `0`, sustained GPU, and zero HFB524 `local_valid=F` point records.
+- [x] Validate that default dynamic lanes `idx=6` and `idx=536` now recover
+  local values via `local_snapshot=T` and show O(118-120) local residuals
+  cancelled to O(1e-9) post-Gogny residuals.
+- [x] Validate unsafe tail13 remains a rejection: `41/45`,
+  `near_threshold_tail:first_mismatch=33,row_delta=4`, final-observable diff
+  `1.892090e-09`, and zero HFB524 `local_valid=F` point records.
+- [ ] Next repair must compare the actual accepted-vs-unsafe
+  density/local-field/Gogny source inputs that feed this cancellation.
 
 HFB-853 checklist:
 

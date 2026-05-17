@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-854",
+  "title": "HFB524 local snapshot covers dynamic post-Gogny residual lanes",
+  "created_utc": "2026-05-17T22:04:49Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "b46c99c8304495d010b5e4417c6e7fc451f98f16",
+  "classification": "accepted-diagnostic-blocker-localization",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is a default-off diagnostic source repair that snapshots local-pack brout/brin for HFB524 so dynamic post-Gogny residual lanes can recover their local pre-Gogny values.",
+  "source_changes": [
+    "Added an HFB524 local brout/brin snapshot buffer keyed by iteration and source, allocated only when HFBTHO_HFB524_GOGNY_INCREMENT_TRACE is active.",
+    "Host HFB494/HFB524 local-pack tracing stores the full local brout/brin snapshot directly from host arrays.",
+    "Device HFB494/HFB524 local-pack tracing stores the full resident device brout/brin snapshot with an audited D2H label hfb854.gogny_increment_local_snapshot.",
+    "HFB524 post-Gogny records now fall back to the snapshot when the selected-point local record is absent, and print local_snapshot=T for those recovered dynamic lanes.",
+    "The policy regression now requires the snapshot helper, audited label, and local_snapshot field."
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:10.42",
+    "maxrss_kb": 689444,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check_before_metadata": "clean",
+    "solver_env_policy": "227/227 OK"
+  },
+  "runs": {
+    "default_hfb524_snapshot": {
+      "path": "audit_runs/hfb854_default_hfb524_snapshot_31_35_20260517_v2",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "git_commit_at_run": "b46c99c8304495d010b5e4417c6e7fc451f98f16",
+      "git_dirty_at_run": true,
+      "executable_sha256": "58f1b5fe416e3a51bd50568823af8a7ca99df9923d892ac6cfbcb848d5df2cb7",
+      "elapsed_sec": 9.1,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_samples": 17,
+      "gpu_active_pct": 94.1,
+      "gpu_active10_pct": 88.2,
+      "gpu_mean_util_pct": 66.6,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": "2782-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 2,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.452,
+      "transfer_time_sec": 0.466391,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfb854.gogny_increment_local_snapshot 5x/0.407 MiB"
+      ],
+      "trace_counts": {
+        "hfb524_local": 40,
+        "hfb524_point": 42,
+        "hfb524_point_local_valid_false": 0,
+        "hfb524_point_local_snapshot_true": 2
+      },
+      "marker_scan": "no fatal/CUDA/cuSOLVER/NaN/segmentation/traceback/GPU_ERROR markers"
+    },
+    "tail13_hfb524_snapshot": {
+      "path": "audit_runs/hfb854_tail13_hfb524_snapshot_31_35_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "git_commit_at_run": "b46c99c8304495d010b5e4417c6e7fc451f98f16",
+      "git_dirty_at_run": true,
+      "executable_sha256": "58f1b5fe416e3a51bd50568823af8a7ca99df9923d892ac6cfbcb848d5df2cb7",
+      "elapsed_sec": 8.3,
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail:first_mismatch=33,row_delta=4,tail_si=1e-08,final_payload_diff=0",
+      "energy_diff": 0,
+      "final_observable_diff": 1.89209e-09,
+      "gpu_shape": "sustained",
+      "gpu_samples": 12,
+      "gpu_active_pct": 91.7,
+      "gpu_active10_pct": 75.0,
+      "gpu_mean_util_pct": 60.4,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": "2782-3720",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 3,
+      "transfer_h2d_mib": 0.062,
+      "transfer_d2h_mib": 0.496,
+      "transfer_time_sec": 0.282047,
+      "top_transfers": [
+        "D2H hfb854.gogny_increment_local_snapshot 5x/0.407 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB"
+      ],
+      "trace_counts": {
+        "hfb524_local": 40,
+        "hfb524_point": 40,
+        "hfb524_point_local_valid_false": 0,
+        "hfb524_point_local_snapshot_true": 0
+      },
+      "marker_scan": "no fatal/CUDA/cuSOLVER/NaN/segmentation/traceback/GPU_ERROR markers"
+    }
+  },
+  "selected_hfb524_observations": {
+    "default_dynamic_snapshot_lanes": [
+      {
+        "iteration": 34,
+        "idx": 6,
+        "local_valid": true,
+        "local_snapshot": true,
+        "local_residual": 117.71953032017325,
+        "post_residual": 5.300659466911384e-09,
+        "gogny_increment": -117.71953031487259
+      },
+      {
+        "iteration": 35,
+        "idx": 536,
+        "local_valid": true,
+        "local_snapshot": true,
+        "local_residual": 119.87022483842966,
+        "post_residual": -2.8693705189652974e-09,
+        "gogny_increment": -119.87022484129903
+      }
+    ],
+    "unchanged_fixed_lanes": "Fixed HFB524 lanes continue to use selected-point local records with local_snapshot=false; the snapshot only fills lanes absent from the fixed local-point list."
+  },
+  "physics_interpretation": {
+    "answer": "HFB854 removes a diagnostic blind spot in HFB524. The default path's dynamic residual-max lanes at iterations 34 and 35 are no longer local_valid=false: they show the same large local-pack to post-Gogny cancellation pattern as the fixed lanes, with local residuals about 117.7 and 119.9 reduced to O(1e-9).",
+    "blocker_localization": "This strengthens the HFB852/HFB853 conclusion that the active row-tail split sits in the finite-range/Gogny source transaction that cancels large local-pack residuals to near-zero post-Gogny residuals, not in Broyden update algebra or trace plumbing.",
+    "transfer_note": "The added hfb854.gogny_increment_local_snapshot D2H is intentionally diagnostic-only and default-off. It must not be counted as production residency overhead or speedup evidence.",
+    "next_source_target": "Use the now-complete dynamic-lane cancellation evidence to compare the actual density/local-field/Gogny finite-range source inputs between accepted hybrid and unsafe low-transfer paths; do not promote tail13."
+  },
+  "promotion_status": "Accepted as default-off diagnostic source repair. Rejected as HFB-108 promotion evidence because it adds diagnostic D2H and tail13 remains row-rejected."
+}

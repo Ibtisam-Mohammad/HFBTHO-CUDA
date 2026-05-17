@@ -1212,8 +1212,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB524_GOGNY_INCREMENT_TRACE_EXTRA_IDX", solver)
         self.assertIn("hfb524_gogny_increment_trace_enabled", solver)
         self.assertIn("hfb524_gogny_increment_trace_point", solver)
+        self.assertIn("hfb524_gogny_increment_snapshot_store_host", solver)
+        self.assertIn("hfb854.gogny_increment_local_snapshot", solver)
         self.assertIn("[HFB524_GOGNY_INCREMENT_LOCAL]", solver)
         self.assertIn("[HFB524_GOGNY_INCREMENT_POINT]", solver)
+        self.assertIn("local_snapshot=", solver)
         self.assertIn("(.Not. hfb524_gogny_increment_trace_enabled())", solver)
         self.assertNotEqual(hfb494_print_gate, -1)
         self.assertLess(
