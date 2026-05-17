@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 09:43 UTC
+Last updated: 2026-05-17 10:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+Latest D1S no-Coulomb density-producer increment: HFB-796 keeps the accepted
+small-D1S ro-only/spin-device CPU-field-authoritative contract but reduces the
+work feeding the dominant `densit.ro_with_norm_sums` synchronization point.
+When the active local Gogny couplings make `aka`, gradients, and spin-density
+columns inactive (`Ctau`, `CrDr`, `Cnrho`, `Cjdr`, `CJ`, and local pairing
+zero), `compute_densit_gpu` passes `local_ro_dj_only` into the CUDA density
+producer. The kernel still computes `ro/tau/dro/dj`, which cover normalization,
+kinetic reporting, and spin-orbit local-field feedback, but skips inactive
+component arithmetic and atomics. Cr50 D1S no-Coulomb remains `62/62` against
+the HFB-778 CPU reference, row-file identical to HFB-790, final-observable diff
+`3.195419e-08`, sustained GPU, and unchanged H2D/D2H `0.795/0.812 MiB`.
+The repeat audit reduces `densit.ro_with_norm_sums` from HFB-790 `0.509763 s`
+to `0.310037 s` and transfer-audited time from `0.614527 s` to `0.416517 s`.
+Cr50 D1S `icou=-4` remains `45/45` against the HFB-780 CPU reference and
+row-identical to HFB-786. This is source-level density throughput progress,
+not HFB-108 promotion; the repeated CPU density mirror and compact field upload
+are still the publication blockers. Evidence:
+`metadata/hfb796_ro_only_local_density_skip.json`.
+
 Latest finite-temperature throughput increment: HFB-794 keeps the accepted
 D1S finite-temperature no-Coulomb packet contract but reduces repeated work
 inside the fused static-metadata plus ALambda kernel. The one-thread CPU-order

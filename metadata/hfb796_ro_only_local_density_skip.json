@@ -1,0 +1,103 @@
+{
+  "issue": "HFB-796",
+  "title": "Skip inactive local-density accumulation for guarded D1S ro-only spin-device path",
+  "date_utc": "2026-05-17",
+  "classification": "accepted source-level performance/residency progress",
+  "summary": "The accepted small-D1S no-Coulomb ro-only/spin-device density path now passes a guarded local_ro_dj_only flag into the CUDA density producer. When the host mirror is densit_host_mirror_d1s_local_ro_only_spin_device, pairing is inactive, and Ctau/CrDr/Cnrho/Cjdr/CJ are zero, the density producer still computes and normalizes the physics-active ro, tau, dro, and dj columns, but skips inactive aka, nablar, nablaz, szfi, sfiz, sfir, and srfi arithmetic/atomics. This preserves the established CPU field boundary and row contract while reducing the dominant densit.ro_with_norm_sums wait.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu adds local_ro_dj_only to densit kernels and skips inactive density-family math/atomics under that flag.",
+    "code/src/hfbtho_densit_gpu.f90 derives local_ro_dj_density_active from the ro-only spin-device mirror plus zero local couplings and passes it to density launches.",
+    "code/src/hfbtho_gpu_bridge.f90 and code/src/hfbtho_densit_testing.f90 update the C bridge signature.",
+    "tools/test_gogny_solver_env_policy.py adds a policy test for the guarded inactive accumulation skip."
+  ],
+  "validation": {
+    "focused_policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_ro_only_spin_density_skips_inactive_local_accumulation tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_density_mirror_ro_only_spin_skips_inactive_local_normalization tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_densit_pair_launch_fuses_neutron_proton_accumulation",
+      "result": "3 tests OK",
+      "elapsed": "0:00.28",
+      "maxrss_kb": 32512
+    },
+    "full_policy_suite": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "205 tests OK",
+      "elapsed": "0:02.32",
+      "maxrss_kb": 25792
+    },
+    "gpu_build": {
+      "command": "make -C code/src gpu",
+      "result": "passed",
+      "elapsed": "1:22.22",
+      "maxrss_kb": 678568,
+      "warnings": [
+        "known CUDA warning: hfbtho_gpu_kernels.cu(2458): variable iz_abdc unused"
+      ]
+    },
+    "cr50_d1s_n08_nocoul_data_repeat": {
+      "root": "audit_runs/hfb796_ro_only_local_density_skip_repeat_20260517",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb790_repeat": 0,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.416517,
+      "top_transfer": "D2H:densit.ro_with_norm_sums:0.7MiB/30x",
+      "densit_ro_with_norm_sums_sec": 0.310037,
+      "solver_elapsed_sec": 10.9,
+      "fatal_marker_scan": "clean"
+    },
+    "cr50_d1s_n08_icou_m4_guard": {
+      "root": "audit_runs/hfb796_icoum4_guard_regression_ref_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "row_file_cmp_vs_hfb786": 0,
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.039,
+      "d2h_mib": 1.098,
+      "transfer_time_sec": 0.464134,
+      "fatal_marker_scan": "clean"
+    }
+  },
+  "performance_delta_vs_hfb790_repeat": {
+    "baseline_root": "audit_runs/hfb790_ro2_inactive_density_norm_skip_repeat_20260517",
+    "densit_ro_with_norm_sums_sec": {
+      "baseline": 0.509763,
+      "current": 0.310037,
+      "delta_sec": -0.199726,
+      "improvement_pct": 39.180168
+    },
+    "transfer_time_sec": {
+      "baseline": 0.614527,
+      "current": 0.416517,
+      "delta_sec": -0.19801,
+      "improvement_pct": 32.22153
+    },
+    "solver_elapsed_sec": {
+      "baseline": 11.3,
+      "current": 10.9,
+      "delta_sec": -0.4,
+      "improvement_pct": 3.539823
+    }
+  },
+  "limitations": [
+    "This does not remove the first-30 CPU density mirror or compact CPU-field upload.",
+    "HFB-108 remains blocked by the density/local-field/Broyden fixed-point boundary and near-threshold tail classification.",
+    "The guard is intentionally limited to zero-coupling local components; it is not a general density shortcut for arbitrary Gogny variants."
+  ],
+  "next_steps": [
+    "Move the next boundary upstream: either make the no-Coulomb local field producer consume resident ro/dj through a strict CPU-equivalent device path, or make the first-30 Broyden/residual transaction consume resident device fields without CPU mirror publication.",
+    "Keep testing against strict CPU row files; do not promote mirror-none or finite-range takeover probes without row identity.",
+    "Continue reducing the remaining top transfers: state.field_arrays_d1s_compact_no_pair_vnvp_spin_device and hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet."
+  ]
+}

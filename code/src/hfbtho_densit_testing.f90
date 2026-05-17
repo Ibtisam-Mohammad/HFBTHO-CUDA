@@ -211,7 +211,7 @@ Contains
                     d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T, &
                     c_switch_temp, d_y_opt, c_it, c_is_proton, c_parity, &
                     Main_State%d_id, Main_State%d_ia, Main_State%d_ns, &
-                    c_n_RVqp, c_offset, 0_C_Int)       
+                    c_n_RVqp, c_offset, 0_C_Int, 0_C_Int)
        ! 6. Copy Back Results (Raw Density) - FIX: Preserve previously normalized column
        ! WORKAROUND: Copy entire buffer, but preserve previously normalized column
        If (it == 1) Then

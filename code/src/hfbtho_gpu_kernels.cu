@@ -2449,12 +2449,12 @@ __global__ void k_phase1_zrho(
             int nd = jd - imd;
             int ndb_idx = (nd - 1) + (nb - 1) * idb;
             long long ind_rk = ndb_idx + (ibb-1) * (long long)rk_stride;
-            
+
             double val_rho_n = d_rk[ind_rk] * 0.5; 
             double val_rho_p = d_rk[ind_rk + nbx*(long long)rk_stride] * 0.5; 
             double val_kap_n = d_ak[ind_rk];
             double val_kap_p = d_ak[ind_rk + nbx*(long long)rk_stride];
-            
+
             int iz_abcd, iz_abdc, iz_acbd;
             int iz_abdc_val = dev_zindex(za, zb, zd, zc, nzx, d_Zblock);
             if (zc == zd) iz_abcd = iz_abdc_val; else iz_abcd = dev_zindex(za, zb, zc, zd, nzx, d_Zblock);
@@ -2468,7 +2468,7 @@ __global__ void k_phase1_zrho(
             int dim_r = nrx + 1;
             int dim_nl = 2;
             int dim_np = nox + 1;
-            
+
             long long zrho_idx = ig + dim_g * (rd + dim_r * (rb + dim_r * (nld + dim_nl * (nlb + dim_nl * (npb - 1)))));
             long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
 
@@ -2883,7 +2883,7 @@ __global__ void k_phase2_gamma(
         for (int nlb = 0; nlb <= 1; nlb++) {
             int lb = ob + nlb;
             int sb = -2 * nlb + 1; 
-            
+
             for (int nld = 0; nld <= 1; nld++) {
                 int ld = ob + nld;
                 if (la + lb != lc + ld && la - lb != lc - ld) continue;
@@ -8943,7 +8943,8 @@ __device__ DensitAccum densit_compute_body(
     // Basis constants
     int* d_id, int* d_ia, int* d_ns,
     int rv_max, int offset,
-    int qhla_stride // New argument
+    int qhla_stride,
+    int local_ro_dj_only
 ) {
     DensitAccum out = densit_zero_accum();
     if (ihil >= nghl || ib_idx >= nb) return out;
@@ -9124,8 +9125,11 @@ __device__ DensitAccum densit_compute_body(
         // Check T=0 case: TEMP1 = (U*V)*1 - (V*U)*0 = U*V. Matches.
         // So I can use the general T=On formulas for both cases if I set fk/f1k correctly.
         
-        double temp1 = (sum_pfiu*sum_fiu + sum_pfid*sum_fid)*fk - (sum_fiu*sum_pfiu + sum_fid*sum_pfid)*f1k;
-        my_takaihil += temp1; // AKA (Pairing)
+        double temp1 = 0.0;
+        if (!local_ro_dj_only) {
+            temp1 = (sum_pfiu*sum_fiu + sum_pfid*sum_fid)*fk - (sum_fiu*sum_pfiu + sum_fid*sum_pfid)*f1k;
+            my_takaihil += temp1; // AKA (Pairing)
+        }
         
         double temp2 = (sum_fiu*sum_fiu + sum_fid*sum_fid)*fk + (sum_pfiu*sum_pfiu + sum_pfid*sum_pfid)*f1k;
         my_troihil += temp2; // RO (Density)
@@ -9147,31 +9151,38 @@ __device__ DensitAccum densit_compute_body(
         double temp5  = (sum_fiu*sum_fiud2+sum_fid*sum_fidd2)*fk + (sum_pfiu*sum_pfiud2+sum_pfid*sum_pfidd2)*f1k + tw_t;
         my_tdroihil += temp5;
         
-        // SRFI
-        double temp6  = (sum_fir*sum_fid-sum_fidr*sum_fiu)*fk + (sum_pfir*sum_pfid-sum_pfidr*sum_pfiu)*f1k;
-        my_tsrfiihil += temp6;
-        
-        // SFIR
-        double temp7  = (sum_fiu*sum_fid*xlampy)*fk + (sum_pfiu*sum_pfid*xlampy)*f1k;
-        my_tsfirihil += temp7;
-        
-        // SFIZ
-        double temp8  = (xlamy*sum_fiu*sum_fiu-xlapy*sum_fid*sum_fid)*fk + (xlamy*sum_pfiu*sum_pfiu-xlapy*sum_pfid*sum_pfid)*f1k;
-        my_tsfizihil += temp8;
-        
-        // SZFI
-        double temp9  = (sum_fiz*sum_fid-sum_fidz*sum_fiu)*fk + (sum_pfiz*sum_pfid-sum_pfidz*sum_pfiu)*f1k;
-        my_tszfiihil += temp9;
-        
-        // NABLA
-        double temp10 = (sum_fir*sum_fiu+sum_fidr*sum_fid)*fk + (sum_pfir*sum_pfiu+sum_pfidr*sum_pfid)*f1k;
-        my_tnablarihil += temp10;
-        
-        double temp11 = (sum_fiz*sum_fiu+sum_fidz*sum_fid)*fk + (sum_pfiz*sum_pfiu+sum_pfidz*sum_pfid)*f1k;
-        my_tnablazihil += temp11;
+        double temp6 = 0.0;
+        double temp7 = 0.0;
+        double temp8 = 0.0;
+        double temp9 = 0.0;
+        double temp10 = 0.0;
+        double temp11 = 0.0;
+        if (!local_ro_dj_only) {
+            // SRFI
+            temp6  = (sum_fir*sum_fid-sum_fidr*sum_fiu)*fk + (sum_pfir*sum_pfid-sum_pfidr*sum_pfiu)*f1k;
+            my_tsrfiihil += temp6;
+
+            // SFIR
+            temp7  = (sum_fiu*sum_fid*xlampy)*fk + (sum_pfiu*sum_pfid*xlampy)*f1k;
+            my_tsfirihil += temp7;
+
+            // SFIZ
+            temp8  = (xlamy*sum_fiu*sum_fiu-xlapy*sum_fid*sum_fid)*fk + (xlamy*sum_pfiu*sum_pfiu-xlapy*sum_pfid*sum_pfid)*f1k;
+            my_tsfizihil += temp8;
+
+            // SZFI
+            temp9  = (sum_fiz*sum_fid-sum_fidz*sum_fiu)*fk + (sum_pfiz*sum_pfid-sum_pfidz*sum_pfiu)*f1k;
+            my_tszfiihil += temp9;
+
+            // NABLA
+            temp10 = (sum_fir*sum_fiu+sum_fidr*sum_fid)*fk + (sum_pfir*sum_pfiu+sum_pfidr*sum_pfid)*f1k;
+            my_tnablarihil += temp10;
+
+            temp11 = (sum_fiz*sum_fiu+sum_fidz*sum_fid)*fk + (sum_pfiz*sum_pfiu+sum_pfidz*sum_pfid)*f1k;
+            my_tnablazihil += temp11;
+        }
 
         if (blocked_k0 > 0 && K == blocked_k0) {
-            double block_aka = temp1;
             double block_ro = sum_pfiu*sum_pfiu + sum_pfid*sum_pfid;
             double block_dj = term_u_j;
             double block_tau = xlamy2*sum_pfiu*sum_pfiu + xlapy2*sum_pfid*sum_pfid
@@ -9180,24 +9191,28 @@ __device__ DensitAccum densit_compute_body(
             double block_dro = sum_pfiu*sum_pfiud2 + sum_pfid*sum_pfidd2
                              + sum_pfir*sum_pfir + sum_pfidr*sum_pfidr
                              + sum_pfiz*sum_pfiz + sum_pfidz*sum_pfidz;
-            double block_srfi = sum_pfir*sum_pfid - sum_pfidr*sum_pfiu;
-            double block_sfir = sum_pfiu*sum_pfid*xlampy;
-            double block_sfiz = xlamy*sum_pfiu*sum_pfiu - xlapy*sum_pfid*sum_pfid;
-            double block_szfi = sum_pfiz*sum_pfid - sum_pfidz*sum_pfiu;
-            double block_nablar = sum_pfir*sum_pfiu + sum_pfidr*sum_pfid;
-            double block_nablaz = sum_pfiz*sum_pfiu + sum_pfidz*sum_pfid;
 
-            my_takaihil -= block_aka;
             my_troihil -= 0.5 * (temp2 - block_ro);
             my_tdjihil -= 0.5 * (term_v_j - block_dj);
             my_ttauihil -= 0.5 * (temp4 - block_tau);
             my_tdroihil -= 0.5 * (temp5 - block_dro);
-            my_tsrfiihil -= 0.5 * (temp6 - block_srfi);
-            my_tsfirihil -= 0.5 * (temp7 - block_sfir);
-            my_tsfizihil -= 0.5 * (temp8 - block_sfiz);
-            my_tszfiihil -= 0.5 * (temp9 - block_szfi);
-            my_tnablarihil -= 0.5 * (temp10 - block_nablar);
-            my_tnablazihil -= 0.5 * (temp11 - block_nablaz);
+            if (!local_ro_dj_only) {
+                double block_aka = temp1;
+                double block_srfi = sum_pfir*sum_pfid - sum_pfidr*sum_pfiu;
+                double block_sfir = sum_pfiu*sum_pfid*xlampy;
+                double block_sfiz = xlamy*sum_pfiu*sum_pfiu - xlapy*sum_pfid*sum_pfid;
+                double block_szfi = sum_pfiz*sum_pfid - sum_pfidz*sum_pfiu;
+                double block_nablar = sum_pfir*sum_pfiu + sum_pfidr*sum_pfid;
+                double block_nablaz = sum_pfiz*sum_pfiu + sum_pfidz*sum_pfid;
+
+                my_takaihil -= block_aka;
+                my_tsrfiihil -= 0.5 * (temp6 - block_srfi);
+                my_tsfirihil -= 0.5 * (temp7 - block_sfir);
+                my_tsfizihil -= 0.5 * (temp8 - block_sfiz);
+                my_tszfiihil -= 0.5 * (temp9 - block_szfi);
+                my_tnablarihil -= 0.5 * (temp10 - block_nablar);
+                my_tnablazihil -= 0.5 * (temp11 - block_nablaz);
+            }
         }
         
     }
@@ -9227,7 +9242,8 @@ __device__ void densit_accumulate_body(
     int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
     int* d_id, int* d_ia, int* d_ns,
     int rv_max, int offset,
-    int qhla_stride)
+    int qhla_stride,
+    int local_ro_dj_only)
 {
     DensitAccum acc = densit_compute_body(
         ihil, ib_idx, tid, blockDim.x,
@@ -9237,19 +9253,21 @@ __device__ void densit_accumulate_body(
         d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
         d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T,
         switch_temp, d_y_opt, it, is_proton, parity,
-        d_id, d_ia, d_ns, rv_max, offset, qhla_stride);
+        d_id, d_ia, d_ns, rv_max, offset, qhla_stride, local_ro_dj_only);
 
     atomicAdd(&d_ro[ihil + offset], acc.ro);
     atomicAdd(&d_tau[ihil + offset], acc.tau);
     atomicAdd(&d_dro[ihil + offset], acc.dro);
     atomicAdd(&d_dj[ihil + offset], acc.dj);
-    atomicAdd(&d_aka[ihil + offset], acc.aka);
-    atomicAdd(&d_nablar[ihil + offset], acc.nablar);
-    atomicAdd(&d_nablaz[ihil + offset], acc.nablaz);
-    atomicAdd(&d_szfi[ihil + offset], acc.szfi);
-    atomicAdd(&d_sfiz[ihil + offset], acc.sfiz);
-    atomicAdd(&d_sfir[ihil + offset], acc.sfir);
-    atomicAdd(&d_srfi[ihil + offset], acc.srfi);
+    if (!local_ro_dj_only) {
+        atomicAdd(&d_aka[ihil + offset], acc.aka);
+        atomicAdd(&d_nablar[ihil + offset], acc.nablar);
+        atomicAdd(&d_nablaz[ihil + offset], acc.nablaz);
+        atomicAdd(&d_szfi[ihil + offset], acc.szfi);
+        atomicAdd(&d_sfiz[ihil + offset], acc.sfiz);
+        atomicAdd(&d_sfir[ihil + offset], acc.sfir);
+        atomicAdd(&d_srfi[ihil + offset], acc.srfi);
+    }
 }
 
 __global__ void k_densit(
@@ -9262,7 +9280,8 @@ __global__ void k_densit(
     int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
     int* d_id, int* d_ia, int* d_ns,
     int rv_max, int offset,
-    int qhla_stride)
+    int qhla_stride,
+    int local_ro_dj_only)
 {
     densit_accumulate_body(
         blockIdx.x, blockIdx.y, threadIdx.x,
@@ -9272,7 +9291,7 @@ __global__ void k_densit(
         d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
         d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T,
         switch_temp, d_y_opt, it, is_proton, parity,
-        d_id, d_ia, d_ns, rv_max, offset, qhla_stride);
+        d_id, d_ia, d_ns, rv_max, offset, qhla_stride, local_ro_dj_only);
 }
 
 __global__ void k_densit_pair(
@@ -9283,7 +9302,8 @@ __global__ void k_densit_pair(
     double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
     int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
     double* d_fn_T, double* d_fp_T, int switch_temp, double* d_y_opt, int parity,
-    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride)
+    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride,
+    int local_ro_dj_only)
 {
     int lane = blockIdx.z;
     if (lane == 0) {
@@ -9295,7 +9315,7 @@ __global__ void k_densit_pair(
             d_RVqp_n, d_RUqp_n, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
             d_ka, d_kd, d_kpwi_n, d_blocked_k0, d_fn_T, d_fp_T,
             switch_temp, d_y_opt, 1, 0, parity,
-            d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride);
+            d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride, local_ro_dj_only);
     } else {
         densit_accumulate_body(
             blockIdx.x, blockIdx.y, threadIdx.x,
@@ -9305,7 +9325,7 @@ __global__ void k_densit_pair(
             d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
             d_ka, d_kd, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T,
             switch_temp, d_y_opt, 2, 1, parity,
-            d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride);
+            d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride, local_ro_dj_only);
     }
 }
 
@@ -9317,7 +9337,8 @@ __global__ void k_densit_pair_deterministic_owner(
     double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
     int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
     double* d_fn_T, double* d_fp_T, int switch_temp, double* d_y_opt, int parity,
-    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride)
+    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride,
+    int local_ro_dj_only)
 {
     int ihil = blockIdx.x;
     int lane = blockIdx.y;
@@ -9335,7 +9356,7 @@ __global__ void k_densit_pair_deterministic_owner(
                 d_RVqp_n, d_RUqp_n, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
                 d_ka, d_kd, d_kpwi_n, d_blocked_k0, d_fn_T, d_fp_T,
                 switch_temp, d_y_opt, 1, 0, parity,
-                d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride);
+                d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride, local_ro_dj_only);
         } else {
             acc = densit_compute_body(
                 ihil, ib_idx, 0, 1,
@@ -9345,7 +9366,7 @@ __global__ void k_densit_pair_deterministic_owner(
                 d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
                 d_ka, d_kd, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T,
                 switch_temp, d_y_opt, 2, 1, parity,
-                d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride);
+                d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride, local_ro_dj_only);
         }
         total.aka += acc.aka;
         total.ro += acc.ro;
@@ -9366,13 +9387,15 @@ __global__ void k_densit_pair_deterministic_owner(
     d_tau[idx] = total.tau;
     d_dro[idx] = total.dro;
     d_dj[idx] = total.dj;
-    d_aka[idx] = total.aka;
-    d_nablar[idx] = total.nablar;
-    d_nablaz[idx] = total.nablaz;
-    d_szfi[idx] = total.szfi;
-    d_sfiz[idx] = total.sfiz;
-    d_sfir[idx] = total.sfir;
-    d_srfi[idx] = total.srfi;
+    if (!local_ro_dj_only) {
+        d_aka[idx] = total.aka;
+        d_nablar[idx] = total.nablar;
+        d_nablaz[idx] = total.nablaz;
+        d_szfi[idx] = total.szfi;
+        d_sfiz[idx] = total.sfiz;
+        d_sfir[idx] = total.sfir;
+        d_srfi[idx] = total.srfi;
+    }
 }
 
 
@@ -9724,7 +9747,8 @@ void gpu_launch_densit(
     int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
     int* d_id, int* d_ia, int* d_ns,
     int rv_max, int offset,
-    int qhla_stride)
+    int qhla_stride,
+    int local_ro_dj_only)
 {
     // Check dims
     if (nghl <= 0 || nb <= 0) return;
@@ -9742,7 +9766,7 @@ void gpu_launch_densit(
         d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T,
         switch_temp, d_y_opt, it, is_proton, parity,
         d_id, d_ia, d_ns,
-        rv_max, offset, qhla_stride
+        rv_max, offset, qhla_stride, local_ro_dj_only
     );
     // Keep density launches ordered by the default stream without forcing a
     // device-wide synchronization between neutron/proton accumulation.
@@ -9760,7 +9784,8 @@ void gpu_launch_densit_pair(
     double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
     int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
     double* d_fn_T, double* d_fp_T, int switch_temp, double* d_y_opt, int parity,
-    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride)
+    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride,
+    int local_ro_dj_only)
 {
     if (nghl <= 0 || nb <= 0 || n_states_n <= 0 || n_states_p <= 0) return;
 
@@ -9775,7 +9800,7 @@ void gpu_launch_densit_pair(
             d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
             d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
             d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
-            d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride);
+            d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only);
     } else {
         dim3 threads(256);
         dim3 blocks(nghl, nb, 2);
@@ -9787,7 +9812,7 @@ void gpu_launch_densit_pair(
             d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
             d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
             d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
-            d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride);
+            d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only);
     }
 
     cudaError_t err = cudaGetLastError();

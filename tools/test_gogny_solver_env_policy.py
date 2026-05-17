@@ -2756,6 +2756,38 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         ):
             self.assertIn(inactive_density, inactive_block)
 
+    def test_ro_only_spin_density_skips_inactive_local_accumulation(self) -> None:
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        densit_body = kernels.split("__device__ DensitAccum densit_compute_body(", 1)[1].split(
+            "__device__ void densit_accumulate_body", 1
+        )[0]
+        accumulate_body = kernels.split("__device__ void densit_accumulate_body(", 1)[1].split(
+            "__global__ void k_densit", 1
+        )[0]
+        self.assertIn("Ctau, CrDr, Cnrho, Cjdr, CJ", densit)
+        self.assertIn("local_ro_dj_density_active = d1s_ro_only_spin_device_active", densit)
+        self.assertIn("All(Abs(Cnrho) <= 1.0e-12_pr)", densit)
+        self.assertIn("All(Abs(Cjdr) <= 1.0e-12_pr)", densit)
+        self.assertIn("All(Abs(CJ) <= 1.0e-12_pr)", densit)
+        self.assertIn("Merge(1_C_Int, 0_C_Int, local_ro_dj_density_active)", densit)
+        self.assertIn("local_ro_dj_only", bridge)
+        self.assertIn("int local_ro_dj_only", kernels)
+        self.assertIn("if (!local_ro_dj_only)", densit_body)
+        self.assertIn("atomicAdd(&d_ro[ihil + offset], acc.ro);", accumulate_body)
+        inactive_atomic_block = accumulate_body.split("if (!local_ro_dj_only)", 1)[1]
+        for inactive_density in (
+            "d_aka[ihil + offset]",
+            "d_nablar[ihil + offset]",
+            "d_nablaz[ihil + offset]",
+            "d_szfi[ihil + offset]",
+            "d_sfiz[ihil + offset]",
+            "d_sfir[ihil + offset]",
+            "d_srfi[ihil + offset]",
+        ):
+            self.assertIn(inactive_density, inactive_atomic_block)
+
     def test_qp_static_zero_temp_reductions_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_static_zero_temp_reductions(", 1)[1].split(

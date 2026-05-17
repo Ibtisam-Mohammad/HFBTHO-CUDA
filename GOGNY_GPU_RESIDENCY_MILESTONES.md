@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-794 reduces repeated finite-temperature static
+Latest compact update: HFB-796 extends the accepted small-D1S no-Coulomb
+ro-only/spin-device density cleanup from normalization to the density producer
+itself. Under a strict zero-coupling guard (`Ctau`, `CrDr`, `Cnrho`, `Cjdr`,
+`CJ`, and local pairing inactive), the CUDA density kernel still accumulates
+and normalizes the physics-active `ro/tau/dro/dj` columns but skips inactive
+`aka`, gradient, and spin-density arithmetic/atomics. Cr50 D1S no-Coulomb
+remains solver-clean against the HFB-778 CPU reference (`62/62`, known
+`near_threshold_tail`, final-observable diff `3.195419e-08`) and row-file
+identical to HFB-790. The repeat audit lowers `densit.ro_with_norm_sums` from
+HFB-790 `0.509763 s` to `0.310037 s` and transfer-audited time from
+`0.614527 s` to `0.416517 s`; solver elapsed improves `11.3 -> 10.9 s`.
+The neighboring Cr50 D1S `icou=-4` guard remains clean against the HFB-780 CPU
+reference (`45/45`) and row-identical to HFB-786. This is real density-producer
+throughput progress but not HFB-108 promotion: the first-30 CPU density mirror
+and compact CPU-field upload remain. Evidence:
+`metadata/hfb796_ro_only_local_density_skip.json`.
+
+Previous compact update: HFB-794 reduces repeated finite-temperature static
 ALambda work without changing the guarded D1S thermal packet contract. The
 fused `k_qp_static_thermal_alambda_solve_cpu_order` kernel now caches
 ALambda-invariant `pn/eqp/er/dr` values in dynamic shared memory for small

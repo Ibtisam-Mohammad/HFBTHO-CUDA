@@ -1150,7 +1150,7 @@ Module HFBTHO_GPU
              d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
              d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T, &
              switch_temp, d_y_opt, it, is_proton, parity, &
-             d_id, d_ia, d_ns, rv_max, offset, qhla_stride) Bind(C, Name="gpu_launch_densit")
+             d_id, d_ia, d_ns, rv_max, offset, qhla_stride, local_ro_dj_only) Bind(C, Name="gpu_launch_densit")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl, nb, n_states
              Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
@@ -1162,14 +1162,14 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_y_opt
              Integer(C_Int), Value :: it, is_proton, parity
              Type(C_Ptr), Value :: d_id, d_ia, d_ns
-             Integer(C_Int), Value :: rv_max, offset, qhla_stride
+             Integer(C_Int), Value :: rv_max, offset, qhla_stride, local_ro_dj_only
         End Subroutine gpu_launch_densit
 
         Subroutine gpu_launch_densit_pair(nghl, nb, n_states_n, n_states_p, &
              d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
              d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T, &
-             switch_temp, d_y_opt, parity, d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride) &
+             switch_temp, d_y_opt, parity, d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only) &
              Bind(C, Name="gpu_launch_densit_pair")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl, nb, n_states_n, n_states_p
@@ -1182,7 +1182,7 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_y_opt
              Integer(C_Int), Value :: parity
              Type(C_Ptr), Value :: d_id, d_ia, d_ns
-             Integer(C_Int), Value :: rv_max_n, rv_max_p, qhla_stride
+             Integer(C_Int), Value :: rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only
         End Subroutine gpu_launch_densit_pair
 
         Subroutine gpu_scatter_thermal_qp_stage(nuv, nqp, d_stage, d_RVqp, d_RUqp, d_fT) &

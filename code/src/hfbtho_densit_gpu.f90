@@ -6,7 +6,7 @@
 !------------------------------------------------------------------------------
 Module HFBTHO_Densit_GPU
   Use, Intrinsic :: IEEE_ARITHMETIC
-  Use UNEDF, Only : CpV0, finite_range, coulomb_gaussian
+  Use UNEDF, Only : CpV0, finite_range, coulomb_gaussian, Ctau, CrDr, Cnrho, Cjdr, CJ
   Use HFBTHO_utilities
   Use HFBTHO_GPU
   Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
@@ -178,6 +178,7 @@ Contains
     Logical :: full_density_mirror_bulk_active
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
+    Logical :: local_ro_dj_density_active
     Logical :: density_norm_deferred_active, d1s_small_nocoul_deferred_norm_active
     Logical :: d1s_small_coulgauss_deferred_norm_active, d1s_thermal_deferred_norm_active
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
@@ -212,6 +213,7 @@ Contains
     density_mirror_fused_with_sums = .False.
     density_norm_deferred_active = .False.
     d1s_small_nocoul_deferred_norm_active = .False.
+    local_ro_dj_density_active = .False.
     deferred_norm_status = 0_C_Int
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
     trace_env_value = ''
@@ -247,6 +249,13 @@ Contains
     trace_norm_sd = 0.0_pr
     trace_norm_piu = 0.0_pr
     host_density_sums = 0.0_pr
+    d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device
+    d1s_local_pairing_inactive = d1s_ro_only_spin_device_active .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero)
+    local_ro_dj_density_active = d1s_ro_only_spin_device_active .And. d1s_local_pairing_inactive .And. &
+         All(Abs(Ctau) <= 1.0e-12_pr) .And. All(Abs(CrDr) <= 1.0e-12_pr) .And. &
+         All(Abs(Cnrho) <= 1.0e-12_pr) .And. All(Abs(Cjdr) <= 1.0e-12_pr) .And. &
+         All(Abs(CJ) <= 1.0e-12_pr)
 
     ! Skip if no particles
     If (npr_INI(1) == 0 .and. npr_INI(2) == 0) Then
@@ -806,7 +815,8 @@ Contains
                    d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T_persist, d_fp_T_persist, &
                    c_switch_temp, d_y_opt_persist, c_it, c_is_proton, c_parity, &
                    d_id, d_ia, d_ns, &
-                   c_n_RVqp, c_offset, Int(dim_QHLA_1, C_Int))
+                   c_n_RVqp, c_offset, Int(dim_QHLA_1, C_Int), &
+                   Merge(1_C_Int, 0_C_Int, local_ro_dj_density_active))
           End If
        End Do
 
@@ -818,7 +828,8 @@ Contains
                 d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, &
                 d_ka, d_kd, d_KpwiN_persist, d_KpwiP_persist, d_blocked_k0, &
                 d_fn_T_persist, d_fp_T_persist, c_switch_temp, d_y_opt_persist, c_parity, &
-                d_id, d_ia, d_ns, c_n_RVqp_n, c_n_RVqp_p, Int(dim_QHLA_1, C_Int))
+                d_id, d_ia, d_ns, c_n_RVqp_n, c_n_RVqp_p, Int(dim_QHLA_1, C_Int), &
+                Merge(1_C_Int, 0_C_Int, local_ro_dj_density_active))
        End If
 
        host_mirror_mode = get_densit_host_mirror_mode()
