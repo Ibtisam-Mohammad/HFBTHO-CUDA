@@ -2071,8 +2071,9 @@ __global__ void k_normalize_pack_density_mirror_with_sums(
     }
 }
 
-__global__ void k_sum_normalize_pack_density_mirror_ro2_oneblock_exact(
+__global__ void k_sum_normalize_pack_density_mirror_local_oneblock_exact(
     int nghl,
+    int mirror_cols,
     int emulated_blocks,
     double* d_ro,
     double* d_tau,
@@ -2184,10 +2185,13 @@ __global__ void k_sum_normalize_pack_density_mirror_ro2_oneblock_exact(
         }
 
         d_packet[global_idx] = d_ro[global_idx];
+        if (mirror_cols == 4) {
+            d_packet[(size_t)total_density + (size_t)global_idx] = d_dj[global_idx];
+        }
     }
 
     if (tid < 4) {
-        d_packet[(size_t)2 * (size_t)nghl + (size_t)tid] = sums[tid];
+        d_packet[(size_t)mirror_cols * (size_t)nghl + (size_t)tid] = sums[tid];
     }
 }
 
@@ -4812,7 +4816,7 @@ extern "C" {
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
-        const bool use_ro2_oneblock = (mirror_cols == 2 && nghl <= 4096);
+        const bool use_local_oneblock = ((mirror_cols == 2 || mirror_cols == 4) && nghl <= 4096);
 
         if (d_density_mirror_sums_cached == nullptr || d_density_mirror_sums_count_cached < packet_count) {
             if (d_density_mirror_sums_cached != nullptr) {
@@ -4831,13 +4835,13 @@ extern "C" {
         }
 
         cudaError_t launch_err = cudaSuccess;
-        if (use_ro2_oneblock) {
-            k_sum_normalize_pack_density_mirror_ro2_oneblock_exact<<<1, threads, 4 * threads * sizeof(double)>>>(
-                nghl, blocks, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz,
+        if (use_local_oneblock) {
+            k_sum_normalize_pack_density_mirror_local_oneblock_exact<<<1, threads, 4 * threads * sizeof(double)>>>(
+                nghl, mirror_cols, blocks, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz,
                 d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, d_density_mirror_sums_cached);
             launch_err = cudaGetLastError();
             if (launch_err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror ro2 oneblock launch failed: %s\n",
+                fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror local oneblock launch failed: %s\n",
                         cudaGetErrorString(launch_err));
                 return;
             }

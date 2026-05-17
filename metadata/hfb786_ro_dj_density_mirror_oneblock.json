@@ -1,0 +1,116 @@
+{
+  "id": "HFB-786",
+  "title": "Extend exact small density mirror one-block fusion to ro/dj packets",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "commit_before_validation": "2547e28d067061e662b2215b50255e9df677ac30",
+  "objective": "Reduce GPU launch/synchronization overhead on the accepted CPU-field-authoritative D1S local-density mirror path without changing physics source authority.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Renamed the HFB-784 ro-only one-block exact density-normalize-pack kernel to k_sum_normalize_pack_density_mirror_local_oneblock_exact and added a mirror_cols argument."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Routes mirror_cols=4, nghl<=4096 through the same one-block reduction/order-preserving normalization path and packs normalized dj columns into the existing ro/dj packet layout."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updates structural policy coverage so the fused density mirror test asserts both two-column ro and four-column ro/dj one-block routing."
+    }
+  ],
+  "physics_contract": {
+    "source_authority": "Unchanged. CPU local-field construction remains authoritative for the guarded D1S paths that use ro/dj mirrors.",
+    "packet_layout": "Unchanged. mirror_cols=4 still publishes ro_n, ro_p, dj_n, dj_p, then the four raw density-normalization sums.",
+    "normalization_order": "The one-block kernel emulates the previous block-partial reduction order before computing normalization factors, matching the HFB-784 exact ro-only contract.",
+    "not_a_promotion": "This does not remove densit.ro_dj_bulk_with_norm_sums D2H, state.field_arrays_d1s_compact_no_pair_bulk H2D, or the D1S source-authority row-tail blocker."
+  },
+  "expected_performance_effect": {
+    "transfer_volume": "unchanged",
+    "launch_topology": "For small mirror_cols=4 packets, the previous three-kernel sum/finalize/normalize-pack sequence becomes one kernel before the same D2H copy.",
+    "representative_cr50_icou_m4_launch_reduction": "20 ro/dj mirror packets imply 40 fewer density-mirror CUDA kernel launches in the audited Cr50 D1S icou=-4 run."
+  },
+  "validation": [
+    {
+      "name": "focused_policy_test",
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_density_mirror_can_fuse_normalization_sums_tail",
+      "status": "passed",
+      "elapsed_wall": "0:00.38",
+      "max_rss_kb": 32336
+    },
+    {
+      "name": "full_policy_suite",
+      "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "passed",
+      "tests": 203,
+      "elapsed_wall": "0:02.54",
+      "max_rss_kb": 25328
+    },
+    {
+      "name": "fresh_gpu_build",
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "passed",
+      "elapsed_wall": "1:35.80",
+      "max_rss_kb": 678384,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): warning #177-D variable iz_abdc unused"
+    },
+    {
+      "name": "cr50_d1s_icou_m4_ro_dj_oneblock",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb786_icoum4_ro4_oneblock_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "status": "passed",
+      "wrapper_elapsed_wall": "0:14.49",
+      "wrapper_max_rss_kb": 426080,
+      "solver_elapsed_sec": 11.6,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 87.8,
+      "gpu_mean_util_pct": 64.2,
+      "gpu_max_util_pct": 88,
+      "gpu_memory_mib": "1859-2788",
+      "transfer_h2d_mib": 1.039,
+      "transfer_d2h_mib": 1.098,
+      "transfer_time_sec": 0.494699,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 20x 0.977 MiB 0.398864 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 20x 0.977 MiB 0.000000 s",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.076 MiB 0.000000 s"
+      ],
+      "marker_scan": "No CUDA Error, fatal, NaN, cuSOLVER/CUSOLVER, SIGSEGV, STOP, GPU_ERROR, GPU_WARN, or HFB479_J_DEVICE_RKAK_FALLBACK markers."
+    },
+    {
+      "name": "cr50_d1s_nocoul_ro2_regression",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb786_nocoul_ro2_regression_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "status": "passed",
+      "wrapper_elapsed_wall": "0:15.03",
+      "wrapper_max_rss_kb": 365116,
+      "solver_elapsed_sec": 12.3,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "energy_diff": "0",
+      "final_observable_diff": "3.195419e-08",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.2,
+      "gpu_mean_util_pct": 72.4,
+      "gpu_max_util_pct": 85,
+      "gpu_memory_mib": "1831-2681",
+      "transfer_h2d_mib": 0.795,
+      "transfer_d2h_mib": 0.812,
+      "transfer_time_sec": 0.661338,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x 0.733 MiB 0.545416 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB 0.001000 s",
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB 0.000000 s"
+      ],
+      "marker_scan": "No CUDA Error, fatal, NaN, cuSOLVER/CUSOLVER, SIGSEGV, STOP, GPU_ERROR, GPU_WARN, or HFB479_J_DEVICE_RKAK_FALLBACK markers."
+    }
+  ],
+  "decision": "Accepted as source-level launch/synchronization cleanup for the existing CPU-field-authoritative ro/dj mirror path. It is not accepted as publication-grade full residency evidence.",
+  "next_step": "Continue targeting the density/local-field/Broyden source-authority boundary. The dominant D1S no-Coulomb and icou=-4 transfers remain the density mirror D2H and compact CPU-field H2D packets."
+}

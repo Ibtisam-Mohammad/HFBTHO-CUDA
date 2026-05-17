@@ -41,7 +41,35 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-785 classifies the remaining D1S no-Coulomb
+Latest validation increment: HFB-786 extends the exact HFB-784 one-block
+density-normalize-pack path from two-column `ro` mirror packets to the
+four-column `ro/dj` mirror used by accepted D1S Coulomb-Gaussian/local-field
+paths. This is a launch/synchronization cleanup only: CPU local-field authority,
+packet layout, density normalization sums, transfer volume, and row policy are
+unchanged.
+
+- Cr50 D1S `icou=-4`
+  (`audit_runs/hfb786_icoum4_ro4_oneblock_20260517`): solver-clean against the
+  fresh HFB-780 CPU reference, sustained GPU, `45/45` rows still classified as
+  `near_threshold_tail`, energy diff `1.0e-6`, final-observable diff `1.0e-6`,
+  H2D/D2H `1.039/1.098 MiB`, and no CUDA/fatal/NaN markers. The source topology
+  replaces the previous three-kernel sum/finalize/normalize-pack sequence with
+  one kernel for each of the `20` `densit.ro_dj_bulk_with_norm_sums` packets,
+  implying `40` fewer density-mirror launches while leaving the D2H packet
+  itself (`20x/0.977 MiB`) in place.
+- Cr50 D1S no-Coulomb regression
+  (`audit_runs/hfb786_nocoul_ro2_regression_20260517`): the renamed shared
+  one-block local mirror keeps the HFB-784 two-column path clean, with `62/62`
+  rows, final-observable diff `3.195419e-08`, sustained GPU, H2D/D2H
+  `0.795/0.812 MiB`, and no CUDA/fatal/NaN markers.
+
+This is real source-level scheduling-surface progress, not HFB-108 promotion:
+the dominant D1S no-Coulomb and `icou=-4` blockers remain repeated density
+mirror D2H plus compact CPU-field H2D, and the fixed-point source-authority
+problem is unchanged. Evidence:
+`metadata/hfb786_ro_dj_density_mirror_oneblock.json`.
+
+Previous validation increment: HFB-785 classifies the remaining D1S no-Coulomb
 one-column `tUr0 -> tUr1` denominator-order hypothesis. The source-default
 accepted D1S path is unchanged: it still uses the two-column CPU
 `tUr0/tUr1` packet. The original HFB-706 compact relation remains the default

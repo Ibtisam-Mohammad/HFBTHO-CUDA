@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-785 classifies the D1S one-column `tUr0 -> tUr1`
+Latest compact update: HFB-786 extends the exact HFB-784 one-block
+density-normalize-pack kernel from the small two-column `ro` mirror to the
+small four-column `ro/dj` mirror. The accepted CPU-field-authoritative physics
+contract is unchanged: `ro/dj` packet layout, density normalization sums, field
+uploads, and row policy are the same. Cr50 D1S `icou=-4` remains solver-clean
+against the HFB-780 CPU reference (`45/45` rows still classified
+`near_threshold_tail`, energy/final-observable diffs `1.0e-6`, H2D/D2H
+`1.039/1.098 MiB`, sustained GPU), while the source topology removes two kernel
+launches from each of the `20` `densit.ro_dj_bulk_with_norm_sums` packets. The
+Cr50 D1S no-Coulomb two-column regression remains clean (`62/62`, final diff
+`3.195419e-08`, H2D/D2H `0.795/0.812 MiB`). This is launch/synchronization
+cleanup, not HFB-108 promotion; the density mirror D2H and compact CPU-field
+H2D boundary remains. Evidence:
+`metadata/hfb786_ro_dj_density_mirror_oneblock.json`.
+
+Previous compact update: HFB-785 classifies the D1S one-column `tUr0 -> tUr1`
 denominator-order hypothesis without changing source-default behavior. The
 original HFB-706 compact relation remains the default validation opt-in and is
 still solver-clean but row-rejected for Cr50 D1S no-Coulomb (`61/62` rows,
