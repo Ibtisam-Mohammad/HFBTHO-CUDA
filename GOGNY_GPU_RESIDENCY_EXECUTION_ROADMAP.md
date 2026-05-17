@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 23:10 UTC
+Last updated: 2026-05-17 23:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-857 promotes guarded `icou=-4` final
+Latest D1S source-level update: HFB-858 promotes guarded `icou=-4` tail-only
+Broyden device-gamma inside the accepted HFB-581/HFB-596 tail window. Global
+HFB-691 device gamma remains rejected for unrestricted `icou=-4`; this context
+is active only when `hfb581_d1s_tail_mirror_none_active(iiter)` is already true
+and the zero-temperature even-even D1S Coulomb-Gaussian guard holds. A fresh
+GPU rebuild passes in `1:12.89` with max RSS `689700 KB` and only the known
+`iz_abdc` warning; policy is `229/229`, JSON syntax is clean, and
+`git diff --check` is clean. Cr50 D1S `icou=-4` source-default remains
+solver-clean at `45/45` rows with energy diff `0`, final-observable diff
+`1.0e-6`, sustained GPU, `H2D/D2H=1.014/1.039 MiB`, and transfer time
+`0.275407 s`. Pb208 exact Coulomb remains solver-clean at `39/39` rows with
+energy diff `0`, final-observable diff `1.068656e-11`, sustained GPU, and
+`H2D/D2H=1.248/1.221 MiB`. The Cr50 opt-out control
+`HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA=0` restores
+`D2H:broyden.beta_work_dot_packet` from `30x/0.007 MiB` to `42x/0.010 MiB`
+while preserving `45/45` rows. This is real but small tail residency cleanup;
+the hard HFB-108 blocker remains the unchanged repeated density/field boundary
+(`densit.ro_dj_bulk_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_bulk`, each `19x/0.928 MiB`). Evidence:
+`metadata/hfb858_icoum4_tail_broyden_device_gamma_default.json`.
+
+Previous D1S source-level update: HFB-857 promotes guarded `icou=-4` final
 no-`emin` ALambda packet reuse inside the already-promoted
 `small_final_icoum4_final_packet_default_chain`, while keeping the startup
 Woods-Saxon device-field seed as a default-off unsafe probe. A fresh GPU

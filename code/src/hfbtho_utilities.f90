@@ -360,6 +360,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb710_small_nocoul_tail_broyden_device_gamma_initialized = .False.
   Logical, Save :: hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .False.
   Integer(ipr), Save :: hfb710_small_nocoul_tail_broyden_device_gamma_start = 54
+  Logical, Save :: hfb858_icoum4_tail_broyden_device_gamma_initialized = .False.
+  Logical, Save :: hfb858_icoum4_tail_broyden_device_gamma_enabled = .True.
+  Integer(ipr), Save :: hfb858_icoum4_tail_broyden_device_gamma_start = 32
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3733,6 +3736,37 @@ Contains
     hfb710_small_nocoul_tail_broyden_device_gamma_start_iter = &
          hfb710_small_nocoul_tail_broyden_device_gamma_start
   End Function hfb710_small_nocoul_tail_broyden_device_gamma_start_iter
+  !=======================================================================
+  !> Initialize source-default small-D1S icou=-4 tail Broyden device-gamma.
+  !>
+  !> Global HFB-691 device gamma is rejected for icou=-4. This switch is
+  !> promoted only inside the already accepted HFB-581/HFB-596 tail window.
+  !=======================================================================
+  Subroutine init_hfb858_icoum4_tail_broyden_device_gamma()
+    If(hfb858_icoum4_tail_broyden_device_gamma_initialized) Return
+
+    hfb858_icoum4_tail_broyden_device_gamma_enabled = .True.
+    hfb858_icoum4_tail_broyden_device_gamma_start = 32
+    Call load_rkak_golden_logical_env('HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA', &
+         hfb858_icoum4_tail_broyden_device_gamma_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA_START', &
+         hfb858_icoum4_tail_broyden_device_gamma_start)
+    If(hfb858_icoum4_tail_broyden_device_gamma_start < 1) &
+         hfb858_icoum4_tail_broyden_device_gamma_start = Huge(0_ipr)
+    hfb858_icoum4_tail_broyden_device_gamma_initialized = .True.
+  End Subroutine init_hfb858_icoum4_tail_broyden_device_gamma
+  !=======================================================================
+  Logical Function hfb858_icoum4_tail_broyden_device_gamma_is_enabled()
+    Call init_hfb858_icoum4_tail_broyden_device_gamma()
+    hfb858_icoum4_tail_broyden_device_gamma_is_enabled = &
+         hfb858_icoum4_tail_broyden_device_gamma_enabled
+  End Function hfb858_icoum4_tail_broyden_device_gamma_is_enabled
+  !=======================================================================
+  Integer(ipr) Function hfb858_icoum4_tail_broyden_device_gamma_start_iter()
+    Call init_hfb858_icoum4_tail_broyden_device_gamma()
+    hfb858_icoum4_tail_broyden_device_gamma_start_iter = &
+         hfb858_icoum4_tail_broyden_device_gamma_start
+  End Function hfb858_icoum4_tail_broyden_device_gamma_start_iter
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

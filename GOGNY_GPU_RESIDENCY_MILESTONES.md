@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-857 promotes guarded `icou=-4` final
+Latest D1S source-level update: HFB-858 promotes guarded `icou=-4` tail-only
+Broyden device-gamma inside the accepted HFB-581/HFB-596 tail window. Global
+HFB-691 remains rejected for unrestricted `icou=-4`; HFB858 is active only
+after the validated tail mirror-none handoff. GPU rebuild passes in `1:12.89`,
+policy is `229/229`, and `git diff --check` is clean. Cr50 D1S `icou=-4`
+source-default remains `45/45` with energy diff `0`, final-observable diff
+`1.0e-6`, sustained GPU, and `H2D/D2H=1.014/1.039 MiB`; Pb208 exact Coulomb
+remains `39/39` with final-observable diff `1.068656e-11` and
+`H2D/D2H=1.248/1.221 MiB`. Cr50 opt-out restores
+`D2H:broyden.beta_work_dot_packet` from `30x/0.007 MiB` to `42x/0.010 MiB`.
+This is accepted tail packet cleanup, but HFB-108 remains blocked by the
+unchanged repeated density/field boundary. Evidence:
+`metadata/hfb858_icoum4_tail_broyden_device_gamma_default.json`.
+
+Previous D1S source-level update: HFB-857 promotes guarded `icou=-4` final
 no-`emin` ALambda packet reuse inside the existing final packet chain and
 keeps the attempted startup Woods-Saxon device-field seed default-off/unsafe.
 GPU rebuild passes in `1:11.91`, policy is `228/228`, and `git diff --check`

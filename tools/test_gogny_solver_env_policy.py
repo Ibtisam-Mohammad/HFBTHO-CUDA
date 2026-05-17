@@ -377,6 +377,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("validation-opt-in", policy_statuses)
         self.assertNotIn("production-or-runner-mode", policy_statuses)
 
+    def test_hfb858_icoum4_tail_device_gamma_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA")
+        }
+
+        self.assertIn("hfb858_icoum4_tail_broyden_device_gamma_enabled = .True.", utilities)
+        self.assertIn("hfb858_icoum4_tail_broyden_device_gamma_start = 32", utilities)
+        self.assertIn("HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA", utilities)
+        self.assertIn("hfb858_icoum4_tail_broyden_device_gamma_is_enabled()", solver)
+        self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter) .And. &", solver)
+        self.assertIn("iiter >= hfb858_icoum4_tail_broyden_device_gamma_start_iter()", solver)
+        self.assertIn("icoum4_tail_broyden_device_gamma_active", solver)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+
     def test_hfb568_icoum4_final_brin_d2d_requires_full_packet_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
@@ -664,7 +681,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb846_icoum5_noemin_alambda_packet_is_enabled() .And. &", solver)
         self.assertIn("hfb847_icoum5_broyden_device_gamma_is_enabled()", solver)
         self.assertIn("icou2_broyden_device_gamma_active .Or. &", solver)
-        self.assertIn("icoum5_broyden_device_gamma_active .Or. small_nocoul_tail_broyden_device_gamma_active", solver)
+        self.assertIn("icoum5_broyden_device_gamma_active .Or. icoum4_tail_broyden_device_gamma_active .Or. &", solver)
+        self.assertIn("small_nocoul_tail_broyden_device_gamma_active", solver)
 
     def test_hfb848_icoum5_ws_field_seed_is_source_default_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-    "latest_issue": "HFB-857",
-    "updated_utc": "2026-05-17T23:10:00Z",
+    "latest_issue": "HFB-858",
+    "updated_utc": "2026-05-17T23:45:00Z",
+    "latest_hfb858_evidence": {
+        "metadata": "metadata/hfb858_icoum4_tail_broyden_device_gamma_default.json",
+        "classification": "HFB-858 promotes guarded small-D1S icou=-4 tail-only Broyden device-gamma inside the accepted HFB-581/HFB-596 tail window. This is accepted tail packet cleanup, not global HFB-691 promotion and not HFB-108 all-Gogny publication promotion.",
+        "summary": "HFB-858 adds HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA, source-default true with env=0 opt-out, and a default start iteration of 32. The solver-owned HFB691 device-gamma context is now active for icou=-4 only when hfb581_d1s_tail_mirror_none_active(iiter) is already true and the standard zero-temperature D1S Coulomb-Gaussian no-blocking/no-WEL/no-projection guard holds. A fresh GPU rebuild passes in 1:12.89 with max RSS 689700 KB plus the known iz_abdc warning; policy passes 229/229, JSON policy syntax is clean, and git diff --check is clean. Cr50 D1S icou=-4 source-default remains solver-clean at 45/45 rows with energy diff 0, final-observable diff 1.0e-6, sustained GPU, H2D/D2H 1.014/1.039 MiB, and transfer time 0.275407 s. Pb208 exact Coulomb remains solver-clean at 39/39 rows with energy diff 0, final-observable diff 1.068656e-11, sustained GPU, and H2D/D2H 1.248/1.221 MiB. The Cr50 opt-out control restores D2H broyden.beta_work_dot_packet from 30x/0.007 MiB to 42x/0.010 MiB while preserving 45/45 rows. The dominant remaining blocker is unchanged: density/field packets remain 19x/0.928 MiB in each direction, so HFB-108 still depends on row-safe density/local-field/fixed-point feedback authority."
+    },
     "latest_hfb857_evidence": {
         "metadata": "metadata/hfb857_icoum4_final_noemin_and_ws_seed_rejection.json",
         "classification": "HFB-857 promotes guarded small-D1S icou=-4 final no-emin ALambda packet reuse inside the existing final packet chain and rejects the startup Woods-Saxon device-field seed as unsafe/default-off. This is accepted scalar-packet cleanup plus blocker classification, not HFB-108 all-Gogny publication promotion.",
