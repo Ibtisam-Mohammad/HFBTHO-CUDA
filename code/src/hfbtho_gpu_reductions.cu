@@ -108,6 +108,7 @@ static int qp_oneblock_threads_for_kl(int kl) {
     if (kl <= 128) return 128;
     if (kl <= 256) return 256;
     if (kl <= 512) return 512;
+    if (kl <= 1024) return 1024;
     return 0;
 }
 

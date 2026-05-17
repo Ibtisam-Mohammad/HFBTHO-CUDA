@@ -15657,6 +15657,7 @@ Contains
     ! --- GPU Phase 4 A: Launch Field Kernel ---
     large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. &
          (gogny_large_gpu_field_is_enabled() .Or. ((Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian))) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (icou == 0) .And. (.Not. pairing_regularization) .And. &
          (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
@@ -15664,6 +15665,7 @@ Contains
          (.Not. fission_fragments) .And. (kindhfb >= 0)
     thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range .And. switch_on_temperature .And. &
          thermal_hfbdiag_gpu_is_enabled() .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
@@ -15674,6 +15676,7 @@ Contains
          (n00 <= 12) .And. finite_range .And. &
          hfb471_small_nocoul_field_takeover_is_enabled() .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &

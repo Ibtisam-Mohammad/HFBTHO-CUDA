@@ -571,6 +571,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb706_small_nocoul_tur0_relation_field_now .Or. hfb841_icoum5_tur0_relation_field_now", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))", solver)
 
+    def test_large_d1s_field_takeover_respects_force_cpu_densit(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        large_field_body = solver.split("large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. &", 1)[1].split(
+            "thermal_gogny_gpu_field_active = (n00 <= 12)", 1
+        )[0]
+        thermal_field_body = solver.split("thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range", 1)[1].split(
+            "hfb670_small_nocoul_residual_tail_now", 1
+        )[0]
+        small_tail_body = solver.split("hfb471_small_nocoul_field_takeover_active = &", 1)[1].split(
+            "hfb662_small_nocoul_compact_field_active", 1
+        )[0]
+
+        self.assertIn("(.Not. force_cpu_densit_is_enabled())", large_field_body)
+        self.assertIn("(.Not. force_cpu_densit_is_enabled())", thermal_field_body)
+        self.assertIn("(.Not. force_cpu_densit_is_enabled())", small_tail_body)
+
     def test_hfb842_icoum5_full_device_field_is_source_default_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
@@ -3223,6 +3239,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("static int qp_oneblock_threads_for_kl(int kl)", reductions)
         self.assertIn("if (kl <= 512) return 512;", reductions)
+        self.assertIn("if (kl <= 1024) return 1024;", reductions)
         self.assertIn("const int threads = qp_oneblock_threads_for_kl(kl);", body)
         self.assertIn("if (threads <= 0) return;", body)
         self.assertIn("if (blocks != 1) return;", body)
@@ -3317,6 +3334,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("static int qp_oneblock_threads_for_kl(int kl)", reductions)
         self.assertIn("if (kl <= 512) return 512;", reductions)
+        self.assertIn("if (kl <= 1024) return 1024;", reductions)
         self.assertIn("const int threads = qp_oneblock_threads_for_kl(kl);", wrapper)
         self.assertIn("if (threads <= 0) return;", wrapper)
         self.assertIn("if (blocks != 1) return;", wrapper)

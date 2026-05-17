@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-859 extends the existing zero-temperature
+Latest D1S source-level update: HFB-860 extends the same zero-temperature
+one-block QP static/ALambda scalar path from `kl <= 512` to `kl <= 1024` and
+repairs the large/thermal/small-tail D1S field gate so
+`HFBTHO_FORCE_CPU_DENSIT=1` prevents source-default GPU field launch. This is a
+generic scalar-residency broadening plus a CPU/reference-mode safety repair; it
+does not change density, finite-range field formulas, Broyden, xmix, row
+policy, or final-observable formulas. Validation: targeted tests pass `3/3`,
+GPU rebuild passes in `0:38.45` with max RSS `690448 KB`, full policy passes
+`230/230`, validation/registry/planner hygiene passes `43/43`, and
+`git diff --check` is clean. Final rebuilt-binary regressions remain clean:
+Cr50 D1S `icou=-4` is `45/45` with energy diff `0`, final-observable diff
+`1.0e-6`, sustained GPU, and `H2D/D2H=1.014/1.039 MiB`; Pb208 exact Coulomb is
+exact at `39/39` with energy diff `0`, final-observable diff
+`1.000444e-11`, sustained GPU, and `H2D/D2H=1.248/1.203 MiB`. The Sn120 N=20
+CPU-mode guard probe no longer stops at `[GPU_FATAL] Field persist pointers not
+allocated`; it advances to `35` rows and then hits the `600 s` timeout, so it is
+recorded only as a guard repair and slow-reference blocker, not as completed
+physics evidence. HFB-108 remains blocked because the dominant repeated
+`D2H:densit.ro_dj_bulk_with_norm_sums` and
+`H2D:state.field_arrays_d1s_compact_no_pair_bulk` boundary is unchanged.
+Evidence: `metadata/hfb860_qp1024_force_cpu_field_guard.json`.
+
+Previous D1S source-level update: HFB-859 extends the existing zero-temperature
 QP static/ALambda one-block scalar packet path from `kl <= 256` to
 `kl <= 512`. No new environment switch is added; `kl > 512` remains on the
 existing fallback path. A fresh GPU rebuild passes in `1:13.45` with max RSS

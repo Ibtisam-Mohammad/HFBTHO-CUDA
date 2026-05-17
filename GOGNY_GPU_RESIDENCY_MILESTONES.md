@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-859 extends the existing zero-temperature
+Latest D1S source-level update: HFB-860 extends the existing zero-temperature
+QP static/ALambda one-block scalar packet selector from `kl <= 512` to
+`kl <= 1024` and adds the missing `force_cpu_densit` guard to source-default
+large, thermal, and small-tail D1S GPU field takeovers. This keeps CPU/reference
+mode CPU-owned when `HFBTHO_FORCE_CPU_DENSIT=1`, avoiding the Sn120 N=20
+`[GPU_FATAL] Field persist pointers not allocated` stop. Validation passes:
+targeted policy `3/3`, rebuild `0:38.45`, full policy `230/230`, hygiene
+`43/43`, and `git diff --check`. Final regressions remain clean: Cr50 D1S
+`icou=-4` is `45/45` with `H2D/D2H=1.014/1.039 MiB`; Pb208 exact Coulomb is
+exact `39/39` with `H2D/D2H=1.248/1.203 MiB`. The Sn120 CPU guard probe
+progresses to 35 rows and times out at 600 s, so it is a guard/slow-reference
+observation only, not a completed physics baseline. HFB-108 remains blocked by
+the unchanged repeated density/field boundary. Evidence:
+`metadata/hfb860_qp1024_force_cpu_field_guard.json`.
+
+Previous D1S source-level update: HFB-859 extends the existing zero-temperature
 QP static/ALambda one-block scalar packet path from `kl <= 256` to
 `kl <= 512`. GPU rebuild passes in `1:13.45`, and targeted policy tests pass
 `2/2`; the full solver-env policy suite passes `229/229`, and
