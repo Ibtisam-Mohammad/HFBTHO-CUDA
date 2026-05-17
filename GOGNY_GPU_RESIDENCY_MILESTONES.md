@@ -10,7 +10,31 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-851 repairs the Gogny Broyden shadow
+Latest D1S source-level update: HFB-852 adds dynamic residual-max lane
+carry-through to the default-off HFB526 Broyden seed/update provenance trace.
+HFB526 now selects the live pre-Broyden residual-max lane on host/device and
+reuses stored pre-stage lanes for post-Broyden update reporting, avoiding the
+manual one-index reruns that could miss the actual divergence component. A
+first draft also selected a new post-Broyden max lane and emitted
+`pre_valid=F` records; the accepted source restricts dynamic selection to
+pre-Broyden stages, and corrected default/tail13 runs both have zero
+`pre_valid=F` HFB526 records. GPU rebuild passes in `1:12.44`, policy is
+`227/227`, and `git diff --check` is clean. The default Cr50 D1S `icou=-4`
+guard remains exact at `45/45` rows with final-observable diff `0`,
+sustained GPU, and `H2D/D2H=1.014/1.044 MiB`. The unsafe tail13
+mirror-none/device-field discriminator remains non-promotable at `41/45`
+with `near_threshold_tail:first_mismatch=33,row_delta=4` and
+`H2D/D2H=0.062/0.089 MiB`. Dynamic max rows now show the accepted path using
+indices `1,1,328,6,536` over iterations 31-35, while tail13 uses
+`1,1,1018,326,1`. HFB491 stage evidence shows `device_after_gogny_pre_constraints`
+and `device_pre_broyden` residual records are identical at each iteration, so
+the row-tail split is already present at the post-Gogny/pre-Broyden residual
+transaction and remains upstream of Broyden. HFB-108 is still blocked by the
+density/local-field/finite-range source transaction; do not promote tail13 or
+return to Broyden update algebra without contradictory evidence. Evidence:
+`metadata/hfb852_dynamic_broyden_provenance.json`.
+
+Previous D1S source-level update: HFB-851 repairs the Gogny Broyden shadow
 range diagnostic by separating history warmup from report-window emission.
 The previous range-only gate could cold-start `broyden_min_shadow` at
 iteration 30 and segfault because its saved Broyden history is initialized
@@ -2147,6 +2171,26 @@ HFB-629 checklist:
   because they remain near-threshold-tail at `42/45`.
 - [ ] Next source target remains the coherent HFB312 transaction owner, not
   local field formula substitution or Broyden serial-reduction promotion.
+
+HFB-852 checklist:
+
+- [x] Extend HFB526 seed/update provenance so it automatically carries the
+  dynamic pre-Broyden residual-max lane instead of requiring manual
+  one-index reruns.
+- [x] Ensure post-Broyden HFB526 records reuse stored pre-stage lanes; the
+  accepted corrected trace has zero `pre_valid=F` records in default and
+  tail13 validation runs.
+- [x] Validate default Cr50 D1S `icou=-4`: `45/45`, final-observable diff
+  `0`, sustained GPU, and `H2D/D2H=1.014/1.044 MiB`.
+- [x] Validate unsafe tail13 remains a rejection: `41/45`,
+  `near_threshold_tail:first_mismatch=33,row_delta=4`, final-observable diff
+  `1.892090e-09`, and `H2D/D2H=0.062/0.089 MiB`.
+- [x] Run HFB491 stage provenance and confirm the residual records at
+  `device_after_gogny_pre_constraints` and `device_pre_broyden` are identical,
+  localizing the split before Broyden.
+- [ ] Next repair must target density/local-field/finite-range source
+  transaction ownership before post-Gogny residual publication, not Broyden
+  update algebra or row-policy relaxation.
 
 HFB-553 checklist:
 

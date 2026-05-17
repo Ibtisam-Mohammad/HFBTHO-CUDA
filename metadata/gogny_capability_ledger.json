@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-    "latest_issue": "HFB-851",
-    "updated_utc": "2026-05-17T21:31:44Z",
+    "latest_issue": "HFB-852",
+    "updated_utc": "2026-05-17T21:46:05Z",
+    "latest_hfb852_evidence": {
+        "metadata": "metadata/hfb852_dynamic_broyden_provenance.json",
+        "classification": "HFB-852 adds dynamic residual-max lane carry-through to default-off HFB526 Broyden seed/update provenance. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",
+        "summary": "HFB-852 adds host/device residual-max helpers and an HFB526 point selector that includes the live pre-Broyden residual-max lane and reuses stored pre-stage lanes for post-Broyden update reporting. A first draft selected a new post-Broyden max and produced pre_valid=false records; the accepted source restricts dynamic selection to pre-Broyden stages, and corrected default/tail13 runs both have zero pre_valid=false HFB526 records. GPU rebuild passes in 1:12.44 with max RSS 688252 KB plus the known iz_abdc warning, git diff --check is clean, and policy passes 227/227. The default Cr50 D1S icou=-4 HFB395/HFB526 trace remains exact at 45/45 rows, final-observable diff 0, sustained GPU, and H2D/D2H 1.014/1.044 MiB. The unsafe tail13 mirror-none/device-field trace remains solver-clean but row-rejected at 41/45 with near_threshold_tail:first_mismatch=33,row_delta=4, final-observable diff 1.892090e-09, sustained GPU, and H2D/D2H 0.062/0.089 MiB. Dynamic residual-max lanes over iterations 31-35 are 1,1,328,6,536 for the accepted default path and 1,1,1018,326,1 for tail13. Companion HFB491 stage runs keep default 45/45 and tail13 41/45, and show device_after_gogny_pre_constraints and device_pre_broyden residual records are identical for each iteration. This localizes the tail13 split to the post-Gogny/pre-Broyden residual transaction and keeps Broyden update algebra rejected as the first divergence producer."
+    },
     "latest_hfb851_evidence": {
         "metadata": "metadata/hfb851_broyden_shadow_range_history.json",
         "classification": "HFB-851 repairs the default-off Gogny Broyden shadow range diagnostic by warming Broyden shadow history through the report-window end. This is accepted diagnostic blocker-localization, not HFB-108 all-Gogny publication promotion.",

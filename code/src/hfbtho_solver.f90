@@ -24779,6 +24779,88 @@ Contains
 				    End If
 				  End Subroutine hfb494_broyden_stage_points
 			  !=======================================================================
+			  Integer(ipr) Function hfb494_host_residual_max_idx(n, brout_vals, brin_vals)
+			    Use HFBTHO_utilities, Only: pr, ipr
+
+			    Integer(ipr), Intent(In) :: n
+			    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+
+			    Integer(ipr) :: i, nlocal
+			    Real(pr) :: residual, max_abs_residual
+
+			    hfb494_host_residual_max_idx = 0
+			    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
+			    If(nlocal <= 0) Return
+
+			    max_abs_residual = -1.0_pr
+			    Do i = 1, nlocal
+			       residual = brout_vals(i) - brin_vals(i)
+			       If(Abs(residual) > max_abs_residual) Then
+			          max_abs_residual = Abs(residual)
+			          hfb494_host_residual_max_idx = i
+			       End If
+			    End Do
+			  End Function hfb494_host_residual_max_idx
+			  !=======================================================================
+			  Integer(ipr) Function hfb494_device_residual_max_idx(n)
+			    Use HFBTHO_utilities, Only: pr, ipr, zero
+#if(USE_GPU==1)
+			    Use HFBTHO_GPU, Only : gpu_broyden_feedback_snapshot_d2h
+			    Use HFBTHO, Only : Main_State
+			    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+			    Integer(ipr), Intent(In) :: n
+#if(USE_GPU==1)
+			    Integer(ipr) :: candidate
+			    Integer(C_Int) :: point_offsets0(1)
+			    Real(pr) :: snapshot(23)
+#endif
+
+			    hfb494_device_residual_max_idx = 0
+			    If(n <= 0) Return
+#if(USE_GPU==1)
+			    If((.Not. C_Associated(Main_State%d_brout)) .Or. &
+			         (.Not. C_Associated(Main_State%d_brin))) Return
+
+			    point_offsets0 = 0_C_Int
+			    snapshot = zero
+			    Call gpu_broyden_feedback_snapshot_d2h(Int(n, C_Int), 0_C_Int, point_offsets0, &
+			         Main_State%d_brout, Main_State%d_brin, snapshot)
+			    candidate = Int(snapshot(21), Kind=ipr)
+			    If(candidate >= 1 .And. candidate <= n) hfb494_device_residual_max_idx = candidate
+#endif
+			  End Function hfb494_device_residual_max_idx
+			  !=======================================================================
+			  Subroutine hfb526_broyden_seed_points(iteration, source, n, points, point_count, residual_max_idx)
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr), Intent(In) :: iteration, n
+			    Character(Len=*), Intent(In) :: source
+			    Integer(ipr), Intent(Out) :: points(:), point_count
+			    Integer(ipr), Intent(In), Optional :: residual_max_idx
+
+			    Integer(ipr) :: q, slot, candidate
+			    Logical :: duplicate
+
+			    Call hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
+			    If(n <= 0) Return
+
+			    Do slot = 1, hfb526_broyden_seed_count
+			       If(hfb526_broyden_seed_iter(slot) /= iteration) Cycle
+			       If(Trim(hfb526_broyden_seed_source(slot)) /= Trim(source)) Cycle
+			       candidate = hfb526_broyden_seed_idx(slot)
+			       If(candidate < 1 .Or. candidate > n .Or. point_count >= Size(points)) Cycle
+			       duplicate = .False.
+			       Do q = 1, point_count
+			          If(points(q) == candidate) duplicate = .True.
+			       End Do
+			       If(duplicate) Cycle
+			       point_count = point_count + 1
+			       points(point_count) = candidate
+			    End Do
+			  End Subroutine hfb526_broyden_seed_points
+			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points_trace_host(iteration, stage, n, brout_vals, brin_vals, &
 			       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, residual_max_idx)
 			    Use HFBTHO_utilities, Only: pr, ipr
@@ -25156,7 +25238,7 @@ Contains
 				    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 				    Logical, Intent(In) :: gpu_broyden_owner
 
-				    Integer(ipr) :: points(16), point_count, p, idx, nlocal
+				    Integer(ipr) :: points(16), point_count, p, idx, nlocal, residual_max_idx
 				    Real(pr) :: brout_value
 				    Logical :: brout_valid
 
@@ -25164,8 +25246,11 @@ Contains
 				    nlocal = Min(n, Size(brin_vals))
 				    If(Present(brout_vals)) nlocal = Min(nlocal, Size(brout_vals))
 				    If(nlocal <= 0) Return
-				    Call hfb494_broyden_stage_points(nlocal, points, point_count)
 				    brout_valid = Present(brout_vals)
+				    residual_max_idx = 0
+				    If(brout_valid .And. Index(stage, 'pre_broyden') > 0) &
+				         residual_max_idx = hfb494_host_residual_max_idx(nlocal, brout_vals, brin_vals)
+				    Call hfb526_broyden_seed_points(iteration, 'cpu', nlocal, points, point_count, residual_max_idx)
 				    Do p = 1, point_count
 				       idx = points(p)
 				       brout_value = zero
@@ -25190,7 +25275,7 @@ Contains
 				    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 				    Logical, Intent(In) :: gpu_broyden_owner
 
-				    Integer(ipr) :: points(16), point_count, p, idx
+				    Integer(ipr) :: points(16), point_count, p, idx, residual_max_idx
 				    Logical :: brout_valid, brin_valid
 #if(USE_GPU==1)
 				    Integer(C_Int) :: point_offsets0(16)
@@ -25201,7 +25286,13 @@ Contains
 
 				    If(.Not. hfb526_broyden_seed_update_trace_in_range(iteration)) Return
 				    If(n <= 0) Return
-				    Call hfb494_broyden_stage_points(n, points, point_count)
+				    residual_max_idx = 0
+#if(USE_GPU==1)
+				    If(Index(stage, 'pre_broyden') > 0 .And. &
+				         C_Associated(Main_State%d_brout) .And. C_Associated(Main_State%d_brin) .And. brin_ready) &
+				         residual_max_idx = hfb494_device_residual_max_idx(n)
+#endif
+				    Call hfb526_broyden_seed_points(iteration, 'gpu', n, points, point_count, residual_max_idx)
 				    If(point_count <= 0) Return
 
 				    brout_valid = .False.

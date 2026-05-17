@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-852",
+  "title": "Dynamic residual-max Broyden seed/update provenance",
+  "created_utc": "2026-05-17T21:46:05Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "af8a007eaeae2921727d8d7cc2c2be605dae5e85",
+  "classification": "accepted-diagnostic-blocker-localization",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is a default-off diagnostic source improvement that tracks the active residual lane through Broyden seed/update without changing production defaults.",
+  "source_changes": [
+    "Added hfb494_host_residual_max_idx and hfb494_device_residual_max_idx helpers so selected Broyden provenance can follow the live pre-Broyden residual-max lane.",
+    "Added hfb526_broyden_seed_points so HFB526 appends all pre-stage lanes already stored for the current iteration/source when emitting post-stage update records.",
+    "Updated HFB526 host/device seed-update trace to include the dynamic pre-Broyden residual-max lane and to carry that same lane into post-Broyden update reporting.",
+    "Added a static policy regression test proving HFB526 carries the dynamic max lane through the new helper path."
+  ],
+  "important_correction": "The first draft also selected a new post-Broyden residual max and produced pre_valid=false post records such as idx=2662. The accepted source restricts dynamic max selection to pre-Broyden stages and post-Broyden reports only stored pre-stage lanes. Corrected default and tail13 runs both have zero HFB526 pre_valid=false records.",
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:12.44",
+    "maxrss_kb": 688252,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "227/227 OK"
+  },
+  "runs": {
+    "default_dynamic_hfb526": {
+      "path": "audit_runs/hfb852_v2_default_dynamic_provenance_31_35_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "elapsed_sec": 8.9,
+      "wall_elapsed": "0:11.50",
+      "maxrss_kb": 373840,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "rows_status": "exact_rows=45",
+      "energy_diff": 0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_samples": 31,
+      "gpu_active_pct": 93.5,
+      "gpu_active10_pct": 87.1,
+      "gpu_mean_util_pct": 68.1,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 4,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.044,
+      "transfer_time_sec": 0.28665,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB",
+        "D2H hfb395.broyden_feedback_snapshot 10x/0.002 MiB"
+      ],
+      "hfb526_pre_valid_false_count": 0
+    },
+    "tail13_dynamic_hfb526": {
+      "path": "audit_runs/hfb852_v2_tail13_dynamic_provenance_31_35_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb850_icoum4_guard_regression_20260517/gpu-audit",
+      "elapsed_sec": 7.9,
+      "wall_elapsed": "0:10.56",
+      "maxrss_kb": 375172,
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "rows_status": "near_threshold_tail:first_mismatch=33,row_delta=4,tail_si=1e-08,final_payload_diff=0",
+      "energy_diff": 0,
+      "final_observable_diff": 1.89209e-09,
+      "gpu_shape": "sustained",
+      "gpu_samples": 28,
+      "gpu_active_pct": 92.9,
+      "gpu_active10_pct": 82.1,
+      "gpu_mean_util_pct": 66.2,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 5,
+      "transfer_h2d_mib": 0.062,
+      "transfer_d2h_mib": 0.089,
+      "transfer_time_sec": 0.097609,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB",
+        "D2H hfb395.broyden_feedback_snapshot 10x/0.002 MiB"
+      ],
+      "hfb526_pre_valid_false_count": 0
+    },
+    "default_stage_provenance": {
+      "path": "audit_runs/hfb852_v2_default_stage_provenance_31_35_20260517",
+      "elapsed_sec": 8.6,
+      "wall_elapsed": "0:11.07",
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.047
+    },
+    "tail13_stage_provenance": {
+      "path": "audit_runs/hfb852_v2_tail13_stage_provenance_31_35_20260517",
+      "elapsed_sec": 8.0,
+      "wall_elapsed": "0:09.05",
+      "solver_status": "ended_without_errors",
+      "rows": "41/45",
+      "transfer_h2d_mib": 0.062,
+      "transfer_d2h_mib": 0.091
+    }
+  },
+  "dynamic_max_trace": {
+    "default_idx_by_iteration": {
+      "31": {"idx": 1, "residual": 2.4316676672242465e-08, "post_update_delta": 3.1618085927220818e-09},
+      "32": {"idx": 1, "residual": 2.0353162710762263e-08, "post_update_delta": 1.1785900255745219e-08},
+      "33": {"idx": 328, "residual": 1.0466244759754773e-08, "post_update_delta": 8.796277484179882e-09},
+      "34": {"idx": 6, "residual": 5.300659466911384e-09, "post_update_delta": 4.913108142545752e-09},
+      "35": {"idx": 536, "residual": -2.8693705189652974e-09, "post_update_delta": -3.283986416136031e-09}
+    },
+    "tail13_idx_by_iteration": {
+      "31": {"idx": 1, "residual": 2.4489047234510508e-08, "post_update_delta": 8.167340581621829e-09},
+      "32": {"idx": 1, "residual": 1.7862589629658032e-08, "post_update_delta": 2.105405627617074e-08},
+      "33": {"idx": 1018, "residual": -2.290973633023441e-09, "post_update_delta": 7.084072883856152e-09},
+      "34": {"idx": 326, "residual": -9.0735099433914e-09, "post_update_delta": -7.919339850559481e-09},
+      "35": {"idx": 1, "residual": 6.052275125512097e-09, "post_update_delta": 7.248587508001947e-09}
+    }
+  },
+  "physics_interpretation": {
+    "answer": "The corrected HFB526 trace follows the active residual-max lane through GPU Broyden pre/post seed updates, and every corrected post record has a valid pre-stage owner. The unsafe low-transfer path is still row-rejected, while the default path is row-clean. Therefore the Broyden update is downstream of the row-tail split rather than the first divergence producer.",
+    "stage_trace": "HFB491 shows that device_after_gogny_pre_constraints and device_pre_broyden residual records are identical for each iteration in both default and tail13 runs. The accepted and unsafe paths already differ in the post-Gogny/pre-Broyden residual transaction: default uses max idx sequence 1,1,328,6,536 over iterations 31-35, while tail13 uses 1,1,1018,326,1.",
+    "next_source_target": "The next repair must classify and fix the density/local-field/finite-range source transaction that creates the post-Gogny pre-Broyden residual trajectory. Do not promote the low-transfer tail13 path and do not spend more effort on Broyden update algebra for HFB-108 unless new evidence contradicts this."
+  },
+  "promotion_status": "Rejected as promotion evidence because tail13 remains near-threshold-tail row-rejected at 41/45 despite low transfers. Accepted as diagnostic source progress."
+}

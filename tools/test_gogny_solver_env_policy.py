@@ -134,6 +134,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("'dev_brin_pre='", solver)
         self.assertIn("'dev_residual_check='", solver)
 
+    def test_hfb526_broyden_seed_trace_carries_dynamic_max_lane(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("Function hfb494_host_residual_max_idx", solver)
+        self.assertIn("Function hfb494_device_residual_max_idx", solver)
+        self.assertIn("Subroutine hfb526_broyden_seed_points", solver)
+        self.assertIn("Call hfb526_broyden_seed_points(iteration, 'cpu'", solver)
+        self.assertIn("Call hfb526_broyden_seed_points(iteration, 'gpu'", solver)
+        self.assertIn("hfb526_broyden_seed_iter(slot) /= iteration", solver)
+        self.assertIn("hfb526_broyden_seed_idx(slot)", solver)
+
     def test_hfb342_phase2_deterministic_probe_is_default_off_gpu_resident(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2", kernels)
