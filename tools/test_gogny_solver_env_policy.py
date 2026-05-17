@@ -1531,6 +1531,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled() .And. (.Not. switch_on_temperature)", solver)
         self.assertIn("seed_pack_geometry_icoum4_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4)", solver)
         self.assertIn("(.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted)", solver)
+        self.assertIn("seed_ws_force_family_on_device = finite_range .And. &", solver)
+        self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", solver)
         self.assertIn("seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device .Or. &", solver)
         self.assertIn("seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_small_nocoul_on_device", solver)
         self.assertIn("seed_ws_thermal_on_device = seed_pack_geometry_thermal_on_device", solver)
@@ -1569,7 +1571,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active .And. (.Not. lpr)", solver)
         self.assertIn("EKIN_N = expect_basic_gpu(9)", solver)
         self.assertIn("EKIN_P = expect_basic_gpu(10)", solver)
-        self.assertIn("seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device", solver)
+        self.assertIn("seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device .Or. &", solver)
+        self.assertIn("seed_ws_force_family_on_device", solver)
         self.assertIn("If(seed_pack_geometry_ho_on_device) Then", solver)
         self.assertIn("If(seed_ws_fields_on_device) Then", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}

@@ -10,7 +10,24 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-782 extends the deferred density-normalization
+Latest compact update: HFB-783 extends the existing device-owned scratch
+Woods-Saxon start seed to the guarded D1/D1p/D1N force-family source-default
+path. The first `gamdel(.true.,.true.)` local-pack/Broyden seed now starts from
+device-seeded Woods-Saxon fields and compact HO node geometry, so the one-shot
+`H2D:gamdel.brin_cpu_mix` handoff is absent for Cr50 D1, D1p, and D1N
+representatives. All three remain solver-clean and exact against accepted GPU
+references (`24/24`, `24/24`, `28/28` rows; final-observable diffs
+`2.046e-12`, `4.547e-12`, and `7.731e-12`), with H2D dropping from the
+accepted `0.064 MiB` force-family baseline to `0.021 MiB`. HFB-783 also
+broadens HFB-782 thermal deferred-normalization validation: Cr50 D1S `T=3.0`
+and Ca48 D1S weak-pairing `T=0.5` remain exact against accepted GPU references
+(`29/29` and `34/34`, final-observable diff `0`). This is real force-family
+startup residency progress and thermal validation coverage; it does not repair
+the D1S no-Coulomb density/local-field fixed-point boundary that blocks
+HFB-108. Evidence:
+`metadata/hfb783_force_family_ws_seed_and_thermal_broad_validation.json`.
+
+Previous compact update: HFB-782 extends the deferred density-normalization
 scalar publication pattern to the accepted finite-temperature D1S no-Coulomb
 GPU-resident slice. The thermal `host_mirror_none` path now publishes the same
 four density-normalization bookkeeping scalars after the required

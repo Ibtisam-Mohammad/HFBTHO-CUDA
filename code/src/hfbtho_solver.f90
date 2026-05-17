@@ -13189,6 +13189,7 @@ Contains
                                  thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, &
                                  thermal_device_alambda_is_enabled, &
                                  hfb336_coulgauss_icoum4_resident_is_enabled, &
+                                 hfb755_force_family_builtin_source_default_is_enabled, &
                                  hfb471_small_nocoul_field_takeover_is_enabled, &
                                  force_cpu_densit_is_enabled
     Use HFBTHO_multipole_moments, Only : numberCons
@@ -13211,7 +13212,7 @@ Contains
     Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
     Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
     Logical :: seed_ws_icoum4_on_device, seed_pack_geometry_icoum4_on_device
-    Logical :: seed_pack_geometry_small_nocoul_on_device
+    Logical :: seed_pack_geometry_small_nocoul_on_device, seed_ws_force_family_on_device
     Logical :: seed_ws_thermal_on_device, seed_ws_small_nocoul_on_device
 
     !----------------------------------------------------------------------------
@@ -13421,9 +13422,20 @@ Contains
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    seed_ws_force_family_on_device = finite_range .And. &
+         ((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p') .Or. &
+         (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')) .And. &
+         hfb755_force_family_builtin_source_default_is_enabled() .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. force_cpu_densit_is_enabled())
     seed_ws_thermal_on_device = seed_pack_geometry_thermal_on_device
     seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device .Or. &
-         seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device
+         seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device .Or. &
+         seed_ws_force_family_on_device
     seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device .Or. &
          seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_small_nocoul_on_device
     If(seed_pack_geometry_ho_on_device) Then

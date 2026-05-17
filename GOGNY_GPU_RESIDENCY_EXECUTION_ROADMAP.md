@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-16 21:32 UTC
+Last updated: 2026-05-17 06:56 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,37 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-778 extends the accepted deferred density
+Latest validation increment: HFB-783 extends the existing device-owned scratch
+Woods-Saxon start seed to the guarded D1/D1p/D1N force-family source-default
+path. This removes the one-shot startup `H2D:gamdel.brin_cpu_mix` handoff by
+letting the first `gamdel(.true.,.true.)` local-pack/Broyden seed consume
+device-seeded Woods-Saxon fields and compact HO node geometry.
+
+- D1 (`audit_runs/hfb783_d1_force_family_ws_seed_20260517`): solver-clean,
+  exact `24/24` rows against accepted GPU reference, final-observable diff
+  `2.046363e-12`, sustained GPU, H2D/D2H `0.021/0.075 MiB`.
+- D1p (`audit_runs/hfb783_d1p_force_family_ws_seed_20260517`): solver-clean,
+  exact `24/24` rows, final-observable diff `4.547474e-12`, sustained GPU,
+  H2D/D2H `0.021/0.075 MiB`.
+- D1N (`audit_runs/hfb783_d1n_force_family_ws_seed_20260517`): solver-clean,
+  exact `28/28` rows, final-observable diff `7.730705e-12`, sustained GPU,
+  H2D/D2H `0.021/0.080 MiB`.
+- In all three force-family runs, `gamdel.brin_cpu_mix` is absent and replaced
+  by the already accepted compact seed labels `state.pack_geometry_ho_nodes_seed`
+  and `state.ws_field_seed`; H2D drops from the accepted `0.064 MiB` baseline
+  to `0.021 MiB`.
+- HFB-783 also broadens HFB-782 validation: Cr50 D1S `T=3.0` remains exact
+  against the accepted HFB-714 GPU reference (`29/29`, final diff `0`,
+  H2D/D2H `0.022/0.042 MiB`), and Ca48 D1S weak-pairing `T=0.5` remains exact
+  (`34/34`, final diff `0`, H2D/D2H `0.022/0.107 MiB`).
+
+This is real source-level force-family startup residency progress plus thermal
+coverage. It is not HFB-108 promotion: the D1S no-Coulomb
+`densit.ro_with_norm_sums` / compact field upload fixed-point boundary and
+strict row-tail sensitivity remain the main blockers. Evidence:
+`metadata/hfb783_force_family_ws_seed_and_thermal_broad_validation.json`.
+
+Previous validation increment: HFB-778 extends the accepted deferred density
 normalization publication pattern to the guarded small-D1S no-Coulomb
 tail mirror-none/residual-tail path. This is not a physics shortcut: device
 normalization still computes and applies the same raw `ro/dro` sums, and the
