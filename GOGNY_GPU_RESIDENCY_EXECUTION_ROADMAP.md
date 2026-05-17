@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 12:14 UTC
+Last updated: 2026-05-17 12:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest blocker-localization result: HFB-807 rejects local density-mirror
+Latest source-level cleanup: HFB-808 caches the Fortran C-interoperable
+sparse-Jx packet used by resident final-J reporting. The converted
+row0/col0/value/id/ia arrays now live with the existing sparse-Jx cache and
+are invalidated when the basis/block metadata changes, so `J_computeValue()`
+and thermal final-packet J capture no longer allocate and convert those arrays
+per call. The CUDA reduction and one-shot `multipole.jx_cache.packet` upload
+are unchanged. Validation: focused HFB-479 policy passes, full policy is
+`210/210`, GPU rebuild passes in `1:22.63`, Cr50 D1 no-Coulomb is exact
+`24/24` against CPU, Cr50 D1S no-Coulomb remains the accepted `62/62
+near_threshold_tail` against CPU, and Cr50 D1S T=1.5 remains exact `31/31`
+against the accepted HFB-794 thermal GPU reference. This is host-overhead
+cleanup for resident final-J paths, not a transfer-byte reduction or HFB-108
+promotion. Evidence: `metadata/hfb808_jx_c_interop_cache.json`.
+
+Previous blocker-localization result: HFB-807 rejects local density-mirror
 launch-topology narrowing as a safe HFB-108/HFB312 repair. The new manual
 `HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS` override tested 128, 64, and 32
 threads against the accepted 256-thread fused mirror/normalization reduction.

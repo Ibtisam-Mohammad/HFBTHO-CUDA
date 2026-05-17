@@ -3697,6 +3697,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn('"multipole.jx_cache.val"', reductions)
         self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", policy)
         self.assertIn("j_device_rkak = .True.", multipole)
+        self.assertIn("Subroutine ensure_jx_tot_c_cache()", multipole)
+        self.assertIn("jx_tot_cache_row0_c", multipole)
+        self.assertIn("jx_tot_cache_id_c", multipole)
+        self.assertIn("Call ensure_jx_tot_c_cache()", multipole)
+        self.assertNotIn("Allocate(jx_row0_c", multipole)
 
     def test_hfb713_thermal_packet_device_j_uses_final_packet_semantics(self) -> None:
         multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")

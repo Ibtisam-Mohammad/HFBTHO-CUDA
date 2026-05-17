@@ -113,6 +113,7 @@ Module HFBTHO_multipole_moments
 
   Use HFBTHO_utilities
   Use HFBTHO, Only : lambdaMax,ncons_max
+  Use, Intrinsic :: ISO_C_BINDING, Only : C_INT, C_DOUBLE
 
   Implicit None
 
@@ -129,9 +130,15 @@ Module HFBTHO_multipole_moments
   Logical, Save :: jx_tot_cache_ready = .False.
   Integer(ipr), Save :: jx_tot_cache_nt = -1
   Integer(ipr), Save :: jx_tot_cache_nnz = 0
+  Integer(ipr), Save :: jx_tot_cache_nb = -1
   Real(pr), Save :: jx_tot_cache_bz = -one, jx_tot_cache_bp = -one
   Integer(ipr), Allocatable, Save :: jx_tot_cache_row(:), jx_tot_cache_col(:)
   Real(pr), Allocatable, Save :: jx_tot_cache_val(:)
+  Logical, Save :: jx_tot_c_cache_ready = .False.
+  Integer(ipr), Save :: jx_tot_c_cache_nb = -1
+  Integer(C_INT), Allocatable, Save :: jx_tot_cache_row0_c(:), jx_tot_cache_col0_c(:)
+  Integer(C_INT), Allocatable, Save :: jx_tot_cache_id_c(:), jx_tot_cache_ia_c(:)
+  Real(C_DOUBLE), Allocatable, Save :: jx_tot_cache_val_c(:)
   Logical, Dimension(2), Save :: thermal_packet_device_j_ready = .False.
   Real(pr), Dimension(2), Save :: thermal_packet_device_j_rho = zero
   Real(pr), Dimension(2), Save :: thermal_packet_device_j_kappa = zero
@@ -358,7 +365,7 @@ Contains
   !=====================================================
   Subroutine thermal_packet_device_j_capture(it, d_packet, paired)
     Use HFBTHO, Only : nb,id,ia,nt
-    Use, Intrinsic :: ISO_C_BINDING, Only : C_PTR, C_INT, C_DOUBLE, C_ASSOCIATED
+    Use, Intrinsic :: ISO_C_BINDING, Only : C_PTR, C_ASSOCIATED
 #if(USE_GPU==1)
     Use HFBTHO_GPU, Only : gpu_jx_from_thermal_packet_reductions
 #endif
@@ -367,8 +374,6 @@ Contains
     Type(C_PTR), Intent(In) :: d_packet
     Logical, Intent(In) :: paired
 #if(USE_GPU==1)
-    Integer(C_INT), Allocatable :: jx_row0_c(:), jx_col0_c(:), id_c(:), ia_c(:)
-    Real(C_DOUBLE), Allocatable :: jx_val_c(:)
     Real(C_DOUBLE) :: j_device_out(2)
     Integer(C_INT) :: j_device_info, paired_c
 #endif
@@ -383,21 +388,16 @@ Contains
 
     Call ensure_jx_tot_cache()
     If(jx_tot_cache_nnz <= 0) Return
+    Call ensure_jx_tot_c_cache()
+    If(.Not. jx_tot_c_cache_ready) Return
 
-    Allocate(jx_row0_c(jx_tot_cache_nnz), jx_col0_c(jx_tot_cache_nnz), jx_val_c(jx_tot_cache_nnz))
-    Allocate(id_c(nb), ia_c(nb))
-    jx_row0_c = Int(jx_tot_cache_row - 1, C_INT)
-    jx_col0_c = Int(jx_tot_cache_col - 1, C_INT)
-    jx_val_c = Real(jx_tot_cache_val, C_DOUBLE)
-    id_c = Int(id(1:nb), C_INT)
-    ia_c = Int(ia(1:nb), C_INT)
     j_device_out = 0.0_C_DOUBLE
     j_device_info = 0_C_INT
     paired_c = Merge(1_C_INT, 0_C_INT, paired)
     Call gpu_jx_from_thermal_packet_reductions(Int(nt, C_INT), Int(nb, C_INT), &
-         Int(jx_tot_cache_nnz, C_INT), paired_c, jx_row0_c, jx_col0_c, jx_val_c, &
-         id_c, ia_c, d_packet, j_device_out, j_device_info)
-    Deallocate(jx_row0_c, jx_col0_c, jx_val_c, id_c, ia_c)
+         Int(jx_tot_cache_nnz, C_INT), paired_c, jx_tot_cache_row0_c, jx_tot_cache_col0_c, &
+         jx_tot_cache_val_c, jx_tot_cache_id_c, jx_tot_cache_ia_c, d_packet, &
+         j_device_out, j_device_info)
 
     If(j_device_info == 0_C_INT) Then
        thermal_packet_device_j_rho(it) = Real(j_device_out(1), pr)
@@ -418,7 +418,7 @@ Contains
                        canonical_wavefunctions,iproj_INI
     Use UNEDF, Only : finite_range,coulomb_gaussian
 #if(USE_GPU==1)
-    Use, Intrinsic :: ISO_C_BINDING, Only : C_INT, C_DOUBLE, C_ASSOCIATED
+    Use, Intrinsic :: ISO_C_BINDING, Only : C_ASSOCIATED
     Use HFBTHO_GPU, Only : gpu_jx_from_rkak_reductions
     Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready
 #endif
@@ -430,8 +430,6 @@ Contains
     Character(Len=32) :: env_value
     Logical :: j_from_rkak, j_device_rkak, j_thermal_packet_cancel_guard
 #if(USE_GPU==1)
-    Integer(C_INT), Allocatable :: jx_row0_c(:), jx_col0_c(:), id_c(:), ia_c(:)
-    Real(C_DOUBLE), Allocatable :: jx_val_c(:)
     Real(C_DOUBLE) :: j_device_out(4)
     Integer(C_INT) :: j_device_info
 #endif
@@ -552,19 +550,17 @@ Contains
 
     If(j_device_rkak) Then
        If(gpu_state_rkak_is_ready() .And. C_ASSOCIATED(Main_State%d_rk) .And. C_ASSOCIATED(Main_State%d_ak)) Then
-          Allocate(jx_row0_c(jx_tot_cache_nnz), jx_col0_c(jx_tot_cache_nnz), jx_val_c(jx_tot_cache_nnz))
-          Allocate(id_c(nb), ia_c(nb))
-          jx_row0_c = Int(jx_tot_cache_row - 1, C_INT)
-          jx_col0_c = Int(jx_tot_cache_col - 1, C_INT)
-          jx_val_c = Real(jx_tot_cache_val, C_DOUBLE)
-          id_c = Int(id(1:nb), C_INT)
-          ia_c = Int(ia(1:nb), C_INT)
+          Call ensure_jx_tot_c_cache()
           j_device_out = 0.0_C_DOUBLE
           j_device_info = 0_C_INT
-          Call gpu_jx_from_rkak_reductions(Int(nt, C_INT), Int(nb, C_INT), Int(nbx, C_INT), &
-               Int(Size(rk, 1), C_INT), Int(jx_tot_cache_nnz, C_INT), jx_row0_c, jx_col0_c, jx_val_c, &
-               id_c, ia_c, Main_State%d_rk, Main_State%d_ak, j_device_out, j_device_info)
-          Deallocate(jx_row0_c, jx_col0_c, jx_val_c, id_c, ia_c)
+          If(jx_tot_c_cache_ready) Then
+             Call gpu_jx_from_rkak_reductions(Int(nt, C_INT), Int(nb, C_INT), Int(nbx, C_INT), &
+                  Int(Size(rk, 1), C_INT), Int(jx_tot_cache_nnz, C_INT), jx_tot_cache_row0_c, &
+                  jx_tot_cache_col0_c, jx_tot_cache_val_c, jx_tot_cache_id_c, jx_tot_cache_ia_c, &
+                  Main_State%d_rk, Main_State%d_ak, j_device_out, j_device_info)
+          Else
+             j_device_info = -9_C_INT
+          End If
           If(j_device_info == 0_C_INT) Then
              jxsq_rhoN = Real(j_device_out(1), pr)
              jxsq_rhoP = Real(j_device_out(2), pr)
@@ -674,9 +670,14 @@ Contains
     Integer(ipr) :: n1,n2,ib1,nd1,im1,nz1,nr1,nl1,ns1,ib2,nd2,im2,nz2,nr2,nl2,ns2,iosc1,iosc2,nnz
     Real(pr) :: rlx_tot,rsx_tot,jx_value
 
-    If(jx_tot_cache_ready .And. jx_tot_cache_nt == nt .And. jx_tot_cache_bz == bz .And. jx_tot_cache_bp == bp) Return
+    If(jx_tot_cache_ready .And. jx_tot_cache_nt == nt .And. jx_tot_cache_nb == nb .And. &
+         jx_tot_cache_bz == bz .And. jx_tot_cache_bp == bp) Return
 
     If(Allocated(jx_tot_cache_row)) Deallocate(jx_tot_cache_row, jx_tot_cache_col, jx_tot_cache_val)
+    If(Allocated(jx_tot_cache_row0_c)) Deallocate(jx_tot_cache_row0_c, jx_tot_cache_col0_c, &
+         jx_tot_cache_id_c, jx_tot_cache_ia_c, jx_tot_cache_val_c)
+    jx_tot_c_cache_ready = .False.
+    jx_tot_c_cache_nb = -1
 
     nnz = 0
     Do ib1=1,nb
@@ -734,10 +735,39 @@ Contains
 
     jx_tot_cache_ready = .True.
     jx_tot_cache_nt = nt
+    jx_tot_cache_nb = nb
     jx_tot_cache_nnz = nnz
     jx_tot_cache_bz = bz
     jx_tot_cache_bp = bp
   End Subroutine ensure_jx_tot_cache
+  !=====================================================
+  !> Cache C-interoperable views of the sparse Jx operator and block metadata.
+  !=====================================================
+  Subroutine ensure_jx_tot_c_cache()
+    Use HFBTHO, Only : nb,id,ia
+
+    If(.Not. jx_tot_cache_ready) Call ensure_jx_tot_cache()
+    If(jx_tot_cache_nnz <= 0) Return
+    If(jx_tot_c_cache_ready .And. jx_tot_c_cache_nb == nb .And. &
+         Allocated(jx_tot_cache_row0_c) .And. Size(jx_tot_cache_row0_c) == jx_tot_cache_nnz .And. &
+         Allocated(jx_tot_cache_id_c) .And. Size(jx_tot_cache_id_c) == nb) Return
+
+    If(Allocated(jx_tot_cache_row0_c)) Deallocate(jx_tot_cache_row0_c, jx_tot_cache_col0_c, &
+         jx_tot_cache_id_c, jx_tot_cache_ia_c, jx_tot_cache_val_c)
+    jx_tot_c_cache_ready = .False.
+    jx_tot_c_cache_nb = -1
+
+    Allocate(jx_tot_cache_row0_c(jx_tot_cache_nnz), jx_tot_cache_col0_c(jx_tot_cache_nnz), &
+         jx_tot_cache_val_c(jx_tot_cache_nnz))
+    Allocate(jx_tot_cache_id_c(nb), jx_tot_cache_ia_c(nb))
+    jx_tot_cache_row0_c = Int(jx_tot_cache_row - 1, C_INT)
+    jx_tot_cache_col0_c = Int(jx_tot_cache_col - 1, C_INT)
+    jx_tot_cache_val_c = Real(jx_tot_cache_val, C_DOUBLE)
+    jx_tot_cache_id_c = Int(id(1:nb), C_INT)
+    jx_tot_cache_ia_c = Int(ia(1:nb), C_INT)
+    jx_tot_c_cache_nb = nb
+    jx_tot_c_cache_ready = .True.
+  End Subroutine ensure_jx_tot_c_cache
   !=====================================================
   !> Dense aux = jx*mat using the cached sparse jx operator
   !=====================================================

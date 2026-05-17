@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-807 rejects narrowing the local fused density
+Latest compact update: HFB-808 caches the C-interoperable sparse-Jx packet on
+the Fortran side for resident final-J reporting paths. `J_computeValue()` and
+the thermal final-packet J capture now reuse converted row0/col0/value/id/ia
+arrays associated with the existing sparse-Jx cache instead of allocating and
+converting them per call. The CUDA sparse-Jx reduction, the one-shot
+`multipole.jx_cache.packet` payload, and all final observable semantics are
+unchanged. Validation: focused HFB-479 policy passes, full policy is `210/210`,
+GPU rebuild passes in `1:22.63` with only the known `iz_abdc` warning, Cr50 D1
+no-Coulomb remains exact `24/24` against CPU with final diff `8.071765e-12`,
+Cr50 D1S no-Coulomb remains the accepted `62/62 near_threshold_tail` against
+CPU, and Cr50 D1S T=1.5 remains exact `31/31` against the accepted HFB-794
+thermal GPU reference. This is host-overhead cleanup, not HFB-108 promotion:
+the D1S no-Coulomb blocker remains the source-authority-sensitive
+density/local-field fixed-point loop. Evidence:
+`metadata/hfb808_jx_c_interop_cache.json`.
+
+Previous compact update: HFB-807 rejects narrowing the local fused density
 mirror/normalization reduction below 256 threads for the accepted D1S
 fixed-point paths. The manual
 `HFBTHO_HFB807_DENSITY_MIRROR_LOCAL_THREADS` sweep shows Cr50 D1S no-Coulomb

@@ -1,0 +1,142 @@
+{
+  "id": "HFB-808",
+  "title": "Cache Fortran C-interoperable sparse-Jx packets for resident final-J paths",
+  "date_utc": "2026-05-17",
+  "classification": "source-level host-overhead cleanup; not HFB-108 promotion",
+  "summary": "HFB-808 keeps the existing sparse-Jx CUDA reduction, device cache, transfer labels, and physics inputs unchanged, but moves the Fortran-side row/column/value/id/ia C-interoperable packet conversion out of every J_computeValue and thermal final-packet capture call. The module now caches the converted row0/col0/value/id/ia arrays together with the existing sparse Jx cache and invalidates them when the basis/block metadata changes. This removes repeated Fortran allocate/convert/deallocate work from resident <Jx^2> reporting paths without changing the one-shot multipole.jx_cache.packet upload or any final observable semantics.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_multipole_moments.f90",
+      "summary": "Add saved C_INT/C_DOUBLE sparse-Jx packet caches, include nb in the sparse-Jx cache key, invalidate converted arrays when the sparse Jx cache rebuilds, and route J_computeValue plus thermal_packet_device_j_capture through ensure_jx_tot_c_cache()."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extend the HFB-479 structural policy test to require the cached C-interoperable sparse-Jx packet and reject reintroduced Allocate(jx_row0_c...) per-call allocation."
+    }
+  ],
+  "physics_contract": [
+    "No change to sparse Jx matrix construction, angular-momentum contraction formula, resident rk/ak device inputs, thermal final-packet inputs, CUDA kernels, or transfer payload semantics.",
+    "The one-shot H2D multipole.jx_cache.packet remains intentionally present because this change removes host allocation/conversion overhead, not the physical sparse-Jx payload.",
+    "HFB-108 remains blocked by the D1S fixed-point density/local-field/Broyden source-authority boundary; HFB-808 does not alter that trajectory."
+  ],
+  "validation": {
+    "focused_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb479_device_j_from_resident_rkak_is_policy_tracked",
+      "result": "OK",
+      "elapsed": "0:00.23",
+      "maxrss_kb": 32896
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "210 tests OK",
+      "elapsed": "0:02.87",
+      "maxrss_kb": 25668
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "success",
+      "elapsed": "1:22.63",
+      "maxrss_kb": 675600,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_d1_force_family": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb808_jx_c_cache_d1_20260517 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb808_jx_c_cache_d1_20260517/gpu-audit/cr50_d1_n08_nocoul",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "status": "ended_without_errors",
+      "rows": "24/24",
+      "row_status": "exact_rows",
+      "energy_diff": 0.0,
+      "final_observable_diff": "8.071765e-12",
+      "elapsed_sec": 11.7,
+      "wrapper_elapsed": "0:13.44",
+      "maxrss_kb": 357344,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 97.6,
+      "gpu_active10_pct": 92.7,
+      "gpu_mean_util_pct": 64.8,
+      "gpu_max_util_pct": 79,
+      "gpu_mem_mib_range": "3417..3643",
+      "gpu_burst_count": 2,
+      "h2d_mib": 0.021,
+      "d2h_mib": 0.075,
+      "transfer_time_sec": 0.071777,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.043 MiB",
+        "D2H hfb752.static_alambda_pair_bulk 762x 0.029 MiB",
+        "H2D multipole.jx_cache.packet 1x 0.018 MiB",
+        "D2H multipole.jx_from_rkak 1x 0.000 MiB"
+      ],
+      "marker_scan": "clean for CUDA/fatal/NaN/SIGSEGV/STOP/cuSOLVER markers; summary fallback_expected=false only"
+    },
+    "cr50_d1s_zero_temp_nocoul": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb808_jx_c_cache_d1s_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb808_jx_c_cache_d1s_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "energy_diff": 0.0,
+      "final_observable_diff": "3.195419e-08",
+      "elapsed_sec": 11.1,
+      "wrapper_elapsed": "0:12.32",
+      "maxrss_kb": 365864,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.1,
+      "gpu_mean_util_pct": 71.4,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib_range": "3385..4216",
+      "gpu_burst_count": 2,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.198757,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x 0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB",
+        "H2D multipole.jx_cache.packet 1x 0.018 MiB",
+        "D2H multipole.jx_from_rkak 1x 0.000 MiB"
+      ],
+      "marker_scan": "clean for CUDA/fatal/NaN/SIGSEGV/STOP/cuSOLVER markers; summary fallback_expected=false only"
+    },
+    "cr50_d1s_thermal_t15_against_accepted_gpu_reference": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t15 --mode gpu-audit --output-root audit_runs/hfb808_jx_c_cache_thermal_t15_vs_hfb794_20260517 --reference-root audit_runs/hfb794_thermal_alambda_shared_cache_t15_20260517/gpu-audit --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb808_jx_c_cache_thermal_t15_vs_hfb794_20260517/gpu-audit/cr50_d1s_n08_temp_t15",
+      "reference_root": "audit_runs/hfb794_thermal_alambda_shared_cache_t15_20260517/gpu-audit",
+      "status": "ended_without_errors",
+      "rows": "31/31",
+      "row_status": "exact_rows",
+      "energy_diff": 0.0,
+      "final_observable_diff": "0.000000e+00",
+      "elapsed_sec": 5.5,
+      "wrapper_elapsed": "0:07.36",
+      "maxrss_kb": 360592,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 85.0,
+      "gpu_mean_util_pct": 63.2,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib_range": "3375..3605",
+      "gpu_burst_count": 2,
+      "h2d_mib": 0.022,
+      "d2h_mib": 0.045,
+      "transfer_time_sec": 0.361021,
+      "top_transfers": [
+        "D2H hfbdiag.thermal_min_final_packet_bulk 2x 0.023 MiB",
+        "D2H hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet 202x 0.018 MiB",
+        "H2D multipole.jx_cache.packet 1x 0.018 MiB",
+        "D2H multipole.jx_from_thermal_packet 2x 0.000 MiB"
+      ],
+      "marker_scan": "clean for CUDA/fatal/NaN/SIGSEGV/STOP/cuSOLVER markers; summary fallback_expected=false only"
+    },
+    "rejected_invalid_thermal_cpu_reference": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t15 --mode gpu-audit --output-root audit_runs/hfb808_jx_c_cache_thermal_t15_20260517 --reference-root audit_runs/hfb782_temp_t15_cpu_20260517/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "reason_not_used": "The selected CPU reference root is not a valid thermal comparison for this case in the current manifest context: it reports reference energy 5849.085547 and 115 rows versus the accepted thermal path energy -538.912328 and 31 rows. This run is solver-clean but is not used as correctness evidence."
+    }
+  },
+  "publication_assessment": "Accepted as a small host-overhead cleanup for resident final-J reporting paths. It is not byte-reduction evidence and not HFB-108 publication promotion. The D1S no-Coulomb blocker remains repeated density mirror D2H plus compact CPU-field H2D in the source-authority-sensitive fixed-point loop."
+}
