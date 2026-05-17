@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-    "latest_issue": "HFB-858",
-    "updated_utc": "2026-05-17T23:45:00Z",
+    "latest_issue": "HFB-859",
+    "updated_utc": "2026-05-17T23:59:00Z",
+    "latest_hfb859_evidence": {
+        "metadata": "metadata/hfb859_qp512_alambda_default.json",
+        "classification": "HFB-859 extends the existing zero-temperature QP static/ALambda one-block scalar packet path from kl <= 256 to kl <= 512. This is accepted scalar synchronization/residency cleanup for larger eligible blocks, not HFB-108 all-Gogny publication promotion.",
+        "summary": "HFB-859 adds qp_oneblock_threads_for_kl(kl), selecting 64/128/256/512 threads for kl <= 512 and leaving kl > 512 on the existing fallback path. The shared selector is used by gpu_qp_static_zero_temp_alambda_solve_oneblock, gpu_qp_static_ztemp_alambda_noalnorm, gpu_qp_static_ztemp_alambda_sum_al_noemin, and gpu_qp_alambda_zero_temp_solve_oneblock. Targeted policy tests pass 2/2 in 0:00.23, and a fresh GPU rebuild passes in 1:13.45 with max RSS 689808 KB plus the known iz_abdc warning. Cr50 D1S icou=-4 remains solver-clean at 45/45 rows with energy diff 0, final-observable diff 1.0e-6, sustained GPU, H2D/D2H 1.014/1.039 MiB, and HFB823 scalar packet 733x/0.017 MiB/0.047979 s. Pb208 exact Coulomb remains solver-clean and exact at 39/39 rows with energy diff 0, final-observable diff 1.318767e-11, sustained GPU, and H2D/D2H 1.248/1.203 MiB. The previous Pb208 HFB858 scalar fallbacks D2H hfbdiag.qp_alambda_zero_temp_reduction_packet 451x/0.014 MiB/0.030028 s and hfbdiag.qp_static_zero_temp_reduction_packet 189x/0.009 MiB/0.011231 s are absent, replaced by D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 194x/0.004 MiB/0.016665 s. Fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback scans are clean. The dominant accepted icou=-4 blocker remains density/field packets at 19x/0.928 MiB in each direction."
+    },
     "latest_hfb858_evidence": {
         "metadata": "metadata/hfb858_icoum4_tail_broyden_device_gamma_default.json",
         "classification": "HFB-858 promotes guarded small-D1S icou=-4 tail-only Broyden device-gamma inside the accepted HFB-581/HFB-596 tail window. This is accepted tail packet cleanup, not global HFB-691 promotion and not HFB-108 all-Gogny publication promotion.",

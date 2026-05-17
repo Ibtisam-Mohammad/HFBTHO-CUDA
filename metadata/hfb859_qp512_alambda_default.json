@@ -1,0 +1,108 @@
+{
+  "id": "HFB-859",
+  "title": "Extend zero-temperature QP ALambda one-block packets to kl <= 512",
+  "date_utc": "2026-05-17",
+  "classification": "accepted source-level scalar residency and synchronization cleanup; no HFB-108 publication promotion",
+  "summary": "HFB-859 broadens the existing zero-temperature QP static/ALambda one-block packet path from kl <= 256 to kl <= 512 by selecting a 512-thread one-block kernel for larger basis blocks. This keeps kl > 512 on the existing fallback path, adds no new environment switch, and does not change finite-range field, density, Broyden, row policy, or final-observable formulas.",
+  "physics_contract": {
+    "unchanged": [
+      "The same device-resident pn/eigenvalue metadata is consumed.",
+      "The same zero-temperature ALambda Newton equations and convergence criteria are used.",
+      "The same HFB-823 no-emin packet contract is used when the existing D1S zero-temperature no-emin guard is active.",
+      "Density mirrors, compact CPU-field authority, finite-range Gogny fields, Broyden residuals, and stopping policy are unchanged."
+    ],
+    "scope": "This is a generic block-size extension for the existing one-block scalar solver, not a nucleus-specific path. It benefits any eligible zero-temperature block with 257 <= kl <= 512.",
+    "not_promoted": "HFB-108 remains blocked by the repeated density/local-field/fixed-point feedback boundary: densit.ro_dj_bulk_with_norm_sums and state.field_arrays_d1s_compact_no_pair_bulk remain the top accepted icou=-4 transfers."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added qp_oneblock_threads_for_kl(kl), returning 64/128/256/512 threads for kl <= 512 and zero otherwise."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Routed gpu_qp_static_zero_temp_alambda_solve_oneblock, gpu_qp_static_ztemp_alambda_noalnorm, gpu_qp_static_ztemp_alambda_sum_al_noemin, and gpu_qp_alambda_zero_temp_solve_oneblock through the shared selector."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updated structural tests so the broadened one-block guard and kl > 512 fallback remain explicit."
+    }
+  ],
+  "validation": {
+    "targeted_policy_tests": {
+      "command": "/usr/bin/time -f 'HFB859_TARGETED_TESTS wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_static_alambda_zero_temp_fused_oneblock_packet_is_guarded tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_alambda_zero_temp_oneblock_solve_preserves_reduction_topology",
+      "status": "passed",
+      "tests": 2,
+      "elapsed": "0:00.23",
+      "maxrss_kb": 34300
+    },
+    "full_policy_tests": {
+      "command": "/usr/bin/time -f 'HFB859_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "passed",
+      "tests": 229,
+      "elapsed": "0:02.76",
+      "maxrss_kb": 25652
+    },
+    "hygiene_registry_planner_tests": {
+      "command": "/usr/bin/time -f 'HFB859_HYGIENE wall=%E maxrss=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_env_switch_registry tools.test_gogny_planner_profiles",
+      "status": "passed",
+      "tests": 43,
+      "elapsed": "0:07.80",
+      "maxrss_kb": 22912,
+      "note": "An initial invocation without PYTHONPATH=tools failed to import gogny_truth_set; the corrected command passed."
+    },
+    "fresh_gpu_build": {
+      "command": "/usr/bin/time -f 'HFB859_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:13.45",
+      "maxrss_kb": 689808,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_icoum4_guard": {
+      "command": "/usr/bin/time -f 'HFB859_CR50 wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb859_qp512_cr50_icoum4_20260517 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb859_qp512_cr50_icoum4_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "ended_without_errors",
+      "wrapper_elapsed": "0:10.65",
+      "wrapper_maxrss_kb": 375532,
+      "solver_elapsed_sec": 9.1,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.014,
+      "d2h_mib": 1.039,
+      "transfer_time_sec": 0.276959,
+      "scalar_packet": "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 733x/0.017 MiB/0.047979 s",
+      "assessment": "Guard unchanged because Cr50 already fits the old one-block envelope for this scalar path."
+    },
+    "pb208_coul_exact_benefit": {
+      "command": "/usr/bin/time -f 'HFB859_PB208 wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny --output-root audit_runs/hfb859_qp512_pb208_coul_exact_20260517 --timeout-sec 600 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb859_qp512_pb208_coul_exact_20260517/gpu-audit/pb208_coul_exact",
+      "status": "ended_without_errors",
+      "wrapper_elapsed": "0:18.00",
+      "wrapper_maxrss_kb": 488424,
+      "solver_elapsed_sec": 16.3,
+      "rows": "39/39",
+      "row_status": "exact_rows=39",
+      "energy_diff": 0,
+      "final_observable_diff": "1.318767e-11",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.248,
+      "d2h_mib": 1.203,
+      "transfer_time_sec": 0.492475,
+      "removed_hfb858_packets": [
+        "D2H hfbdiag.qp_alambda_zero_temp_reduction_packet 451x/0.014 MiB/0.030028 s",
+        "D2H hfbdiag.qp_static_zero_temp_reduction_packet 189x/0.009 MiB/0.011231 s"
+      ],
+      "replacement_packet": "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 194x/0.004 MiB/0.016665 s",
+      "summary_delta_vs_hfb858_default": "Pb208 D2H drops from 1.221 MiB to 1.203 MiB while preserving exact rows and final-observable tolerance."
+    },
+    "marker_scan": {
+      "command": "rg -n \"CUDA Error|fatal|FATAL|NaN|CUSOLVER|cuSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN|fallback_expected\\ttrue|HFB479_J_DEVICE_RKAK_FALLBACK\" audit_runs/hfb859_qp512_cr50_icoum4_20260517 audit_runs/hfb859_qp512_pb208_coul_exact_20260517 -S",
+      "status": "clean_no_matches_exit_1"
+    }
+  },
+  "decision": "Accept HFB-859 as real source-level scalar synchronization cleanup for eligible larger zero-temperature QP blocks. It reduces Pb208 scalar D2H packet count and bytes without changing rows or final observables, but it does not resolve the dominant density/local-field CPU boundary.",
+  "next_target": "Continue toward a row-safe device-owned density/local-field/fixed-point feedback transaction for D1S icou=-4. The remaining top transfers in accepted Cr50/Pb208 are still densit.ro_dj_bulk_with_norm_sums and state.field_arrays_d1s_compact_no_pair_bulk."
+}

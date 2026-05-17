@@ -3221,11 +3221,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         body = reductions.split("void gpu_qp_static_zero_temp_alambda_solve_oneblock(", 1)[1].split(
             "void gpu_qp_alambda_zero_temp_reduction", 1
         )[0]
-        self.assertIn("int threads = 256;", body)
-        self.assertIn("if (kl <= 64) {", body)
-        self.assertIn("threads = 64;", body)
-        self.assertIn("else if (kl <= 128) {", body)
-        self.assertIn("threads = 128;", body)
+        self.assertIn("static int qp_oneblock_threads_for_kl(int kl)", reductions)
+        self.assertIn("if (kl <= 512) return 512;", reductions)
+        self.assertIn("const int threads = qp_oneblock_threads_for_kl(kl);", body)
+        self.assertIn("if (threads <= 0) return;", body)
         self.assertIn("if (blocks != 1) return;", body)
         self.assertIn("const size_t count = 5;", body)
         self.assertIn("k_qp_static_zero_temp_alambda_solve_oneblock<<<1, threads", body)
@@ -3316,7 +3315,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         solver_body = solver.split("Subroutine ALambda_gpu_zero_temp", 1)[1].split(
             "End Subroutine ALambda_gpu_zero_temp", 1
         )[0]
-        self.assertIn("const int threads = 256;", wrapper)
+        self.assertIn("static int qp_oneblock_threads_for_kl(int kl)", reductions)
+        self.assertIn("if (kl <= 512) return 512;", reductions)
+        self.assertIn("const int threads = qp_oneblock_threads_for_kl(kl);", wrapper)
+        self.assertIn("if (threads <= 0) return;", wrapper)
         self.assertIn("if (blocks != 1) return;", wrapper)
         self.assertIn("const size_t count = 2;", wrapper)
         self.assertIn("hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet", wrapper)

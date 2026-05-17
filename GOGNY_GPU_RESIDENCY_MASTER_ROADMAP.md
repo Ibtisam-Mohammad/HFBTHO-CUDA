@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-16 05:30 UTC
+Last updated: 2026-05-17 23:59 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -51,19 +51,19 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-704 adds and rejects a default-off compensated local-pack discriminator for
-the Cr50 D1S `icou=-4` C5 tail. The probe keeps the HFB-581 resident
-density/field owner and changes only the per-lane Gauss-point local-pack
-summation to compensated accumulation. It activates correctly from iteration
-`31` under the explicit unsafe min-31 envelope and removes one density/field
-round trip (`densit.ro_dj_bulk` and
-`state.field_arrays_d1s_compact_no_pair_bulk` drop from `20x/0.977 MiB` to
-`19x/0.928 MiB`), but strict rows remain rejected (`50/45`,
-`near_threshold_tail:first_mismatch=35`) with `1.0e-6` final-observable drift.
-This rejects simple compensated per-lane pack summation as the HFB-108 repair.
-The accepted default guard remains exact at `45/45`; the blocker remains the
-iteration-31 fixed-point source-authority handoff, not isolated local-pack
-roundoff.
+HFB-859 extends the existing zero-temperature QP static/ALambda one-block
+scalar packet path from `kl <= 256` to `kl <= 512` without adding a case-specific
+switch. This removes the larger Pb208 exact-Coulomb scalar fallback loop while
+preserving the CPU baseline: Pb208 remains exact at `39/39` rows with
+`H2D/D2H=1.248/1.203 MiB`, and the old HFB858
+`hfbdiag.qp_alambda_zero_temp_reduction_packet` plus
+`hfbdiag.qp_static_zero_temp_reduction_packet` labels are absent. Cr50 D1S
+`icou=-4` remains `45/45`, sustained, and `H2D/D2H=1.014/1.039 MiB`. This is
+accepted scalar synchronization/residency cleanup for larger eligible blocks,
+not HFB-108 publication promotion. The dominant accepted `icou=-4` blocker is
+still the repeated density/field boundary:
+`densit.ro_dj_bulk_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_bulk`, each `19x/0.928 MiB`.
 
 Previous engineering increment:
 

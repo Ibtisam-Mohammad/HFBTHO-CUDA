@@ -41,7 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-858 promotes guarded `icou=-4` tail-only
+Latest D1S source-level update: HFB-859 extends the existing zero-temperature
+QP static/ALambda one-block scalar packet path from `kl <= 256` to
+`kl <= 512`. No new environment switch is added; `kl > 512` remains on the
+existing fallback path. A fresh GPU rebuild passes in `1:13.45` with max RSS
+`689808 KB` and only the known `iz_abdc` warning. Targeted structural policy
+tests pass `2/2`, the full solver-env policy suite passes `229/229`, and the
+validation/registry/planner hygiene suites pass `43/43`. Cr50 D1S `icou=-4`
+remains solver-clean at `45/45` rows with energy diff `0`, final-observable diff
+`1.0e-6`, sustained GPU, and
+`H2D/D2H=1.014/1.039 MiB`. Pb208 exact Coulomb remains solver-clean and exact at
+`39/39` rows with energy diff `0`, final-observable diff `1.318767e-11`,
+sustained GPU, and `H2D/D2H=1.248/1.203 MiB`. The previous Pb208 HFB858 scalar
+fallbacks `D2H:hfbdiag.qp_alambda_zero_temp_reduction_packet`
+`451x/0.014 MiB/0.030028 s` and
+`D2H:hfbdiag.qp_static_zero_temp_reduction_packet`
+`189x/0.009 MiB/0.011231 s` are absent; they are replaced by
+`D2H:hfb823.qp_static_alambda_zero_temp_sum_al_packet`
+`194x/0.004 MiB/0.016665 s`. This is real scalar synchronization/residency
+cleanup for larger eligible blocks, but HFB-108 remains blocked by the unchanged
+repeated density/field boundary (`densit.ro_dj_bulk_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_bulk`, each `19x/0.928 MiB`). Evidence:
+`metadata/hfb859_qp512_alambda_default.json`.
+
+Previous D1S source-level update: HFB-858 promotes guarded `icou=-4` tail-only
 Broyden device-gamma inside the accepted HFB-581/HFB-596 tail window. Global
 HFB-691 device gamma remains rejected for unrestricted `icou=-4`; this context
 is active only when `hfb581_d1s_tail_mirror_none_active(iiter)` is already true
@@ -56,11 +79,8 @@ energy diff `0`, final-observable diff `1.068656e-11`, sustained GPU, and
 `H2D/D2H=1.248/1.221 MiB`. The Cr50 opt-out control
 `HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA=0` restores
 `D2H:broyden.beta_work_dot_packet` from `30x/0.007 MiB` to `42x/0.010 MiB`
-while preserving `45/45` rows. This is real but small tail residency cleanup;
-the hard HFB-108 blocker remains the unchanged repeated density/field boundary
-(`densit.ro_dj_bulk_with_norm_sums` and
-`state.field_arrays_d1s_compact_no_pair_bulk`, each `19x/0.928 MiB`). Evidence:
-`metadata/hfb858_icoum4_tail_broyden_device_gamma_default.json`.
+while preserving `45/45` rows. This is real but small tail residency cleanup.
+Evidence: `metadata/hfb858_icoum4_tail_broyden_device_gamma_default.json`.
 
 Previous D1S source-level update: HFB-857 promotes guarded `icou=-4` final
 no-`emin` ALambda packet reuse inside the already-promoted

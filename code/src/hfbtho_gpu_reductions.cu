@@ -102,6 +102,15 @@ static int hfb807_density_mirror_local_threads() {
     return hfb807_density_mirror_local_threads_cached;
 }
 
+static int qp_oneblock_threads_for_kl(int kl) {
+    if (kl <= 0) return 0;
+    if (kl <= 64) return 64;
+    if (kl <= 128) return 128;
+    if (kl <= 256) return 256;
+    if (kl <= 512) return 512;
+    return 0;
+}
+
 static bool gpu_transfer_audit_enabled_c() {
     const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
     if (env == nullptr || env[0] == '\0') return false;
@@ -5749,12 +5758,8 @@ extern "C" {
         out_vals[4] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        int threads = 256;
-        if (kl <= 64) {
-            threads = 64;
-        } else if (kl <= 128) {
-            threads = 128;
-        }
+        const int threads = qp_oneblock_threads_for_kl(kl);
+        if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
         if (blocks != 1) return;
 
@@ -5798,12 +5803,8 @@ extern "C" {
         out_vals[3] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        int threads = 256;
-        if (kl <= 64) {
-            threads = 64;
-        } else if (kl <= 128) {
-            threads = 128;
-        }
+        const int threads = qp_oneblock_threads_for_kl(kl);
+        if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
         if (blocks != 1) return;
 
@@ -5846,12 +5847,8 @@ extern "C" {
         out_vals[2] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        int threads = 256;
-        if (kl <= 64) {
-            threads = 64;
-        } else if (kl <= 128) {
-            threads = 128;
-        }
+        const int threads = qp_oneblock_threads_for_kl(kl);
+        if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
         if (blocks != 1) return;
 
@@ -5946,7 +5943,8 @@ extern "C" {
         out_vals[1] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        const int threads = 256;
+        const int threads = qp_oneblock_threads_for_kl(kl);
+        if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
         if (blocks != 1) return;
 
