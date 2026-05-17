@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-791 reduces synchronization overhead inside the
+Latest compact update: HFB-794 reduces repeated finite-temperature static
+ALambda work without changing the guarded D1S thermal packet contract. The
+fused `k_qp_static_thermal_alambda_solve_cpu_order` kernel now caches
+ALambda-invariant `pn/eqp/er/dr` values in dynamic shared memory for small
+`kl`, while preserving the one-thread CPU-order Newton loop, the same
+12-double packet, and the same convergence/status handling. Cr50 D1S T=1.5,
+Cr50 D1S T=3.0, and Ca48 D1S weak-pair T=0.5 remain exact against accepted GPU
+references (`31/31`, `29/29`, `34/34`; final-observable diff `0`) with
+sustained GPU. The T=1.5 comparator target packet improves from
+`0.338422 s` to `0.320300 s`, T=3.0 runs at `5.1 s` versus HFB-783 `5.3 s`,
+and Ca48 weak-pair runs at `7.0 s` versus HFB-783 `7.5 s`. Transfer bytes are
+unchanged; this is narrow thermal throughput progress, not HFB-108 source
+ownership repair. Evidence: `metadata/hfb794_thermal_alambda_shared_cache.json`.
+
+Previous compact update: HFB-791 reduces synchronization overhead inside the
 accepted HFB752 force-family static ALambda pair-bound kernel without changing
 its physics packet contract. Cr50 D1/D1p/D1N remain exact (`24/24`, `24/24`,
 `28/28`) with sustained GPU and unchanged transfer volume, while
@@ -2181,6 +2195,11 @@ Finite temperature:
   host publication: Cr50 T=1.5 and T=3.0 remain exact against HFB-713 and drop
   D2H from `0.064` to `0.024 MiB`, while Ca48 weak-pair and zero-temperature
   Cr50 remain on their established safe paths.
+  HFB-794 then trims repeated finite-temperature static-ALambda serial work by
+  caching QP invariants in shared memory inside the existing CPU-order fused
+  thermal kernel. Cr50 T=1.5/T=3.0 and Ca48 weak-pair remain exact and
+  sustained; transfer bytes are unchanged, while the main thermal ALambda packet
+  time improves modestly.
 
 Blocking:
 

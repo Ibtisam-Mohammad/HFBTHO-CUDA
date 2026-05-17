@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 09:10 UTC
+Last updated: 2026-05-17 09:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+Latest finite-temperature throughput increment: HFB-794 keeps the accepted
+D1S finite-temperature no-Coulomb packet contract but reduces repeated work
+inside the fused static-metadata plus ALambda kernel. The one-thread CPU-order
+Newton loop remains intact, but for small `kl` the kernel now precomputes
+ALambda-invariant `pn/eqp/er/dr` values into dynamic shared memory and reuses
+them across Newton iterations. Cr50 T=1.5, Cr50 T=3.0, and Ca48 weak-pair T=0.5
+remain exact against accepted GPU references (`31/31`, `29/29`, `34/34`) with
+final-observable diff `0`, sustained GPU, and unchanged H2D/D2H. The direct
+T=1.5 comparator moves the target
+`hfbdiag.qp_static_alambda_thermal_solve_cpu_order_packet` time from
+`0.338422 s` to `0.320300 s`; T=3.0 and Ca48 weak-pair improve versus HFB-783
+solver timings from `5.3 -> 5.1 s` and `7.5 -> 7.0 s`. This is not an HFB-108
+promotion and not a transfer-byte reduction. Evidence:
+`metadata/hfb794_thermal_alambda_shared_cache.json`.
+
 Latest force-family performance increment: HFB-791 reduces synchronization
 overhead inside the already accepted HFB752 force-family static ALambda
 pair-bound kernel. The packet contract is unchanged: the same 256-lane kernel

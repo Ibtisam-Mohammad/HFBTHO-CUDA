@@ -81,6 +81,7 @@ static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
 static constexpr int LAST_BOUND_INSERT_MAX_NTH = 128;
+static constexpr int THERMAL_ALAMBDA_SHARED_KL_MAX = 512;
 
 static bool gpu_transfer_audit_enabled_c() {
     const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
@@ -3459,6 +3460,12 @@ __global__ void k_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_
                                                             const double* d_qp_eval_all,
                                                             double* d_out) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    extern __shared__ double shared_qp[];
+    const bool cache_qp_invariants = (kl > 0 && kl <= THERMAL_ALAMBDA_SHARED_KL_MAX);
+    double* pn_cache = shared_qp;
+    double* eqp_cache = pn_cache + kl;
+    double* er_cache = eqp_cache + kl;
+    double* dr_cache = er_cache + kl;
 
     double sum_norm = 0.0;
     double emin = 1.0e300;
@@ -3469,6 +3476,14 @@ __global__ void k_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_
         const double pn = d_pn_all[i];
         const double eqp = d_qp_eval_all[i];
         double fT = 0.0;
+
+        if (cache_qp_invariants) {
+            const double ela = eqp * (1.0 - 2.0 * pn);
+            pn_cache[i] = pn;
+            eqp_cache[i] = eqp;
+            er_cache[i] = ela + al_ref;
+            dr_cache[i] = sqrt(fabs(eqp * eqp - ela * ela));
+        }
 
         if (temper > 1.0e-12) {
             fT = 0.5 * (1.0 - tanh(0.5 * eqp / temper));
@@ -3508,11 +3523,18 @@ __global__ void k_qp_static_thermal_alambda_solve_cpu_order(int kl, int blocked_
         double dfz = 0.0;
 
         for (int i = 0; i < kl; ++i) {
-            const double pn = d_pn_all[i];
-            const double eqp = d_qp_eval_all[i];
-            const double ela = eqp * (1.0 - 2.0 * pn);
-            const double er = ela + al_ref;
-            const double dr = sqrt(fabs(eqp * eqp - ela * ela));
+            const double pn = cache_qp_invariants ? pn_cache[i] : d_pn_all[i];
+            const double eqp = cache_qp_invariants ? eqp_cache[i] : d_qp_eval_all[i];
+            double er = 0.0;
+            double dr = 0.0;
+            if (cache_qp_invariants) {
+                er = er_cache[i];
+                dr = dr_cache[i];
+            } else {
+                const double ela = eqp * (1.0 - 2.0 * pn);
+                er = ela + al_ref;
+                dr = sqrt(fabs(eqp * eqp - ela * ela));
+            }
             const double y = er - al;
             const double scale = fmax(fabs(y), fabs(dr));
             double smetric = 0.0;
@@ -5624,7 +5646,9 @@ extern "C" {
         if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
         double* d_out = d_qp_cpu_order_reduction_out_cached;
 
-        k_qp_static_thermal_alambda_solve_cpu_order<<<1, 1>>>(
+        const size_t shared_bytes =
+            (kl > 0 && kl <= THERMAL_ALAMBDA_SHARED_KL_MAX) ? 4 * (size_t)kl * sizeof(double) : 0;
+        k_qp_static_thermal_alambda_solve_cpu_order<<<1, 1, shared_bytes>>>(
             kl, blocked_k, al_ref, al_in, tz, temper, d_pn_all, d_qp_eval_all, d_out);
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
