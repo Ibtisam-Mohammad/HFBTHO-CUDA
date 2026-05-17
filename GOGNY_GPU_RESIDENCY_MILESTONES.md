@@ -10,7 +10,26 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-848 promotes guarded startup Woods-Saxon
+Latest D1S source-level update: HFB-849 promotes guarded tiny-block
+final-canonical compact-AK packet reuse for the small-D1S `icou=-5` resident
+path. The accepted route extends the existing mode-7 compact-AK final packet
+to `nd<3` blocks and feeds `Canonical()` directly from packet metadata. It
+removes the old `D2H:hfbdiag.qp_vu_eval 8x`,
+`H2D:canonical.hfbcan_projection 8x`, and
+`D2H:canonical.ekdk_projection 8x` sync labels while preserving CPU physics:
+Cr50 D1S `icou=-5` remains exact at `29/29` rows with row max-abs diff `0`
+and final-observable/component diff `8.981260e-12`; build passes in
+`1:12.38`, policy is `225/225`, validation hygiene is `26/26`, env-switch
+registry is `6/6`, and planner profiles are `11/11`. Default transfers are
+`H2D/D2H=0.003/0.076 MiB`; opt-out through
+`HFBTHO_HFB849_ICOUM5_TINY_FINAL_PACKET=0` restores all three old tiny-block
+labels at `0.003/0.075 MiB`. The `icou=-4` guard is unchanged against HFB-848
+at `45/45` rows and final-observable diff `0`. Rejected alternatives are
+recorded: no-AK mode 11 changed `jx2_kappa/j2` (`2.984e-03`), and full-AK
+mode 10 corrupted observables (`8.573e+02`). Evidence:
+`metadata/hfb849_icoum5_tiny_final_packet_default.json`.
+
+Previous D1S source-level update: HFB-848 promotes guarded startup Woods-Saxon
 field seeding for the small-D1S `icou=-5` resident path composed from
 HFB-842/HFB-843/HFB-844/HFB-845/HFB-846/HFB-847. The first
 `gamdel(.true.)` call now uses device local pack plus GPU Broyden instead of

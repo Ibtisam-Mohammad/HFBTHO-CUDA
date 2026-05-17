@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-849",
+  "title": "Promote guarded icou=-5 tiny final-canonical compact-AK packet reuse",
+  "created_utc": "2026-05-17T21:04:26Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "58b01322fb535e9efcd237a3b7531fa341f7c88c",
+  "classification": "accepted-branch-local-residency-cleanup",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is restricted to the guarded even-even zero-temperature D1S Coulomb-Gaussian icou=-5 n00<=12 envelope already using the compact-AK final packet path.",
+  "source_changes": [
+    "Added HFBTHO_HFB849_ICOUM5_TINY_FINAL_PACKET as a guarded source-default switch with env=0 opt-out.",
+    "Extended the small-D1S icou=-5 compact-AK final-canonical packet chain to include nd<3 final blocks.",
+    "Added an nd<3 Canonical() call path that consumes the mode-7 compact-AK packet metadata directly instead of falling back through host hfbdiag.qp_vu_eval and canonical projection packets.",
+    "Updated solver environment policy/tests so the HFB-849 switch is promoted-guarded-d1s-limited."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -5,
+    "n00_max": 12,
+    "requires_finite_range": true,
+    "requires_coulomb_gaussian": true,
+    "requires_zero_temperature": true,
+    "requires_even_even": true,
+    "requires_compact_ak_final_packet": true,
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "blocking",
+      "constraints",
+      "projection-like runtime",
+      "canonical wavefunction output",
+      "Lipkin-Nogami fitting",
+      "collective inertia",
+      "fission fragments"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:12.38",
+    "maxrss_kb": 689576,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_json": "valid",
+    "policy_tests": "225/225 OK",
+    "validation_hygiene": "26/26 OK",
+    "env_switch_registry": "6/6 OK",
+    "planner_profiles": "11/11 OK"
+  },
+  "runs": {
+    "fresh_source_default": {
+      "path": "audit_runs/hfb849_icoum5_tiny_final_packet_compactak_default_20260517",
+      "env": {},
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.4,
+      "wall_elapsed": "0:07.09",
+      "maxrss_kb": 374716,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "row_compare": "29/29 exact, max_abs_diff=0",
+      "final_observable_diff": 8.981260e-12,
+      "component_compare": "overall_max_abs_diff_vs_cpu=8.981e-12; jx2_rho, jx2_kappa, j2, finite-range direct/exchange/total/pairing, and Coulomb direct/exchange/total/pairing match at printed precision",
+      "gpu_shape": "sustained",
+      "gpu_samples": 6,
+      "gpu_active_pct": 83.3,
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 54.3,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 1,
+      "transfer_h2d_mib": 0.003,
+      "transfer_d2h_mib": 0.076,
+      "transfer_time_sec": 0.058556,
+      "removed_transfer_labels": [
+        "D2H hfbdiag.qp_vu_eval 8x",
+        "H2D canonical.hfbcan_projection 8x",
+        "D2H canonical.ekdk_projection 8x"
+      ],
+      "top_remaining_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.063 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 298x/0.007 MiB/0.020813 s",
+        "D2H gogny.trace_finite_coulomb_packet 29x/0.003 MiB/0.002020 s",
+        "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x/0.001 MiB/0.001480 s",
+        "D2H densit.normalize_sums_deferred_expect_packet 29x/0.001 MiB/0.002206 s"
+      ]
+    },
+    "fresh_opt_out_control": {
+      "path": "audit_runs/hfb849_icoum5_tiny_final_packet_optout_20260517",
+      "env": {
+        "HFBTHO_HFB849_ICOUM5_TINY_FINAL_PACKET": "0"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.5,
+      "wall_elapsed": "0:05.49",
+      "maxrss_kb": 377860,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "row_compare": "29/29 exact, max_abs_diff=0",
+      "final_observable_diff": 8.981260e-12,
+      "gpu_shape": "bursty",
+      "gpu_samples": 4,
+      "gpu_active_pct": 75.0,
+      "gpu_active10_pct": 50.0,
+      "gpu_mean_util_pct": 42.2,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 2,
+      "transfer_h2d_mib": 0.003,
+      "transfer_d2h_mib": 0.075,
+      "transfer_time_sec": 0.067299,
+      "restored_transfer_labels": [
+        "D2H hfbdiag.qp_vu_eval 8x",
+        "H2D canonical.hfbcan_projection 8x",
+        "D2H canonical.ekdk_projection 8x"
+      ]
+    },
+    "icoum4_regression": {
+      "path": "audit_runs/hfb849_icoum4_guard_regression_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb848_icoum4_regression_20260517/gpu-audit",
+      "elapsed_sec": 8.9,
+      "wall_elapsed": "0:08.90",
+      "maxrss_kb": 373760,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45 against HFB-848 icou=-4 guard",
+      "energy_diff": 0,
+      "row_compare": "45/45 exact, max_abs_diff=0 against HFB-848",
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_samples": 7,
+      "gpu_active_pct": 85.7,
+      "gpu_active10_pct": 85.7,
+      "gpu_mean_util_pct": 68.9,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 1,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042,
+      "transfer_time_sec": 0.274481,
+      "guard_leak_check": "No HFB849/icoum5 tiny markers in run output; final observables and rows are identical to HFB-848."
+    }
+  },
+  "rejected_hypotheses": [
+    {
+      "name": "route icou=-5 nd<3 blocks through tiny no-AK mode-11 packet",
+      "run_root": "audit_runs/hfb849_icoum5_tiny_final_packet_default_20260517",
+      "result": "removed the targeted transfer labels but changed final jx2_kappa/j2; overall_max_abs_diff_vs_cpu=2.984e-03",
+      "decision": "rejected"
+    },
+    {
+      "name": "route icou=-5 nd<3 blocks through full-AK mode-10 packet",
+      "run_root": "audit_runs/hfb849_icoum5_tiny_final_packet_ak_default_20260517",
+      "result": "removed the targeted transfer labels but corrupted canonical observables and j2; overall_max_abs_diff_vs_cpu=8.573e+02",
+      "decision": "rejected"
+    }
+  ],
+  "error_scan": {
+    "command": "rg -n \"CUDA|cuSOLVER|NaN|STOP|FATAL|GPU_WARN|fallback_expected\\ttrue|ERROR|Error\" audit_runs/hfb849_icoum5_tiny_final_packet_compactak_default_20260517 audit_runs/hfb849_icoum5_tiny_final_packet_optout_20260517 audit_runs/hfb849_icoum4_guard_regression_20260517 -g '*.*'",
+    "matches": 0
+  },
+  "decision": "Promote as guarded source-default because the compact-AK mode-7 packet layout preserves CPU rows and final observables, opt-out restores the old tiny-block hfbdiag/canonical projection transfers, and the neighboring icou=-4 guard is unchanged. This removes three residual tiny CPU/GPU synchronization labels, but total D2H MiB is essentially unchanged because the existing hfbdiag.small_final_packet_bulk grows slightly to carry the metadata.",
+  "remaining_boundaries": [
+    "The final hfbdiag.small_final_packet_bulk remains the dominant final-canonical publication packet.",
+    "ALambda feedback packets and finite-Coulomb trace packets remain convergence/output-accounting boundaries and should not be suppressed without preserving scalar semantics.",
+    "Full HFB-108 all-Gogny publication promotion remains blocked outside this narrow icou=-5 branch-local cleanup."
+  ],
+  "next_targets": [
+    "Profile whether hfbdiag.small_final_packet_bulk can be reduced by device-owned final observables without changing jx2_kappa/j2.",
+    "Do not retry mode-10 or mode-11 tiny packet routing for this branch; both are physics-rejected.",
+    "Continue one guarded source-owner boundary at a time with CPU row and final-component comparisons."
+  ]
+}

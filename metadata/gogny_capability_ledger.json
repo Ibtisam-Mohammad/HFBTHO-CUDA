@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-848",
-  "updated_utc": "2026-05-17T20:43:11Z",
+  "latest_issue": "HFB-849",
+  "updated_utc": "2026-05-17T21:04:26Z",
+  "latest_hfb849_evidence": {
+    "metadata": "metadata/hfb849_icoum5_tiny_final_packet_default.json",
+    "classification": "HFB-849 promotes guarded small-D1S icou=-5 tiny final-canonical compact-AK packet reuse to source default. This is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-849 composes with the existing small-D1S icou=-5 compact-AK final packet path and extends it to nd<3 final blocks, so Canonical() consumes mode-7 packet metadata directly instead of using the old hfbdiag.qp_vu_eval plus canonical projection fallback. HFBTHO_HFB849_ICOUM5_TINY_FINAL_PACKET=0 restores those tiny-block fallback transfers. Policy passes 225/225, validation hygiene passes 26/26, env-switch registry passes 6/6, planner profiles pass 11/11, git diff --check is clean, and the GPU rebuild passes in 1:12.38 with max RSS 689576 KB plus the known iz_abdc warning. Fresh Cr50 D1S icou=-5 remains solver-clean and exact at 29/29 rows with energy diff 0, row max_abs_diff 0, final-observable/component diff 8.981260e-12, sustained GPU, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers. The default run removes D2H hfbdiag.qp_vu_eval 8x, H2D canonical.hfbcan_projection 8x, and D2H canonical.ekdk_projection 8x; opt-out restores all three labels while preserving the same CPU agreement. H2D/D2H are default 0.003/0.076 MiB versus opt-out 0.003/0.075 MiB because hfbdiag.small_final_packet_bulk grows slightly to carry the metadata. The shared Cr50 icou=-4 guard remains identical to HFB-848 at 45/45 rows, final-observable diff 0, and H2D/D2H 1.014/1.042 MiB, proving no leak into the Coulomb-Gaussian icou=-4 path. Two earlier HFB-849 hypotheses are explicitly rejected: no-AK mode-11 removed transfers but shifted jx2_kappa/j2 by 2.984e-03, and full-AK mode-10 corrupted final observables with diff 8.573e+02."
+  },
   "latest_hfb848_evidence": {
     "metadata": "metadata/hfb848_icoum5_ws_field_seed_default.json",
     "classification": "HFB-848 promotes guarded small-D1S icou=-5 startup Woods-Saxon field seeding to source default. This is accepted branch-local residency cleanup, not HFB-108 all-Gogny publication promotion.",

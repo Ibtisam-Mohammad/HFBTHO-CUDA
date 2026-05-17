@@ -3229,6 +3229,7 @@ Contains
 	                                           hfb844_icoum5_final_brin_d2d_is_enabled, &
 	                                           hfb845_icoum5_deferred_norm_is_enabled, &
 	                                           hfb846_icoum5_noemin_alambda_packet_is_enabled, &
+	                                           hfb849_icoum5_tiny_final_packet_is_enabled, &
 	                                           hfb286_icou2_expect_scalar_takeover_is_enabled, &
 	                                           hfb288_icou2_field_takeover_is_enabled, &
 	                                           hfb289_icou2_coulomb_cache_is_enabled, &
@@ -3358,8 +3359,9 @@ Contains
 						                       thermal_final_canonical_full_ak_packet_chain, &
 						                       thermal_final_canonical_full_noak_packet_chain, &
 						                       thermal_final_min_packet_bulk_ready, &
-						                       thermal_final_qp_vu_eval_bulk, thermal_final_qp_vu_eval_bulk_ready, &
-						                       small_final_icoum5_qp_vu_eval_bulk, small_final_icoum5_compact_ak_packet_chain, &
+							                       thermal_final_qp_vu_eval_bulk, thermal_final_qp_vu_eval_bulk_ready, &
+							                       small_final_icoum5_qp_vu_eval_bulk, small_final_icoum5_compact_ak_packet_chain, &
+							                       small_final_icoum5_tiny_full_packet_chain, &
 						                       small_final_canonical_vanishing_packet_chain, &
 					                       small_final_icou2_device_chain, small_final_icou2_vanishing_device_chain, &
 					                       small_final_nocoul_metadata_chain, small_final_icou2_metadata_chain, &
@@ -3691,9 +3693,10 @@ Contains
 		    small_final_canonical_packet_bulk_size = 0
 		    small_final_canonical_packet_diag_offset = 0
 		    thermal_final_qp_vu_eval_bulk = .False.
-		    thermal_final_qp_vu_eval_bulk_ready = .False.
-		    small_final_icoum5_qp_vu_eval_bulk = .False.
-		    small_final_icoum5_compact_ak_packet_chain = .False.
+			    thermal_final_qp_vu_eval_bulk_ready = .False.
+			    small_final_icoum5_qp_vu_eval_bulk = .False.
+			    small_final_icoum5_compact_ak_packet_chain = .False.
+			    small_final_icoum5_tiny_full_packet_chain = .False.
 		    final_qp_vu_eval_bulk_size = 0
 		    final_qp_vu_eval_bulk_diag_offset = 0
 		    small_final_canonical_packet_chain = .False.
@@ -4702,10 +4705,11 @@ Contains
 		       small_final_canonical_packet_diag_offset = 0
 		       thermal_final_canonical_full_ak_packet_chain = .False.
 		       thermal_final_canonical_full_noak_packet_chain = .False.
-		       thermal_final_qp_vu_eval_bulk_ready = .False.
-		       small_final_icoum5_qp_vu_eval_bulk = .False.
-		       small_final_icoum5_compact_ak_packet_chain = .False.
-		       final_qp_vu_eval_bulk_size = 0
+			       thermal_final_qp_vu_eval_bulk_ready = .False.
+			       small_final_icoum5_qp_vu_eval_bulk = .False.
+			       small_final_icoum5_compact_ak_packet_chain = .False.
+			       small_final_icoum5_tiny_full_packet_chain = .False.
+			       final_qp_vu_eval_bulk_size = 0
 		       final_qp_vu_eval_bulk_diag_offset = 0
 		       small_final_canonical_vanishing_packet_chain = .False.
 		       small_final_canonical_tiny_full_packet_chain = .False.
@@ -4855,13 +4859,16 @@ Contains
 		       small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
 		            (n00 <= 12) .And. (small_final_icoum4_device_chain .Or. &
 		            small_final_icoum4_compact_default_chain)
-		       small_final_icoum5_compact_ak_packet_chain = (icou == -5) .And. coulomb_gaussian .And. &
-		            (n00 <= 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-		            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
-		            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
-		            (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
-		            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
-		            (.Not. fission_fragments)
+			       small_final_icoum5_compact_ak_packet_chain = (icou == -5) .And. coulomb_gaussian .And. &
+			            (n00 <= 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+			            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+			            (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+			            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+			            (.Not. fission_fragments)
+			       small_final_icoum5_tiny_full_packet_chain = &
+			            small_final_icoum5_compact_ak_packet_chain .And. &
+			            hfb849_icoum5_tiny_final_packet_is_enabled()
 		       small_final_nocoul_metadata_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		            hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		            hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
@@ -4938,11 +4945,11 @@ Contains
 	            (Abs(ept(it)) < 0.0001_pr)
 	       thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
 	            (Abs(ept(it)) >= 0.0001_pr)
-		       small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
-		            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		            (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. gogny_small_final_force_ok .And. &
-		            (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
-		            small_final_nocoul_min_packet_default_chain) .And. &
+			       small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
+			            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+			            (Abs(ept(it)) >= 0.0001_pr) .And. finite_range .And. gogny_small_final_force_ok .And. &
+			            (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
+						               small_final_nocoul_min_packet_default_chain) .And. &
 		            (.Not. hfb747_force_family_final_packet_active) .And. &
 		            (.Not. canonical_wavefunctions) .And. &
 		            (.Not. gogny_qp_producer_trace_active)
@@ -4977,7 +4984,7 @@ Contains
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	            (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	            (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. canonical_wavefunctions)
-	       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+			       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 	            finite_range .And. gogny_small_final_force_ok .And. &
 		            (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
@@ -5050,9 +5057,9 @@ Contains
 	                Else If(thermal_final_canonical_full_ak_packet_chain .Or. &
 	                     thermal_final_canonical_full_noak_packet_chain .Or. &
 	                     (small_final_canonical_tiny_full_packet_chain .And. nd < 3)) Then
-	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
-	                        Merge(2*nd*nd + 8*nd, nd*(nd+1)/2 + nd*nd + 7*nd, &
-	                        thermal_final_canonical_full_ak_packet_chain)
+		                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
+		                        Merge(2*nd*nd + 8*nd, nd*(nd+1)/2 + nd*nd + 7*nd, &
+		                        thermal_final_canonical_full_ak_packet_chain)
 	                Else If(small_final_canonical_vanishing_packet_chain) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd
 	                Else If(small_final_icoum4_vanishing_packet_bulk_chain) Then
@@ -5069,7 +5076,8 @@ Contains
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd
 	                Else If(large_final_canonical_report_only_packet_bulk .And. nd < 3) Then
 	                   Continue
-		                   Else If((nd >= 3) .Or. hfb747_force_family_final_packet_active) Then
+			                   Else If((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &
+			                        small_final_icoum5_tiny_full_packet_chain) Then
 	                   If(small_final_canonical_packet_no_rho) Then
 	                      small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 9*nd
 	                   Else If(small_final_canonical_packet_no_ak) Then
@@ -5571,13 +5579,16 @@ Contains
 			             small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			                  (n00 <= 12) .And. (small_final_icoum4_device_chain .Or. &
 			                  small_final_icoum4_compact_default_chain)
-			             small_final_icoum5_compact_ak_packet_chain = (icou == -5) .And. coulomb_gaussian .And. &
-			                  (n00 <= 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-			                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
-			                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
-			                  (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
-			                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
-			                  (.Not. fission_fragments)
+			       small_final_icoum5_compact_ak_packet_chain = (icou == -5) .And. coulomb_gaussian .And. &
+			            (n00 <= 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+			            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+			            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+			            (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+			            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+			            (.Not. fission_fragments)
+		             small_final_icoum5_tiny_full_packet_chain = &
+		                  small_final_icoum5_compact_ak_packet_chain .And. &
+		                  hfb849_icoum5_tiny_final_packet_is_enabled()
 			             small_final_nocoul_metadata_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 			                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 			                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
@@ -5651,7 +5662,8 @@ Contains
 		                  small_final_icoum4_full_packet_chain)
 				             small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
 				                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-				                  ((nd >= 3) .Or. hfb747_force_family_final_packet_active) .And. &
+					                  ((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &
+					                  small_final_icoum5_tiny_full_packet_chain) .And. &
 				                  finite_range .And. gogny_small_final_force_ok .And. &
 				                  (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
 				                  (small_final_icoum4_compact_default_chain .And. &
@@ -5676,12 +5688,12 @@ Contains
 			                  (Abs(ept(it)) < 0.0001_pr)
 			             thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
 			                  (.Not. thermal_final_canonical_full_noak_packet_chain)
-				             small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
-				                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-				                  (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
-				                  finite_range .And. gogny_small_final_force_ok .And. &
-				                  (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
-				                  small_final_nocoul_min_packet_default_chain) .And. &
+					             small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
+					                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+					                  (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+					                  finite_range .And. gogny_small_final_force_ok .And. &
+					                  (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
+					                  small_final_nocoul_min_packet_default_chain) .And. &
 				                  (.Not. hfb747_force_family_final_packet_active) .And. &
 				                  (.Not. canonical_wavefunctions) .And. C_Associated(d_small_final_packet_bulk) .And. &
 				                  (.Not. gogny_qp_producer_trace_active)
@@ -6155,10 +6167,10 @@ Contains
 		                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 8
 			                   If(thermal_final_canonical_full_ak_packet_chain) final_canonical_packet_mode = 10
 			                   If(thermal_final_canonical_full_noak_packet_chain) final_canonical_packet_mode = 11
-			                   If(small_final_canonical_packet_no_ak) final_canonical_packet_mode = 3
-			                   If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4
-			                   If(small_final_canonical_tiny_full_packet_chain) final_canonical_packet_mode = 11
-			                   If(small_final_icoum4_full_noak_packet_bulk_chain) final_canonical_packet_mode = 2
+				                   If(small_final_canonical_packet_no_ak) final_canonical_packet_mode = 3
+				                   If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4
+					                   If(small_final_canonical_tiny_full_packet_chain) final_canonical_packet_mode = 11
+				                   If(small_final_icoum4_full_noak_packet_bulk_chain) final_canonical_packet_mode = 2
 			                   If(small_final_canonical_packet_bulk) Then
 		                      small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
 		                      If(thermal_final_canonical_compact_min_packet_chain) Then
@@ -6166,9 +6178,9 @@ Contains
 		                      Else If(thermal_final_canonical_full_ak_packet_chain .Or. &
 		                           thermal_final_canonical_full_noak_packet_chain .Or. &
 		                           small_final_canonical_tiny_full_packet_chain) Then
-		                         small_final_canonical_packet_entry_size = &
-		                              Merge(2*nd*nd + 8*nd, nd*(nd+1)/2 + nd*nd + 7*nd, &
-		                              thermal_final_canonical_full_ak_packet_chain)
+			                         small_final_canonical_packet_entry_size = &
+			                              Merge(2*nd*nd + 8*nd, nd*(nd+1)/2 + nd*nd + 7*nd, &
+				                              thermal_final_canonical_full_ak_packet_chain)
 		                      Else If(small_final_canonical_vanishing_packet_chain .Or. &
 		                           large_final_canonical_vanishing_report_only_block) Then
 		                         small_final_canonical_packet_entry_size = 6*nd
@@ -7584,13 +7596,16 @@ Contains
 			          small_final_icoum4_metadata_chain = (icou == -4) .And. coulomb_gaussian .And. &
 			               (n00 <= 12) .And. (small_final_icoum4_device_chain .Or. &
 			               small_final_icoum4_compact_default_chain)
-			          small_final_icoum5_compact_ak_packet_chain = (icou == -5) .And. coulomb_gaussian .And. &
-			               (n00 <= 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-			               (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
-			               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
-			               (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
-			               (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
-			               (.Not. fission_fragments)
+				          small_final_icoum5_compact_ak_packet_chain = (icou == -5) .And. coulomb_gaussian .And. &
+				               (n00 <= 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+				               (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+				               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+				               (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+				               (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+				               (.Not. fission_fragments)
+		          small_final_icoum5_tiny_full_packet_chain = &
+		               small_final_icoum5_compact_ak_packet_chain .And. &
+		               hfb849_icoum5_tiny_final_packet_is_enabled()
 			          small_final_nocoul_metadata_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 			               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 			               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
@@ -7658,7 +7673,8 @@ Contains
 		               small_final_icoum4_full_packet_chain)
 				          small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
 				               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-				               ((nd >= 3) .Or. hfb747_force_family_final_packet_active) .And. &
+				               ((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &
+				               small_final_icoum5_tiny_full_packet_chain) .And. &
 			               finite_range .And. gogny_small_final_force_ok .And. &
 			               (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
 			               (small_final_icoum4_compact_default_chain .And. &
@@ -7683,12 +7699,12 @@ Contains
 			               (Abs(ept(it)) < 0.0001_pr)
 			          thermal_final_canonical_full_ak_packet_chain = thermal_final_canonical_full_ak_packet_chain .And. &
 			               (.Not. thermal_final_canonical_full_noak_packet_chain)
-				          small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
-				               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-				               (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
-				               finite_range .And. gogny_small_final_force_ok .And. &
-				               (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
-				               small_final_nocoul_min_packet_default_chain) .And. &
+					          small_final_canonical_tiny_full_packet_chain = small_final_canonical_qp_columns .And. &
+					               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+					               (nd > 0) .And. (nd < 3) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
+					               finite_range .And. gogny_small_final_force_ok .And. &
+					               (small_final_icoum4_final_packet_default_chain .Or. small_final_icou2_packet_chain .Or. &
+						               small_final_nocoul_min_packet_default_chain) .And. &
 				               (.Not. hfb747_force_family_final_packet_active) .And. &
 				               (.Not. canonical_wavefunctions) .And. &
 				               small_final_canonical_packet_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
@@ -7896,9 +7912,9 @@ Contains
 	             Else If(thermal_final_canonical_full_ak_packet_chain .Or. &
 	                  thermal_final_canonical_full_noak_packet_chain .Or. &
 	                  small_final_canonical_tiny_full_packet_chain) Then
-	                small_final_canonical_packet_entry_size = &
-	                     Merge(2*nd*nd + 8*nd, nd*(nd+1)/2 + nd*nd + 7*nd, &
-	                     thermal_final_canonical_full_ak_packet_chain)
+		                small_final_canonical_packet_entry_size = &
+		                     Merge(2*nd*nd + 8*nd, nd*(nd+1)/2 + nd*nd + 7*nd, &
+			                     thermal_final_canonical_full_ak_packet_chain)
 	             Else If(small_final_canonical_vanishing_packet_chain .Or. &
 	                  large_final_canonical_vanishing_report_only_block) Then
 	                small_final_canonical_packet_entry_size = 6*nd
@@ -7941,7 +7957,7 @@ Contains
 	                              small_final_packet_bulk(small_final_canonical_packet_idx)
 	                      End Do
 	                   End Do
-	                   If(thermal_final_canonical_full_ak_packet_chain) Then
+			                   If(thermal_final_canonical_full_ak_packet_chain) Then
 	                      Do n1=1,nd
 	                         Do n2=1,n1
 	                            small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
@@ -9316,7 +9332,29 @@ Contains
 			                           packet_paired_dk=allhfb(ib)%arr(1:nd,nd+3), &
 			                           packet_paired_ovmax=allhfb(ib)%arr(nd+1:nhfb,3), &
 			                           packet_paired_numax=allhfb(ib)%arr(nd+1:nhfb,4))
-			                   Else If(hfb747_force_family_final_packet_active) Then
+				                   Else If(small_final_icoum5_tiny_full_packet_chain .And. nd < 3) Then
+				                      small_final_canonical_packet_rho_size = nd*(nd+1)/2
+				                      small_final_canonical_packet_meta_offset = &
+				                           small_final_canonical_packet_block_offset + &
+				                           2*small_final_canonical_packet_rho_size
+				                      Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+				                           skip_qp_max_from_host=.True., &
+				                           packet_paired_evvk=small_final_packet_bulk( &
+				                           small_final_canonical_packet_meta_offset+1: &
+				                           small_final_canonical_packet_meta_offset+nd), &
+				                           packet_paired_ek=small_final_packet_bulk( &
+				                           small_final_canonical_packet_meta_offset+nd+1: &
+				                           small_final_canonical_packet_meta_offset+2*nd), &
+				                           packet_paired_dk=small_final_packet_bulk( &
+				                           small_final_canonical_packet_meta_offset+2*nd+1: &
+				                           small_final_canonical_packet_meta_offset+3*nd), &
+				                           packet_paired_ovmax=small_final_packet_bulk( &
+				                           small_final_canonical_packet_meta_offset+3*nd+1: &
+				                           small_final_canonical_packet_meta_offset+4*nd), &
+				                           packet_paired_numax=small_final_packet_bulk( &
+				                           small_final_canonical_packet_meta_offset+4*nd+1: &
+				                           small_final_canonical_packet_meta_offset+5*nd))
+				                   Else If(hfb747_force_family_final_packet_active) Then
 			                      small_final_canonical_packet_rho_size = &
 			                           Merge(0_ipr, nd*(nd+1)/2, small_final_canonical_packet_no_rho)
 			                      small_final_canonical_packet_meta_offset = &
@@ -9353,9 +9391,10 @@ Contains
 				                     thermal_final_canonical_full_noak_packet_chain .Or. &
 				                     small_final_canonical_tiny_full_packet_chain) .And. nd < 3) Then
 				                   small_final_canonical_packet_rho_size = nd*(nd+1)/2
-				                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
-				                        small_final_canonical_packet_rho_size + nd*nd + &
-				                        Merge(small_final_canonical_packet_rho_size, 0, thermal_final_canonical_full_ak_packet_chain)
+					                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
+					                        small_final_canonical_packet_rho_size + nd*nd + &
+						                        Merge(small_final_canonical_packet_rho_size, 0, &
+						                        thermal_final_canonical_full_ak_packet_chain)
 				                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
 				                        skip_qp_max_from_host=.True., &
 				                        packet_paired_orbitals=Reshape(small_final_packet_bulk( &

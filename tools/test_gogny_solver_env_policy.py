@@ -670,6 +670,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb848_icoum5_ws_field_seed_is_enabled() .And. (.Not. switch_on_temperature) .And. &", solver)
         self.assertIn("seed_ws_icoum5_on_device .Or. seed_ws_force_family_on_device", solver)
 
+    def test_hfb849_icoum5_tiny_final_packet_is_source_default_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB849_ICOUM5_TINY_FINAL_PACKET")
+        }
+
+        self.assertIn("HFBTHO_HFB849_ICOUM5_TINY_FINAL_PACKET", utilities)
+        self.assertIn("hfb849_icoum5_tiny_final_packet_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("hfb849_icoum5_tiny_final_packet_is_enabled", solver)
+        self.assertIn("small_final_icoum5_tiny_full_packet_chain = &", solver)
+        self.assertIn("small_final_icoum5_compact_ak_packet_chain .And. &", solver)
+        self.assertIn("hfb849_icoum5_tiny_final_packet_is_enabled()", solver)
+        self.assertIn("((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &", solver)
+        self.assertIn("small_final_icoum5_tiny_full_packet_chain) .And. &", solver)
+        self.assertIn("Else If(small_final_icoum5_tiny_full_packet_chain .And. nd < 3) Then", solver)
+        self.assertIn("2*small_final_canonical_packet_rho_size", solver)
+        self.assertIn("packet_paired_evvk=small_final_packet_bulk(", solver)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1568,7 +1589,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
         self.assertIn("If(nd > 0) Then", hfbdiag)
         self.assertIn("Else If(small_final_canonical_vanishing_packet_chain) Then", hfbdiag)
-        self.assertIn("Else If((nd >= 3) .Or. hfb747_force_family_final_packet_active) Then", hfbdiag)
+        self.assertIn("Else If((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &", hfbdiag)
+        self.assertIn("small_final_icoum5_tiny_full_packet_chain) Then", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd", hfbdiag)
         self.assertIn("If(small_final_canonical_vanishing_packet_chain) final_canonical_packet_mode = 5", hfbdiag)
         self.assertIn("small_final_canonical_packet_entry_size = 6*nd", hfbdiag)
@@ -4418,7 +4440,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB821_FORCE_FAMILY_NORHO_FINAL_PACKET]", solver)
         self.assertIn("C_Associated(Main_State%d_rk) .And. &", solver)
         self.assertIn("small_final_canonical_tiny_full_packet_chain .Or. &", solver)
-        self.assertIn("((nd >= 3) .Or. hfb747_force_family_final_packet_active) .And. &", solver)
+        self.assertIn("((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &", solver)
+        self.assertIn("small_final_icoum5_tiny_full_packet_chain) .And. &", solver)
         self.assertIn("Else If(hfb747_force_family_final_packet_active) Then", solver)
         self.assertIn("Merge(0_ipr, nd*(nd+1)/2, small_final_canonical_packet_no_rho)", solver)
         self.assertIn("small_final_canonical_packet_meta_offset = &", solver)
