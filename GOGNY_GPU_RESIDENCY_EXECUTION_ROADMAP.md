@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 21:04 UTC
+Last updated: 2026-05-17 21:17 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-849 promotes guarded tiny-block
+Latest D1S source-level update: HFB-850 extends the HFB-846 no-`emin`
+ALambda packet to the guarded HFB-849 `icou=-5` final compact-AK path. This
+removes the residual
+`D2H:hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x`
+label for Cr50 D1S `icou=-5` by carrying those final scalar reads through
+`D2H:hfb823.qp_static_alambda_zero_temp_sum_al_packet`, which increases from
+`298x/0.007 MiB` to `330x/0.008 MiB`. Validation: GPU rebuild passes in
+`1:11.06` with max RSS `687344 KB` and only the known `iz_abdc` CUDA warning,
+policy is `225/225`, validation hygiene is `26/26`, env-switch registry is
+`6/6`, planner profiles are `11/11`, and Cr50 D1S `icou=-5` remains exact at `29/29` rows with row max-abs
+diff `0`, energy diff `0`, and final-observable/component diff
+`8.981260e-12`. Fresh source-default transfers remain rounded
+`H2D/D2H=0.003/0.075 MiB` in the run summary (`0.076 MiB` by summed
+transfer-summary rows), GPU use is sustained, and no fatal/CUDA/cuSOLVER/NaN/
+GPU_WARN/fallback markers are present. The shared Cr50 `icou=-4` guard is
+unchanged against HFB-849 at `45/45` rows, final-observable diff `0`, and
+`H2D/D2H=1.014/1.042 MiB`. This is accepted branch-local scalar-packet
+cleanup only: synchronization count is not materially reduced and HFB-108 is
+still blocked by row-safe density/local-field/Broyden source authority.
+Evidence: `metadata/hfb850_icoum5_final_noemin_alambda.json`.
+
+Previous D1S source-level update: HFB-849 promotes guarded tiny-block
 final-canonical compact-AK packet reuse for the already-promoted small-D1S
 `icou=-5` resident path. The accepted source route does not use the two
 rejected tiny/full packet layouts; it extends the existing mode-7 compact-AK

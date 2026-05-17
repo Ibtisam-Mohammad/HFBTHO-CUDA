@@ -9629,7 +9629,8 @@ Contains
 	               (.Not. block_selected_scalar_alambda_ready)
 	          If(zero_temp_static_alambda_fused_allowed) Then
 	             zero_temp_static_alambda_fused_al_start = al
-	             zero_temp_static_alambda_noemin_allowed = (icanon == 0) .And. &
+	             zero_temp_static_alambda_noemin_allowed = ((icanon == 0) .Or. &
+	                  small_final_icoum5_tiny_full_packet_chain) .And. &
 	                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 	                  (n00 <= 12) .And. (.Not. wel_file_read_attempted) .And. &
 	                  (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &

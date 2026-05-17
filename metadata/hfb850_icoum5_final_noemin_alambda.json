@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-850",
+  "title": "Extend guarded icou=-5 final no-emin ALambda packet reuse",
+  "created_utc": "2026-05-17T21:17:22Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "9010359964d880d5495c22455035f6c0c0498533",
+  "classification": "accepted-branch-local-scalar-packet-cleanup",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is restricted to the guarded even-even zero-temperature D1S Coulomb-Gaussian icou=-5 n00<=12 envelope already using the HFB-849 compact-AK final packet chain.",
+  "source_changes": [
+    "Extended the existing HFB-846 no-emin ALambda packet predicate so the HFB-849 small_final_icoum5_tiny_full_packet_chain can use the same three-double hfb823 packet during final compact-AK canonical handling.",
+    "Did not add a new environment switch; the path composes only under the already-guarded HFB-842 through HFB-849 small-D1S icou=-5 resident chain.",
+    "Updated solver policy tests so the widened predicate is structurally guarded by small_final_icoum5_tiny_full_packet_chain."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -5,
+    "n00_max": 12,
+    "requires_finite_range": true,
+    "requires_coulomb_gaussian": true,
+    "requires_zero_temperature": true,
+    "requires_even_even": true,
+    "requires_compact_ak_final_packet": true,
+    "requires_hfb846_noemin_alambda_packet": true,
+    "requires_hfb849_tiny_final_packet": true,
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "blocking",
+      "constraints",
+      "projection-like runtime",
+      "canonical wavefunction output",
+      "Lipkin-Nogami fitting",
+      "collective inertia",
+      "fission fragments"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:11.06",
+    "maxrss_kb": 687344,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "225/225 OK",
+    "validation_hygiene": "26/26 OK",
+    "env_switch_registry": "6/6 OK",
+    "planner_profiles": "11/11 OK"
+  },
+  "runs": {
+    "fresh_source_default": {
+      "path": "audit_runs/hfb850_icoum5_final_noemin_default_20260517",
+      "env": {},
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.3,
+      "wall_elapsed": "0:06.07",
+      "maxrss_kb": 374476,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "row_compare": "29/29 exact, max_abs_diff=0",
+      "final_observable_diff": 8.981260e-12,
+      "component_compare": "overall_max_abs_diff_vs_cpu=8.981e-12; jx2_rho, jx2_kappa, j2, finite-range direct/exchange/total/pairing, and Coulomb direct/exchange/total/pairing match at printed precision",
+      "gpu_shape": "sustained",
+      "gpu_samples": 17,
+      "gpu_active_pct": 94.1,
+      "gpu_active10_pct": 76.5,
+      "gpu_mean_util_pct": 60.0,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 4,
+      "transfer_h2d_mib": 0.003,
+      "transfer_d2h_mib": 0.075,
+      "transfer_d2h_mib_transfer_summary": 0.076,
+      "transfer_time_sec": 0.057423,
+      "removed_transfer_labels": [
+        "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x"
+      ],
+      "changed_transfer_labels": [
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet grows from HFB-849 298x/0.007 MiB to HFB-850 330x/0.008 MiB",
+        "The HFB-820 32-byte packet disappears for icou=-5 final compact-AK canonical handling"
+      ],
+      "top_remaining_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.063 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 330x/0.008 MiB/0.022360 s",
+        "D2H gogny.trace_finite_coulomb_packet 29x/0.003 MiB/0.002008 s",
+        "D2H densit.normalize_sums_deferred_expect_packet 29x/0.001 MiB/0.002680 s",
+        "D2H broyden.si_mix_packet_deferred 27x/0.001 MiB/0.004611 s"
+      ]
+    },
+    "icoum4_regression": {
+      "path": "audit_runs/hfb850_icoum4_guard_regression_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb849_icoum4_guard_regression_20260517/gpu-audit",
+      "elapsed_sec": 8.7,
+      "wall_elapsed": "0:10.90",
+      "maxrss_kb": 375752,
+      "rows": "45/45",
+      "rows_status": "exact_rows=45 against HFB-849 icou=-4 guard",
+      "energy_diff": 0,
+      "row_compare": "45/45 exact, max_abs_diff=0 against HFB-849",
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_samples": 30,
+      "gpu_active_pct": 96.7,
+      "gpu_active10_pct": 86.7,
+      "gpu_mean_util_pct": 68.3,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_mib": "2782-3721",
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 4,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042,
+      "transfer_time_sec": 0.267914,
+      "guard_leak_check": "Rows, final observables, and component comparison are unchanged against HFB-849. The residual HFB-820 packet remains in icou=-4 because HFB-850 is intentionally limited to the HFB-849 icou=-5 final compact-AK chain."
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"CUDA|cuSOLVER|NaN|STOP|FATAL|GPU_WARN|fallback_expected\\ttrue|ERROR|Error\" audit_runs/hfb850_icoum5_final_noemin_default_20260517 audit_runs/hfb850_icoum4_guard_regression_20260517 -g '*.*'",
+    "matches": 0
+  },
+  "decision": "Accept as a small guarded source cleanup because it preserves CPU rows and final components, removes the residual HFB-820 noalnorm packet label from the icou=-5 final compact-AK path, and leaves the neighboring icou=-4 guard unchanged. It is not a material speedup: synchronization count is effectively unchanged and total rounded transfer volume is unchanged apart from a 256-byte scalar-packet reduction.",
+  "remaining_boundaries": [
+    "The HFB-823 ALambda scalar packet remains 330 tiny D2H synchronizations and is still a latency boundary.",
+    "The dominant HFB-108 blocker remains row-safe density/local-field/Broyden source authority, not this scalar packet.",
+    "The icou=-4 Coulomb-Gaussian path remains hybrid/CPU-boundary protected and still carries density D2H and compact field H2D."
+  ],
+  "next_targets": [
+    "Return to source-authority work around D1S density, local field, Broyden, and row-tail feedback rather than continuing scalar packet trimming.",
+    "Any future ALambda packet fusion should preserve the fixed-point scalar semantics and reduce synchronization count, not just relabel bytes.",
+    "Keep using strict CPU row, final-component, and neighboring-guard comparisons before promoting any default."
+  ]
+}

@@ -632,6 +632,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb842_icoum5_full_device_field_is_enabled() .And. &", solver)
         self.assertIn("hfb845_icoum5_deferred_norm_is_enabled() .And. &", solver)
         self.assertIn("hfb846_icoum5_noemin_alambda_packet_is_enabled())) .And. &", solver)
+        self.assertIn("zero_temp_static_alambda_noemin_allowed = ((icanon == 0) .Or. &", solver)
+        self.assertIn("small_final_icoum5_tiny_full_packet_chain) .And. &", solver)
         self.assertIn("Call gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata", solver)
 
     def test_hfb847_icoum5_broyden_device_gamma_is_source_default_guarded(self) -> None:
@@ -3175,7 +3177,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. hfbdiag_trace_enabled_local)", solver)
         self.assertIn("Call gpu_qp_static_zero_temp_alambda_solve_oneblock_metadata", solver)
         self.assertIn("Call gpu_qp_static_ztemp_alambda_noalnorm_metadata", solver)
-        self.assertIn("zero_temp_static_alambda_noemin_allowed = (icanon == 0)", solver)
+        self.assertIn("zero_temp_static_alambda_noemin_allowed = ((icanon == 0) .Or. &", solver)
+        self.assertIn("small_final_icoum5_tiny_full_packet_chain) .And. &", solver)
         self.assertIn("(n00 <= 12) .And. (.Not. wel_file_read_attempted)", solver)
         self.assertIn("((icou == -4) .And. coulomb_gaussian)", solver)
         self.assertIn("Call gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata", solver)

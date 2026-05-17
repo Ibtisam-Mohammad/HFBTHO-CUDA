@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-849 promotes guarded tiny-block
+Latest D1S source-level update: HFB-850 extends the HFB-846 no-`emin`
+ALambda packet to the guarded HFB-849 small-D1S `icou=-5` final compact-AK
+path. Cr50 D1S `icou=-5` stays exact at `29/29` rows with row max-abs diff
+`0`, energy diff `0`, and final-observable/component diff `8.981260e-12`;
+build passes in `1:11.06`, policy is `225/225`, validation hygiene is
+`26/26`, env-switch registry is `6/6`, and planner profiles are `11/11`. The residual
+`D2H:hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 32x`
+label disappears from `icou=-5`; `D2H:hfb823...sum_al_packet` grows from
+`298x/0.007 MiB` to `330x/0.008 MiB`, so rounded run-summary transfers remain
+`H2D/D2H=0.003/0.075 MiB`. The `icou=-4` guard remains unchanged against
+HFB-849 at `45/45` rows and final-observable diff `0`. This is useful
+branch-local scalar-packet cleanup but not a material speedup and not HFB-108
+publication promotion; the hard blocker remains density/local-field/Broyden
+source authority. Evidence: `metadata/hfb850_icoum5_final_noemin_alambda.json`.
+
+Previous D1S source-level update: HFB-849 promotes guarded tiny-block
 final-canonical compact-AK packet reuse for the small-D1S `icou=-5` resident
 path. The accepted route extends the existing mode-7 compact-AK final packet
 to `nd<3` blocks and feeds `Canonical()` directly from packet metadata. It
