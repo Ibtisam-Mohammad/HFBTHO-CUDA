@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 17:40 UTC
+Last updated: 2026-05-17 18:00 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-default update: HFB-827 promotes the matching HFB-826
+Latest D1S source-default update: HFB-830 extends the already validated
+small-D1S Coulomb-Gaussian transfer-reduction method to the guarded
+branch-local `icou=-5` envelope. The source default now seeds pack geometry
+from device HO nodes, uses the compact no-pair D1S field upload, and mirrors
+only the D1S local no-tau density contract instead of the full density-family
+arrays. Validation: GPU rebuild passes in `1:32.85`, full policy is `214/214`,
+Cr50 D1S `icou=-5` remains strict at `29/29` rows with overall observable diff
+`3.453e-10`, and the shared `icou=-4` path regresses cleanly at
+`45/45 near_threshold_tail` with overall diff `1.000000e-06`. The measured
+Cr50 `icou=-5` transfer total drops from the current-source baseline
+`H2D/D2H=15.632/8.755 MiB` to `1.411/2.383 MiB`; the remaining hot packets are
+`densit.ro_dj_bulk_with_norm_sums 29x/1.417 MiB`,
+`hfbdiag.qp_vu_eval 391x/0.907 MiB`, and
+`state.field_arrays_d1s_compact_no_pair_bulk 28x/1.367 MiB`. This is real
+branch-local residency progress for `icou=-5`; it does not cover
+`icou=-3/-2/-1`, finite temperature, blocking, READ/WEL, or HFB-108
+publication promotion. Evidence:
+`metadata/hfb830_icoum5_compact_local_default.json`.
+
+Previous D1S source-default update: HFB-827 promotes the matching HFB-826
 residual-tail predecessor density mirror from `ro+dj` to `ro-only` for the
 guarded small-D1S `icou=-4` Coulomb-Gaussian envelope. The default is still
 strictly tied to the HFB-596 residual-tail predecessor predicate

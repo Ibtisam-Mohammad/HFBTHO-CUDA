@@ -13368,6 +13368,7 @@ Contains
     Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
     Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
     Logical :: seed_ws_icoum4_on_device, seed_pack_geometry_icoum4_on_device
+    Logical :: seed_pack_geometry_icoum5_on_device
     Logical :: seed_pack_geometry_small_nocoul_on_device, seed_ws_force_family_on_device
     Logical :: seed_ws_thermal_on_device, seed_ws_small_nocoul_on_device
 
@@ -13578,6 +13579,11 @@ Contains
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    seed_pack_geometry_icoum5_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -5) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     seed_ws_force_family_on_device = finite_range .And. &
          ((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p') .Or. &
          (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')) .And. &
@@ -13593,7 +13599,8 @@ Contains
          seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device .Or. &
          seed_ws_force_family_on_device
     seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device .Or. &
-         seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_small_nocoul_on_device
+         seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_icoum5_on_device .Or. &
+         seed_pack_geometry_small_nocoul_on_device
     If(seed_pack_geometry_ho_on_device) Then
        If(iLST == 0) Then
           Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
@@ -17117,7 +17124,7 @@ Contains
          large_nocoul_broyden_device_gamma_active .Or. icou2_broyden_device_gamma_active .Or. &
          small_nocoul_tail_broyden_device_gamma_active
     compact_d1s_field_sync_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-         (((coulomb_gaussian .And. (n00 <= 12) .And. (icou == -4)) .Or. &
+         (((coulomb_gaussian .And. (n00 <= 12) .And. (icou == -4 .Or. icou == -5)) .Or. &
          ((.Not. coulomb_gaussian) .And. (icou == 0)))) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -27693,7 +27700,8 @@ Contains
                                  (.Not. force_cpu_densit_is_enabled())
     coulg_d1s_local_density_mirror_active = basis == 1 .And. (n00 <= 12) .And. &
                                  finite_range .And. coulomb_gaussian .And. Trim(skyrme) == 'D1S' .And. &
-                                 (icou == -4) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+                                 (icou == -4 .Or. icou == -5) .And. &
+                                 (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
                                  (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
                                  (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &

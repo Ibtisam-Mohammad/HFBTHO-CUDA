@@ -1,0 +1,119 @@
+{
+  "id": "HFB-830",
+  "created_utc": "2026-05-17T17:58:29Z",
+  "title": "Promote compact local CPU-boundary transfers for Cr50 D1S icou=-5",
+  "status": "source-default promoted for the guarded small-D1S icou=-5 Coulomb-Gaussian branch-local envelope",
+  "claim_scope": {
+    "force": "D1S",
+    "coulomb": "Coulomb-Gaussian icou=-5",
+    "basis": "basis == 1 and n00 <= 12",
+    "validated_case": "cr50_d1s_n08_icou_m5",
+    "excluded": [
+      "icou=-3/-2/-1",
+      "finite-temperature",
+      "blocking",
+      "projection",
+      "pairing regularization",
+      "READ/WEL",
+      "collective inertia",
+      "fission fragments",
+      "broad negative-Coulomb publication promotion"
+    ]
+  },
+  "implementation": {
+    "geometry": "seed_pack_geometry_icoum5_on_device uses the existing HO-node device reconstruction instead of uploading QHLA/FI2D/FI1Z/FI1R/y",
+    "field_state_sync": "compact_d1s_field_sync_active now includes icou=-5, so CPU-authoritative no-pair D1S fields are uploaded through state.field_arrays_d1s_compact_no_pair_bulk",
+    "density_mirror": "coulg_d1s_local_density_mirror_active now includes icou=-5, so compute_densit_gpu mirrors the D1S local no-tau contract instead of all density-family arrays",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "build_and_static_validation": {
+    "policy_after_geometry_and_field": "python3 tools/test_gogny_solver_env_policy.py -> 214/214 OK in 3.242s",
+    "policy_after_density": "python3 tools/test_gogny_solver_env_policy.py -> 214/214 OK in 4.211s",
+    "diff_check": "git diff --check -> clean",
+    "final_build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu -> elapsed=1:32.85 maxrss_kb=684956",
+    "hfbtho_gpu_sha256": "99b6b5b6fe6270a14db1e42dc562bb3ea19be7f6e04ba8796776cf38cef8a168"
+  },
+  "baseline_measurement": {
+    "cpu_reference": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode cpu-gogny --output-root audit_runs/hfb828_icoum5_cpu_current_20260517 --timeout-sec 180",
+      "wall": "elapsed=0:05.86 maxrss_kb=323388",
+      "solver": "status=0 ended_without_errors elapsed=3.5s",
+      "rows": "29",
+      "energy": "-440.494273"
+    },
+    "gpu_current_before_change": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb828_icoum5_gpu_current_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180",
+      "wall": "elapsed=0:07.46 maxrss_kb=375696",
+      "solver": "status=0 ended_without_errors elapsed=5.6s",
+      "rows": "29/29",
+      "gpu": "sustained",
+      "energy": "-440.494273",
+      "transfers": "H2D=15.632MiB D2H=8.755MiB",
+      "top_transfer_labels": [
+        "H2D state.field_arrays 28x 7.520 MiB",
+        "H2D state.pack_geometry.qhla/fi2d/fi1z/fi1r 4x 2.014 MiB each",
+        "D2H full density-family arrays ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir, each 29x 0.708 MiB"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_cpu=3.453e-10; finite-range and Coulomb components unchanged at printed precision"
+    }
+  },
+  "promotion_steps": {
+    "geometry_seed": {
+      "run": "audit_runs/hfb828_icoum5_geometry_seed_default_20260517/gpu-audit/cr50_d1s_n08_icou_m5",
+      "rows": "29/29",
+      "transfers": "H2D=7.563MiB D2H=8.755MiB",
+      "effect": "removed full pack-geometry uploads and replaced them with state.pack_geometry_ho_nodes_seed 1x 0.001 MiB",
+      "observable_compare": "overall_max_abs_diff_vs_cpu=3.453e-10"
+    },
+    "compact_field_sync": {
+      "run": "audit_runs/hfb829_icoum5_compact_field_default_20260517/gpu-audit/cr50_d1s_n08_icou_m5",
+      "rows": "29/29",
+      "transfers": "H2D=1.411MiB D2H=8.755MiB",
+      "effect": "replaced state.field_arrays 28x 7.520 MiB with state.field_arrays_d1s_compact_no_pair_bulk 28x 1.367 MiB",
+      "observable_compare": "overall_max_abs_diff_vs_cpu=3.453e-10"
+    },
+    "local_density_mirror": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb830_icoum5_local_mirror_default_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180",
+      "wall": "elapsed=0:06.96 maxrss_kb=376696",
+      "solver": "status=0 ended_without_errors elapsed=6.1s",
+      "rows": "29/29",
+      "gpu": "sustained",
+      "energy": "-440.494273",
+      "transfers": "H2D=1.411MiB D2H=2.383MiB",
+      "transfer_split": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 29x 1.417 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 28x 1.367 MiB",
+        "D2H hfbdiag.qp_vu_eval 391x 0.907 MiB",
+        "H2D state.pack_geometry_ho_nodes_seed 1x 0.001 MiB"
+      ],
+      "observable_compare": "overall_max_abs_diff_vs_cpu=3.453e-10; total energy, finite_range_total/pairing, and Coulomb total/direct/exchange/pairing unchanged at printed precision",
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/Inf/backtrace matches in run.log or hfbtho.out"
+    }
+  },
+  "regressions": {
+    "icou_m4": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb830_icoum4_regression_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 180",
+      "wall": "elapsed=0:10.40 maxrss_kb=375512",
+      "solver": "status=0 ended_without_errors elapsed=9.4s",
+      "rows": "45/45 near_threshold_tail",
+      "gpu": "sustained",
+      "transfers": "H2D=1.014MiB D2H=1.042MiB",
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/Inf/backtrace matches"
+    }
+  },
+  "interpretation": {
+    "progress": "real branch-local performance/residency progress for icou=-5: H2D reduced by 90.97% and D2H reduced by 72.78% versus the current-source baseline measured before the change",
+    "before": "H2D=15.632MiB D2H=8.755MiB",
+    "after": "H2D=1.411MiB D2H=2.383MiB",
+    "remaining_hotspots": [
+      "D2H densit.ro_dj_bulk_with_norm_sums 29x 1.417 MiB",
+      "D2H hfbdiag.qp_vu_eval 391x 0.907 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_bulk 28x 1.367 MiB"
+    ],
+    "publication_caveat": "This broadens the optimized negative-Coulomb coverage to the row-clean icou=-5 branch-local candidate. It does not promote icou=-3/-2/-1, solve HFB-108, or prove all-Gogny publication readiness."
+  }
+}

@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-default update: HFB-827 promotes the HFB-826 residual-tail
+Latest D1S source-default update: HFB-830 promotes compact local
+CPU-boundary transfers for the guarded small-D1S `icou=-5` Coulomb-Gaussian
+branch-local envelope. It seeds pack geometry from device HO nodes, reuses the
+compact no-pair D1S field sync, and switches the density mirror from full
+density-family arrays to the D1S local no-tau contract. Validation: GPU
+rebuild passes in `1:32.85`, full policy is `214/214`, Cr50 D1S `icou=-5`
+remains `29/29` with overall observable diff `3.453e-10`, and the shared
+`icou=-4` path remains `45/45 near_threshold_tail` with overall diff
+`1.000000e-06`. Cr50 `icou=-5` transfers drop from the current-source baseline
+`H2D/D2H=15.632/8.755 MiB` to `1.411/2.383 MiB`. Remaining hotspots are
+`densit.ro_dj_bulk_with_norm_sums`, `hfbdiag.qp_vu_eval`, and the compact D1S
+field upload. This is not HFB-108 publication promotion and does not cover
+`icou=-3/-2/-1`, finite temperature, blocking, or READ/WEL. Evidence:
+`metadata/hfb830_icoum5_compact_local_default.json`.
+
+Previous D1S source-default update: HFB-827 promotes the HFB-826 residual-tail
 predecessor density mirror from `ro+dj` to `ro-only` for the guarded small-D1S
 `icou=-4` Coulomb-Gaussian envelope. It is source-default only at the same
 HFB-596 predecessor boundary and requires the HFB-826/HFB-653 device spin
