@@ -410,6 +410,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb825_icoum4_late_spin_device_unpack_initialized = .False.
   Logical, Save :: hfb825_icoum4_late_spin_device_unpack_enabled = .False.
   Integer(ipr), Save :: hfb825_icoum4_late_spin_device_start = Huge(0_ipr)
+  Logical, Save :: hfb826_icoum4_pretail_spin_device_initialized = .False.
+  Logical, Save :: hfb826_icoum4_pretail_spin_device_enabled = .True.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_initialized = .False.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .True.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_initialized = .False.
@@ -4217,6 +4219,36 @@ Contains
          hfb825_icoum4_late_spin_device_unpack_enabled .And. &
          (iteration == hfb825_icoum4_late_spin_device_start)
   End Function hfb825_icoum4_late_spin_device_unpack_active
+  !=======================================================================
+  !> Initialize HFB-826 residual-tail predecessor spin-device default.
+  !>
+  !> This promotes only the HFB-825-safe predecessor of the validated HFB-596
+  !> residual tail handoff. It is residual gated and disabled if HFB-596 itself
+  !> is not available, so the broad HFB-737 icou=-4 rejection remains excluded.
+  !=======================================================================
+  Subroutine init_hfb826_icoum4_pretail_spin_device()
+    If(hfb826_icoum4_pretail_spin_device_initialized) Return
+
+    hfb826_icoum4_pretail_spin_device_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB826_ICOUM4_PRETAIL_SPIN_DEVICE_DEFAULT', &
+         hfb826_icoum4_pretail_spin_device_enabled)
+    hfb826_icoum4_pretail_spin_device_initialized = .True.
+  End Subroutine init_hfb826_icoum4_pretail_spin_device
+  !=======================================================================
+  !> True when icou=-4 may use one pre-tail spin-device field packet.
+  !=======================================================================
+  Logical Function hfb826_icoum4_pretail_spin_device_active(iteration, residual)
+    Integer(ipr), Intent(In) :: iteration
+    Real(pr), Intent(In) :: residual
+
+    Call init_hfb826_icoum4_pretail_spin_device()
+    Call init_hfb596_d1s_residual_tail_default()
+    hfb826_icoum4_pretail_spin_device_active = &
+         hfb826_icoum4_pretail_spin_device_enabled .And. &
+         hfb596_d1s_residual_tail_default_is_enabled() .And. &
+         (iteration + 1_ipr == hfb596_d1s_residual_tail_min_iter) .And. &
+         (residual <= hfb596_d1s_residual_tail_threshold)
+  End Function hfb826_icoum4_pretail_spin_device_active
   !=======================================================================
   !> Initialize HFB-659 D1S no-Coulomb ro-only CPU mirror probe.
   !>

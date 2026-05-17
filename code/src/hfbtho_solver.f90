@@ -15235,6 +15235,7 @@ Contains
                                  densit_host_mirror_d1s_local_ro_only_spin_device, &
                                  hfb659_d1s_ro_only_spin_device_is_enabled, &
                                  hfb825_icoum4_late_spin_device_unpack_active, &
+                                 hfb826_icoum4_pretail_spin_device_active, &
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
@@ -18081,7 +18082,8 @@ Contains
                 Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
                      (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
                      (coulomb_gaussian .And. (icou == -4) .And. &
-                     hfb825_icoum4_late_spin_device_unpack_active(iiter))))
+                     (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
+                     hfb826_icoum4_pretail_spin_device_active(iiter, si)))))
              End If
           Else If(compact_d1s_field_sync_active) Then
              Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
@@ -18910,7 +18912,8 @@ Contains
                    Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
                         (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
                         (coulomb_gaussian .And. (icou == -4) .And. &
-                        hfb825_icoum4_late_spin_device_unpack_active(iiter))))
+                        (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
+                        hfb826_icoum4_pretail_spin_device_active(iiter, si)))))
                 End If
              Else If(compact_d1s_field_sync_active) Then
                 Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)

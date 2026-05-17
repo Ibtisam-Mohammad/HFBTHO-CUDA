@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S boundary update: HFB-825 fixes a telemetry blind spot in CUDA
+Latest D1S source-default update: HFB-826 promotes the HFB-825-safe `icou=-4`
+two-column spin-device field packet through the residual-tail predecessor
+guard rather than a raw exact-iteration override. The default is active only
+when HFB-596 residual-tail is enabled, the current iteration is
+`HFB596_MIN_ITER - 1`, and the current residual is below the HFB596 threshold.
+Validation: GPU rebuild passes in `1:04.62`, full policy is `213/213`, Cr50
+D1S `icou=-4` default remains `45/45 near_threshold_tail` with overall diff
+`1.000000e-06`, and Pb208 Coulomb exact remains `39/39` with overall diff
+`1.614e-11`. Cr50 H2D drops from opt-out `1.039 MiB` to source-default
+`1.014 MiB`; finite-range and Coulomb components remain unchanged at printed
+precision. Evidence: `metadata/hfb826_icoum4_pretail_spin_default.json`.
+
+Previous D1S boundary update: HFB-825 fixes a telemetry blind spot in CUDA
 reduction-side transfers and adds a default-off, exact-iteration `icou=-4`
 spin-device field-packet probe. The accounting fix makes the hot density mirror
 appear in iteration totals; Cr50 iteration 12 now reports `D2H=51784 bytes`

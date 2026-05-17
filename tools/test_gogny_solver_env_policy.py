@@ -464,6 +464,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertEqual(policy_statuses, {"validation-opt-in"})
         self.assertEqual(start_statuses, {"validation-opt-in"})
 
+    def test_hfb826_icoum4_pretail_spin_device_is_source_default(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB826_ICOUM4_PRETAIL_SPIN_DEVICE_DEFAULT")
+        }
+
+        self.assertIn("HFBTHO_HFB826_ICOUM4_PRETAIL_SPIN_DEVICE_DEFAULT", utilities)
+        self.assertIn("hfb826_icoum4_pretail_spin_device_enabled = .True.", utilities)
+        self.assertIn("hfb596_d1s_residual_tail_default_is_enabled()", utilities)
+        self.assertIn("iteration + 1_ipr == hfb596_d1s_residual_tail_min_iter", utilities)
+        self.assertIn("residual <= hfb596_d1s_residual_tail_threshold", utilities)
+        self.assertIn("hfb826_icoum4_pretail_spin_device_active(iiter, si)", solver)
+        self.assertIn("hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &", solver)
+        self.assertEqual(policy_statuses, {"production-or-runner-mode"})
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

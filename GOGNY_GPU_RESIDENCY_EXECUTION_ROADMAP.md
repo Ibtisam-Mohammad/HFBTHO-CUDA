@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 17:19 UTC
+Last updated: 2026-05-17 17:27 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S boundary update: HFB-825 repairs CUDA reduction-side transfer
+Latest D1S source-default update: HFB-826 promotes the HFB-825-safe
+`icou=-4` spin-device field packet through a residual-tail predecessor guard
+instead of an exact debug iteration. The new default is active only when
+HFB-596 residual-tail residency is enabled, the current iteration is
+`HFB596_MIN_ITER - 1`, and the current residual is already below the HFB596
+threshold. This excludes the HFB-737 broad two-column rejection and the HFB-825
+exact-30 discriminator (`48/45` Cr50 rows). Validation: GPU rebuild passes in
+`1:04.62`, full policy is `213/213`, Cr50 D1S `icou=-4` default remains
+`45/45 near_threshold_tail` with overall observable diff `1.000000e-06`, and
+Pb208 Coulomb exact default remains `39/39` with overall diff `1.614e-11`.
+Cr50 default H2D drops from the opt-out control `1.039 MiB` to `1.014 MiB` by
+replacing one `state.field_arrays_d1s_compact_no_pair_bulk` packet
+(`20x -> 19x`) with one
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device` packet; finite-range
+and Coulomb components remain unchanged at printed precision. This is a small
+source-default CPU-field-boundary reduction, not HFB-108 promotion; the
+dominant `densit.ro_dj_bulk_with_norm_sums` D2H remains. Evidence:
+`metadata/hfb826_icoum4_pretail_spin_default.json`.
+
+Previous D1S boundary update: HFB-825 repairs CUDA reduction-side transfer
 accounting and classifies a one-iteration `icou=-4` spin-device field-packet
 probe. The accounting repair makes C-side density mirror copies update the
 same per-iteration/cumulative counters as Fortran and kernel memcpy wrappers:
