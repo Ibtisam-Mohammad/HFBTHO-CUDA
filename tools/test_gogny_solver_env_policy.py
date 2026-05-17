@@ -290,6 +290,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb594_icoum4_final_packet_default_is_enabled() .And. &", solver)
         self.assertIn("average_J = .False.", solver)
         self.assertIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("small_final_icoum5_qp_vu_eval_bulk = small_final_canonical_qp_columns .And. &", solver)
+        self.assertIn("(Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. (icou == -5)", solver)
+        self.assertIn("thermal_final_qp_vu_eval_bulk = small_final_icoum5_qp_vu_eval_bulk .Or. &", solver)
 
     def test_hfb655_small_nocoul_final_packet_default_is_final_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1740,8 +1743,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_canonical_tiny_full_packet_chain) Then", solver)
         self.assertIn("((nd >= 3) .Or. small_final_canonical_tiny_full_packet_chain .Or. &", solver)
         weakpair_bulk_body = solver.split(
-            "thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns", 1
+            "thermal_final_qp_vu_eval_bulk = small_final_icoum5_qp_vu_eval_bulk .Or. &", 1
         )[1].split("small_final_canonical_vanishing_packet_chain", 1)[0]
+        self.assertIn("thermal_final_canonical_qp_columns", weakpair_bulk_body)
         self.assertIn("(.Not. norm_to_improve)", weakpair_bulk_body)
         self.assertIn("(Abs(ept(it)) < 0.0001_pr)", weakpair_bulk_body)
         self.assertIn("hfb680_thermal_final_packet_is_enabled()", weakpair_bulk_body)

@@ -3354,6 +3354,7 @@ Contains
 						                       thermal_final_canonical_full_noak_packet_chain, &
 						                       thermal_final_min_packet_bulk_ready, &
 						                       thermal_final_qp_vu_eval_bulk, thermal_final_qp_vu_eval_bulk_ready, &
+						                       small_final_icoum5_qp_vu_eval_bulk, &
 						                       small_final_canonical_vanishing_packet_chain, &
 					                       small_final_icou2_device_chain, small_final_icou2_vanishing_device_chain, &
 					                       small_final_nocoul_metadata_chain, small_final_icou2_metadata_chain, &
@@ -3686,6 +3687,7 @@ Contains
 		    small_final_canonical_packet_diag_offset = 0
 		    thermal_final_qp_vu_eval_bulk = .False.
 		    thermal_final_qp_vu_eval_bulk_ready = .False.
+		    small_final_icoum5_qp_vu_eval_bulk = .False.
 		    final_qp_vu_eval_bulk_size = 0
 		    final_qp_vu_eval_bulk_diag_offset = 0
 		    small_final_canonical_packet_chain = .False.
@@ -4695,6 +4697,7 @@ Contains
 		       thermal_final_canonical_full_ak_packet_chain = .False.
 		       thermal_final_canonical_full_noak_packet_chain = .False.
 		       thermal_final_qp_vu_eval_bulk_ready = .False.
+		       small_final_icoum5_qp_vu_eval_bulk = .False.
 		       final_qp_vu_eval_bulk_size = 0
 		       final_qp_vu_eval_bulk_diag_offset = 0
 		       small_final_canonical_vanishing_packet_chain = .False.
@@ -4938,11 +4941,16 @@ Contains
 	            (.Not. gogny_qp_producer_trace_active)
 	       small_final_canonical_tiny_full_packet_chain = small_final_canonical_tiny_full_packet_chain .Or. &
 	            large_final_canonical_tiny_full_packet_bulk
-	       thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
+	       small_final_icoum5_qp_vu_eval_bulk = small_final_canonical_qp_columns .And. &
+	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. finite_range .And. &
+	            (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. (icou == -5) .And. &
+	            (.Not. canonical_wavefunctions) .And. (.Not. gogny_qp_producer_trace_active)
+	       thermal_final_qp_vu_eval_bulk = small_final_icoum5_qp_vu_eval_bulk .Or. &
+	            (thermal_final_canonical_qp_columns .And. &
 	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 	            (Abs(ept(it)) < 0.0001_pr) .And. finite_range .And. gogny_small_final_force_ok .And. &
 	            (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
-	            (.Not. gogny_qp_producer_trace_active)
+	            (.Not. gogny_qp_producer_trace_active))
 	       thermal_final_qp_vu_eval_bulk = thermal_final_qp_vu_eval_bulk .Or. &
 	            (hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve .And. &
 	            (.Not. hfb758_force_family_final_norm_scalar_metadata_pass))
@@ -5655,14 +5663,21 @@ Contains
 			                  C_Associated(d_small_final_packet_bulk) .And. (.Not. gogny_qp_producer_trace_active)
 			             small_final_canonical_tiny_full_packet_chain = small_final_canonical_tiny_full_packet_chain .Or. &
 			                  large_final_canonical_tiny_full_packet_bulk
-			             thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
+			             small_final_icoum5_qp_vu_eval_bulk = small_final_canonical_qp_columns .And. &
+			                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+			                  (nd > 0) .And. finite_range .And. &
+			                  (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. (icou == -5) .And. &
+			                  (.Not. canonical_wavefunctions) .And. C_Associated(d_final_qp_vu_eval_bulk) .And. &
+			                  (.Not. gogny_qp_producer_trace_active)
+			             thermal_final_qp_vu_eval_bulk = small_final_icoum5_qp_vu_eval_bulk .Or. &
+			                  (thermal_final_canonical_qp_columns .And. &
 			                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 			                  (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
 			                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 			                  (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
 			                  C_Associated(d_final_qp_vu_eval_bulk) .And. (.Not. gogny_qp_producer_trace_active) .And. &
 			                  (.Not. thermal_final_canonical_full_ak_packet_chain) .And. &
-			                  (.Not. thermal_final_canonical_full_noak_packet_chain)
+			                  (.Not. thermal_final_canonical_full_noak_packet_chain))
 			             thermal_final_qp_vu_eval_bulk = thermal_final_qp_vu_eval_bulk .Or. &
 			                  (hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve .And. &
 			                  (.Not. hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
@@ -7644,14 +7659,21 @@ Contains
 			               small_final_canonical_packet_bulk_ready .And. (.Not. gogny_qp_producer_trace_active)
 			          small_final_canonical_tiny_full_packet_chain = small_final_canonical_tiny_full_packet_chain .Or. &
 			               large_final_canonical_tiny_full_packet_bulk
-			          thermal_final_qp_vu_eval_bulk = thermal_final_canonical_qp_columns .And. &
+			          small_final_icoum5_qp_vu_eval_bulk = small_final_canonical_qp_columns .And. &
+			               (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+			               (nd > 0) .And. finite_range .And. &
+			               (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. (icou == -5) .And. &
+			               (.Not. canonical_wavefunctions) .And. thermal_final_qp_vu_eval_bulk_ready .And. &
+			               (.Not. gogny_qp_producer_trace_active)
+			          thermal_final_qp_vu_eval_bulk = small_final_icoum5_qp_vu_eval_bulk .Or. &
+			               (thermal_final_canonical_qp_columns .And. &
 			               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. switch_on_temperature .And. &
 			               (nd > 0) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
 			               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 			               (.Not. canonical_wavefunctions) .And. hfb680_thermal_final_packet_is_enabled() .And. &
 			               thermal_final_qp_vu_eval_bulk_ready .And. (.Not. gogny_qp_producer_trace_active) .And. &
 			               (.Not. thermal_final_canonical_full_ak_packet_chain) .And. &
-			               (.Not. thermal_final_canonical_full_noak_packet_chain)
+			               (.Not. thermal_final_canonical_full_noak_packet_chain))
 			          thermal_final_qp_vu_eval_bulk = thermal_final_qp_vu_eval_bulk .Or. &
 			               (hfb750_force_family_canonical_norm_qp_bulk_active .And. norm_to_improve .And. &
 			               (.Not. hfb758_force_family_final_norm_scalar_metadata_pass) .And. &

@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-default update: HFB-830 promotes compact local
+Latest D1S source-level update: HFB-834 bulk-publishes the guarded `icou=-5`
+final QP V/U/eigenvalue payload. The accepted path deliberately keeps the full
+payload because compact/no-ak final-packet reuse zeroed final `<Jx^2>` rho and
+kappa reporting in rejected HFB-831/HFB-832 probes. Validation: GPU rebuild
+passes in `1:27.88`, full policy is `214/214`, Cr50 D1S `icou=-5` remains
+`29/29` with final-observable diff `3.452669e-10`, and Cr50 `icou=-4`
+regresses cleanly at `45/45 near_threshold_tail` with final-observable diff
+`1.000000e-06`. The `icou=-5` final QP transfer changes from
+`hfbdiag.qp_vu_eval 391x/0.907 MiB/0.021000s` to
+`hfbdiag.qp_vu_eval_bulk 23x/0.907 MiB/0.002000s`; D2H bytes remain
+`2.383 MiB` because the full final QP payload is still required. Evidence:
+`metadata/hfb834_icoum5_final_qp_bulk.json`.
+
+Previous D1S source-default update: HFB-830 promotes compact local
 CPU-boundary transfers for the guarded small-D1S `icou=-5` Coulomb-Gaussian
 branch-local envelope. It seeds pack geometry from device HO nodes, reuses the
 compact no-pair D1S field sync, and switches the density mirror from full

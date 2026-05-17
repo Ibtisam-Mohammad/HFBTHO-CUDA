@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 18:00 UTC
+Last updated: 2026-05-17 18:17 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-default update: HFB-830 extends the already validated
+Latest D1S source-level update: HFB-834 adds a guarded `icou=-5` final QP
+bulk-publication path that preserves the full V/U/eigenvalue payload instead
+of reusing the unsafe compact/no-ak final packet. Two sub-hypotheses were
+rejected first: HFB-831 and HFB-832 both reduced D2H bytes but corrupted final
+`<Jx^2>` rho/kappa reporting, producing `final_observable_diff=1.598891e+01`.
+The accepted path keeps final observables clean while replacing
+`hfbdiag.qp_vu_eval 391x/0.907 MiB/0.021000s` with
+`hfbdiag.qp_vu_eval_bulk 23x/0.907 MiB/0.002000s`. Validation: GPU rebuild
+passes in `1:27.88`, full policy is `214/214`, Cr50 D1S `icou=-5` remains
+`29/29` with final-observable diff `3.452669e-10`, and Cr50 `icou=-4`
+regresses cleanly at `45/45 near_threshold_tail` with final-observable diff
+`1.000000e-06`. Total `icou=-5` D2H bytes remain `2.383 MiB` by design
+because the full final QP payload is still required; this is a call/sync-time
+reduction, not a full-residency promotion. Evidence:
+`metadata/hfb834_icoum5_final_qp_bulk.json`.
+
+Previous D1S source-default update: HFB-830 extends the already validated
 small-D1S Coulomb-Gaussian transfer-reduction method to the guarded
 branch-local `icou=-5` envelope. The source default now seeds pack geometry
 from device HO nodes, uses the compact no-pair D1S field upload, and mirrors
