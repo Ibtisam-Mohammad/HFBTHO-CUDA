@@ -4054,6 +4054,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb752.static_alambda_pair_bulk", reductions)
         self.assertIn("gpu_qp_static_zero_temp_alambda_pair_metadata", bridge)
         self.assertIn("k_qp_static_zero_temp_alambda_pair", reductions)
+        self.assertIn("double* s_bound = &sdata[3 * blockDim.x];", reductions)
+        self.assertIn("for (int size = 2; size <= blockDim.x; size <<= 1)", reductions)
+        self.assertIn("k_qp_static_zero_temp_alambda_pair<<<1, 256, 4 * 256 * sizeof(double)>>>", reductions)
         self.assertIn("unsafe-probe", policy_statuses)
 
     def test_hfb754_force_family_packetization_is_source_default_under_existing_probe_chain(self) -> None:

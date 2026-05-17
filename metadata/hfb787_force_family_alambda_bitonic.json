@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-787",
+  "title": "Parallelize force-family static ALambda pair-bound selection",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "bbb025a01cf6e646c563a3a4eb2af9911412b4bb",
+  "classification": "accepted exact-row kernel performance improvement for the current D1/D1p/D1N force-family source-default path",
+  "summary": "HFB-787 replaces the serial thread-0 insertion selection inside k_qp_static_zero_temp_alambda_pair with a shared-memory bitonic selection over the 256-lane block. The host-visible HFB752 packet contract is unchanged: the same five doubles are copied under the same hfb752.static_alambda_pair_bulk label, and Fortran still receives the same sum, minimum, ALambda norm, nth bound, and next-bound values.",
+  "physics_contract": {
+    "default_behavior_changed": true,
+    "scope": "D1/D1p/D1N finite-range no-Coulomb zero-temperature source-default force-family runs that use the existing HFB752 static ALambda pair-bound packet.",
+    "changed_arithmetic": "Only the device-side ordering method for selecting the nth and nth+1 Fermi-boundary values changes. Values are computed from the same eqp, pn, and al_ref formula and sorted in shared memory before publication.",
+    "unchanged_contract": [
+      "No host-side lambda feedback skip",
+      "No HFB752 packet removal",
+      "No row-policy relaxation",
+      "No change to D1S no-Coulomb density/local-field authority",
+      "No change to final observables or transfer volume"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added a shared-memory s_bound array and bitonic in-block sort for k_qp_static_zero_temp_alambda_pair, replacing the serial best[] insertion loop. Increased dynamic shared memory for the launch from 3*256 to 4*256 doubles."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended HFB752 structural policy coverage to require the shared-memory boundary array, bitonic loop, and updated dynamic shared-memory launch size."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb752_force_family_static_alambda_pair_bulk_is_default_off_unsafe_probe",
+        "status": "passed",
+        "tests": 1,
+        "elapsed": "0:00.37",
+        "maxrss_kb": 32168
+      },
+      {
+        "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 203,
+        "elapsed": "0:04.81",
+        "maxrss_kb": 25128
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:31.30",
+      "maxrss_kb": 678256,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): warning #177-D variable iz_abdc unused"
+    },
+    "baseline": {
+      "name": "fresh_current_d1p_pre_patch",
+      "run_dir": "audit_runs/hfb787_d1p_alambda_baseline_20260517/gpu-audit/cr50_d1p_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "24/24",
+      "final_observable_diff": 4.547474e-12,
+      "hfb752_static_alambda_pair_bulk": {
+        "count": 764,
+        "mib": 0.029,
+        "seconds": 0.072433
+      },
+      "transfer_h2d_mib": 0.021,
+      "transfer_d2h_mib": 0.075,
+      "gpu_shape": "sustained"
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "run_dir": "audit_runs/hfb787_d1_alambda_bitonic_cpu_ref_20260517/gpu-audit/cr50_d1_n08_nocoul",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.071765e-12,
+        "elapsed_sec": 13.5,
+        "wrapper_elapsed": "0:16.05",
+        "wrapper_maxrss_kb": 360232,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 61.7,
+        "gpu_mem_delta_mib": 299,
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.090413,
+        "hfb752_static_alambda_pair_bulk": {
+          "count": 762,
+          "mib": 0.029,
+          "seconds": 0.054306,
+          "accepted_previous_seconds": 0.067189
+        }
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "run_dir": "audit_runs/hfb787_d1p_alambda_bitonic_20260517/gpu-audit/cr50_d1p_n08_nocoul",
+        "reference_root": "audit_runs/hfb777_d1p_force_family_tiny_packet_canonical_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.547474e-12,
+        "elapsed_sec": 13.6,
+        "wrapper_elapsed": "0:15.68",
+        "wrapper_maxrss_kb": 409836,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 61.1,
+        "gpu_mem_delta_mib": 228,
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.075,
+        "transfer_time_sec": 0.085603,
+        "hfb752_static_alambda_pair_bulk": {
+          "count": 764,
+          "mib": 0.029,
+          "seconds": 0.049697,
+          "accepted_previous_seconds": 0.066204,
+          "fresh_pre_patch_seconds": 0.072433
+        }
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "run_dir": "audit_runs/hfb787_d1n_alambda_bitonic_20260517/gpu-audit/cr50_d1n_n08_nocoul",
+        "reference_root": "audit_runs/hfb777_d1n_force_family_tiny_packet_canonical_20260516/gpu-audit",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 7.730705e-12,
+        "elapsed_sec": 15.3,
+        "wrapper_elapsed": "0:17.80",
+        "wrapper_maxrss_kb": 358848,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 64.3,
+        "gpu_mem_delta_mib": 235,
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.080,
+        "transfer_time_sec": 0.100873,
+        "hfb752_static_alambda_pair_bulk": {
+          "count": 895,
+          "mib": 0.034,
+          "seconds": 0.058165,
+          "accepted_previous_seconds": 0.078272
+        }
+      }
+    ],
+    "negative_marker_scan": {
+      "command": "python3 marker scan over audit_runs/hfb787_d1_alambda_bitonic_cpu_ref_20260517, audit_runs/hfb787_d1p_alambda_bitonic_20260517, and audit_runs/hfb787_d1n_alambda_bitonic_20260517",
+      "status": "passed",
+      "patterns": "CUDA Error|fatal|FATAL|NaN|nan|CUSOLVER|cuSOLVER|SIGSEGV|STOP|GPU_ERROR"
+    }
+  },
+  "assessment": {
+    "accepted": true,
+    "reason": "The same HFB752 packet contract remains exact-row clean across D1/D1p/D1N, while the repeated static-ALambda packet wait decreases for all three force-family representatives.",
+    "impact": "HFB752 audited wait drops by about 19% for D1, 25-31% for D1p depending on baseline, and 26% for D1N. Transfer volume is unchanged because the host still legitimately consumes trajectory-defining lambda feedback.",
+    "not_claimed": [
+      "HFB-108 publication promotion",
+      "D1S density/local-field residency repair",
+      "Removal of HFB752 D2H packets",
+      "Broad READ/WEL/blocking/finite-temperature force-family promotion"
+    ],
+    "next_target": "The next larger force-family step remains a true row-safe device owner for trajectory ALambda feedback or further final-packet/reporting reduction; the D1S publication blocker still requires coherent density/local-field/Broyden ownership."
+  }
+}

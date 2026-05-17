@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-786 extends the exact HFB-784 one-block
+Latest compact update: HFB-787 parallelizes the currently exercised
+force-family `hfb752.static_alambda_pair_bulk` Fermi-boundary selection kernel.
+The host-visible five-double packet contract is unchanged, but the CUDA kernel
+now uses a shared-memory bitonic selection over the 256-lane block instead of a
+serial thread-0 insertion loop. Cr50 D1/D1p/D1N no-Coulomb source-default runs
+remain solver-clean and exact (`24/24`, `24/24`, `28/28` rows; final-observable
+diffs `8.071765e-12`, `4.547474e-12`, and `7.730705e-12`) with sustained GPU.
+The repeated HFB752 wait drops versus accepted HFB-783 evidence from
+`0.067189 -> 0.054306 s` for D1, `0.066204 -> 0.049697 s` for D1p, and
+`0.078272 -> 0.058165 s` for D1N. Transfer volume is unchanged because the CPU
+still legitimately consumes the trajectory-defining lambda feedback. This is
+exact-row force-family kernel performance progress, not HFB-108 promotion or
+D1S density/local-field repair. Evidence:
+`metadata/hfb787_force_family_alambda_bitonic.json`.
+
+Previous compact update: HFB-786 extends the exact HFB-784 one-block
 density-normalize-pack kernel from the small two-column `ro` mirror to the
 small four-column `ro/dj` mirror. The accepted CPU-field-authoritative physics
 contract is unchanged: `ro/dj` packet layout, density normalization sums, field

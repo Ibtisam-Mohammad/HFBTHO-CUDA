@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 07:35 UTC
+Last updated: 2026-05-17 08:02 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,39 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-786 extends the exact HFB-784 one-block
+Latest validation increment: HFB-787 improves the currently exercised
+force-family static-ALambda pair-bound kernel without changing its physics
+contract. The `k_qp_static_zero_temp_alambda_pair` CUDA kernel now computes the
+same `eqp*(1-2*pn)+al_ref` boundary values and selects the same `ntz/ntz+1`
+Fermi interval through a shared-memory bitonic sort, replacing the old serial
+thread-0 insertion loop. The host packet remains the same five doubles under
+the same `hfb752.static_alambda_pair_bulk` label; no feedback skip, packet
+removal, or row-policy relaxation is introduced.
+
+- D1 (`audit_runs/hfb787_d1_alambda_bitonic_cpu_ref_20260517`): solver-clean
+  against the HFB-740 CPU reference, exact `24/24` rows, final-observable diff
+  `8.071765e-12`, sustained GPU, H2D/D2H `0.021/0.075 MiB`, and HFB752 wait
+  `0.054306 s` for `762` packets versus HFB-783 `0.067189 s`.
+- D1p (`audit_runs/hfb787_d1p_alambda_bitonic_20260517`): solver-clean
+  against the accepted HFB-777 GPU reference, exact `24/24` rows,
+  final-observable diff `4.547474e-12`, sustained GPU, H2D/D2H
+  `0.021/0.075 MiB`, and HFB752 wait `0.049697 s` for `764` packets versus
+  HFB-783 `0.066204 s` and fresh pre-patch HFB-787 baseline `0.072433 s`.
+- D1N (`audit_runs/hfb787_d1n_alambda_bitonic_20260517`): solver-clean
+  against the accepted HFB-777 GPU reference, exact `28/28` rows,
+  final-observable diff `7.730705e-12`, sustained GPU, H2D/D2H
+  `0.021/0.080 MiB`, and HFB752 wait `0.058165 s` for `895` packets versus
+  HFB-783 `0.078272 s`.
+
+The build is fresh (`make -C code/src gpu`, `1:31.30`, max RSS `678256 KB`,
+known CUDA unused-variable warning only), policy tests pass (`203` tests,
+`0:04.81`), `git diff --check` passes, and marker scans over all three HFB787
+run roots find no CUDA/cuSOLVER/fatal/NaN/STOP/GPU error markers. This is real
+force-family kernel throughput progress, not D1S no-Coulomb density/local-field
+residency and not HFB-108 promotion. Evidence:
+`metadata/hfb787_force_family_alambda_bitonic.json`.
+
+Previous validation increment: HFB-786 extends the exact HFB-784 one-block
 density-normalize-pack path from two-column `ro` mirror packets to the
 four-column `ro/dj` mirror used by accepted D1S Coulomb-Gaussian/local-field
 paths. This is a launch/synchronization cleanup only: CPU local-field authority,

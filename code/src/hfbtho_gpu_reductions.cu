@@ -2739,11 +2739,13 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
     double* s_sum = sdata;
     double* s_min_eval = &sdata[blockDim.x];
     double* s_min_alnorm = &sdata[2 * blockDim.x];
+    double* s_bound = &sdata[3 * blockDim.x];
 
     const int tid = threadIdx.x;
     double local_sum = 0.0;
     double local_min_eval = 1.0e300;
     double local_min_alnorm = 0.0;
+    const int nth_next = (nth < kl) ? (nth + 1) : nth;
 
     for (int i = tid; i < kl; i += blockDim.x) {
         const double pn = d_pn_all[i];
@@ -2755,34 +2757,33 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
         }
     }
 
-    if (tid == 0) {
-        const int nth_next = (nth < kl) ? (nth + 1) : nth;
-        double best[LAST_BOUND_INSERT_MAX_NTH];
-        for (int i = 0; i < nth_next; ++i) {
-            best[i] = 1.0e300;
-        }
-
-        for (int i = 0; i < kl; ++i) {
-            const double eqp = d_qp_eval_all[i];
-            const double pn = d_pn_all[i];
-            const double value = eqp * (1.0 - 2.0 * pn) + al_ref;
-            if (value < best[nth_next - 1]) {
-                int pos = nth_next - 1;
-                while (pos > 0 && value < best[pos - 1]) {
-                    best[pos] = best[pos - 1];
-                    --pos;
-                }
-                best[pos] = value;
-            }
-        }
-        d_out[3] = best[nth - 1];
-        d_out[4] = best[nth_next - 1];
+    if (tid < kl) {
+        const double eqp = d_qp_eval_all[tid];
+        const double pn = d_pn_all[tid];
+        s_bound[tid] = eqp * (1.0 - 2.0 * pn) + al_ref;
+    } else {
+        s_bound[tid] = 1.0e300;
     }
-
     s_sum[tid] = local_sum;
     s_min_eval[tid] = local_min_eval;
     s_min_alnorm[tid] = local_min_alnorm;
     __syncthreads();
+
+    for (int size = 2; size <= blockDim.x; size <<= 1) {
+        for (int stride = size >> 1; stride > 0; stride >>= 1) {
+            const int partner = tid ^ stride;
+            if (partner > tid) {
+                const bool ascending = ((tid & size) == 0);
+                const double a = s_bound[tid];
+                const double b = s_bound[partner];
+                if ((ascending && a > b) || (!ascending && a < b)) {
+                    s_bound[tid] = b;
+                    s_bound[partner] = a;
+                }
+            }
+            __syncthreads();
+        }
+    }
 
     for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
         if (tid < offset) {
@@ -2799,6 +2800,8 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
         d_out[0] = s_sum[0];
         d_out[1] = s_min_eval[0];
         d_out[2] = s_min_alnorm[0];
+        d_out[3] = s_bound[nth - 1];
+        d_out[4] = s_bound[nth_next - 1];
     }
 }
 
@@ -5301,7 +5304,7 @@ extern "C" {
         const size_t count = 5;
         if (!gpu_qp_static_reduction_buffers(count)) return;
 
-        k_qp_static_zero_temp_alambda_pair<<<1, 256, 3 * 256 * sizeof(double)>>>(
+        k_qp_static_zero_temp_alambda_pair<<<1, 256, 4 * 256 * sizeof(double)>>>(
             kl, al_ref, nth, d_pn_all, d_qp_eval_all, d_qp_static_reduction_out_cached);
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
