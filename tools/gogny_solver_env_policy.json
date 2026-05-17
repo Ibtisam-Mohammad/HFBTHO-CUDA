@@ -141,6 +141,11 @@
       "note": "HFB-844 source-default final no-mixing brout-to-brin device handoff for the HFB-842/HFB-843 small-D1S icou=-5 resident path; env=0 restores final gamdel.brout_no_mixing D2H."
     },
     {
+      "pattern": "^HFBTHO_HFB845_ICOUM5_DEFERRED_NORM$",
+      "status": "promoted-guarded-d1s-limited",
+      "note": "HFB-845 source-default deferred density-normalization publication for the HFB-842/HFB-843/HFB-844 small-D1S icou=-5 resident path; env=0 restores immediate densit.normalize_sums_device_norm_packet synchronization."
+    },
+    {
       "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
       "status": "production-or-runner-mode",
       "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary, values below 1 disable the guarded hybrid path, and later-than-boundary manual starts are clamped unless the HFB604 unsafe-probe override is explicitly enabled."

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 19:49 UTC
+Last updated: 2026-05-17 19:57 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-844 promotes the guarded small-D1S
+Latest D1S source-level update: HFB-845 promotes deferred density-normalization
+publication for the guarded small-D1S `icou=-5` resident path composed from
+HFB-842/HFB-843/HFB-844. The density normalization arithmetic and device
+normalization stay unchanged, but the four host normalization scalars are now
+published after the already-required GPU `expect` synchronization instead of
+through a separate immediate `densit.normalize_sums_device_norm_packet`;
+`HFBTHO_HFB845_ICOUM5_DEFERRED_NORM=0` restores the HFB-844 synchronization
+shape. Validation: GPU rebuild passes in `1:10.72` with max RSS `687260 KB`
+and only the known `iz_abdc` CUDA warning, policy is `221/221`, validation
+hygiene is `26/26`, and Cr50 D1S `icou=-5` remains exact at `29/29` rows with
+energy diff `0` and final-observable diff `1.011813e-11`. Transfer bytes stay
+`H2D/D2H=0.044/0.083 MiB`, but audited transfer time improves from HFB-844
+`0.332978 s` to `0.064455 s`; the opt-out control restores `0.331260 s` and
+`D2H:densit.normalize_sums_device_norm_packet 29x/0.001 MiB/0.275678 s`.
+No fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers are present. The shared
+Cr50 `icou=-4` regression remains `45/45 near_threshold_tail` with
+`H2D/D2H=1.014/1.042 MiB`. This is accepted branch-local performance/residency
+progress, not all-Gogny HFB-108 publication promotion. Evidence:
+`metadata/hfb845_icoum5_deferred_norm_default.json`.
+
+Previous D1S source-level update: HFB-844 promotes the guarded small-D1S
 `icou=-5` final no-mixing `brout -> brin` handoff to device-to-device source
 default, composed on the HFB-842 device-field and HFB-843 final mirror-none
 path. The new default skips the final `D2H:gamdel.brout_no_mixing` host

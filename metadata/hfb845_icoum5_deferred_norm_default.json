@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-845",
+  "title": "Promote guarded icou=-5 deferred density-normalization publication",
+  "created_utc": "2026-05-17T19:57:57Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "88fe8a3f76ac5935ea929bf6b8349bebb7cafd6b",
+  "classification": "accepted-branch-local-performance-residency-progress",
+  "publication_scope": "Not HFB-108 all-Gogny publication promotion. This is restricted to the guarded even-even zero-temperature D1S Coulomb-Gaussian icou=-5 n00<=12 envelope already promoted by HFB-842, HFB-843, and HFB-844.",
+  "source_changes": [
+    "Added HFBTHO_HFB845_ICOUM5_DEFERRED_NORM as a guarded source-default switch with env=0 opt-out.",
+    "Extended d1s_small_coulgauss_deferred_norm_active to the icou=-5 resident chain only when HFB-842, HFB-843, HFB-844, and HFB-845 gates are enabled.",
+    "Reused the existing gpu_sum_and_normalize_density_pair_deferred path so density normalization arithmetic remains on device and host publication is delayed until after gpu_expect_basic_reductions.",
+    "Updated solver environment policy/tests so the switch is promoted-guarded-d1s-limited."
+  ],
+  "physics_guard": {
+    "functional": "D1S",
+    "icou": -5,
+    "n00_max": 12,
+    "requires_finite_range": true,
+    "requires_coulomb_gaussian": true,
+    "requires_hfb842_device_field": true,
+    "requires_hfb843_final_mirror_none": true,
+    "requires_hfb844_final_brin_d2d": true,
+    "requires_host_mirror_none": true,
+    "excluded": [
+      "temperature",
+      "READ/WEL",
+      "blocking",
+      "density point trace",
+      "density input trace",
+      "QP trajectory trace"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+    "elapsed": "1:10.72",
+    "maxrss_kb": 687260,
+    "status": 0,
+    "warnings": [
+      "known CUDA warning: hfbtho_gpu_kernels.cu(2458) variable iz_abdc declared but never referenced"
+    ]
+  },
+  "static_validation": {
+    "git_diff_check": "clean",
+    "policy_tests": "221/221 OK",
+    "validation_hygiene": "26/26 OK",
+    "policy_json": "valid"
+  },
+  "runs": {
+    "opt_in_probe": {
+      "path": "audit_runs/hfb845_icoum5_deferred_norm_probe_20260517",
+      "env": {
+        "HFBTHO_HFB845_ICOUM5_DEFERRED_NORM": "1"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.2,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 1.011813e-11,
+      "gpu_shape": "bursty",
+      "gpu_active_pct": 80.0,
+      "gpu_mean_util_pct": 49.0,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_mib": "2781-3720",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.083,
+      "transfer_time_sec": 0.059661,
+      "normalized_packet": "D2H densit.normalize_sums_deferred_expect_packet 29x/0.001 MiB/0.001476 s",
+      "old_packet_absent": "densit.normalize_sums_device_norm_packet"
+    },
+    "source_default": {
+      "path": "audit_runs/hfb845_icoum5_deferred_norm_default_20260517",
+      "env": {},
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.3,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 1.011813e-11,
+      "gpu_shape": "bursty",
+      "gpu_active_pct": 83.3,
+      "gpu_active10_pct": 66.7,
+      "gpu_mean_util_pct": 52.7,
+      "gpu_max_util_pct": 82,
+      "gpu_mem_mib": "2781-3720",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.083,
+      "transfer_time_sec": 0.064455,
+      "normalized_packet": "D2H densit.normalize_sums_deferred_expect_packet 29x/0.001 MiB/0.002324 s",
+      "removed_packet": "D2H densit.normalize_sums_device_norm_packet 29x/0.001 MiB/0.275678 s",
+      "top_remaining_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.062 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB",
+        "D2H hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet 330x/0.010 MiB",
+        "D2H broyden.beta_work_dot_packet 26x/0.006 MiB",
+        "D2H gogny.trace_finite_coulomb_packet 28x/0.003 MiB"
+      ]
+    },
+    "opt_out_control": {
+      "path": "audit_runs/hfb845_icoum5_deferred_norm_optout_20260517",
+      "env": {
+        "HFBTHO_HFB845_ICOUM5_DEFERRED_NORM": "0"
+      },
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "elapsed_sec": 5.3,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0,
+      "final_observable_diff": 1.011813e-11,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 0.083,
+      "transfer_time_sec": 0.331260,
+      "restored_packet": "D2H densit.normalize_sums_device_norm_packet 29x/0.001 MiB/0.275678 s"
+    },
+    "icoum4_regression": {
+      "path": "audit_runs/hfb845_icoum4_regression_20260517",
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "elapsed_sec": 9.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.042
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue\" audit_runs/hfb845_icoum5_deferred_norm_default_20260517 audit_runs/hfb845_icoum5_deferred_norm_optout_20260517 audit_runs/hfb845_icoum4_regression_20260517",
+    "matches": 0
+  },
+  "decision": "Promote as guarded source-default because CPU rows/final observables remain unchanged, opt-out restores the removed synchronization hotspot, and the neighboring icou=-4 path is unchanged.",
+  "next_targets": [
+    "Classify or reduce the remaining hfbdiag.small_final_packet_bulk 2x/0.062 MiB final packet without losing publication observables.",
+    "Keep gamdel.brin_cpu_mix classified as first-iteration CPU seed unless a broader resident first-iteration field/Broyden owner is implemented.",
+    "Consider batching hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet if scalar packet count remains material after final-packet work."
+  ]
+}

@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-844 promotes the guarded small-D1S
+Latest D1S source-level update: HFB-845 promotes deferred density-normalization
+publication for the guarded small-D1S `icou=-5` resident path composed from
+HFB-842/HFB-843/HFB-844. Validation: GPU rebuild passes in `1:10.72`, policy
+is `221/221`, validation hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact
+at `29/29` rows with final-observable diff `1.011813e-11`, and the shared
+Cr50 `icou=-4` regression remains `45/45 near_threshold_tail`. Transfer bytes
+stay `H2D/D2H=0.044/0.083 MiB`, but audited transfer time drops from HFB-844
+`0.332978 s` to `0.064455 s` by replacing
+`D2H:densit.normalize_sums_device_norm_packet 29x/0.001 MiB/0.275678 s`
+with `D2H:densit.normalize_sums_deferred_expect_packet 29x/0.001 MiB/0.002324 s`;
+the opt-out control restores the old packet. Evidence:
+`metadata/hfb845_icoum5_deferred_norm_default.json`.
+
+Previous D1S source-level update: HFB-844 promotes the guarded small-D1S
 `icou=-5` final no-mixing `brout -> brin` handoff to device-to-device source
 default, composed on the HFB-842 device-field and HFB-843 final mirror-none
 path. Validation: GPU rebuild passes in `1:11.24`, policy is `220/220`,

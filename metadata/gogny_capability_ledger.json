@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-844",
-  "updated_utc": "2026-05-17T19:49:37Z",
+  "latest_issue": "HFB-845",
+  "updated_utc": "2026-05-17T19:57:57Z",
+  "latest_hfb845_evidence": {
+    "metadata": "metadata/hfb845_icoum5_deferred_norm_default.json",
+    "classification": "HFB-845 promotes guarded small-D1S icou=-5 deferred density-normalization publication to source default. This is accepted branch-local performance/residency progress, not HFB-108 all-Gogny publication promotion.",
+    "summary": "HFB-845 composes with the HFB-842/HFB-843/HFB-844 resident icou=-5 path and defers host publication of the density-normalization scalars until after the already-required GPU expect synchronization. HFBTHO_HFB845_ICOUM5_DEFERRED_NORM=0 restores the HFB-844 immediate normalization packet. Policy passes 221/221, validation hygiene passes 26/26, git diff --check is clean, and the GPU rebuild passes in 1:10.72 with max RSS 687260 KB plus the known iz_abdc warning. Cr50 D1S icou=-5 remains solver-clean and exact at 29/29 rows with energy diff 0 and final-observable diff 1.011813e-11, and no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/fallback markers. H2D/D2H stay 0.044/0.083 MiB, but audited transfer time improves from HFB-844 0.332978 s to 0.064455 s; densit.normalize_sums_device_norm_packet 29x/0.001 MiB/0.275678 s is replaced by densit.normalize_sums_deferred_expect_packet 29x/0.001 MiB/0.002324 s. The opt-out control restores 0.331260 s transfer time and the old immediate normalization packet. The shared Cr50 icou=-4 regression remains solver-clean at 45/45 near_threshold_tail with H2D/D2H 1.014/1.042 MiB."
+  },
   "latest_hfb844_evidence": {
     "metadata": "metadata/hfb844_icoum5_final_brin_d2d_default.json",
     "classification": "HFB-844 promotes guarded small-D1S icou=-5 final no-mixing brout-to-brin device handoff to source default. This is accepted branch-local residency progress, not HFB-108 all-Gogny publication promotion.",

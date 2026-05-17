@@ -393,6 +393,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb843_icoum5_final_mirror_none_enabled = .True.
   Logical, Save :: hfb844_icoum5_final_brin_d2d_initialized = .False.
   Logical, Save :: hfb844_icoum5_final_brin_d2d_enabled = .True.
+  Logical, Save :: hfb845_icoum5_deferred_norm_initialized = .False.
+  Logical, Save :: hfb845_icoum5_deferred_norm_enabled = .True.
   Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
   Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb559_icoum4_compact_final_packet_initialized = .False.
@@ -5021,6 +5023,24 @@ Contains
     Call init_hfb844_icoum5_final_brin_d2d()
     hfb844_icoum5_final_brin_d2d_is_enabled = hfb844_icoum5_final_brin_d2d_enabled
   End Function hfb844_icoum5_final_brin_d2d_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-845 icou=-5 deferred density-normalization probe
+  !=======================================================================
+  Subroutine init_hfb845_icoum5_deferred_norm()
+    If(hfb845_icoum5_deferred_norm_initialized) Return
+
+    hfb845_icoum5_deferred_norm_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB845_ICOUM5_DEFERRED_NORM', &
+         hfb845_icoum5_deferred_norm_enabled)
+    hfb845_icoum5_deferred_norm_initialized = .True.
+  End Subroutine init_hfb845_icoum5_deferred_norm
+  !=======================================================================
+  !> True only when icou=-5 density normalization publication may be deferred
+  !=======================================================================
+  Logical Function hfb845_icoum5_deferred_norm_is_enabled()
+    Call init_hfb845_icoum5_deferred_norm()
+    hfb845_icoum5_deferred_norm_is_enabled = hfb845_icoum5_deferred_norm_enabled
+  End Function hfb845_icoum5_deferred_norm_is_enabled
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>

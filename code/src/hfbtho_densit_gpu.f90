@@ -866,7 +866,12 @@ Contains
             (.Not. Any(nkblo_INI /= 0)) .And. &
             (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter))
        d1s_small_coulgauss_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-            coulomb_gaussian .And. (icou == -4) .And. (n00 <= 12) .And. &
+            coulomb_gaussian .And. &
+            ((icou == -4) .Or. &
+            ((icou == -5) .And. hfb842_icoum5_full_device_field_is_enabled() .And. &
+            hfb843_icoum5_final_mirror_none_is_enabled() .And. &
+            hfb844_icoum5_final_brin_d2d_is_enabled() .And. &
+            hfb845_icoum5_deferred_norm_is_enabled())) .And. (n00 <= 12) .And. &
             (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
             (.Not. Any(nkblo_INI /= 0))
        d1s_thermal_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &

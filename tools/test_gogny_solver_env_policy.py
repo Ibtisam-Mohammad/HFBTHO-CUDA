@@ -599,6 +599,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB844_ICOUM5_FINAL_BRIN_D2D]", solver)
         self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
 
+    def test_hfb845_icoum5_deferred_norm_is_source_default_guarded(self) -> None:
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB845_ICOUM5_DEFERRED_NORM")
+        }
+
+        self.assertIn("HFBTHO_HFB845_ICOUM5_DEFERRED_NORM", utilities)
+        self.assertIn("hfb845_icoum5_deferred_norm_enabled = .True.", utilities)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+        self.assertIn("hfb845_icoum5_deferred_norm_is_enabled", densit)
+        self.assertIn("((icou == -5) .And. hfb842_icoum5_full_device_field_is_enabled() .And. &", densit)
+        self.assertIn("hfb843_icoum5_final_mirror_none_is_enabled() .And. &", densit)
+        self.assertIn("hfb844_icoum5_final_brin_d2d_is_enabled() .And. &", densit)
+        self.assertIn("hfb845_icoum5_deferred_norm_is_enabled())) .And. (n00 <= 12) .And. &", densit)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2865,7 +2882,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active", densit)
         self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter)", densit)
         self.assertIn("d1s_small_coulgauss_deferred_norm_active", densit)
-        self.assertIn("coulomb_gaussian .And. (icou == -4)", densit)
+        self.assertIn("coulomb_gaussian .And. &", densit)
+        self.assertIn("((icou == -5) .And. hfb842_icoum5_full_device_field_is_enabled() .And. &", densit)
         self.assertIn("d1s_thermal_deferred_norm_active", densit)
         self.assertIn("switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled()", densit)
         self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter)", densit)
