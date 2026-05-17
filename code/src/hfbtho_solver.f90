@@ -18114,7 +18114,9 @@ Contains
                      (coulomb_gaussian .And. (icou == -4) .And. &
                      (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
                      hfb826_icoum4_pretail_spin_device_active(iiter, si) .Or. &
-                     hfb827_icoum4_pretail_ro_only_spin_device_active(iiter)))))
+                     hfb827_icoum4_pretail_ro_only_spin_device_active(iiter))) .Or. &
+                     (coulomb_gaussian .And. (icou == -5) .And. &
+                     (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
              End If
           Else If(compact_d1s_field_sync_active) Then
              Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
@@ -18945,7 +18947,9 @@ Contains
                         (coulomb_gaussian .And. (icou == -4) .And. &
                         (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
                         hfb826_icoum4_pretail_spin_device_active(iiter, si) .Or. &
-                        hfb827_icoum4_pretail_ro_only_spin_device_active(iiter)))))
+                        hfb827_icoum4_pretail_ro_only_spin_device_active(iiter))) .Or. &
+                        (coulomb_gaussian .And. (icou == -5) .And. &
+                        (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
                 End If
              Else If(compact_d1s_field_sync_active) Then
                 Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
@@ -27903,6 +27907,12 @@ Contains
        Else If(coulg_d1s_no_tau_kinetic_active .And. &
             hfb827_icoum4_pretail_ro_only_spin_device_active(iiter)) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)
+       Else If(coulg_d1s_no_tau_kinetic_active .And. coulomb_gaussian .And. &
+            (icou == -5) .And. (.Not. lpr) .And. &
+            hfb659_d1s_ro_only_spin_device_is_enabled() .And. &
+            hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+            (CpV0(0) == zero) .And. (CpV0(1) == zero)) Then
+          Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)
        Else If(coulg_d1s_no_tau_kinetic_active) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
        Else
@@ -27957,10 +27967,12 @@ Contains
        End Do
     End If
     hfb659_ro_only_spin_device_active = hfb659_ro_only_spin_device_requested .And. &
-         hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
-         d1s_nocoul_no_tau_kinetic_active .And. (.Not. lpr) .And. &
+         hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. (.Not. lpr) .And. &
+         ((d1s_nocoul_no_tau_kinetic_active .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device .Or. &
-         get_densit_host_mirror_mode() == densit_host_mirror_none)
+         get_densit_host_mirror_mode() == densit_host_mirror_none)) .Or. &
+         (coulg_d1s_no_tau_kinetic_active .And. &
+         get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))
     If(read_wel_feedback_trace_active) Then
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'REqpN', REqpN)
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RVqpN', RVqpN)

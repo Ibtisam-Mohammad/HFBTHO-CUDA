@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-834 bulk-publishes the guarded `icou=-5`
+Latest D1S source-level update: HFB-837 promotes the guarded `icou=-5`
+non-final density/field boundary from the D1S local no-tau `ro+dj` mirror to
+the ro-only spin-device contract, with row energy repaired by resident GPU
+local-EDF scalars. The first HFB-837 attempt reduced transfers but was rejected
+because strict rows missed the `rho_NABLA_J` spin-orbit term by about
+`42.909 MeV`; the accepted repair applies `gpu_expect_local_edf_reductions`
+when the Coulomb-Gaussian ro-only spin-device mirror is active. Validation:
+GPU rebuild passes in `1:30.65`, full policy is `215/215`, Cr50 D1S
+`icou=-5` is exact at `29/29` with final-observable diff `3.441301e-10`,
+and the shared Cr50 `icou=-4` regression remains `45/45 near_threshold_tail`.
+The accepted `icou=-5` transfer total drops from HFB-834
+`H2D/D2H=1.411/2.383 MiB` to `0.727/1.699 MiB` while preserving sustained GPU
+activity and clean fatal/CUDA/cuSOLVER/NaN scans. Evidence:
+`metadata/hfb837_icoum5_ro_only_spin_device_repair.json`.
+
+Previous D1S source-level update: HFB-834 bulk-publishes the guarded `icou=-5`
 final QP V/U/eigenvalue payload. The accepted path deliberately keeps the full
 payload because compact/no-ak final-packet reuse zeroed final `<Jx^2>` rho and
 kappa reporting in rejected HFB-831/HFB-832 probes. Validation: GPU rebuild

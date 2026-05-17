@@ -1,0 +1,95 @@
+{
+  "id": "HFB-837",
+  "created_utc": "2026-05-17T18:45:00Z",
+  "title": "Row-safe ro-only spin-device mirror for guarded Cr50 D1S icou=-5",
+  "status": "accepted source-default transfer reduction for the guarded small-D1S icou=-5 non-final density/field boundary",
+  "claim_scope": {
+    "force": "D1S",
+    "coulomb": "Coulomb-Gaussian icou=-5",
+    "basis": "basis == 1 and n00 <= 12",
+    "validated_case": "cr50_d1s_n08_icou_m5",
+    "excluded": [
+      "icou=-3/-2/-1",
+      "finite-temperature",
+      "blocking",
+      "projection",
+      "pairing regularization",
+      "READ/WEL",
+      "collective inertia",
+      "fission fragments",
+      "broad negative-Coulomb publication promotion"
+    ]
+  },
+  "implementation": {
+    "approach": "Allow the guarded icou=-5 non-final D1S local mirror to use the ro-only spin-device density contract and compact no-pair field upload with resident d_dj spin-current reconstruction.",
+    "row_repair": "Broaden the existing GPU local-EDF scalar repair so Coulomb-Gaussian D1S ro-only spin-device rows take ESO_rho_NABLA_J and ESO_NABLA_rho_J from gpu_expect_local_edf_reductions instead of stale/zero host dj.",
+    "physics_contract": "No CPU row-energy substitution or tolerance relaxation is used. The row spin-orbit contribution is recomputed from resident GPU ro/dj/spin-current density state and copied back as scalar local-EDF reductions.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "build_and_static_validation": {
+    "policy": "python3 tools/test_gogny_solver_env_policy.py -> 215/215 OK in 4.887s",
+    "diff_check": "git diff --check -> clean",
+    "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu -> elapsed=1:30.65 maxrss_kb=681192",
+    "hfbtho_gpu_sha256": "3f6017f2f4f607803dd5eeb66daac400b6f893b540cc7b07a8abc86a6edb9863",
+    "known_warning": "hfbtho_gpu_kernels.cu(2458): warning #177-D variable iz_abdc was declared but never referenced"
+  },
+  "baseline_before_change": {
+    "run": "audit_runs/hfb834_icoum5_qp_bulk_all_final_20260517/gpu-audit/cr50_d1s_n08_icou_m5",
+    "rows": "29/29",
+    "gpu": "sustained",
+    "energy_diff": "0",
+    "final_observable_diff": "3.452669e-10",
+    "transfers": "H2D=1.411MiB D2H=2.383MiB transfer_time=0.395176s",
+    "dominant_density_field": [
+      "D2H densit.ro_dj_bulk_with_norm_sums 29x 1.417 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_bulk 28x 1.367 MiB"
+    ]
+  },
+  "rejected_intermediate": {
+    "run": "audit_runs/hfb837_icoum5_ro_only_spin_device_20260517/gpu-audit/cr50_d1s_n08_icou_m5",
+    "result": "Rejected before scalar repair: final energy and final observables matched CPU, but strict rows failed because non-final Etot omitted the spin-orbit/rho_NABLA_J contribution by about 42.909 MeV after host dj was removed.",
+    "lesson": "Reducing density D2H is not acceptable unless the row-energy scalar consumers are also device-owned."
+  },
+  "accepted_validation": {
+    "icou_m5": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb837_icoum5_ro_only_spin_device_repaired_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180",
+      "wall": "elapsed=0:08.09 maxrss_kb=376136",
+      "solver": "status=0 ended_without_errors elapsed=6.0s",
+      "rows": "29/29 exact_rows=29",
+      "gpu": "sustained active=100.0% active10=83.3% mean=54.3% max=80% mem=3085-4024MiB burst_count=2 longest_idle=1",
+      "energy_diff": "0",
+      "final_observable_diff": "3.441301e-10",
+      "transfers": "H2D=0.727MiB D2H=1.699MiB transfer_time=0.202256s",
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval_bulk 23x 0.907 MiB 0.002000s",
+        "D2H densit.ro_with_norm_sums 28x 0.684 MiB 0.096073s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 28x 0.684 MiB 0.004000s"
+      ],
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/Inf/backtrace/GPU_WARN matches in run.log, stderr.log, or hfbtho.out"
+    },
+    "icou_m4_regression": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb837_icoum4_regression_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 180",
+      "wall": "elapsed=0:12.89 maxrss_kb=377416",
+      "solver": "status=0 ended_without_errors elapsed=10.7s",
+      "rows": "45/45 near_threshold_tail",
+      "gpu": "sustained active=100.0% active10=100.0% mean=60.8% max=81% mem=3085-4024MiB burst_count=1 longest_idle=0",
+      "energy_diff": "0",
+      "final_observable_diff": "1.000000e-06",
+      "transfers": "H2D=1.014MiB D2H=1.042MiB transfer_time=0.289447s",
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/Inf/backtrace/GPU_WARN matches in run.log, stderr.log, or hfbtho.out"
+    }
+  },
+  "interpretation": {
+    "progress": "Real branch-local residency/performance progress for icou=-5: the repeated hot density mirror is reduced from ro+dj to ro-only, and the matching no-pair field upload is reduced to the resident-spin device packet while preserving strict CPU row physics.",
+    "transfer_delta_vs_hfb834": "H2D drops from 1.411 to 0.727 MiB, D2H drops from 2.383 to 1.699 MiB, and audited transfer time drops from 0.395176s to 0.202256s.",
+    "scientific_caveat": "This is not HFB-108 all-Gogny publication promotion. It covers a guarded small-D1S icou=-5 envelope and relies on scalar GPU local-EDF row repair, not full end-to-end residency for all Coulomb branches or all Gogny variants.",
+    "remaining_hotspots": [
+      "D2H hfbdiag.qp_vu_eval_bulk remains 0.907 MiB because final full QP reporting is still required",
+      "D2H densit.ro_with_norm_sums remains repeated 28x as the CPU-boundary density mirror",
+      "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device remains repeated 28x because the local field producer is still CPU-authoritative"
+    ]
+  }
+}

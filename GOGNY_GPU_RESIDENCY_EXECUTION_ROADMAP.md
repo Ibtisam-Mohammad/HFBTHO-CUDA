@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 18:17 UTC
+Last updated: 2026-05-17 18:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-834 adds a guarded `icou=-5` final QP
+Latest D1S source-level update: HFB-837 promotes the guarded `icou=-5`
+non-final density/field boundary from the D1S local no-tau `ro+dj` mirror to
+the ro-only spin-device contract. The accepted repair keeps the missing
+spin-orbit row term device-owned by applying the existing
+`gpu_expect_local_edf_reductions` scalar repair to the Coulomb-Gaussian
+ro-only path; the rejected pre-repair run had correct final observables but
+failed strict rows because non-final `Etot` omitted about `42.909 MeV` of
+`rho_NABLA_J`. Validation: GPU rebuild passes in `1:30.65`, full policy is
+`215/215`, Cr50 D1S `icou=-5` is exact at `29/29` rows with final-observable
+diff `3.441301e-10`, no fatal/CUDA/cuSOLVER/NaN/GPU_WARN markers, sustained
+GPU, and `H2D/D2H=0.727/1.699 MiB`. This improves over HFB-834
+`1.411/2.383 MiB` by replacing repeated
+`densit.ro_dj_bulk_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_bulk` with
+`densit.ro_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device`. The shared
+`icou=-4` regression remains `45/45 near_threshold_tail` with
+`H2D/D2H=1.014/1.042 MiB`. This is real branch-local transfer/residency
+progress, not HFB-108 all-Gogny publication promotion. Evidence:
+`metadata/hfb837_icoum5_ro_only_spin_device_repair.json`.
+
+Previous D1S source-level update: HFB-834 adds a guarded `icou=-5` final QP
 bulk-publication path that preserves the full V/U/eigenvalue payload instead
 of reusing the unsafe compact/no-ak final packet. Two sub-hypotheses were
 rejected first: HFB-831 and HFB-832 both reduced D2H bytes but corrupted final
