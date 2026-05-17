@@ -2774,6 +2774,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Merge(1_C_Int, 0_C_Int, local_ro_dj_density_active)", densit)
         self.assertIn("local_ro_dj_only", bridge)
         self.assertIn("int local_ro_dj_only", kernels)
+        self.assertIn("dim3 threads(local_ro_dj_only ? 128 : 256);", kernels)
         self.assertIn("const bool skip_u_terms = (local_ro_dj_only != 0) && (switch_temp == 0) && (blocked_k0 <= 0);", densit_body)
         self.assertIn("if (skip_u_terms) {", densit_body)
         v_only_body = densit_body.split("if (skip_u_terms) {", 1)[1].split("// [RESET]", 1)[0]

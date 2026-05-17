@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 11:00 UTC
+Last updated: 2026-05-17 11:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S density-producer increment: HFB-799 removes idle-thread zero atomics
+Latest D1S no-Coulomb density-producer increment: HFB-800 narrows the CUDA
+density launch topology only inside the accepted `local_ro_dj_only` envelope.
+The normal `gpu_launch_densit` and `gpu_launch_densit_pair` paths now use 128
+threads instead of 256 when the small-D1S no-Coulomb ro-only/spin-device
+density producer is active; thermal, blocking, non-ro-only, Coulomb-Gaussian,
+and deterministic-owner validation paths retain their existing topology. Fresh
+Cr50 D1S no-Coulomb repeats remain `62/62`, row-identical to HFB-799,
+final-observable diff `3.195419e-08`, sustained GPU, and unchanged H2D/D2H
+`0.795/0.812 MiB`. The accepted repeat lowers `densit.ro_with_norm_sums` from
+HFB-799 `0.185971 s` to `0.111145 s` and total audited transfer time from
+`0.300517 s` to `0.220608 s`; versus HFB-797 this is
+`0.297975 s -> 0.111145 s` and `0.409852 s -> 0.220608 s`. The Cr50 D1S
+`icou=-4` guard, where `local_ro_dj_only` is not active, remains `45/45` and
+row-identical to HFB-799. This is real source-level density throughput progress
+but still not HFB-108 promotion: density D2H and compact CPU-field H2D remain.
+Evidence: `metadata/hfb800_ro_only_density_128_threads.json`.
+
+Previous D1S density-producer increment: HFB-799 removes idle-thread zero atomics
 from the CUDA density accumulation path. The kernel now skips the
 `ro/tau/dro/dj` atomic group when a thread's accumulator is exactly zero, and
 similarly skips the inactive-density atomic group when all of those

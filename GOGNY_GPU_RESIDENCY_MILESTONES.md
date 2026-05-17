@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-799 removes idle-thread zero atomics from the CUDA
+Latest compact update: HFB-800 narrows the CUDA density launch topology only
+inside the accepted `local_ro_dj_only` envelope. The small-D1S no-Coulomb
+ro-only/spin-device density producer now launches 128 threads instead of 256,
+while thermal, blocking, non-ro-only, Coulomb-Gaussian, and deterministic-owner
+paths keep their established topology. Cr50 D1S no-Coulomb repeat remains
+solver-clean against the HFB-778 CPU reference (`62/62`, known
+`near_threshold_tail`, final-observable diff `3.195419e-08`) and row-identical
+to HFB-799. The repeat audit lowers `densit.ro_with_norm_sums` from HFB-799
+`0.185971 s` to `0.111145 s` and total audited transfer time from
+`0.300517 s` to `0.220608 s`. The Cr50 D1S `icou=-4` guard remains clean
+(`45/45`) and row-identical to HFB-799. This is source-level no-Coulomb density
+throughput progress; density D2H and CPU-field H2D still block HFB-108.
+Evidence: `metadata/hfb800_ro_only_density_128_threads.json`.
+
+Previous compact update: HFB-799 removes idle-thread zero atomics from the CUDA
 density accumulation path. Threads whose `ro/tau/dro/dj` accumulator is exactly
 zero no longer issue the active-density atomic group, and the inactive-density
 atomic group is likewise skipped when all inactive accumulators are zero. This
