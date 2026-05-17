@@ -331,6 +331,11 @@
       "note": "Default-off small-D1S no-Coulomb scalar metadata/ALambda probe. It composes only after HFB-483/HFB-484 and skips norm-improve pn/eigenvalue D2H by using resident metadata for scalar summaries and ALambda; final reporting remains separately validated."
     },
     {
+      "pattern": "^HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER$",
+      "status": "unsafe-probe",
+      "note": "Default-off HFB-803 small-D1S no-Coulomb row-tail localization probe. It keeps QP scalar inputs resident on device but serializes static scalar and ALambda reductions in CPU order; never promotion evidence by itself."
+    },
+    {
       "pattern": "^HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET$",
       "status": "validation-opt-in",
       "note": "Default-off small-D1S no-Coulomb final-packet no-host-ak probe. It fail-closes unless HFB-479 device J is requested, composes after HFB-487 scalar metadata, and is publication evidence only when logs show no HFB479 fallback."

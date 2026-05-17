@@ -2735,6 +2735,29 @@ __global__ void k_qp_static_zero_temp_reductions(int kl, const double* d_pn_all,
     }
 }
 
+__global__ void k_qp_static_zero_temp_reductions_cpu_order(int kl, const double* d_pn_all,
+                                                           const double* d_qp_eval_all,
+                                                           double* d_out) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+
+    double sum_pn = 0.0;
+    double emin = 1.0e300;
+    double alnorm = 0.0;
+    for (int i = 0; i < kl; ++i) {
+        const double pn = d_pn_all[i];
+        const double eqp = d_qp_eval_all[i];
+        sum_pn += pn;
+        if (pn > 1.0e-4 && eqp < emin) {
+            emin = eqp;
+            alnorm = pn;
+        }
+    }
+
+    d_out[0] = sum_pn;
+    d_out[1] = emin;
+    d_out[2] = alnorm;
+}
+
 __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nth,
                                                    const double* d_pn_all,
                                                    const double* d_qp_eval_all,
@@ -5323,6 +5346,41 @@ extern "C" {
         out_vals[0] = sum_pn;
         out_vals[1] = emin;
         out_vals[2] = alnorm;
+    }
+
+    void gpu_qp_static_zero_temp_reductions_cpu_order(int kl, double* d_pn_all, double* d_qp_eval_all,
+                                                      double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        out_vals[1] = 1.0e300;
+        out_vals[2] = 0.0;
+        if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+
+        const size_t count = 3;
+        if (!gpu_qp_static_reduction_buffers(count)) return;
+        double* d_out = d_qp_static_reduction_out_cached;
+
+        k_qp_static_zero_temp_reductions_cpu_order<<<1, 1>>>(kl, d_pn_all, d_qp_eval_all, d_out);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp CPU-order reduction launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_static_reduction_out_cached, d_out,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp CPU-order reduction result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfbdiag.qp_static_zero_temp_cpu_order_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        for (int i = 0; i < 3; ++i) out_vals[i] = h_qp_static_reduction_out_cached[i];
     }
 
     void gpu_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nth,

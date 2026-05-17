@@ -943,6 +943,14 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_static_zero_temp_reductions
 
+        Subroutine gpu_qp_static_zero_temp_reductions_cpu_order(kl, d_pn_all, d_qp_eval_all, out_vals) &
+            Bind(C, Name="gpu_qp_static_zero_temp_reductions_cpu_order")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_static_zero_temp_reductions_cpu_order
+
         Subroutine gpu_qp_static_zero_temp_alambda_pair(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_vals) &
             Bind(C, Name="gpu_qp_static_zero_temp_alambda_pair")
             Use Iso_C_Binding
@@ -2158,6 +2166,20 @@ Contains
       emin = Real(out_vals(2), Kind=8)
       alnorm = Real(out_vals(3), Kind=8)
     End Subroutine gpu_qp_static_zero_temp_metadata
+
+    Subroutine gpu_qp_static_zero_temp_metadata_cpu_order(kl, d_pn_all, d_qp_eval_all, sum_pn, emin, alnorm)
+      Implicit None
+      Integer, Intent(In) :: kl
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: sum_pn, emin, alnorm
+      Real(C_Double) :: out_vals(3)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_static_zero_temp_reductions_cpu_order(Int(kl, C_Int), d_pn_all, d_qp_eval_all, out_vals)
+      sum_pn = Real(out_vals(1), Kind=8)
+      emin = Real(out_vals(2), Kind=8)
+      alnorm = Real(out_vals(3), Kind=8)
+    End Subroutine gpu_qp_static_zero_temp_metadata_cpu_order
 
     Subroutine gpu_qp_static_zero_temp_alambda_pair_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, &
          sum_pn, emin, alnorm, last_bound, next_bound)

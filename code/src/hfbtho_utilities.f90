@@ -346,6 +346,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb484_small_nocoul_fused_metadata_enabled = .False.
   Logical, Save :: hfb487_small_nocoul_scalar_metadata_initialized = .False.
   Logical, Save :: hfb487_small_nocoul_scalar_metadata_enabled = .False.
+  Logical, Save :: hfb803_small_nocoul_scalar_cpu_order_initialized = .False.
+  Logical, Save :: hfb803_small_nocoul_scalar_cpu_order_enabled = .False.
   Logical, Save :: hfb488_small_nocoul_noak_packet_initialized = .False.
   Logical, Save :: hfb488_small_nocoul_noak_packet_enabled = .False.
   Logical, Save :: hfb490_small_nocoul_norho_packet_initialized = .False.
@@ -3486,6 +3488,28 @@ Contains
     Call init_hfb487_small_nocoul_scalar_metadata()
     hfb487_small_nocoul_scalar_metadata_is_enabled = hfb487_small_nocoul_scalar_metadata_enabled
   End Function hfb487_small_nocoul_scalar_metadata_is_enabled
+  !=======================================================================
+  !> Initialize HFB-803 small-D1S scalar CPU-order device diagnostic.
+  !>
+  !> This keeps QP scalar inputs resident on device, but uses CPU-order
+  !> single-thread reductions to classify whether the no-Coulomb row-tail split
+  !> is caused by reduction order or by upstream QP scalar values.
+  !=======================================================================
+  Subroutine init_hfb803_small_nocoul_scalar_cpu_order()
+    If(hfb803_small_nocoul_scalar_cpu_order_initialized) Return
+
+    hfb803_small_nocoul_scalar_cpu_order_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER', &
+         hfb803_small_nocoul_scalar_cpu_order_enabled)
+    hfb803_small_nocoul_scalar_cpu_order_initialized = .True.
+  End Subroutine init_hfb803_small_nocoul_scalar_cpu_order
+  !=======================================================================
+  !> True only for the HFB-803 row-tail localization probe.
+  !=======================================================================
+  Logical Function hfb803_small_nocoul_scalar_cpu_order_is_enabled()
+    Call init_hfb803_small_nocoul_scalar_cpu_order()
+    hfb803_small_nocoul_scalar_cpu_order_is_enabled = hfb803_small_nocoul_scalar_cpu_order_enabled
+  End Function hfb803_small_nocoul_scalar_cpu_order_is_enabled
   !=======================================================================
   !> Initialize HFB-488 small-D1S final packet without host-ak publication
   !=======================================================================

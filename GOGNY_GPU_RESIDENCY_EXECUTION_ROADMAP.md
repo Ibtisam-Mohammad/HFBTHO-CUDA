@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 11:13 UTC
+Last updated: 2026-05-17 11:23 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest zero-temperature static-ALambda throughput increment: HFB-802 narrows
+Latest blocker-localization result: HFB-803 adds a default-off
+`HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER=1` probe that keeps the static
+zero-temperature QP scalar inputs resident on device but serializes the scalar
+metadata and ALambda path in CPU-order CUDA loops. The Cr50 D1S no-Coulomb
+opt-in run is solver-clean and final observables remain close to the CPU
+reference (`1.000000e-06`), but strict row behavior worsens to `24/62` against
+the HFB-778 CPU reference. The run is sustained-GPU with `H2D/D2H=0.623/0.608
+MiB`, but the lower wall time is not performance evidence because the
+row-rejected trajectory ends after only 24 rows. This rejects scalar reduction
+order as the HFB-108 repair and keeps the switch unsafe-probe/default-off. The
+next useful target is the upstream QP scalar/value and density/local-field
+fixed-point transaction that still forces repeated `densit.ro_with_norm_sums`
+D2H and compact field-array H2D. Evidence:
+`metadata/hfb803_scalar_cpu_order_rejection.json`.
+
+Previous zero-temperature static-ALambda throughput increment: HFB-802 narrows
 the fused one-block static-ALambda launch from a fixed 256-thread topology to
 64 threads for `kl <= 64`, 128 threads for `kl <= 128`, and 256 threads for
 larger one-block cases. The resident `pn`/QP-eigenvalue inputs, blocked-state

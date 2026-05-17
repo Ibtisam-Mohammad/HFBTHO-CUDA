@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-802 narrows the fused zero-temperature static
+Latest compact update: HFB-803 rejects scalar CPU-order reduction as the
+small-D1S no-Coulomb repair. The new
+`HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER=1` switch is default-off and
+classified as an unsafe probe: it keeps QP scalar inputs resident but evaluates
+the zero-temperature scalar metadata and ALambda path in single-thread
+CPU-order CUDA loops. Cr50 D1S no-Coulomb is solver-clean and final-observable
+close (`1.000000e-06`), but strict row behavior worsens to `24/62`, so this is
+not a promotion path and not speedup evidence. The HFB-108 blocker remains the
+upstream QP scalar/value plus density/local-field fixed-point transaction, not
+the scalar reduction order alone. Evidence:
+`metadata/hfb803_scalar_cpu_order_rejection.json`.
+
+Previous compact update: HFB-802 narrows the fused zero-temperature static
 ALambda one-block launch topology without changing its five-double packet
 contract. The wrapper now uses 64 threads for `kl <= 64`, 128 threads for
 `kl <= 128`, and keeps 256 threads for larger one-block cases. Cr50 D1S

@@ -1,0 +1,85 @@
+{
+  "id": "HFB-803",
+  "title": "Reject small-D1S no-Coulomb scalar CPU-order repair hypothesis",
+  "date_utc": "2026-05-17",
+  "classification": "default-off unsafe diagnostic; rejected as a repair or promotion path",
+  "summary": "HFB-803 adds a narrowly guarded opt-in probe that keeps the zero-temperature static QP scalar inputs resident on the device but evaluates the scalar metadata and ALambda reduction path in CPU-order single-thread CUDA loops. The Cr50 D1S no-Coulomb probe is solver-clean and final observables remain close to the CPU reference, but strict row behavior worsens from the promoted HFB-802 62/62 trajectory to 24/62. Therefore the HFB-108 blocker is not repaired by serializing the scalar metadata/ALambda reductions alone.",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90: adds default-off HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER with explicit initialization and query routine.",
+    "code/src/hfbtho_gpu_reductions.cu: adds k_qp_static_zero_temp_reductions_cpu_order and gpu_qp_static_zero_temp_reductions_cpu_order, using resident pn/eigenvalue inputs and returning the established scalar metadata packet through the audit label hfbdiag.qp_static_zero_temp_cpu_order_packet.",
+    "code/src/hfbtho_gpu_bridge.f90: exposes gpu_qp_static_zero_temp_metadata_cpu_order to the Fortran solver.",
+    "code/src/hfbtho_solver.f90: activates the probe only for device HFB, D1S, n00 <= 12, even-even zero-temperature no-Coulomb no-constraint/no-restart/no-projection cases; disables the fused one-block static-ALambda shortcut while the probe is active; calls ALambda_gpu_zero_temp(..., cpu_order=.True.).",
+    "tools/gogny_solver_env_policy.json and tools/test_gogny_solver_env_policy.py: classify the switch as unsafe-probe and require it to remain default-off."
+  ],
+  "physics_contract": {
+    "unchanged": [
+      "finite-range D1S functional and no-Coulomb input case",
+      "resident device pn and QP eigenvalue source arrays",
+      "CPU final observable comparison contract",
+      "no broad fallback or host-owned scalar substitution in the default path"
+    ],
+    "probe_semantics": [
+      "single-thread CUDA scalar loops emulate CPU accumulation order for sum_pn, lowest QP energy, and alnorm metadata",
+      "ALambda is requested through the existing CPU-order zero-temperature device path",
+      "the path is opt-in and is not included in default GPU residency evidence"
+    ]
+  },
+  "validation": {
+    "focused_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb803_small_nocoul_scalar_cpu_order_is_default_off_unsafe_probe",
+      "result": "OK",
+      "elapsed": "0:00.35",
+      "maxrss_kb": 32484
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "207 tests OK",
+      "elapsed": "0:02.13",
+      "maxrss_kb": 25724
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "success",
+      "elapsed": "1:22.22",
+      "maxrss_kb": 675192,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_d1s_n08_nocoul_data_opt_in_probe": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb803_scalar_cpu_order_probe_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb803_scalar_cpu_order_probe_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": "ended_without_errors",
+      "elapsed_sec": 5.2,
+      "functional": "D1S",
+      "variant": "even-even+zero-temp+no-coulomb",
+      "rows": "24/62",
+      "row_status": "rows_mismatch:current=24,reference=62",
+      "current_energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0,
+      "final_observable_diff_vs_cpu": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 78.9,
+      "gpu_mean_util_pct": 51.5,
+      "gpu_max_util_pct": 79,
+      "gpu_mem_mib_range": "2435..3255",
+      "gpu_mem_delta_mib": 820,
+      "gpu_burst_count": 3,
+      "h2d_mib": 0.623,
+      "d2h_mib": 0.608,
+      "transfer_time_sec": 0.340695,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums: 23 calls, 0.562 MiB, 0.075150 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device: 23 calls, 0.562 MiB, 0.002000 s",
+        "D2H hfbdiag.qp_alambda_zero_temp_cpu_order_packet: 484 calls, 0.007 MiB, 0.188404 s",
+        "D2H hfbdiag.qp_static_zero_temp_cpu_order_packet: 217 calls, 0.005 MiB, 0.015079 s",
+        "D2H hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet: 217 calls, 0.003 MiB, 0.015357 s"
+      ],
+      "no_error_marker_scan": "clean for fatal/CUDA/cuSOLVER/cuBLAS/NaN/stop",
+      "interpretation": "The short elapsed time is not a speedup claim; the probe follows a different, row-rejected trajectory and stops after only 24 rows."
+    }
+  },
+  "publication_assessment": "Rejected for publication promotion and for default residency. The final observable agreement is insufficient because the strict row trajectory is worse than the HFB-802 baseline. This confirms that the small-D1S no-Coulomb blocker is not simply scalar reduction order in the static metadata/ALambda path.",
+  "next_target": "Stop tuning scalar reduction order for HFB-108. The next source-level target is the upstream QP scalar/value and density/local-field fixed-point transaction: identify the first producer that forces repeated densit.ro_with_norm_sums D2H plus compact field-array H2D, then make that transaction coherently device-owned without CPU field substitution or row-tail fallback."
+}

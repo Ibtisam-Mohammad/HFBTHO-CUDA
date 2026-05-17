@@ -3192,6 +3192,7 @@ Contains
 	                                           hfb483_small_nocoul_final_brin_d2d_is_enabled, &
 	                                           hfb484_small_nocoul_fused_metadata_is_enabled, &
 	                                           hfb487_small_nocoul_scalar_metadata_is_enabled, &
+	                                           hfb803_small_nocoul_scalar_cpu_order_is_enabled, &
 	                                           hfb488_small_nocoul_noak_packet_is_enabled, &
 	                                           hfb490_small_nocoul_norho_packet_is_enabled, &
 	                                           hfb655_small_nocoul_final_packet_default_is_enabled, &
@@ -3361,6 +3362,7 @@ Contains
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
     Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active, &
                hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active, &
+               hfb803_small_nocoul_scalar_cpu_order_active, &
                hfb745_force_family_scalar_host_packet_bulk_active, hfb745_force_family_scalar_host_packet_bulk_ready, &
                hfb746_force_family_scalar_pair_bulk_active, hfb747_force_family_final_packet_active, &
                hfb748_force_family_device_scalar_norm_active, hfb748_force_family_device_scalar_norm_pass, &
@@ -4137,6 +4139,20 @@ Contains
             'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
             'trajectory_probe=', hfb742_force_family_trajectory_probe_is_enabled(), &
             'scalar_cpu_order=', hfb743_force_family_scalar_cpu_order_is_enabled(), &
+            'takeover=', takeover_enabled, 'qp_sync=', qpvec_device_sync_enabled, &
+            'use_device=', use_device_hfb_build
+       Call Flush(6)
+    End If
+    hfb803_small_nocoul_scalar_cpu_order_active = use_device_hfb_build .And. (icanon == 0) .And. &
+         hfb803_small_nocoul_scalar_cpu_order_is_enabled() .And. &
+         finite_range .And. (Trim(skyrme) == 'D1S') .And. (n00 <= 12) .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    If(hfb803_small_nocoul_scalar_cpu_order_active .And. gogny_residency_trace_enabled_local) Then
+       Write(*,'(a,4(a,i0,1x),4(a,l1,1x))') '[HFB803_SMALL_NOCOUL_SCALAR_CPU_ORDER]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+            'scalar_cpu_order=', hfb803_small_nocoul_scalar_cpu_order_is_enabled(), &
             'takeover=', takeover_enabled, 'qp_sync=', qpvec_device_sync_enabled, &
             'use_device=', use_device_hfb_build
        Call Flush(6)
@@ -9401,6 +9417,7 @@ Contains
 		               (.Not. switch_on_temperature) .And. (iparenti(it) == 0) .And. &
 		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
 		               (.Not. hfb743_force_family_scalar_cpu_order_active) .And. &
+		               (.Not. hfb803_small_nocoul_scalar_cpu_order_active) .And. &
 		               (.Not. hfb748_force_family_device_scalar_norm_pass) .And. &
 		               (.Not. hfb758_force_family_final_norm_scalar_metadata_pass) .And. &
 		               (.Not. hfb759_force_family_active_scalar_metadata_pass) .And. &
@@ -9435,7 +9452,11 @@ Contains
 	                hfb752_force_family_static_alambda_pair_bulk_pass = (ntz > 0_ipr) .And. &
 	                     (ntz < kl) .And. (ntz + 1_ipr <= 128_ipr)
 	             End If
-	             If(hfb752_force_family_static_alambda_pair_bulk_pass) Then
+	             If(hfb803_small_nocoul_scalar_cpu_order_active) Then
+	                Call gpu_qp_static_zero_temp_metadata_cpu_order(kl, d_qp_pn_active, d_qp_eval_active, &
+	                     gpu_sum_pn, gpu_emin, gpu_alnorm)
+	                Call ALambda_gpu_zero_temp(al, it, kl, al_ref_hfb, d_qp_pn_active, d_qp_eval_active, 0_ipr, .True.)
+	             Else If(hfb752_force_family_static_alambda_pair_bulk_pass) Then
 	                Call gpu_qp_static_zero_temp_alambda_pair_metadata(kl, al_ref_hfb, ntz, &
 	                     d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm, &
 	                     hfb752_e_ntz, hfb752_e_ntz_next)
