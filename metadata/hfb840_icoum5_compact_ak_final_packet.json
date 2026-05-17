@@ -1,0 +1,124 @@
+{
+  "id": "HFB-840",
+  "created_utc": "2026-05-17T19:08:44Z",
+  "title": "Compact-AK final packet takeover for guarded Cr50 D1S icou=-5",
+  "status": "accepted source-default final QP transfer reduction for the guarded small-D1S icou=-5 envelope",
+  "claim_scope": {
+    "force": "D1S",
+    "coulomb": "Coulomb-Gaussian icou=-5",
+    "basis": "basis == 1 and n00 <= 12",
+    "validated_case": "cr50_d1s_n08_icou_m5",
+    "shared_regression": "cr50_d1s_n08_icou_m4",
+    "excluded": [
+      "icou=-3/-2/-1",
+      "finite-temperature",
+      "blocking",
+      "projection",
+      "canonical-wavefunction mode",
+      "pairing regularization",
+      "READ/WEL",
+      "collective inertia",
+      "fission fragments",
+      "broad negative-Coulomb publication promotion"
+    ]
+  },
+  "implementation": {
+    "approach": "Route the guarded small-D1S icou=-5 final/reporting canonical path through the compact AK final packet instead of publishing the full final V/U/eigenvalue payload to host.",
+    "physics_contract": "The final QP columns are not needed for this envelope when resident rk/ak are authoritative and final <Jx^2> is computed from reconstructed rk/ak. Norm-improve scalar metadata stays device-owned, avoiding the rejected scalar fallback that recreated many tiny hfbdiag.qp_vu_eval transfers.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_multipole_moments.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "key_guards": [
+      "finite_range and Trim(skyrme) == 'D1S'",
+      "coulomb_gaussian and icou == -5",
+      "n00 <= 12",
+      "not switch_on_temperature",
+      "not wel_file_read_attempted",
+      "numberCons == 0",
+      "not Any(nkblo_INI /= 0)",
+      "not projection_like_runtime",
+      "not canonical_wavefunctions",
+      "not DO_FITT",
+      "not collective_inertia",
+      "not fission_fragments"
+    ]
+  },
+  "build_and_static_validation": {
+    "diff_check": "git diff --check -> clean",
+    "build": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu -> elapsed=1:15.44 maxrss_kb=683512",
+    "hfbtho_gpu_sha256": "98497fbcfb43d833dffa764d0ee386d168775be71005092bf9b29ec0d68c13b6",
+    "policy": "python3 tools/test_gogny_solver_env_policy.py -> 216/216 OK in 2.256s",
+    "hygiene": "python3 tools/test_gogny_validation_hygiene.py -> 26/26 OK in 4.514s",
+    "default_path_regression": "python3 tools/test_gogny_default_path_regression.py is not usable as a green signal in this workspace: 26 reference-root checks fail because historical CPU roots are absent.",
+    "known_warning": "hfbtho_gpu_kernels.cu(2458): warning #177-D variable iz_abdc was declared but never referenced"
+  },
+  "baseline_before_change": {
+    "run": "audit_runs/hfb838_icoum5_final_ro_only_spin_device_20260517/gpu-audit/cr50_d1s_n08_icou_m5",
+    "rows": "29/29 exact_rows=29",
+    "gpu": "sustained active=100.0% active10=83.3% mean=53.8% max=81% mem=3121-4060MiB",
+    "energy_diff": "0",
+    "final_observable_diff": "3.441301e-10",
+    "transfers": "H2D=0.727MiB D2H=1.675MiB transfer_time=0.200402s",
+    "top_transfers": [
+      "D2H hfbdiag.qp_vu_eval_bulk 23x 0.907 MiB",
+      "D2H densit.ro_with_norm_sums 29x 0.709 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 28x 0.684 MiB"
+    ]
+  },
+  "rejected_subhypothesis": {
+    "id": "HFB-839",
+    "run": "audit_runs/hfb839_icoum5_compact_ak_final_j_20260517/gpu-audit/cr50_d1s_n08_icou_m5",
+    "result": "physics rows and final observables were clean, but missing scalar-metadata ownership caused the norm-improve path to fall back to repeated scalar hfbdiag.qp_vu_eval copies.",
+    "rows": "29/29 exact_rows=29",
+    "final_observable_diff": "3.371838e-09",
+    "transfers": "H2D=0.727MiB D2H=1.659MiB transfer_time=0.218254s",
+    "rejection_reason": "D2H hfbdiag.qp_vu_eval 365x 0.828 MiB replaced the previous bulk packet rather than removing the CPU boundary."
+  },
+  "accepted_validation": {
+    "icou_m5": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --output-root audit_runs/hfb840_icoum5_compact_ak_metadata_j_20260517 --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --timeout-sec 180",
+      "solver": "status=0 ended_without_errors elapsed=5.2s",
+      "rows": "29/29 exact_rows=29",
+      "gpu": "bursty active=83.3% active10=66.7% mean=50.8% max=77% mem=2786-3725MiB burst_count=1 longest_idle=2",
+      "energy_diff": "0",
+      "final_observable_diff": "3.371724e-09",
+      "transfers": "H2D=0.727MiB D2H=0.831MiB transfer_time=0.186917s",
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 29x 0.709 MiB 0.093515s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 28x 0.684 MiB 0.004000s",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.062 MiB"
+      ],
+      "remaining_qp_eval_tail": "Only eight zero-MiB hfbdiag.qp_vu_eval tail copies remain: two 80-byte and two 24-byte copies per isospin at run.log lines 623-626 and 648-651.",
+      "error_scan": "rg CUDA Error|fatal|NaN|CUSOLVER|cuSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN|HFB479_J_DEVICE_RKAK_FALLBACK over accepted icou=-5 and icou=-4 roots returned no matches."
+    },
+    "icou_m4_regression": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --output-root audit_runs/hfb840_icoum4_regression_20260517 --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --timeout-sec 180",
+      "solver": "status=0 ended_without_errors elapsed=8.9s",
+      "rows": "45/45 near_threshold_tail",
+      "gpu": "sustained active=88.9% active10=88.9% mean=67.9% max=83% mem=2786-3725MiB burst_count=1 longest_idle=1",
+      "energy_diff": "0",
+      "final_observable_diff": "1.000000e-06",
+      "transfers": "H2D=1.014MiB D2H=1.042MiB transfer_time=0.269164s",
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x 0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x 0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.056 MiB"
+      ],
+      "error_scan": "no fatal/CUDA/cuSOLVER/NaN/GPU_WARN/HFB479 fallback markers in accepted root"
+    }
+  },
+  "interpretation": {
+    "progress": "Real final/reporting residency progress for the guarded icou=-5 path: the 0.907 MiB hfbdiag.qp_vu_eval_bulk transfer is removed without losing row parity or final <Jx^2> reporting.",
+    "transfer_delta_vs_hfb838": "D2H drops from 1.675 MiB to 0.831 MiB, a 0.844 MiB reduction. Total transfer drops from 2.402 MiB to 1.558 MiB; H2D remains 0.727 MiB.",
+    "scientific_caveat": "This is not all-Gogny publication promotion. The method is guarded to even-even zero-temperature small D1S icou=-5 with no constraints/projection/blocking/READ-WEL, and the run remains bursty because density/field CPU boundaries still dominate.",
+    "remaining_hotspots": [
+      "D2H densit.ro_with_norm_sums remains repeated 29x at 0.709 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device remains repeated 28x at 0.684 MiB",
+      "D2H hfbdiag.small_final_packet_bulk remains 2x at 0.062 MiB",
+      "Tiny hfbdiag.qp_vu_eval tail copies remain but are no longer a material byte hotspot"
+    ],
+    "next_source_target": "Move or eliminate the repeated density/field CPU boundary for the guarded icou=-5 path by identifying the first host consumer of densit.ro_with_norm_sums and state.field_arrays_d1s_compact_no_pair_vnvp_spin_device."
+  }
+}

@@ -453,6 +453,12 @@ Contains
     End If
 	    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
 	         (icou == -4) .And. hfb336_coulgauss_icoum4_resident_is_enabled()) j_from_rkak = .True.
+    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
+         (icou == -5) .And. (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (.Not. canonical_wavefunctions)) j_from_rkak = .True.
     If(finite_range .And. (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. &
          (icou == 2) .And. hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
          hfb288_icou2_field_takeover_is_enabled() .And. hfb289_icou2_coulomb_cache_is_enabled() .And. &

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 18:51 UTC
+Last updated: 2026-05-17 19:08 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-838 extends the guarded `icou=-5`
+Latest D1S source-level update: HFB-840 removes the guarded small-D1S
+`icou=-5` final/reporting full-QP publication by routing final canonical
+output through the compact AK packet and computing final `<Jx^2>` from
+resident reconstructed `rk/ak`. The accepted path is deliberately narrower
+than all-Gogny promotion: even-even, zero-temperature, D1S, Coulomb-Gaussian
+`icou=-5`, `n00 <= 12`, no READ/WEL, no constraints, no projection, no
+canonical-wavefunction mode, no collective inertia, and no fission fragments.
+Validation: GPU rebuild passes in `1:15.44`, policy is `216/216`, validation
+hygiene is `26/26`, Cr50 D1S `icou=-5` stays exact at `29/29` with
+final-observable diff `3.371724e-09`, no fatal/CUDA/cuSOLVER/NaN/GPU_WARN or
+HFB479 fallback markers, and `H2D/D2H=0.727/0.831 MiB`. This removes HFB-838's
+`D2H:hfbdiag.qp_vu_eval_bulk 23x/0.907 MiB`; only eight zero-MiB tail
+`hfbdiag.qp_vu_eval` copies remain. The rejected HFB-839 sub-hypothesis had
+correct rows but recreated `D2H:hfbdiag.qp_vu_eval 365x/0.828 MiB`, so it is
+not residency progress. The shared Cr50 `icou=-4` regression remains
+`45/45 near_threshold_tail` with `H2D/D2H=1.014/1.042 MiB`. Current HFB-108
+blockers are now the repeated `D2H:densit.ro_with_norm_sums 29x/0.709 MiB`
+and `H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device` at
+`28x/0.684 MiB` CPU boundaries. Evidence:
+`metadata/hfb840_icoum5_compact_ak_final_packet.json`.
+
+Previous D1S source-level update: HFB-838 extends the guarded `icou=-5`
 ro-only spin-device density mirror from non-final rows to final/reporting
 `expect` as well. The no-Coulomb ro-only guard remains non-final-only; this
 change is restricted to the row-exact Coulomb-Gaussian `icou=-5` envelope and

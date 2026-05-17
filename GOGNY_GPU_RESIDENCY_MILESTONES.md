@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S source-level update: HFB-838 extends the guarded `icou=-5`
+Latest D1S source-level update: HFB-840 routes the guarded small-D1S
+`icou=-5` final/reporting canonical path through the compact AK final packet
+instead of publishing the full final V/U/eigenvalue payload. The accepted
+version also keeps norm-improve scalar metadata on device and computes final
+`<Jx^2>` from reconstructed resident `rk/ak`, avoiding the rejected HFB-839
+fallback that replaced the old bulk copy with `365x` scalar `hfbdiag.qp_vu_eval`
+copies. Validation: GPU rebuild passes in `1:15.44`, full policy is `216/216`,
+validation hygiene is `26/26`, Cr50 D1S `icou=-5` remains exact at `29/29`
+with final-observable diff `3.371724e-09`, and the shared Cr50 `icou=-4`
+regression remains `45/45 near_threshold_tail`. The accepted `icou=-5` D2H
+drops from HFB-838 `1.675 MiB` to `0.831 MiB` by removing
+`hfbdiag.qp_vu_eval_bulk 23x/0.907 MiB`; remaining top transfers are
+`densit.ro_with_norm_sums 29x/0.709 MiB` and
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 28x/0.684 MiB`.
+Evidence: `metadata/hfb840_icoum5_compact_ak_final_packet.json`.
+
+Previous D1S source-level update: HFB-838 extends the guarded `icou=-5`
 ro-only spin-device density mirror to final/reporting `expect`, while keeping
 the no-Coulomb ro-only path non-final-only. Final/reporting spin-orbit
 components continue to come from resident GPU local-EDF scalars, so host `dj`

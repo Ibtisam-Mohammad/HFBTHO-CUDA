@@ -519,6 +519,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("state.field_arrays_d1s_compact_no_pair_vnvp_spin_device", (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
 
+    def test_hfb840_icoum5_final_packet_uses_compact_ak_and_rkak_j(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("small_final_icoum5_compact_ak_packet_chain = (icou == -5) .And. coulomb_gaussian .And. &", solver)
+        self.assertIn("small_final_icoum5_compact_ak_packet_chain .Or. &", solver)
+        self.assertIn("small_final_nocoul_packet_default_chain .Or. &", solver)
+        self.assertIn("small_final_icoum5_compact_ak_packet_chain) .And. &", solver)
+        self.assertIn("(.Not. small_final_icoum5_compact_ak_packet_chain)", solver)
+        self.assertIn("coulomb_gaussian .And. (icou == -5) .And. (n00 <= 12) .And. &", solver)
+        self.assertIn("(icou == -5) .And. (n00 <= 12) .And. (.Not. switch_on_temperature)", multipole)
+        self.assertIn("(.Not. canonical_wavefunctions)) j_from_rkak = .True.", multipole)
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1080,7 +1093,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_nocoul_metadata_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
         self.assertIn("small_final_icou2_metadata_chain = &", hfbdiag)
         self.assertIn("(small_final_nocoul_metadata_chain .Or. small_final_icoum4_metadata_chain .Or. &", hfbdiag)
-        self.assertIn("small_final_icou2_metadata_chain) .And. &", hfbdiag)
+        self.assertIn("small_final_icou2_metadata_chain .Or. small_final_icoum5_compact_ak_packet_chain) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &", hfbdiag)
         self.assertIn("hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &", hfbdiag)
 
@@ -1398,7 +1411,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain", hfbdiag)
         self.assertIn("small_final_icou2_metadata_chain = &\n\t\t\t            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain", hfbdiag)
         self.assertIn("small_final_icoum4_device_chain .Or. &", hfbdiag)
-        self.assertIn("small_final_icou2_packet_chain) .And. &", hfbdiag)
+        self.assertIn("small_final_icou2_packet_chain .Or. &", hfbdiag)
+        self.assertIn("small_final_icoum5_compact_ak_packet_chain) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &", hfbdiag)
 
