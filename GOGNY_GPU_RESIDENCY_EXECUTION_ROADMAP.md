@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 16:59 UTC
+Last updated: 2026-05-17 17:19 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level D1S cleanup: HFB-824 narrows the source-default D1S
+Latest D1S boundary update: HFB-825 repairs CUDA reduction-side transfer
+accounting and classifies a one-iteration `icou=-4` spin-device field-packet
+probe. The accounting repair makes C-side density mirror copies update the
+same per-iteration/cumulative counters as Fortran and kernel memcpy wrappers:
+Cr50 iteration 12 now reports `D2H=51784 bytes`, including the `51232` byte
+`densit.ro_dj_bulk_with_norm_sums` transfer that was previously printed but
+absent from iteration totals. The new
+`HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK=1` probe is default-off and
+exact-iteration only. At `HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START=31`,
+Cr50 D1S `icou=-4` remains `45/45 near_threshold_tail` with final-observable
+diff `1.000000e-06` and H2D drops from source-default `1.039 MiB` to
+`1.014 MiB` by replacing one `state.field_arrays_d1s_compact_no_pair_bulk`
+packet with one `state.field_arrays_d1s_compact_no_pair_vnvp_spin_device`
+packet. Pb208 Coulomb exact also remains `39/39` with final-observable diff
+`1.227818e-11` and the same 19+1 field-packet split. Exact iteration 30 is
+rejected (`48/45` Cr50 rows), and HFB-737 already rejected broad two-column
+`icou=-4` spin-device unpack, so HFB-825 is comparator evidence only, not
+source-default residency promotion. The dominant blocker remains the repeated
+`densit.ro_dj_bulk_with_norm_sums` D2H plus CPU-authoritative field H2D
+boundary. Evidence: `metadata/hfb825_icoum4_late_spin_audit_boundary.json`.
+
+Previous source-level D1S cleanup: HFB-824 narrows the source-default D1S
 `icou=-4` final canonical packet without repeating the HFB-615 mistake. The
 accepted path skips the host `ak` payload only for non-vanishing `nd >= 3`
 blocks with resident device `rk/ak` ready; `nd < 3` tiny blocks keep the

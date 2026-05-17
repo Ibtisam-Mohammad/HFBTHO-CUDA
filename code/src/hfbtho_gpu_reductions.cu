@@ -8,6 +8,8 @@
 #include <string.h>
 #include <float.h>
 
+extern "C" void gpu_transfer_audit_record_c(int direction_code, long long nbytes, double seconds);
+
 static double* d_last_bound_enb_cached = nullptr;
 static size_t d_last_bound_enb_size_cached = 0;
 static double* h_last_bound_enb_cached = nullptr;
@@ -602,6 +604,8 @@ static double gpu_audit_seconds_now_c() {
 static void gpu_transfer_audit_print_c(const char* direction, const char* label,
                                        size_t nbytes, double seconds) {
     if (!gpu_transfer_audit_enabled_c()) return;
+    const int direction_code = (direction != nullptr && strcmp(direction, "H2D") == 0) ? 1 : 2;
+    gpu_transfer_audit_record_c(direction_code, (long long)nbytes, seconds);
     printf("[GPU_AUDIT] %s %s %zu bytes %10.6f s\n", direction, label, nbytes, seconds);
     fflush(stdout);
 }

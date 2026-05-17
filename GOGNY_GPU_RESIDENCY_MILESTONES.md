@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest D1S residency update: HFB-824 narrows the source-default D1S `icou=-4`
+Latest D1S boundary update: HFB-825 fixes a telemetry blind spot in CUDA
+reduction-side transfers and adds a default-off, exact-iteration `icou=-4`
+spin-device field-packet probe. The accounting fix makes the hot density mirror
+appear in iteration totals; Cr50 iteration 12 now reports `D2H=51784 bytes`
+including the `51232` byte `densit.ro_dj_bulk_with_norm_sums` copy. The
+HFB-825 probe at exact iteration 31 is row-clean for Cr50 (`45/45
+near_threshold_tail`, final-observable diff `1.000000e-06`) and Pb208
+(`39/39`, final-observable diff `1.227818e-11`), replacing one 4-column field
+packet with one 2-column spin-device packet and reducing Cr50 H2D from
+`1.039` to `1.014 MiB`. Exact iteration 30 is rejected (`48/45` Cr50 rows), so
+this remains validation-only evidence rather than a source-default promotion.
+Evidence: `metadata/hfb825_icoum4_late_spin_audit_boundary.json`.
+
+Previous D1S residency update: HFB-824 narrows the source-default D1S `icou=-4`
 final canonical packet only for `nd >= 3` non-vanishing blocks where resident
 device `rk/ak` is already authoritative. The final packet now uses mode 2
 (`nd*nd + 7*nd`) for those large blocks and keeps `nd < 3` tiny blocks on the

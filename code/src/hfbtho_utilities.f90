@@ -407,6 +407,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb564_d1s_no_pair_field_bulk_enabled = .False.
   Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_initialized = .False.
   Logical, Save :: hfb653_d1s_spin_orbit_device_unpack_enabled = .False.
+  Logical, Save :: hfb825_icoum4_late_spin_device_unpack_initialized = .False.
+  Logical, Save :: hfb825_icoum4_late_spin_device_unpack_enabled = .False.
+  Integer(ipr), Save :: hfb825_icoum4_late_spin_device_start = Huge(0_ipr)
   Logical, Save :: hfb659_d1s_ro_only_spin_device_initialized = .False.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .True.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_initialized = .False.
@@ -4184,6 +4187,36 @@ Contains
     Call init_hfb653_d1s_spin_orbit_device_unpack()
     hfb653_d1s_spin_orbit_device_unpack_is_enabled = hfb653_d1s_spin_orbit_device_unpack_enabled
   End Function hfb653_d1s_spin_orbit_device_unpack_is_enabled
+  !=======================================================================
+  !> Initialize HFB-825 late icou=-4 spin-orbit device-unpack probe.
+  !>
+  !> HFB-737 rejected broad Coulomb-Gaussian two-column spin unpack because it
+  !> perturbed strict rows. This validation-only gate lets us test only late
+  !> CPU-tail packets without changing source-default physics.
+  !=======================================================================
+  Subroutine init_hfb825_icoum4_late_spin_device_unpack()
+    If(hfb825_icoum4_late_spin_device_unpack_initialized) Return
+
+    hfb825_icoum4_late_spin_device_unpack_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK', &
+         hfb825_icoum4_late_spin_device_unpack_enabled)
+    hfb825_icoum4_late_spin_device_start = 31_ipr
+    Call load_rkak_golden_integer_env('HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START', &
+         hfb825_icoum4_late_spin_device_start)
+    If(hfb825_icoum4_late_spin_device_start < 1) hfb825_icoum4_late_spin_device_start = Huge(0_ipr)
+    hfb825_icoum4_late_spin_device_unpack_initialized = .True.
+  End Subroutine init_hfb825_icoum4_late_spin_device_unpack
+  !=======================================================================
+  !> True when the HFB-825 validation probe may halve one late icou=-4 spin H2D.
+  !=======================================================================
+  Logical Function hfb825_icoum4_late_spin_device_unpack_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb825_icoum4_late_spin_device_unpack()
+    hfb825_icoum4_late_spin_device_unpack_active = &
+         hfb825_icoum4_late_spin_device_unpack_enabled .And. &
+         (iteration == hfb825_icoum4_late_spin_device_start)
+  End Function hfb825_icoum4_late_spin_device_unpack_active
   !=======================================================================
   !> Initialize HFB-659 D1S no-Coulomb ro-only CPU mirror probe.
   !>

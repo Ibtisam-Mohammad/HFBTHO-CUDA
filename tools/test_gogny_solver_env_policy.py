@@ -441,6 +441,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled()", gpu_state)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
+    def test_hfb825_icoum4_late_spin_device_unpack_is_validation_only(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK")
+        }
+        start_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START")
+        }
+
+        self.assertIn("HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK", utilities)
+        self.assertIn("HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START", utilities)
+        self.assertIn("hfb825_icoum4_late_spin_device_unpack_enabled = .False.", utilities)
+        self.assertIn("hfb825_icoum4_late_spin_device_start = 31_ipr", utilities)
+        self.assertIn("(iteration == hfb825_icoum4_late_spin_device_start)", utilities)
+        self.assertIn("HFB-737 rejected broad Coulomb-Gaussian two-column spin unpack", utilities)
+        self.assertIn("hfb825_icoum4_late_spin_device_unpack_active(iiter)", solver)
+        self.assertIn("coulomb_gaussian .And. (icou == -4)", solver)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertEqual(start_statuses, {"validation-opt-in"})
+
     def test_hfb659_d1s_ro_only_spin_device_is_source_default_and_repairs_central_spin(self) -> None:
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1455,12 +1478,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_c_cuda_transfer_audit_updates_iteration_counters(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn('Bind(C, Name="gpu_transfer_audit_record_c")', utilities)
         self.assertIn("gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + audit_bytes", utilities)
         self.assertIn("gpu_transfer_iter_d2h_bytes = gpu_transfer_iter_d2h_bytes + audit_bytes", utilities)
         self.assertIn('extern "C" void gpu_transfer_audit_record_c', kernels)
         self.assertIn("gpu_transfer_audit_record_c(direction_code", kernels)
         self.assertIn('strcmp(direction, "H2D") == 0', kernels)
+        self.assertIn('extern "C" void gpu_transfer_audit_record_c', reductions)
+        self.assertIn("gpu_transfer_audit_record_c(direction_code", reductions)
 
     def test_qp_structure_metadata_reuses_identical_isospin_structure_on_device(self) -> None:
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")

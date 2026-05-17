@@ -201,6 +201,11 @@
       "note": "HFB-653 source-default D1S no-Coulomb no-pair field upload reduction; keeps CPU vn/vp authority but reconstructs algebraic vsn/vsp from resident density and CrdJ on device, with env opt-out restoring the HFB-564 four-array packet. D1S icou=-4 remains on HFB-564 to preserve strict-row validation."
     },
     {
+      "pattern": "^HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_(UNPACK|START)$",
+      "status": "validation-opt-in",
+      "note": "HFB-825 default-off D1S icou=-4 late-tail spin-device unpack probe. HFB-737 rejected broad two-column Coulomb-Gaussian spin unpack, so this switch is for bounded row-safety sweeps only and must not be campaign-emitted as production residency evidence without CPU/GPU validation."
+    },
+    {
       "pattern": "^HFBTHO_HFB659_D1S_RO_ONLY_SPIN_DEVICE$",
       "status": "production-or-runner-mode",
       "note": "HFB-672 source-default D1S no-Coulomb ro-only/spin-device density mirror; isolated HFB659 preserves Cr50 no-Coulomb row-count parity while changing densit.ro_dj_bulk D2H into the smaller densit.ro packet. Explicit env remains available as an override."

@@ -1,0 +1,177 @@
+{
+  "id": "HFB-825",
+  "title": "Classify one-iteration icou=-4 late spin-device unpack and repair C-side transfer accounting",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "be50b193722dce83f8f3a3dd056f9a07f62ff6ea",
+  "classification": "accepted audit-accounting repair plus validation-only late-spin boundary evidence; not source-default promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "CUDA reduction-side GPU_AUDIT print helper now calls gpu_transfer_audit_record_c so density mirror and reduction packet copies update the same iteration/cumulative counters as kernel memcpy wrappers."
+    },
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Adds default-off HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK with exact-iteration HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START, defaulting to iteration 31."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Allows the compact D1S icou=-4 no-pair field sync to use the existing two-column vn/vp spin-device unpack only when the HFB-825 exact-iteration validation gate is enabled."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies the HFB-825 switch and exact-iteration selector as validation-opt-in only."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds structural coverage for HFB-825 default-off status, exact-iteration behavior, icou=-4 guard, and reduction-side C transfer accounting."
+    }
+  ],
+  "physics_scope": {
+    "applies_to": "small zero-temperature D1S icou=-4 Coulomb-Gaussian compact no-pair CPU-field H2D packets when explicitly opted in",
+    "unchanged_by_default": [
+      "source-default D1S icou=-4 physics path",
+      "CPU field authority for accepted production runs",
+      "density mirror payload",
+      "Broyden trajectory",
+      "finite-range and Coulomb-Gaussian field formulas"
+    ],
+    "reason_not_promoted": "The safe window is one exact late iteration. Exact iteration 30 already changes Cr50 strict row behavior, and HFB-737 had rejected broad two-column spin-device unpack, so this is not robust enough for source-default publication evidence."
+  },
+  "validation": {
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    "focused_policy": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb825_icoum4_late_spin_device_unpack_is_validation_only",
+      "status": "pass",
+      "tests": "1/1",
+      "wall_time": "0:00.15"
+    },
+    "policy_suite": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "pass",
+      "tests": "212/212",
+      "wall_time": "0:02.31"
+    },
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_time": "1:05.39",
+      "max_rss_kb": 684512
+    },
+    "source_default_cr50_icoum4": {
+      "root": "audit_runs/hfb825_cr50_default_final_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 9.4,
+      "wall_time": "0:11.50",
+      "max_rss_kb": 377020,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 65.2,
+      "gpu_max_util_pct": 83.0,
+      "gpu_memory_mib": "3244..4183",
+      "transfer_h2d_mib": 1.039,
+      "transfer_d2h_mib": 1.066,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:1.0MiB/20x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:1.0MiB/20x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "audit_accounting_check": "Iteration 12 now reports H2D=51200 bytes and D2H=51784 bytes, including the 51232-byte densit.ro_dj_bulk_with_norm_sums C-side D2H transfer that was previously printed but absent from iteration counters."
+    },
+    "accepted_probe_cr50_exact31": {
+      "root": "audit_runs/hfb825_cr50_exact31_final_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "env": {
+        "HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK": "1",
+        "HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START": "31"
+      },
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 9.6,
+      "wall_time": "0:11.34",
+      "max_rss_kb": 376768,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail",
+      "energy_diff": 9.99999997475e-07,
+      "final_observable_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 66.8,
+      "gpu_max_util_pct": 84.0,
+      "gpu_memory_mib": "3244..4183",
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.067,
+      "field_packet_change": [
+        "state.field_arrays_d1s_compact_no_pair_bulk drops from 20x/0.977 MiB to 19x/0.928 MiB",
+        "state.field_arrays_d1s_compact_no_pair_vnvp_spin_device appears as 1x/0.024 MiB"
+      ],
+      "interpretation": "One late CPU-field spin packet can be reduced without changing accepted Cr50 final observables or rows, but this remains opt-in because the adjacent iteration is row-sensitive."
+    },
+    "accepted_probe_pb208_exact31": {
+      "root": "audit_runs/hfb825_pb208_exact31_final_20260517",
+      "reference_root": "audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny",
+      "env": {
+        "HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK": "1",
+        "HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START": "31"
+      },
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 16.9,
+      "wall_time": "0:18.50",
+      "max_rss_kb": 487896,
+      "rows": "39/39",
+      "rows_status": "0",
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.227818e-11,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 72.6,
+      "gpu_max_util_pct": 99.0,
+      "gpu_memory_mib": "3244..4973",
+      "transfer_h2d_mib": 1.248,
+      "transfer_d2h_mib": 1.247,
+      "field_packet_change": [
+        "state.field_arrays_d1s_compact_no_pair_bulk drops from 20x/0.977 MiB to 19x/0.928 MiB",
+        "state.field_arrays_d1s_compact_no_pair_vnvp_spin_device appears as 1x/0.024 MiB"
+      ]
+    },
+    "rejected_probe_cr50_exact30": {
+      "root": "audit_runs/hfb825_cr50_exact30_discriminator_20260517",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "env": {
+        "HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK": "1",
+        "HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START": "30"
+      },
+      "status": "ended_without_errors",
+      "solver_elapsed_sec": 10.4,
+      "wall_time": "0:10.84",
+      "max_rss_kb": 373192,
+      "rows": "48/45",
+      "rows_status": "near_threshold_tail",
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.335059e-08,
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.070,
+      "decision": "Rejected for promotion because moving the exact one-packet spin-device unpack one iteration earlier changes strict row behavior."
+    },
+    "fatal_scan": {
+      "command": "rg -i \"GPU_ERROR|GPU_FATAL|CUDA Error|fatal|nan|infinity|SIGSEGV|cuSOLVER|Traceback|STOP\" audit_runs/hfb825_cr50_default_final_20260517 audit_runs/hfb825_cr50_exact31_final_20260517 audit_runs/hfb825_pb208_exact31_final_20260517 audit_runs/hfb825_cr50_exact30_discriminator_20260517",
+      "status": "no matches"
+    }
+  },
+  "performance_interpretation": {
+    "accepted_default_progress": "Transfer audit iteration/cumulative counters now include CUDA reduction-side copies, making density-boundary timing evidence accurate for future performance work.",
+    "accepted_optin_progress": "The exact-31 validation probe halves one late icou=-4 field packet and reduces Cr50 H2D from 1.039 MiB to 1.014 MiB while preserving accepted rows and final observables; Pb208 shows the same packet-count reduction.",
+    "not_claimed": "source-default performance improvement, HFB-108 publication promotion, full density/local-field residency, or a robust multi-iteration spin-device rule"
+  },
+  "next_recommended_step": "Use the exact-30 rejection and exact-31 acceptance to search for a physics-based residual/tail-readiness criterion before any source-default icou=-4 spin-device promotion. The dominant blocker remains D2H densit.ro_dj_bulk_with_norm_sums plus H2D state.field_arrays_d1s_compact_no_pair_bulk."
+}
