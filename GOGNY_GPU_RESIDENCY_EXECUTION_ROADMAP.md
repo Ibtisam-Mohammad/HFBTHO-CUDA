@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 11:10 UTC
+Last updated: 2026-05-17 11:13 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+Latest zero-temperature static-ALambda throughput increment: HFB-802 narrows
+the fused one-block static-ALambda launch from a fixed 256-thread topology to
+64 threads for `kl <= 64`, 128 threads for `kl <= 128`, and 256 threads for
+larger one-block cases. The resident `pn`/QP-eigenvalue inputs, blocked-state
+exclusion, one-block guard, five-double host packet, D2H label, and CPU
+consumer ordering are unchanged. Cr50 D1S no-Coulomb remains `62/62`,
+row-identical to HFB-801, solver-clean, sustained-GPU, and CPU-observable
+clean with final diff `3.195419e-08`; the packet wait changes from HFB-801
+`0.058375 s` to `0.055500 s` and total audited transfer time changes from
+`0.211376 s` to `0.204633 s`. The Cr50 D1S `icou=-4` guard remains `45/45`,
+row-identical to HFB-801, solver-clean, sustained-GPU, and CPU-observable clean
+with final diff `1.000e-06`; the same packet changes from `0.046770 s` to
+`0.046353 s`. This is a small throughput cleanup only: it does not reduce
+transfer bytes or packet counts and does not remove the density/local-field
+CPU boundary that blocks HFB-108. Evidence:
+`metadata/hfb802_static_alambda_adaptive_threads.json`.
+
 Latest D1S no-Coulomb density-producer increment: HFB-801 finalizes the
 current `local_ro_dj_only` launch topology at 64 threads. This is narrower
 than the HFB-800 128-thread topology, but still guarded to the same

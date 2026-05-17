@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-801 finalizes the current `local_ro_dj_only`
+Latest compact update: HFB-802 narrows the fused zero-temperature static
+ALambda one-block launch topology without changing its five-double packet
+contract. The wrapper now uses 64 threads for `kl <= 64`, 128 threads for
+`kl <= 128`, and keeps 256 threads for larger one-block cases. Cr50 D1S
+no-Coulomb remains solver-clean against the HFB-778 CPU reference (`62/62`,
+known `near_threshold_tail`, final-observable diff `3.195419e-08`) and
+row-identical to HFB-801. The audited
+`hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet` time moves from
+HFB-801 `0.058375 s` to `0.055500 s`, with total audited transfer time
+`0.211376 s -> 0.204633 s`; transfer bytes and packet counts are unchanged.
+The Cr50 D1S `icou=-4` guard remains solver-clean (`45/45`), row-identical to
+HFB-801, and moves the same packet from `0.046770 s` to `0.046353 s`. This is
+a narrow throughput cleanup only, not HFB-108 promotion: density D2H and
+compact CPU-field H2D remain. Evidence:
+`metadata/hfb802_static_alambda_adaptive_threads.json`.
+
+Previous compact update: HFB-801 finalizes the current `local_ro_dj_only`
 density launch topology at 64 threads. This is narrower than HFB-800's
 128-thread launch, but remains restricted to the same small-D1S no-Coulomb
 ro-only/spin-device envelope; thermal, blocking, non-ro-only, Coulomb-Gaussian,

@@ -1,0 +1,87 @@
+{
+  "id": "HFB-802",
+  "title": "Narrow zero-temperature static ALambda one-block launch topology",
+  "date_utc": "2026-05-17",
+  "classification": "accepted narrow throughput improvement; no residency promotion",
+  "summary": "The fused zero-temperature static-ALambda one-block wrapper now launches 64 threads for kl <= 64, 128 threads for kl <= 128, and preserves the previous 256-thread launch for larger one-block cases. The host-visible five-double packet, one-block guard, reduction kernel, and D2H label are unchanged.",
+  "physics_contract": {
+    "unchanged": [
+      "same resident pn and qp eigenvalue inputs",
+      "same blocked-state exclusion and al_ref/al_in/tz inputs",
+      "same one-block fused reduction kernel",
+      "same five-double host packet",
+      "same CPU consumer ordering"
+    ],
+    "reasoning": "For the accepted small-kl cases, the previous 256-thread launch only added zero-valued lanes before the same nonzero shared-memory reduction tree. Narrowing the launch removes those zero-only lanes without changing the active reduction inputs or packet semantics."
+  },
+  "source_changes": [
+    "code/src/hfbtho_gpu_reductions.cu: gpu_qp_static_zero_temp_alambda_solve_oneblock selects 64, 128, or 256 threads from kl before enforcing blocks == 1.",
+    "tools/test_gogny_solver_env_policy.py: policy test now requires the adaptive-thread guard and preserved packet contract."
+  ],
+  "validation": {
+    "focused_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_qp_static_alambda_zero_temp_fused_oneblock_packet_is_guarded",
+      "result": "OK",
+      "elapsed": "0:00.23",
+      "maxrss_kb": 32500
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "206 tests OK",
+      "elapsed": "0:02.44",
+      "maxrss_kb": 25476
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src gpu",
+      "result": "success",
+      "elapsed": "1:23.86",
+      "maxrss_kb": 678072,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_d1s_n08_nocoul_data": {
+      "run_dir": "audit_runs/hfb802_static_alambda_adaptive_threads_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "row_compare_to_hfb801_repeat": "current_rows_physics.txt identical",
+      "gpu_shape": "sustained",
+      "elapsed_sec": 10.5,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 0.204633,
+      "final_observable_diff_vs_cpu": "3.195419e-08",
+      "overall_max_abs_diff_vs_cpu": "3.195e-08",
+      "no_error_marker_scan": "clean for fatal/CUDA/cuSOLVER/cuBLAS/NaN/stop",
+      "timing_comparison": {
+        "hfbdiag_qp_static_alambda_zero_temp_solve_oneblock_packet_hfb801_sec": 0.058375,
+        "hfbdiag_qp_static_alambda_zero_temp_solve_oneblock_packet_hfb802_sec": 0.055500,
+        "densit_ro_with_norm_sums_hfb801_sec": 0.098376,
+        "densit_ro_with_norm_sums_hfb802_sec": 0.096175
+      }
+    },
+    "cr50_d1s_n08_icou_m4": {
+      "run_dir": "audit_runs/hfb802_static_alambda_adaptive_threads_icoum4_guard_20260517/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "row_compare_to_hfb801_guard": "current_rows_physics.txt identical",
+      "gpu_shape": "sustained",
+      "elapsed_sec": 8.8,
+      "h2d_mib": 1.039,
+      "d2h_mib": 1.098,
+      "final_observable_diff_vs_cpu": "1.000e-06",
+      "overall_max_abs_diff_vs_cpu": "1.000e-06",
+      "no_error_marker_scan": "clean for fatal/CUDA/cuSOLVER/cuBLAS/NaN/stop",
+      "timing_comparison": {
+        "hfbdiag_qp_static_alambda_zero_temp_solve_oneblock_packet_hfb801_sec": 0.046770,
+        "hfbdiag_qp_static_alambda_zero_temp_solve_oneblock_packet_hfb802_sec": 0.046353,
+        "densit_ro_dj_bulk_with_norm_sums_hfb801_sec": 0.189740,
+        "densit_ro_dj_bulk_with_norm_sums_hfb802_sec": 0.185603
+      }
+    }
+  },
+  "publication_assessment": "Accepted as a small source-level throughput cleanup only. It does not reduce packet count or bytes, does not remove density D2H, does not remove compact CPU-field H2D, and does not unblock HFB-108.",
+  "next_target": "Shift back to first-30 D1S density/local-field source authority: identify the earliest producer forcing densit.ro_with_norm_sums plus state.field_arrays_d1s_compact_no_pair_vnvp_spin_device, and repair it without CPU field substitution or row-tail fallback."
+}

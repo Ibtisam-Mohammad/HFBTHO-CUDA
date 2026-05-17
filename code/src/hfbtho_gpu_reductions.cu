@@ -5389,7 +5389,12 @@ extern "C" {
         out_vals[4] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        const int threads = 256;
+        int threads = 256;
+        if (kl <= 64) {
+            threads = 64;
+        } else if (kl <= 128) {
+            threads = 128;
+        }
         const int blocks = (kl + threads - 1) / threads;
         if (blocks != 1) return;
 

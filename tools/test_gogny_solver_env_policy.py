@@ -2850,7 +2850,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         body = reductions.split("void gpu_qp_static_zero_temp_alambda_solve_oneblock(", 1)[1].split(
             "void gpu_qp_alambda_zero_temp_reduction", 1
         )[0]
-        self.assertIn("const int threads = 256;", body)
+        self.assertIn("int threads = 256;", body)
+        self.assertIn("if (kl <= 64) {", body)
+        self.assertIn("threads = 64;", body)
+        self.assertIn("else if (kl <= 128) {", body)
+        self.assertIn("threads = 128;", body)
         self.assertIn("if (blocks != 1) return;", body)
         self.assertIn("const size_t count = 5;", body)
         self.assertIn("k_qp_static_zero_temp_alambda_solve_oneblock<<<1, threads", body)
