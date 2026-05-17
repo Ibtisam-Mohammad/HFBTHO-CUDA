@@ -185,6 +185,11 @@
       "owner": "source-validation",
       "note": "Last iteration for HFB707 tUr relation stats."
     },
+    "HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "Validation-only modifier for HFB706: derive the D1S tUr1 relation with the CPU calculate_U_parameters denominator ordering instead of the compact algebraic denominator."
+    },
     "HFBTHO_HFB716_COMPACT_FIELD_RN": {
       "status": "experimental-opt-in",
       "owner": "manual_validation_env",

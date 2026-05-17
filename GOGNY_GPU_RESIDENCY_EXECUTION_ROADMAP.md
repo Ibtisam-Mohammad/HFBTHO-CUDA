@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 07:15 UTC
+Last updated: 2026-05-17 07:35 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,37 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest validation increment: HFB-784 classifies the small-D1S ro-only density
+Latest validation increment: HFB-785 classifies the remaining D1S no-Coulomb
+one-column `tUr0 -> tUr1` denominator-order hypothesis. The source-default
+accepted D1S path is unchanged: it still uses the two-column CPU
+`tUr0/tUr1` packet. The original HFB-706 compact relation remains the default
+validation opt-in, while `HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR=1` is a
+separate validation-only modifier.
+
+- HFB-706 compact one-column control
+  (`audit_runs/hfb785_d1s_tur0_compact_relation_control_20260517`):
+  solver-clean, sustained GPU, final-observable diff `1.745980e-08`, H2D/D2H
+  `0.429/0.812 MiB`, but still row-rejected at `61/62`.
+- HFB-785 CPU-denominator modifier
+  (`audit_runs/hfb785_d1s_tur0_cpu_denominator_probe_20260517`): solver-clean,
+  sustained GPU, same reduced one-column field H2D (`30x/0.366 MiB`), but worse
+  strict rows at `56/62`.
+- HFB-785 stats-only accepted-path run
+  (`audit_runs/hfb785_d1s_tur0_cpu_denominator_stats_20260517`): accepted
+  two-column field path remains `62/62`; CPU-denominator relation differs from
+  CPU `tUr1` only at roundoff (`max_tUr1_abs=1.33e-15`,
+  `max_field_abs=2.84e-14`).
+
+Interpretation: denominator-order tuning is not the HFB-108 repair. The D1S
+row-sensitive blocker is fixed-point source-authority sensitivity: replacing
+the CPU `tUr1` column with an algebraically derived device value can perturb
+the trajectory even when full fields match at roundoff. Do not promote or tune
+one-column D1S `tUr` variants further; the next publication-grade path remains
+a deterministic device-owned density/local-field/Broyden transaction, or a
+different exact-row residency target outside this D1S boundary. Evidence:
+`metadata/hfb785_d1s_tur0_denominator_boundary.json`.
+
+Previous validation increment: HFB-784 classifies the small-D1S ro-only density
 mirror and scratch-seed boundary. The retained source change is a narrow
 one-block CUDA path for `mirror_cols=2`, `nghl<=4096` that emulates the
 previous block-partial reduction order before normalization and `ro` packing.

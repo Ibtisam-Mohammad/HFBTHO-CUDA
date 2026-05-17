@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-785",
+  "title": "Classify D1S tUr0 relation denominator ordering boundary",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "27e9bc0750936e34167dda7f8fa15ca79a74dc46",
+  "classification": "rejected one-column arithmetic-order repair; validation modifier retained default-off",
+  "summary": "HFB-785 tests whether the HFB-706 one-column D1S no-Coulomb tUr0 relation rejection is caused by algebraic reassociation in the device tUr1 denominator. The source now preserves the original HFB-706 compact relation as the default validation behavior and adds HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR as a default-off modifier using the CPU calculate_U_parameters denominator ordering. The CPU-order modifier remains solver-clean and keeps the reduced one-column H2D packet, but worsens strict row parity from 61/62 to 56/62. A stats-only accepted-path run shows the CPU-order relation still matches the CPU two-column packet at roundoff, so the blocker remains fixed-point source-authority sensitivity rather than a wrong D1S relation formula.",
+  "physics_contract": {
+    "accepted_scope": "Validation-only Cr50 D1S n00=8 even-even zero-temperature no-Coulomb one-column tUr relation diagnostics.",
+    "default_behavior_changed": false,
+    "source_default": "The production/default accepted D1S path still uploads both CPU tUr0 and tUr1 columns and uses state.field_arrays_d1s_compact_no_pair_vnvp_spin_device.",
+    "hfb706_preserved": "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD without HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR keeps the pre-existing compact algebraic denominator.",
+    "hfb785_modifier": "HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR only changes the validation HFB-706 one-column relation and the HFB-707 stats relation formula.",
+    "not_claimed": [
+      "HFB-108 publication promotion",
+      "row-safe one-column D1S field promotion",
+      "removal of densit.ro_with_norm_sums",
+      "removal of CPU tUr authority from the accepted D1S default path"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Split the HFB-706 tUr1 reconstruction into the original compact relation and a new CPU-denominator-order relation selected only by HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classified HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR as validation-opt-in."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "summary": "Registered the HFB-785 validation modifier as source-validation."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added structural coverage that HFB-706 preserves the compact relation while HFB-785 is a separate validation-only CPU denominator modifier."
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null && python3 -m json.tool tools/gogny_env_switch_registry.json >/dev/null && git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "/usr/bin/time -v python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 203,
+        "elapsed": "0:03.31",
+        "maxrss_kb": 32344
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:32.08",
+      "maxrss_kb": 678496,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): warning #177-D variable iz_abdc unused"
+    },
+    "runs": [
+      {
+        "name": "hfb706_compact_relation_control",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "output_root": "audit_runs/hfb785_d1s_tur0_compact_relation_control_20260517",
+        "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+        "env": [
+          "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD=1",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1"
+        ],
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 13.7,
+        "wrapper_elapsed": "0:16.31",
+        "wrapper_maxrss_kb": 394260,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.74598e-08,
+        "rows": "61/62",
+        "row_status": "near_threshold_tail:first_mismatch=32,row_delta=1,tail_si=2e-08",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 89.4,
+        "gpu_mean_util_pct": 67.2,
+        "gpu_max_util_pct": 87,
+        "gpu_memory_mib": "1777-2696",
+        "h2d_mib": 0.429,
+        "d2h_mib": 0.812,
+        "transfer_time_sec": 1.574859,
+        "top_transfers": [
+          "D2H:densit.ro_with_norm_sums:30x/0.733MiB/0.580966s",
+          "H2D:state.field_arrays_d1s_compact_no_pair_tur0_relation:30x/0.366MiB/0.001000s",
+          "H2D:gamdel.brin_cpu_mix:1x/0.041MiB/0.000000s"
+        ]
+      },
+      {
+        "name": "hfb785_cpu_denominator_probe",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "output_root": "audit_runs/hfb785_d1s_tur0_cpu_denominator_probe_20260517",
+        "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+        "env": [
+          "HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD=1",
+          "HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR=1",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1"
+        ],
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 10.9,
+        "wrapper_elapsed": "0:13.55",
+        "wrapper_maxrss_kb": 365056,
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "rows": "56/62",
+        "row_status": "near_threshold_tail:first_mismatch=30,row_delta=6,tail_si=3e-08",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 97.4,
+        "gpu_mean_util_pct": 70.9,
+        "gpu_max_util_pct": 85,
+        "gpu_memory_mib": "1804-2642",
+        "h2d_mib": 0.429,
+        "d2h_mib": 0.803,
+        "transfer_time_sec": 0.682454,
+        "top_transfers": [
+          "D2H:densit.ro_with_norm_sums:30x/0.733MiB/0.579513s",
+          "H2D:state.field_arrays_d1s_compact_no_pair_tur0_relation:30x/0.366MiB/0.001000s",
+          "H2D:gamdel.brin_cpu_mix:1x/0.041MiB/0.001000s"
+        ]
+      },
+      {
+        "name": "hfb785_cpu_denominator_stats_on_accepted_two_column_path",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "output_root": "audit_runs/hfb785_d1s_tur0_cpu_denominator_stats_20260517",
+        "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+        "env": [
+          "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS=1",
+          "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_START=1",
+          "HFBTHO_HFB707_SMALL_NOCOUL_TUR_RELATION_STATS_END=31",
+          "HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR=1",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1"
+        ],
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "solver_elapsed_sec": 13.2,
+        "wrapper_elapsed": "0:15.44",
+        "wrapper_maxrss_kb": 365240,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.195419e-08,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.795,
+        "d2h_mib": 0.819,
+        "stats_markers": 30,
+        "max_tur1_abs_diff": 1.3322676295501878e-15,
+        "max_field_abs_diff": 2.8421709430404007e-14
+      }
+    ],
+    "negative_marker_scan": {
+      "patterns": "CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "status": "no matches in HFB-785 runtime roots"
+    }
+  },
+  "assessment": {
+    "result": "rejected",
+    "reason": "The CPU denominator ordering does not repair the HFB-706 one-column row drift; it worsens strict rows from 61/62 to 56/62 while preserving only final energy and reduced H2D.",
+    "physics_interpretation": "The accepted-path stats run confirms both compact and CPU-order tUr1 relations are roundoff-close to the CPU two-column packet, so the HFB-108 blocker is not an algebraic formula error. The row-sensitive failure is a fixed-point source-authority problem: replacing the CPU tUr1 column with any algebraically derived device value can perturb the trajectory.",
+    "next_target": "Do not promote or tune one-column D1S tUr relation arithmetic. Keep the two-column CPU tUr packet for the publication-safe default while attacking the larger deterministic device-owned density/local-field/Broyden transaction or another non-D1S residency boundary with exact row evidence."
+  }
+}

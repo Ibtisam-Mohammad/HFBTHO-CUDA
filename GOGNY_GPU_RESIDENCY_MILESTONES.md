@@ -10,7 +10,23 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-784 adds a narrow one-block CUDA path for the
+Latest compact update: HFB-785 classifies the D1S one-column `tUr0 -> tUr1`
+denominator-order hypothesis without changing source-default behavior. The
+original HFB-706 compact relation remains the default validation opt-in and is
+still solver-clean but row-rejected for Cr50 D1S no-Coulomb (`61/62` rows,
+final-observable diff `1.745980e-08`, H2D/D2H `0.429/0.812 MiB`). The new
+`HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR=1` modifier uses the CPU
+`calculate_U_parameters` denominator ordering; it keeps the same one-column
+field H2D reduction (`state.field_arrays_d1s_compact_no_pair_tur0_relation`
+`30x`, `0.366 MiB`) but worsens strict rows to `56/62`. A stats-only accepted
+two-column run with the HFB-785 formula remains `62/62` and shows only
+roundoff differences against CPU `tUr1` (`max_tUr1_abs=1.33e-15`,
+`max_field_abs=2.84e-14`). This rejects denominator-order tuning as the
+HFB-108 repair and preserves the conclusion that the blocker is fixed-point
+source-authority sensitivity, not a wrong D1S relation formula. Evidence:
+`metadata/hfb785_d1s_tur0_denominator_boundary.json`.
+
+Previous compact update: HFB-784 adds a narrow one-block CUDA path for the
 accepted small-D1S ro-only density mirror packet (`mirror_cols=2`, `nghl<=4096`).
 The kernel intentionally emulates the previous block-partial reduction order
 before applying normalization and packing `ro`, so Cr50 D1S no-Coulomb remains

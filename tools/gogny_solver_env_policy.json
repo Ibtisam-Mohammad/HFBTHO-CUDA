@@ -226,6 +226,11 @@
       "note": "HFB-707 default-off tiny stats probe; compares the accepted CPU tUr0/tUr1 packet against the HFB-706 device tUr0 relation reconstruction without changing field ownership."
     },
     {
+      "pattern": "^HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR$",
+      "status": "validation-opt-in",
+      "note": "HFB-785 default-off modifier for the HFB-706 one-column D1S tUr relation probe; uses the CPU denominator ordering from calculate_U_parameters to classify whether algebraic reassociation causes the row-sensitive rejection."
+    },
+    {
       "pattern": "^HFBTHO_HFB716_COMPACT_FIELD_RN$",
       "status": "validation-opt-in",
       "note": "HFB-716 default-off compact no-pair D1S field arithmetic probe; explicit round-to-nearest arithmetic is allowed only as validation evidence and must not perturb source-default row behavior."

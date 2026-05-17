@@ -538,6 +538,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD")
         }
+        hfb785_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR")
+        }
 
         self.assertIn("HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD", utilities)
         self.assertIn("HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_MAX_ITER", utilities)
@@ -548,8 +552,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Int(c_nghl, i8) * 8_i8", gpu_state)
         self.assertIn("gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin", bridge)
         self.assertIn("k_unpack_d1s_no_pair_fields_tur0_relation_device_spin", kernels)
-        self.assertIn("tur1_density = __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);", kernels)
+        self.assertIn("HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR", kernels)
+        self.assertIn("hfb785_d1s_tur0_cpu_denominator_is_enabled", kernels)
+        self.assertIn("d1s_tur1_from_tur0_compact_relation", kernels)
+        self.assertIn("d1s_tur1_from_tur0_cpu_denominator_order", kernels)
+        self.assertIn("__dadd_rn(rho0, eps)", kernels)
+        self.assertIn("__dadd_rn(__dmul_rn(2.0, rho0), density_rearrangement)", kernels)
         self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertEqual(hfb785_statuses, {"validation-opt-in"})
 
     def test_hfb707_small_nocoul_tur_relation_stats_is_tiny_opt_in_probe(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

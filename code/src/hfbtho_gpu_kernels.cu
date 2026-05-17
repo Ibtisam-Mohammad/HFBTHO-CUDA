@@ -452,6 +452,58 @@ void gpu_unpack_d1s_no_pair_fields(
     CHECK_CUDA(cudaGetLastError());
 }
 
+static int hfb785_d1s_tur0_cpu_denominator_initialized = 0;
+static int hfb785_d1s_tur0_cpu_denominator_enabled = 0;
+
+static int hfb785_env_truthy(const char* value) {
+    if (value == NULL || value[0] == '\0') return 0;
+    char c = value[0];
+    return c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y';
+}
+
+static int hfb785_d1s_tur0_cpu_denominator_is_enabled() {
+    if (!hfb785_d1s_tur0_cpu_denominator_initialized) {
+        hfb785_d1s_tur0_cpu_denominator_enabled =
+            hfb785_env_truthy(getenv("HFBTHO_HFB785_D1S_TUR0_CPU_DENOMINATOR"));
+        hfb785_d1s_tur0_cpu_denominator_initialized = 1;
+    }
+    return hfb785_d1s_tur0_cpu_denominator_enabled;
+}
+
+__device__ inline double d1s_tur1_from_tur0_compact_relation(
+    double tur0_density, double rho0, double rho1, double sigma
+) {
+    const double eps = 2.2204460492503131e-16;
+    if (fabs(rho0) <= eps) return 0.0;
+
+    const double rho1_sq = __dmul_rn(rho1, rho1);
+    const double rho1_sq_over_rho0 = __ddiv_rn(rho1_sq, rho0);
+    const double denom = __dadd_rn(__dmul_rn(__dadd_rn(2.0, sigma), rho0),
+                                   -__dmul_rn(sigma, rho1_sq_over_rho0));
+    if (fabs(denom) <= eps) return 0.0;
+
+    return __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);
+}
+
+__device__ inline double d1s_tur1_from_tur0_cpu_denominator_order(
+    double tur0_density, double rho0, double rho1, double sigma
+) {
+    const double eps = 2.2204460492503131e-16;
+    if (fabs(rho0) <= eps) return 0.0;
+
+    const double rho0_sq = __dmul_rn(rho0, rho0);
+    const double rho1_sq = __dmul_rn(rho1, rho1);
+    const double rho_sq_delta = __dadd_rn(rho0_sq, -rho1_sq);
+    const double rho0_eps = __dadd_rn(rho0, eps);
+    const double density_rearrangement =
+        __dmul_rn(sigma, __ddiv_rn(rho_sq_delta, rho0_eps));
+    const double denom =
+        __dadd_rn(__dmul_rn(2.0, rho0), density_rearrangement);
+    if (fabs(denom) <= eps) return 0.0;
+
+    return __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);
+}
+
 __global__ void k_unpack_force_family_no_pair_fields(
     int nghl, const double* d_packet,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp, double* d_vhbn, double* d_vhbp,
@@ -648,7 +700,7 @@ __global__ void k_unpack_d1s_no_pair_fields_rho_power_device_spin(
 
 __global__ void k_unpack_d1s_no_pair_fields_tur0_relation_device_spin(
     int nghl, const double* d_tur0, const double* d_scalars, const double* d_ro, const double* d_dj,
-    double crdj0, double crdj1,
+    double crdj0, double crdj1, int cpu_denominator_order,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
     double* d_vhbn, double* d_vhbp,
     double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
@@ -672,18 +724,9 @@ __global__ void k_unpack_d1s_no_pair_fields_tur0_relation_device_spin(
     double rho1 = __dadd_rn(ro_n, -ro_p);
     double tur0_density = d_tur0[idx];
 
-    double denom = 0.0;
-    double tur1_density = 0.0;
-    double eps = 2.2204460492503131e-16;
-    if (fabs(rho0) > eps) {
-        double rho1_sq = __dmul_rn(rho1, rho1);
-        double rho1_sq_over_rho0 = __ddiv_rn(rho1_sq, rho0);
-        denom = __dadd_rn(__dmul_rn(__dadd_rn(2.0, sigma), rho0),
-                          -__dmul_rn(sigma, rho1_sq_over_rho0));
-        if (fabs(denom) > eps) {
-            tur1_density = __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);
-        }
-    }
+    double tur1_density = (cpu_denominator_order != 0)
+        ? d1s_tur1_from_tur0_cpu_denominator_order(tur0_density, rho0, rho1, sigma)
+        : d1s_tur1_from_tur0_compact_relation(tur0_density, rho0, rho1, sigma);
 
     double dj_n = d_dj[idx];
     double dj_p = d_dj[nghl + idx];
@@ -725,11 +768,10 @@ __global__ void k_d1s_tur0_relation_stats(
     const double* d_vn, const double* d_vp, const double* d_vsn, const double* d_vsp,
     const double* d_vhbn, const double* d_vhbp,
     double sigma, double ctau0, double ctau1, double hb0n, double hb0p,
-    double facecm, double crdj0, double crdj1, double* d_stats
+    double facecm, double crdj0, double crdj1, int cpu_denominator_order, double* d_stats
 ) {
     if (threadIdx.x != 0 || blockIdx.x != 0) return;
 
-    double eps = 2.2204460492503131e-16;
     double max_abs = 0.0;
     double max_rel = 0.0;
     double max_idx = 0.0;
@@ -760,17 +802,9 @@ __global__ void k_d1s_tur0_relation_stats(
         double ro_p = d_ro[nghl + idx];
         double rho0 = __dadd_rn(ro_n, ro_p);
         double rho1 = __dadd_rn(ro_n, -ro_p);
-        double dev_tur1 = 0.0;
-
-        if (fabs(rho0) > eps) {
-            double rho1_sq = __dmul_rn(rho1, rho1);
-            double rho1_sq_over_rho0 = __ddiv_rn(rho1_sq, rho0);
-            double denom = __dadd_rn(__dmul_rn(__dadd_rn(2.0, sigma), rho0),
-                                     -__dmul_rn(sigma, rho1_sq_over_rho0));
-            if (fabs(denom) > eps) {
-                dev_tur1 = __ddiv_rn(__dmul_rn(tur0_density, __dmul_rn(-2.0, rho1)), denom);
-            }
-        }
+        double dev_tur1 = (cpu_denominator_order != 0)
+            ? d1s_tur1_from_tur0_cpu_denominator_order(tur0_density, rho0, rho1, sigma)
+            : d1s_tur1_from_tur0_compact_relation(tur0_density, rho0, rho1, sigma);
 
         double diff = dev_tur1 - cpu_tur1;
         double abs_diff = fabs(diff);
@@ -924,8 +958,9 @@ void gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin(
     if (nghl <= 0) return;
     int threads = 256;
     int blocks = (nghl + threads - 1) / threads;
+    int cpu_denominator_order = hfb785_d1s_tur0_cpu_denominator_is_enabled();
     k_unpack_d1s_no_pair_fields_tur0_relation_device_spin<<<blocks, threads>>>(nghl, d_tur0, d_scalars, d_ro, d_dj,
-        crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp,
+        crdj0, crdj1, cpu_denominator_order, d_vn, d_vp, d_vsn, d_vsp,
         d_vhbn, d_vhbp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
@@ -947,9 +982,11 @@ void gpu_d1s_tur0_relation_stats_d2h(
 
     CHECK_CUDA(cudaMalloc((void**)&d_stats, 32 * sizeof(double)));
     if (d_stats == NULL) return;
+    int cpu_denominator_order = hfb785_d1s_tur0_cpu_denominator_is_enabled();
     k_d1s_tur0_relation_stats<<<1, 1>>>(nghl, d_packet, d_ro, d_dj,
         d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-        sigma, ctau0, ctau1, hb0n, hb0p, facecm, crdj0, crdj1, d_stats);
+        sigma, ctau0, ctau1, hb0n, hb0p, facecm, crdj0, crdj1,
+        cpu_denominator_order, d_stats);
     CHECK_CUDA(cudaGetLastError());
     CHECK_CUDA(gpu_kernel_audited_memcpy(h_stats, d_stats, 32 * sizeof(double),
                                          cudaMemcpyDeviceToHost, "D2H",
