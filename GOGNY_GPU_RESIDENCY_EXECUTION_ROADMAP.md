@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 16:12 UTC
+Last updated: 2026-05-17 16:18 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level force-family cleanup: HFB-821 promotes a guarded no-rho
+Latest source-level force-family cleanup: HFB-822 compacts the remaining hot
+force-family static-ALambda midpoint packet for the accepted non-LN
+D1/D1p/D1N source-default no-Coulomb path. HFB-812 still copied `alnorm`;
+HFB-822 adds a three-double packet (`sum_pn`, `emin`, `al`) and sets
+`gpu_alnorm=0` only when `kindhfb >= 0`. Lipkin-Nogami (`kindhfb < 0`) and
+trace diagnostics that need bracket endpoints keep the old packets.
+Validation: GPU rebuild passes in `1:08.77`, full env-policy tests are
+`210/210`, and Cr50 D1/D1p/D1N no-Coulomb smokes remain strict-row exact at
+`24/24`, `24/24`, and `28/28` with final-observable diffs
+`8.071765e-12`, `1.880380e-10`, and `2.640945e-10`. All are sustained-GPU
+with no CUDA/cuSOLVER/NaN/fatal markers. The hot ALambda packet is now
+`hfb822.static_alambda_pair_al_noalnorm_bulk` at `0.017`, `0.017`, and
+`0.020 MiB`; total D2H is `0.043`, `0.043`, and `0.046 MiB`. This is
+accepted force-family byte/sync cleanup, not D1S HFB-108 promotion. Evidence:
+`metadata/hfb822_force_family_noalnorm_alambda_packet.json`.
+
+Previous source-level force-family cleanup: HFB-821 promotes a guarded no-rho
 final-canonical packet for the accepted D1/D1p/D1N source-default no-Coulomb
 force-family path. The previous HFB-775 no-rho probe failed because tiny
 `nd < 3` force-family canonical metadata was decoded with a phantom triangular

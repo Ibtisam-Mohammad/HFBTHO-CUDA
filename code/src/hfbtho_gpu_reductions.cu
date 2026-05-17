@@ -2857,7 +2857,9 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
         d_out[0] = s_sum[0];
         d_out[1] = s_min_eval[0];
         d_out[2] = s_min_alnorm[0];
-        if (emit_al_only != 0) {
+        if (emit_al_only == 2) {
+            d_out[2] = 0.5 * (s_bound[nth - 1] + s_bound[nth_next - 1]);
+        } else if (emit_al_only != 0) {
             d_out[3] = 0.5 * (s_bound[nth - 1] + s_bound[nth_next - 1]);
         } else {
             d_out[3] = s_bound[nth - 1];
@@ -5670,6 +5672,47 @@ extern "C" {
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
 
         for (int i = 0; i < 4; ++i) {
+            out_vals[i] = h_qp_static_reduction_out_cached[i];
+        }
+    }
+
+    void gpu_qp_static_zero_temp_alambda_pair_al_noalnorm(int kl, double al_ref, int nth,
+                                                          double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        out_vals[1] = 1.0e300;
+        out_vals[2] = 0.0;
+        if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+        if (nth > kl) nth = kl;
+        const int nth_next = (nth < kl) ? (nth + 1) : nth;
+        if (kl > 256 || nth_next > LAST_BOUND_INSERT_MAX_NTH) return;
+
+        const size_t count = 3;
+        if (!gpu_qp_static_reduction_buffers(count)) return;
+
+        k_qp_static_zero_temp_alambda_pair<<<1, 256, 4 * 256 * sizeof(double)>>>(
+            kl, al_ref, nth, 2, d_pn_all, d_qp_eval_all, d_qp_static_reduction_out_cached);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp compact no-alnorm ALambda pair launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_static_reduction_out_cached,
+                         d_qp_static_reduction_out_cached,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp compact no-alnorm ALambda pair result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfb822.static_alambda_pair_al_noalnorm_bulk",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        for (int i = 0; i < 3; ++i) {
             out_vals[i] = h_qp_static_reduction_out_cached[i];
         }
     }

@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest force-family residency update: HFB-821 promotes a guarded no-rho
+Latest force-family residency update: HFB-822 compacts the force-family
+static-ALambda midpoint packet from four doubles to three for the accepted
+non-LN D1/D1p/D1N source-default no-Coulomb path. It omits `alnorm` only when
+`kindhfb >= 0`, while LN and bracket-trace diagnostics retain the older
+packets. Validation: GPU rebuild passes in `1:08.77`, full policy is
+`210/210`, and Cr50 D1/D1p/D1N no-Coulomb smokes remain strict-row exact at
+`24/24`, `24/24`, and `28/28` with final-observable diffs
+`8.071765e-12`, `1.880380e-10`, and `2.640945e-10`. The hot ALambda packet is
+now `0.017`, `0.017`, and `0.020 MiB`; total D2H is `0.043`, `0.043`, and
+`0.046 MiB`. This is not D1S HFB-108 promotion. Evidence:
+`metadata/hfb822_force_family_noalnorm_alambda_packet.json`.
+
+Previous force-family residency update: HFB-821 promotes a guarded no-rho
 final-canonical packet for the already accepted D1/D1p/D1N source-default
 no-Coulomb force-family path. The repair fixes the tiny `nd < 3` metadata
 offset that made the previous no-rho probe corrupt final canonical tail

@@ -9516,8 +9516,14 @@ Contains
 	                        hfb752_e_ntz, hfb752_e_ntz_next)
 	                   al = half*(hfb752_e_ntz + hfb752_e_ntz_next)
 	                Else
-	                   Call gpu_qp_static_zero_temp_alambda_pair_al_metadata(kl, al_ref_hfb, ntz, &
-	                        d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm, al)
+	                   If(kindhfb >= 0) Then
+	                      Call gpu_qp_static_zero_temp_alambda_pair_al_noalnorm_metadata(kl, al_ref_hfb, ntz, &
+	                           d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, al)
+	                      gpu_alnorm = zero
+	                   Else
+	                      Call gpu_qp_static_zero_temp_alambda_pair_al_metadata(kl, al_ref_hfb, ntz, &
+	                           d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm, al)
+	                   End If
 	                   hfb752_e_ntz = al
 	                   hfb752_e_ntz_next = al
 	                End If

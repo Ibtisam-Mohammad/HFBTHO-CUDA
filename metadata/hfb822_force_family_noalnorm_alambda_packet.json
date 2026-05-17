@@ -1,0 +1,175 @@
+{
+  "id": "HFB-822",
+  "title": "Compact force-family ALambda midpoint packet by omitting non-LN alnorm",
+  "date_utc": "2026-05-17",
+  "branch": "experimental-symphony-orchestration",
+  "parent_commit": "c0a99e8f15400161b08f492da41ae70c30bed935",
+  "classification": "accepted source-level transfer-byte cleanup for built-in force-family ALambda feedback; not D1S HFB-108 promotion",
+  "problem": {
+    "summary": "After HFB-821, D1/D1p/D1N source-default force-family runs were dominated by hundreds of HFB-812 static-ALambda midpoint packets. Those packets still copied alnorm even though the accepted source-default force-family envelope is non-Lipkin-Nogami and alnorm is only consumed when kindhfb < 0.",
+    "physics_requirement": "Keep the selected ALambda midpoint, particle-number sum, minimum quasiparticle energy, strict rows, final observables, and old bracket diagnostics unchanged. Preserve the original packet where alnorm or bracket endpoints are needed."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "adds emit mode 2 to the static ALambda pair kernel and exposes gpu_qp_static_zero_temp_alambda_pair_al_noalnorm with the D2H label hfb822.static_alambda_pair_al_noalnorm_bulk"
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "adds the C binding and Fortran wrapper returning sum_pn, emin, and al_out as a three-double packet"
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "routes kindhfb >= 0 force-family HFB752 midpoint packets through the no-alnorm wrapper and sets gpu_alnorm to zero; kindhfb < 0 and trace-bound bracket diagnostics retain the previous packets"
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "guards the HFB822 symbol, bridge wrapper, solver call, and transfer-audit label"
+    }
+  ],
+  "physics_scope": {
+    "applies_to": "built-in D1/D1p/D1P/D1N finite-range zero-temperature no-Coulomb source-default force-family ALambda midpoint packets when kindhfb >= 0",
+    "excluded": [
+      "kindhfb < 0 Lipkin-Nogami paths",
+      "trace diagnostics that print last_bound and next_bound",
+      "D1S fixed-point paths",
+      "READ/WEL, blocking, finite-temperature, constraints, and Coulomb variants"
+    ],
+    "unchanged": [
+      "ALambda midpoint value",
+      "sum_pn",
+      "emin",
+      "HFBdiag eigen-solve",
+      "finite-range Gogny fields",
+      "Broyden/xmix trajectory"
+    ]
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": "210/210",
+        "wall_time": "0:06.863"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_time": "1:08.77",
+      "max_rss_kb": 679224
+    },
+    "runs": [
+      {
+        "case": "cr50_d1_n08_nocoul",
+        "force": "D1",
+        "run_root": "audit_runs/hfb822_d1_force_family_noalnorm_alambda_packet_20260517",
+        "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+        "command_wall_time": "0:15.58",
+        "command_max_rss_kb": 414148,
+        "solver_elapsed_sec": 13.7,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.071765e-12,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 83.3,
+        "gpu_mean_util_pct": 57.6,
+        "gpu_max_util_pct": 79,
+        "gpu_memory_mib": "3260..3485",
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.043,
+        "transfer_time_sec": 0.081519,
+        "alambda_packet": "D2H hfb822.static_alambda_pair_al_noalnorm_bulk 752x 0.017 MiB 0.045245 s",
+        "final_packet": "D2H hfbdiag.small_final_packet_bulk 2x 0.023 MiB"
+      },
+      {
+        "case": "cr50_d1p_n08_nocoul",
+        "force": "D1p",
+        "run_root": "audit_runs/hfb822_d1p_force_family_noalnorm_alambda_packet_20260517",
+        "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+        "command_wall_time": "0:15.57",
+        "command_max_rss_kb": 358684,
+        "solver_elapsed_sec": 12.3,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "24/24",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.88038e-10,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 100.0,
+        "gpu_mean_util_pct": 66.2,
+        "gpu_max_util_pct": 77,
+        "gpu_memory_mib": "3260..3485",
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.043,
+        "transfer_time_sec": 0.079124,
+        "alambda_packet": "D2H hfb822.static_alambda_pair_al_noalnorm_bulk 756x 0.017 MiB 0.046284 s",
+        "final_packet": "D2H hfbdiag.small_final_packet_bulk 2x 0.023 MiB"
+      },
+      {
+        "case": "cr50_d1n_n08_nocoul",
+        "force": "D1N",
+        "run_root": "audit_runs/hfb822_d1n_force_family_noalnorm_alambda_packet_20260517",
+        "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+        "command_wall_time": "0:18.83",
+        "command_max_rss_kb": 358648,
+        "solver_elapsed_sec": 15.2,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "28/28",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "final_observable_diff": 2.640945e-10,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 93.3,
+        "gpu_mean_util_pct": 62.7,
+        "gpu_max_util_pct": 76,
+        "gpu_memory_mib": "3260..3485",
+        "transfer_h2d_mib": 0.021,
+        "transfer_d2h_mib": 0.046,
+        "transfer_time_sec": 0.104657,
+        "alambda_packet": "D2H hfb822.static_alambda_pair_al_noalnorm_bulk 885x 0.020 MiB 0.055104 s",
+        "final_packet": "D2H hfbdiag.small_final_packet_bulk 2x 0.023 MiB"
+      }
+    ],
+    "component_comparison": {
+      "tool": "tools/compare_thoout_observables.py",
+      "overall_max_abs_diff_vs_cpu": {
+        "D1": 8.071765e-12,
+        "D1p": 1.88038e-10,
+        "D1N": 2.640945e-10
+      }
+    },
+    "error_scan": {
+      "roots": [
+        "audit_runs/hfb822_d1_force_family_noalnorm_alambda_packet_20260517",
+        "audit_runs/hfb822_d1p_force_family_noalnorm_alambda_packet_20260517",
+        "audit_runs/hfb822_d1n_force_family_noalnorm_alambda_packet_20260517"
+      ],
+      "patterns": "CUDA Error|CUSOLVER|GPU_ERROR|GPU_FATAL|fatal|NaN|nan|Infinity|inf|SIGSEGV|STOP|Traceback|Error Stop|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "status": "clean"
+    }
+  },
+  "performance_interpretation": {
+    "accepted_claim": "the force-family ALambda midpoint feedback packet drops from four doubles to three doubles in the non-LN source-default path",
+    "packet_change": "HFB-821/HFB-812 hfb812.static_alambda_pair_al_bulk was 0.023, 0.023, and 0.027 MiB; HFB-822 hfb822.static_alambda_pair_al_noalnorm_bulk is 0.017, 0.017, and 0.020 MiB",
+    "total_d2h_change": "D1/D1p/D1N total D2H drops from HFB-821 0.049, 0.049, 0.053 MiB to HFB-822 0.043, 0.043, 0.046 MiB",
+    "not_claimed": "broad wall-time speedup, D1S HFB-108 promotion, or removal of ALambda synchronization frequency"
+  },
+  "remaining_blockers": [
+    "the high ALambda packet call count remains a synchronization bottleneck even after byte compaction",
+    "the force-family final packet is now the largest D2H payload by bytes",
+    "D1S publication-grade full residency remains blocked by fixed-point/QP-HFBdiag trajectory coherence"
+  ]
+}
