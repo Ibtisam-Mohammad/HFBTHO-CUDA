@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 12:45 UTC
+Last updated: 2026-05-17 12:59 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest source-level cleanup: HFB-808 caches the Fortran C-interoperable
+Latest source-level cleanup: HFB-809 removes two discarded CUDA density-kernel
+`__ldg(&d_RVqp[rv_idx])` calls whose return values were ignored immediately
+before the actual `d_RVqp[rv_idx]` load. The cleanup touches both the
+ro-only/spin-device D1S path and the normal density path, but leaves density
+arithmetic, reduction order, normalization, host mirror payloads, local-field
+publication, and residual/Broyden feedback unchanged. Validation: focused
+ro-only/spin-device policy passes, full policy is `210/210`, GPU rebuild
+passes in `1:31.23`, Cr50 D1S no-Coulomb remains `62/62 near_threshold_tail`
+against the HFB-778 CPU reference with sustained GPU, and Cr50 D1 remains exact
+`24/24` against the HFB-740 CPU reference. Transfer evidence is honest: D1S
+no-Coulomb still has `densit.ro_with_norm_sums` `30x/0.733 MiB` D2H and
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device` `30x/0.732 MiB` H2D,
+so this is memory-traffic hygiene, not a residency unlock or HFB-108
+promotion. Rejected side probes in this step: HFB-752 adaptive launch was exact
+but slower, and a HFB-676 rho-power CPU-order grouping adjustment reduced some
+H2D but changed rows to `72/62`. Evidence:
+`metadata/hfb809_density_noop_ldg_cleanup.json`.
+
+Previous source-level cleanup: HFB-808 caches the Fortran C-interoperable
 sparse-Jx packet used by resident final-J reporting. The converted
 row0/col0/value/id/ia arrays now live with the existing sparse-Jx cache and
 are invalidated when the basis/block metadata changes, so `J_computeValue()`

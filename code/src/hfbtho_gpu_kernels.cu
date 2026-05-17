@@ -9046,7 +9046,6 @@ __device__ DensitAccum densit_compute_body(
 
                 long long rv_idx = (long long)kpwi_val + (I-1);
                 if (rv_idx >= 0 && rv_idx < rv_max) {
-                    __ldg(&d_RVqp[rv_idx]);
                     double val_v = d_RVqp[rv_idx];
                     if (isnan(val_v)) {
                         printf("[GPU_ERROR] NaN in RV at idx %lld (K=%d)\n", rv_idx, kpwi_val);
@@ -9152,7 +9151,6 @@ __device__ DensitAccum densit_compute_body(
            long long rv_idx = (long long)kpwi_val + (I-1); 
            
            if (rv_idx >= 0 && rv_idx < rv_max) {
-               __ldg(&d_RVqp[rv_idx]); // hint
                double val_v = d_RVqp[rv_idx];
                double val_u = d_RUqp[rv_idx];
                

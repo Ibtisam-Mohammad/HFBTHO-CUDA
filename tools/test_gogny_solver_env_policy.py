@@ -2816,6 +2816,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("my_tdjihil += term_v_j;", v_only_body)
         self.assertIn("out.ro = my_troihil;", v_only_body)
         self.assertIn("return out;", v_only_body)
+        self.assertNotIn("__ldg(&d_RVqp", densit_body)
         self.assertNotIn("d_RUqp", v_only_body)
         self.assertNotIn("sum_pf", v_only_body)
         self.assertIn("double val_u = d_RUqp[rv_idx];", normal_body)

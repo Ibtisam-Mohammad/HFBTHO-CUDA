@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-17
 
-Latest compact update: HFB-808 caches the C-interoperable sparse-Jx packet on
+Latest compact update: HFB-809 removes two discarded `__ldg(&d_RVqp[rv_idx])`
+calls from the CUDA density body. Both return values were ignored immediately
+before the real `d_RVqp[rv_idx]` load, so the change removes redundant device
+memory traffic without changing density arithmetic, normalization, row order,
+field publication, or Broyden feedback. Validation: focused ro-only/spin-device
+policy passes, full policy is `210/210`, GPU rebuild passes in `1:31.23` with
+only the known `iz_abdc` warning, Cr50 D1S no-Coulomb remains the accepted
+`62/62 near_threshold_tail` against CPU, and Cr50 D1 remains exact `24/24`
+against CPU. This is not HFB-108 promotion: D1S no-Coulomb still shows repeated
+`densit.ro_with_norm_sums` D2H and compact D1S CPU-field H2D. Side probes
+rejected in this step: a HFB-752 adaptive launch was exact but slower, and a
+rho-power grouping adjustment changed D1S rows to `72/62`. Evidence:
+`metadata/hfb809_density_noop_ldg_cleanup.json`.
+
+Previous compact update: HFB-808 caches the C-interoperable sparse-Jx packet on
 the Fortran side for resident final-J reporting paths. `J_computeValue()` and
 the thermal final-packet J capture now reuse converted row0/col0/value/id/ia
 arrays associated with the existing sparse-Jx cache instead of allocating and

@@ -1,0 +1,128 @@
+{
+  "id": "HFB-809",
+  "title": "Remove discarded density-kernel RV load hints from Gogny density paths",
+  "date_utc": "2026-05-17",
+  "classification": "source-level density-kernel memory-traffic cleanup; not HFB-108 promotion",
+  "summary": "HFB-809 removes two discarded __ldg(&d_RVqp[rv_idx]) calls from densit_compute_body. The returned values were ignored immediately before the code loaded d_RVqp[rv_idx] into val_v, so the loads could only add redundant memory traffic and did not participate in the density arithmetic, normalization, host mirror contract, field publication, or residual/Broyden feedback. The retained change is intentionally narrow and semantics-preserving. It does not reduce the D1S no-Coulomb CPU/GPU transfer boundary: densit.ro_with_norm_sums D2H and state.field_arrays_d1s_compact_no_pair_vnvp_spin_device H2D remain the dominant repeated transfers.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Delete the ignored __ldg(&d_RVqp[rv_idx]) statements in both the ro-only/spin-device and normal density paths; the real val_v load and all NaN guards/arithmetic remain unchanged."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extend the ro-only/spin-device density policy test to reject reintroduction of discarded __ldg(&d_RVqp...) loads."
+    }
+  ],
+  "physics_contract": [
+    "No density formula, reduction order, normalization scalar, host mirror payload, field formula, HFBdiag/QP metadata, or Broyden residual value is changed.",
+    "The ro-only zero-temperature D1S path and the ordinary D1 force-family density path both keep the same d_RVqp value source; only an unused pre-load hint is removed.",
+    "HFB-108 remains blocked by the D1S no-Coulomb source-authority boundary: the first 30 accepted fixed-point iterations still copy ro plus normalization sums to CPU and upload compact CPU-produced local fields back to the device."
+  ],
+  "validation": {
+    "focused_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_ro_only_spin_density_skips_inactive_local_accumulation",
+      "result": "OK",
+      "elapsed": "0:00.37",
+      "maxrss_kb": 32896
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "210 tests OK",
+      "elapsed": "0:02.81",
+      "maxrss_kb": 25604
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "success",
+      "elapsed": "1:31.23",
+      "maxrss_kb": 675660,
+      "known_warning": "hfbtho_gpu_kernels.cu(2458): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_d1s_zero_temp_nocoul": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb809_density_noop_ldg_d1s_nocoul_20260517 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb809_density_noop_ldg_d1s_nocoul_20260517/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "status": "ended_without_errors",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "energy_diff": 0.0,
+      "final_observable_diff": "3.195419e-08",
+      "elapsed_sec": 12.3,
+      "wrapper_elapsed": "0:14.13",
+      "maxrss_kb": 391360,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 97.7,
+      "gpu_active10_pct": 83.7,
+      "gpu_mean_util_pct": 63.8,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib_range": "3329..4147",
+      "gpu_burst_count": 1,
+      "h2d_mib": 0.795,
+      "d2h_mib": 0.812,
+      "transfer_time_sec": 1.119420,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x 0.733 MiB 0.097110 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB 0.001000 s",
+        "H2D state.pack_geometry_ho_nodes_seed 1x 0.001 MiB 0.925000 s",
+        "D2H hfbdiag.qp_static_alambda_zero_temp_solve_oneblock_packet 931x 0.036 MiB 0.060343 s"
+      ],
+      "marker_scan": "clean for CUDA/fatal/NaN/SIGSEGV/STOP/cuSOLVER markers; summary fallback_expected=false only"
+    },
+    "cr50_d1_force_family": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb809_density_noop_ldg_d1_20260517 --reference-root audit_runs/hfb740_d1_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb809_density_noop_ldg_d1_20260517/gpu-audit/cr50_d1_n08_nocoul",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "status": "ended_without_errors",
+      "rows": "24/24",
+      "row_status": "exact_rows",
+      "energy_diff": 0.0,
+      "final_observable_diff": "8.071765e-12",
+      "elapsed_sec": 11.9,
+      "wrapper_elapsed": "0:13.32",
+      "maxrss_kb": 357936,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.5,
+      "gpu_mean_util_pct": 63.4,
+      "gpu_max_util_pct": 77,
+      "gpu_mem_mib_range": "3304..3532",
+      "gpu_burst_count": 2,
+      "h2d_mib": 0.021,
+      "d2h_mib": 0.075,
+      "transfer_time_sec": 0.072812,
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.043 MiB",
+        "D2H hfb752.static_alambda_pair_bulk 762x 0.029 MiB 0.039663 s",
+        "H2D multipole.jx_cache.packet 1x 0.018 MiB"
+      ],
+      "marker_scan": "clean for CUDA/fatal/NaN/SIGSEGV/STOP/cuSOLVER markers; summary fallback_expected=false only"
+    },
+    "transfer_comparison_to_hfb808": {
+      "d1s_nocoul": [
+        "HFB-808 densit.ro_with_norm_sums: 30x 0.733 MiB 0.097429 s",
+        "HFB-809 densit.ro_with_norm_sums: 30x 0.733 MiB 0.097110 s",
+        "HFB-808 compact field H2D: 30x 0.732 MiB",
+        "HFB-809 compact field H2D: 30x 0.732 MiB"
+      ],
+      "d1_force_family": [
+        "HFB-808 hfb752.static_alambda_pair_bulk: 762x 0.029 MiB 0.039316 s",
+        "HFB-809 hfb752.static_alambda_pair_bulk: 762x 0.029 MiB 0.039663 s"
+      ],
+      "interpretation": "The retained cleanup is source-level memory-traffic hygiene. The audit does not show a meaningful transfer-byte reduction and should not be counted as a residency milestone unlock."
+    },
+    "rejected_side_probes": [
+      {
+        "name": "HFB-752 adaptive launch for kl<=128/nth_next<=128",
+        "result": "reverted",
+        "reason": "Cr50 D1 stayed exact but hfb752.static_alambda_pair_bulk worsened from HFB-808 0.039316 s to 0.052378 s."
+      },
+      {
+        "name": "HFB-676 rho-power CPU-order grouping adjustment",
+        "result": "reverted",
+        "reason": "The opt-in D1S no-Coulomb run reduced some H2D but changed row behavior to 72/62; it is not publication-safe."
+      }
+    ]
+  },
+  "publication_assessment": "Accepted as a narrow density-kernel cleanup only. It is not HFB-108 promotion, not a default behavior expansion, and not evidence that the D1S no-Coulomb CPU boundary has been resolved. The next real residency target remains the first CPU-owned producer behind densit.ro_with_norm_sums and the compact D1S CPU-field upload."
+}
