@@ -76,6 +76,11 @@
       "note": "Default-off large-kl zero-temperature QP ALambda one-block striding probe; must preserve strict rows before any promotion."
     },
     {
+      "pattern": "^HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for the HFB-963 large-D1S promoted ALambda strided one-block source default; restores the HFB-962/HFB-950-off multi-block ALambda reduction packet topology for fallback controls."
+    },
+    {
       "pattern": "^HFBTHO_(HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)|GOGNY_LARGE_(GPU_FIELD_PROMOTED|MIRROR_NONE_PROMOTED))$",
       "status": "promoted-large-limited",
       "note": "HFB-517 large-D1S branch-limited promoted controls; central planner restricts stream8 queue-balanced dispatch to the validated large even-even no-Coulomb envelope."

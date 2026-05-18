@@ -3692,8 +3692,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("if (kl <= 512) return 512;", reductions)
         self.assertIn("if (kl <= 1024) return 1024;", reductions)
         self.assertIn("HFBTHO_HFB950_ALAMBDA_STRIDED_ONEBLOCK", reductions)
+        self.assertIn("HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE", reductions)
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", reductions)
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", reductions)
+        self.assertEqual(
+            {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE")},
+            {"production-or-runner-mode"},
+        )
         self.assertIn("int threads = qp_oneblock_threads_for_kl(kl);", wrapper)
         self.assertIn("const bool use_strided_oneblock =", wrapper)
+        self.assertIn("hfb963_large_alambda_strided_oneblock_enabled()", wrapper)
         self.assertIn("if (use_strided_oneblock) threads = 1024;", wrapper)
         self.assertIn("if (threads <= 0) return;", wrapper)
         self.assertIn("if (blocks != 1 && !use_strided_oneblock) return;", wrapper)

@@ -10,6 +10,26 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest accepted large-D1S ALambda residency cleanup: HFB-963 promotes the
+HFB-950 large-`kl` zero-temperature ALambda strided one-block solve by source
+default only inside the existing promoted large even-even D1S no-Coulomb
+envelope. The physics contract is unchanged: no Gogny force terms, finite-range
+direct/exchange/pairing formulas, density or pairing sources, HFBdiag matrices,
+Broyden state, or final-observable formulas are changed. Cr50 small default
+remains exact at `62/62`, `energy_diff=0`, final-observable diff `0`, and
+`H2D/D2H=0.790/0.805 MiB`, proving no small-run source-default leak. Sn120
+source-default validation, without explicit HFB-950 env, remains exact at
+`94/94`, `energy_diff=0`, final-observable diff `3.228706e-10`, sustained GPU,
+peak memory `7098 MiB`, and reduces D2H from HFB-962 `0.873 MiB` to
+`0.658 MiB` by replacing
+`hfbdiag.qp_alambda_zero_temp_reduction_packet` (`2126x/0.227 MiB`) with
+`hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet` (`804x/0.012 MiB`). The
+opt-out `HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE=1` restores the
+old packet and D2H `0.873 MiB` while staying exact at `94/94`. This is accepted
+as packet/residency cleanup, not a meaningful elapsed-time speedup:
+`181.8 -> 181.4 s` is noise-level, and phase2 remains about `66.33 s/93x`.
+Evidence: `metadata/hfb963_large_alambda_strided_default.json`.
+
 Latest accepted large-D1S finite-range phase2 speedup: HFB-962 promotes a
 post-HFB-959/HFB-961 term-cache lane-pack kernel by source default only inside
 the existing large even-even D1S no-Coulomb promoted field envelope. The kernel

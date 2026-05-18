@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 23:39 UTC
+Last updated: 2026-05-18 23:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,32 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S ALambda residency cleanup: HFB-963 promotes the
+HFB-950 large-`kl` zero-temperature ALambda strided one-block solve by source
+default inside the already-promoted large D1S no-Coulomb field envelope. This
+is not a new physics method: it changes only the ALambda reduction packet
+topology, not Gogny finite-range contractions, density/pairing sources,
+Broyden state, HFB matrices, or final observables. The fallback control
+`HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE=1` restores the
+HFB-962/HFB-950-off multi-block ALambda reduction topology.
+
+Validation: Cr50 small no-Coulomb default stays exact at `62/62`,
+`energy_diff=0`, final-observable diff `0`, sustained GPU, and
+`H2D/D2H=0.790/0.805 MiB`, proving the large-path default does not leak into
+small runs. Sn120 explicit HFB-950 composition stays exact at `94/94` and
+reduces D2H to `0.658 MiB`. The promoted Sn120 source-default run, without
+explicit HFB-950 env, also stays exact at `94/94`, `energy_diff=0`,
+final-observable diff `3.228706e-10`, sustained GPU, peak memory `7098 MiB`,
+and `H2D/D2H=0.293/0.658 MiB`. The old
+`hfbdiag.qp_alambda_zero_temp_reduction_packet` disappears from the source
+default transfer table, replaced by
+`hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet` at `804x/0.012 MiB`.
+The opt-out control remains exact at `94/94` and returns to `D2H=0.873 MiB`
+with `hfbdiag.qp_alambda_zero_temp_reduction_packet` at `2126x/0.227 MiB`.
+Elapsed is noise-level (`181.8 -> 181.4 s` versus HFB-962); classify this as
+residency/packet cleanup, not a major speedup. Evidence:
+`metadata/hfb963_large_alambda_strided_default.json`.
 
 Latest accepted large-D1S phase2 speedup: HFB-962 promotes a lane-packed
 term-cache phase2 kernel by source default inside the same guarded large

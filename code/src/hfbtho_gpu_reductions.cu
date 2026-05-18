@@ -176,6 +176,23 @@ static int hfb950_alambda_strided_oneblock_enabled() {
     return enabled;
 }
 
+static int hfb963_large_alambda_strided_oneblock_enabled() {
+    static int initialized = 0;
+    static int enabled = 0;
+    if (!initialized) {
+        const char* field_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD");
+        const char* promoted_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED");
+        const char* disable_env = getenv("HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE");
+        enabled = (field_env != nullptr && field_env[0] != '\0' && field_env[0] != '0') &&
+                  (promoted_env != nullptr && promoted_env[0] != '\0' && promoted_env[0] != '0') &&
+                  !(disable_env != nullptr && disable_env[0] != '\0' &&
+                    !(disable_env[0] == '0' || disable_env[0] == 'f' || disable_env[0] == 'F' ||
+                      disable_env[0] == 'n' || disable_env[0] == 'N'));
+        initialized = 1;
+    }
+    return enabled;
+}
+
 static bool gpu_transfer_audit_enabled_c() {
     const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
     if (env == nullptr || env[0] == '\0') return false;
@@ -6963,7 +6980,9 @@ extern "C" {
 
         int threads = qp_oneblock_threads_for_kl(kl);
         const bool use_strided_oneblock =
-            (threads <= 0 && kl > 1024 && hfb950_alambda_strided_oneblock_enabled());
+            (threads <= 0 && kl > 1024 &&
+             (hfb950_alambda_strided_oneblock_enabled() ||
+              hfb963_large_alambda_strided_oneblock_enabled()));
         if (use_strided_oneblock) threads = 1024;
         if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
