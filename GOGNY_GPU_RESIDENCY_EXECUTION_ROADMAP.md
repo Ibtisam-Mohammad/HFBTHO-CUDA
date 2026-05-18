@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 01:18 UTC
+Last updated: 2026-05-18 01:37 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-868 removes the remaining tiny temporary
+Latest D1S source-level boundary update: HFB-869 adds explicit
+`[GOGNY_BOUNDARY]` tracing to `gamdel` so the HFB556 tail CPU boundary, density
+mirror mode, HFB580 tail-device-field state, HFB581 mirror-none state, field
+runtime, and field ownership are recorded together in real runs. The accepted
+Cr50 D1S `icou=-4` default remains solver-clean at `45/45` rows with energy
+diff `0`, final-observable diff `1.0e-6`, sustained GPU, and
+`H2D/D2H=1.014/1.032 MiB`; the trace shows iter 12 enters
+`tail_cpu_boundary=T` with `density_mirror_mode=5`, iter 31 remains
+CPU-tail/mirror mode 6, and iter 32 reaches the existing mirror-none/device-tail
+residual window. The unsafe tail13 comparison is still solver-clean but row
+rejected at `57/45` with `H2D/D2H=0.966/0.989 MiB`; its trace shows iter 12
+stays `tail_cpu_boundary=F`, `density_mirror_mode=0`, and `field_runtime=T`.
+Together with the iter-12 field shadow (`~1e-14` CPU/device local-field
+agreement) and HFB580 start sweep (`start=12` rejected `41/45`, `start=31`
+rejected `49/45`, `start=32` accepted without transfer gain), this classifies
+the next blocker as coherent HFB556 boundary transaction ownership, not a
+standalone field-array arithmetic problem. The next speedup attempt must move
+density mirror, compact field-pack, Broyden input, and expect ownership
+together or preserve the CPU boundary together. Evidence:
+`metadata/hfb869_coulgauss_boundary_trace.json`.
+
+Previous D1S source-level update: HFB-868 removes the remaining tiny temporary
 device scratch arrays in the guarded small-D1S `icou=-5` Woods-Saxon startup
 seed path. The public `gpu_seed_ws_fields_from_gauss` ABI remains unchanged,
 but the CUDA wrapper now passes the two-isospin `r0v/av/vso/rso/aso` constants

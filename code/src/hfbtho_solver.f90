@@ -17014,6 +17014,7 @@ Contains
                                  hfb862_icoum4_pretail_broyden_device_gamma_is_enabled, &
                                  hfb755_force_family_builtin_source_default_is_enabled, &
                                  force_cpu_densit_is_enabled, &
+                                 get_densit_host_mirror_mode, &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled, &
                                  hfb288_icou2_field_takeover_is_enabled, &
                                  hfb289_icou2_coulomb_cache_is_enabled, &
@@ -17086,6 +17087,7 @@ Contains
     Logical :: hfb755_force_family_chain_source_default_gamdel
     Logical :: hfb106_force_family_device_field_source_default_gamdel
     Character(Len=24) :: gogny_field_source_label
+    Integer(ipr) :: gogny_boundary_mirror_mode
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
     Logical :: report_gogny_broyden_shadow
@@ -20485,6 +20487,15 @@ Contains
 	          gogny_field_source_label = 'host_field'
 	       End If
 	       gogny_last_field_source_label = gogny_field_source_label
+	       gogny_boundary_mirror_mode = get_densit_host_mirror_mode()
+	       Write(*,'(a,1x,a,i0,1x,a,l1,1x,a,i0,4(1x,a,l1))') '[GOGNY_BOUNDARY]', &
+	            'gamdel_iter=', iiter, &
+	            'tail_cpu_boundary=', hfb556_coulgauss_field_tail_cpu_active(iiter), &
+	            'density_mirror_mode=', gogny_boundary_mirror_mode, &
+	            'hfb580_tail_field=', hfb580_d1s_tail_device_field_active(iiter), &
+	            'hfb581_tail_mirror_none=', hfb581_d1s_tail_mirror_none_active(iiter), &
+	            'field_runtime=', gogny_large_gpu_field_runtime_is_active(), &
+	            'fields_device=', gogny_fields_device_authoritative
 	       Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', &
 	            'gamdel_iter=', iiter, &
 	            'field_path=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &

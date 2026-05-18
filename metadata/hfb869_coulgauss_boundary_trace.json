@@ -1,0 +1,175 @@
+{
+  "id": "HFB-869",
+  "title": "Trace D1S Coulomb-Gaussian tail boundary ownership before further promotion",
+  "branch": "experimental-symphony-orchestration",
+  "date_utc": "2026-05-18",
+  "classification": "source-level boundary instrumentation and rejection evidence; no unsafe performance promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Add [GOGNY_BOUNDARY] gamdel trace fields for the HFB556 tail CPU boundary, density mirror mode, HFB580/HFB581 tail probes, field runtime, and field ownership."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Assert that the HFB558/HFB556 hybrid default path keeps the new boundary trace fields in the solver source."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB869_BUILD_AFTER_TRACE wall=%E maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall": "0:38.04",
+      "maxrss_kb": 669008
+    },
+    "tests": [
+      {
+        "command": "python3 -m unittest test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb558_coulgauss_hybrid_default_has_tail_cpu_boundary",
+        "status": "pass",
+        "tests": 1,
+        "wall": "0:00.21",
+        "maxrss_kb": 33920
+      },
+      {
+        "command": "python3 -m unittest test_gogny_solver_env_policy",
+        "status": "pass",
+        "tests": 232,
+        "wall": "0:02.85",
+        "maxrss_kb": 25912
+      }
+    ],
+    "accepted_default_run": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb869_boundary_trace_icoum4_20260518",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.4,
+      "wall": "0:09.60",
+      "maxrss_kb": 375856,
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.000001,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 96.4,
+      "gpu_active10_pct": 92.9,
+      "gpu_mean_util_pct": 71.7,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": "2781-3719",
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.032,
+      "transfer_time_sec": 0.272539,
+      "dominant_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x 0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x 0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.056 MiB"
+      ],
+      "boundary_trace_samples": [
+        "[GOGNY_BOUNDARY] gamdel_iter=11 tail_cpu_boundary=F density_mirror_mode=0 hfb580_tail_field=F hfb581_tail_mirror_none=F field_runtime=T fields_device=T",
+        "[GOGNY_BOUNDARY] gamdel_iter=12 tail_cpu_boundary=T density_mirror_mode=5 hfb580_tail_field=F hfb581_tail_mirror_none=F field_runtime=F fields_device=T",
+        "[GOGNY_BOUNDARY] gamdel_iter=31 tail_cpu_boundary=T density_mirror_mode=6 hfb580_tail_field=F hfb581_tail_mirror_none=F field_runtime=F fields_device=T",
+        "[GOGNY_BOUNDARY] gamdel_iter=32 tail_cpu_boundary=T density_mirror_mode=0 hfb580_tail_field=T hfb581_tail_mirror_none=T field_runtime=T fields_device=T"
+      ]
+    },
+    "unsafe_tail13_run": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb869_boundary_trace_tail13_20260518",
+      "env": [
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1",
+        "HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.3,
+      "wall": "0:12.80",
+      "maxrss_kb": 374176,
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.000001,
+      "final_observable_diff": 0.000001,
+      "rows": "57/45",
+      "row_status": "near_threshold_tail",
+      "row_delta": 12,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 97.4,
+      "gpu_active10_pct": 89.5,
+      "gpu_mean_util_pct": 71.4,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": "2781-3719",
+      "transfer_h2d_mib": 0.966,
+      "transfer_d2h_mib": 0.989,
+      "transfer_time_sec": 0.281344,
+      "dominant_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 18x 0.879 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 18x 0.879 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.056 MiB"
+      ],
+      "boundary_trace_samples": [
+        "[GOGNY_BOUNDARY] gamdel_iter=11 tail_cpu_boundary=F density_mirror_mode=0 hfb580_tail_field=F hfb581_tail_mirror_none=F field_runtime=T fields_device=T",
+        "[GOGNY_BOUNDARY] gamdel_iter=12 tail_cpu_boundary=F density_mirror_mode=0 hfb580_tail_field=F hfb581_tail_mirror_none=F field_runtime=T fields_device=T",
+        "[GOGNY_BOUNDARY] gamdel_iter=13 tail_cpu_boundary=T density_mirror_mode=5 hfb580_tail_field=F hfb581_tail_mirror_none=F field_runtime=F fields_device=T",
+        "[GOGNY_BOUNDARY] gamdel_iter=32 tail_cpu_boundary=T density_mirror_mode=0 hfb580_tail_field=T hfb581_tail_mirror_none=T field_runtime=T fields_device=T"
+      ],
+      "verdict": "Rejected. The reduced transfer count comes from keeping the device field/runtime active for one additional fixed-point epoch, but this changes the strict row trajectory to 57/45."
+    }
+  },
+  "supporting_prior_evidence": {
+    "fixed_point_trace_idx_328": {
+      "accepted_roots": [
+        "audit_runs/hfb869_txn_accept_t12_idx328_20260518",
+        "audit_runs/hfb869_txn_accept_t31_idx328_20260518"
+      ],
+      "unsafe_roots": [
+        "audit_runs/hfb869_txn_tail13_t12_idx328_20260518",
+        "audit_runs/hfb869_txn_tail13_t31_idx328_20260518"
+      ],
+      "finding": "The unsafe tail13 path first differs from the accepted path at the HFB556 boundary decision. Lane-328 residual differences remain small initially but accumulate near the stopping threshold enough to change row count."
+    },
+    "field_shadow_tail13_iter12": {
+      "root": "audit_runs/hfb869_field_shadow_tail13_i12_20260518",
+      "finding": "CPU and device local field arrays match to approximately 1e-14 at iter 12, so the row rejection is not explained by a gross local-field arithmetic error alone."
+    },
+    "hfb580_tail_device_field_sweep": [
+      {
+        "root": "audit_runs/hfb869_hfb580_start12_20260518",
+        "start": 12,
+        "rows": "41/45",
+        "transfer_h2d_mib": 0.062,
+        "transfer_d2h_mib": 1.031,
+        "verdict": "Rejected despite strong H2D reduction."
+      },
+      {
+        "root": "audit_runs/hfb869_hfb580_start31_20260518",
+        "start": 31,
+        "rows": "49/45",
+        "transfer_h2d_mib": 0.990,
+        "transfer_d2h_mib": 1.035,
+        "verdict": "Rejected."
+      },
+      {
+        "root": "audit_runs/hfb869_hfb580_start32_20260518",
+        "start": 32,
+        "rows": "45/45",
+        "transfer_h2d_mib": 1.014,
+        "transfer_d2h_mib": 1.032,
+        "verdict": "Accepted but gives no transfer improvement over the current default."
+      }
+    ]
+  },
+  "physics_assessment": {
+    "safe_claim": "The accepted D1S icou=-4 path still preserves CPU-vs-GPU final observables and 45/45 row count while exposing the exact ownership state of the HFB556 tail boundary.",
+    "unsafe_claim_rejected": "Do not promote tail13 or early HFB580/HFB581 lower-transfer runs: they are solver-clean but row-trajectory unsafe.",
+    "first_actionable_blocker": "The dominant repeated D2H/H2D transfers are tied to the HFB556 tail CPU boundary, not to a simple missing field upload elimination. A correct speedup must promote density mirror, field pack, Broyden input, and expect ownership coherently across the boundary.",
+    "publication_gate": "HFB-108 remains blocked until a row-equivalent coherent HFB556 boundary transaction removes or reduces the repeated ro/dj D2H and compact field-array H2D."
+  },
+  "next_steps": [
+    "Add a transaction-level trace or shadow comparison that captures the exact density mirror payload, compact field pack payload, and Broyden input vector at the accepted iter-12 boundary.",
+    "Prototype a default-off coherent HFB556 boundary takeover that keeps CPU-compatible numerical ordering or explicitly proves the device transaction is row-equivalent before reducing transfers.",
+    "Validate any candidate with clean build freshness, Cr50/Pb208 CPU-vs-GPU final observable/component comparison, strict row/tail status, transfer summaries, and CUDA/fatal/NaN scans."
+  ]
+}
