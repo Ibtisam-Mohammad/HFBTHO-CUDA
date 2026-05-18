@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 01:56 UTC
+Last updated: 2026-05-18 02:18 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest boundary instrumentation update: HFB-872 adds a default-off
+`[HFB872_BOUNDARY_PACKET]` audit for the guarded small-D1S no-Coulomb and
+`icou=-4` CPU-boundary transaction. The trace records the active density mirror
+mode, CPU-tail/device-field status, compact field sync state, host `ro/dj`
+density sums, compact `vn/vp/vsn/vsp` field sums/maxima, and pre-Broyden
+`brout-brin` residual lane without changing ownership. A traced Cr50 D1S
+`icou=-4` run over iterations 12-13 remains solver-clean at `45/45`
+near-threshold-tail, energy diff `0`, final-observable diff `1.0e-6`,
+sustained GPU, and `H2D/D2H=1.010/1.032 MiB`. The trace confirms the accepted
+boundary still uses `density_mirror_mode=5`, `tail_cpu_boundary=T`,
+`field_runtime=F`, and `fields_synced_for_pack=T` at both iterations, with the
+same residual-max lane `1334`. This is audit/control-surface progress only, not
+HFB-108 promotion: the dominant `densit.ro_dj_bulk_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_bulk` transfer pair remains. The same
+trace on Cr50 D1S no-Coulomb over iterations 30-31 remains `62/62` and shows
+the accepted residual handoff reaching `density_mirror_mode=0` and
+`field_runtime=T` at iteration 31, after the 30 earlier ro-only density D2H and
+compact field H2D packets have already occurred. Evidence:
+`metadata/hfb872_boundary_packet_trace.json`.
+
 Latest D1S source-level boundary update: HFB-869 adds explicit
 `[GOGNY_BOUNDARY]` tracing to `gamdel` so the HFB556 tail CPU boundary, density
 mirror mode, HFB580 tail-device-field state, HFB581 mirror-none state, field

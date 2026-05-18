@@ -17028,7 +17028,7 @@ Contains
                                  gpu_state_d1s_tur0_relation_stats
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
-                       y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,wct_gogny,lambdaMax, &
+                       y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,ro,dj,wct_gogny,lambdaMax, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
 	                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
@@ -17123,6 +17123,7 @@ Contains
     Logical :: block_broyden_pair_point_trace_requested, block_broyden_pair_point_trace_context
     Logical :: block_residual_broyden_requested
     Logical :: block_field_buffer_owner_requested, block_field_buffer_owner_active
+    Logical :: hfb872_boundary_packet_trace_requested, hfb872_boundary_packet_trace_active
     Logical :: hfb580_d1s_tail_device_field_density_ready
     Logical :: hfb676_small_nocoul_rho_power_field_active
     Logical :: hfb706_small_nocoul_tur0_relation_field_now
@@ -17150,6 +17151,8 @@ Contains
     Integer(ipr) :: block_point_lane_base, block_point_local_idx, block_point_ib, block_point_nd
     Integer(ipr) :: block_point_tri_pos, block_point_pos, block_point_n1, block_point_n2
     Integer(ipr) :: block_point_ja1, block_point_ja2, block_point_nsa, block_point_nsb
+    Integer(ipr) :: hfb872_boundary_packet_trace_start, hfb872_boundary_packet_trace_end
+    Integer(ipr) :: hfb872_res_n, hfb872_idx, hfb872_max_idx
     Real(pr), Allocatable :: brout_shadow(:)
     Real(pr), Allocatable :: broyden_shadow_vout(:), broyden_shadow_vin(:), broyden_gpu_vin(:)
     Real(pr), Allocatable :: read_wel_trace_brout_before(:), read_wel_trace_brin_before(:), read_wel_trace_device_brout(:)
@@ -17173,6 +17176,7 @@ Contains
     Real(pr) :: si_shadow
     Real(pr) :: hfb707_tur_relation_stats(32)
     Real(pr) :: force_family_compact_field_omitted_max
+    Real(pr) :: hfb872_residual, hfb872_abs_residual, hfb872_max_abs_residual
     Character(1) :: bbroyden_shadow
     
     If(neck_constraints) Call QNFIND()
@@ -17238,6 +17242,10 @@ Contains
     block_residual_handoff_trace_requested = .False.
     block_residual_handoff_trace_active = .False.
     block_broyden_pair_point_trace_requested = .False.
+    hfb872_boundary_packet_trace_requested = .False.
+    hfb872_boundary_packet_trace_active = .False.
+    hfb872_boundary_packet_trace_start = 1_ipr
+    hfb872_boundary_packet_trace_end = Huge(0_ipr)
     block_broyden_pair_point_trace_context = .False.
     block_broyden_pair_point_trace_idx = 3036
     block_broyden_pair_point_trace_start = 42
@@ -17681,6 +17689,37 @@ Contains
           block_field_buffer_owner_requested = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB872_BOUNDARY_PACKET_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb872_boundary_packet_trace_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_START', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) hfb872_boundary_packet_trace_start
+       If(env_status /= 0 .Or. hfb872_boundary_packet_trace_start < 1) hfb872_boundary_packet_trace_start = 1_ipr
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_END', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) hfb872_boundary_packet_trace_end
+       If(env_status /= 0) hfb872_boundary_packet_trace_end = hfb872_boundary_packet_trace_start
+    End If
+    If(hfb872_boundary_packet_trace_end < hfb872_boundary_packet_trace_start) &
+         hfb872_boundary_packet_trace_end = hfb872_boundary_packet_trace_start
     residual_point_trace_idx = gogny_residual_point_trace_idx()
     residual_point_trace_active = finite_range .And. gogny_residual_point_trace_in_range(iiter)
     hfb349_trace_active = finite_range .And. hfb349_brout_brin_trace_in_range(iiter)
@@ -17785,6 +17824,18 @@ Contains
     block_residual_handoff_trace_requested = block_residual_handoff_trace_requested .And. block_residual_broyden_requested
     block_field_state_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_field_state_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
+    hfb872_boundary_packet_trace_active = hfb872_boundary_packet_trace_requested .And. finite_range .And. &
+         (Trim(skyrme) == 'D1S') .And. (n00 <= 12) .And. &
+         (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
+         (coulomb_gaussian .And. (icou == -4))) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. &
+         (iiter >= hfb872_boundary_packet_trace_start) .And. &
+         (iiter <= hfb872_boundary_packet_trace_end)
     If(block_residual_broyden_requested) gogny_gpu_requested = .True.
     If(block_residual_broyden_requested) Then
        Do iw=lout,lfile
@@ -19678,6 +19729,47 @@ Contains
        End Block
     End If
 #endif
+
+    If(hfb872_boundary_packet_trace_active) Then
+       If(neck_constraints) Then
+          hfb872_res_n = nhhdim4 + lambdaMax + 2
+       Else
+          hfb872_res_n = nhhdim4 + lambdaMax
+       End If
+       hfb872_res_n = Min(hfb872_res_n, Size(brout), Size(brin))
+       hfb872_max_idx = 0_ipr
+       hfb872_residual = zero
+       hfb872_max_abs_residual = zero
+       Do hfb872_idx = 1, hfb872_res_n
+          hfb872_abs_residual = Abs(brout(hfb872_idx) - brin(hfb872_idx))
+          If(hfb872_abs_residual > hfb872_max_abs_residual) Then
+             hfb872_max_abs_residual = hfb872_abs_residual
+             hfb872_residual = brout(hfb872_idx) - brin(hfb872_idx)
+             hfb872_max_idx = hfb872_idx
+          End If
+       End Do
+       Do iw=lout,lfile
+          Write(iw,*) '[HFB872_BOUNDARY_PACKET]', 'stage=pre_broyden', 'iter=', iiter, &
+               'icou=', icou, 'coulomb_gaussian=', coulomb_gaussian, &
+               'tail_cpu_boundary=', hfb556_coulgauss_field_tail_cpu_active(iiter), &
+               'density_mirror_mode=', get_densit_host_mirror_mode(), &
+               'fields_device=', gogny_fields_device_authoritative, &
+               'field_runtime=', gogny_large_gpu_field_runtime_is_active(), &
+               'fields_synced_for_pack=', fields_synced_for_pack, &
+               'used_cpu_pack_fallback=', used_cpu_pack_fallback, &
+               'brin_ready=', gpu_state_brin_is_ready(), 'res_n=', hfb872_res_n, &
+               'max_res_idx=', hfb872_max_idx, 'max_residual=', hfb872_residual, &
+               'max_abs_residual=', hfb872_max_abs_residual, 'si=', si, 'bb=', bbroyden
+          Write(iw,*) '[HFB872_BOUNDARY_PACKET]', 'stage=host_density_field_sums', 'iter=', iiter, &
+               'sum_ro_n=', Sum(ro(:,1)), 'sum_ro_p=', Sum(ro(:,2)), &
+               'sum_dj_n=', Sum(dj(:,1)), 'sum_dj_p=', Sum(dj(:,2)), &
+               'sum_vn=', Sum(vn), 'sum_vp=', Sum(vp), &
+               'sum_vsn=', Sum(vsn), 'sum_vsp=', Sum(vsp), &
+               'max_abs_vn=', Maxval(Abs(vn)), 'max_abs_vp=', Maxval(Abs(vp)), &
+               'max_abs_vsn=', Maxval(Abs(vsn)), 'max_abs_vsp=', Maxval(Abs(vsp))
+          Flush(iw)
+       End Do
+    End If
 
     !----------------------------------------------
     ! BROYDEN/LINEAR MIXING

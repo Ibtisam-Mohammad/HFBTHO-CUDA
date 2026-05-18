@@ -226,6 +226,11 @@
       "note": "HFB-710 bounded diagnostic for small-D1S no-Coulomb late-tail Broyden device-gamma. Start=32 changed strict rows; start=54 matched the HFB-708 GPU reference with negligible transfer gain, so it is not production default."
     },
     {
+      "pattern": "^HFBTHO_HFB872_BOUNDARY_PACKET_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "HFB-872 default-off D1S no-Coulomb/icou=-4 CPU-boundary packet trace; records host density, compact field, and pre-Broyden residual fingerprints without changing ownership or publication evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA(_START)?$",
       "status": "promoted-guarded-d1s-limited",
       "note": "HFB-858 source-default small-D1S icou=-4 tail-only Broyden device-gamma inside the accepted HFB-581/HFB-596 tail window; env=0 restores the CPU gamma beta/work packet. Global HFB-691 device gamma remains rejected outside this guarded tail."

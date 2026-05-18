@@ -381,6 +381,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("validation-opt-in", policy_statuses)
         self.assertNotIn("production-or-runner-mode", policy_statuses)
 
+    def test_hfb872_boundary_packet_trace_is_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB872_BOUNDARY_PACKET_TRACE")
+        }
+
+        self.assertIn("HFBTHO_HFB872_BOUNDARY_PACKET_TRACE", solver)
+        self.assertIn("HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_START", solver)
+        self.assertIn("HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_END", solver)
+        self.assertIn("[HFB872_BOUNDARY_PACKET]", solver)
+        self.assertEqual(policy_statuses, {"audit-telemetry"})
+
     def test_hfb858_icoum4_tail_device_gamma_is_source_default_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

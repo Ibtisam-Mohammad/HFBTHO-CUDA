@@ -1,0 +1,187 @@
+{
+  "issue": "HFB-872",
+  "title": "Trace D1S CPU-boundary density, field, and pre-Broyden packets",
+  "date_utc": "2026-05-18",
+  "classification": "accepted audit instrumentation; not a residency promotion",
+  "objective": "Expose the coupled D1S no-Coulomb/icou=-4 CPU boundary packet state before attempting another full-residency takeover.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Adds default-off HFB872 boundary packet telemetry around the pre-Broyden transaction for guarded small D1S no-Coulomb and icou=-4 cases."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFBTHO_HFB872_BOUNDARY_PACKET_TRACE and its START/END selectors as audit telemetry."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds structural coverage that HFB872 is audit-only and emits a dedicated boundary marker."
+    }
+  ],
+  "physics_contract": {
+    "default_behavior": "No ownership or arithmetic changes unless HFBTHO_HFB872_BOUNDARY_PACKET_TRACE=1 is explicitly set.",
+    "guarded_scope": "Zero-temperature, even-even, unblocked, no-WEL, no-constraint small D1S no-Coulomb or Coulomb-Gaussian icou=-4.",
+    "measured_quantities": [
+      "density mirror mode",
+      "tail CPU-boundary state",
+      "field runtime/device-authority state",
+      "host ro/dj density sums",
+      "host compact field vn/vp/vsn/vsp sums and max absolute values",
+      "pre-Broyden brout-brin max residual lane and si"
+    ]
+  },
+  "validation": {
+    "diff_check": "git diff --check passed",
+    "policy_focus": "2 focused policy tests passed",
+    "policy_full": "233/233 solver environment policy tests passed",
+    "json_policy": "tools/gogny_solver_env_policy.json parses with python3 -m json.tool",
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "passed",
+      "wall": "0:38.31",
+      "maxrss_kb": 670156
+    },
+    "runtime_marker_scan": "No CUDA/cuSOLVER/NaN/FATAL/GPU_WARN/Error Stop/forrtl markers in the traced runs."
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb872_icoum4_boundary_packet_trace_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE=1 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_START=12 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_END=13",
+      "output_root": "audit_runs/hfb872_icoum4_boundary_packet_trace_20260518",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wrapper_wall": "0:08.82",
+      "wrapper_maxrss_kb": 376004,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.0e-6,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 92.0,
+      "gpu_active10_pct": 84.0,
+      "gpu_mean_max_util_pct": "65.0/84",
+      "gpu_mem_mib_min_max": "2771/3709",
+      "gpu_burst_count": 1,
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.032,
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB/0.176081 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB"
+      ],
+      "trace_records": [
+        {
+          "iteration": 12,
+          "tail_cpu_boundary": true,
+          "density_mirror_mode": 5,
+          "fields_device": true,
+          "field_runtime": false,
+          "fields_synced_for_pack": true,
+          "pre_broyden_residual_idx": 1334,
+          "pre_broyden_max_abs_residual": 42.06721255108397,
+          "si": 2.7214557666610517e-4,
+          "sum_ro_n": 5.648389928406336,
+          "sum_ro_p": 5.216332712298258,
+          "sum_dj_n": 0.2092344301912692,
+          "sum_dj_p": 0.12928429090076507,
+          "sum_vn": 6207.498682225639,
+          "sum_vp": 6657.148009394911,
+          "sum_vsn": -1073.3523169922105,
+          "sum_vsp": -1045.2685979451855
+        },
+        {
+          "iteration": 13,
+          "tail_cpu_boundary": true,
+          "density_mirror_mode": 5,
+          "fields_device": true,
+          "field_runtime": false,
+          "fields_synced_for_pack": true,
+          "pre_broyden_residual_idx": 1334,
+          "pre_broyden_max_abs_residual": 42.06721255108397,
+          "si": 8.659600076321716e-5,
+          "sum_ro_n": 5.648390097811403,
+          "sum_ro_p": 5.216332840221856,
+          "sum_dj_n": 0.20923426492620312,
+          "sum_dj_p": 0.12928420467323237,
+          "sum_vn": 6207.498924193252,
+          "sum_vp": 6657.148355902563,
+          "sum_vsn": -1073.3523473299024,
+          "sum_vsp": -1045.2686255865808
+        }
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --output-root audit_runs/hfb872_nocoul_boundary_packet_trace_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE=1 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_START=30 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_END=31",
+      "output_root": "audit_runs/hfb872_nocoul_boundary_packet_trace_20260518",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wrapper_wall": "0:10.40",
+      "wrapper_maxrss_kb": 369028,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-8,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 93.5,
+      "gpu_active10_pct": 87.1,
+      "gpu_mean_max_util_pct": "68.9/82",
+      "gpu_mem_mib_min_max": "2771/3591",
+      "gpu_burst_count": 1,
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.791,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB/0.098338 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB"
+      ],
+      "trace_records": [
+        {
+          "iteration": 30,
+          "tail_cpu_boundary": true,
+          "density_mirror_mode": 6,
+          "fields_device": true,
+          "field_runtime": false,
+          "fields_synced_for_pack": true,
+          "pre_broyden_residual_idx": 1334,
+          "pre_broyden_max_abs_residual": 42.06721255108397,
+          "si": 2.619437111661682e-9,
+          "sum_ro_n": 5.698350398429454,
+          "sum_ro_p": 5.330970728862431,
+          "sum_dj_n": 0.0,
+          "sum_dj_p": 0.0,
+          "sum_vn": 6485.984465085792,
+          "sum_vp": 6835.15517000842,
+          "sum_vsn": -1087.2986491718868,
+          "sum_vsp": -1063.41897065003
+        },
+        {
+          "iteration": 31,
+          "tail_cpu_boundary": true,
+          "density_mirror_mode": 0,
+          "fields_device": true,
+          "field_runtime": true,
+          "fields_synced_for_pack": false,
+          "pre_broyden_residual_idx": 1334,
+          "pre_broyden_max_abs_residual": 42.06721255108397,
+          "si": 1.2970531315659173e-9,
+          "sum_ro_n": 5.698350398429454,
+          "sum_ro_p": 5.330970728862431,
+          "sum_dj_n": 0.0,
+          "sum_dj_p": 0.0,
+          "sum_vn": 0.0,
+          "sum_vp": 0.0,
+          "sum_vsn": 0.0,
+          "sum_vsp": 0.0
+        }
+      ]
+    }
+  ],
+  "interpretation": {
+    "progress": "The trace confirms the accepted icou=-4 path remains a CPU-tail compact-field transaction at iterations 12-13: density mirror mode 5 is active, fields are synchronized for the pack, and the dominant ro/dj D2H plus compact field H2D transfers remain. The no-Coulomb trace shows the accepted residual handoff reaches mirror-none/device-field runtime at iteration 31, but still carries the 30 earlier ro-only density D2H and compact field H2D packets.",
+    "not_claimed": "No transfer reduction or HFB-108 promotion is claimed.",
+    "next_step": "Use these packet fingerprints as the control surface for a coherent boundary probe that changes density mirror, compact field pack, and Broyden input ownership together rather than tuning one packet in isolation."
+  }
+}
