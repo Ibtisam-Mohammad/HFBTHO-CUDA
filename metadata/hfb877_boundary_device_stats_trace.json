@@ -138,12 +138,48 @@
       ]
     }
   ],
+  "rejected_diagnostic_runs": [
+    {
+      "name": "cr50_d1s_icoum4_tail13_boundary_trace_i12_i13",
+      "command": "/usr/bin/time -f 'HFB877_TAIL13_TRACE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb877_boundary_device_stats_tail13_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE=1 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_START=12 --env HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_END=13 --env HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 --env HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=13",
+      "run_dir": "audit_runs/hfb877_boundary_device_stats_tail13_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "wall": "0:10.79",
+      "maxrss_kb": 373708,
+      "elapsed_sec": 11.4,
+      "rows": "57/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=12",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 93.8,
+      "gpu_mean_util_pct": 69.6,
+      "gpu_max_util_pct": 85,
+      "transfers_mib": {
+        "h2d": 0.961,
+        "d2h": 0.992,
+        "time_sec": 0.662121
+      },
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 18x 0.879 MiB 0.177223 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 18x 0.879 MiB 0.001000 s",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.056 MiB",
+        "D2H hfb378.matrix_global_stats 8x trace-only 0.000 MiB 0.000612 s"
+      ],
+      "trace_findings": [
+        "At unsafe iteration 12, host mirrors are stale/zero because tail_cpu_boundary=F, density_mirror_mode=0, field_runtime=T, and fields_synced_for_pack=F.",
+        "The live device density and field stats at unsafe iteration 12 match the accepted iteration-12 device stats to roundoff.",
+        "Therefore the HFB556 tail13 row rejection is not explained by same-iteration resident ro/dj/vn/vp/vsn/vsp values at the first unsafe boundary; the next comparison must move downstream to the pack/brout and brin/Broyden feedback transaction."
+      ]
+    }
+  ],
   "error_scan": {
-    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|nan|SIGSEGV|Traceback|STOP|GPU_FATAL|GPU_ERROR|ERROR|Error|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue\" audit_runs/hfb877_boundary_device_stats_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb877_boundary_device_stats_nocoul_20260518/gpu-audit/cr50_d1s_n08_nocoul_data || true",
+    "command": "rg -n \"FATAL|CUDA|cuSOLVER|NaN|nan|SIGSEGV|Traceback|STOP|GPU_FATAL|GPU_ERROR|ERROR|Error|GPU_WARN|GPU_DENSIT_FALLBACK|fallback_expected\\ttrue\" audit_runs/hfb877_boundary_device_stats_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4 audit_runs/hfb877_boundary_device_stats_nocoul_20260518/gpu-audit/cr50_d1s_n08_nocoul_data audit_runs/hfb877_boundary_device_stats_tail13_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4 || true",
     "result": "no matches"
   },
   "decision": {
     "accepted": "Keep HFB877 as an audit-only source update. It strengthens first-divergence evidence without changing production arithmetic or claiming HFB-108 promotion.",
-    "next_repair_target": "Use the HFB877 device stats together with fixed-point/brin traces to compare the live resident density-field-Broyden transaction, especially the no-Coulomb iteration-30/31 handoff where host mirrors are stale."
+    "next_repair_target": "Use the HFB877 device stats together with fixed-point/brin traces to compare the live resident pack/brout and brin/Broyden transaction, especially after the tail13 result rules out same-iteration resident ro/dj/vn/vp/vsn/vsp values at the first unsafe icou=-4 boundary."
   }
 }

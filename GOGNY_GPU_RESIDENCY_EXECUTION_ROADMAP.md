@@ -53,6 +53,12 @@ device and host stats match to roundoff at iterations 12-13. Cr50 D1S
 no-Coulomb remains `62/62`, energy diff `0`, final diff `3.195419e-08`,
 sustained GPU, and `H2D/D2H=0.790/0.794 MiB`; at iteration 31 the host field
 sums are zero/stale while the new device stats show nonzero resident fields.
+The rejected `TAIL_CPU_START=13` diagnostic remains row-bad at `57/45` despite
+lower transfer (`H2D/D2H=0.961/0.992 MiB`), but its unsafe iteration-12 live
+device density/field stats match the accepted iteration-12 device stats to
+roundoff while host mirrors are stale/zero. This rules out same-iteration
+resident `ro/dj/vn/vp/vsn/vsp` values at the first unsafe boundary and moves
+the next repair target downstream to pack/brout plus brin/Broyden feedback.
 This is blocker-localization source progress only, not HFB-108 promotion or
 wall-time speedup; the trace-only stats add `hfb378.matrix_global_stats` small
 D2H packets only when `HFBTHO_HFB872_BOUNDARY_PACKET_TRACE=1`. Evidence:
