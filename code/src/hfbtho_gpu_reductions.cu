@@ -63,6 +63,13 @@ static size_t d_jx_packet_bytes_cached = 0;
 static unsigned char* h_jx_packet_cached = nullptr;
 static size_t h_jx_packet_bytes_cached = 0;
 static bool h_jx_packet_pinned_cached = false;
+static unsigned char* d_jx_compact_packet_cached = nullptr;
+static size_t d_jx_compact_packet_bytes_cached = 0;
+static unsigned char* h_jx_compact_packet_cached = nullptr;
+static size_t h_jx_compact_packet_bytes_cached = 0;
+static bool h_jx_compact_packet_pinned_cached = false;
+static size_t jx_compact_packet_val_offset_cached = 0;
+static size_t jx_compact_packet_bytes_active = 0;
 static size_t jx_packet_val_offset_cached = 0;
 static size_t jx_packet_bytes_active = 0;
 static int* d_jx_row_cached = nullptr;
@@ -510,6 +517,22 @@ static void gpu_jx_release_host_packet() {
     h_jx_packet_pinned_cached = false;
 }
 
+static void gpu_jx_release_compact_host_packet() {
+    if (h_jx_compact_packet_cached == nullptr) return;
+    if (h_jx_compact_packet_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_jx_compact_packet_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: compact jx host packet cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_jx_compact_packet_cached);
+    }
+    h_jx_compact_packet_cached = nullptr;
+    h_jx_compact_packet_bytes_cached = 0;
+    h_jx_compact_packet_pinned_cached = false;
+}
+
 static bool gpu_jx_packet_buffer(size_t int_count, size_t val_count) {
     if (int_count == 0 || val_count == 0) return false;
 
@@ -561,6 +584,80 @@ static bool gpu_jx_packet_buffer(size_t int_count, size_t val_count) {
     d_jx_packet_bytes_cached = packet_bytes;
     jx_packet_val_offset_cached = val_offset;
     jx_packet_bytes_active = packet_bytes;
+    return true;
+}
+
+static bool gpu_jx_compact_packet_buffer(size_t index_count, size_t val_count) {
+    if (index_count == 0 || val_count == 0) return false;
+
+    const size_t index_bytes = index_count * sizeof(unsigned short);
+    const size_t val_offset = gpu_jx_align8(index_bytes);
+    const size_t packet_bytes = val_offset + val_count * sizeof(double);
+
+    if (d_jx_compact_packet_bytes_cached >= packet_bytes && d_jx_compact_packet_cached != nullptr &&
+        h_jx_compact_packet_bytes_cached >= packet_bytes && h_jx_compact_packet_cached != nullptr) {
+        jx_compact_packet_val_offset_cached = val_offset;
+        jx_compact_packet_bytes_active = packet_bytes;
+        return true;
+    }
+
+    if (d_jx_compact_packet_cached != nullptr) {
+        cudaFree(d_jx_compact_packet_cached);
+        d_jx_compact_packet_cached = nullptr;
+        d_jx_compact_packet_bytes_cached = 0;
+    }
+    if (h_jx_compact_packet_cached != nullptr) {
+        gpu_jx_release_compact_host_packet();
+    }
+
+    cudaError_t host_err = cudaHostAlloc((void**)&h_jx_compact_packet_cached,
+                                         packet_bytes, cudaHostAllocDefault);
+    if (host_err == cudaSuccess) {
+        h_jx_compact_packet_pinned_cached = true;
+    } else {
+        h_jx_compact_packet_cached = (unsigned char*)malloc(packet_bytes);
+        h_jx_compact_packet_pinned_cached = false;
+    }
+    if (h_jx_compact_packet_cached == nullptr) {
+        fprintf(stderr, "CUDA Error: compact jx host packet allocation failed bytes=%zu pinned_err=%s\n",
+                packet_bytes, cudaGetErrorString(host_err));
+        return false;
+    }
+
+    cudaError_t err = cudaMalloc((void**)&d_jx_compact_packet_cached, packet_bytes);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: compact jx metadata/value packet allocation failed: %s\n",
+                cudaGetErrorString(err));
+        gpu_jx_release_compact_host_packet();
+        d_jx_compact_packet_cached = nullptr;
+        d_jx_compact_packet_bytes_cached = 0;
+        return false;
+    }
+
+    h_jx_compact_packet_bytes_cached = packet_bytes;
+    d_jx_compact_packet_bytes_cached = packet_bytes;
+    jx_compact_packet_val_offset_cached = val_offset;
+    jx_compact_packet_bytes_active = packet_bytes;
+    return true;
+}
+
+static bool gpu_jx_u16_metadata_fits(int nnz, int nb,
+                                     const int* h_jx_row0,
+                                     const int* h_jx_col0,
+                                     const int* h_id,
+                                     const int* h_ia) {
+    if (nnz <= 0 || nb <= 0 || h_jx_row0 == nullptr || h_jx_col0 == nullptr ||
+        h_id == nullptr || h_ia == nullptr) {
+        return false;
+    }
+    for (int i = 0; i < nnz; ++i) {
+        if (h_jx_row0[i] < 0 || h_jx_row0[i] > 65535) return false;
+        if (h_jx_col0[i] < 0 || h_jx_col0[i] > 65535) return false;
+    }
+    for (int i = 0; i < nb; ++i) {
+        if (h_id[i] < 0 || h_id[i] > 65535) return false;
+        if (h_ia[i] < 0 || h_ia[i] > 65535) return false;
+    }
     return true;
 }
 
@@ -1506,6 +1603,112 @@ __device__ double jx_rkak_matrix_value(
         return 0.5 * d_rk[offset];
     }
     return -d_ak[offset];
+}
+
+__global__ void k_jx_expand_u16_packet(
+    int nnz,
+    int nb,
+    const unsigned char* d_compact_packet,
+    size_t compact_val_offset,
+    unsigned char* d_full_packet,
+    size_t full_val_offset
+) {
+    const int index_count = 2 * nnz + 2 * nb;
+    const int total = index_count + nnz;
+    const int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    const int stride = blockDim.x * gridDim.x;
+    const unsigned short* compact_index = reinterpret_cast<const unsigned short*>(d_compact_packet);
+    const double* compact_val = reinterpret_cast<const double*>(d_compact_packet + compact_val_offset);
+    int* full_index = reinterpret_cast<int*>(d_full_packet);
+    double* full_val = reinterpret_cast<double*>(d_full_packet + full_val_offset);
+
+    for (int idx = tid; idx < total; idx += stride) {
+        if (idx < index_count) {
+            full_index[idx] = (int)compact_index[idx];
+        } else {
+            const int val_idx = idx - index_count;
+            full_val[val_idx] = compact_val[val_idx];
+        }
+    }
+}
+
+static bool gpu_jx_refresh_cache_packet(int nnz, int nb,
+                                        const int* h_jx_row0,
+                                        const int* h_jx_col0,
+                                        const double* h_jx_val,
+                                        const int* h_id,
+                                        const int* h_ia,
+                                        bool compact16,
+                                        int* info) {
+    const size_t index_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb;
+    cudaError_t err = cudaSuccess;
+    double t0 = 0.0;
+
+    if (compact16 && gpu_jx_compact_packet_buffer(index_count, (size_t)nnz)) {
+        unsigned short* h_index = reinterpret_cast<unsigned short*>(h_jx_compact_packet_cached);
+        double* h_val = reinterpret_cast<double*>(h_jx_compact_packet_cached + jx_compact_packet_val_offset_cached);
+
+        for (int i = 0; i < nnz; ++i) h_index[i] = (unsigned short)h_jx_row0[i];
+        for (int i = 0; i < nnz; ++i) h_index[nnz + i] = (unsigned short)h_jx_col0[i];
+        for (int i = 0; i < nb; ++i) h_index[2 * nnz + i] = (unsigned short)h_id[i];
+        for (int i = 0; i < nb; ++i) h_index[2 * nnz + nb + i] = (unsigned short)h_ia[i];
+        memcpy(h_val, h_jx_val, (size_t)nnz * sizeof(double));
+
+        t0 = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(d_jx_compact_packet_cached, h_jx_compact_packet_cached,
+                         jx_compact_packet_bytes_active, cudaMemcpyHostToDevice);
+        gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.compact16_packet",
+                                   jx_compact_packet_bytes_active,
+                                   gpu_audit_seconds_now_c() - t0);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: compact multipole jx metadata/value cache copy failed: %s\n",
+                    cudaGetErrorString(err));
+            if (info != nullptr) *info = -3;
+            return false;
+        }
+
+        int threads = 128;
+        int blocks = (int)(((long long)index_count + (long long)nnz + threads - 1) / threads);
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+        k_jx_expand_u16_packet<<<blocks, threads>>>(
+            nnz, nb, d_jx_compact_packet_cached, jx_compact_packet_val_offset_cached,
+            d_jx_packet_cached, jx_packet_val_offset_cached);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: compact multipole jx metadata expansion failed: %s\n",
+                    cudaGetErrorString(err));
+            if (info != nullptr) *info = -4;
+            return false;
+        }
+        return true;
+    }
+
+    int* h_jx_int_packet = reinterpret_cast<int*>(h_jx_packet_cached);
+    int* h_jx_col_packet = h_jx_int_packet + nnz;
+    int* h_jx_id_packet = h_jx_int_packet + 2 * nnz;
+    int* h_jx_ia_packet = h_jx_int_packet + 2 * nnz + nb;
+    double* h_jx_val_packet = reinterpret_cast<double*>(h_jx_packet_cached + jx_packet_val_offset_cached);
+
+    memcpy(h_jx_int_packet, h_jx_row0, (size_t)nnz * sizeof(int));
+    memcpy(h_jx_col_packet, h_jx_col0, (size_t)nnz * sizeof(int));
+    memcpy(h_jx_id_packet, h_id, (size_t)nb * sizeof(int));
+    memcpy(h_jx_ia_packet, h_ia, (size_t)nb * sizeof(int));
+    memcpy(h_jx_val_packet, h_jx_val, (size_t)nnz * sizeof(double));
+
+    t0 = gpu_audit_seconds_now_c();
+    err = cudaMemcpy(d_jx_packet_cached, h_jx_packet_cached, jx_packet_bytes_active,
+                     cudaMemcpyHostToDevice);
+    gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.packet",
+                               jx_packet_bytes_active,
+                               gpu_audit_seconds_now_c() - t0);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: multipole jx metadata/value cache copy failed: %s\n",
+                cudaGetErrorString(err));
+        if (info != nullptr) *info = -3;
+        return false;
+    }
+    return true;
 }
 
 __device__ double jx_aux_value(
@@ -4197,9 +4400,19 @@ extern "C" {
         if (h_jx_packet_cached != nullptr) {
             gpu_jx_release_host_packet();
         }
+        if (d_jx_compact_packet_cached != nullptr) {
+            cudaFree(d_jx_compact_packet_cached);
+            d_jx_compact_packet_cached = nullptr;
+            d_jx_compact_packet_bytes_cached = 0;
+        }
+        if (h_jx_compact_packet_cached != nullptr) {
+            gpu_jx_release_compact_host_packet();
+        }
         d_jx_val_cached = nullptr;
         jx_packet_val_offset_cached = 0;
         jx_packet_bytes_active = 0;
+        jx_compact_packet_val_offset_cached = 0;
+        jx_compact_packet_bytes_active = 0;
         if (d_jx_trace_cached != nullptr) {
             cudaFree(d_jx_trace_cached);
             d_jx_trace_cached = nullptr;
@@ -4655,31 +4868,11 @@ extern "C" {
         bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt || jx_cache_nb != nb ||
             jx_cache_nbx != nbx || jx_cache_ld_rk != ld_rk || jx_cache_nnz != nnz ||
             jx_cache_signature != cache_signature;
+        const bool compact16_cache = gpu_jx_u16_metadata_fits(nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia);
         cudaError_t err = cudaSuccess;
         if (refresh_cache) {
-            int* h_jx_int_packet = reinterpret_cast<int*>(h_jx_packet_cached);
-            int* h_jx_col_packet = h_jx_int_packet + nnz;
-            int* h_jx_id_packet = h_jx_int_packet + 2 * nnz;
-            int* h_jx_ia_packet = h_jx_int_packet + 2 * nnz + nb;
-            double* h_jx_val_packet = reinterpret_cast<double*>(h_jx_packet_cached + jx_packet_val_offset_cached);
-
-            memcpy(h_jx_int_packet, h_jx_row0, (size_t)nnz * sizeof(int));
-            memcpy(h_jx_col_packet, h_jx_col0, (size_t)nnz * sizeof(int));
-            memcpy(h_jx_id_packet, h_id, (size_t)nb * sizeof(int));
-            memcpy(h_jx_ia_packet, h_ia, (size_t)nb * sizeof(int));
-            memcpy(h_jx_val_packet, h_jx_val, (size_t)nnz * sizeof(double));
-
-            t0 = gpu_audit_seconds_now_c();
-            err = cudaMemcpy(d_jx_packet_cached, h_jx_packet_cached, jx_packet_bytes_active,
-                             cudaMemcpyHostToDevice);
-            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.packet",
-                                       jx_packet_bytes_active,
-                                       gpu_audit_seconds_now_c() - t0);
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: multipole jx metadata/value cache copy failed: %s\n", cudaGetErrorString(err));
-                *info = -3;
-                return;
-            }
+            if (!gpu_jx_refresh_cache_packet(nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
+                                             h_id, h_ia, compact16_cache, info)) return;
 
             jx_cache_nt = nt;
             jx_cache_nb = nb;
@@ -4768,32 +4961,11 @@ extern "C" {
         bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt || jx_cache_nb != nb ||
             jx_cache_nbx != packet_signature_mode || jx_cache_ld_rk != 0 || jx_cache_nnz != nnz ||
             jx_cache_signature != cache_signature;
+        const bool compact16_cache = gpu_jx_u16_metadata_fits(nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia);
         cudaError_t err = cudaSuccess;
         if (refresh_cache) {
-            int* h_jx_int_packet = reinterpret_cast<int*>(h_jx_packet_cached);
-            int* h_jx_col_packet = h_jx_int_packet + nnz;
-            int* h_jx_id_packet = h_jx_int_packet + 2 * nnz;
-            int* h_jx_ia_packet = h_jx_int_packet + 2 * nnz + nb;
-            double* h_jx_val_packet = reinterpret_cast<double*>(h_jx_packet_cached + jx_packet_val_offset_cached);
-
-            memcpy(h_jx_int_packet, h_jx_row0, (size_t)nnz * sizeof(int));
-            memcpy(h_jx_col_packet, h_jx_col0, (size_t)nnz * sizeof(int));
-            memcpy(h_jx_id_packet, h_id, (size_t)nb * sizeof(int));
-            memcpy(h_jx_ia_packet, h_ia, (size_t)nb * sizeof(int));
-            memcpy(h_jx_val_packet, h_jx_val, (size_t)nnz * sizeof(double));
-
-            t0 = gpu_audit_seconds_now_c();
-            err = cudaMemcpy(d_jx_packet_cached, h_jx_packet_cached, jx_packet_bytes_active,
-                             cudaMemcpyHostToDevice);
-            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.packet",
-                                       jx_packet_bytes_active,
-                                       gpu_audit_seconds_now_c() - t0);
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: thermal packet jx metadata/value cache copy failed: %s\n",
-                        cudaGetErrorString(err));
-                *info = -3;
-                return;
-            }
+            if (!gpu_jx_refresh_cache_packet(nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
+                                             h_id, h_ia, compact16_cache, info)) return;
 
             jx_cache_nt = nt;
             jx_cache_nb = nb;

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 01:49 UTC
+Last updated: 2026-05-18 01:56 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -76,6 +76,24 @@ Cr50 no-Coulomb all remain CPU-exact in rows and energy:
 unchanged at `45/45`, near-threshold-tail, `H2D/D2H=1.014/1.032 MiB`, proving
 this does not touch the HFB-108 Coulomb-Gaussian blocker. Evidence:
 `metadata/hfb870_force_family_noemin_alambda_packet.json`.
+
+Latest final-J transfer cleanup: HFB-871 adds a guarded compact16 sparse-Jx
+cache packet. When all final-J row/column/block metadata fit in unsigned
+16-bit integers, the host copies `multipole.jx_cache.compact16_packet` and a
+small expansion kernel restores the existing 32-bit device layout before the
+unchanged final-J reductions run. If any metadata value does not fit, the old
+`multipole.jx_cache.packet` path remains the fallback. D1, D1p, and D1N Cr50
+force-family runs remain exact at `24/24`, `24/24`, and `28/28` rows with
+unchanged energies and final-observable diffs `8.071765e-12`, `1.880380e-10`,
+and `2.640945e-10`; H2D totals drop from HFB-870 `0.021 MiB` to `0.017 MiB`.
+The compact packet is `14312` bytes versus the old `19128` bytes for those
+cases. The D1S `icou=-4` guard remains accepted at `45/45`
+near-threshold-tail, while its Jx cache packet drops from `19160` to `14336`
+bytes and total H2D drops from `1.014` to `1.010 MiB`. This is final-reporting
+transfer cleanup only; the HFB-108 blocker remains the repeated
+`densit.ro_dj_bulk_with_norm_sums` and
+`state.field_arrays_d1s_compact_no_pair_bulk` feedback boundary. Evidence:
+`metadata/hfb871_jx_compact16_cache_packet.json`.
 
 Previous D1S source-level update: HFB-868 removes the remaining tiny temporary
 device scratch arrays in the guarded small-D1S `icou=-5` Woods-Saxon startup
@@ -7087,7 +7105,7 @@ Immediate next milestone:
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
 | M12 | Final observables/reporting | Partial | 65% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
-| M13 | Performance and burst reduction | Partial | 74% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M13 | Performance and burst reduction | Partial | 75% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
 | M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
