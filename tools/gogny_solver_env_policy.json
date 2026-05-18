@@ -223,7 +223,7 @@
     {
       "pattern": "^HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA(_START)?$",
       "status": "promoted-guarded-d1s-limited",
-      "note": "HFB-710 source-default small-D1S no-Coulomb late-tail Broyden device-gamma. The guarded start=54 path preserves the 62-row Cr50 D1S no-Coulomb CPU comparison and removes the remaining late-tail beta-work packet calls without changing the earlier density/field boundary."
+      "note": "HFB-710 source-default small-D1S no-Coulomb late-tail Broyden device-gamma. The guarded start=46 path preserves the 62-row Cr50 D1S no-Coulomb CPU comparison while start=45 is row-rejected, so values earlier than 46 remain validation probes."
     },
     {
       "pattern": "^HFBTHO_HFB872_BOUNDARY_PACKET_TRACE(_START|_END)?$",

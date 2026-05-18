@@ -1,0 +1,148 @@
+{
+  "id": "HFB-883",
+  "title": "Tighten small-D1S no-Coulomb tail-gamma default to start 46",
+  "date_utc": "2026-05-18T05:56:00Z",
+  "classification": "accepted source-level residency cleanup inside the existing small-D1S no-Coulomb tail boundary",
+  "physics_requirement": "The HFB-710 late-tail Broyden device-gamma path may start at iteration 46 for the Cr50 D1S no-Coulomb CPU comparison without changing the accepted row/tail behavior. Start 45 is rejected, so the source default must not move earlier without new evidence.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_utilities.f90",
+      "change": "Changed hfb710_small_nocoul_tail_broyden_device_gamma_start from 54 to 46 while keeping the same source-default guard and env override."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "change": "Updated the HFB-710 policy note to record start 46 as the guarded default and start 45 as row-rejected."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated the structural guard test to require the new start-46 default."
+    }
+  ],
+  "source_guard": {
+    "active_predicate": "small_nocoul_tail_broyden_device_gamma_active",
+    "default_start_iteration": 46,
+    "rejected_start_iteration": 45,
+    "unchanged_scope": [
+      "finite_range",
+      "not switch_on_temperature",
+      "hfbdiag_gpu_is_enabled()",
+      "gogny_gpu_broyden_is_enabled()",
+      "n00 <= 12",
+      "Trim(skyrme) == 'D1S'",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "not wel_file_read_attempted",
+      "numberCons == 0",
+      "not Any(nkblo_INI /= 0)",
+      "not projection_like_runtime",
+      "not pairing_regularization",
+      "use_TMR_pairing == 0",
+      "not DO_FITT",
+      "not collective_inertia",
+      "not fission_fragments",
+      "kindhfb >= 0"
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB883_START46_REBUILD wall=%E maxrss=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall": "1:31.30",
+      "maxrss_kb": 673560,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    "focused_policy": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb710_small_nocoul_tail_device_gamma_is_guarded_source_default",
+      "result": "1 passed"
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'HFB883_POLICY_FULL wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "234 passed",
+      "wall": "0:02.61",
+      "maxrss_kb": 26112
+    },
+    "json_and_diff_hygiene": [
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "result": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "runtime": [
+      {
+        "name": "cr50_d1s_nocoul_data_start46_source_default",
+        "command": "/usr/bin/time -f 'HFB883_NOCOUL_TAIL_GAMMA_START46_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --output-root audit_runs/hfb883_nocoul_tail_gamma_start46_default_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb883_nocoul_tail_gamma_start46_default_20260518/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 13.4,
+        "wall": "0:15.49",
+        "maxrss_kb": 367304,
+        "energy_diff": 0.0,
+        "final_observable_diff": "3.187790e-08",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 91.5,
+        "gpu_max_mem_mib": 2424,
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.789,
+        "beta_work_packet": {
+          "label": "D2H:broyden.beta_work_dot_packet",
+          "count": 44,
+          "mib": 0.011,
+          "seconds": 0.009100
+        }
+      },
+      {
+        "name": "cr50_d1s_nocoul_data_start45_rejection",
+        "command": "/usr/bin/time -f 'HFB883_NOCOUL_TAIL_GAMMA_START45_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --output-root audit_runs/hfb883_nocoul_tail_gamma_start45_probe_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA_START=45",
+        "run_dir": "audit_runs/hfb883_nocoul_tail_gamma_start45_probe_20260518/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "66/62",
+        "row_status": "near_threshold_tail_rejected",
+        "elapsed_sec": 16.1,
+        "wall": "0:18.52",
+        "maxrss_kb": 365420,
+        "energy_diff": 0.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.791,
+        "decision": "Rejected despite clean solver status because row/tail behavior differs from the CPU reference."
+      },
+      {
+        "name": "cr50_d1s_icou_m4_regression",
+        "command": "/usr/bin/time -f 'HFB883_ICOUM4_START46_REGRESSION wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb883_icoum4_start46_regression_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb883_icoum4_start46_regression_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 10.2,
+        "wall": "0:12.03",
+        "maxrss_kb": 374144,
+        "energy_diff": 0.0,
+        "final_observable_diff": "1.000000e-06",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 94.4,
+        "gpu_max_mem_mib": 2620,
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.034
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|cuBLAS|NaN|fatal|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|segmentation|ended_marker_missing\" audit_runs/hfb883_nocoul_tail_gamma_start46_default_20260518 audit_runs/hfb883_icoum4_start46_regression_20260518 audit_runs/hfb883_nocoul_tail_gamma_start45_probe_20260518",
+      "result": "no matches"
+    }
+  },
+  "decision": {
+    "accepted": "The HFB-710 small-D1S no-Coulomb source-default start is tightened from 54 to 46.",
+    "measured_effect": "Compared with the HFB-882 start-54 default, Cr50 D1S no-Coulomb beta-work D2H drops from 52 calls/0.013 MiB to 44 calls/0.011 MiB while preserving 62/62 rows.",
+    "rejected_boundary": "Start 45 is solver-clean but row-rejected at 66/62, so start 46 is the current safe boundary.",
+    "not_claimed": "This is not full no-Coulomb residency and not HFB-108 promotion; the dominant density and compact field packets remain unchanged."
+  }
+}

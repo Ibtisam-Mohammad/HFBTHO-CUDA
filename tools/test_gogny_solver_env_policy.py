@@ -373,7 +373,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
 
         self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .True.", utilities)
-        self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_start = 54", utilities)
+        self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_start = 46", utilities)
         self.assertIn("HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA", utilities)
         self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled()", solver)
         self.assertIn("(n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &", solver)

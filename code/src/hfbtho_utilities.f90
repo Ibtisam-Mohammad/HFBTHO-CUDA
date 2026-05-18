@@ -359,7 +359,7 @@ Module HFBTHO_utilities
   Logical, Save :: hfb708_small_nocoul_min_final_packet_default_enabled = .True.
   Logical, Save :: hfb710_small_nocoul_tail_broyden_device_gamma_initialized = .False.
   Logical, Save :: hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .True.
-  Integer(ipr), Save :: hfb710_small_nocoul_tail_broyden_device_gamma_start = 54
+  Integer(ipr), Save :: hfb710_small_nocoul_tail_broyden_device_gamma_start = 46
   Logical, Save :: hfb858_icoum4_tail_broyden_device_gamma_initialized = .False.
   Logical, Save :: hfb858_icoum4_tail_broyden_device_gamma_enabled = .True.
   Integer(ipr), Save :: hfb858_icoum4_tail_broyden_device_gamma_start = 32
@@ -3722,7 +3722,7 @@ Contains
     If(hfb710_small_nocoul_tail_broyden_device_gamma_initialized) Return
 
     hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .True.
-    hfb710_small_nocoul_tail_broyden_device_gamma_start = 54
+    hfb710_small_nocoul_tail_broyden_device_gamma_start = 46
     Call load_rkak_golden_logical_env('HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA', &
          hfb710_small_nocoul_tail_broyden_device_gamma_enabled)
     Call load_rkak_golden_integer_env('HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA_START', &
