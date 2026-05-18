@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 15:24 UTC
+Last updated: 2026-05-18 15:32 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest force-family performance cleanup: HFB-933 widens the existing fused
+no-Coulomb expect/deferred-normalization packet to the already source-default
+D1/D1p/D1N force-family mirror-none path (`HFB-769` resident density,
+`HFB-768` device compact field, `HFB-770/771` final handoff chain). The fused
+packet uses the existing basic, local-EDF, ro-scalar, multipole, and
+finite-range trace kernels, so no new EDF or finite-range formula is
+introduced. It also pre-seeds unchanged expect local-EDF scalars and multipole
+units under the same force-family guard so those tiny H2D constants do not
+become the first queued-work synchronization point. Validation is exact against
+CPU references for all affected force variants: D1 `24/24`, D1p `24/24`, and
+D1N `28/28`, all with zero energy difference and sustained GPU. For D1, the
+iterative expect/trace D2H pattern collapses from five labels per iteration
+(`expect.basic_deferred_norm_packet`, `expect.local_edf_reductions`,
+`expect.ro_scalar_reductions`, `expect.multipole_reductions`,
+`gogny.trace_finite_range_packet`) to one
+`expect.full_deferred_norm_finite_range_packet` (`120 -> 24` D2H calls), while
+constant preseed moves `expect.local_edf_scalars` from a queued-work sync
+sample (`0.008991 s`) to a small upfront packet (`0.000030 s`). D1S no-Coulomb
+guard remains unchanged at the known `62/62` near-threshold-tail class and the
+HFB-108 fixed-point blocker is not promoted. Evidence:
+`metadata/hfb933_force_family_expect_fusion.json`.
 
 Latest hard-blocker probe: HFB-932 compares fixed-point transaction traces for
 the accepted small-D1S no-Coulomb path and the resident HFB-885/HFB-919+RN path

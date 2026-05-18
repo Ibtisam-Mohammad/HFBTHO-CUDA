@@ -28823,11 +28823,14 @@ Contains
          (coulg_d1s_no_tau_kinetic_active .And. &
          get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))
 #ifdef USE_GPU
-    If(basis == 1 .And. (.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+    If(basis == 1 .And. (.Not. lpr) .And. finite_range .And. &
          (n00 <= 12) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (((Trim(skyrme) == 'D1S') .And. &
          (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
-         ((icou == -4 .Or. icou == -5) .And. coulomb_gaussian))) Then
+         ((icou == -4 .Or. icou == -5) .And. coulomb_gaussian))) .Or. &
+         (hfb755_force_family_chain_source_default .And. hfb755_force_family_builtin_family .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian)))) Then
        local_edf_scalars(1) = Crho(0);        local_edf_scalars(2) = Crho(1)
        local_edf_scalars(3) = Cdrho(0);       local_edf_scalars(4) = Cdrho(1)
        local_edf_scalars(5) = Ctau(0);        local_edf_scalars(6) = Ctau(1)
@@ -29151,7 +29154,7 @@ Contains
           Integer(ipr) :: multipole_count
           Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
           Logical :: expect_reduction_fusion_path_active, expect_final_fusion_path_active
-          Logical :: expect_deferred_fusion_path_active
+          Logical :: expect_deferred_fusion_path_active, expect_force_family_fusion_path_active
 
           reg_active = 0_C_Int
           If(pairing_regularization .And. All(geff_inv /= 0.0_pr)) reg_active = 1_C_Int
@@ -29174,10 +29177,15 @@ Contains
           parity_flag = 0_C_Int
           If(Parity) parity_flag = 1_C_Int
           expect_final_fusion_path_active = lpr .And. small_nocoul_final_expect_active
+          expect_force_family_fusion_path_active = hfb769_force_family_mirror_none_active .And. &
+               hfb755_force_family_chain_source_default .And. finite_range .And. &
+               hfb755_force_family_builtin_family .And. (icou == 0) .And. &
+               (.Not. coulomb_gaussian) .And. (n00 <= 12)
           expect_reduction_fusion_path_active = (d1s_nocoul_local_density_mirror_active .Or. &
                (coulg_d1s_local_density_mirror_active .And. coulomb_gaussian .And. &
-               (icou == -4 .Or. icou == -5))) .And. &
-               ((.Not. lpr) .Or. expect_final_fusion_path_active) .And. (n00 <= 12)
+               (icou == -4 .Or. icou == -5)) .Or. expect_force_family_fusion_path_active) .And. &
+               ((.Not. lpr) .Or. expect_final_fusion_path_active .Or. &
+               expect_force_family_fusion_path_active) .And. (n00 <= 12)
           expect_deferred_fusion_path_active = expect_reduction_fusion_path_active .And. &
                (get_densit_host_mirror_mode() == densit_host_mirror_none)
           expect_fused_reductions_active = expect_reduction_fusion_path_active .And. &

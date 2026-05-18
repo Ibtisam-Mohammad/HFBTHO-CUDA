@@ -1,0 +1,163 @@
+{
+  "id": "HFB-933",
+  "title": "Fuse force-family no-Coulomb expect and finite-range trace packet",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "e34ec654eb023371fc6cfa0cafd8a2ef24bf367a",
+  "classification": "accepted source-level force-family synchronization cleanup; not HFB-108 promotion",
+  "objective": "Use the existing fused no-Coulomb expect/deferred-normalization packet for the already source-default D1/D1p/D1N force-family mirror-none path, and preseed unchanged expect constants before density/expect work.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "Adds expect_force_family_fusion_path_active under the existing HFB-769 resident density/no-host-ro-dj force-family guard.",
+      "Allows D1/D1p/D1N no-Coulomb force-family runs to use gpu_expect_fused_nocoul_reductions_with_deferred_norm, including the finite-range trace tail.",
+      "Extends early expect local-EDF scalar and multipole-unit preseeding to the same source-default force-family guard so constant H2D staging does not become the first queued-work synchronization point."
+    ],
+    "physics_contract": [
+      "The fused packet reuses the existing basic, local EDF, ro-scalar, multipole, and finite-range trace kernels; no new EDF or finite-range formula is introduced.",
+      "The path is guarded by hfb769_force_family_mirror_none_active, hfb755_force_family_chain_source_default, built-in D1/D1p/D1N force family, icou=0, no Coulomb-Gaussian, n00<=12.",
+      "Pairing, Broyden, HFB diagonalization, density normalization, row policy, final canonical packet definitions, and D1S HFB-108 blockers are unchanged."
+    ],
+    "removed_iterative_d2h_labels": [
+      "expect.basic_deferred_norm_packet",
+      "expect.local_edf_reductions",
+      "expect.ro_scalar_reductions",
+      "expect.multipole_reductions",
+      "gogny.trace_finite_range_packet"
+    ],
+    "new_iterative_d2h_label": "expect.full_deferred_norm_finite_range_packet"
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU_HFB933_PRESEED_FORCE_FAMILY wall=%E maxrss=%M' make -C code/src gpu",
+      "status": 0,
+      "wall": "1:21.61",
+      "maxrss_kb": 685012,
+      "warning": "Known CUDA warning only: hfbtho_gpu_kernels.cu variable iz_abdc unused."
+    },
+    "policy": {
+      "focused_command": "/usr/bin/time -f 'HFB933_FOCUSED_POLICY_2 wall=%E maxrss=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb774_force_family_deferred_density_norm_publishes_after_expect_sync",
+      "focused_status": "1/1 passed",
+      "focused_wall": "0:00.28",
+      "full_command": "/usr/bin/time -f 'HFB933_FULL_POLICY wall=%E maxrss=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "full_status": "237/237 passed",
+      "full_wall": "0:04.70"
+    },
+    "hygiene": {
+      "command": "/usr/bin/time -f 'HFB933_HYGIENE wall=%E maxrss=%M' python3 tools/test_gogny_validation_hygiene.py",
+      "status": "26/26 passed",
+      "wall": "0:05.87"
+    },
+    "diff_check": {
+      "command": "/usr/bin/time -f 'HFB933_DIFF_CHECK wall=%E maxrss=%M' git diff --check",
+      "status": 0,
+      "wall": "0:01.73"
+    },
+    "error_scan": {
+      "command": "rg -n \"CUDA Error|cuSOLVER|cuBLAS|\\bnan\\b|NaN|fatal|Fatal|FATAL|STOP|GPU_WARN|fallback_expected\\s+true|Traceback|segmentation\" audit_runs/hfb933_d1_fused_preseed audit_runs/hfb933_d1p_fused_preseed audit_runs/hfb933_d1n_fused_preseed audit_runs/hfb933_d1s_guard_preseed -g '*.*'",
+      "matches": 0
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1_n08_nocoul",
+      "run_root": "audit_runs/hfb933_d1_fused_preseed",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "command_wall": "0:12.97",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.0,
+      "rows": "24/24",
+      "rows_status": "exact_rows=24",
+      "energy_diff": 0.0,
+      "final_observable_diff": 8.071765e-12,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 81.8,
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.044,
+      "transfer_time_sec": 0.289267,
+      "after_packet": "D2H expect.full_deferred_norm_finite_range_packet 24x/0.009 MiB/0.226545 s",
+      "preseed_constants": [
+        "H2D expect.local_edf_scalars 1x/0.000 MiB/0.000030 s",
+        "H2D expect.multipole_q_units 1x/0.000 MiB/0.000007 s"
+      ],
+      "before_split_packets": [
+        "D2H expect.basic_deferred_norm_packet 24x/0.003 MiB/0.230583 s",
+        "D2H expect.local_edf_reductions 24x/0.001 MiB/0.002342 s",
+        "D2H expect.ro_scalar_reductions 24x/0.001 MiB/0.001824 s",
+        "D2H expect.multipole_reductions 24x/0.003 MiB/0.001797 s",
+        "D2H gogny.trace_finite_range_packet 24x/0.001 MiB/0.001442 s"
+      ],
+      "d2h_expect_trace_call_reduction": "120 -> 24"
+    },
+    {
+      "case": "cr50_d1p_n08_nocoul",
+      "run_root": "audit_runs/hfb933_d1p_fused_preseed",
+      "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+      "command_wall": "0:13.45",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.4,
+      "rows": "24/24",
+      "rows_status": "exact_rows=24",
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.88038e-10,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.7,
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.044,
+      "transfer_time_sec": 0.289020,
+      "after_packet": "D2H expect.full_deferred_norm_finite_range_packet 24x/0.009 MiB/0.226063 s",
+      "preseed_constants": "H2D expect.local_edf_scalars 1x/0.000 MiB/0.000027 s"
+    },
+    {
+      "case": "cr50_d1n_n08_nocoul",
+      "run_root": "audit_runs/hfb933_d1n_fused_preseed",
+      "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+      "command_wall": "0:16.09",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.0,
+      "rows": "28/28",
+      "rows_status": "exact_rows=28",
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.640945e-10,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.9,
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.048,
+      "transfer_time_sec": 0.339551,
+      "after_packet": "D2H expect.full_deferred_norm_finite_range_packet 28x/0.010 MiB/0.269195 s",
+      "preseed_constants": "H2D expect.local_edf_scalars 1x/0.000 MiB/0.000019 s"
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run_root": "audit_runs/hfb933_d1s_guard_preseed",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "purpose": "D1S no-Coulomb guard for unchanged path",
+      "command_wall": "0:13.45",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.4,
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    }
+  ],
+  "decision": "Accept as real force-family residency/performance progress. It reduces iterative expect/trace D2H synchronization count on the D1/D1p/D1N source-default resident path while preserving exact CPU rows and final observables in all three force variants.",
+  "limitations": [
+    "This does not solve the D1S HFB-108 small no-Coulomb fixed-point tail blocker.",
+    "Wall-time speedup is not claimed from a single noisy sample because the remaining fused packet is still the first host synchronization after queued GPU work.",
+    "The largest remaining force-family scalar synchronization is hfb870.static_alambda_pair_sum_al_noemin_bulk, which remains 752/756/885 tiny D2H packets for D1/D1p/D1N."
+  ],
+  "next_steps": [
+    "For immediate force-family performance, investigate batching or device-resident host publication of hfb870 static ALambda pair packets without changing the zero-pairing norm shortcut semantics.",
+    "For HFB-108, continue the D1S no-Coulomb fixed-point feedback work around the residual/Broyden/xmix tail split; do not treat this force-family cleanup as a D1S promotion.",
+    "If broader force-family coverage is needed, run READ/WEL force-family and finite-temperature/blocked exclusions separately before widening guards."
+  ]
+}
