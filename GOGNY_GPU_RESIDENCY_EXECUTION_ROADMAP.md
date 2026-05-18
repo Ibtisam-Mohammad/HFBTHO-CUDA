@@ -126,6 +126,14 @@ explicit default-off validation switch `HFBTHO_HFB956_PHASE1_COMPACT`; no large
 source default is retained. Evidence:
 `metadata/hfb957_phase1_compact_rejection.json`.
 
+Rejected HFB-958 stream12 large-D1S scheduler recheck: Sn120 stream12
+queue-balanced HFBdiag scheduling stays physically exact at `94/94` with
+`energy_diff=0`, but elapsed worsens to `219.8 s` and HFBdiag host-submit
+worsens to `48.059616 s/783x` versus HFB-944 stream8 `45.201810 s/783x`.
+Together with HFB-954 stream16, this closes stream-count tuning for the current
+large-D1S profile; stream8 remains the campaign setting. Evidence:
+`metadata/hfb958_stream12_large_d1s_no_promotion.json`.
+
 HFB-950 ALambda residency probe: HFB-950 corrects the HFB-946 ALambda
 large-`kl` one-block experiment so the two-value zero-temperature ALambda solve
 actually reaches the intended strided one-block kernel. The change is retained

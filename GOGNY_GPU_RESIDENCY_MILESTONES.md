@@ -66,6 +66,15 @@ The run stayed exact at `94/94`, `energy_diff=0`, sustained GPU, and
 stream8 remains the accepted campaign setting. Evidence:
 `metadata/hfb954_stream16_large_d1s_no_promotion.json`.
 
+Latest rejected stream-count recheck: HFB-958 tested stream12 queue-balanced
+Sn120 scheduling against the same accepted HFB-944 stream8 large-D1S profile.
+The run stayed exact at `94/94`, `energy_diff=0`, final-observable diff
+`1.291482e-10`, sustained GPU, and `H2D/D2H=0.018/0.598 MiB`, but elapsed
+worsened to `219.8 s` and HFBdiag host-submit worsened to
+`48.059616 s/783x`. Keep the large-D1S campaign pinned to stream8; stream-count
+tuning is exhausted unless the HFBdiag orchestration itself changes. Evidence:
+`metadata/hfb958_stream12_large_d1s_no_promotion.json`.
+
 Latest rejected structural phase2 owner probe: HFB-955 tested and reverted a
 default-off large-D1S compact phase2 two-lane output-owner kernel. The probe
 kept one lane per D1S Gaussian, accumulated each lane locally across the
