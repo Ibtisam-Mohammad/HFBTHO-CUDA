@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest D1S source-level update: HFB-863 masks the fully composed Broyden
+Latest D1S source-level update: HFB-864 reduces the high-count HFB823
+zero-temperature no-`emin` ALambda scalar packet from three doubles to two
+doubles. The success path now copies only `sum_pn` and `al`; non-convergence is
+encoded by a `NaN` ALambda sentinel and restored to the existing host-side
+failure status. Validation passes: focused HFB823 policy `1/1`, full policy
+`231/231`, GPU rebuild `0:04.19`, and clean runtime fatal/CUDA/cuSOLVER/NaN
+scan over Cr50/Pb208 HFB864 roots. Cr50 D1S `icou=-4` remains `45/45` with
+`H2D/D2H=1.014/1.033 MiB`; HFB823 drops from HFB-863 `733x/0.017 MiB` to
+`733x/0.011 MiB`. Pb208 exact Coulomb remains `39/39` with
+`H2D/D2H=1.248/1.201 MiB`. This is tiny scalar transfer-byte progress, not an
+HFB-108 promotion; the repeated density/field boundary remains unchanged.
+Evidence: `metadata/hfb864_hfb823_two_double_packet.json`.
+
+Previous D1S source-level update: HFB-863 masks the fully composed Broyden
 device-gamma context with `(.Not. force_cpu_densit_is_enabled())` after all
 branch-local predicates are ORed together. This extends the HFB-860/HFB-861
 CPU-reference ownership repair to the final context used by later Broyden

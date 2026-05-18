@@ -3217,7 +3217,7 @@ __global__ void k_qp_static_zero_temp_alambda_solve_oneblock(int kl, int blocked
 
     if (tid == 0) {
         if (emit_mode == 2) {
-            d_out[1] = s_al;
+            d_out[1] = (s_status == 0) ? s_al : NAN;
             d_out[2] = (double)s_status;
         } else if (emit_mode != 0) {
             d_out[2] = s_al;
@@ -5854,6 +5854,7 @@ extern "C" {
         if (blocks != 1) return;
 
         const size_t count = 3;
+        const size_t copy_count = 2;
         if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
         double* d_out = d_qp_cpu_order_reduction_out_cached;
 
@@ -5866,7 +5867,7 @@ extern "C" {
             return;
         }
 
-        const size_t out_bytes = count * sizeof(double);
+        const size_t out_bytes = copy_count * sizeof(double);
         double copy_start = gpu_audit_seconds_now_c();
         err = cudaMemcpy(h_qp_cpu_order_reduction_out_cached, d_out,
                          out_bytes, cudaMemcpyDeviceToHost);
@@ -5878,7 +5879,14 @@ extern "C" {
         gpu_transfer_audit_print_c("D2H", "hfb823.qp_static_alambda_zero_temp_sum_al_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
 
-        for (int i = 0; i < 3; ++i) out_vals[i] = h_qp_cpu_order_reduction_out_cached[i];
+        out_vals[0] = h_qp_cpu_order_reduction_out_cached[0];
+        out_vals[1] = h_qp_cpu_order_reduction_out_cached[1];
+        if (std::isfinite(out_vals[1])) {
+            out_vals[2] = 0.0;
+        } else {
+            out_vals[1] = al_in;
+            out_vals[2] = 2.0;
+        }
     }
 
     void gpu_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double al_ref, double al_curr,

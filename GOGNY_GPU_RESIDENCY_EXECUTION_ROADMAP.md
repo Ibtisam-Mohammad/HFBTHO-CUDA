@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 00:25 UTC
+Last updated: 2026-05-18 00:36 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-863 closes the post-HFB-862 force-CPU
+Latest D1S source-level update: HFB-864 narrows the high-count HFB823
+zero-temperature no-`emin` ALambda scalar packet from three doubles to two
+doubles. The CUDA kernel now encodes non-convergence by writing `NaN` into the
+returned ALambda slot for `emit_mode=2`; the host wrapper restores the existing
+failure status from that sentinel. On the normal converged path this copies
+only `sum_pn` and `al`, preserving the same scalar contract while reducing the
+per-call D2H payload from `24` to `16` bytes.
+
+Validation: focused HFB823 policy passes (`1/1`, `0:00.22`, max RSS
+`34116 KB`), full policy remains `231/231` (`0:02.38`, max RSS `26336 KB`),
+and the GPU executable rebuilds in `0:04.19` with max RSS `198656 KB` and
+SHA256 `60d895dfd05a8b55ab5de70ed6336e2f0291cadf6940b7901eb21f29c5a58291`.
+Cr50 D1S `icou=-4` remains `45/45`, energy diff `0`, final-observable diff
+`1.0e-6`, sustained GPU, and `H2D/D2H=1.014/1.033 MiB`; the HFB823 packet is
+`733x/0.011 MiB` instead of HFB-863 `733x/0.017 MiB`. Pb208 exact Coulomb
+remains exact at `39/39`, energy diff `0`, final-observable diff
+`9.322321e-12`, sustained GPU, and `H2D/D2H=1.248/1.201 MiB`, with HFB823
+`188x/0.003 MiB`. Runtime fatal/CUDA/cuSOLVER/NaN scans are clean. This is
+real but tiny scalar transfer-byte cleanup; HFB-108 remains blocked by the
+same repeated density/field boundary. Evidence:
+`metadata/hfb864_hfb823_two_double_packet.json`.
+
+Previous D1S source-level update: HFB-863 closes the post-HFB-862 force-CPU
 guard gap for the composed Broyden device-gamma context. After all thermal,
 large no-Coulomb, `icou=2`, `icou=-5`, `icou=-4`, small no-Coulomb, and
 force-family device-gamma predicates are ORed into
