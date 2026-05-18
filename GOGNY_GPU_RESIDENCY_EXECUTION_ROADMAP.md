@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 16:46 UTC
+Last updated: 2026-05-18 17:00 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,19 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest HFBdiag default-promotion classification: HFB-938 broadens the HFB-937
+persistent submit-pool validation. Same-build pool comparisons preserve solver
+status, rows/energies versus default, and transfer volumes for tested cases:
+Cr50 D1S `icou=-4` improves `9.9 -> 8.2 s`, `icou=-5` improves
+`5.3 -> 5.1 s`, thermal Cr50 is neutral/slightly slower `5.3 -> 5.4 s`, and
+large Sn120 no-Coulomb is essentially neutral `344.3 -> 340.9 s`. This supports
+HFB-937 as a useful opt-in scheduler for small zero-temperature cases but not a
+global source default yet. The thermal CPU reference currently compares to an
+unphysical `5849.085547` energy and 115 rows, and the Sn120 reference root did
+not provide row/energy data to the truth-set comparator, so those broad cases
+are scheduler sanity checks rather than publication correctness gates. Evidence:
+`metadata/hfb938_hfb937_broad_pool_sweep.json`.
 
 Latest HFBdiag performance probe: HFB-937 adds a default-off persistent
 per-lane pthread worker pool for the existing queue-all HFBdiag `Dsyevd`

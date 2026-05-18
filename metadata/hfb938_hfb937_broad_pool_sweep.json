@@ -1,0 +1,180 @@
+{
+  "id": "HFB-938",
+  "title": "Broaden HFB-937 persistent HFBdiag pool validation before default promotion",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "status": "default_promotion_deferred",
+  "context": "HFB-937 proved a default-off persistent per-lane HFBdiag host-submit worker pool on the small Cr50 D1S no-Coulomb guard. This sweep tests whether the same scheduler change is broadly useful and safe enough to promote as a source default.",
+  "build": {
+    "command": "/usr/bin/time -f 'BUILD_GPU_HFB937_BROAD wall=%E maxrss=%M' make -C code/src gpu",
+    "result": "passed",
+    "wall": "1:22.67",
+    "maxrss_kb": 690508,
+    "warnings": [
+      "Known CUDA warning: hfbtho_gpu_kernels.cu(2454) unused variable iz_abdc"
+    ]
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "reference_root": "audit_runs/hfb927_icoum4_cpu_ref/cpu-gogny",
+      "default": {
+        "run_dir": "audit_runs/hfb937_broad_icoum4_default/gpu-audit/cr50_d1s_n08_icou_m4",
+        "elapsed_sec": 9.9,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.0e-6,
+        "rows": "45/45",
+        "row_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.0,
+        "gpu_mean_util_pct": 63.6,
+        "gpu_max_util_pct": 82,
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.046
+      },
+      "pool": {
+        "run_dir": "audit_runs/hfb937_broad_icoum4_pool/gpu-audit/cr50_d1s_n08_icou_m4",
+        "elapsed_sec": 8.2,
+        "speedup_vs_default": 1.207,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.0e-6,
+        "rows": "45/45",
+        "row_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 87.5,
+        "gpu_mean_util_pct": 61.9,
+        "gpu_max_util_pct": 80,
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.046
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m5",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "default": {
+        "run_dir": "audit_runs/hfb937_broad_icoum5_default/gpu-audit/cr50_d1s_n08_icou_m5",
+        "elapsed_sec": 5.3,
+        "energy": -440.494273,
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.981260e-12,
+        "rows": "29/29",
+        "row_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 83.3,
+        "gpu_mean_util_pct": 57.8,
+        "gpu_max_util_pct": 81,
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.081
+      },
+      "pool": {
+        "run_dir": "audit_runs/hfb937_broad_icoum5_pool/gpu-audit/cr50_d1s_n08_icou_m5",
+        "elapsed_sec": 5.1,
+        "speedup_vs_default": 1.039,
+        "energy": -440.494273,
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.981260e-12,
+        "rows": "29/29",
+        "row_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 80.0,
+        "gpu_mean_util_pct": 52.0,
+        "gpu_max_util_pct": 77,
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.081
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "reference_root": "audit_runs/hfb782_temp_t15_cpu_20260517/cpu-gogny",
+      "reference_note": "The available CPU reference has energy 5849.085547 and 115 rows, so it is not a publication comparator for this current GPU path. The scheduler comparison therefore uses same-build default versus pool behavior.",
+      "default": {
+        "run_dir": "audit_runs/hfb937_broad_temp_default/gpu-audit/cr50_d1s_n08_temp_t15",
+        "elapsed_sec": 5.3,
+        "energy": -538.912328,
+        "energy_diff_vs_reference": -6387.997875,
+        "final_observable_diff_vs_reference": 1.262979e4,
+        "rows_vs_reference": "31/115",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 75.0,
+        "gpu_mean_util_pct": 60.2,
+        "gpu_max_util_pct": 79,
+        "h2d_mib": 0.017,
+        "d2h_mib": 0.046
+      },
+      "pool": {
+        "run_dir": "audit_runs/hfb937_broad_temp_pool/gpu-audit/cr50_d1s_n08_temp_t15",
+        "elapsed_sec": 5.4,
+        "speedup_vs_default": 0.981,
+        "energy": -538.912328,
+        "energy_diff_vs_reference": -6387.997875,
+        "final_observable_diff_vs_reference": 1.262979e4,
+        "same_build_rows_vs_default": "31/31",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 83.3,
+        "gpu_mean_util_pct": 53.5,
+        "gpu_max_util_pct": 76,
+        "h2d_mib": 0.017,
+        "d2h_mib": 0.046
+      }
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "reference_root": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
+      "reference_note": "The available reference root did not provide row/energy data to the truth-set comparator in this run, so this is a same-build scheduler timing comparison, not a publication correctness proof.",
+      "default": {
+        "run_dir": "audit_runs/hfb937_broad_sn120_default/gpu-audit/sn120_n20_gogny_data",
+        "elapsed_sec": 344.3,
+        "energy": -1385.166933,
+        "rows_vs_reference": "94/0",
+        "row_status": "no_reference",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.7,
+        "gpu_mean_util_pct": 94.1,
+        "gpu_max_util_pct": 100,
+        "gpu_burst_count": 1,
+        "gpu_longest_idle_samples": 7,
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.596
+      },
+      "pool": {
+        "run_dir": "audit_runs/hfb937_broad_sn120_pool/gpu-audit/sn120_n20_gogny_data",
+        "elapsed_sec": 340.9,
+        "speedup_vs_default": 1.010,
+        "energy": -1385.166933,
+        "same_build_rows_vs_default": "94/94",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 96.9,
+        "gpu_mean_util_pct": 94.4,
+        "gpu_max_util_pct": 100,
+        "gpu_burst_count": 3,
+        "gpu_longest_idle_samples": 4,
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.596
+      }
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA Error|CUSOLVER Error|Host Error|Traceback|ERROR|NaN|Segmentation|fatal\" audit_runs/hfb937_broad_icoum4_default audit_runs/hfb937_broad_icoum4_pool audit_runs/hfb937_broad_icoum5_default audit_runs/hfb937_broad_icoum5_pool audit_runs/hfb937_broad_temp_default audit_runs/hfb937_broad_temp_pool audit_runs/hfb937_broad_sn120_default audit_runs/hfb937_broad_sn120_pool",
+    "result": "clean"
+  },
+  "decision": {
+    "promote_hfb937_as_global_default": false,
+    "reason": "The persistent pool is same-build safe on the tested cases and materially helps Cr50 D1S no-Coulomb plus icou=-4, but it is neutral for icou=-5, slightly slower for the thermal guard, and only 1 percent faster on the slow Sn120 large case. The thermal and Sn120 available references are also not publication comparators. This is not enough evidence for global default promotion.",
+    "allowed_interpretation": "HFB-937 remains a good validation/performance switch for HFBdiag host-orchestration experiments. It is not a full-residency repair and does not reduce the density/field transfer boundary.",
+    "next_steps": [
+      "If default promotion is desired, promote only after restart/READ-WEL and blocking cases pass with valid comparators, and consider a guard that avoids thermal/large cases where speedup is negligible.",
+      "Prioritize the actual full-residency blocker next: the D1S no-Coulomb CPU-authoritative density-to-local-field transaction that causes repeated densit.ro D2H and compact field H2D.",
+      "Repair or regenerate valid thermal and Sn120 CPU/reference summaries before using those cases as publication gates."
+    ]
+  }
+}

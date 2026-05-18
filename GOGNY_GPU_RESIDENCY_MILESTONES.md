@@ -10,6 +10,15 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest HFBdiag default-promotion classification: HFB-938 keeps HFB-937
+validation-only after a broader same-build sweep. The persistent pool preserves
+tested default rows/energies/transfers and helps small zero-temperature cases
+(`icou=-4`: `9.9 -> 8.2 s`; `icou=-5`: `5.3 -> 5.1 s`), but it is neutral for
+thermal (`5.3 -> 5.4 s`) and large Sn120 (`344.3 -> 340.9 s`). The available
+thermal and Sn120 references are not publication comparators in this sweep, so
+global source-default promotion is deferred. Evidence:
+`metadata/hfb938_hfb937_broad_pool_sweep.json`.
+
 Latest HFBdiag performance probe: HFB-937 adds default-off
 `HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT`. It preserves the existing cuSolver
 `Dsyevd` HFBdiag trajectory and reuses persistent per-lane pthread workers to
