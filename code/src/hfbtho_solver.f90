@@ -29243,6 +29243,7 @@ Contains
           Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
           Logical :: expect_reduction_fusion_path_active, expect_final_fusion_path_active
           Logical :: expect_deferred_fusion_path_active, expect_force_family_fusion_path_active
+          Logical :: expect_large_nocoul_fusion_path_active
 
           reg_active = 0_C_Int
           If(pairing_regularization .And. All(geff_inv /= 0.0_pr)) reg_active = 1_C_Int
@@ -29269,11 +29270,16 @@ Contains
                hfb755_force_family_chain_source_default .And. finite_range .And. &
                hfb755_force_family_builtin_family .And. (icou == 0) .And. &
                (.Not. coulomb_gaussian) .And. (n00 <= 12)
-          expect_reduction_fusion_path_active = (d1s_nocoul_local_density_mirror_active .Or. &
+          expect_large_nocoul_fusion_path_active = large_d1s_nocoul_expect_source_default .And. &
+               large_gogny_expect_takeover_active .And. finite_range .And. &
+               (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 > 12)
+          expect_reduction_fusion_path_active = (((d1s_nocoul_local_density_mirror_active .And. &
+               (n00 <= 12)) .Or. &
                (coulg_d1s_local_density_mirror_active .And. coulomb_gaussian .And. &
-               (icou == -4 .Or. icou == -5)) .Or. expect_force_family_fusion_path_active) .And. &
+               (icou == -4 .Or. icou == -5) .And. (n00 <= 12)) .Or. &
+               expect_force_family_fusion_path_active .Or. expect_large_nocoul_fusion_path_active) .And. &
                ((.Not. lpr) .Or. expect_final_fusion_path_active .Or. &
-               expect_force_family_fusion_path_active) .And. (n00 <= 12)
+               expect_force_family_fusion_path_active .Or. large_gogny_final_expect_active))
           expect_deferred_fusion_path_active = expect_reduction_fusion_path_active .And. &
                (get_densit_host_mirror_mode() == densit_host_mirror_none)
           expect_fused_reductions_active = expect_reduction_fusion_path_active .And. &

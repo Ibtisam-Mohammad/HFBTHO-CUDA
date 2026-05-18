@@ -10,6 +10,19 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest large-D1S residency cleanup: HFB-940 extends deferred density
+normalization and the fused no-Coulomb expectation packet to the already
+promoted large even-even D1S no-Coulomb envelope. The change is source-equivalent
+for the tested Sn120 case: Cr50 small no-Coulomb guards remain `62/62`, and
+Sn120 remains `94/94`, `energy_diff=0`, final-observable diff `4.349658e-10`,
+and sustained GPU. The related large Sn120 expectation/density publication
+labels collapse from six 94-call D2H labels to one
+`expect.full_deferred_norm_finite_range_packet` 94-call label; elapsed changes
+from HFB-937 default `344.3 s` to `338.7 s`. Classify this as real residency
+and host-packet-count cleanup, not a major speedup, because the `~13 s` density
+normalization dependency wait remains attached to the fused packet. Evidence:
+`metadata/hfb940_large_d1s_fused_deferred_expect.json`.
+
 Latest HFBdiag default-promotion classification: HFB-938 keeps HFB-937
 validation-only after a broader same-build sweep. The persistent pool preserves
 tested default rows/energies/transfers and helps small zero-temperature cases

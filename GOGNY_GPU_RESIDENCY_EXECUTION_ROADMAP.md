@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 17:00 UTC
+Last updated: 2026-05-18 18:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest large-D1S residency cleanup: HFB-940 makes the large even-even D1S
+no-Coulomb source-default path defer density-normalization scalar publication
+until `expect`, then routes basic/local EDF/ro-scalar/multipole/finite-range
+trace/deferred-normalization results through the existing fused no-Coulomb
+expectation packet. Cr50 small no-Coulomb guards remain `62/62` with unchanged
+`H2D/D2H=0.790/0.805 MiB`. Sn120 remains exact against the current GPU baseline
+at `94/94`, `energy_diff=0`, final-observable diff `4.349658e-10`, sustained
+GPU, and `H2D/D2H=0.016/0.596 MiB`; elapsed changes from HFB-937 default
+`344.3 s` to HFB-940 `338.7 s`. The important residency change is packet
+collapse: six related 94-call D2H labels become one
+`expect.full_deferred_norm_finite_range_packet` 94-call label. The `~13 s`
+wait is still present because it is density-reduction dependency time, so the
+next performance target is kernel-level density-normalization profiling rather
+than more scalar D2H relabeling. Evidence:
+`metadata/hfb940_large_d1s_fused_deferred_expect.json`.
 
 Latest HFBdiag default-promotion classification: HFB-938 broadens the HFB-937
 persistent submit-pool validation. Same-build pool comparisons preserve solver

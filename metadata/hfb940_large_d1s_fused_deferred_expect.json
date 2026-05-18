@@ -1,0 +1,138 @@
+{
+  "id": "HFB-940",
+  "title": "Fuse large D1S no-Coulomb deferred normalization into the expectation packet",
+  "date_utc": "2026-05-18",
+  "scope": {
+    "functional": "D1S",
+    "basis": "large n00 > 12",
+    "variant": "even-even zero-temperature no-Coulomb",
+    "guards": [
+      "finite_range",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "densit_gpu_large_is_enabled()",
+      "not switch_on_temperature",
+      "not wel_file_read_attempted",
+      "not blocking",
+      "not collective_inertia",
+      "not fission_fragments",
+      "kindhfb >= 0"
+    ]
+  },
+  "hypothesis": "The large D1S no-Coulomb source-default path was still publishing density-normalization scalars as an immediate D2H synchronization and then publishing basic, local EDF, ro-scalar, multipole, and finite-range trace reductions through separate expectation packets. Reusing the existing deferred-normalization and fused no-Coulomb expectation packet should preserve the same device reductions while reducing host packet count and improving residency.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "change": "Adds d1s_large_nocoul_deferred_norm_active and includes it in density_norm_deferred_active only when the host density mirror is none."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Adds expect_large_nocoul_fusion_path_active so the promoted large D1S no-Coulomb path can consume the existing gpu_expect_fused_nocoul_reductions_with_deferred_norm packet."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updates static policy coverage for the large deferred-normalization and fused expectation gates."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "passed 241 tests"
+      },
+      {
+        "command": "python3 tools/test_gogny_validation_hygiene.py",
+        "result": "passed 26 tests"
+      }
+    ],
+    "builds": [
+      {
+        "label": "BUILD_HFB939",
+        "command": "make -C code/src -j2 all USE_GPU=1",
+        "wall": "0:46.00",
+        "maxrss_kb": 690016
+      },
+      {
+        "label": "BUILD_HFB940",
+        "command": "make -C code/src -j2 all USE_GPU=1",
+        "wall": "0:42.21",
+        "maxrss_kb": 689956
+      }
+    ],
+    "runs": [
+      {
+        "label": "small guard after deferred-normalization edit",
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb939_cr50_small_guard --reference-root audit_runs/hfb937_pool_default_guard/gpu-audit --timeout-sec 240 --sample-interval 0.5",
+        "wall": "0:11.64",
+        "rows": "62/62",
+        "energy": "-542.724908",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805
+      },
+      {
+        "label": "large Sn120 deferred-normalization only",
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-audit --output-root audit_runs/hfb939_sn120_large_deferred_norm --reference-root audit_runs/hfb937_broad_sn120_default/gpu-audit --timeout-sec 900 --sample-interval 1.0",
+        "wall": "5:26.52",
+        "elapsed_sec": 340.6,
+        "rows": "94/94",
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.469743e-9,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.596,
+        "key_transfer": "expect.basic_deferred_norm_packet 94x/0.010 MiB/13.177160 s"
+      },
+      {
+        "label": "small guard after fused-expect edit",
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb940_cr50_small_guard --reference-root audit_runs/hfb937_pool_default_guard/gpu-audit --timeout-sec 240 --sample-interval 0.5",
+        "wall": "0:13.09",
+        "rows": "62/62",
+        "energy": "-542.724908",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805
+      },
+      {
+        "label": "large Sn120 fused deferred expectation packet",
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-audit --output-root audit_runs/hfb940_sn120_large_fused_deferred_expect --reference-root audit_runs/hfb939_sn120_large_deferred_norm/gpu-audit --timeout-sec 900 --sample-interval 1.0",
+        "wall": "5:25.99",
+        "elapsed_sec": 338.7,
+        "rows": "94/94",
+        "energy_diff": 0.0,
+        "final_observable_diff": 4.349658e-10,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.596,
+        "key_transfer": "expect.full_deferred_norm_finite_range_packet 94x/0.035 MiB/13.029654 s"
+      }
+    ]
+  },
+  "transfer_comparison": {
+    "hfb937_broad_sn120_default": {
+      "elapsed_sec": 344.3,
+      "related_labels": [
+        "densit.normalize_sums_device_norm_packet 94x/0.003 MiB/13.229553 s",
+        "expect.basic_reductions 94x/0.007 MiB/0.012344 s",
+        "expect.local_edf_reductions 94x/0.006 MiB/0.011127 s",
+        "expect.ro_scalar_reductions 94x/0.002 MiB/0.009885 s",
+        "expect.multipole_reductions 94x/0.013 MiB/0.009837 s",
+        "gogny.trace_finite_range_packet 94x/0.004 MiB/0.021534 s"
+      ]
+    },
+    "hfb940_fused": {
+      "elapsed_sec": 338.7,
+      "related_labels": [
+        "expect.full_deferred_norm_finite_range_packet 94x/0.035 MiB/13.029654 s"
+      ],
+      "packet_count_reduction_vs_hfb937_related_labels": "564 D2H calls to 94 D2H calls",
+      "wall_change_vs_hfb937": "344.3 s to 338.7 s"
+    }
+  },
+  "classification": "Accepted as a source-equivalent residency and host-packet-count cleanup for the already-promoted large even-even D1S no-Coulomb envelope. This is not a major speedup: the 13-second wait remains attached to the fused packet because it is dependency time for the preceding density reduction/normalization kernels, not copy byte volume.",
+  "next_steps": [
+    "Profile the density normalization kernels directly with GPU_PROFILE or CUDA events to determine whether the 13-second wait is launch dependency, reduction arithmetic, or scheduling overlap loss.",
+    "Do not claim HFB-108 publication readiness from this result; the small D1S no-Coulomb strict-tail and Coulomb-Gaussian blockers are unchanged.",
+    "Consider applying the same fused-deferred expectation packet only to other already row-clean large no-Coulomb cases after independent Zr100 validation."
+  ]
+}

@@ -181,6 +181,7 @@ Contains
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: local_ro_dj_density_active
     Logical :: density_norm_deferred_active, d1s_small_nocoul_deferred_norm_active
+    Logical :: d1s_large_nocoul_deferred_norm_active
     Logical :: hfb890_small_nocoul_immediate_norm_active
     Logical :: d1s_small_coulgauss_deferred_norm_active, d1s_thermal_deferred_norm_active
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
@@ -215,6 +216,7 @@ Contains
     density_mirror_fused_with_sums = .False.
     density_norm_deferred_active = .False.
     d1s_small_nocoul_deferred_norm_active = .False.
+    d1s_large_nocoul_deferred_norm_active = .False.
     hfb890_small_nocoul_immediate_norm_active = .False.
     local_ro_dj_density_active = .False.
     deferred_norm_status = 0_C_Int
@@ -884,6 +886,12 @@ Contains
             (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
             switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0))
+       d1s_large_nocoul_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+            (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 > 12) .And. &
+            densit_gpu_large_is_enabled() .And. (.Not. switch_on_temperature) .And. &
+            (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+            (.Not. fission_fragments) .And. (kindhfb >= 0)
        hfb890_small_nocoul_immediate_norm_active = d1s_small_nocoul_deferred_norm_active .And. &
             hfb885_small_nocoul_full_device_field_in_range(iiter) .And. &
             hfb890_small_nocoul_immediate_norm_is_enabled()
@@ -899,7 +907,8 @@ Contains
        End If
        density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none) .And. &
             (hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active .Or. &
-            d1s_small_coulgauss_deferred_norm_active .Or. d1s_thermal_deferred_norm_active) .And. &
+            d1s_small_coulgauss_deferred_norm_active .Or. d1s_thermal_deferred_norm_active .Or. &
+            d1s_large_nocoul_deferred_norm_active) .And. &
             (.Not. gogny_densit_point_trace) .And. &
             (.Not. hfb101_densit_input_trace) .And. (.Not. gogny_qp_trajectory_trace)
        
