@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 10:56 UTC
+Last updated: 2026-05-18 11:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest blocker-localization note: HFB-915 rejects two tempting small-D1S
+no-Coulomb speed shortcuts. HFB-885 prefix takeover through iterations
+10/20/27/28/29 reduces the dominant `densit.ro_with_norm_sums` D2H plus
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device` H2D pair from 30x to
+20/10/3/2/1x, but every prefix changes strict rows (`52/62`, `69/62`, `73/62`,
+`81/62`, `57/62`). The best transfer profile, prefix 29, is solver-clean and
+sustained-GPU with `H2D/D2H=0.082/0.093 MiB`, but it still fails strict row
+identity. The HFB-716 round-to-nearest compact-field arithmetic probe composed
+with full HFB-885 is also rejected (`57/62`, `H2D/D2H=0.058/0.070 MiB`, final
+printed energy shifted by 1e-6). Do not spend more effort on prefix-length or
+RN tuning as a publication repair. The next strict-row source task is a true
+trajectory-equivalent device owner for the CPU `tUr0/tUr1` compact-field
+transaction, plus fixed-point/Broyden handoff validation around iterations
+29-31. Evidence: `metadata/hfb915_small_nocoul_prefix_takeover_rejection.json`.
 
 Latest implementation note: HFB-914 keeps fixed-point source-authority tracing
 from perturbing the Broyden feedback path. `HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE`

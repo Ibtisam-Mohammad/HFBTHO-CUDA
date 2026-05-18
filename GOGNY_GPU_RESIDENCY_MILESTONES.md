@@ -10,6 +10,22 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest rejected speed hypothesis: HFB-915 tests whether the default-off HFB-885
+full-device small-D1S no-Coulomb field path can be made publication-safe by
+only taking over a bounded early prefix, or by forcing round-to-nearest
+CPU-order compact-field arithmetic. It cannot. Prefixes through iterations
+10/20/27/28/29 reduce the repeated density/field transfer pair from the default
+30x to 20/10/3/2/1x, with the best prefix-29 profile at
+`H2D/D2H=0.082/0.093 MiB`, but all tested prefixes change strict rows
+(`52/62`, `69/62`, `73/62`, `81/62`, `57/62`). The RN arithmetic probe keeps
+the low-transfer full-device profile (`H2D/D2H=0.058/0.070 MiB`) but remains
+`57/62` and changes the printed final energy at the 1e-6 scale. This rejects
+prefix tuning and compact-field RN arithmetic as HFB-108 repairs. The remaining
+strict-row target is trajectory-equivalent replacement of the CPU
+`tUr0/tUr1` source-authority transaction, or a separately reviewed
+near-threshold-tail publication policy with broad repeat evidence. Evidence:
+`metadata/hfb915_small_nocoul_prefix_takeover_rejection.json`.
+
 Latest performance/residency update: HFB-914 removes a trace-only
 synchronization artifact from fixed-point source-authority debugging. The
 fixed-point transaction trace no longer marks itself as a Broyden diagnostic

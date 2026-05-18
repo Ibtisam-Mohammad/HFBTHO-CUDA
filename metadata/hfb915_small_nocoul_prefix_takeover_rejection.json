@@ -1,0 +1,177 @@
+{
+  "id": "HFB-915",
+  "title": "Reject small-D1S no-Coulomb prefix field takeover and RN arithmetic probes",
+  "date_utc": "2026-05-18",
+  "classification": "rejected_speed_hypothesis_source_authority_boundary",
+  "hypothesis": "If the Cr50 D1S no-Coulomb row drift were caused only by a late handoff, then enabling the full-device compact local-field path only through a bounded prefix, or forcing round-to-nearest CPU-order arithmetic in the compact field kernel, could remove most density/field transfers while preserving the accepted 62-row trajectory.",
+  "source_changes": [
+    {
+      "path": "none",
+      "change": "No source edits were made for HFB-915. The experiment uses existing default-off HFB-885 prefix gating and HFB-716 compact-field RN probe controls."
+    }
+  ],
+  "physics_contract": {
+    "unchanged": [
+      "No change to default Cr50 D1S no-Coulomb behavior.",
+      "No promotion of HFB-885 full-device small-D1S no-Coulomb field ownership.",
+      "No relaxation of strict row matching policy."
+    ],
+    "guarded_variants_tested": [
+      "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 with MAX_ITER=10,20,27,28,29",
+      "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 with HFBTHO_HFB716_COMPACT_FIELD_RN=1"
+    ]
+  },
+  "validation": {
+    "build_used_for_runs": {
+      "command": "/usr/bin/time -f 'HFB915_REBUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "PASS",
+      "wall": "1:38.60",
+      "maxrss_kib": 675100,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "reference": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+    "case": "cr50_d1s_n08_nocoul_data"
+  },
+  "runs": [
+    {
+      "name": "hfb885_prefix10",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=10",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "run_dir": "audit_runs/hfb915_prefix10/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.5,
+      "energy": -542.724908,
+      "rows": "52/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=10,tail_si=4e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.546,
+      "d2h_mib": 0.554,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums 20x 0.489 MiB 0.066224 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 20x 0.488 MiB 0.002000 s",
+        "H2D:gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ]
+    },
+    {
+      "name": "hfb885_prefix20",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=20",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "run_dir": "audit_runs/hfb915_prefix20/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.5,
+      "energy": -542.724908,
+      "rows": "69/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=7,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.302,
+      "d2h_mib": 0.321,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums 10x 0.244 MiB 0.032687 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 10x 0.244 MiB 0.001000 s",
+        "H2D:gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ]
+    },
+    {
+      "name": "hfb885_prefix27",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=27",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "run_dir": "audit_runs/hfb915_prefix27/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.7,
+      "energy": -542.724908,
+      "rows": "73/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=11,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.131,
+      "d2h_mib": 0.154,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums 3x 0.073 MiB 0.009973 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 3x 0.073 MiB",
+        "H2D:gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ]
+    },
+    {
+      "name": "hfb885_prefix28",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=28",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "run_dir": "audit_runs/hfb915_prefix28/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.6,
+      "energy": -542.724908,
+      "rows": "81/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=19,tail_si=3e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.107,
+      "d2h_mib": 0.134,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums 2x 0.049 MiB 0.006859 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 2x 0.049 MiB",
+        "H2D:gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ]
+    },
+    {
+      "name": "hfb885_prefix29",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=29",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "run_dir": "audit_runs/hfb915_prefix29/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "energy": -542.724908,
+      "rows": "57/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=5,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.082,
+      "d2h_mib": 0.093,
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix 1x 0.041 MiB",
+        "D2H:densit.ro_with_norm_sums 1x 0.024 MiB 0.003426 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 1x 0.024 MiB"
+      ]
+    },
+    {
+      "name": "hfb885_full_device_rn_probe",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB716_COMPACT_FIELD_RN=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1"
+      ],
+      "run_dir": "audit_runs/hfb915_hfb885_rn/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.2,
+      "energy": -542.724909,
+      "rows": "57/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=5,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.070,
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix 1x 0.041 MiB",
+        "D2H:hfbdiag.small_final_packet_bulk 2x 0.023 MiB",
+        "D2H:expect.full_deferred_norm_packet 56x 0.018 MiB 0.544040 s"
+      ]
+    }
+  ],
+  "interpretation": [
+    "Every useful prefix removed a large fraction of the repeated density/field transfers, but every tested prefix changed the strict iteration row count. This rejects prefix-length tuning as a publication-safe repair.",
+    "The MAX_ITER=29 setting is the best transfer profile among prefixes, but still exits at 57/62 rows. MAX_ITER=28 and MAX_ITER=27 are worse row tails despite only two or three remaining CPU-boundary density/field transfers.",
+    "The RN compact-field arithmetic probe does not recover strict rows and slightly changes the final printed energy at the 1e-6 scale. This rejects the hypothesis that the HFB-885 tail is fixed by CPU-order round-to-nearest operations in the compact field kernel alone.",
+    "The hard boundary remains source authority for the first-30 no-Coulomb density/local-field/fixed-point transaction. A promotable strict-row repair must either reproduce the CPU tUr0/tUr1 source trajectory while keeping the data resident, or be governed by an explicit reviewed near-threshold-tail policy with broad repeat evidence."
+  ],
+  "promotion_status": "rejected_no_default_promotion",
+  "next_implementation_target": "Trajectory-equivalent device ownership of the host_tur01 compact-field source authority, or a separately reviewed near-threshold-tail publication campaign that does not claim strict row identity."
+}
