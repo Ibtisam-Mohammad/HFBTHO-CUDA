@@ -10,6 +10,20 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest performance/residency update: HFB-914 removes a trace-only
+synchronization artifact from fixed-point source-authority debugging. The
+fixed-point transaction trace no longer marks itself as a Broyden diagnostic
+bridge, so it preserves the production deferred `broyden.si_mix_packet` path
+instead of forcing the immediate `broyden.si_max_packet` D2H. Cr50 D1S
+no-Coulomb with fixed-point field-source tracing remains `62/62`,
+energy unchanged, sustained GPU, with `H2D/D2H=0.790/0.805 MiB`; the transfer
+summary now shows `broyden.si_mix_packet_deferred=60x/0.001 MiB/0.007676 s`
+and no `broyden.si_max_packet`. This is not HFB-108 promotion: the dominant
+accepted-default blocker remains `densit.ro_with_norm_sums=30x/0.733 MiB` plus
+`state.field_arrays_d1s_compact_no_pair_vnvp_spin_device=30x/0.732 MiB`, caused
+by CPU field-source authority through the sensitive first-30 no-Coulomb window.
+Evidence: `metadata/hfb914_fixed_point_trace_broyden_deferral.json`.
+
 Latest blocker localization: HFB-913 separates Gogny local-field source
 authority from mere device residency in both the residency log and fixed-point
 transaction trace. The row-safe Cr50 D1S no-Coulomb default remains `62/62`,

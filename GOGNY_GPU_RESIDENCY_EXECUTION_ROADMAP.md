@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 10:45 UTC
+Last updated: 2026-05-18 10:56 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,19 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest implementation note: HFB-914 keeps fixed-point source-authority tracing
+from perturbing the Broyden feedback path. `HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE`
+is no longer classified as a Broyden diagnostic bridge, so trace runs retain
+the same deferred `broyden.si_mix_packet` publication used by production rather
+than forcing immediate `broyden.si_max_packet` D2H. The Cr50 D1S no-Coulomb
+trace remains row-safe at `62/62`, energy unchanged, sustained GPU, and
+`H2D/D2H=0.790/0.805 MiB`; the trace transfer summary shows
+`broyden.si_mix_packet_deferred=60x/0.001 MiB/0.007676 s` and no
+`broyden.si_max_packet`. This is accepted instrumentation/performance cleanup,
+not HFB-108 promotion. The dominant first-30 `densit.ro_with_norm_sums` D2H and
+`host_tur01` compact-field H2D remain the hard physics/residency boundary.
+Evidence: `metadata/hfb914_fixed_point_trace_broyden_deferral.json`.
 
 Latest blocker-localization note: HFB-913 fixes misleading field-ownership
 telemetry by adding precise field-source labels to the Gogny residency path and

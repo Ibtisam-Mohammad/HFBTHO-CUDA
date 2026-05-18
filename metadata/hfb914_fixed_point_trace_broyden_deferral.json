@@ -1,0 +1,94 @@
+{
+  "id": "HFB-914",
+  "title": "Preserve Broyden SI deferral under fixed-point transaction tracing",
+  "date_utc": "2026-05-18",
+  "classification": "accepted_trace_overhead_cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Removed HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE from the Fortran-side Broyden diagnostic environment predicate so fixed-point transaction tracing no longer forces the immediate broyden.si_max_packet synchronization path."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Added a static policy assertion that fixed-point transaction tracing is not treated as a Broyden diagnostic bridge requiring immediate SI/max-index publication."
+    }
+  ],
+  "physics_contract": {
+    "unchanged": [
+      "No change to Gogny field arithmetic, density normalization arithmetic, Broyden mixing arithmetic, or accepted row/final-observable policy.",
+      "No promotion of the HFB-885 small-D1S no-Coulomb full-device field path.",
+      "No change to the default row-safe CPU-field-authoritative trajectory before the no-Coulomb tail."
+    ],
+    "rationale": "The fixed-point transaction trace only needs field/source and post-Broyden packet visibility. It does not require the early SI/max-index bridge that exists for dedicated Broyden diagnostic traces. Treating it as a Broyden diagnostic inflated trace-mode synchronization and could make field-source debugging look less resident than production."
+  },
+  "validation": {
+    "targeted_policy": {
+      "command": "/usr/bin/time -f 'HFB914_TARGET_TEST wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_broyden_cpu_debug_bridges_use_audited_transfers",
+      "result": "PASS",
+      "tests": "1/1",
+      "wall": "0:00.56",
+      "maxrss_kib": 34688
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'HFB914_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "PASS",
+      "tests": "236/236",
+      "wall": "0:04.36",
+      "maxrss_kib": 25996
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB914_REBUILD2 wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "PASS",
+      "wall": "1:37.69",
+      "maxrss_kib": 675016,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": {
+    "default_no_trace_control": {
+      "command": "/usr/bin/time -f 'HFB914_NOTRACE wall=%E maxrss=%M' python3 tools/gpu_serial_run.py --name hfb914_broyden_notrace -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb914_broyden_notrace_default --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "time_wrapper": "HFB914_NOTRACE wall=0:15.53 maxrss=365800",
+      "summary": "status=0 solver=ended_without_errors elapsed=12.5s energy=-542.724908 rows=62/62 row_status=near_threshold_tail gpu=sustained H2D=0.790MiB D2H=0.805MiB",
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums 30x 0.733 MiB 0.105122 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB 0.002000 s",
+        "D2H:hfb823.qp_static_alambda_zero_temp_sum_al_packet 891x 0.014 MiB 0.070988 s",
+        "D2H:expect.full_deferred_norm_packet 31x 0.010 MiB 0.296220 s",
+        "D2H:broyden.si_mix_packet_deferred 60x 0.001 MiB 0.006282 s"
+      ],
+      "run_dir": "audit_runs/hfb914_broyden_notrace_default/gpu-audit/cr50_d1s_n08_nocoul_data"
+    },
+    "fixed_point_trace_after_cleanup": {
+      "command": "/usr/bin/time -f 'HFB914_TXN_TRACE wall=%E maxrss=%M' python3 tools/gpu_serial_run.py --name hfb914_txn_trace -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb914_fixed_point_broyden_deferred_trace --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "time_wrapper": "HFB914_TXN_TRACE wall=0:14.68 maxrss=365808",
+      "summary": "status=0 solver=ended_without_errors elapsed=11.7s energy=-542.724908 rows=62/62 row_status=near_threshold_tail gpu=sustained H2D=0.790MiB D2H=0.805MiB",
+      "important_labels": [
+        "iter=29 [GOGNY_FIELD_SOURCE_TXN] field_source=host_field_cpu_loop fields_device=T",
+        "iter=30 [GOGNY_FIELD_SOURCE_TXN] field_source=host_field_cpu_loop fields_device=T",
+        "gamdel_iter=29 [GOGNY_RESIDENCY] field_path=device field_source=host_tur01_compact_field_h2d",
+        "gamdel_iter=30 [GOGNY_RESIDENCY] field_path=device field_source=host_tur01_compact_field_h2d",
+        "iter=31 [GOGNY_FIELD_SOURCE_TXN] field_source=device_tail_compact_no_pair_field"
+      ],
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums 30x 0.733 MiB",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB",
+        "D2H:expect.full_deferred_norm_packet 31x 0.010 MiB",
+        "D2H:broyden.si_mix_packet_deferred 60x 0.001 MiB 0.007676 s"
+      ],
+      "explicit_absence": [
+        "No D2H:broyden.si_max_packet appears in the fixed-point trace transfer summary."
+      ],
+      "run_dir": "audit_runs/hfb914_fixed_point_broyden_deferred_trace/gpu-audit/cr50_d1s_n08_nocoul_data"
+    }
+  },
+  "physics_conclusion": [
+    "HFB-914 is a trace-mode correctness and overhead cleanup: fixed-point transaction tracing now observes the production deferred Broyden SI/mix publication path instead of perturbing it.",
+    "The row-safe Cr50 D1S no-Coulomb result remains 62/62 with identical final energy and sustained GPU utilization.",
+    "The publication blocker is unchanged: the accepted default still performs first-30 density D2H and host compact-field H2D because source authority is CPU-bound through the sensitive fixed-point window. The next hard step remains trajectory-equivalent device ownership of that density/local-field transaction."
+  ],
+  "promotion_status": "accepted_no_publication_promotion"
+}

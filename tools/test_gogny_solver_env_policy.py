@@ -1636,6 +1636,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB567_BROYDEN_DEFER_SI_PACKET", kernels)
         self.assertIn("hfb567_broyden_defer_si_packet_is_enabled", kernels)
         self.assertIn("hfb567_fortran_broyden_diagnostic_env_is_active", kernels)
+        diagnostic_env = kernels.split("static int hfb567_fortran_broyden_diagnostic_env_is_active()", 1)[
+            1
+        ].split("static void broyden_final_sync", 1)[0]
+        self.assertNotIn("HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE", diagnostic_env)
         self.assertIn("HFBTHO_HFB574_BROYDEN_FINAL_SYNC", kernels)
         self.assertIn("hfb574_broyden_final_sync_is_enabled", kernels)
         self.assertIn("hfb574_broyden_final_sync_enabled = 0;", kernels)

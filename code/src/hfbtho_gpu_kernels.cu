@@ -5541,7 +5541,6 @@ static int hfb567_fortran_broyden_diagnostic_env_is_active() {
     return hfb567_env_name_is_truthy("HFBTHO_HFB354_BROYDEN_ENTRY_TRACE") ||
            hfb567_env_name_is_truthy("HFBTHO_HFB355_DECISION_TRACE") ||
            hfb567_env_name_is_truthy("HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE") ||
-           hfb567_env_name_is_truthy("HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE") ||
            hfb567_env_name_is_truthy("HFBTHO_GOGNY_XMIX_TRACE");
 }
 
