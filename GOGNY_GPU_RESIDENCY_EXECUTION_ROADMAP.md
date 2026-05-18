@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 15:06 UTC
+Last updated: 2026-05-18 15:24 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,7 +42,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest hard-blocker probe: HFB-931 corrects the packet-level diagnostic for
+Latest hard-blocker probe: HFB-932 compares fixed-point transaction traces for
+the accepted small-D1S no-Coulomb path and the resident HFB-885/HFB-919+RN path
+after HFB-931 cleared the local-field packet. The accepted trace remains
+`62/62`, `energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`;
+the resident trace is `50/62`, same energy, sustained GPU, and
+`H2D/D2H=0.058/0.066 MiB`. The split is already in the near-floor mixer state:
+at `xmix_commit` iteration 29, the accepted path has `si=2.619e-09 <
+siold=2.769e-09` and increases `xmix 0.20 -> 0.22`, while the resident path
+has `si=3.672e-09 > siold=2.723e-09` and resets/holds `xmix` at `0.20`.
+Iteration 30 repeats the pattern (`0.22 -> 0.242` accepted, `0.20 -> 0.20`
+resident). This classifies the blocker as a near-floor fixed-point
+residual/Broyden/xmix trajectory split after physics convergence, not a
+finite-range local-field formula error. Evidence:
+`metadata/hfb932_nocoul_fixed_point_tail_classification.json`.
+
+Previous hard-blocker probe: HFB-931 corrects the packet-level diagnostic for
 the validation-only HFB-919 resident small-D1S no-Coulomb `tUr0/tUr1` producer.
 The previous raw comparison was not physics-equivalent: it compared the GPU
 density-only packet against CPU `tUr` after central spin-current `Crdj*dj`

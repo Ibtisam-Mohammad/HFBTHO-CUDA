@@ -1,0 +1,144 @@
+{
+  "issue": "HFB-932",
+  "title": "Classify small-D1S no-Coulomb resident-field row-tail split after HFB931 packet parity",
+  "date_utc": "2026-05-18T15:24:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "a724533",
+  "status": "blocker-localization-not-promotion",
+  "runs": {
+    "accepted_default_trace": {
+      "output_root": "audit_runs/hfb932_default_fixed_txn_2931",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "status": "solver ended without errors",
+      "solver_elapsed_sec": 12.0,
+      "wall": "0:14.07",
+      "maxrss_kb": 367700,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "trace_env": [
+        "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1",
+        "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29",
+        "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=29",
+        "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=31",
+        "HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1",
+        "HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START=29",
+        "HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END=31"
+      ]
+    },
+    "resident_tur01_trace": {
+      "output_root": "audit_runs/hfb932_resident_fixed_txn_2931",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "status": "solver ended without errors",
+      "solver_elapsed_sec": 10.2,
+      "wall": "0:11.64",
+      "maxrss_kb": 366020,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "50/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.066,
+      "additional_env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1",
+        "HFBTHO_HFB716_COMPACT_FIELD_RN=1"
+      ]
+    }
+  },
+  "key_trace_findings": {
+    "iter_entry": [
+      {
+        "iteration": 29,
+        "default": {
+          "inner_n": 9,
+          "inner_p": 1,
+          "si": "2.7688003001458128e-09",
+          "xmix": 0.20,
+          "device_brin_idx": "-5.5365276963170963e+01",
+          "device_brout_idx": "2.7688003001458128e-09"
+        },
+        "resident": {
+          "inner_n": 8,
+          "inner_p": 1,
+          "si": "2.7226434440308367e-09",
+          "xmix": 0.20,
+          "device_brin_idx": "-5.5365276962964430e+01",
+          "device_brout_idx": "2.7226434440308367e-09"
+        },
+        "interpretation": "The resident trajectory is already a different near-floor HFBdiag/Broyden feedback state by iteration entry 29."
+      },
+      {
+        "iteration": 30,
+        "default": {
+          "inner_n": 13,
+          "inner_p": 20,
+          "si": "2.6194371116616821e-09",
+          "xmix": 0.22
+        },
+        "resident": {
+          "inner_n": 13,
+          "inner_p": 20,
+          "si": "3.6722411778100650e-09",
+          "xmix": 0.20
+        },
+        "interpretation": "The default path has already increased xmix while the resident path has reset/held it at the floor."
+      },
+      {
+        "iteration": 31,
+        "default": {
+          "inner_n": 7,
+          "inner_p": 20,
+          "si": "1.2970531315659173e-09",
+          "xmix": 0.242
+        },
+        "resident": {
+          "inner_n": 5,
+          "inner_p": 20,
+          "si": "6.7260046421324660e-09",
+          "xmix": 0.20
+        },
+        "interpretation": "The resident path remains in a different near-floor mixer trajectory even though final energy and observables are converged."
+      }
+    ],
+    "xmix_commit": [
+      {
+        "iteration": 29,
+        "default": "decision=increase, si=2.6194371116616821e-09, siold_before=2.7688003001458128e-09, xmix 0.20 -> 0.22",
+        "resident": "decision=reset, si=3.6722411778100650e-09, siold_before=2.7226434440308367e-09, xmix 0.20 -> 0.20"
+      },
+      {
+        "iteration": 30,
+        "default": "decision=increase, si=1.2970531315659173e-09, siold_before=2.6194371116616821e-09, xmix 0.22 -> 0.242",
+        "resident": "decision=reset, si=6.7260046421324660e-09, siold_before=3.6722411778100650e-09, xmix 0.20 -> 0.20"
+      },
+      {
+        "iteration": 31,
+        "default": "decision=reset, si=2.7520627554622479e-08, siold_before=1.2970531315659173e-09, xmix 0.242 -> 0.20",
+        "resident": "decision=increase, si=5.5935132081685879e-09, siold_before=6.7260046421324660e-09, xmix 0.20 -> 0.22"
+      }
+    ]
+  },
+  "physics_conclusion": {
+    "classification": "near-floor fixed-point mixer trajectory split",
+    "not_the_primary_owner": [
+      "HFB919 density tUr0/tUr1 packet formula",
+      "HFB885 final local-field unpacking",
+      "gross finite-range physics or final observables"
+    ],
+    "remaining_owner": "The strict-row difference is controlled by tiny residual/Broyden/xmix feedback decisions after convergence-scale residuals are already around 1e-9 to 1e-8.",
+    "publication_implication": "Strict row identity would require bitwise-equivalent fixed-point residual/mixer trajectory, not another local-field algebra edit. If the project accepts near-threshold-tail row equivalence, HFB885/HFB919 becomes a policy/performance candidate; otherwise it must remain default-off."
+  },
+  "next_steps": [
+    "Do not pursue additional tUr0/tUr1 formula rewrites for this blocker.",
+    "If strict rows remain mandatory, trace the earliest pre-iteration-29 source of the 1e-9 residual sign/magnitude difference, likely through HFBdiag scalar feedback and Broyden history rather than field construction.",
+    "If near-threshold-tail equivalence is approved, run serialized repeat/performance gates for the full resident HFB885/HFB919+RN envelope before any promotion change."
+  ]
+}
