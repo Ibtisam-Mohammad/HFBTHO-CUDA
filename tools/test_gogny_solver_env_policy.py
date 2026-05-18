@@ -187,6 +187,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_densit_pair<<<", kernels)
         self.assertIn("validation-opt-in", statuses)
 
+    def test_hfb941_density_profile_is_audit_telemetry_only(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB941_DENSIT_PROFILE")
+        }
+        self.assertIn("HFBTHO_HFB941_DENSIT_PROFILE", kernels)
+        self.assertIn("HFBTHO_HFB941_DENSIT_PROFILE", reductions)
+        self.assertIn("hfb941_densit_profile_enabled", kernels)
+        self.assertIn("hfb941_densit_profile_enabled_c", reductions)
+        self.assertIn("[GPU_PROFILE] %s call=%d nghl=%d nb=%d", kernels)
+        self.assertIn("densit.pair_kernel", kernels)
+        self.assertIn("densit.norm_deferred_sum_kernel", reductions)
+        self.assertIn("densit.norm_deferred_finalize_kernel", reductions)
+        self.assertIn("densit.norm_deferred_apply_kernel", reductions)
+        self.assertIn("audit-telemetry", statuses)
+
     def test_hfb345_gogny_input_trace_is_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB345_GOGNY_INPUT_TRACE", gogny)
@@ -3357,8 +3375,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("Ctau, CrDr, Cnrho, Cjdr, CJ", densit)
         self.assertIn("host_mirror_mode == densit_host_mirror_d1s_local_no_tau", densit)
-        self.assertIn("d1s_local_pairing_inactive = d1s_local_no_tau_mirror_active", densit)
-        self.assertIn("local_ro_dj_density_active = d1s_local_no_tau_mirror_active", densit)
+        self.assertIn("d1s_large_nocoul_mirror_none_density_active", densit)
+        self.assertIn("(host_mirror_mode == densit_host_mirror_none) .And. &", densit)
+        self.assertIn("(n00 > 12) .And. densit_gpu_large_is_enabled()", densit)
+        self.assertIn("d1s_local_pairing_inactive = (d1s_local_no_tau_mirror_active .Or. &", densit)
+        self.assertIn("local_ro_dj_density_active = (d1s_local_no_tau_mirror_active .Or. &", densit)
         self.assertIn("All(Abs(Cnrho) <= 1.0e-12_pr)", densit)
         self.assertIn("All(Abs(Cjdr) <= 1.0e-12_pr)", densit)
         self.assertIn("All(Abs(CJ) <= 1.0e-12_pr)", densit)

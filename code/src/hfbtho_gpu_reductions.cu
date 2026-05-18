@@ -18,6 +18,9 @@ static double* d_density_sums_cached = nullptr;
 static size_t d_density_sums_count_cached = 0;
 static int density_norm_sums_deferred_blocks = 0;
 static bool density_norm_sums_deferred_valid = false;
+static int hfb941_densit_profile_env_initialized = 0;
+static int hfb941_densit_profile_env_enabled = 0;
+static int hfb941_density_norm_deferred_profile_call = 0;
 static double* d_density_mirror_sums_cached = nullptr;
 static size_t d_density_mirror_sums_count_cached = 0;
 static double* h_density_mirror_packet_cached = nullptr;
@@ -78,6 +81,40 @@ static bool h_jx_compact_packet_pinned_cached = false;
 static size_t jx_compact_packet_val_offset_cached = 0;
 static size_t jx_compact_packet_bytes_active = 0;
 static size_t jx_packet_val_offset_cached = 0;
+
+static int hfb941_densit_profile_enabled_c() {
+    if (!hfb941_densit_profile_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB941_DENSIT_PROFILE");
+        hfb941_densit_profile_env_enabled = (env != nullptr && env[0] != '\0' && env[0] != '0');
+        hfb941_densit_profile_env_initialized = 1;
+    }
+    return hfb941_densit_profile_env_enabled;
+}
+
+static int hfb941_densit_profile_begin_c(cudaEvent_t* ev_start, cudaEvent_t* ev_stop) {
+    if (!hfb941_densit_profile_enabled_c()) return 0;
+    if (cudaEventCreate(ev_start) != cudaSuccess) return 0;
+    if (cudaEventCreate(ev_stop) != cudaSuccess) {
+        cudaEventDestroy(*ev_start);
+        return 0;
+    }
+    cudaEventRecord(*ev_start, 0);
+    return 1;
+}
+
+static void hfb941_densit_profile_end_c(const char* label, int call, int nghl, int blocks,
+                                        cudaEvent_t ev_start, cudaEvent_t ev_stop) {
+    cudaEventRecord(ev_stop, 0);
+    cudaEventSynchronize(ev_stop);
+    float millis = 0.0f;
+    if (cudaEventElapsedTime(&millis, ev_start, ev_stop) == cudaSuccess) {
+        fprintf(stdout, "[GPU_PROFILE] %s call=%d nghl=%d blocks=%d seconds=%13.6e\n",
+                label, call, nghl, blocks, (double)millis * 1.0e-3);
+        fflush(stdout);
+    }
+    cudaEventDestroy(ev_start);
+    cudaEventDestroy(ev_stop);
+}
 static size_t jx_packet_bytes_active = 0;
 static int* d_jx_row_cached = nullptr;
 static int* d_jx_col_cached = nullptr;
@@ -5347,17 +5384,30 @@ extern "C" {
             d_density_sums_count_cached = required_count;
         }
 
+        const int profile_call = hfb941_densit_profile_enabled_c() ? ++hfb941_density_norm_deferred_profile_call : 0;
+        cudaEvent_t profile_start = nullptr;
+        cudaEvent_t profile_stop = nullptr;
+        int profile_active = hfb941_densit_profile_begin_c(&profile_start, &profile_stop);
         k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
         cudaError_t launch_err = cudaGetLastError();
+        if (profile_active) {
+            hfb941_densit_profile_end_c("densit.norm_deferred_sum_kernel", profile_call, nghl, blocks,
+                                        profile_start, profile_stop);
+        }
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair_deferred sum launch failed: %s\n",
                     cudaGetErrorString(launch_err));
             if (status != nullptr) *status = -2;
             return;
         }
+        profile_active = hfb941_densit_profile_begin_c(&profile_start, &profile_stop);
         k_finalize_density_columns_and_norm_factors<<<1, 7>>>(blocks, d_density_sums_cached, tz_n, tz_p,
                                                               d_density_sums_cached);
         launch_err = cudaGetLastError();
+        if (profile_active) {
+            hfb941_densit_profile_end_c("densit.norm_deferred_finalize_kernel", profile_call, nghl, blocks,
+                                        profile_start, profile_stop);
+        }
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair_deferred finalize launch failed: %s\n",
                     cudaGetErrorString(launch_err));
@@ -5368,10 +5418,15 @@ extern "C" {
         const int total = 2 * nghl;
         int norm_blocks = (total + threads - 1) / threads;
         if (norm_blocks < 1) norm_blocks = 1;
+        profile_active = hfb941_densit_profile_begin_c(&profile_start, &profile_stop);
         k_normalize_density_pair_from_device_factors<<<norm_blocks, threads>>>(
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
             d_wdcori, d_density_sums_cached + 4 * blocks + 4, nghl);
         launch_err = cudaGetLastError();
+        if (profile_active) {
+            hfb941_densit_profile_end_c("densit.norm_deferred_apply_kernel", profile_call, nghl, norm_blocks,
+                                        profile_start, profile_stop);
+        }
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair_deferred normalize launch failed: %s\n",
                     cudaGetErrorString(launch_err));

@@ -174,6 +174,7 @@ Contains
     Logical :: d1s_local_pairing_inactive
     Logical :: d1s_local_mirror_active, d1s_local_no_tau_mirror_active
     Logical :: d1s_ro_only_spin_device_active
+    Logical :: d1s_large_nocoul_mirror_none_density_active
     Logical :: force_family_ro_dj_mirror_active
     Logical :: d1s_ro_dj_bulk_mirror_active
     Logical :: full_density_mirror_bulk_active
@@ -257,9 +258,17 @@ Contains
     d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device
     d1s_local_no_tau_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau) .Or. &
          d1s_ro_only_spin_device_active
-    d1s_local_pairing_inactive = d1s_local_no_tau_mirror_active .And. &
+    d1s_large_nocoul_mirror_none_density_active = (host_mirror_mode == densit_host_mirror_none) .And. &
+         finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    d1s_local_pairing_inactive = (d1s_local_no_tau_mirror_active .Or. &
+         d1s_large_nocoul_mirror_none_density_active) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
-    local_ro_dj_density_active = d1s_local_no_tau_mirror_active .And. d1s_local_pairing_inactive .And. &
+    local_ro_dj_density_active = (d1s_local_no_tau_mirror_active .Or. &
+         d1s_large_nocoul_mirror_none_density_active) .And. d1s_local_pairing_inactive .And. &
          All(Abs(Ctau) <= 1.0e-12_pr) .And. All(Abs(CrDr) <= 1.0e-12_pr) .And. &
          All(Abs(Cnrho) <= 1.0e-12_pr) .And. All(Abs(Cjdr) <= 1.0e-12_pr) .And. &
          All(Abs(CJ) <= 1.0e-12_pr)

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 18:55 UTC
+Last updated: 2026-05-18 19:21 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest large-D1S density-kernel cleanup: HFB-942 first adds default-off
+CUDA-event telemetry (`HFBTHO_HFB941_DENSIT_PROFILE`) around the large density
+producer and deferred normalization kernels. The HFB-941 Sn120 profile proved
+the remaining `~13 s` fused-packet wait was actually dependency time from
+`densit.pair_kernel`: `12.428198 s/94x`, while deferred normalization kernels
+were only about `0.005 s` total. HFB-942 then extends the existing
+`local_ro_dj_only` density producer to the already-promoted large D1S
+no-Coulomb mirror-none envelope. This keeps the active D1S no-Coulomb columns
+`ro/tau/dro/dj` and skips inactive local `aka` plus spin/nabla-spin columns
+only under the same zero-coupling physics contract (`CpV0`, `Ctau`, `CrDr`,
+`Cnrho`, `Cjdr`, and `CJ` zero; D1S `Cdrho` and `CrdJ` remain active through
+`ro/dro/dj`). Cr50 small no-Coulomb remains unchanged at `62/62`,
+`H2D/D2H=0.790/0.805 MiB`. Sn120 remains exact at `94/94`, `energy_diff=0`,
+final-observable diff `6.339178e-10`, sustained GPU, and
+`H2D/D2H=0.016/0.596 MiB`. The profiled density kernel drops to
+`9.571239 s/94x` (`local_ro_dj_only=1`, about 23% less density-kernel time),
+and the production fused-packet dependency wait drops to about `10.081656 s`.
+Full-run production elapsed changes only modestly from HFB-940 `338.7 s` to
+HFB-942 `338.0 s`, so classify this as real source-level kernel cleanup rather
+than a major speed breakthrough. Evidence:
+`metadata/hfb942_large_d1s_ro_dj_density_kernel.json`.
 
 Latest large-D1S residency cleanup: HFB-940 makes the large even-even D1S
 no-Coulomb source-default path defer density-normalization scalar publication

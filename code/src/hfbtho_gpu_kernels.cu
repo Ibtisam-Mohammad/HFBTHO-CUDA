@@ -3425,6 +3425,9 @@ static int hfb512_phase1_deterministic_env_initialized = 0;
 static int hfb512_phase1_deterministic_env_enabled = 0;
 static int hfb553_densit_deterministic_env_initialized = 0;
 static int hfb553_densit_deterministic_env_enabled = 0;
+static int hfb941_densit_profile_env_initialized = 0;
+static int hfb941_densit_profile_env_enabled = 0;
+static int hfb941_densit_pair_profile_call = 0;
 static int hfb377_phase2_shadow_env_initialized = 0;
 static int hfb377_phase2_shadow_env_enabled = 0;
 static int hfb377_phase2_shadow_start = 37;
@@ -3509,6 +3512,43 @@ static int hfb553_densit_deterministic_enabled() {
         hfb553_densit_deterministic_env_initialized = 1;
     }
     return hfb553_densit_deterministic_env_enabled;
+}
+
+static int hfb941_densit_profile_enabled() {
+    if (!hfb941_densit_profile_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB941_DENSIT_PROFILE");
+        hfb941_densit_profile_env_enabled = (env != NULL && env[0] != '\0' && env[0] != '0');
+        hfb941_densit_profile_env_initialized = 1;
+    }
+    return hfb941_densit_profile_env_enabled;
+}
+
+static int hfb941_densit_profile_begin(cudaEvent_t* ev_start, cudaEvent_t* ev_stop) {
+    if (!hfb941_densit_profile_enabled()) return 0;
+    if (cudaEventCreate(ev_start) != cudaSuccess) return 0;
+    if (cudaEventCreate(ev_stop) != cudaSuccess) {
+        cudaEventDestroy(*ev_start);
+        return 0;
+    }
+    cudaEventRecord(*ev_start, 0);
+    return 1;
+}
+
+static void hfb941_densit_profile_end(const char* label, int call, int nghl, int nb,
+                                      int n_states_n, int n_states_p, int local_ro_dj_only,
+                                      int deterministic, cudaEvent_t ev_start, cudaEvent_t ev_stop) {
+    cudaEventRecord(ev_stop, 0);
+    cudaEventSynchronize(ev_stop);
+    float millis = 0.0f;
+    if (cudaEventElapsedTime(&millis, ev_start, ev_stop) == cudaSuccess) {
+        fprintf(stdout,
+                "[GPU_PROFILE] %s call=%d nghl=%d nb=%d states_n=%d states_p=%d local_ro_dj_only=%d deterministic=%d seconds=%13.6e\n",
+                label, call, nghl, nb, n_states_n, n_states_p, local_ro_dj_only, deterministic,
+                (double)millis * 1.0e-3);
+        fflush(stdout);
+    }
+    cudaEventDestroy(ev_start);
+    cudaEventDestroy(ev_stop);
 }
 
 static int hfb343_parse_int_env(const char* name, int default_value) {
@@ -9887,7 +9927,13 @@ void gpu_launch_densit_pair(
 {
     if (nghl <= 0 || nb <= 0 || n_states_n <= 0 || n_states_p <= 0) return;
 
-    if (hfb553_densit_deterministic_enabled()) {
+    const int use_deterministic = hfb553_densit_deterministic_enabled();
+    const int profile_call = hfb941_densit_profile_enabled() ? ++hfb941_densit_pair_profile_call : 0;
+    cudaEvent_t profile_start = NULL;
+    cudaEvent_t profile_stop = NULL;
+    int profile_active = hfb941_densit_profile_begin(&profile_start, &profile_stop);
+
+    if (use_deterministic) {
         dim3 threads(1);
         dim3 blocks(nghl, 2);
         k_densit_pair_deterministic_owner<<<blocks, threads, 0>>>(
@@ -9914,6 +9960,11 @@ void gpu_launch_densit_pair(
     }
 
     cudaError_t err = cudaGetLastError();
+    if (profile_active) {
+        hfb941_densit_profile_end("densit.pair_kernel", profile_call, nghl, nb,
+                                  n_states_n, n_states_p, local_ro_dj_only,
+                                  use_deterministic, profile_start, profile_stop);
+    }
     if (err != cudaSuccess) {
         printf("GPU Error in gpu_launch_densit_pair: %s\n", cudaGetErrorString(err));
     }

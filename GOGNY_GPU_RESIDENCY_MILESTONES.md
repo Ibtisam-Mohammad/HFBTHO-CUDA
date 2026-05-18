@@ -10,6 +10,19 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest large-D1S density-kernel cleanup: HFB-942 adds default-off density
+producer telemetry and then applies the existing `local_ro_dj_only` density
+kernel mode to the already-promoted large D1S no-Coulomb mirror-none path. The
+physics contract remains `ro/tau/dro/dj` active with local `aka` and
+spin/nabla-spin columns inactive only when `CpV0`, `Ctau`, `CrDr`, `Cnrho`,
+`Cjdr`, and `CJ` are zero. Cr50 small no-Coulomb remains `62/62`, while Sn120
+large no-Coulomb remains `94/94`, `energy_diff=0`, and sustained GPU. The
+profiled `densit.pair_kernel` drops from HFB-941 `12.428198 s/94x` to
+HFB-942 `9.571239 s/94x`, and production Sn120 elapsed is `338.0 s` versus
+HFB-940 `338.7 s`. This is accepted as real narrow kernel cleanup, not a broad
+full-residency or publication-gate breakthrough. Evidence:
+`metadata/hfb942_large_d1s_ro_dj_density_kernel.json`.
+
 Latest large-D1S residency cleanup: HFB-940 extends deferred density
 normalization and the fused no-Coulomb expectation packet to the already
 promoted large even-even D1S no-Coulomb envelope. The change is source-equivalent

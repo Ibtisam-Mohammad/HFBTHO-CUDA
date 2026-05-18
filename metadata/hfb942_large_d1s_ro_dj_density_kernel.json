@@ -1,0 +1,183 @@
+{
+  "id": "HFB-942",
+  "title": "Reduce large D1S no-Coulomb density accumulation to active ro/tau/dro/dj columns",
+  "date_utc": "2026-05-18",
+  "scope": {
+    "functional": "D1S",
+    "basis": "large n00 > 12",
+    "variant": "even-even zero-temperature no-Coulomb",
+    "guards": [
+      "host density mirror is none",
+      "finite_range",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "densit_gpu_large_is_enabled()",
+      "not switch_on_temperature",
+      "not wel_file_read_attempted",
+      "not blocking",
+      "not DO_FITT",
+      "not collective_inertia",
+      "not fission_fragments",
+      "kindhfb >= 0",
+      "CpV0(0) == CpV0(1) == 0",
+      "Ctau, CrDr, Cnrho, Cjdr, and CJ are zero"
+    ]
+  },
+  "physics_contract": {
+    "active_density_columns": [
+      "ro",
+      "tau",
+      "dro",
+      "dj"
+    ],
+    "inactive_density_columns": [
+      "aka for local zero-range pairing",
+      "nablar",
+      "nablaz",
+      "szfi",
+      "sfiz",
+      "srfi",
+      "sfir"
+    ],
+    "reason": "D1S no-Coulomb keeps nonzero density-dependent Cdrho and spin-orbit CrdJ terms, so ro, dro, tau, and dj remain source-authoritative. Local zero-range pairing is inactive because CpV0 is zero, and the spin-gradient/tensor couplings Cnrho, Cjdr, and CJ are zero in the guarded envelope. Finite-range pairing remains owned by rk/ak and Gogny finite-range packets, not by local aka."
+  },
+  "hypothesis": "HFB-941 profiling showed that the remaining large-D1S fused expectation packet wait was actually dependency time for densit.pair_kernel, not scalar D2H or deferred normalization. Reusing the existing local_ro_dj_only density producer for the large mirror-none D1S no-Coulomb envelope should avoid inactive U-term/aka/spin/nabla-spin arithmetic while preserving all active D1S local and finite-range physics inputs.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Adds default-off HFBTHO_HFB941_DENSIT_PROFILE CUDA-event timing around densit.pair_kernel."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Adds default-off HFBTHO_HFB941_DENSIT_PROFILE CUDA-event timing around deferred density normalization sum/finalize/apply kernels."
+    },
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "change": "Extends local_ro_dj_density_active to the guarded large D1S no-Coulomb mirror-none envelope, leaving ro/tau/dro/dj active while skipping inactive local aka and spin/nabla-spin density columns."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "change": "Classifies HFBTHO_HFB941_DENSIT_PROFILE as audit telemetry because it intentionally synchronizes profiled kernels."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Adds static coverage for the density profiler and the broadened large-D1S local_ro_dj density guard."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "passed 242 tests"
+      },
+      {
+        "command": "python3 tools/test_gogny_validation_hygiene.py",
+        "result": "passed 26 tests"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "label": "BUILD_HFB942",
+      "command": "make -C code/src -j2 all USE_GPU=1",
+      "wall": "0:44.55",
+      "maxrss_kb": 689980
+    },
+    "runs": [
+      {
+        "label": "small Cr50 no-Coulomb guard",
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb942_cr50_small_guard --reference-root audit_runs/hfb940_cr50_small_guard/gpu-audit --timeout-sec 240 --sample-interval 0.5",
+        "wall": "0:10.97",
+        "elapsed_sec": 10.7,
+        "rows": "62/62",
+        "energy": "-542.724908",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805,
+        "classification": "unchanged guard; large-only density path not active"
+      },
+      {
+        "label": "large Sn120 density profile",
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-audit --output-root audit_runs/hfb942_sn120_large_ro_dj_profile --reference-root audit_runs/hfb940_sn120_large_fused_deferred_expect/gpu-audit --timeout-sec 900 --sample-interval 1.0 --env HFBTHO_HFB941_DENSIT_PROFILE=1",
+        "wall": "5:23.31",
+        "elapsed_sec": 336.8,
+        "rows": "94/94",
+        "energy": "-1385.166933",
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.468834e-10,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.596,
+        "density_profile": {
+          "densit.pair_kernel_seconds": 9.571239,
+          "densit.pair_kernel_calls": 94,
+          "densit.pair_kernel_avg_seconds": 0.101821688,
+          "local_ro_dj_only_modes": [
+            1
+          ],
+          "deferred_norm_sum_seconds": 0.002285,
+          "deferred_norm_finalize_seconds": 0.001538,
+          "deferred_norm_apply_seconds": 0.001387
+        }
+      },
+      {
+        "label": "large Sn120 production default",
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-audit --output-root audit_runs/hfb942_sn120_large_ro_dj_default --reference-root audit_runs/hfb940_sn120_large_fused_deferred_expect/gpu-audit --timeout-sec 900 --sample-interval 1.0",
+        "wall": "5:24.71",
+        "elapsed_sec": 338.0,
+        "rows": "94/94",
+        "energy": "-1385.166933",
+        "energy_diff": 0.0,
+        "final_observable_diff": 6.339178e-10,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 93.7,
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 97.7,
+        "gpu_mem_min_mib": 2406,
+        "gpu_mem_max_mib": 5030,
+        "gpu_burst_count": 2,
+        "h2d_mib": 0.016,
+        "d2h_mib": 0.596,
+        "key_transfer": "expect.full_deferred_norm_finite_range_packet 94x/0.035 MiB/10.081656 s"
+      }
+    ]
+  },
+  "comparison": {
+    "hfb941_profile_before": {
+      "elapsed_sec": 339.3,
+      "densit_pair_kernel_seconds": 12.428198,
+      "densit_pair_kernel_calls": 94,
+      "local_ro_dj_only_modes": [
+        0
+      ],
+      "deferred_norm_kernels_total_seconds": 0.004965
+    },
+    "hfb942_profile_after": {
+      "elapsed_sec": 336.8,
+      "densit_pair_kernel_seconds": 9.571239,
+      "densit_pair_kernel_calls": 94,
+      "local_ro_dj_only_modes": [
+        1
+      ],
+      "deferred_norm_kernels_total_seconds": 0.005210
+    },
+    "density_kernel_change": {
+      "seconds_saved": 2.856959,
+      "relative_reduction_pct": 22.99
+    },
+    "production_default_wall_change_vs_hfb940": {
+      "hfb940_elapsed_sec": 338.7,
+      "hfb942_elapsed_sec": 338.0,
+      "seconds_saved": 0.7,
+      "note": "Production wall time is noisy; the deterministic evidence for this change is the profiled density-kernel reduction and the reduced fused-packet dependency wait from about 13.03 s to 10.08 s."
+    }
+  },
+  "classification": "Accepted as a narrow, source-equivalent density-kernel cleanup for the already-promoted large even-even D1S no-Coulomb mirror-none envelope. It is real performance progress in the profiled density producer, but not a major full-run speedup and not a broad Gogny publication gate.",
+  "next_steps": [
+    "Profile remaining large Sn120 time by producer: HFBdiag lane wall, finite-range field/pack, Broyden, and finite-range trace tail.",
+    "Do not broaden local_ro_dj_only to finite temperature, blocking, READ/WEL, constraints, Coulomb-Gaussian, or small-D1S full-device probes without separate row-exact evidence.",
+    "If more density speed is needed, the next density-level target is changing the per-mesh/per-block atomic accumulation strategy, not removing more inactive columns."
+  ]
+}
