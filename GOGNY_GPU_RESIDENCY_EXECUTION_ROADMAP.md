@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 09:55 UTC
+Last updated: 2026-05-18 10:35 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,18 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest rejected speed note: HFB-912 tested same-dimension batched HFBdiag using
+`cusolverDnDsyevjBatched` under explicit opt-in. The Cr50 D1S no-Coulomb
+topology has repeated same-`nd` pairs, so the broad probe showed the expected
+large speed signal (`5.6 s` elapsed versus the source-present default guard
+`13.7 s`). It is not promotable: strict rows changed to `51/62`, and restricted
+small-block probes still failed (`60/62` at `MAX_ND=6`, `67/62` at
+`MAX_ND=2`). Tightening Jacobi tolerance made it slower and worse (`114/62`).
+Conclusion: do not replace the feedback-loop `Dsyevd` path with Jacobi
+batching. Future HFBdiag work must be `Dsyevd`-trajectory-equivalent, while the
+main residency blocker remains the D1S density/local-field source-authority
+transaction. Evidence: `metadata/hfb912_hfbdiag_syevj_batched_rejection.json`.
 
 Latest implementation note: HFB-911 fuses the non-deferred D1S expect scalar
 publications left before the HFB-910 deferred-normalization packet takes over.

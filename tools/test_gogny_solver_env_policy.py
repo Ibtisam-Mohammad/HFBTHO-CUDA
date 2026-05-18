@@ -3442,6 +3442,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             hfbdiag.index("if (event_timing_enabled) {\n                hfb314_gpu_profile_report(\"hfb314_hfbdiag_device_path\""),
         )
 
+    def test_hfb912_hfbdiag_syevj_batched_is_default_off_probe(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED", hfbdiag)
+        self.assertIn("HFBTHO_HFB912_HFBDIAG_SYEVJ_MAX_ND", hfbdiag)
+        self.assertIn("hfb912_hfbdiag_syevj_batched_cached = false", hfbdiag)
+        self.assertIn("hfb912_hfbdiag_syevj_max_nd_cached = 999999", hfbdiag)
+        self.assertIn("cusolverDnDsyevjBatched", hfbdiag)
+        self.assertIn("[HFBDIAG_TRACE_BATCH_SYEVJ]", hfbdiag)
+        self.assertIn("^HFBTHO_HFB912_HFBDIAG_SYEVJ_(BATCHED|MAX_ND)$", policy)
+        self.assertIn("validation-opt-in", policy)
+
     def test_qp_alambda_zero_temp_reduction_reuses_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_alambda_zero_temp_reduction(", 1)[1].split(

@@ -1,0 +1,132 @@
+{
+  "id": "HFB-912",
+  "title": "Classify same-dimension syevjBatched HFBdiag as a non-promotable speed probe",
+  "date_utc": "2026-05-18",
+  "status": "rejected_default_off_validation_probe",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Added a topology trace for the queue-balanced HFBdiag block layout and a default-off same-nd syevjBatched probe gated by HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classified HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED and HFBTHO_HFB912_HFBDIAG_SYEVJ_MAX_ND as validation-opt-in only."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a policy regression test ensuring the HFB-912 HFBdiag probe remains default-off."
+    }
+  ],
+  "physics_contract": {
+    "accepted_default_behavior": [
+      "No default HFBdiag numerical algorithm change",
+      "No promotion of Jacobi eigensolver ordering into the publication path",
+      "No change to the D1S CPU-field-authoritative no-Coulomb default",
+      "No change to the strict-row acceptance gate for HFB-108"
+    ],
+    "probe_only_when": [
+      "HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED is explicitly enabled",
+      "The block topology contains repeated HFB block dimensions",
+      "Optional HFBTHO_HFB912_HFBDIAG_SYEVJ_MAX_ND limits which dimensions may use syevjBatched"
+    ],
+    "rejection_reason": "syevjBatched changes the quasiparticle eigensolver trajectory enough to perturb strict output rows, even when the final binding energy remains clean. This is unacceptable for a publication-grade port that claims baseline reproducibility."
+  },
+  "topology": {
+    "case": "Cr50 D1S n00=8 no-Coulomb default",
+    "run_root": "audit_runs/hfb912_nocoul_topology_trace",
+    "result": "62/62",
+    "elapsed_seconds": 12.1,
+    "hfbdiag_topology": "blocks=17 valid=17 lanes=16 balance=1 unique_nd=9 max_nd=25 dims=25:1,20:2,16:2,12:2,9:2,6:2,4:2,2:2,1:2",
+    "interpretation": "The repeated same-nd pairs explain why batched HFBdiag has a large apparent speedup opportunity, but the eigensolver must remain trajectory-equivalent to the baseline Dsyevd path."
+  },
+  "validation": {
+    "static_final": [
+      "git diff --check passed",
+      "python3 -m json.tool metadata/hfb912_hfbdiag_syevj_batched_rejection.json passed",
+      "python3 -m unittest tools.test_gogny_solver_env_policy -q passed 236/236"
+    ],
+    "build_before_probe": {
+      "command": "/usr/bin/time -f 'HFB912_BUILD_TOPO wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall": "1:24.25",
+      "maxrss_kb": 674524,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "build_final": {
+      "command": "/usr/bin/time -f 'HFB912_BUILD_FINAL wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall": "1:29.81",
+      "maxrss_kb": 674396,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "default_guard": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb912_default_guard --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "passed",
+      "elapsed_seconds": 13.7,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "interpretation": "The source-present default path remains strict-row clean."
+    },
+    "final_default_guard": {
+      "command": "/usr/bin/time -f 'HFB912_FINAL_DEFAULT_GUARD wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb912_final_default_guard --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "passed",
+      "elapsed_seconds": 11.0,
+      "wall": "0:12.61",
+      "maxrss_kb": 366424,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "interpretation": "Final source state preserves the row-safe default after the HFB-912 probe and policy cleanup."
+    },
+    "broad_syevj_opt_in": {
+      "run_root": "audit_runs/hfb912_syevj_optin",
+      "env": "HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED=1",
+      "status": "rejected",
+      "elapsed_seconds": 5.6,
+      "energy": -542.724908,
+      "rows": "51/62",
+      "interpretation": "Large speed signal, but strict rows fail."
+    },
+    "max_nd_6_probe": {
+      "run_root": "audit_runs/hfb912_syevj_max6",
+      "env": "HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED=1 HFBTHO_HFB912_HFBDIAG_SYEVJ_MAX_ND=6",
+      "status": "rejected",
+      "elapsed_seconds": 9.6,
+      "energy": -542.724908,
+      "rows": "60/62",
+      "interpretation": "Restricting Jacobi batching to small blocks still perturbs strict rows."
+    },
+    "max_nd_2_probe": {
+      "run_root": "audit_runs/hfb912_syevj_max2",
+      "env": "HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED=1 HFBTHO_HFB912_HFBDIAG_SYEVJ_MAX_ND=2",
+      "status": "rejected",
+      "elapsed_seconds": 12.7,
+      "energy": -542.724908,
+      "rows": "67/62",
+      "interpretation": "Even the smallest repeated blocks are not trajectory-equivalent."
+    },
+    "tight_tolerance_probe": {
+      "run_root": "audit_runs/hfb912_syevj_tight_max6",
+      "env": "HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED=1 HFBTHO_HFB912_HFBDIAG_SYEVJ_MAX_ND=6 with 1.0e-16 tolerance and 200 sweeps",
+      "status": "rejected",
+      "elapsed_seconds": 20.6,
+      "energy": -542.724908,
+      "rows": "114/62",
+      "interpretation": "Tighter Jacobi convergence is slower and worse for strict-row reproducibility, confirming this is an eigensolver trajectory issue rather than a loose-tolerance issue."
+    }
+  },
+  "decision": {
+    "promote": false,
+    "keep_probe": true,
+    "next_valid_targets": [
+      "A Dsyevd-equivalent HFBdiag orchestration improvement, not a different eigensolver",
+      "A trajectory-equivalent D1S density/local-field transaction that eliminates the CPU ro mirror and compact field H2D without changing fixed-point rows",
+      "Further packet fusion only where it preserves the exact existing arithmetic and publication order"
+    ]
+  }
+}

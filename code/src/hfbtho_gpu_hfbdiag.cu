@@ -103,6 +103,20 @@ static int hfb579_lane_plan_nb_cached = 0;
 static int hfb579_lane_plan_lane_count_cached = 0;
 static int hfb579_lane_plan_queue_balance_cached = -1;
 static int hfb579_lane_plan_max_nhfb_cached[MAX_STREAMS] = {0};
+static bool hfb912_hfbdiag_syevj_batched_env_initialized = false;
+static bool hfb912_hfbdiag_syevj_batched_cached = false;
+static bool hfb912_hfbdiag_syevj_max_nd_env_initialized = false;
+static int hfb912_hfbdiag_syevj_max_nd_cached = 999999;
+static syevjInfo_t hfb912_syevj_params_cached = nullptr;
+static int* d_hfb912_syevj_block_index_stream_cached[MAX_STREAMS] = {nullptr};
+static int* d_hfb912_syevj_allibro_stream_cached[MAX_STREAMS] = {nullptr};
+static int* d_hfb912_syevj_qp_offsets_stream_cached[MAX_STREAMS] = {nullptr};
+static int* d_hfb912_syevj_uv_offsets_stream_cached[MAX_STREAMS] = {nullptr};
+static int* d_hfb912_syevj_info_stream_cached[MAX_STREAMS] = {nullptr};
+static size_t hfb912_syevj_group_capacity_cached[MAX_STREAMS] = {0};
+static int hfb912_syevj_lwork_cached[MAX_STREAMS] = {0};
+static int hfb912_syevj_lwork_nhfb_cached[MAX_STREAMS] = {0};
+static int hfb912_syevj_lwork_batch_cached[MAX_STREAMS] = {0};
 
 static bool hfbdiag_trace_runtime_enabled() {
     if (!hfbdiag_trace_env_initialized) {
@@ -371,6 +385,46 @@ static bool hfb579_hfbdiag_plan_cache_enabled() {
     return hfb579_hfbdiag_plan_cache_cached;
 }
 
+static bool hfb912_hfbdiag_syevj_batched_enabled() {
+    if (!hfb912_hfbdiag_syevj_batched_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB912_HFBDIAG_SYEVJ_BATCHED");
+        hfb912_hfbdiag_syevj_batched_cached =
+            (env != nullptr && env[0] != '\0' &&
+             !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+               env[0] == 'n' || env[0] == 'N'));
+        hfb912_hfbdiag_syevj_batched_env_initialized = true;
+    }
+    return hfb912_hfbdiag_syevj_batched_cached;
+}
+
+static int hfb912_hfbdiag_syevj_max_nd() {
+    if (!hfb912_hfbdiag_syevj_max_nd_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB912_HFBDIAG_SYEVJ_MAX_ND");
+        int value = 999999;
+        if (env != nullptr && env[0] != '\0') {
+            value = atoi(env);
+        }
+        if (value < 0) value = 0;
+        hfb912_hfbdiag_syevj_max_nd_cached = value;
+        hfb912_hfbdiag_syevj_max_nd_env_initialized = true;
+    }
+    return hfb912_hfbdiag_syevj_max_nd_cached;
+}
+
+static bool ensure_hfb912_syevj_params() {
+    if (hfb912_syevj_params_cached != nullptr) return true;
+    cusolverStatus_t status = cusolverDnCreateSyevjInfo(&hfb912_syevj_params_cached);
+    if (status != CUSOLVER_STATUS_SUCCESS) {
+        fprintf(stderr, "CUSOLVER Error: HFB912 syevj info creation failed with status %d\n", status);
+        hfb912_syevj_params_cached = nullptr;
+        return false;
+    }
+    CHECK_CUSOLVER(cusolverDnXsyevjSetTolerance(hfb912_syevj_params_cached, 1.0e-14));
+    CHECK_CUSOLVER(cusolverDnXsyevjSetMaxSweeps(hfb912_syevj_params_cached, 100));
+    CHECK_CUSOLVER(cusolverDnXsyevjSetSortEig(hfb912_syevj_params_cached, 1));
+    return true;
+}
+
 static bool ensure_hfbdiag_default_ready_event() {
     if (h_hfbdiag_default_ready_event_cached != nullptr) return true;
     cudaError_t err = cudaEventCreateWithFlags(&h_hfbdiag_default_ready_event_cached,
@@ -490,6 +544,53 @@ static void hfbdiag_lane_plan_cache_store(
     hfb579_lane_plan_ready_cached = true;
 }
 
+static void hfb912_trace_hfbdiag_topology(
+    bool trace_enabled,
+    int nb,
+    int lane_count,
+    bool queue_balance,
+    const int* h_id
+) {
+    if (!trace_enabled || nb <= 0 || h_id == nullptr) return;
+
+    int unique_nd[MAX_STREAMS] = {0};
+    int unique_count[MAX_STREAMS] = {0};
+    int n_unique = 0;
+    int hfb912_valid_topology_blocks = 0;
+    int max_nd = 0;
+
+    for (int ib = 0; ib < nb; ++ib) {
+        int nd = h_id[ib];
+        if (nd <= 0) continue;
+        hfb912_valid_topology_blocks += 1;
+        if (nd > max_nd) max_nd = nd;
+
+        int slot = -1;
+        for (int i = 0; i < n_unique; ++i) {
+            if (unique_nd[i] == nd) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0 && n_unique < MAX_STREAMS) {
+            slot = n_unique;
+            unique_nd[n_unique] = nd;
+            unique_count[n_unique] = 0;
+            n_unique += 1;
+        }
+        if (slot >= 0) unique_count[slot] += 1;
+    }
+
+    fprintf(stdout,
+            "[HFBDIAG_TOPOLOGY] blocks=%d valid=%d lanes=%d balance=%d unique_nd=%d max_nd=%d dims=",
+            nb, hfb912_valid_topology_blocks, lane_count, queue_balance ? 1 : 0, n_unique, max_nd);
+    for (int i = 0; i < n_unique; ++i) {
+        fprintf(stdout, "%s%d:%d", (i == 0 ? "" : ","), unique_nd[i], unique_count[i]);
+    }
+    fprintf(stdout, "\n");
+    fflush(stdout);
+}
+
 void init_streams(int count) {
     if (count > MAX_STREAMS) count = MAX_STREAMS;
     if (count <= streams_initialized_count) return;
@@ -594,6 +695,91 @@ static bool ensure_hfbdiag_stream_solver_workspace(int lane, int nhfb, int* lwor
     }
 
     *lwork_out = hfbdiag_stream_lwork_cached[lane];
+    return true;
+}
+
+static bool ensure_hfb912_syevj_group_scratch(int lane, int nhfb, int batch_count, int* lwork_out) {
+    if (lwork_out == nullptr) return false;
+    *lwork_out = 0;
+    if (lane < 0 || lane >= MAX_STREAMS || nhfb <= 0 || batch_count <= 0) return false;
+    if (!ensure_hfb912_syevj_params()) return false;
+
+    const size_t group_capacity = (size_t)batch_count;
+    if (hfb912_syevj_group_capacity_cached[lane] < group_capacity ||
+        d_hfb912_syevj_block_index_stream_cached[lane] == nullptr ||
+        d_hfb912_syevj_allibro_stream_cached[lane] == nullptr ||
+        d_hfb912_syevj_qp_offsets_stream_cached[lane] == nullptr ||
+        d_hfb912_syevj_uv_offsets_stream_cached[lane] == nullptr ||
+        d_hfb912_syevj_info_stream_cached[lane] == nullptr) {
+        if (d_hfb912_syevj_block_index_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_block_index_stream_cached[lane]));
+            d_hfb912_syevj_block_index_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_allibro_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_allibro_stream_cached[lane]));
+            d_hfb912_syevj_allibro_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_qp_offsets_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_qp_offsets_stream_cached[lane]));
+            d_hfb912_syevj_qp_offsets_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_uv_offsets_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_uv_offsets_stream_cached[lane]));
+            d_hfb912_syevj_uv_offsets_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_info_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_info_stream_cached[lane]));
+            d_hfb912_syevj_info_stream_cached[lane] = nullptr;
+        }
+        hfb912_syevj_group_capacity_cached[lane] = 0;
+
+        cudaError_t err = cudaMalloc((void**)&d_hfb912_syevj_block_index_stream_cached[lane],
+                                     group_capacity * sizeof(int));
+        if (err == cudaSuccess) err = cudaMalloc((void**)&d_hfb912_syevj_allibro_stream_cached[lane],
+                                     group_capacity * sizeof(int));
+        if (err == cudaSuccess) err = cudaMalloc((void**)&d_hfb912_syevj_qp_offsets_stream_cached[lane],
+                                                 group_capacity * sizeof(int));
+        if (err == cudaSuccess) err = cudaMalloc((void**)&d_hfb912_syevj_uv_offsets_stream_cached[lane],
+                                                 group_capacity * sizeof(int));
+        if (err == cudaSuccess) err = cudaMalloc((void**)&d_hfb912_syevj_info_stream_cached[lane],
+                                                 group_capacity * sizeof(int));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: HFB912 syevj group scratch allocation failed for lane %d: %s\n",
+                    lane, cudaGetErrorString(err));
+            return false;
+        }
+        hfb912_syevj_group_capacity_cached[lane] = group_capacity;
+    }
+
+    const size_t nA = (size_t)batch_count * (size_t)nhfb * (size_t)nhfb;
+    const size_t nW = (size_t)batch_count * (size_t)nhfb;
+    if (!ensure_hfbdiag_stream_scratch(lane, nA, nW, 0)) {
+        return false;
+    }
+
+    if (hfb912_syevj_lwork_cached[lane] <= 0 ||
+        hfb912_syevj_lwork_nhfb_cached[lane] != nhfb ||
+        hfb912_syevj_lwork_batch_cached[lane] < batch_count) {
+        int lwork = 0;
+        cusolverStatus_t solver_status = cusolverDnDsyevjBatched_bufferSize(
+            cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+            &lwork, hfb912_syevj_params_cached, batch_count);
+        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+            fprintf(stderr, "CUSOLVER Error: HFB912 syevj batched bufferSize failed with status %d\n",
+                    solver_status);
+            return false;
+        }
+        const size_t required_bytes = (size_t)lwork * sizeof(double);
+        if (!ensure_hfbdiag_stream_scratch(lane, nA, nW, required_bytes)) {
+            return false;
+        }
+        hfb912_syevj_lwork_cached[lane] = lwork;
+        hfb912_syevj_lwork_nhfb_cached[lane] = nhfb;
+        hfb912_syevj_lwork_batch_cached[lane] = batch_count;
+    }
+
+    *lwork_out = hfb912_syevj_lwork_cached[lane];
     return true;
 }
 
@@ -721,6 +907,130 @@ __global__ void k_fill_hfbmat_block(
         d_hfbmat[n1_0 + n1_0 * nhfb] -= al;
         d_hfbmat[nd1_0 + nd1_0 * nhfb] += al;
     }
+}
+
+__global__ void k_fill_hfbmat_same_nd_batch(
+    int nd,
+    int batch_count,
+    const int* d_allibro_group,
+    int nhhph,
+    int nhhpp,
+    double al,
+    const double* d_brin,
+    double* d_hfbmat_batch
+) {
+    int batch = blockIdx.z;
+    if (batch >= batch_count) return;
+
+    int nhfb = 2 * nd;
+    int n1_0 = blockIdx.x * blockDim.x + threadIdx.x;
+    int n2_0 = blockIdx.y * blockDim.y + threadIdx.y;
+    if (n1_0 >= nd || n2_0 > n1_0) return;
+
+    int nd1_0 = nd + n1_0;
+    int nd2_0 = nd + n2_0;
+    int pair_idx = d_allibro_group[batch] + n1_0 * (n1_0 + 1) / 2 + n2_0;
+    double* d_hfbmat = d_hfbmat_batch + (size_t)batch * (size_t)nhfb * (size_t)nhfb;
+
+    double hla = d_brin[nhhph + pair_idx];
+    double dla = d_brin[nhhpp + pair_idx];
+
+    d_hfbmat[n1_0 + n2_0 * nhfb] = hla;
+    d_hfbmat[nd2_0 + n1_0 * nhfb] = dla;
+    d_hfbmat[nd1_0 + n2_0 * nhfb] = dla;
+    d_hfbmat[nd1_0 + nd2_0 * nhfb] = -hla;
+
+    if (n1_0 == n2_0) {
+        d_hfbmat[n1_0 + n1_0 * nhfb] -= al;
+        d_hfbmat[nd1_0 + nd1_0 * nhfb] += al;
+    }
+}
+
+__global__ void k_extract_vu_and_store_qp_metadata_same_nd_batch(
+    int nd,
+    int batch_count,
+    const int* d_qp_offsets_group,
+    const int* d_uv_offsets_group,
+    const double* d_eigenvectors_batch,
+    const double* d_eigenvalues_batch,
+    double* d_pn_all,
+    double* d_qp_eval_all,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    int batch = blockIdx.y;
+    if (batch >= batch_count) return;
+
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int uv_size = nd * nd;
+    if (idx >= uv_size) return;
+
+    int nhfb = 2 * nd;
+    int k = idx / nd;
+    int n = idx - k * nd;
+    int col = nd + k;
+    int qp_offset = d_qp_offsets_group[batch];
+    int uv_offset = d_uv_offsets_group[batch];
+    const double* d_eigenvectors =
+        d_eigenvectors_batch + (size_t)batch * (size_t)nhfb * (size_t)nhfb;
+    const double* d_eigenvalues = d_eigenvalues_batch + (size_t)batch * (size_t)nhfb;
+
+    double v = d_eigenvectors[(nd + n) + col * nhfb];
+    d_Uqp[uv_offset + idx] = d_eigenvectors[n + col * nhfb];
+    d_Vqp[uv_offset + idx] = v;
+
+    if (n == 0) {
+        double sum = v * v;
+        for (int in = 1; in < nd; ++in) {
+            double vi = d_eigenvectors[(nd + in) + col * nhfb];
+            sum += vi * vi;
+        }
+        d_pn_all[qp_offset + k] = sum;
+        d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
+    }
+}
+
+__global__ void k_compute_store_qp_metadata_same_nd_batch(
+    int nd,
+    int batch_count,
+    const int* d_qp_offsets_group,
+    const double* d_eigenvectors_batch,
+    const double* d_eigenvalues_batch,
+    double* d_pn_all,
+    double* d_qp_eval_all
+) {
+    int batch = blockIdx.y;
+    if (batch >= batch_count) return;
+
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    int nhfb = 2 * nd;
+    int col = nd + k;
+    int qp_offset = d_qp_offsets_group[batch];
+    const double* d_eigenvectors =
+        d_eigenvectors_batch + (size_t)batch * (size_t)nhfb * (size_t)nhfb;
+    const double* d_eigenvalues = d_eigenvalues_batch + (size_t)batch * (size_t)nhfb;
+
+    double sum = 0.0;
+    for (int n = 0; n < nd; ++n) {
+        double v = d_eigenvectors[(nd + n) + col * nhfb];
+        sum += v * v;
+    }
+    d_pn_all[qp_offset + k] = sum;
+    d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
+}
+
+__global__ void k_scatter_group_info(
+    int batch_count,
+    const int* d_group_block_index,
+    const int* d_group_info,
+    int* d_info_batch
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= batch_count) return;
+    int ib = d_group_block_index[idx];
+    if (ib >= 0) d_info_batch[ib] = d_group_info[idx];
 }
 
 static dim3 hfbdiag_fill_threads() {
@@ -1818,6 +2128,10 @@ void gpu_hfbdiag_scratch_finalize() {
         CHECK_CUDA(cudaEventDestroy(h_hfbdiag_default_ready_event_cached));
         h_hfbdiag_default_ready_event_cached = nullptr;
     }
+    if (hfb912_syevj_params_cached != nullptr) {
+        CHECK_CUSOLVER(cusolverDnDestroySyevjInfo(hfb912_syevj_params_cached));
+        hfb912_syevj_params_cached = nullptr;
+    }
     if (d_hfbdiag_A_cached != nullptr) {
         CHECK_CUDA(cudaFree(d_hfbdiag_A_cached));
         d_hfbdiag_A_cached = nullptr;
@@ -1873,6 +2187,30 @@ void gpu_hfbdiag_scratch_finalize() {
         }
         hfbdiag_stream_lwork_cached[lane] = 0;
         hfbdiag_stream_lwork_nhfb_cached[lane] = 0;
+        hfb912_syevj_lwork_cached[lane] = 0;
+        hfb912_syevj_lwork_nhfb_cached[lane] = 0;
+        hfb912_syevj_lwork_batch_cached[lane] = 0;
+        hfb912_syevj_group_capacity_cached[lane] = 0;
+        if (d_hfb912_syevj_block_index_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_block_index_stream_cached[lane]));
+            d_hfb912_syevj_block_index_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_allibro_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_allibro_stream_cached[lane]));
+            d_hfb912_syevj_allibro_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_qp_offsets_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_qp_offsets_stream_cached[lane]));
+            d_hfb912_syevj_qp_offsets_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_uv_offsets_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_uv_offsets_stream_cached[lane]));
+            d_hfb912_syevj_uv_offsets_stream_cached[lane] = nullptr;
+        }
+        if (d_hfb912_syevj_info_stream_cached[lane] != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfb912_syevj_info_stream_cached[lane]));
+            d_hfb912_syevj_info_stream_cached[lane] = nullptr;
+        }
         if (d_hfbdiag_info_stream_cached[lane] != nullptr) {
             CHECK_CUDA(cudaFree(d_hfbdiag_info_stream_cached[lane]));
             d_hfbdiag_info_stream_cached[lane] = nullptr;
@@ -2522,6 +2860,237 @@ static void set_host_infos(int nb, int* h_info, int value) {
     }
 }
 
+static bool hfb912_try_syevj_grouped_batch(
+    int nb,
+    const int* h_id,
+    const int* h_allibro,
+    const int* qp_offsets,
+    const int* uv_offsets,
+    int nhhph,
+    int nhhpp,
+    double al,
+    double* d_brin,
+    int* h_info,
+    double* d_pn_all,
+    double* d_qp_eval_all,
+    double* d_Vqp,
+    double* d_Uqp,
+    bool trace_enabled,
+    bool launch_gap_trace_enabled,
+    bool hfb314_profile_enabled
+) {
+    if (!hfb912_hfbdiag_syevj_batched_enabled()) return false;
+    if (nb <= 0 || nb > MAX_STREAMS || h_id == nullptr || h_allibro == nullptr ||
+        qp_offsets == nullptr || h_info == nullptr || d_pn_all == nullptr ||
+        d_qp_eval_all == nullptr) {
+        return false;
+    }
+
+    int group_nd[MAX_STREAMS] = {0};
+    int group_count[MAX_STREAMS] = {0};
+    int group_ib[MAX_STREAMS][MAX_STREAMS];
+    int group_allibro[MAX_STREAMS][MAX_STREAMS];
+    int group_qp_offsets[MAX_STREAMS][MAX_STREAMS];
+    int group_uv_offsets[MAX_STREAMS][MAX_STREAMS];
+    int n_groups = 0;
+    int hfb912_valid_group_blocks = 0;
+    int syevj_group_count = 0;
+    const int syevj_max_nd = hfb912_hfbdiag_syevj_max_nd();
+
+    for (int ib = 0; ib < nb; ++ib) {
+        const int nd = h_id[ib];
+        if (nd <= 0) continue;
+        hfb912_valid_group_blocks += 1;
+        int slot = -1;
+        if (nd <= syevj_max_nd) {
+            for (int g = 0; g < n_groups; ++g) {
+                if (group_nd[g] == nd) {
+                    slot = g;
+                    break;
+                }
+            }
+        }
+        if (slot < 0) {
+            if (n_groups >= MAX_STREAMS) return false;
+            slot = n_groups;
+            group_nd[slot] = nd;
+            group_count[slot] = 0;
+            n_groups += 1;
+        }
+        const int pos = group_count[slot];
+        if (pos >= MAX_STREAMS) return false;
+        group_ib[slot][pos] = ib;
+        group_allibro[slot][pos] = h_allibro[ib];
+        group_qp_offsets[slot][pos] = qp_offsets[ib];
+        group_uv_offsets[slot][pos] = (uv_offsets != nullptr) ? uv_offsets[ib] : 0;
+        group_count[slot] += 1;
+    }
+
+    if (hfb912_valid_group_blocks <= 0 || n_groups <= 0) return false;
+    init_streams(n_groups);
+    hfbdiag_worker_streams_wait_for_default(n_groups);
+
+    if (!ensure_hfbdiag_info_batch((size_t)nb)) {
+        set_host_infos(nb, h_info, -2);
+        return true;
+    }
+    CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
+
+    const double wall_start_ms = monotonic_time_ms();
+    double submit_ms = 0.0;
+    double sync_copy_ms = 0.0;
+    int enqueue_ops = 0;
+    const bool timing_enabled = trace_enabled || launch_gap_trace_enabled || hfb314_profile_enabled;
+    const double submit_start_ms = timing_enabled ? monotonic_time_ms() : 0.0;
+
+    for (int g = 0; g < n_groups; ++g) {
+        const int lane = g;
+        const int nd = group_nd[g];
+        const int batch_count = group_count[g];
+        const int nhfb = 2 * nd;
+        int lwork = 0;
+
+        if (!ensure_hfb912_syevj_group_scratch(lane, nhfb, batch_count, &lwork)) {
+            set_host_infos(nb, h_info, -4);
+            return true;
+        }
+        if (batch_count == 1 &&
+            !ensure_hfbdiag_stream_solver_workspace(lane, nhfb, &lwork)) {
+            set_host_infos(nb, h_info, -4);
+            return true;
+        }
+
+        CHECK_CUDA(cudaMemcpyAsync(d_hfb912_syevj_allibro_stream_cached[lane],
+                                   group_allibro[g], (size_t)batch_count * sizeof(int),
+                                   cudaMemcpyHostToDevice, streams[lane]));
+        CHECK_CUDA(cudaMemcpyAsync(d_hfb912_syevj_block_index_stream_cached[lane],
+                                   group_ib[g], (size_t)batch_count * sizeof(int),
+                                   cudaMemcpyHostToDevice, streams[lane]));
+        CHECK_CUDA(cudaMemcpyAsync(d_hfb912_syevj_qp_offsets_stream_cached[lane],
+                                   group_qp_offsets[g], (size_t)batch_count * sizeof(int),
+                                   cudaMemcpyHostToDevice, streams[lane]));
+        if (d_Vqp != nullptr && d_Uqp != nullptr) {
+            CHECK_CUDA(cudaMemcpyAsync(d_hfb912_syevj_uv_offsets_stream_cached[lane],
+                                       group_uv_offsets[g], (size_t)batch_count * sizeof(int),
+                                       cudaMemcpyHostToDevice, streams[lane]));
+        }
+
+        dim3 fill_threads = hfbdiag_fill_threads();
+        dim3 fill_blocks = hfbdiag_fill_grid(nd);
+        fill_blocks.z = batch_count;
+        k_fill_hfbmat_same_nd_batch<<<fill_blocks, fill_threads, 0, streams[lane]>>>(
+            nd, batch_count, d_hfb912_syevj_allibro_stream_cached[lane],
+            nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
+        CHECK_CUDA(cudaGetLastError());
+        enqueue_ops += 1;
+
+        if (batch_count > 1) {
+            cusolverStatus_t solver_status = cusolverDnDsyevjBatched(
+                cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+                d_hfbdiag_work_stream_cached[lane], lwork,
+                d_hfb912_syevj_info_stream_cached[lane], hfb912_syevj_params_cached, batch_count);
+            if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+                fprintf(stderr, "CUSOLVER Error: HFB912 syevj batched solve failed with status %d\n",
+                        solver_status);
+                set_host_infos(nb, h_info, -5);
+                return true;
+            }
+            syevj_group_count += 1;
+        } else {
+            cusolverStatus_t solver_status = cusolverDnDsyevd(
+                cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+                d_hfbdiag_work_stream_cached[lane], lwork,
+                d_hfb912_syevj_info_stream_cached[lane]);
+            if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+                fprintf(stderr, "CUSOLVER Error: HFB912 singleton Dsyevd solve failed with status %d\n",
+                        solver_status);
+                set_host_infos(nb, h_info, -5);
+                return true;
+            }
+        }
+        enqueue_ops += 1;
+
+        const int threads = 256;
+        if (d_Vqp != nullptr && d_Uqp != nullptr) {
+            const int uv_size = nd * nd;
+            int blocks = (uv_size + threads - 1) / threads;
+            if (blocks < 1) blocks = 1;
+            k_extract_vu_and_store_qp_metadata_same_nd_batch<<<dim3(blocks, batch_count, 1), threads, 0, streams[lane]>>>(
+                nd, batch_count, d_hfb912_syevj_qp_offsets_stream_cached[lane],
+                d_hfb912_syevj_uv_offsets_stream_cached[lane],
+                d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+        } else {
+            int blocks = (nd + threads - 1) / threads;
+            if (blocks < 1) blocks = 1;
+            k_compute_store_qp_metadata_same_nd_batch<<<dim3(blocks, batch_count, 1), threads, 0, streams[lane]>>>(
+                nd, batch_count, d_hfb912_syevj_qp_offsets_stream_cached[lane],
+                d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                d_pn_all, d_qp_eval_all);
+        }
+        CHECK_CUDA(cudaGetLastError());
+        enqueue_ops += 1;
+
+        int scatter_blocks = (batch_count + threads - 1) / threads;
+        if (scatter_blocks < 1) scatter_blocks = 1;
+        k_scatter_group_info<<<scatter_blocks, threads, 0, streams[lane]>>>(
+            batch_count, d_hfb912_syevj_block_index_stream_cached[lane],
+            d_hfb912_syevj_info_stream_cached[lane], d_hfbdiag_info_batch_cached);
+        CHECK_CUDA(cudaGetLastError());
+        enqueue_ops += 1;
+    }
+
+    if (timing_enabled) submit_ms = monotonic_time_ms() - submit_start_ms;
+
+    const double sync_start_ms = timing_enabled ? monotonic_time_ms() : 0.0;
+    if (ensure_hfbdiag_lane_done_event_cache(n_groups)) {
+        for (int lane = 0; lane < n_groups; ++lane) {
+            CHECK_CUDA(cudaEventRecord(h_hfbdiag_lane_done_events_cached[lane], streams[lane]));
+        }
+        for (int lane = 0; lane < n_groups; ++lane) {
+            CHECK_CUDA(cudaStreamWaitEvent(0, h_hfbdiag_lane_done_events_cached[lane], 0));
+        }
+        CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int),
+                              cudaMemcpyDeviceToHost));
+    } else {
+        for (int lane = 0; lane < n_groups; ++lane) {
+            CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
+        }
+        CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int),
+                              cudaMemcpyDeviceToHost));
+    }
+    if (timing_enabled) sync_copy_ms = monotonic_time_ms() - sync_start_ms;
+
+    if (timing_enabled) {
+        const double wall_ms = monotonic_time_ms() - wall_start_ms;
+        const double other_ms = (wall_ms > submit_ms + sync_copy_ms)
+            ? wall_ms - submit_ms - sync_copy_ms : 0.0;
+        if (trace_enabled) {
+            fprintf(stdout,
+                    "[HFBDIAG_TRACE_BATCH_SYEVJ] blocks=%d groups=%d syevj_groups=%d max_nd=%d lanes=%d enqueue_ops=%d host_submit_ms=%.3f sync_copy_ms=%.3f wall_ms=%.3f other_ms=%.3f\n",
+                    nb, n_groups, syevj_group_count, syevj_max_nd, n_groups, enqueue_ops,
+                    submit_ms, sync_copy_ms, wall_ms, other_ms);
+            fflush(stdout);
+        }
+        if (launch_gap_trace_enabled) {
+            fprintf(stdout,
+                    "[GPU_LAUNCH_GAP] scope=hfbdiag_syevj_grouped blocks=%d groups=%d syevj_max_nd=%d enqueue_ops=%d host_submit_ms=%.3f sync_copy_ms=%.3f other_ms=%.3f wall_ms=%.3f host_gap_ms=%.3f\n",
+                    nb, n_groups, syevj_max_nd, enqueue_ops, submit_ms, sync_copy_ms, other_ms, wall_ms,
+                    submit_ms + sync_copy_ms + other_ms);
+            fflush(stdout);
+        }
+        if (hfb314_profile_enabled) {
+            hfb314_gpu_profile_report("hfb912_hfbdiag_syevj_grouped_wall", nb, n_groups, wall_ms / 1000.0);
+            hfb314_gpu_profile_report("hfb912_hfbdiag_syevj_grouped_host_submit", nb, n_groups, submit_ms / 1000.0);
+            hfb314_gpu_profile_report("hfb912_hfbdiag_syevj_grouped_sync_copy", nb, n_groups, sync_copy_ms / 1000.0);
+        }
+    }
+
+    return true;
+}
+
 void gpu_diagonalize_brin_blocks_device_metadata_cached(
     int nb,
     int* h_id,
@@ -2719,6 +3288,15 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             }
         }
 
+        if (hfb912_try_syevj_grouped_batch(
+                nb, h_id, h_allibro, qp_offsets, uv_offsets, nhhph, nhhpp, al,
+                d_brin, h_info, d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp,
+                trace_enabled, launch_gap_trace_enabled, hfb314_profile_enabled)) {
+            if (stage_start != nullptr) CHECK_CUDA(cudaEventDestroy(stage_start));
+            if (stage_end != nullptr) CHECK_CUDA(cudaEventDestroy(stage_end));
+            return;
+        }
+
         const bool queue_all_blocks = hfbdiag_batch_queue_all_enabled();
         if (queue_all_blocks) {
             if (!ensure_hfbdiag_info_batch((size_t)nb)) {
@@ -2807,6 +3385,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     if (nhfb > lane_max_nhfb[lane]) lane_max_nhfb[lane] = nhfb;
                 }
                 hfbdiag_lane_plan_cache_store(nb, lane_count, queue_balance, h_id, lane_max_nhfb);
+            }
+            if (!queue_plan_cache_hit) {
+                hfb912_trace_hfbdiag_topology(trace_enabled, nb, lane_count, queue_balance, h_id);
             }
 
             for (int lane = 0; lane < lane_count; ++lane) {

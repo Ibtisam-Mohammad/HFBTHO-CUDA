@@ -61,6 +61,11 @@
       "note": "Default-on metadata-batch scheduler controls; env values may reduce streams or disable queue-all/balance for fallback comparisons."
     },
     {
+      "pattern": "^HFBTHO_HFB912_HFBDIAG_SYEVJ_(BATCHED|MAX_ND)$",
+      "status": "validation-opt-in",
+      "note": "Default-off same-size HFBdiag syevjBatched validation probe; not publication-promoted unless strict-row and observable evidence is reviewed."
+    },
+    {
       "pattern": "^HFBTHO_(HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)|GOGNY_LARGE_(GPU_FIELD_PROMOTED|MIRROR_NONE_PROMOTED))$",
       "status": "promoted-large-limited",
       "note": "HFB-517 large-D1S branch-limited promoted controls; central planner restricts stream8 queue-balanced dispatch to the validated large even-even no-Coulomb envelope."

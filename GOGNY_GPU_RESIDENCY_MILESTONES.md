@@ -10,6 +10,17 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest rejected speed hypothesis: HFB-912 adds a default-off HFBdiag topology
+and same-dimension `syevjBatched` validation probe. The topology is favorable
+for batching on Cr50 D1S no-Coulomb (`17` blocks, repeated dimensions
+`20/16/12/9/6/4/2/1`), and broad opt-in cuts audited elapsed time from the
+default guard class (`13.7 s`, `62/62`) to `5.6 s`. It is rejected because the
+Jacobi eigensolver changes strict row behavior (`51/62` broad opt-in, `60/62`
+with `MAX_ND=6`, `67/62` with `MAX_ND=2`, and worse with tighter Jacobi
+tolerance). This confirms the next HFBdiag performance path must preserve the
+baseline `Dsyevd` trajectory or remain non-promotable. Evidence:
+`metadata/hfb912_hfbdiag_syevj_batched_rejection.json`.
+
 Latest performance/residency update: HFB-911 fuses the remaining non-deferred
 expect scalar publications on the same accepted small-D1S mirror contracts used
 by HFB-910. When density normalization is not pending, non-final D1S
