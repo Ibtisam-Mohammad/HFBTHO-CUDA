@@ -10,6 +10,18 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest HFBdiag performance probe: HFB-936 adds default-off
+`HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT`. It keeps the existing cuSolver
+`Dsyevd` HFBdiag trajectory and submits independent lane queues from pthreads.
+Cr50 D1S no-Coulomb remains `62/62`, `energy_diff=0`, and
+`H2D/D2H=0.790/0.805 MiB`; opt-in profiled repeats span
+`11.5/11.6/12.2 s` versus the same-source default guard `12.5 s`, and HFBdiag
+host-submit improves from `6.459 s` to `5.526/5.422/5.819 s`. D1 force-family
+remains exact at `24/24`. Keep validation-only until a broader D1S
+Coulomb/large/thermal sweep proves the host-threaded submit policy is safe for
+source-default promotion. Evidence:
+`metadata/hfb936_hfbdiag_threaded_submit_probe.json`.
+
 Latest rejected D1S shortcut: HFB-935 keeps
 `HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT` default-off after testing a
 small-D1S HFB-823 ALambda norm-loop truncation. Default Cr50 D1S no-Coulomb

@@ -2,6 +2,7 @@
 #include <cusolverDn.h>
 #include <cublas_v2.h>
 #include <float.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -107,6 +108,8 @@ static bool hfb912_hfbdiag_syevj_batched_env_initialized = false;
 static bool hfb912_hfbdiag_syevj_batched_cached = false;
 static bool hfb912_hfbdiag_syevj_max_nd_env_initialized = false;
 static int hfb912_hfbdiag_syevj_max_nd_cached = 999999;
+static bool hfb936_hfbdiag_threaded_submit_env_initialized = false;
+static bool hfb936_hfbdiag_threaded_submit_cached = false;
 static syevjInfo_t hfb912_syevj_params_cached = nullptr;
 static int* d_hfb912_syevj_block_index_stream_cached[MAX_STREAMS] = {nullptr};
 static int* d_hfb912_syevj_allibro_stream_cached[MAX_STREAMS] = {nullptr};
@@ -409,6 +412,18 @@ static int hfb912_hfbdiag_syevj_max_nd() {
         hfb912_hfbdiag_syevj_max_nd_env_initialized = true;
     }
     return hfb912_hfbdiag_syevj_max_nd_cached;
+}
+
+static bool hfb936_hfbdiag_threaded_submit_enabled() {
+    if (!hfb936_hfbdiag_threaded_submit_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT");
+        hfb936_hfbdiag_threaded_submit_cached =
+            (env != nullptr && env[0] != '\0' &&
+             !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+               env[0] == 'n' || env[0] == 'N'));
+        hfb936_hfbdiag_threaded_submit_env_initialized = true;
+    }
+    return hfb936_hfbdiag_threaded_submit_cached;
 }
 
 static bool ensure_hfb912_syevj_params() {
@@ -2081,6 +2096,106 @@ __global__ void k_extract_vu_and_store_qp_metadata_block(
     }
 }
 
+struct hfb936_hfbdiag_submit_task {
+    int lane;
+    int nb;
+    const int* h_id;
+    const int* h_allibro;
+    const int* lane_assign;
+    const int* qp_offsets;
+    const int* uv_offsets;
+    int nhhph;
+    int nhhpp;
+    double al;
+    double* d_brin;
+    double* d_pn_all;
+    double* d_qp_eval_all;
+    double* d_Vqp;
+    double* d_Uqp;
+    int status;
+    int enqueue_ops;
+    int first_ib;
+    cudaError_t cuda_status;
+    cusolverStatus_t solver_status;
+};
+
+static void* hfb936_hfbdiag_submit_lane_worker(void* raw_task) {
+    hfb936_hfbdiag_submit_task* task = (hfb936_hfbdiag_submit_task*)raw_task;
+    if (task == nullptr) return nullptr;
+    const int lane = task->lane;
+    task->status = 0;
+    task->enqueue_ops = 0;
+    task->first_ib = -1;
+    task->cuda_status = cudaSuccess;
+    task->solver_status = CUSOLVER_STATUS_SUCCESS;
+
+    for (int ib = 0; ib < task->nb; ++ib) {
+        if (task->lane_assign[ib] != lane) continue;
+        const int nd = task->h_id[ib];
+        const int nhfb = 2 * nd;
+        if (nd <= 0 || nhfb <= 0) continue;
+
+        const int lwork = hfbdiag_stream_lwork_cached[lane];
+        if (lwork <= 0) {
+            task->status = -4;
+            task->first_ib = ib;
+            return nullptr;
+        }
+
+        const int ibro_start = task->h_allibro[ib];
+        const dim3 fill_threads = hfbdiag_fill_threads();
+        const dim3 fill_blocks = hfbdiag_fill_grid(nd);
+        k_fill_hfbmat_block<<<fill_blocks, fill_threads, 0, streams[lane]>>>(
+            nd, ibro_start, task->nhhph, task->nhhpp, task->al,
+            task->d_brin, d_hfbdiag_A_stream_cached[lane]);
+        task->cuda_status = cudaGetLastError();
+        if (task->cuda_status != cudaSuccess) {
+            task->status = -7;
+            task->first_ib = ib;
+            return nullptr;
+        }
+        task->enqueue_ops += 1;
+
+        task->solver_status = cusolverDnDsyevd(
+            cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+            d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+        if (task->solver_status != CUSOLVER_STATUS_SUCCESS) {
+            task->status = -5;
+            task->first_ib = ib;
+            return nullptr;
+        }
+        task->enqueue_ops += 1;
+
+        if (task->d_Vqp != nullptr && task->d_Uqp != nullptr) {
+            const int uv_size = nd * nd;
+            const int threads = 256;
+            int blocks = (uv_size + threads - 1) / threads;
+            if (blocks < 1) blocks = 1;
+            k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
+                nd, task->qp_offsets[ib], task->uv_offsets[ib],
+                d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                task->d_pn_all, task->d_qp_eval_all, task->d_Vqp, task->d_Uqp);
+        } else {
+            const int threads = 256;
+            int blocks = (nd + threads - 1) / threads;
+            if (blocks < 1) blocks = 1;
+            k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                nd, task->qp_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                d_hfbdiag_W_stream_cached[lane], task->d_pn_all, task->d_qp_eval_all);
+        }
+        task->cuda_status = cudaGetLastError();
+        if (task->cuda_status != cudaSuccess) {
+            task->status = -8;
+            task->first_ib = ib;
+            return nullptr;
+        }
+        task->enqueue_ops += 1;
+    }
+
+    return nullptr;
+}
+
 __global__ void k_compute_block_overlaps(
     int nd,
     int ncols,
@@ -3424,63 +3539,132 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             double queue_submit_ms = 0.0;
             int queue_enqueue_ops = 0;
             if (timing_enabled) queue_submit_start_ms = monotonic_time_ms();
-            for (int ib = 0; ib < nb; ++ib) {
-                int nd = h_id[ib];
-                int nhfb = 2 * nd;
-                if (nd <= 0 || nhfb <= 0) continue;
+            const bool hfb936_threaded_submit_active =
+                hfb936_hfbdiag_threaded_submit_enabled() && (!event_timing_enabled) &&
+                (block_trace_ready == nullptr) &&
+                (lane_count > 1) && (valid_hfb_blocks > 1);
+            if (hfb936_threaded_submit_active) {
+                pthread_t submit_threads[MAX_STREAMS];
+                hfb936_hfbdiag_submit_task submit_tasks[MAX_STREAMS];
+                bool submit_thread_started[MAX_STREAMS] = {false};
+                int submit_create_status = 0;
 
-                int lane = lane_assign[ib];
-                int lwork = hfbdiag_stream_lwork_cached[lane];
-                if (lwork <= 0) {
-                    set_host_infos(nb, h_info, -4);
-                    return;
+                for (int lane = 0; lane < lane_count; ++lane) {
+                    if (lane_max_nhfb[lane] <= 0) continue;
+                    submit_tasks[lane].lane = lane;
+                    submit_tasks[lane].nb = nb;
+                    submit_tasks[lane].h_id = h_id;
+                    submit_tasks[lane].h_allibro = h_allibro;
+                    submit_tasks[lane].lane_assign = lane_assign;
+                    submit_tasks[lane].qp_offsets = qp_offsets;
+                    submit_tasks[lane].uv_offsets = uv_offsets;
+                    submit_tasks[lane].nhhph = nhhph;
+                    submit_tasks[lane].nhhpp = nhhpp;
+                    submit_tasks[lane].al = al;
+                    submit_tasks[lane].d_brin = d_brin;
+                    submit_tasks[lane].d_pn_all = d_pn_all;
+                    submit_tasks[lane].d_qp_eval_all = d_qp_eval_all;
+                    submit_tasks[lane].d_Vqp = d_Vqp;
+                    submit_tasks[lane].d_Uqp = d_Uqp;
+                    submit_tasks[lane].status = 0;
+                    submit_tasks[lane].enqueue_ops = 0;
+                    submit_tasks[lane].first_ib = -1;
+                    submit_tasks[lane].cuda_status = cudaSuccess;
+                    submit_tasks[lane].solver_status = CUSOLVER_STATUS_SUCCESS;
+                    submit_create_status = pthread_create(&submit_threads[lane], nullptr,
+                                                          hfb936_hfbdiag_submit_lane_worker,
+                                                          &submit_tasks[lane]);
+                    if (submit_create_status != 0) {
+                        fprintf(stderr, "Host Error: HFB936 hfbdiag threaded submit pthread_create failed lane=%d status=%d\n",
+                                lane, submit_create_status);
+                        break;
+                    }
+                    submit_thread_started[lane] = true;
                 }
 
-                if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_start_events[ib], streams[lane]));
-                int ibro_start = h_allibro[ib];
-                dim3 fill_threads = hfbdiag_fill_threads();
-                dim3 fill_blocks = hfbdiag_fill_grid(nd);
-                k_fill_hfbmat_block<<<fill_blocks, fill_threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
-                CHECK_CUDA(cudaGetLastError());
-                queue_enqueue_ops += 1;
-                if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_end_events[ib], streams[lane]));
+                int threaded_status = (submit_create_status == 0) ? 0 : -6;
+                for (int lane = 0; lane < lane_count; ++lane) {
+                    if (!submit_thread_started[lane]) continue;
+                    int join_status = pthread_join(submit_threads[lane], nullptr);
+                    if (join_status != 0 && threaded_status == 0) threaded_status = -6;
+                    queue_enqueue_ops += submit_tasks[lane].enqueue_ops;
+                    if (submit_tasks[lane].status != 0 && threaded_status == 0) {
+                        threaded_status = submit_tasks[lane].status;
+                        if (submit_tasks[lane].solver_status != CUSOLVER_STATUS_SUCCESS) {
+                            fprintf(stderr, "CUSOLVER Error: HFB936 threaded hfbdiag Dsyevd failed lane=%d ib=%d status=%d\n",
+                                    lane, submit_tasks[lane].first_ib, submit_tasks[lane].solver_status);
+                        }
+                        if (submit_tasks[lane].cuda_status != cudaSuccess) {
+                            fprintf(stderr, "CUDA Error: HFB936 threaded hfbdiag submit failed lane=%d ib=%d status=%s\n",
+                                    lane, submit_tasks[lane].first_ib, cudaGetErrorString(submit_tasks[lane].cuda_status));
+                        }
+                    }
+                }
 
-                if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(solve_start_events[ib], streams[lane]));
-                cusolverStatus_t solver_status = cusolverDnDsyevd(
-                    cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-                    nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
-                    d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
-                if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-                    fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevd failed with status %d\n", solver_status);
+                if (threaded_status != 0) {
                     for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
-                    set_host_infos(nb, h_info, -5);
+                    set_host_infos(nb, h_info, threaded_status);
                     return;
                 }
-                queue_enqueue_ops += 1;
-                if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(solve_end_events[ib], streams[lane]));
+            } else {
+                for (int ib = 0; ib < nb; ++ib) {
+                    int nd = h_id[ib];
+                    int nhfb = 2 * nd;
+                    if (nd <= 0 || nhfb <= 0) continue;
 
-                if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(metadata_start_events[ib], streams[lane]));
-                if (d_Vqp != nullptr && d_Uqp != nullptr) {
-                    int uv_size = nd * nd;
-                    int threads = 256;
-                    int blocks = 0;
-                    blocks = (uv_size + threads - 1) / threads;
-                    if (blocks < 1) blocks = 1;
-                    k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
-                        nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
-                        d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                    int lane = lane_assign[ib];
+                    int lwork = hfbdiag_stream_lwork_cached[lane];
+                    if (lwork <= 0) {
+                        set_host_infos(nb, h_info, -4);
+                        return;
+                    }
+
+                    if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_start_events[ib], streams[lane]));
+                    int ibro_start = h_allibro[ib];
+                    dim3 fill_threads = hfbdiag_fill_threads();
+                    dim3 fill_blocks = hfbdiag_fill_grid(nd);
+                    k_fill_hfbmat_block<<<fill_blocks, fill_threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
+                    CHECK_CUDA(cudaGetLastError());
                     queue_enqueue_ops += 1;
-                } else {
-                    int threads = 256;
-                    int blocks = 0;
-                    blocks = (nd + threads - 1) / threads;
-                    if (blocks < 1) blocks = 1;
-                    k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
-                        nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
+                    if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_end_events[ib], streams[lane]));
+
+                    if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(solve_start_events[ib], streams[lane]));
+                    cusolverStatus_t solver_status = cusolverDnDsyevd(
+                        cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                        nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+                        d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+                    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+                        fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevd failed with status %d\n", solver_status);
+                        for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
+                        set_host_infos(nb, h_info, -5);
+                        return;
+                    }
                     queue_enqueue_ops += 1;
+                    if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(solve_end_events[ib], streams[lane]));
+
+                    if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(metadata_start_events[ib], streams[lane]));
+                    if (d_Vqp != nullptr && d_Uqp != nullptr) {
+                        int uv_size = nd * nd;
+                        int threads = 256;
+                        int blocks = 0;
+                        blocks = (uv_size + threads - 1) / threads;
+                        if (blocks < 1) blocks = 1;
+                        k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
+                            nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                            d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                        queue_enqueue_ops += 1;
+                    } else {
+                        int threads = 256;
+                        int blocks = 0;
+                        blocks = (nd + threads - 1) / threads;
+                        if (blocks < 1) blocks = 1;
+                        k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                            nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
+                        queue_enqueue_ops += 1;
+                    }
+                    CHECK_CUDA(cudaGetLastError());
+                    if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(metadata_end_events[ib], streams[lane]));
                 }
-                CHECK_CUDA(cudaGetLastError());
-                if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(metadata_end_events[ib], streams[lane]));
             }
             if (timing_enabled) queue_submit_ms = monotonic_time_ms() - queue_submit_start_ms;
 

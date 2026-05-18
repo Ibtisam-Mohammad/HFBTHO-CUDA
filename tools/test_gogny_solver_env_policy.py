@@ -5262,6 +5262,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Abs(al - hfb934_force_family_previous_al)", solver)
         self.assertIn("[HFB935_D1S_STAGNANT_NORM_SHORTCUT]", solver)
 
+    def test_hfb936_hfbdiag_threaded_submit_is_validation_opt_in(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        makefile = (CODE / "Makefile").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT")
+        }
+
+        self.assertIn("validation-opt-in", policy_statuses)
+        self.assertIn("hfb936_hfbdiag_threaded_submit_cached = false", hfbdiag)
+        self.assertIn("getenv(\"HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT\")", hfbdiag)
+        self.assertIn("pthread_create(&submit_threads[lane]", hfbdiag)
+        self.assertIn("hfb936_hfbdiag_submit_lane_worker", hfbdiag)
+        self.assertIn("cusolverDnDsyevd(", hfbdiag)
+        self.assertIn("!event_timing_enabled", hfbdiag)
+        self.assertIn("block_trace_ready == nullptr", hfbdiag)
+        self.assertIn("CUDA_LIBS = -lcudart -lcublas -lcusolver -pthread", makefile)
+        self.assertIn("CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC -Xcompiler -pthread", makefile)
+
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

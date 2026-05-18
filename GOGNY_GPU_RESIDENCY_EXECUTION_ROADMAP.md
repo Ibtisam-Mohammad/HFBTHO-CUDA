@@ -42,6 +42,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest HFBdiag performance probe: HFB-936 adds a default-off per-lane pthread
+host-submit path for the existing queue-all HFBdiag `Dsyevd` pipeline:
+`HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT=1`. This does not change HFB matrix
+construction, cuSolver eigensolver choice, QP metadata formulas, density,
+field, Broyden, or finite-range Gogny physics; it only submits independent HFB
+blocks to their already assigned CUDA streams/cuSolver handles from separate
+host threads. The switch is disabled under per-block trace/device-event timing
+to keep diagnostic ordering simple.
+
+The source builds with pthread linkage and the default-off guard remains
+unchanged for Cr50 D1S no-Coulomb: `62/62` near-threshold-tail,
+`energy_diff=0`, `H2D/D2H=0.790/0.805 MiB`. With the HFB-936 switch enabled,
+the same case remains `62/62`, `energy_diff=0`, and identical transfer volume,
+while profiled opt-in repeats span `11.5/11.6/12.2 s`; HFBdiag host-submit
+drops from the same-source default guard `6.459 s` to `5.526/5.422/5.819 s`,
+and HFBdiag driver wall drops from `8.238 s` to `7.293/7.252/7.832 s`. D1
+force-family guard remains exact at `24/24`, `energy_diff=0`,
+`H2D/D2H=0.017/0.037 MiB`. This is real measured orchestration speedup but not
+source-default promotion yet: timing is noisy and the `icou=-4` scope guard
+still needs a current accepted-reference sweep before this host threading path
+can be made default. Evidence:
+`metadata/hfb936_hfbdiag_threaded_submit_probe.json`.
+
 Latest rejected D1S speed probe: HFB-935 tests whether the hot small-D1S
 HFB-823 zero-temperature ALambda packet sequence can be shortened by
 terminating stagnant late inner normalization passes. The source switch is

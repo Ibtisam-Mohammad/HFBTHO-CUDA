@@ -721,6 +721,11 @@
       "note": "Default-off rejected small-D1S zero-temperature ALambda loop shortcut probe; opt-in reduces scalar packets but changes the no-Coulomb fixed-point row trajectory."
     },
     {
+      "pattern": "^HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT$",
+      "status": "validation-opt-in",
+      "note": "Default-off HFBdiag host-submit latency probe; uses per-lane pthread submission of the existing Dsyevd queue without changing HFB matrices, eigensolver, or QP metadata formulas."
+    },
+    {
       "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE|BETA_CHOLESKY))$",
       "status": "validation-opt-in",
       "note": "READ/WEL localization and debug-bridge probes; beta Cholesky is a diagnostic override because default GPU Broyden uses CPU-matching DSYTRF/DSYTRI."
