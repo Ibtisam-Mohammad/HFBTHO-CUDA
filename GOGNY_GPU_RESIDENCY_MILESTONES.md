@@ -57,6 +57,15 @@ the remaining phase2 route must change radial topology/data layout or field
 ownership more deeply. Evidence:
 `metadata/hfb953_phase2_rindex_shuffle_rejection.json`.
 
+Latest rejected large-D1S HFBdiag scheduler promotion: HFB-954 tested stream16
+queue-balanced Sn120 scheduling against the accepted HFB-944 stream8 profile.
+The run stayed exact at `94/94`, `energy_diff=0`, sustained GPU, and
+`H2D/D2H=0.018/0.598 MiB`. HFBdiag host-submit moved only from HFB-944
+`45.201810 s/783x` to `44.977180 s/783x`, while total elapsed worsened from
+`215.2 s` to `216.6 s`. Do not promote stream16 for large D1S on this evidence;
+stream8 remains the accepted campaign setting. Evidence:
+`metadata/hfb954_stream16_large_d1s_no_promotion.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes Gogny phase2 compact
 active-consumer traversal inside the existing large even-even D1S no-Coulomb
 promoted envelope and skips z-pairs with no phase2 consumers. This is not a
