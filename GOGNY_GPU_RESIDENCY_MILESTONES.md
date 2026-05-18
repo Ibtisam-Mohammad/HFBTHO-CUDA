@@ -10,6 +10,20 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest policy-candidate result: HFB-917 classifies the HFB-885 prefix-10 path
+as a possible near-threshold-tail speed policy candidate, not a strict-row or
+full-residency repair. After a fresh rebuild, two serialized prefix-10 repeats
+are stable (`52/62 near_threshold_tail`, identical energy, sustained GPU,
+`H2D/D2H=0.546/0.554 MiB`) and faster than the fair current default repeat
+(`9.3/9.2 s` versus default `11.0/11.8 s`). The promotion gate with
+`--allow-near-threshold-tail-rows`, two candidate repeats, and total-transfer
+reduction passes physics, residency, performance, and telemetry
+(`speedup=1.189`) but still rejects on capability policy. This gives a concrete
+fork: strict-row publication must continue source-authority equivalence work;
+near-threshold-tail publication would require an explicit policy decision and
+a broader repeat campaign before any default/capability change. Evidence:
+`metadata/hfb917_prefix10_near_tail_policy_candidate.json`.
+
 Latest promotion-gate result: HFB-916 tests the current HFB-885 full-device
 small-D1S no-Coulomb path as a reviewed near-threshold-tail candidate after a
 fresh rebuild and two serialized repeats. The result is reproducible and

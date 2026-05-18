@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 11:45 UTC
+Last updated: 2026-05-18 12:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest policy fork: HFB-917 shows the only currently positive small-D1S
+no-Coulomb speed signal is not strict-row completion or full residency; it is a
+near-threshold-tail policy candidate. HFB-885 prefix-10 repeats are stable at
+`52/62 near_threshold_tail`, identical energy, sustained GPU, and
+`H2D/D2H=0.546/0.554 MiB`, with elapsed `9.3/9.2 s` versus the fair current
+default `11.0/11.8 s`. The promotion gate with explicit
+`--allow-near-threshold-tail-rows` passes physics, residency, performance, and
+telemetry (`speedup=1.189`) but rejects on capability policy. This should not
+be silently promoted. The next project-level decision is binary: keep strict
+row identity and continue CPU-trajectory-equivalent source-authority work, or
+approve a near-threshold-tail publication policy and run a broader repeat
+campaign before changing capability/default behavior. Evidence:
+`metadata/hfb917_prefix10_near_tail_policy_candidate.json`.
 
 Latest promotion-gate note: HFB-916 rejects HFB-885 as a small-D1S Cr50
 publication promotion even under reviewed near-threshold-tail row acceptance.

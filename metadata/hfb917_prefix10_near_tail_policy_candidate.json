@@ -1,0 +1,80 @@
+{
+  "id": "HFB-917",
+  "title": "Classify HFB-885 prefix-10 as a near-threshold-tail speed policy candidate, not a strict residency repair",
+  "date_utc": "2026-05-18",
+  "classification": "policy_candidate_rejected_by_capability_gate",
+  "hypothesis": "A bounded early HFB-885 full-device prefix may be useful if the project accepts reviewed near-threshold-tail convergence equivalence: it perturbs the fixed-point tail earlier than the strict row-safe path, but final physics may remain clean while elapsed time improves.",
+  "source_changes": [
+    {
+      "path": "none",
+      "change": "No source edits were made. The probe uses existing HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=10 gating."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB916_PREFIX_REBUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "PASS",
+      "wall": "1:27.10",
+      "maxrss_kib": 675260,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "case": "cr50_d1s_n08_nocoul_data",
+    "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+    "baseline_used": "audit_runs/hfb916_default_repeat2/repeat_01/suite_summary.tsv"
+  },
+  "runs": {
+    "prefix10_repeat2": {
+      "command": "/usr/bin/time -f 'HFB916_PREFIX10_REPEAT2 wall=%E maxrss=%M' python3 tools/gpu_serial_run.py --name hfb916_prefix10_repeat2 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb916_prefix10_repeat2 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --repeat 2 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=10 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "time_wrapper": "HFB916_PREFIX10_REPEAT2 wall=0:22.37 maxrss=366316",
+      "repeat_1": {
+        "elapsed_sec": 9.3,
+        "energy": -542.724908,
+        "rows": "52/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.546,
+        "d2h_mib": 0.554
+      },
+      "repeat_2": {
+        "elapsed_sec": 9.2,
+        "energy": -542.724908,
+        "rows": "52/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.546,
+        "d2h_mib": 0.554
+      },
+      "suite_summaries": [
+        "audit_runs/hfb916_prefix10_repeat2/repeat_01/suite_summary.tsv",
+        "audit_runs/hfb916_prefix10_repeat2/repeat_02/suite_summary.tsv"
+      ]
+    }
+  },
+  "promotion_gate": {
+    "command": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb916_default_repeat2/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb916_prefix10_repeat2/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb916_prefix10_repeat2/repeat_02/suite_summary.tsv --case cr50_d1s_n08_nocoul_data --allow-near-threshold-tail-rows --min-timing-repeats 2 --min-speedup 1.0 --residency-policy total-transfer-reduction --output audit_runs/hfb916_prefix10_repeat2_near_tail_gate.tsv",
+    "result": "REJECT",
+    "report": "audit_runs/hfb916_prefix10_repeat2_near_tail_gate.tsv",
+    "decision": "reject",
+    "capability_gate": "fail",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "pass",
+    "telemetry_gate": "pass",
+    "speedup": 1.189,
+    "baseline_transfer_mib": 1.595,
+    "candidate_transfer_mib": 1.100,
+    "candidate_sec_values": "9.300,9.200",
+    "candidate_sec_median": 9.250,
+    "reason": "unpromotable_support_tier=manual-run;unpromotable_support_tier=manual-run"
+  },
+  "physics_interpretation": [
+    "Prefix-10 is not a strict-row repair: it exits at 52 rows versus the accepted 62-row reference, even though the truth-set classifier marks the difference as near_threshold_tail with clean final observables/components at the configured tolerances.",
+    "Prefix-10 is not full residency: it still retains 20 accepted CPU-bound density/field transfers after the prefix window, with total transfer 1.100 MiB versus the default 1.595 MiB.",
+    "Prefix-10 is a credible policy candidate only if the project explicitly accepts near-threshold-tail convergence equivalence as non-physical row-count variation. Under that policy, the small Cr50 preflight speed signal is repeatable and passes the performance gate."
+  ],
+  "next_decision_required": [
+    "If strict row identity remains mandatory, reject prefix-10 and continue source-authority equivalence work.",
+    "If near-threshold-tail policy is allowed, run a broader repeat campaign before changing capability policy: multiple nuclei, D1S no-Coulomb variants, final components, transfer/timing medians, and no hidden fallbacks."
+  ],
+  "promotion_status": "rejected_no_default_promotion"
+}
