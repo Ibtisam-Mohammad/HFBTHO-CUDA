@@ -448,7 +448,7 @@ Module HFBTHO_utilities
   Logical, Save :: hfb662_small_nocoul_compact_field_initialized = .False.
   Logical, Save :: hfb662_small_nocoul_compact_field_enabled = .False.
   Logical, Save :: hfb885_small_nocoul_full_device_field_initialized = .False.
-  Logical, Save :: hfb885_small_nocoul_full_device_field_enabled = .False.
+  Logical, Save :: hfb885_small_nocoul_full_device_field_enabled = .True.
   Integer(ipr), Save :: hfb885_small_nocoul_full_device_field_max_iter = Huge(0_ipr)
   Logical, Save :: hfb886_small_nocoul_field_parity_initialized = .False.
   Logical, Save :: hfb886_small_nocoul_field_parity_enabled = .False.
@@ -4705,7 +4705,9 @@ Contains
   Subroutine init_hfb885_small_nocoul_full_device_field()
     If(hfb885_small_nocoul_full_device_field_initialized) Return
 
-    hfb885_small_nocoul_full_device_field_enabled = .False.
+    ! HFB-898: source-default the guarded resident small-D1S no-Coulomb path;
+    ! the environment variable remains an explicit opt-out/diagnostic override.
+    hfb885_small_nocoul_full_device_field_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD', &
          hfb885_small_nocoul_full_device_field_enabled)
     hfb885_small_nocoul_full_device_field_max_iter = Huge(0_ipr)

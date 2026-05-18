@@ -1,0 +1,147 @@
+{
+  "id": "HFB-897",
+  "date_utc": "2026-05-18",
+  "title": "Recheck Cr50 D1S no-Coulomb full-device blocker and reject shortcut hypotheses",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "d1becbd3dcbe2030e80ecfa582bb4b174ef2589a",
+  "status": "accepted blocker localization; no source promotion",
+  "source_changes": "none in final source; a temporary CUDA --fmad=false Makefile patch was tested and reverted",
+  "summary": {
+    "accepted_facts": [
+      "The restored default GPU path remains solver-clean and row-safe at 62/62 with H2D/D2H 0.790/0.805 MiB.",
+      "The HFB-885 full-device no-Coulomb path remains solver-clean with final energy -542.724908 and H2D/D2H 0.058/0.073 MiB, but it is still non-promoted at 64/62 near-threshold tail.",
+      "Default GPU and HFB-885 share the same resident density/device Broyden machinery in the traced tail; the decisive difference is that default GPU keeps CPU-field H2D authority through iteration 30, while HFB-885 uses device_field from iteration 1.",
+      "The fixed-point trace shows xmix follows the resident residual; it is downstream of the residual split, not the first local bug.",
+      "The visible row differences are zero-rounded convergence-tail rows after the printed energy and observables already match, but current publication policy still treats this as non-promoted unless explicitly reviewed."
+    ],
+    "rejected_hypotheses": [
+      "Moving the no-Coulomb residual-tail handoff from iteration 31 to 30 is not safe: rows become 54/62.",
+      "Using HFB-885 as an early-only full-device window is not safe: MAX_ITER=1 gives 60/62 and MAX_ITER=5 gives 71/62.",
+      "Disabling CUDA FMA contraction globally is not a repair: the temporary --fmad=false build gives 47/62 for HFB-885 full-device and was reverted."
+    ],
+    "physics_interpretation": "For Cr50 small-basis D1S no-Coulomb, strict-row behavior is governed by near-floor fixed-point sensitivity to the first-30 local-field source authority. Same-input compact GPU field arithmetic was already shown to agree with CPU at roundoff in HFB-886; nevertheless replacing the CPU-field H2D authority from the first iteration changes the nonlinear residual trajectory enough to alter the convergence tail. This is a source-authority problem, not a missing local-field formula or xmix-policy bug."
+  },
+  "runs": [
+    {
+      "label": "cpu_trace_reference",
+      "path": "audit_runs/hfb897_hfb885_txn_cpu_29_31",
+      "command": "/usr/bin/time -f 'HFB897_TXN_CPU wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode cpu-gogny --output-root audit_runs/hfb897_hfb885_txn_cpu_29_31 --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1",
+      "wrapper_wall": "0:08.69",
+      "maxrss_kb": 315452,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.1,
+      "rows": "62/0",
+      "row_status": "no_reference",
+      "energy": -542.724908,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "label": "hfb885_full_device_trace",
+      "path": "audit_runs/hfb897_hfb885_txn_full_device_29_31",
+      "command": "/usr/bin/time -f 'HFB897_TXN_FULL_DEVICE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb897_hfb885_txn_full_device_29_31 --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "wrapper_wall": "0:15.45",
+      "maxrss_kb": 367688,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.9,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "energy": -542.724908,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 73.8,
+      "transfer_h2d_mib": 0.058,
+      "transfer_d2h_mib": 0.073,
+      "top_transfers": [
+        "D2H broyden.si_max_packet 62x/0.001 MiB/3.089170 s",
+        "D2H expect.full_deferred_norm_packet 63x/0.021 MiB/0.596808 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 843x/0.013 MiB/0.055067 s"
+      ]
+    },
+    {
+      "label": "default_gpu_trace_control",
+      "path": "audit_runs/hfb897_txn_default_gpu_29_31",
+      "command": "/usr/bin/time -f 'HFB897_TXN_DEFAULT_GPU wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb897_txn_default_gpu_29_31 --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "wrapper_wall": "0:14.31",
+      "maxrss_kb": 367308,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.4,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "energy": -542.724908,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.790,
+      "transfer_d2h_mib": 0.805,
+      "field_source_window": "cpu_field_h2d through iteration 30, then device_field"
+    },
+    {
+      "label": "unsafe_tail30_control",
+      "path": "audit_runs/hfb897_tail30_unsafe_probe",
+      "command": "/usr/bin/time -f 'HFB897_TAIL30_UNSAFE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb897_tail30_unsafe_probe --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 --env HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_MIN_ITER=30 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "wrapper_wall": "0:11.51",
+      "solver_status": "ended_without_errors",
+      "rows": "54/62",
+      "row_status": "near_threshold_tail",
+      "transfer_h2d_mib": 0.766,
+      "transfer_d2h_mib": 0.774,
+      "decision": "rejected"
+    },
+    {
+      "label": "hfb885_max5_early_window",
+      "path": "audit_runs/hfb897_hfb885_max5_probe",
+      "command": "/usr/bin/time -f 'HFB897_HFB885_MAX5 wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb897_hfb885_max5_probe --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=5 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "wrapper_wall": "0:14.61",
+      "solver_status": "ended_without_errors",
+      "rows": "71/62",
+      "row_status": "near_threshold_tail",
+      "transfer_h2d_mib": 0.668,
+      "transfer_d2h_mib": 0.690,
+      "decision": "rejected"
+    },
+    {
+      "label": "hfb885_max1_early_window",
+      "path": "audit_runs/hfb897_hfb885_max1_probe",
+      "command": "/usr/bin/time -f 'HFB897_HFB885_MAX1 wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb897_hfb885_max1_probe --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "wrapper_wall": "0:13.61",
+      "solver_status": "ended_without_errors",
+      "rows": "60/62",
+      "row_status": "near_threshold_tail",
+      "transfer_h2d_mib": 0.766,
+      "transfer_d2h_mib": 0.779,
+      "decision": "rejected"
+    },
+    {
+      "label": "temporary_no_fma_hfb885",
+      "path": "audit_runs/hfb897_nofma_hfb885_full_device",
+      "command": "temporary source patch: CUDA_FLAGS += --fmad=false; rebuild; run HFB-885 full-device audit",
+      "wrapper_wall": "0:14.60",
+      "solver_status": "ended_without_errors",
+      "rows": "47/62",
+      "row_status": "near_threshold_tail",
+      "transfer_h2d_mib": 0.058,
+      "transfer_d2h_mib": 0.062,
+      "decision": "rejected and source reverted"
+    },
+    {
+      "label": "restored_default_guard",
+      "path": "audit_runs/hfb897_restore_default_guard",
+      "command": "/usr/bin/time -f 'HFB897_RESTORE_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb897_restore_default_guard --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "wrapper_wall": "0:13.20",
+      "maxrss_kb": 367608,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "energy": -542.724908,
+      "transfer_h2d_mib": 0.790,
+      "transfer_d2h_mib": 0.805,
+      "decision": "restored source-default guard remains clean"
+    }
+  ],
+  "next_implementation_targets": [
+    "Do not pursue earlier no-Coulomb cutoff windows or global CUDA FMA flags as publication repairs.",
+    "If strict-row identity remains mandatory, the only coherent path is CPU-equivalent first-30 local-field source authority on device, including density-dependent pow/rearrangement and pack-consumer ordering at bit-level sensitivity.",
+    "If publication governance accepts reviewed near-threshold-tail equivalence, HFB-885 can be treated as a physics-equivalent full-device candidate, but this must be an explicit validation-policy decision and not hidden as a code repair.",
+    "For performance work that is independent of the strict-row blocker, target repeated scalar synchronization: HFB823 static-ALambda packets and Broyden scalar packets."
+  ]
+}

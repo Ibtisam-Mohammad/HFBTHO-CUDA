@@ -1,0 +1,74 @@
+{
+  "id": "HFB-898",
+  "title": "Source-default guarded small-D1S no-Coulomb full-device field path",
+  "date_utc": "2026-05-18",
+  "classification": "source-level residency progress with conservative publication status",
+  "summary": "HFB-898 changes the existing guarded HFB-885 small-D1S no-Coulomb resident local-field path from default-off to source-default inside its narrow physics envelope. This removes the dominant default hot-loop CPU density/local-field transaction for the Cr50 D1S no-Coulomb preflight case. The final energy remains unchanged and row behavior remains the known near-threshold convergence tail, so this is not a silent strict-row publication promotion.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "change": "Default HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD to enabled while preserving the env override and MAX_ITER diagnostic gate."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "change": "Reclassify the HFB-885 switch as production-or-runner-mode now that it is the guarded source default. MAX_ITER remains a rejected diagnostic boundary probe."
+    }
+  ],
+  "validation": {
+    "unit_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_env_switch_registry tools.test_gogny_planner_profiles",
+      "result": "251 tests passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB898_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:29.61",
+      "maxrss_kb": 673784,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "default_full_device": {
+      "command": "/usr/bin/time -f 'HFB898_DEFAULT_FULL_DEVICE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb898_default_full_device --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver": "ended_without_errors",
+      "elapsed_seconds": 11.7,
+      "wall": "0:13.22",
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.073,
+      "top_transfers": [
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x 0.023 MiB",
+        "D2H expect.full_deferred_norm_packet 63x 0.021 MiB"
+      ]
+    },
+    "explicit_optout_cpu_boundary": {
+      "command": "/usr/bin/time -f 'HFB898_OPTOUT_CPU_BOUNDARY wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb898_optout_cpu_boundary --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=0 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver": "ended_without_errors",
+      "elapsed_seconds": 10.7,
+      "wall": "0:12.61",
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x 0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB",
+        "H2D gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ]
+    }
+  },
+  "physics_interpretation": [
+    "The source-default resident path preserves the Cr50 D1S no-Coulomb final binding energy against the CPU reference but changes only the convergence-tail row count after the residual is near the numerical stopping floor.",
+    "The opt-out confirms that the old CPU-boundary path remains available and recovers the previous strict-row-compatible 62/62 behavior at the cost of the repeated density/field transfers.",
+    "The small-basis wall time does not improve yet because this case is dominated by launch/synchronization overhead and scalar host control, not PCIe volume alone. The residency change is still necessary for larger cases and for eventual full GPU control."
+  ],
+  "next_targets": [
+    "Run a large D1S no-Coulomb case with the same source default to verify whether the eliminated density/field transaction produces wall-time speedup at scale.",
+    "Reduce per-iteration scalar/control synchronization in the resident path, especially expect.full_deferred_norm_packet and QP ALambda scalar packets, without changing the HFB fixed-point equations.",
+    "Keep publication promotion conservative: require reviewed near-threshold-tail acceptance or strict trajectory repair before claiming small-D1S no-Coulomb publication readiness."
+  ]
+}

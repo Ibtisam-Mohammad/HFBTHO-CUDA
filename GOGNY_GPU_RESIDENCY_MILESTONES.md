@@ -10,7 +10,32 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest source/performance update: HFB-890-HFB-896 classify the HFB-885
+Latest source/residency update: HFB-898 source-defaults the guarded HFB-885
+small-D1S no-Coulomb full-device local-field path inside its existing narrow
+physics envelope. The Cr50 D1S no-Coulomb default run now follows the resident
+path without setting `HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1`:
+`H2D/D2H=0.058/0.073 MiB`, energy `-542.724908`, sustained GPU, and the known
+`64/62 near_threshold_tail` convergence tail. The explicit opt-out
+`HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=0` recovers the old CPU-boundary
+path with `62/62` and `H2D/D2H=0.790/0.805 MiB`. This is real residency
+progress, not yet small-case speedup: Cr50 elapsed was `11.7 s` default
+resident versus `10.7 s` opt-out because launch/sync/control overhead dominates
+this small basis. Publication status remains conservative until strict
+trajectory repair or reviewed near-threshold-tail acceptance is used. Evidence:
+`metadata/hfb898_small_nocoul_full_device_source_default.json`.
+
+Latest blocker recheck: HFB-897 confirms the HFB-885 row-tail blocker is not
+fixed by cutoff tuning or CUDA FMA policy. Default CPU-boundary control remains
+`62/62`, `H2D/D2H=0.790/0.805 MiB`; full-device HFB-885 gives `64/62`,
+`H2D/D2H=0.058/0.073 MiB`; rejected controls include residual-tail min-iter 30
+(`54/62`), HFB-885 `MAX_ITER=5` (`71/62`), HFB-885 `MAX_ITER=1` (`60/62`), and
+`--fmad=false` (`47/62`). The source-authority split is still first-30
+CPU-field handoff versus device-field handoff, so strict-row repair needs
+trajectory-equivalent field/source authority or explicit near-threshold-tail
+publication policy. Evidence:
+`metadata/hfb897_small_nocoul_full_device_blocker_recheck.json`.
+
+Previous source/performance update: HFB-890-HFB-896 classify the HFB-885
 normalization boundary and make the transfer audit more truthful. Missing
 `expect()` D2H labels showed the HFB-885 full-device probe was under-reporting
 small scalar traffic (`H2D/D2H=0.080/0.083 MiB` after labeling, still

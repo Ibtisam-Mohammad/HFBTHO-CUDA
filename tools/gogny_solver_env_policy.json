@@ -297,8 +297,8 @@
     },
     {
       "pattern": "^HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD(_MAX_ITER)?$",
-      "status": "validation-opt-in",
-      "note": "HFB-885 default-off small-D1S no-Coulomb full-device local-field probe. It removes the early hot-loop CPU density/local-field transaction by setting the density mirror to none and using the compact D1S no-pair device field from resident ro/dj; optional MAX_ITER gates row-sensitive tail classification. It must not be promoted without strict CPU/GPU row evidence."
+      "status": "production-or-runner-mode",
+      "note": "HFB-898 source-default small-D1S no-Coulomb full-device local-field path inside the guarded HFB-885 physics envelope. It removes the early hot-loop CPU density/local-field transaction by setting the density mirror to none and using the compact D1S no-pair device field from resident ro/dj. The env remains as an explicit opt-out/diagnostic override; optional MAX_ITER remains a rejected row-boundary probe and must not be used for publication promotion."
     },
     {
       "pattern": "^HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY(_START|_END)?$",
