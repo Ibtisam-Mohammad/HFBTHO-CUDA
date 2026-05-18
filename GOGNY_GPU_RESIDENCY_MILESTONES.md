@@ -10,6 +10,20 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest blocker localization: HFB-913 separates Gogny local-field source
+authority from mere device residency in both the residency log and fixed-point
+transaction trace. The row-safe Cr50 D1S no-Coulomb default remains `62/62`,
+energy unchanged, sustained GPU, with `H2D/D2H=0.790/0.805 MiB`; its
+iterations 29-30 now explicitly report `field_source=host_field_cpu_loop` at
+`field_commit` and `field_source=host_tur01_compact_field_h2d` at `gamdel`,
+despite `fields_device=T`. The HFB-885 full-device opt-in reports
+`field_source=device_small_nocoul_compact_field` over the same window and cuts
+transfer to `H2D/D2H=0.058/0.073 MiB`, but remains non-promotable at `64/62`.
+This confirms the next no-Coulomb speed step is trajectory-equivalent source
+authority replacement for the host `tUr0/tUr1` compact field packet, not another
+generic residency flag or field-kernel arithmetic rewrite. Evidence:
+`metadata/hfb913_field_source_authority_trace.json`.
+
 Latest rejected speed hypothesis: HFB-912 adds a default-off HFBdiag topology
 and same-dimension `syevjBatched` validation probe. The topology is favorable
 for batching on Cr50 D1S no-Coulomb (`17` blocks, repeated dimensions

@@ -1,0 +1,83 @@
+{
+  "id": "HFB-913",
+  "title": "Classify Gogny field source authority separately from device residency",
+  "date_utc": "2026-05-18",
+  "classification": "diagnostic_and_blocker_localization",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Extended gogny_last_field_source_label and assigned precise source labels at field production/sync boundaries: host CPU field loop, host compact no-pair H2D, host tur0/tur01/rho-power device unpack, device compact field, device tail refresh, and device-to-host CPU pack fallbacks."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Added [GOGNY_FIELD_SOURCE_TXN] beside the fixed-point field_commit trace so the transaction log no longer conflates resident device fields with device-computed fields."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated the static residency-trace guard to require the precise source-authority labels and fixed-point source transaction marker."
+    }
+  ],
+  "validation": {
+    "static_policy": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "PASS",
+      "tests": "236/236",
+      "wall_observed_sec": 4.851
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB913_REBUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "PASS",
+      "wall": "1:33.99",
+      "maxrss_kib": 674840,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": {
+    "default_row_safe_trace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb913-field-source-default-trace -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb913_field_source_default_trace --reference-root audit_runs/hfb912_final_default_guard/gpu-audit --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "time_wrapper": "HFB913_TRACE_RUN wall=0:13.60 maxrss=366168",
+      "summary": "status=0 solver=ended_without_errors elapsed=10.9s energy=-542.724908 rows=62/62 row_status=0 gpu=sustained H2D=0.790MiB D2H=0.805MiB",
+      "important_labels": [
+        "iter=29 [GOGNY_FIELD_SOURCE_TXN] field_source=host_field_cpu_loop fields_device=T",
+        "iter=30 [GOGNY_FIELD_SOURCE_TXN] field_source=host_field_cpu_loop fields_device=T",
+        "gamdel_iter=29 [GOGNY_RESIDENCY] field_path=device field_source=host_tur01_compact_field_h2d",
+        "gamdel_iter=30 [GOGNY_RESIDENCY] field_path=device field_source=host_tur01_compact_field_h2d",
+        "iter=31 [GOGNY_FIELD_SOURCE_TXN] field_source=device_tail_compact_no_pair_field"
+      ],
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums 30x 0.733 MiB",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x 0.732 MiB",
+        "D2H:expect.full_deferred_norm_packet 31x 0.010 MiB"
+      ],
+      "run_dir": "audit_runs/hfb913_field_source_default_trace/gpu-audit/cr50_d1s_n08_nocoul_data"
+    },
+    "hfb885_full_device_trace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb913-field-source-hfb885-trace -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb913_field_source_hfb885_trace --reference-root audit_runs/hfb912_final_default_guard/gpu-audit --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=29 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=31 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "time_wrapper": "HFB913_HFB885_TRACE_RUN wall=0:16.17 maxrss=367696",
+      "summary": "status=0 solver=ended_without_errors elapsed=13.3s energy=-542.724908 rows=64/62 row_status=near_threshold_tail gpu=sustained H2D=0.058MiB D2H=0.073MiB",
+      "important_labels": [
+        "iter=29 [GOGNY_FIELD_SOURCE_TXN] field_source=device_small_nocoul_compact_field fields_device=T",
+        "iter=30 [GOGNY_FIELD_SOURCE_TXN] field_source=device_small_nocoul_compact_field fields_device=T",
+        "gamdel_iter=29 [GOGNY_RESIDENCY] field_path=device field_source=device_small_nocoul_compact_field",
+        "gamdel_iter=30 [GOGNY_RESIDENCY] field_path=device field_source=device_small_nocoul_compact_field",
+        "iter=31 [GOGNY_FIELD_SOURCE_TXN] field_source=device_tail_compact_no_pair_field"
+      ],
+      "top_transfers": [
+        "D2H:expect.full_deferred_norm_packet 63x 0.021 MiB",
+        "D2H:hfb823.qp_static_alambda_zero_temp_sum_al_packet 843x 0.013 MiB",
+        "H2D:gamdel.brin_cpu_mix 1x 0.041 MiB"
+      ],
+      "run_dir": "audit_runs/hfb913_field_source_hfb885_trace/gpu-audit/cr50_d1s_n08_nocoul_data"
+    }
+  },
+  "physics_conclusion": [
+    "The default Cr50 D1S no-Coulomb path is GPU-resident for fields at pack time but still CPU-source-authoritative through the sensitive first-30 window; the precise label is host_tur01_compact_field_h2d, not device-computed field physics.",
+    "The HFB-885 opt-in proves full device field authority removes the dominant density/field transfer pair but changes the fixed-point tail to 64/62. This is a trajectory/source-authority problem, not a storage-residency problem.",
+    "Future no-Coulomb performance work should target trajectory-equivalent replacement of the host_tur01 compact field source or a formal near-threshold-tail publication policy; generic field-kernel rewrites and eigensolver substitutions remain unsafe without fixed-point parity evidence."
+  ],
+  "promotion_status": "diagnostic_accepted_no_default_physics_change"
+}

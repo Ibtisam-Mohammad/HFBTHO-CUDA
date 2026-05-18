@@ -181,7 +181,7 @@ Module HFBTHO_solver
   Real(pr), Allocatable, Save :: hfb659_field_tur0(:), hfb659_field_tur1(:)
   Real(pr), Allocatable, Save :: hfb676_field_rho0_sigma(:)
   Logical, Save :: hfb659_field_tur_ready = .False.
-  Character(Len=24), Save :: gogny_last_field_source_label = 'host_field'
+  Character(Len=48), Save :: gogny_last_field_source_label = 'host_field'
   Real(pr), Save :: hfb373_cpu_fixed_lane_df(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_dv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_curv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
@@ -2696,10 +2696,16 @@ Contains
 	               'density_owner=', Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
 	               'field_owner=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
 	               'scalar_owner=', Trim(Merge('device', 'host  ', gpu_state_qp_scalar_metadata_is_ready(1) .And. &
-	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'field_commit'
-	          Call Flush(6)
-	          Call gogny_fixed_point_txn_device_pair_report('field_commit', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
-	       End If
+		               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'field_commit'
+		          Call Flush(6)
+		          Write(*,'(a,1x,a,i0,1x,a,a,1x,3(a,l1,1x))') '[GOGNY_FIELD_SOURCE_TXN]', &
+		               'iter=', iiter, 'field_source=', Trim(gogny_last_field_source_label), &
+		               'fields_device=', gogny_fields_device_authoritative, &
+		               'density_ready=', gpu_state_density_buffers_ready(), &
+		               'brin_ready=', gpu_state_brin_is_ready()
+		          Call Flush(6)
+		          Call gogny_fixed_point_txn_device_pair_report('field_commit', iiter, fixed_txn_trace_idx, fixed_txn_res_n)
+		       End If
 	       If(iter_trace_enabled) Then
 	          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] field_end', ' iter=', iiter, ' seconds=', time_field
 	          Call Flush(6)
@@ -15476,6 +15482,7 @@ Contains
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
 
     If(debug_solver >= 1) Call get_CPU_time('field',0)
+    gogny_last_field_source_label = 'host_field_cpu_loop'
     Call set_gogny_large_gpu_field_runtime_active(.False.)
     Call set_gogny_small_nocoul_compact_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
@@ -16048,10 +16055,29 @@ Contains
                   d_vsn_persist, d_vsp_persist, &
                   d_vhbn_persist, d_vhbp_persist, &
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
-                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
-          End If
+	                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+	          End If
 
-          If(block_field_state_trace_active .And. block_wel_device_field_active) Then
+	          gogny_last_field_source_label = 'device_field_kernel'
+	          If(hfb768_force_family_compact_field_active) Then
+	             gogny_last_field_source_label = 'device_force_family_compact_field'
+	          Else If(hfb312_d1s_compact_no_pair_field_active) Then
+	             gogny_last_field_source_label = 'device_d1s_compact_no_pair_field'
+	             If(hfb885_small_nocoul_full_device_field_active) &
+	                  gogny_last_field_source_label = 'device_small_nocoul_compact_field'
+	             If(hfb842_icoum5_full_device_field_active) &
+	                  gogny_last_field_source_label = 'device_icoum5_compact_no_pair_field'
+	             If(hfb581_d1s_tail_mirror_none_field_active) &
+	                  gogny_last_field_source_label = 'device_tail_compact_no_pair_field'
+	          Else If(hfb291_icou2_device_coulomb_active) Then
+	             gogny_last_field_source_label = 'device_coulomb_zero_hartree_field'
+	          Else If(hfb290_icou2_zero_hartree_cache_active .Or. hfb289_icou2_coulomb_cache_active) Then
+	             gogny_last_field_source_label = 'device_coulomb_cached_field'
+	          Else If(hfb287_icou2_field_shadow_active .Or. hfb288_icou2_field_takeover_active) Then
+	             gogny_last_field_source_label = 'device_coulomb_field'
+	          End If
+
+	          If(block_field_state_trace_active .And. block_wel_device_field_active) Then
              If(Allocated(gpu_field_shadow)) Deallocate(gpu_field_shadow)
              Allocate(gpu_field_shadow(nghl, n_gogny_field_shadow_arrays))
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, gpu_field_shadow(:, 1))
@@ -16172,8 +16198,9 @@ Contains
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, vsp)
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, vhbn)
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, vhbp)
-             Call gpu_transfer_audit_end('field.d1s_no_pair_host_pack', 'D2H', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
-             dvn = zero
+	             Call gpu_transfer_audit_end('field.d1s_no_pair_host_pack', 'D2H', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
+	             gogny_last_field_source_label = 'device_field_d2h_host_pack'
+	             dvn = zero
              dvp = zero
              vrn = zero
              vrp = zero
@@ -16235,11 +16262,13 @@ Contains
              hfb885_small_nocoul_full_device_field_reported = .True.
           End If
        End Block
-       If(.Not. do_large_gogny_field_shadow) Then
-          ! Skip CPU loop
-          goto 7777
-       End If
-    End If
+	       If(.Not. do_large_gogny_field_shadow) Then
+	          ! Skip CPU loop
+	          goto 7777
+	       Else
+	          gogny_last_field_source_label = 'host_field_cpu_loop_shadow'
+	       End If
+	    End If
 #endif
 
     ! fields
@@ -17167,7 +17196,7 @@ Contains
     Logical :: hfb755_force_family_builtin_family_gamdel
     Logical :: hfb755_force_family_chain_source_default_gamdel
     Logical :: hfb106_force_family_device_field_source_default_gamdel
-    Character(Len=24) :: gogny_field_source_label
+    Character(Len=48) :: gogny_field_source_label
     Integer(ipr) :: gogny_boundary_mirror_mode
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
@@ -17264,6 +17293,7 @@ Contains
     If(neck_constraints) Call QNFIND()
     used_cpu_pack_fallback = .False.
     fields_synced_for_pack = .False.
+    gogny_field_source_label = gogny_last_field_source_label
     brout_d2h_for_cpu_mix = .False.
     brin_h2d_after_cpu_mix = .False.
     device_no_mixing_brin_copy = .False.
@@ -18219,10 +18249,11 @@ Contains
             hfb581_d1s_tail_mirror_none_active(iiter) .And. &
             hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
             (.Not. block_residual_broyden_requested)) Then
-          fields_synced_for_pack = .True.
-          used_cpu_pack_fallback = .True.
-          hfb642_host_pack_device_broyden_bridge = .True.
-          Do iw=lout,lfile
+	          fields_synced_for_pack = .True.
+	          used_cpu_pack_fallback = .True.
+	          hfb642_host_pack_device_broyden_bridge = .True.
+	          gogny_last_field_source_label = 'device_field_cpu_pack_gogny_order'
+	          Do iw=lout,lfile
              Write(iw,'(a,1x,a,i0,1x,a)') '[HFB642_D1S_TAIL_DEVICE_FIELD_HOST_PACK]', &
                   'iter=', iiter, 'source=gamdel_cpu_pack_gogny_order'
              Flush(iw)
@@ -18278,10 +18309,11 @@ Contains
                   d_vzn_persist, d_vzp_persist, &
                   d_vdn_persist, d_vdp_persist, &
                   d_vsn_persist, d_vsp_persist, &
-                  d_vhbn_persist, d_vhbp_persist, &
-                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
-                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
-             If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
+	                  d_vhbn_persist, d_vhbp_persist, &
+	                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+	                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+	             gogny_last_field_source_label = 'device_tail_prepack_field_refresh'
+	             If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
                 Block
                    Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
                    Allocate(hfb580_field_shadow_device(nghl))
@@ -18307,9 +18339,10 @@ Contains
                 Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vsn_persist, vsn)
                 Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vsp_persist, vsp)
                 Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vhbn_persist, vhbn)
-                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vhbp_persist, vhbp)
-                Call gpu_transfer_audit_end('state.field_arrays_d1s_no_pair_host_pack', 'D2H', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
-                dvn = zero
+	                Call gpu_get_matrix_d2h(c_nghl, 1_C_INT, d_vhbp_persist, vhbp)
+	                Call gpu_transfer_audit_end('state.field_arrays_d1s_no_pair_host_pack', 'D2H', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
+	                gogny_last_field_source_label = 'device_field_d2h_host_pack'
+	                dvn = zero
                 dvp = zero
                 vrn = zero
                 vrp = zero
@@ -18362,10 +18395,11 @@ Contains
                   Maxval(Abs(vSZFIp)), Maxval(Abs(vSFIZp)), Maxval(Abs(vSRFIp)), Maxval(Abs(vSFIRp)))
              compact_force_family_no_pair_field_sync_active = (force_family_compact_field_omitted_max == zero)
           End If
-          If(compact_force_family_no_pair_field_sync_active) Then
-             Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, &
-                  Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
-          Else If(compact_d1s_no_pair_field_sync_active) Then
+	          If(compact_force_family_no_pair_field_sync_active) Then
+	             Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, &
+	                  Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
+	             gogny_last_field_source_label = 'host_force_family_compact_field_h2d'
+	          Else If(compact_d1s_no_pair_field_sync_active) Then
              hfb706_small_nocoul_tur0_relation_field_now = &
                   (hfb706_small_nocoul_tur0_relation_field_active(iiter) .Or. &
                   hfb806_small_nocoul_converged_tur0_relation_active(iiter, si)) .And. &
@@ -18409,10 +18443,11 @@ Contains
                 field_scalars(11) = Real(hb0n, C_Double)
                 field_scalars(12) = Real(hb0p, C_Double)
                 field_scalars(14) = Real(sigma, C_Double)
-                field_scalars(16) = Real(facECM, C_Double)
-                Call gpu_state_sync_field_scalars(field_scalars, .True.)
-                Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
-             Else If(hfb676_small_nocoul_rho_power_field_active) Then
+	                field_scalars(16) = Real(facECM, C_Double)
+	                Call gpu_state_sync_field_scalars(field_scalars, .True.)
+	                Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
+	                gogny_last_field_source_label = 'host_tur0_device_unpack'
+	             Else If(hfb676_small_nocoul_rho_power_field_active) Then
                 field_scalars = 0.0_C_Double
                 field_scalars(1) = Real(Crho(0), C_Double)
                 field_scalars(2) = Real(Crho(1), C_Double)
@@ -18423,9 +18458,10 @@ Contains
                 field_scalars(11) = Real(hb0n, C_Double)
                 field_scalars(12) = Real(hb0p, C_Double)
                 field_scalars(14) = Real(sigma, C_Double)
-                field_scalars(16) = Real(facECM, C_Double)
-                Call gpu_state_sync_field_scalars(field_scalars, .True.)
-                Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+	                field_scalars(16) = Real(facECM, C_Double)
+	                Call gpu_state_sync_field_scalars(field_scalars, .True.)
+	                Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+	                gogny_last_field_source_label = 'host_rho_power_device_unpack'
                 If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
                    Block
                       Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
@@ -18449,9 +18485,10 @@ Contains
                       Deallocate(hfb580_field_shadow_device)
                    End Block
                 End If
-             Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
-                Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
-                     vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
+	             Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
+	                Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
+	                     vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
+	                gogny_last_field_source_label = 'host_tur01_compact_field_h2d'
                 If((.Not. hfb707_tur_relation_stats_reported) .And. &
                      hfb707_small_nocoul_tur_relation_stats_in_range(iiter)) Then
                    hfb707_tur_relation_stats = zero
@@ -18490,24 +18527,27 @@ Contains
                    End Do
                    hfb707_tur_relation_stats_reported = .True.
                 End If
-             Else
-                Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
-                     (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
+	             Else
+	                Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
+	                     (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
                      (coulomb_gaussian .And. (icou == -4) .And. &
                      (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
                      hfb826_icoum4_pretail_spin_device_active(iiter, si) .Or. &
                      hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .Or. &
                      hfb865_icoum4_exact_ro_only_spin_device_active(iiter))) .Or. &
-                     (coulomb_gaussian .And. (icou == -5) .And. &
-                     (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
-             End If
-          Else If(compact_d1s_field_sync_active) Then
-             Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
-          Else
-             Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
-                  vdn, vdp, vsn, vsp, vhbn, vhbp, &
-                  vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
-          End If
+	                     (coulomb_gaussian .And. (icou == -5) .And. &
+	                     (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
+	                gogny_last_field_source_label = 'host_compact_no_pair_field_h2d'
+	             End If
+	          Else If(compact_d1s_field_sync_active) Then
+	             Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
+	             gogny_last_field_source_label = 'host_compact_field_h2d'
+	          Else
+	             Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+	                  vdn, vdp, vsn, vsp, vhbn, vhbp, &
+	                  vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+	             gogny_last_field_source_label = 'host_full_field_h2d'
+	          End If
           fields_synced_for_pack = .True.
        Else If(block_residual_broyden_requested) Then
           ! HFB-101 blocking/WEL keeps local fields device-authoritative; do not
@@ -19210,10 +19250,11 @@ Contains
                      Maxval(Abs(vSZFIp)), Maxval(Abs(vSFIZp)), Maxval(Abs(vSRFIp)), Maxval(Abs(vSFIRp)))
                 compact_force_family_no_pair_field_sync_active = (force_family_compact_field_omitted_max == zero)
              End If
-             If(compact_force_family_no_pair_field_sync_active) Then
-                Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, &
-                     Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
-             Else If(compact_d1s_no_pair_field_sync_active) Then
+	             If(compact_force_family_no_pair_field_sync_active) Then
+	                Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, &
+	                     Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
+	                gogny_last_field_source_label = 'host_force_family_compact_field_h2d'
+	             Else If(compact_d1s_no_pair_field_sync_active) Then
                 hfb706_small_nocoul_tur0_relation_field_now = &
                      (hfb706_small_nocoul_tur0_relation_field_active(iiter) .Or. &
                      hfb806_small_nocoul_converged_tur0_relation_active(iiter, si)) .And. &
@@ -19257,10 +19298,11 @@ Contains
                    field_scalars(11) = Real(hb0n, C_Double)
                    field_scalars(12) = Real(hb0p, C_Double)
                    field_scalars(14) = Real(sigma, C_Double)
-                   field_scalars(16) = Real(facECM, C_Double)
-                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
-                   Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
-                Else If(hfb676_small_nocoul_rho_power_field_active) Then
+	                   field_scalars(16) = Real(facECM, C_Double)
+	                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
+	                   Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
+	                   gogny_last_field_source_label = 'host_tur0_device_unpack'
+	                Else If(hfb676_small_nocoul_rho_power_field_active) Then
                    field_scalars = 0.0_C_Double
                    field_scalars(1) = Real(Crho(0), C_Double)
                    field_scalars(2) = Real(Crho(1), C_Double)
@@ -19271,9 +19313,10 @@ Contains
                    field_scalars(11) = Real(hb0n, C_Double)
                    field_scalars(12) = Real(hb0p, C_Double)
                    field_scalars(14) = Real(sigma, C_Double)
-                   field_scalars(16) = Real(facECM, C_Double)
-                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
-                   Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+	                   field_scalars(16) = Real(facECM, C_Double)
+	                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
+	                   Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
+	                   gogny_last_field_source_label = 'host_rho_power_device_unpack'
                    If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
                       Block
                          Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
@@ -19297,9 +19340,10 @@ Contains
                          Deallocate(hfb580_field_shadow_device)
                       End Block
                    End If
-                Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
-                   Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
-                        vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
+	                Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
+	                   Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
+	                        vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
+	                   gogny_last_field_source_label = 'host_tur01_compact_field_h2d'
                    If((.Not. hfb707_tur_relation_stats_reported) .And. &
                         hfb707_small_nocoul_tur_relation_stats_in_range(iiter)) Then
                       hfb707_tur_relation_stats = zero
@@ -19338,24 +19382,27 @@ Contains
                       End Do
                       hfb707_tur_relation_stats_reported = .True.
                    End If
-                Else
-                   Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
-                        (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
+	                Else
+	                   Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &
+	                        (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
                         (coulomb_gaussian .And. (icou == -4) .And. &
                         (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
                         hfb826_icoum4_pretail_spin_device_active(iiter, si) .Or. &
                         hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .Or. &
                         hfb865_icoum4_exact_ro_only_spin_device_active(iiter))) .Or. &
-                        (coulomb_gaussian .And. (icou == -5) .And. &
-                        (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
-                End If
-             Else If(compact_d1s_field_sync_active) Then
-                Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
-             Else
-                Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
-                     vdn, vdp, vsn, vsp, vhbn, vhbp, &
-                     vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
-             End If
+	                        (coulomb_gaussian .And. (icou == -5) .And. &
+	                        (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
+	                   gogny_last_field_source_label = 'host_compact_no_pair_field_h2d'
+	                End If
+	             Else If(compact_d1s_field_sync_active) Then
+	                Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
+	                gogny_last_field_source_label = 'host_compact_field_h2d'
+	             Else
+	                Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+	                     vdn, vdp, vsn, vsp, vhbn, vhbp, &
+	                     vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+	                gogny_last_field_source_label = 'host_full_field_h2d'
+	             End If
           End If
        End Block
        Block
@@ -20682,14 +20729,8 @@ Contains
 	    If(debug_solver >= 1) Call get_CPU_time('broyden',1)
 
 	    If(gogny_residency_trace_enabled_local) Then
-	       If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
-	            (compact_d1s_field_sync_active .Or. compact_d1s_no_pair_field_sync_active)) Then
-	          gogny_field_source_label = 'cpu_field_h2d'
-	       Else If(gogny_fields_device_authoritative) Then
-	          gogny_field_source_label = 'device_field'
-	       Else
-	          gogny_field_source_label = 'host_field'
-	       End If
+	       gogny_field_source_label = gogny_last_field_source_label
+	       If(Len_Trim(gogny_field_source_label) == 0) gogny_field_source_label = 'host_field'
 	       gogny_last_field_source_label = gogny_field_source_label
 	       gogny_boundary_mirror_mode = get_densit_host_mirror_mode()
 	       Write(*,'(a,1x,a,i0,1x,a,l1,1x,a,i0,4(1x,a,l1))') '[GOGNY_BOUNDARY]', &

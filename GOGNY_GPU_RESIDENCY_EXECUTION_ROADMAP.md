@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 10:35 UTC
+Last updated: 2026-05-18 10:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest blocker-localization note: HFB-913 fixes misleading field-ownership
+telemetry by adding precise field-source labels to the Gogny residency path and
+the fixed-point `field_commit` trace. The row-safe Cr50 D1S no-Coulomb default
+still passes `62/62` with energy unchanged and `H2D/D2H=0.790/0.805 MiB`, but
+iterations 29-30 are now classified as `host_field_cpu_loop` at field
+production and `host_tur01_compact_field_h2d` at the gamdel/device-pack
+boundary. The HFB-885 opt-in takes the contrasting
+`device_small_nocoul_compact_field` path and removes the dominant transfer pair
+(`0.058/0.073 MiB`) but remains rejected at `64/62`. This closes the ambiguity
+between "resident on GPU" and "computed by GPU": the next no-Coulomb
+performance milestone must reproduce the CPU `tUr0/tUr1` source-authority
+trajectory on device, or explicitly define a publication policy for the
+near-threshold row tail. Evidence:
+`metadata/hfb913_field_source_authority_trace.json`.
 
 Latest rejected speed note: HFB-912 tested same-dimension batched HFBdiag using
 `cusolverDnDsyevjBatched` under explicit opt-in. The Cr50 D1S no-Coulomb
