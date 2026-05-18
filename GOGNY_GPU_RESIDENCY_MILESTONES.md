@@ -10,6 +10,21 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest validation/reference update: HFB-884 refreshes a current-source CPU
+reference for the broad-manifest `cr50_d1s_n08_nocoul_data` case and adds it
+to the reference catalog. The rebuilt default GPU path is strict-row clean
+against that CPU baseline (`62/62`, energy `-542.724908`, sustained GPU,
+`H2D/D2H=0.790/0.789 MiB`). The remaining dominant packets are still the
+first-30 CPU field transaction,
+`D2H:densit.ro_with_norm_sums=30x/0.733 MiB` and
+`H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device=30x/0.732 MiB`.
+An unsafe test moving the no-Coulomb residual-gated field handoff from
+iteration 31 to 30 saved one packet pair but changed rows to `54/62`, so it is
+rejected. This confirms the next real speedup cannot be another local tail
+shift; it must replace the first-30 density/local-field source authority
+coherently. Evidence:
+`metadata/hfb884_nocoul_current_cpu_reference_and_min30_rejection.json`.
+
 Latest D1S source-level update: HFB-883 tightens the HFB-710 small-D1S
 no-Coulomb late-tail Broyden device-gamma source default from start 54 to
 start 46. Cr50 D1S no-Coulomb remains `62/62` against the CPU reference with

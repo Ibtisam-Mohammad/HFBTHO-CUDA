@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 05:56 UTC
+Last updated: 2026-05-18 06:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest validation/reference update: HFB-884 creates a fresh current-source
+CPU-Gogny reference for `cr50_d1s_n08_nocoul_data` and records it in
+`tools/gogny_reference_catalog.json`, so future manual and campaign probes no
+longer report `no_reference` for this broad-manifest preflight blocker. The
+rebuilt default GPU path is strict-row clean against the CPU baseline
+(`62/62`, energy `-542.724908`, sustained GPU, `H2D/D2H=0.790/0.789 MiB`).
+The dominant first-30 CPU field transaction remains unchanged:
+`D2H:densit.ro_with_norm_sums=30x/0.733 MiB` and
+`H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device=30x/0.732 MiB`.
+An unsafe `HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_MIN_ITER=30` probe saves
+one such packet pair but is rejected at `54/62`; the accepted device-field
+handoff therefore stays at iteration 31. This is not new residency promotion,
+but it closes an important validation gap and confirms that the next real
+speedup must replace the first-30 density/local-field fixed-point transaction,
+not shift the tail boundary by one iteration. Evidence:
+`metadata/hfb884_nocoul_current_cpu_reference_and_min30_rejection.json`.
 
 Latest accepted source-level residency cleanup: HFB-883 tightens the HFB-710
 small-D1S no-Coulomb late-tail Broyden device-gamma source default from start

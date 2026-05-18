@@ -1,0 +1,68 @@
+{
+  "id": "HFB-884",
+  "title": "Refresh Cr50 D1S no-Coulomb CPU reference and reject min-30 field handoff",
+  "date_utc": "2026-05-18",
+  "classification": "validation infrastructure plus rejected residency probe",
+  "summary": "A rebuilt current-source executable shows the accepted Cr50 D1S no-Coulomb GPU path is strict-row clean against a fresh CPU reference, but its dominant transfers remain the first-30 CPU field boundary packets. Moving the residual-gated small no-Coulomb device-field handoff from iteration 31 to 30 saves exactly one density/field packet pair, but changes the row trajectory from 62/62 to 54/62, so it is rejected.",
+  "source_changes": [
+    {
+      "path": "tools/gogny_reference_catalog.json",
+      "summary": "Adds cr50_d1s_n08_nocoul_data to the CPU-reference catalog so manual and campaign runs can compare against a current-source CPU-Gogny baseline instead of reporting no_reference."
+    }
+  ],
+  "baseline_rebuild": {
+    "command": "/usr/bin/time -f 'HFB884_REBUILD wall=%E maxrss=%M' make -C code/src gpu",
+    "status": "passed",
+    "elapsed": "1:21.12",
+    "maxrss_kb": 673492,
+    "known_warning": "hfbtho_gpu_kernels.cu variable iz_abdc was declared but never referenced"
+  },
+  "accepted_gpu_vs_current_cpu": {
+    "cpu_reference_command": "/usr/bin/time -f 'HFB884_NOCOUL_CPU_REF wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode cpu-gogny --output-root audit_runs/hfb884_nocoul_current_cpu_ref --timeout-sec 180 --allow-stale-exe",
+    "gpu_compare_command": "/usr/bin/time -f 'HFB884_NOCOUL_GPU_VS_CPU wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb884_nocoul_gpu_vs_current_cpu --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --timeout-sec 180",
+    "cpu_result": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "wrapper_elapsed": "0:08.59",
+      "maxrss_kb": 315120,
+      "energy": -542.724908,
+      "rows": 62
+    },
+    "gpu_result": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.8,
+      "wrapper_elapsed": "0:12.77",
+      "maxrss_kb": 365632,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.789,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:30x/0.733MiB",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.732MiB",
+        "H2D:gamdel.brin_cpu_mix:1x/0.041MiB"
+      ]
+    }
+  },
+  "rejected_min30_probe": {
+    "command": "/usr/bin/time -f 'HFB884_NOCOUL_MIN30_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb884_nocoul_min30_probe --reference-root audit_runs/hfb884_nocoul_probe_rebuilt_baseline/gpu-audit --timeout-sec 180 --env HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 --env HFBTHO_HFB670_SMALL_NOCOUL_RESIDUAL_TAIL_MIN_ITER=30",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 9.9,
+    "wrapper_elapsed": "0:13.89",
+    "maxrss_kb": 365764,
+    "energy": -542.724908,
+    "rows": "54/62",
+    "row_status": "near_threshold_tail",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.766,
+    "d2h_mib": 0.760,
+    "assessment": "Rejected. The transfer reduction is real but too small and changes strict row behavior, confirming the current iteration-31 handoff remains the earliest accepted no-Coulomb field boundary."
+  },
+  "physics_conclusion": {
+    "accepted": "The current guarded GPU path matches the fresh current-source CPU reference at 62/62 rows and preserves the published final energy for this case.",
+    "blocked": "The remaining performance blocker is not one more tail-iteration tweak; it is the first-30 density/local-field fixed-point source authority, where resident density is still mirrored to CPU to form the local D1S field and then copied back.",
+    "next_valid_target": "A publication-safe speedup must replace the first-30 CPU field transaction coherently, or prove an exact device field source with strict-row equality. Local one-column or earlier-tail substitutions remain rejected."
+  }
+}

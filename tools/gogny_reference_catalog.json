@@ -95,6 +95,11 @@
       "compare_rows": false,
       "note": "Final energy is stable, but row counts vary across repeats; treat row structure as advisory."
     },
+    "cr50_d1s_n08_nocoul_data": {
+      "reference_root": "../audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny Cr50 D1S no-Coulomb reference refreshed by HFB-884. The default guarded GPU path remains strict-row clean at 62/62 but is still preflight-blocked for publication because iterations 1..30 keep the CPU field boundary; an unsafe min-30 handoff was rejected at 54/62."
+    },
     "cr50_d1s_n08_pnp": {
       "reference_root": "../audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503/cpu-gogny",
       "compare_rows": true,
