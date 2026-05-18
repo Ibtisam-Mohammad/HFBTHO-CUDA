@@ -66,6 +66,19 @@ The run stayed exact at `94/94`, `energy_diff=0`, sustained GPU, and
 stream8 remains the accepted campaign setting. Evidence:
 `metadata/hfb954_stream16_large_d1s_no_promotion.json`.
 
+Latest rejected structural phase2 owner probe: HFB-955 tested and reverted a
+default-off large-D1S compact phase2 two-lane output-owner kernel. The probe
+kept one lane per D1S Gaussian, accumulated each lane locally across the
+radial loops, reduced the two Gaussian sums with `__shfl_sync`, and wrote each
+field output once instead of issuing inner-loop atomics. Physics stayed clean:
+Cr50 no-Coulomb remained `62/62`, and Sn120 remained `94/94`,
+`energy_diff=0`, sustained GPU, and `H2D/D2H=0.018/0.598 MiB`. Performance
+failed: Sn120 elapsed worsened from HFB-944 `215.2 s` to `221.3 s`, and
+`hfb318_gogny_phase2_gamma_device` worsened from `100.421794 s/93x` to
+`104.277023 s/93x`. Interpretation: local accumulation/reduction/register
+cost exceeds removed atomics for this compact D1S profile. Evidence:
+`metadata/hfb955_phase2_two_lane_owner_rejection.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes Gogny phase2 compact
 active-consumer traversal inside the existing large even-even D1S no-Coulomb
 promoted envelope and skips z-pairs with no phase2 consumers. This is not a
