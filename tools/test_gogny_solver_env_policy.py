@@ -2345,6 +2345,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("icou == 0 && n_coul == 0 && n_g == n_g_all", launch)
         self.assertIn("ensure_gogny_phase2_term_cache", launch)
         self.assertIn("k_phase2_gamma_termcache<<<", launch)
+        self.assertIn("hfb961_pack_zbase_flags", kernels)
+        self.assertIn("hfb961_unpack_zbase", kernels)
+        self.assertIn("hfb961_unpack_flags", kernels)
+        self.assertNotIn("d_gogny_phase2_term_flags_cached", kernels)
 
     def test_compact_gogny_skips_empty_z_pairs_without_trace_shadow(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

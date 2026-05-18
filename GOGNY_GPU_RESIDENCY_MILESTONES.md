@@ -10,6 +10,24 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest accepted large-D1S finite-range memory cleanup: HFB-961 packs the
+HFB-959 per-term spin/channel flags into the cached `zrho` base integer,
+removing one per-term device `int` array while preserving the same term order
+and finite-range direct/exchange/pairing formulas. This is not a speed claim:
+it is a source-default device-memory reduction inside the already accepted
+large even-even D1S no-Coulomb HFB-959 term-cache envelope. Cr50 compact
+opt-in stays exact at `62/62`, `energy_diff=0`, final-observable diff `0`,
+and sustained GPU; the small cache estimate drops from about `6.537 MiB` to
+`5.812 MiB`. Sn120 source-default validation against HFB-959 stays exact at
+`94/94`, `energy_diff=0`, final-observable diff `6.559731e-10`, sustained GPU,
+and `H2D/D2H=0.293/0.873 MiB`; the term-cache estimate drops from
+`3054.649 MiB` to `2715.274 MiB`, and observed peak GPU memory drops from
+about `7438 MiB` to `7098 MiB`. Runtime is noise-level rather than improved:
+elapsed `192.1 -> 191.9 s`, phase2 `76.079866 -> 76.413825 s`. HFB-960, a
+separate term-reduction/order-change probe, is rejected because Cr50 fell to
+`56/62` rows despite matching total energy. Evidence:
+`metadata/hfb961_phase2_packed_term_cache.json`.
+
 Latest accepted large-D1S finite-range phase2 speedup: HFB-959 promotes a
 radial/angular term-cache phase2 path by source default only inside the
 existing large even-even D1S no-Coulomb promoted compact envelope. This is not

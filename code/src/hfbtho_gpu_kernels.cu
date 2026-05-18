@@ -2360,6 +2360,18 @@ __device__ double dev_vr_value(double* d_VrGogny, int n_g_all, int ig, int ir, l
     return d_VrGogny[idx];
 }
 
+__device__ int hfb961_pack_zbase_flags(int zbase, int flags) {
+    return (zbase << 3) | (flags & 7);
+}
+
+__device__ int hfb961_unpack_zbase(int packed_zbase) {
+    return packed_zbase >> 3;
+}
+
+__device__ int hfb961_unpack_flags(int packed_zbase) {
+    return packed_zbase & 7;
+}
+
 __device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc, int ld, int nrx, int n_shells, int* d_NBlock) {
     if (la + lb == lc + ld) {
         if (lc <= -la && ld <= -lb) {
@@ -3184,8 +3196,7 @@ __global__ void k_phase2_gamma_termcache(
     const int* d_term_offsets, const int* d_term_zbase,
     const int* d_term_ir_abcd, const int* d_term_jr_abcd,
     const int* d_term_ir_abdc, const int* d_term_jr_abdc,
-    const int* d_term_ir_acbd, const int* d_term_jr_acbd,
-    const int* d_term_flags
+    const int* d_term_ir_acbd, const int* d_term_jr_acbd
 ) {
     int ig = blockIdx.x * blockDim.x + threadIdx.x;
     int active_idx = blockIdx.y;
@@ -3194,8 +3205,7 @@ __global__ void k_phase2_gamma_termcache(
         d_term_offsets == NULL || d_term_zbase == NULL ||
         d_term_ir_abcd == NULL || d_term_jr_abcd == NULL ||
         d_term_ir_abdc == NULL || d_term_jr_abdc == NULL ||
-        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL ||
-        d_term_flags == NULL) return;
+        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL) return;
 
     int list_idx = active_offset + active_idx;
     int ita = d_active_ita[list_idx];
@@ -3254,7 +3264,8 @@ __global__ void k_phase2_gamma_termcache(
     double WHBM = W - H + B - M;
 
     for (int term = term_begin; term < term_end; ++term) {
-        long long zrho_idx = (long long)ig + (long long)d_term_zbase[term];
+        int packed_zbase = d_term_zbase[term];
+        long long zrho_idx = (long long)ig + (long long)hfb961_unpack_zbase(packed_zbase);
         double zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
         double zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
         double zrho_ne = d_work_zrho[zrho_idx + 2 * chunk];
@@ -3262,7 +3273,7 @@ __global__ void k_phase2_gamma_termcache(
         double zkap_n = d_work_zrho[zrho_idx + 4 * chunk];
         double zkap_p = d_work_zrho[zrho_idx + 5 * chunk];
 
-        int flags = d_term_flags[term];
+        int flags = hfb961_unpack_flags(packed_zbase);
         int kind = flags & 3;
         int sa_eq_sb = (flags & 4) != 0;
         double gamma_n_inc = 0.0;
@@ -3732,7 +3743,6 @@ static int* d_gogny_phase2_term_ir_abdc_cached = NULL;
 static int* d_gogny_phase2_term_jr_abdc_cached = NULL;
 static int* d_gogny_phase2_term_ir_acbd_cached = NULL;
 static int* d_gogny_phase2_term_jr_acbd_cached = NULL;
-static int* d_gogny_phase2_term_flags_cached = NULL;
 static int gogny_phase2_term_total_active_cached = -1;
 static int gogny_phase2_term_total_terms_cached = -1;
 static int gogny_phase2_term_ntx_cached = -1;
@@ -4154,7 +4164,6 @@ static void free_gogny_phase2_term_cache() {
     if (d_gogny_phase2_term_jr_abdc_cached != NULL) cudaFree(d_gogny_phase2_term_jr_abdc_cached);
     if (d_gogny_phase2_term_ir_acbd_cached != NULL) cudaFree(d_gogny_phase2_term_ir_acbd_cached);
     if (d_gogny_phase2_term_jr_acbd_cached != NULL) cudaFree(d_gogny_phase2_term_jr_acbd_cached);
-    if (d_gogny_phase2_term_flags_cached != NULL) cudaFree(d_gogny_phase2_term_flags_cached);
     d_gogny_phase2_term_offsets_cached = NULL;
     d_gogny_phase2_term_zbase_cached = NULL;
     d_gogny_phase2_term_ir_abcd_cached = NULL;
@@ -4163,7 +4172,6 @@ static void free_gogny_phase2_term_cache() {
     d_gogny_phase2_term_jr_abdc_cached = NULL;
     d_gogny_phase2_term_ir_acbd_cached = NULL;
     d_gogny_phase2_term_jr_acbd_cached = NULL;
-    d_gogny_phase2_term_flags_cached = NULL;
     gogny_phase2_term_total_active_cached = -1;
     gogny_phase2_term_total_terms_cached = -1;
     gogny_phase2_term_ntx_cached = -1;
@@ -4488,13 +4496,13 @@ __global__ void k_phase2_term_fill(
     const int* d_nr, const int* d_nl, const int* d_ns, const int* d_NBlock,
     const int* d_offsets, int* d_zbase,
     int* d_ir_abcd, int* d_jr_abcd, int* d_ir_abdc, int* d_jr_abdc,
-    int* d_ir_acbd, int* d_jr_acbd, int* d_flags
+    int* d_ir_acbd, int* d_jr_acbd
 ) {
     int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (active_idx >= total_active || d_active_ita == NULL || d_active_itc == NULL ||
         d_offsets == NULL || d_zbase == NULL || d_ir_abcd == NULL || d_jr_abcd == NULL ||
         d_ir_abdc == NULL || d_jr_abdc == NULL || d_ir_acbd == NULL || d_jr_acbd == NULL ||
-        d_flags == NULL) return;
+        d_NBlock == NULL) return;
 
     int ita = d_active_ita[active_idx];
     int itc = d_active_itc[active_idx];
@@ -4577,14 +4585,13 @@ __global__ void k_phase2_term_fill(
                                       (rb + dim_r *
                                       (nld + dim_nl *
                                       (nlb + dim_nl * (ibb - 1)))));
-                        d_zbase[cursor] = zbase;
+                        d_zbase[cursor] = hfb961_pack_zbase_flags(zbase, flags);
                         d_ir_abcd[cursor] = ir_abcd;
                         d_jr_abcd[cursor] = jr_abcd;
                         d_ir_abdc[cursor] = ir_abdc;
                         d_jr_abdc[cursor] = jr_abdc;
                         d_ir_acbd[cursor] = ir_acbd;
                         d_jr_acbd[cursor] = jr_acbd;
-                        d_flags[cursor] = flags;
                         cursor += 1;
                     }
                 }
@@ -4756,7 +4763,6 @@ static int ensure_gogny_phase2_term_cache(
         d_gogny_phase2_term_jr_abdc_cached != NULL &&
         d_gogny_phase2_term_ir_acbd_cached != NULL &&
         d_gogny_phase2_term_jr_acbd_cached != NULL &&
-        d_gogny_phase2_term_flags_cached != NULL &&
         gogny_phase2_term_total_active_cached == total_active &&
         gogny_phase2_term_total_terms_cached > 0 &&
         gogny_phase2_term_ntx_cached == ntx &&
@@ -4858,10 +4864,9 @@ static int ensure_gogny_phase2_term_cache(
         cudaMalloc(&d_gogny_phase2_term_ir_abdc_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
         cudaMalloc(&d_gogny_phase2_term_jr_abdc_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
         cudaMalloc(&d_gogny_phase2_term_ir_acbd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
-        cudaMalloc(&d_gogny_phase2_term_jr_acbd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
-        cudaMalloc(&d_gogny_phase2_term_flags_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess) {
+        cudaMalloc(&d_gogny_phase2_term_jr_acbd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache device allocation failed active=%d terms=%d approx_mib=%10.3f\n",
-               total_active, total_terms, (double)(9LL * terms_alloc * (long long)sizeof(int)) / 1048576.0);
+               total_active, total_terms, (double)(8LL * terms_alloc * (long long)sizeof(int)) / 1048576.0);
         free(h_counts);
         free(h_offsets);
         free_gogny_phase2_term_cache();
@@ -4888,8 +4893,7 @@ static int ensure_gogny_phase2_term_cache(
         d_gogny_phase2_term_zbase_cached,
         d_gogny_phase2_term_ir_abcd_cached, d_gogny_phase2_term_jr_abcd_cached,
         d_gogny_phase2_term_ir_abdc_cached, d_gogny_phase2_term_jr_abdc_cached,
-        d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached,
-        d_gogny_phase2_term_flags_cached);
+        d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached);
     setup_err = cudaDeviceSynchronize();
     if (setup_err != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache fill kernel failed err=%s\n",
@@ -4902,7 +4906,7 @@ static int ensure_gogny_phase2_term_cache(
 
     printf("[HFB959_PHASE2_TERM_CACHE_SETUP] active_pairs=%d total_terms=%d max_terms_per_pair=%d zero_term_pairs=%d approx_mib=%10.3f\n",
            total_active, total_terms, max_terms_per_pair, zero_term_pairs,
-           (double)(9LL * terms_alloc * (long long)sizeof(int) +
+           (double)(8LL * terms_alloc * (long long)sizeof(int) +
                     (long long)(total_active + 1) * (long long)sizeof(int)) / 1048576.0);
     fflush(stdout);
 
@@ -5313,8 +5317,7 @@ void gpu_launch_gogny_kernel(
                     d_gogny_phase2_term_ir_abdc_cached,
                     d_gogny_phase2_term_jr_abdc_cached,
                     d_gogny_phase2_term_ir_acbd_cached,
-                    d_gogny_phase2_term_jr_acbd_cached,
-                    d_gogny_phase2_term_flags_cached);
+                    d_gogny_phase2_term_jr_acbd_cached);
             }
         } else if (use_phase2_compact) {
             if (compact_active_count > 0) {

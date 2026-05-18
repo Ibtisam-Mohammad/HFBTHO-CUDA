@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 23:20 UTC
+Last updated: 2026-05-18 23:24 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S phase2 residency cleanup: HFB-961 compacts the
+accepted HFB-959 term-cache metadata by packing the 3-bit spin/channel flags
+into the cached `zrho` base integer. This removes the separate
+`d_gogny_phase2_term_flags_cached` device array and changes the term-cache
+diagnostic/allocation model from nine per-term `int` arrays to eight. The
+finite-range physics path is unchanged: the same HFB-959 cached terms are
+visited in the same order, and the same current `Zrho`, `rk`, and `ak`
+resident inputs feed the same direct, exchange, and pairing contractions.
+
+Validation: Cr50 compact opt-in stays exact at `62/62`, `energy_diff=0`,
+final-observable diff `0`, and sustained GPU; the small term-cache estimate is
+`5.812 MiB` versus HFB-959 `6.537 MiB`. Sn120 source-default validation stays
+exact at `94/94`, `energy_diff=0`, final-observable diff `6.559731e-10`,
+sustained GPU, and unchanged `H2D/D2H=0.293/0.873 MiB`. The Sn120 cache still
+has `72031` active consumers and `88965100` terms, but the setup estimate
+drops from `3054.649 MiB` to `2715.274 MiB`, and observed peak GPU memory
+drops from `7438 MiB` to `7098 MiB`. This is not a speed promotion:
+elapsed is `191.9 s` versus HFB-959 `192.1 s`, and phase2 is
+`76.413825 s/93x` versus `76.079866 s/93x`. The important negative result is
+HFB-960: a term-cache reduction/order-change path matched total energy but
+failed strict rows at `56/62`, so reductions that alter row/tail behavior must
+remain rejected. Evidence: `metadata/hfb961_phase2_packed_term_cache.json`.
 
 Latest accepted large-D1S phase2 speedup: HFB-959 promotes a compact
 radial/angular term-cache phase2 path by source default inside the existing
