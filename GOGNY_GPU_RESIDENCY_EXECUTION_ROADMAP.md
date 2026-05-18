@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 21:31 UTC
+Last updated: 2026-05-18 21:44 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -114,6 +114,23 @@ worsened to `234.9 s` versus HFB-944 `215.2 s`, and
 `118.345989 s/93x`. The per-point zero test adds global loads and branching
 inside the hottest loop and does not pay for itself. No source changes were
 retained. Evidence: `metadata/hfb948_zero_zrho_skip_rejection.json`.
+
+HFB-950 ALambda residency probe: HFB-950 corrects the HFB-946 ALambda
+large-`kl` one-block experiment so the two-value zero-temperature ALambda solve
+actually reaches the intended strided one-block kernel. The change is retained
+only behind default-off `HFBTHO_HFB950_ALAMBDA_STRIDED_ONEBLOCK=1`; default
+behavior is unchanged, and static five-/four-value ALambda wrappers remain
+strict one-block only. Cr50 small D1S no-Coulomb guard remains exact at
+`62/62`, `energy_diff=0`. Sn120 large D1S remains exact at `94/94`,
+`energy_diff=0`, final-observable diff `1.105036e-09`, sustained GPU, and
+`H2D/D2H=0.018/0.383 MiB`. This is real packet-topology cleanup relative to
+HFB-944 (`D2H` drops from `0.598` to `0.383 MiB`; ALambda changes from
+`hfbdiag.qp_alambda_zero_temp_reduction_packet 2126x/0.227 MiB` to
+`hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet 804x/0.012 MiB`), but it is
+not a speed promotion: elapsed is `216.0 s` versus HFB-944 `215.2 s`, HFBdiag
+host-submit remains `45.202773 s/783x`, and compact phase2 remains the dominant
+device cost at `100.362401 s/93x`. Keep this as validation evidence, not a
+source default. Evidence: `metadata/hfb950_alambda_strided_oneblock_probe.json`.
 
 Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
 phase2 traversal by source default only inside the existing large even-even

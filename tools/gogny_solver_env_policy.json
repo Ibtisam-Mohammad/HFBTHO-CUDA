@@ -71,6 +71,11 @@
       "note": "Default-off same-size HFBdiag syevjBatched validation probe; not publication-promoted unless strict-row and observable evidence is reviewed."
     },
     {
+      "pattern": "^HFBTHO_HFB950_ALAMBDA_STRIDED_ONEBLOCK$",
+      "status": "validation-opt-in",
+      "note": "Default-off large-kl zero-temperature QP ALambda one-block striding probe; must preserve strict rows before any promotion."
+    },
+    {
       "pattern": "^HFBTHO_(HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)|GOGNY_LARGE_(GPU_FIELD_PROMOTED|MIRROR_NONE_PROMOTED))$",
       "status": "promoted-large-limited",
       "note": "HFB-517 large-D1S branch-limited promoted controls; central planner restricts stream8 queue-balanced dispatch to the validated large even-even no-Coulomb envelope."

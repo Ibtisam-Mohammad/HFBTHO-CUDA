@@ -163,6 +163,19 @@ static int qp_oneblock_threads_for_kl(int kl) {
     return 0;
 }
 
+static int hfb950_alambda_strided_oneblock_enabled() {
+    static int initialized = 0;
+    static int enabled = 0;
+    if (!initialized) {
+        const char* env = getenv("HFBTHO_HFB950_ALAMBDA_STRIDED_ONEBLOCK");
+        enabled = (env != nullptr && env[0] != '\0' &&
+                   !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+                     env[0] == 'n' || env[0] == 'N'));
+        initialized = 1;
+    }
+    return enabled;
+}
+
 static bool gpu_transfer_audit_enabled_c() {
     const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
     if (env == nullptr || env[0] == '\0') return false;
@@ -6948,10 +6961,13 @@ extern "C" {
         out_vals[1] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        const int threads = qp_oneblock_threads_for_kl(kl);
+        int threads = qp_oneblock_threads_for_kl(kl);
+        const bool use_strided_oneblock =
+            (threads <= 0 && kl > 1024 && hfb950_alambda_strided_oneblock_enabled());
+        if (use_strided_oneblock) threads = 1024;
         if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
-        if (blocks != 1) return;
+        if (blocks != 1 && !use_strided_oneblock) return;
 
         const size_t count = 2;
         if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
