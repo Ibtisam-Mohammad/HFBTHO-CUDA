@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 02:18 UTC
+Last updated: 2026-05-18 02:41 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest source-level synchronization cleanup: HFB-876 removes the extra
+synchronous device-to-device append from the HFB-874 fused
+`expect.basic_deferred_norm_packet` path. A new
+`k_finalize_expect_basic_deferred_norm_packet` kernel finalizes the ten basic
+expectation partial sums in the same serial partial order and appends the four
+deferred density-normalization sums into the 14-double packet before the
+already-required D2H publication. This preserves the host packet contract and
+removes the prior `cudaMemcpyDeviceToDevice` append from
+`gpu_expect_basic_reductions_with_deferred_norm`.
+
+Validation: focused policy `2/2` passes, full policy `233/233` passes, diff
+hygiene is clean, and the GPU rebuild passes in `0:02.29`. Runtime coverage is
+clean for Cr50 D1S `icou=-5` (`29/29`, final diff `8.981260e-12`), Cr50 D1S
+no-Coulomb (`62/62` near-threshold-tail, final diff `3.195419e-08`), Cr50 D1S
+`icou=-4` (`45/45` near-threshold-tail, final diff `1.0e-6`), Cr50 D1
+no-Coulomb (`24/24`, final diff `8.071765e-12`), and Cr50 D1S finite
+temperature T=3.0 (`29/29`, final diff `0`). Error scans over all HFB-876 runs
+find no CUDA/cuSOLVER/cuBLAS/NaN/fatal/STOP/GPU_WARN markers. Packet timing is
+mixed and dominated by the required D2H synchronization plus surrounding
+asynchronous work, so no wall-time speedup is claimed. HFB-108 remains blocked:
+the dominant repeated `densit.ro_with_norm_sums` or
+`densit.ro_dj_bulk_with_norm_sums` D2H and compact field H2D boundary is
+unchanged. Evidence: `metadata/hfb876_expect_deferred_norm_packet_kernel.json`.
 
 Latest boundary instrumentation update: HFB-872 adds a default-off
 `[HFB872_BOUNDARY_PACKET]` audit for the guarded small-D1S no-Coulomb and

@@ -2479,6 +2479,25 @@ __global__ void k_finalize_expect_scalar_reductions(int nout, int partial_count,
     d_out[(size_t)nout * (size_t)partial_count + (size_t)col] = sum;
 }
 
+__global__ void k_finalize_expect_basic_deferred_norm_packet(int basic_count, int basic_partial_count,
+                                                             int density_partial_count,
+                                                             const double* d_basic_partials,
+                                                             const double* d_density_sums,
+                                                             double* d_packet) {
+    int col = threadIdx.x;
+    if (col < basic_count && basic_partial_count > 0) {
+        const double* partial = d_basic_partials + (size_t)col * (size_t)basic_partial_count;
+        double sum = 0.0;
+        for (int i = 0; i < basic_partial_count; ++i) {
+            sum += partial[i];
+        }
+        d_packet[col] = sum;
+    } else if (col >= basic_count && col < basic_count + 4 && density_partial_count > 0) {
+        d_packet[col] = d_density_sums[(size_t)4 * (size_t)density_partial_count +
+                                       (size_t)(col - basic_count)];
+    }
+}
+
 static bool gpu_expect_finalize_and_copy(const char* label, int nout, int blocks,
                                          double* d_out, double* out_vals,
                                          const char* audit_label = nullptr) {
@@ -5503,26 +5522,15 @@ extern "C" {
             return;
         }
 
-        int finalize_blocks = (basic_count + 127) / 128;
-        if (finalize_blocks < 1) finalize_blocks = 1;
-        k_finalize_expect_scalar_reductions<<<finalize_blocks, 128>>>(basic_count, blocks, d_out, d_out);
+        double* d_packet = d_out + out_offset;
+        k_finalize_expect_basic_deferred_norm_packet<<<1, 128>>>(basic_count, blocks,
+                                                                 density_norm_sums_deferred_blocks,
+                                                                 d_out, d_density_sums_cached, d_packet);
         launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: gpu_expect_basic_reductions_with_deferred_norm finalize failed: %s\n",
+            fprintf(stderr, "CUDA Error: gpu_expect_basic_reductions_with_deferred_norm packet finalize failed: %s\n",
                     cudaGetErrorString(launch_err));
             *status = -4;
-            density_norm_sums_deferred_blocks = 0;
-            density_norm_sums_deferred_valid = false;
-            return;
-        }
-
-        cudaError_t copy_err = cudaMemcpy(d_out + out_offset + basic_count,
-                                          d_density_sums_cached + 4 * density_norm_sums_deferred_blocks,
-                                          4 * sizeof(double), cudaMemcpyDeviceToDevice);
-        if (copy_err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: gpu_expect_basic_reductions_with_deferred_norm D2D append failed: %s\n",
-                    cudaGetErrorString(copy_err));
-            *status = -5;
             density_norm_sums_deferred_blocks = 0;
             density_norm_sums_deferred_valid = false;
             return;
@@ -5532,7 +5540,7 @@ extern "C" {
         double* copy_target = (h_out != nullptr) ? h_out : out_vals;
         const size_t out_bytes = (size_t)packet_count * sizeof(double);
         double copy_start = gpu_audit_seconds_now_c();
-        copy_err = cudaMemcpy(copy_target, d_out + out_offset, out_bytes, cudaMemcpyDeviceToHost);
+        cudaError_t copy_err = cudaMemcpy(copy_target, d_packet, out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_expect_basic_reductions_with_deferred_norm result copy failed: %s\n",
                     cudaGetErrorString(copy_err));

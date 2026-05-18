@@ -1,0 +1,172 @@
+{
+  "id": "HFB-876",
+  "title": "Finalize fused expect/deferred-normalization packet in one kernel",
+  "date_utc": "2026-05-18",
+  "classification": "accepted source-level synchronization-count cleanup; not HFB-108 promotion",
+  "objective": "Remove the synchronous device-to-device cudaMemcpy used by HFB-874 to append deferred density-normalization sums to the already-required basic expectation packet.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "Adds k_finalize_expect_basic_deferred_norm_packet, which finalizes the existing ten basic expectation partial reductions in the same serial partial order and appends the four deferred density-normalization sums from the density-sum cache into the 14-double packet. gpu_expect_basic_reductions_with_deferred_norm now performs one kernel launch followed by the existing D2H packet, instead of a finalizer launch, a synchronous cudaMemcpyDeviceToDevice append, and the D2H packet.",
+    "removed_api_synchronization": "cudaMemcpy(d_out + out_offset + basic_count, d_density_sums_cached + 4 * density_norm_sums_deferred_blocks, 4 * sizeof(double), cudaMemcpyDeviceToDevice)",
+    "unchanged_physics_contract": [
+      "The ten basic expectation scalars use the same partial-sum order as k_finalize_expect_scalar_reductions.",
+      "The four density-normalization sums are still produced by gpu_sum_and_normalize_density_pair_deferred and consumed by complete_densit_gpu_deferred_norm_from_sums.",
+      "The host-visible packet layout remains expect_basic_deferred_packet(1:10) for expectation scalars and (11:14) for density-normalization sums.",
+      "No finite-range field, Broyden, ALambda, density arithmetic, row policy, or final observable logic is changed."
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB876_BUILD wall=%E maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": 0,
+      "wall": "0:02.29",
+      "maxrss_kb": 199040
+    },
+    "policy": {
+      "focused_command": "/usr/bin/time -f 'HFB876_FOCUSED_POLICY wall=%E maxrss=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb774_force_family_deferred_density_norm_publishes_after_expect_sync tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_expect_reduction_wrappers_reuse_scratch_and_avoid_explicit_sync",
+      "focused_status": "2/2 passed",
+      "focused_wall": "0:00.41",
+      "focused_maxrss_kb": 34404,
+      "full_command": "/usr/bin/time -f 'HFB876_FULL_POLICY wall=%E maxrss=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "full_status": "233/233 passed",
+      "full_wall": "0:03.47",
+      "full_maxrss_kb": 26392
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": 0
+    },
+    "marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|cuBLAS|NaN|nan|fatal|Fatal|FATAL|ERROR|Error|STOP|GPU_WARN|fallback_expected\\\\s+true\" audit_runs/hfb876_expect_packet_kernel_icoum5_20260518 audit_runs/hfb876_expect_packet_kernel_nocoul_20260518 audit_runs/hfb876_expect_packet_kernel_icoum4_20260518 audit_runs/hfb876_expect_packet_kernel_d1_20260518 audit_runs/hfb876_expect_packet_kernel_t30_20260518",
+      "matches": 0
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m5",
+      "run_root": "audit_runs/hfb876_expect_packet_kernel_icoum5_20260518",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "baseline_summary": "audit_runs/hfb874_expect_deferred_norm_icoum5_20260518/suite_summary.tsv",
+      "command_wall": "0:08.11",
+      "command_maxrss_kb": 429564,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.1,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0.0,
+      "final_observable_diff": 8.98126e-12,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 68.2,
+      "gpu_mem_mib_min_max": "2771/3709",
+      "h2d_mib": 0.003,
+      "d2h_mib": 0.075,
+      "packet": "D2H expect.basic_deferred_norm_packet 29x/0.003 MiB/0.290834 s",
+      "hfb874_packet_seconds": 0.287526
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run_root": "audit_runs/hfb876_expect_packet_kernel_nocoul_20260518",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "baseline_summary": "audit_runs/hfb874_expect_deferred_norm_nocoul_20260518/suite_summary.tsv",
+      "command_wall": "0:12.34",
+      "command_maxrss_kb": 369296,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.9,
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 89.5,
+      "gpu_mem_mib_min_max": "2771/3591",
+      "h2d_mib": 0.79,
+      "d2h_mib": 0.793,
+      "packet": "D2H expect.basic_deferred_norm_packet 32x/0.003 MiB/0.316145 s",
+      "hfb874_packet_seconds": 0.309142,
+      "dominant_boundaries": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB/0.099999 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB/0.000000 s"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "run_root": "audit_runs/hfb876_expect_packet_kernel_icoum4_20260518",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "baseline_summary": "audit_runs/hfb874_expect_deferred_norm_icoum4_20260518/suite_summary.tsv",
+      "command_wall": "0:10.68",
+      "command_maxrss_kb": 375764,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.8,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "final_observable_diff": 1e-06,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 87.1,
+      "gpu_mem_mib_min_max": "2771/3709",
+      "h2d_mib": 1.01,
+      "d2h_mib": 1.034,
+      "packet": "D2H expect.basic_deferred_norm_packet 25x/0.003 MiB/0.241041 s",
+      "hfb874_packet_seconds": 0.246144,
+      "dominant_boundaries": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB/0.190007 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB/0.000000 s"
+      ]
+    },
+    {
+      "case": "cr50_d1_n08_nocoul",
+      "run_root": "audit_runs/hfb876_expect_packet_kernel_d1_20260518",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "baseline_summary": "audit_runs/hfb874_expect_deferred_norm_d1_20260518/suite_summary.tsv",
+      "command_wall": "0:13.03",
+      "command_maxrss_kb": 359276,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "rows": "24/24",
+      "rows_status": "exact_rows=24",
+      "energy_diff": 0.0,
+      "final_observable_diff": 8.071765e-12,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.5,
+      "gpu_mem_mib_min_max": "2771/2995",
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.039,
+      "packet": "D2H expect.basic_deferred_norm_packet 24x/0.003 MiB/0.230670 s",
+      "hfb874_packet_seconds": 0.234192
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "run_root": "audit_runs/hfb876_expect_packet_kernel_t30_20260518",
+      "reference_root": "audit_runs/hfb816_thermal_cachefill_label_t30_20260517/gpu-audit",
+      "baseline_summary": "audit_runs/hfb875_thermal_syncthreads_control_t30_20260518/suite_summary.tsv",
+      "command_wall": "0:04.39",
+      "command_maxrss_kb": 360148,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.8,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 63.6,
+      "gpu_mem_mib_min_max": "2771/2995",
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.037,
+      "packet": "D2H expect.basic_deferred_norm_packet 29x/0.003 MiB/0.284512 s",
+      "pre_hfb876_control_packet_seconds": 0.282904
+    }
+  ],
+  "decision": "Accept as a narrow synchronization-count cleanup because the extra cudaMemcpyDeviceToDevice append is removed from the source path and all representative deferred-normalization cases preserve CPU/GPU rows and final observables. Do not claim wall-time speedup: packet and GPU-shape timings are mixed and dominated by the required D2H synchronization and surrounding asynchronous work.",
+  "limitations": [
+    "HFB-108 remains blocked by the coherent density mirror, compact local-field upload, and Broyden feedback boundary.",
+    "The dominant D1S no-Coulomb and icou=-4 transfer pairs are unchanged.",
+    "Thermal GPU utilization shape remains sample-sensitive and may appear bursty on short runs."
+  ],
+  "next_steps": [
+    "Return to the D1S density/local-field/Broyden transaction boundary; avoid further scalar packet work unless it removes a synchronization or enables true ownership movement.",
+    "For HFB-108, a valid repair must move density mirror, field pack, Broyden input, and expect ownership coherently or preserve the CPU boundary coherently."
+  ]
+}
