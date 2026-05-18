@@ -195,6 +195,13 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin
 
+        Subroutine gpu_build_d1s_no_pair_tur01_density_packet(nghl, d_scalars, d_ro, d_packet) &
+             Bind(C, Name="gpu_build_d1s_no_pair_tur01_density_packet")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_scalars, d_ro, d_packet
+        End Subroutine gpu_build_d1s_no_pair_tur01_density_packet
+
         Subroutine gpu_d1s_tur0_relation_stats_d2h(nghl, d_packet, d_ro, d_dj, &
              d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
              sigma, ctau0, ctau1, hb0n, hb0p, facecm, crdj0, crdj1, h_stats) &

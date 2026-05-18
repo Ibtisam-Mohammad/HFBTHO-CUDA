@@ -399,6 +399,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb885_small_nocoul_full_device_field_active = finite_range .And. (n00 <= 12) .And. &", solver)
         self.assertEqual(policy_statuses, {"validation-opt-in"})
 
+    def test_hfb919_device_tur01_packet_is_validation_opt_in(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET")
+        }
+
+        self.assertIn("hfb919_small_nocoul_device_tur01_packet_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET", utilities)
+        self.assertIn("hfb919_small_nocoul_device_tur01_packet_active = hfb885_small_nocoul_full_device_field_active", solver)
+        self.assertIn("gpu_state_build_d1s_no_pair_device_tur01_field", solver)
+        self.assertIn("device_small_nocoul_tur01_packet_field", solver)
+        self.assertIn("gpu_build_d1s_no_pair_tur01_density_packet", state)
+        self.assertIn("Bind(C, Name=\"gpu_build_d1s_no_pair_tur01_density_packet\")", bridge)
+        self.assertIn("k_build_d1s_no_pair_tur01_density_packet", field)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_hfb872_boundary_packet_trace_is_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         policy_statuses = {

@@ -450,6 +450,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb885_small_nocoul_full_device_field_initialized = .False.
   Logical, Save :: hfb885_small_nocoul_full_device_field_enabled = .False.
   Integer(ipr), Save :: hfb885_small_nocoul_full_device_field_max_iter = Huge(0_ipr)
+  Logical, Save :: hfb919_small_nocoul_device_tur01_packet_initialized = .False.
+  Logical, Save :: hfb919_small_nocoul_device_tur01_packet_enabled = .False.
   Logical, Save :: hfb886_small_nocoul_field_parity_initialized = .False.
   Logical, Save :: hfb886_small_nocoul_field_parity_enabled = .False.
   Integer(ipr), Save :: hfb886_small_nocoul_field_parity_start = 1_ipr
@@ -4736,6 +4738,29 @@ Contains
          hfb885_small_nocoul_full_device_field_enabled .And. &
          (iteration >= 1_ipr) .And. (iteration <= hfb885_small_nocoul_full_device_field_max_iter)
   End Function hfb885_small_nocoul_full_device_field_in_range
+  !=======================================================================
+  !> Initialize HFB-919 device-built tUr0/tUr1 packet probe.
+  !>
+  !> This keeps HFB-885 default-off and only changes the internal field
+  !> producer: resident ro builds the same compact two-column D1S packet that
+  !> the accepted CPU-boundary path uploads, then the validated device unpack
+  !> forms neutron/proton fields and spin-orbit terms.
+  !=======================================================================
+  Subroutine init_hfb919_small_nocoul_device_tur01_packet()
+    If(hfb919_small_nocoul_device_tur01_packet_initialized) Return
+
+    hfb919_small_nocoul_device_tur01_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET', &
+         hfb919_small_nocoul_device_tur01_packet_enabled)
+    hfb919_small_nocoul_device_tur01_packet_initialized = .True.
+  End Subroutine init_hfb919_small_nocoul_device_tur01_packet
+  !=======================================================================
+  !> True when HFB-885 should use the device-built tUr0/tUr1 packet producer.
+  !=======================================================================
+  Logical Function hfb919_small_nocoul_device_tur01_packet_is_enabled()
+    Call init_hfb919_small_nocoul_device_tur01_packet()
+    hfb919_small_nocoul_device_tur01_packet_is_enabled = hfb919_small_nocoul_device_tur01_packet_enabled
+  End Function hfb919_small_nocoul_device_tur01_packet_is_enabled
   !=======================================================================
   !> Initialize HFB-886 same-input compact-field parity trace.
   !>

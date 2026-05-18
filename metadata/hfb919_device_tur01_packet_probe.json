@@ -1,0 +1,134 @@
+{
+  "id": "HFB-919",
+  "title": "Device-built D1S no-Coulomb tUr0/tUr1 packet probe",
+  "date_utc": "2026-05-18",
+  "classification": "validation-only residency probe; not publication-promoted",
+  "hypothesis": "For the small-D1S no-Coulomb full-residency blocker, preserve the accepted two-column CPU tUr0/tUr1 packet/unpack structure but build that packet on device from resident ro. If strict rows recover, HFB-885 drift was caused by direct compact-field kernel structure; if rows still drift, the blocker is CPU source-boundary/roundoff sensitivity.",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET.",
+    "Added gpu_build_d1s_no_pair_tur01_density_packet() CUDA producer for the D1S density-dependent local-field packet.",
+    "Added gpu_state_build_d1s_no_pair_device_tur01_field(), which builds the two-column packet on device and reuses gpu_unpack_d1s_no_pair_fields_device_spin() with packet_is_iso=1.",
+    "Routed the HFB-885 small no-Coulomb field path to the HFB-919 packet producer when both opt-in switches are enabled.",
+    "Updated environment policy and switch registry coverage."
+  ],
+  "validation": [
+    {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "OK, 237 tests"
+    },
+    {
+      "command": "python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py",
+      "result": "OK, 6 tests"
+    },
+    {
+      "command": "git diff --check",
+      "result": "OK"
+    },
+    {
+      "command": "/usr/bin/time -f 'BUILD_GPU wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "OK; wall=1:19.99; maxrss=675808"
+    }
+  ],
+  "runs": [
+    {
+      "name": "default_off_control",
+      "run_dir": "audit_runs/hfb919_default/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "command": "python3 tools/gpu_serial_run.py --name hfb919-default -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb919_default --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "result": {
+        "status": 0,
+        "elapsed_sec": 10.6,
+        "wall_time": "0:12.85",
+        "energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805
+      }
+    },
+    {
+      "name": "hfb919_full_device_packet",
+      "run_dir": "audit_runs/hfb919_device_tur01/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "command": "python3 tools/gpu_serial_run.py --name hfb919-tur01 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb919_device_tur01 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "result": {
+        "status": 0,
+        "elapsed_sec": 14.2,
+        "wall_time": "0:16.78",
+        "energy": -542.724908,
+        "rows": "76/62",
+        "row_status": "near_threshold_tail",
+        "first_mismatch": 30,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.058,
+        "d2h_mib": 0.082
+      }
+    },
+    {
+      "name": "hfb919_cutoff29",
+      "run_dir": "audit_runs/hfb919_device_tur01_cutoff29/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "command": "python3 tools/gpu_serial_run.py --name hfb919-tur01-cutoff29 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb919_device_tur01_cutoff29 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=29 --env HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "result": {
+        "status": 0,
+        "elapsed_sec": 9.3,
+        "wall_time": "0:13.10",
+        "energy": -542.724908,
+        "rows": "52/62",
+        "row_status": "near_threshold_tail",
+        "first_mismatch": 30,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.082,
+        "d2h_mib": 0.090
+      }
+    },
+    {
+      "name": "hfb919_cutoff1",
+      "run_dir": "audit_runs/hfb919_device_tur01_cutoff1/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "command": "python3 tools/gpu_serial_run.py --name hfb919-tur01-cutoff1 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb919_device_tur01_cutoff1 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=1 --env HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "result": {
+        "status": 0,
+        "elapsed_sec": 9.9,
+        "wall_time": "0:12.79",
+        "energy": -542.724908,
+        "rows": "59/62",
+        "row_status": "near_threshold_tail",
+        "first_mismatch": 30,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.766,
+        "d2h_mib": 0.779
+      }
+    },
+    {
+      "name": "hfb919_same_input_field_parity",
+      "run_dir": "audit_runs/hfb919_device_tur01_parity/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "command": "python3 tools/gpu_serial_run.py --name hfb919-parity -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb919_device_tur01_parity --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1 --env HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY=1 --env HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_START=1 --env HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_END=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "result": {
+        "status": 0,
+        "elapsed_sec": 14.4,
+        "wall_time": "0:17.11",
+        "energy": -542.724908,
+        "rows": "76/62",
+        "row_status": "near_threshold_tail",
+        "h2d_mib": 0.082,
+        "d2h_mib": 0.082,
+        "parity_iter1_max_d_vn": 2.8421709430404007e-14,
+        "parity_iter1_max_d_vp": 2.8421709430404007e-14,
+        "parity_iter1_max_d_vsn": 3.5527136788005009e-15,
+        "parity_iter1_max_d_vsp": 3.5527136788005009e-15,
+        "parity_iter1_max_d_vhbn": 0.0,
+        "parity_iter1_max_d_vhbp": 0.0
+      }
+    }
+  ],
+  "interpretation": [
+    "HFB-919 proves the accepted two-column D1S local-field packet structure can be built and unpacked entirely on device, cutting the dominant first-30 density/field transfer pair from about 0.79/0.80 MiB to about 0.06/0.08 MiB in the full-device probe.",
+    "HFB-919 does not repair strict-row behavior. Full-device rows move to 76/62, cutoff-29 gives 52/62, and even a one-iteration device packet takeover gives 59/62.",
+    "The same-input field parity trace shows only roundoff-scale field differences at iteration 1. Therefore the remaining blocker is nonlinear fixed-point sensitivity to CPU source-boundary/roundoff-level local-field production, not a gross missing D1S term or wrong finite-range physics.",
+    "This path remains validation-only and must not be used for HFB-108 publication promotion unless governance explicitly accepts reviewed near-threshold-tail equivalence with broader repeat evidence."
+  ],
+  "next_steps": [
+    "Do not spend more effort on prefix cutoffs for strict promotion; cutoff tests are rejected again for HFB-919.",
+    "If strict rows remain mandatory, the only local-field route is bitwise/source-equivalent CPU pow/arithmetic emulation on device or retaining the CPU tUr packet boundary.",
+    "For real speed while strict rows remain mandatory, target scalar synchronization and HFBdiag feedback paths that do not perturb the local-field source boundary.",
+    "If near-threshold-tail policy is considered acceptable, run a broader repeat matrix and promotion gate as a policy campaign rather than hiding HFB-919 as a correctness repair."
+  ]
+}

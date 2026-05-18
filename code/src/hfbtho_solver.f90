@@ -15393,6 +15393,7 @@ Contains
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  hfb662_small_nocoul_compact_field_is_enabled, &
                                  hfb885_small_nocoul_full_device_field_in_range, &
+                                 hfb919_small_nocoul_device_tur01_packet_is_enabled, &
                                  hfb886_small_nocoul_field_parity_in_range, &
                                  force_cpu_densit_is_enabled, &
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
@@ -15460,6 +15461,7 @@ Contains
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb885_small_nocoul_full_device_field_active
+    Logical :: hfb919_small_nocoul_device_tur01_packet_active
     Logical :: hfb886_small_nocoul_field_parity_active
     Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
@@ -15470,6 +15472,7 @@ Contains
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Logical, Save :: hfb662_small_nocoul_compact_field_reported = .False.
     Logical, Save :: hfb885_small_nocoul_full_device_field_reported = .False.
+    Logical, Save :: hfb919_small_nocoul_device_tur01_packet_reported = .False.
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
     Real(pr), Allocatable :: trace_ro_save(:,:), trace_tau_save(:,:), trace_dro_save(:,:), trace_dj_save(:,:)
     Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
@@ -15506,12 +15509,14 @@ Contains
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
     hfb885_small_nocoul_full_device_field_active = .False.
+    hfb919_small_nocoul_device_tur01_packet_active = .False.
     hfb886_small_nocoul_field_parity_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
     hfb841_icoum5_tur0_relation_capture_active = .False.
     hfb676_field_rho_power_capture_active = .False.
     If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
     If(iiter <= 1) hfb885_small_nocoul_full_device_field_reported = .False.
+    If(iiter <= 1) hfb919_small_nocoul_device_tur01_packet_reported = .False.
     hfb659_field_tur_capture_active = .False.
     hfb671_field_tur_capture_default_active = .False.
     hfb659_field_tur_ready = .False.
@@ -15725,6 +15730,8 @@ Contains
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb886_small_nocoul_field_parity_active = hfb885_small_nocoul_full_device_field_active .And. &
          hfb886_small_nocoul_field_parity_in_range(iiter)
+    hfb919_small_nocoul_device_tur01_packet_active = hfb885_small_nocoul_full_device_field_active .And. &
+         hfb919_small_nocoul_device_tur01_packet_is_enabled()
     Call set_gogny_small_nocoul_compact_field_runtime_active(hfb662_small_nocoul_compact_field_active)
     Call set_gogny_small_nocoul_compact_field_runtime_active( &
          hfb662_small_nocoul_compact_field_active .Or. hfb885_small_nocoul_full_device_field_active)
@@ -16024,6 +16031,10 @@ Contains
                   d_vhbn_persist, d_vhbp_persist, &
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Else If(hfb919_small_nocoul_device_tur01_packet_active) Then
+             Call gpu_state_build_d1s_no_pair_device_tur01_field(c_nghl, &
+                  Real(hb0n * facECM, C_DOUBLE), Real(hb0p * facECM, C_DOUBLE), &
+                  Real(Crdj(0), C_DOUBLE), Real(Crdj(1), C_DOUBLE))
           Else If(hfb312_d1s_compact_no_pair_field_active) Then
              Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
@@ -16061,6 +16072,8 @@ Contains
 	          gogny_last_field_source_label = 'device_field_kernel'
 	          If(hfb768_force_family_compact_field_active) Then
 	             gogny_last_field_source_label = 'device_force_family_compact_field'
+	          Else If(hfb919_small_nocoul_device_tur01_packet_active) Then
+	             gogny_last_field_source_label = 'device_small_nocoul_tur01_packet_field'
 	          Else If(hfb312_d1s_compact_no_pair_field_active) Then
 	             gogny_last_field_source_label = 'device_d1s_compact_no_pair_field'
 	             If(hfb885_small_nocoul_full_device_field_active) &
@@ -16260,6 +16273,15 @@ Contains
                 Flush(iw)
              End Do
              hfb885_small_nocoul_full_device_field_reported = .True.
+          End If
+          If(hfb919_small_nocoul_device_tur01_packet_active .And. &
+               (.Not. hfb919_small_nocoul_device_tur01_packet_reported)) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET]', &
+                     'iter=', iiter, 'source=resident_density_device_tur01_packet_validated_unpack'
+                Flush(iw)
+             End Do
+             hfb919_small_nocoul_device_tur01_packet_reported = .True.
           End If
        End Block
 	       If(.Not. do_large_gogny_field_shadow) Then

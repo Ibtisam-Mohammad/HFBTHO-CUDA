@@ -10,6 +10,24 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest hard-blocker result: HFB-919 adds a default-off repair probe for the
+small-D1S no-Coulomb full-residency blocker. Instead of using the rejected
+direct compact field kernel alone, it builds the accepted two-column
+`tUr0/tUr1` local-field packet on device from resident `ro`, then reuses the
+validated compact no-pair device unpack. This proves the dominant first-30
+density/field transfer pair can be mechanically removed: the full HFB-919
+probe gives `H2D/D2H=0.058/0.082 MiB` versus the default control
+`0.790/0.805 MiB`. It is not a strict-row repair. Full HFB-919 gives `76/62`,
+cutoff-29 gives `52/62`, and even a one-iteration takeover gives `59/62`,
+all with unchanged final energy and near-threshold-tail classification. The
+HFB-886 same-input parity trace reports only roundoff-scale field differences
+at iteration 1 (`vn/vp=2.84e-14`, `vsn/vsp=3.55e-15`, `vhbn/vhbp=0`), so the
+remaining blocker is nonlinear fixed-point sensitivity to CPU source-boundary
+and roundoff-level local-field production, not a missing D1S term. HFB-919
+therefore remains validation-only; do not promote it for HFB-108 without an
+explicit near-threshold-tail policy campaign. Evidence:
+`metadata/hfb919_device_tur01_packet_probe.json`.
+
 Latest default-safe performance cleanup: HFB-918 stages fused D1S density
 mirror packets through a cached pinned host buffer before copying into the
 existing Fortran mirror. This is physically neutral: device normalization,

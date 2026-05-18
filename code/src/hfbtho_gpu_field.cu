@@ -391,7 +391,55 @@ __global__ void k_field_skyrme_rn_probe(
     d_vSRFIp[ihli] = 0.0; d_vSFIRp[ihli] = 0.0;
 }
 
+__global__ void k_build_d1s_no_pair_tur01_density_packet(
+    int nghl, const double* d_scalars, const double* d_ro, double* d_packet
+) {
+    int ihli = blockIdx.x * blockDim.x + threadIdx.x;
+    if (ihli >= nghl) return;
+
+    double Crho0 = d_scalars[0];
+    double Crho1 = d_scalars[1];
+    double Cdrho0 = d_scalars[2];
+    double Cdrho1 = d_scalars[3];
+    double sigma = d_scalars[13];
+
+    double ro_n = d_ro[ihli];
+    double ro_p = d_ro[nghl + ihli];
+    double RHO_0 = ro_n + ro_p;
+    double RHO_1 = ro_n - ro_p;
+    double eps = 2.2204460492503131e-16;
+    double rho0_sigma = pow(RHO_0, sigma);
+    double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;
+    double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;
+    double Urhorho_0_1 = sigma * Cdrho0 * rho0_sigma / (RHO_0 + eps);
+    double Urhorho_1_1 = sigma * Cdrho1 * rho0_sigma / (RHO_0 + eps);
+
+    double tUr0 = 0.0;
+    double tUr1 = 0.0;
+    tUr0 += 2.0 * Urhorho_0_0 * RHO_0 + Urhorho_0_1 * RHO_0 * RHO_0 + Urhorho_1_1 * RHO_1 * RHO_1;
+    tUr1 += 2.0 * Urhorho_1_0 * RHO_1;
+
+    d_packet[ihli] = tUr0;
+    d_packet[nghl + ihli] = tUr1;
+}
+
 extern "C" {
+    void gpu_build_d1s_no_pair_tur01_density_packet(
+        int nghl, double* d_scalars, double* d_ro, double* d_packet
+    ) {
+        if (nghl <= 0) return;
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        k_build_d1s_no_pair_tur01_density_packet<<<blocks, threads>>>(
+            nghl, d_scalars, d_ro, d_packet
+        );
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            printf("[GPU_ERROR] k_build_d1s_no_pair_tur01_density_packet launch failed: %s\n",
+                   cudaGetErrorString(err));
+        }
+    }
+
     static void gpu_launch_field_skyrme_internal(
         int nghl,
         double* d_scalars, // The 20 constants

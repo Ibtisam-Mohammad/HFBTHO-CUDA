@@ -306,6 +306,11 @@
       "note": "HFB-909 restores fail-closed default behavior for the HFB-885 small-D1S no-Coulomb full-device local-field path. The path removes the early hot-loop CPU density/local-field transaction by setting the density mirror to none and using the compact D1S no-pair device field from resident ro/dj, but it remains non-promotable because it changes the near-threshold fixed-point tail and is slower on the Cr50 preflight. Explicit opt-in is still allowed for residency repair probes; optional MAX_ITER remains a rejected row-boundary probe and must not be used for publication promotion."
     },
     {
+      "pattern": "^HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET$",
+      "status": "validation-opt-in",
+      "note": "HFB-919 default-off HFB-885 repair probe. It builds the same two-column D1S no-Coulomb tUr0/tUr1 local-field packet on device from resident ro and then reuses the validated compact no-pair device unpack, testing whether full residency can preserve the accepted CPU packet/unpack boundary."
+    },
+    {
       "pattern": "^HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "HFB-886 default-off same-input small-D1S no-Coulomb compact-field parity trace. It composes with HFB-885, keeps CPU field authority, and reports resident compact GPU field deltas for vn/vp/vsn/vsp/vhbn/vhbp to locate the first arithmetic divergence producer."

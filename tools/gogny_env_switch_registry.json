@@ -176,6 +176,11 @@
       "owner": "source-validation",
       "note": "Iteration cutoff for HFBTHO_HFB706_SMALL_NOCOUL_TUR0_RELATION_FIELD; used to test whether pre-tail use can keep strict-row parity while reducing the hot-loop field H2D packet."
     },
+    "HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET": {
+      "status": "experimental-opt-in",
+      "owner": "source-validation",
+      "note": "HFB-885 repair probe that builds the accepted two-column D1S no-Coulomb tUr0/tUr1 packet on device from resident ro, then reuses the compact no-pair device unpack to classify whether strict-row drift is source-boundary or direct-kernel arithmetic."
+    },
     "HFBTHO_HFB806_SMALL_NOCOUL_CONVERGED_TUR0_RELATION": {
       "status": "experimental-opt-in",
       "owner": "source-validation",

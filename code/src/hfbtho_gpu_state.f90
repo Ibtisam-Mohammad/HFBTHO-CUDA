@@ -18,6 +18,7 @@ Module HFBTHO_GPU_State
        gpu_unpack_d1s_no_pair_fields_device_spin, &
        gpu_unpack_d1s_no_pair_fields_rho_power_device_spin, &
        gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin, &
+       gpu_build_d1s_no_pair_tur01_density_packet, &
        gpu_d1s_tur0_relation_stats_d2h, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
@@ -1674,6 +1675,50 @@ Contains
     Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair_tur0_relation', 'H2D', &
          Int(c_nghl, i8) * 8_i8, audit_t0)
   End Subroutine gpu_state_sync_d1s_compact_no_pair_tur0_relation_field
+
+  !----------------------------------------------------------------------------
+  ! HFB-919: build the accepted two-column D1S tUr0/tUr1 local-field packet on
+  ! device from resident ro, then reuse the validated compact no-pair unpack.
+  ! This preserves the CPU-boundary packet structure while removing the hot-loop
+  ! density/local-field host transfer for the small no-Coulomb residency probe.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_build_d1s_no_pair_device_tur01_field(c_nghl, vhbn_const, vhbp_const, crdj0, crdj1)
+    Integer(C_INT), Intent(In) :: c_nghl
+    Real(C_DOUBLE), Intent(In) :: vhbn_const, vhbp_const, crdj0, crdj1
+
+    Call gpu_state_ensure_capacity(c_nghl)
+    If(d1s_no_pair_field_bulk_async_pending) Then
+       Call gpu_default_stream_synchronize()
+       d1s_no_pair_field_bulk_async_pending = .False.
+    End If
+    If((.Not. C_Associated(d_field_scalars_persist)) .Or. &
+         (.Not. C_Associated(d_ro_persist)) .Or. &
+         (.Not. C_Associated(d_dj_persist))) Then
+       Write(*,*) '[GPU_FATAL] HFB-919 device tUr01 field requested without resident scalars/ro/dj'
+       Stop
+    End If
+    If(C_Associated(d_d1s_no_pair_field_bulk_persist) .And. d1s_no_pair_field_bulk_cols < 2_C_INT) Then
+       Call gpu_free(d_d1s_no_pair_field_bulk_persist)
+       d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+       d1s_no_pair_field_bulk_cols = 0_C_INT
+    End If
+    If(.Not. C_Associated(d_d1s_no_pair_field_bulk_persist)) &
+       Call gpu_allocate_matrices(c_nghl, 2_C_INT, d_d1s_no_pair_field_bulk_persist)
+    If(C_Associated(d_d1s_no_pair_field_bulk_persist)) d1s_no_pair_field_bulk_cols = 2_C_INT
+
+    Call gpu_build_d1s_no_pair_tur01_density_packet(c_nghl, d_field_scalars_persist, d_ro_persist, &
+         d_d1s_no_pair_field_bulk_persist)
+    Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &
+         d_dj_persist, 1_C_INT, 1_C_INT, crdj0, crdj1, &
+         d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+         d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+         d_vdn_persist, d_vdp_persist, d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, &
+         d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+    If(.Not. d1s_compact_vhb_seeded) Then
+       Call gpu_seed_vhb_constants(c_nghl, vhbn_const, vhbp_const, d_vhbn_persist, d_vhbp_persist)
+       d1s_compact_vhb_seeded = .True.
+    End If
+  End Subroutine gpu_state_build_d1s_no_pair_device_tur01_field
 
   !----------------------------------------------------------------------------
   ! HFB-707: tiny stats readback for the accepted two-column D1S tUr packet
