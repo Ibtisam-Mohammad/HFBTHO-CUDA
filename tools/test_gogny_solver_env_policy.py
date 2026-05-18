@@ -5238,6 +5238,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Abs(al - hfb934_force_family_previous_al)", solver)
         self.assertIn("[HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT]", solver)
 
+    def test_hfb935_d1s_stagnant_norm_shortcut_is_guarded_and_opt_out(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT")
+        }
+
+        self.assertIn("validation-opt-in", policy_statuses)
+        self.assertIn("hfb935_d1s_stagnant_norm_shortcut_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT'",
+            utilities,
+        )
+        self.assertIn("hfb935_d1s_stagnant_norm_shortcut_is_enabled", solver)
+        self.assertIn("zero_temp_static_alambda_noemin_allowed .And. zero_temp_static_alambda_fused_ready", solver)
+        self.assertIn("finite_range .And. (Trim(skyrme) == 'D1S') .And. (icanon == 0)", solver)
+        self.assertIn("(CpV0(it-1) == zero) .And. norm_to_improve .And. (inner(it) >= 5_ipr)", solver)
+        self.assertIn("hfb935_d1s_stagnant_norm_shortcut_candidate = &", solver)
+        self.assertIn("Abs(hfb934_force_family_current_sumnz - hfb934_force_family_previous_sumnz)", solver)
+        self.assertIn("Abs(hfb934_force_family_current_sumnz) <= 1.0e-8_pr", solver)
+        self.assertIn("Abs(al - hfb934_force_family_previous_al)", solver)
+        self.assertIn("[HFB935_D1S_STAGNANT_NORM_SHORTCUT]", solver)
+
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

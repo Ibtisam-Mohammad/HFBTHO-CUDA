@@ -10,6 +10,14 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest rejected D1S shortcut: HFB-935 keeps
+`HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT` default-off after testing a
+small-D1S HFB-823 ALambda norm-loop truncation. Default Cr50 D1S no-Coulomb
+stays at `62/62` near-threshold-tail with `H2D/D2H=0.790/0.805 MiB` and
+`hfb823=930x`; opt-in drops elapsed to `4.4 s` and `hfb823=233x`, but rows
+fail at `26/62`. Do not use this as HFB-108 promotion evidence. Evidence:
+`metadata/hfb935_d1s_stagnant_norm_shortcut_rejection.json`.
+
 Latest accepted force-family speedup: HFB-934 terminates stagnant
 zero-pairing ALambda inner normalization loops in the guarded built-in
 D1/D1p/D1N no-Coulomb source-default path. Cr50 D1/D1p/D1N remain strict-row

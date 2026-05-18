@@ -3264,6 +3264,7 @@ Contains
 	                                           hfb752_force_family_static_alambda_pair_bulk_is_enabled, &
 	                                           hfb772_force_family_zero_pairing_norm_shortcut_is_enabled, &
 	                                           hfb934_force_family_stagnant_norm_shortcut_is_enabled, &
+	                                           hfb935_d1s_stagnant_norm_shortcut_is_enabled, &
 	                                           hfb754_force_family_packet_source_default_is_enabled, &
 	                                           hfb755_force_family_builtin_source_default_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
@@ -3422,6 +3423,7 @@ Contains
 	               hfb776_force_family_final_norm_shortcut_active, &
 	               hfb934_force_family_stagnant_norm_shortcut_active, &
 	               hfb934_force_family_stagnant_norm_shortcut_candidate, &
+	               hfb935_d1s_stagnant_norm_shortcut_candidate, &
 	               gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3675,6 +3677,7 @@ Contains
     hfb776_force_family_final_norm_shortcut_active = .False.
     hfb934_force_family_stagnant_norm_shortcut_active = .False.
     hfb934_force_family_stagnant_norm_shortcut_candidate = .False.
+    hfb935_d1s_stagnant_norm_shortcut_candidate = .False.
     hfb756_force_family_final_rkak_blocks = 0
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Keep fixed-point diagnostics available for the device-capable Gaussian
@@ -9777,6 +9780,38 @@ Contains
 		                        'sumnz_tol=', hfb934_force_family_sumnz_tol, &
 		                        'al_tol=', hfb934_force_family_al_tol, &
 		                        'last_bound=', hfb752_e_ntz, 'next_bound=', hfb752_e_ntz_next
+		                   Call Flush(6)
+		                End If
+		             End If
+		          End If
+		          hfb935_d1s_stagnant_norm_shortcut_candidate = .False.
+		          If(hfb935_d1s_stagnant_norm_shortcut_is_enabled() .And. &
+		               zero_temp_static_alambda_noemin_allowed .And. zero_temp_static_alambda_fused_ready .And. &
+		               finite_range .And. (Trim(skyrme) == 'D1S') .And. (icanon == 0) .And. &
+		               (CpV0(it-1) == zero) .And. norm_to_improve .And. (inner(it) >= 5_ipr)) Then
+		             hfb934_force_family_sumnz_tol = Max(1.0e-12_pr, &
+		                  256.0_pr*Epsilon(one)*Max(one, Max(Abs(hfb934_force_family_current_sumnz), &
+		                  Abs(hfb934_force_family_previous_sumnz))))
+		             hfb934_force_family_al_tol = Max(1.0e-12_pr, &
+		                  256.0_pr*Epsilon(one)*Max(one, Max(Abs(al), Abs(hfb934_force_family_previous_al))))
+		             hfb934_force_family_al_tol = Max(hfb934_force_family_al_tol, 1.0e-8_pr)
+		             hfb935_d1s_stagnant_norm_shortcut_candidate = &
+		                  ((Abs(hfb934_force_family_current_sumnz - hfb934_force_family_previous_sumnz) <= &
+		                  hfb934_force_family_sumnz_tol) .Or. &
+		                  (Abs(hfb934_force_family_current_sumnz) <= 1.0e-8_pr)) .And. &
+		                  (Abs(al - hfb934_force_family_previous_al) <= hfb934_force_family_al_tol)
+		             If(hfb935_d1s_stagnant_norm_shortcut_candidate) Then
+		                sumnz(it) = zero
+		                If(gogny_residency_trace_enabled_local) Then
+		                   Write(*,'(a,4(a,i0,1x),8(a,es24.16,1x))') &
+		                        '[HFB935_D1S_STAGNANT_NORM_SHORTCUT]', &
+		                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+		                        'stagnant_sumnz=', hfb934_force_family_current_sumnz, &
+		                        'prev_sumnz=', hfb934_force_family_previous_sumnz, &
+		                        'al=', al, 'prev_al=', hfb934_force_family_previous_al, &
+		                        'sumnz_tol=', hfb934_force_family_sumnz_tol, &
+		                        'al_tol=', hfb934_force_family_al_tol, &
+		                        'al_ref=', al_ref_hfb, 'sitest=', sitest
 		                   Call Flush(6)
 		                End If
 		             End If

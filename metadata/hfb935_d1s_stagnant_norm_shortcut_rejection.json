@@ -1,0 +1,109 @@
+{
+  "id": "HFB-935",
+  "title": "Reject small-D1S stagnant ALambda norm-loop shortcut",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "48fc1d87c593687010e6c58addc0a6a7d980441b",
+  "classification": "default-off rejected speed probe; not GPU residency promotion",
+  "hypothesis": "The small-D1S HFB-823 zero-temperature ALambda packet repeats many tiny D2H synchronizations. If late inner normalization passes are only numerically refining an already negligible particle-number residual, terminating them could reduce scalar synchronization and maybe shorten the accepted CPU-boundary trajectory without changing physics.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_utilities.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "guard": [
+      "default-off HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT",
+      "zero_temp_static_alambda_noemin_allowed",
+      "zero_temp_static_alambda_fused_ready",
+      "finite_range",
+      "Trim(skyrme) == D1S",
+      "icanon == 0",
+      "CpV0(it-1) == 0",
+      "norm_to_improve",
+      "inner(it) >= 5"
+    ],
+    "candidate_rule": "For the opt-in probe, set sumnz(it)=0 after the HFB-823 packet if consecutive ALambda values are within 1e-8 and either consecutive residuals are stagnant at the existing 1e-12 scale or |sumnz| <= 1e-8.",
+    "default_policy": "validation-opt-in only; source default leaves the accepted HFB-823 path unchanged."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU_HFB935_FINAL wall=%E maxrss=%M' make -C code/src gpu",
+      "status": 0,
+      "wall": "1:23.55",
+      "maxrss_kb": 690284,
+      "warning": "Known CUDA warning only: hfbtho_gpu_kernels.cu variable iz_abdc unused."
+    },
+    "policy": {
+      "focused_command": "/usr/bin/time -f 'HFB935_FOCUSED_POLICY_FINAL wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb935_d1s_stagnant_norm_shortcut_is_guarded_and_opt_out",
+      "focused_status": "1/1 passed",
+      "focused_wall": "0:00.31"
+    },
+    "json": {
+      "command": "/usr/bin/time -f 'HFB935_JSON_POLICY_FINAL wall=%E maxrss=%M' python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "status": 0,
+      "wall": "0:00.03"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": 0
+    },
+    "error_scan": {
+      "command": "rg -in \"cuda error|cusolver|cublas|\\bnan\\b|fatal|segmentation|traceback|fallback_expected\\ttrue|STOP\" audit_runs/hfb935_default_guard audit_runs/hfb935_optin_rejection -g '*.*'",
+      "matches": 0
+    }
+  },
+  "default_guard_run": {
+    "case": "cr50_d1s_n08_nocoul_data",
+    "run_root": "audit_runs/hfb935_default_guard",
+    "command_wall": "0:13.28",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 11.4,
+    "rows": "62/62",
+    "rows_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+    "energy_diff": 0.0,
+    "final_observable_diff": 3.187790e-08,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.790,
+    "d2h_mib": 0.805,
+    "transfer_time_sec": 0.498981,
+    "hfb935_markers": 0,
+    "hfb823_packet": "930x/0.014 MiB/0.066730 s",
+    "dominant_boundaries": [
+      "D2H densit.ro_with_norm_sums 30x/0.733 MiB",
+      "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB"
+    ]
+  },
+  "opt_in_rejection_run": {
+    "case": "cr50_d1s_n08_nocoul_data",
+    "run_root": "audit_runs/hfb935_optin_rejection",
+    "env": "HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT=1",
+    "command_wall": "0:06.05",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 4.4,
+    "rows": "26/62",
+    "rows_status": "rows_mismatch:current=26,reference=62",
+    "energy_diff": 0.0,
+    "final_observable_diff": 9.999999e-07,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.668,
+    "d2h_mib": 0.652,
+    "transfer_time_sec": 0.160922,
+    "hfb935_markers": 9,
+    "hfb823_packet": "233x/0.004 MiB/0.041605 s",
+    "density_field_pair": "30x -> 25x because the fixed-point trajectory exits earlier",
+    "interpretation": "The speed gain is caused by changing the fixed-point trajectory, not by a row-safe scalar publication cleanup."
+  },
+  "decision": {
+    "accepted": false,
+    "reason": "The opt-in shortcut reduces HFB-823 scalar synchronizations and wall time, but it changes the accepted D1S no-Coulomb fixed-point row trajectory from 62/62 near-threshold-tail to 26/62. This is not publication-grade correctness.",
+    "default_action": "Keep HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT default-off and validation-opt-in. Do not use this result as GPU residency evidence.",
+    "physics_interpretation": "The repeated HFB-823 inner normalization passes are part of the row-sensitive D1S fixed-point trajectory. Short-circuiting them before the baseline norm loop is complete has the same character as prior D1S source-authority shortcuts: faster, lower transfer, but not row-safe."
+  },
+  "next_steps": [
+    "Do not promote D1S ALambda-loop truncation as an HFB-108 repair.",
+    "Continue HFB-108 work at the coherent density/local-field/Broyden fixed-point transaction boundary instead of scalar-loop cutoffs.",
+    "If a near-threshold-tail publication policy is ever considered, HFB-935 can be one candidate input, but it currently fails strict row comparison and final-observable tolerance."
+  ]
+}

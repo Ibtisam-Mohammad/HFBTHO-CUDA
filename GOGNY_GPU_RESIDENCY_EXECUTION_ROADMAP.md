@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 15:46 UTC
+Last updated: 2026-05-18 16:06 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest rejected D1S speed probe: HFB-935 tests whether the hot small-D1S
+HFB-823 zero-temperature ALambda packet sequence can be shortened by
+terminating stagnant late inner normalization passes. The source switch is
+kept default-off and validation-only:
+`HFBTHO_HFB935_D1S_STAGNANT_NORM_SHORTCUT=1`. The default guard remains
+unchanged at Cr50 D1S no-Coulomb `62/62` near-threshold-tail,
+`energy_diff=0`, `H2D/D2H=0.790/0.805 MiB`, and
+`hfb823=930x`. The opt-in speed probe is faster (`11.4 -> 4.4 s`) and lowers
+HFB-823 packets (`930 -> 233`) plus the density/field pair (`30x -> 25x`),
+but it is rejected because rows change to `26/62` and final-observable diff
+reaches the `1e-6` boundary. This confirms the repeated HFB-823 inner norm
+passes are part of the row-sensitive D1S fixed-point trajectory; do not
+promote scalar-loop truncation as an HFB-108 repair. Evidence:
+`metadata/hfb935_d1s_stagnant_norm_shortcut_rejection.json`.
 
 Latest force-family performance cleanup: HFB-934 terminates redundant
 non-D1S force-family zero-pairing inner normalization passes after the resident
