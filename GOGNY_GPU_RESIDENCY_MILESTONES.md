@@ -43,6 +43,20 @@ Gaussian lanes. Do not repeat isolated block-y/warp-packed compact launch
 packing; the next phase2 path needs structural radial-topology or output-owner
 work. Evidence: `metadata/hfb952_phase2_warppack_rejection.json`.
 
+Latest rejected phase2 inner-loop probe: HFB-953 tested and reverted a
+default-off radial-index warp-shuffle path where lane 0 computed the six
+`dev_rindex` results for each D1S no-Coulomb compact phase2 term and
+broadcast them to lane 1. This also stayed physically clean: Cr50 no-Coulomb
+remained `62/62`, and Sn120 remained `94/94`, `energy_diff=0`, sustained GPU,
+and `H2D/D2H=0.018/0.598 MiB`. Performance failed: Sn120 elapsed worsened from
+HFB-944 `215.2 s` to `225.4 s`, and
+`hfb318_gogny_phase2_gamma_device` worsened from `100.421794 s/93x` to
+`108.576980 s/93x`. Interpretation: shuffle/branch/register cost exceeds the
+duplicated two-Gaussian radial-index work. Do not retry simple lane-sharing;
+the remaining phase2 route must change radial topology/data layout or field
+ownership more deeply. Evidence:
+`metadata/hfb953_phase2_rindex_shuffle_rejection.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes Gogny phase2 compact
 active-consumer traversal inside the existing large even-even D1S no-Coulomb
 promoted envelope and skips z-pairs with no phase2 consumers. This is not a
