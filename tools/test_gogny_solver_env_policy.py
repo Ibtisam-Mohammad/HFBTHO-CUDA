@@ -582,10 +582,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         small_tail_body = solver.split("hfb471_small_nocoul_field_takeover_active = &", 1)[1].split(
             "hfb662_small_nocoul_compact_field_active", 1
         )[0]
+        gamdel_large_body = solver.split("gamdel_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range", 1)[1].split(
+            "gamdel_large_hfbdiag_enabled_local", 1
+        )[0]
+        gamdel_thermal_body = solver.split("thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature", 1)[1].split(
+            "icou2_broyden_device_gamma_active", 1
+        )[0]
+        gamdel_broyden_body = solver.split("allow_gogny_gpu_broyden = finite_range .And. gogny_gpu_broyden_is_enabled()", 1)[1].split(
+            "If(finite_range .And. allow_gogny_gpu_broyden) Then", 1
+        )[0]
 
         self.assertIn("(.Not. force_cpu_densit_is_enabled())", large_field_body)
         self.assertIn("(.Not. force_cpu_densit_is_enabled())", thermal_field_body)
         self.assertIn("(.Not. force_cpu_densit_is_enabled())", small_tail_body)
+        self.assertIn("(.Not. force_cpu_densit_is_enabled())", gamdel_large_body)
+        self.assertIn("(.Not. force_cpu_densit_is_enabled())", gamdel_thermal_body)
+        self.assertIn("(.Not. force_cpu_densit_is_enabled())", gamdel_broyden_body)
 
     def test_hfb842_icoum5_full_device_field_is_source_default_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

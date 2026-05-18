@@ -8,9 +8,25 @@ This file is retained as the previous concise tracker. New state changes should
 be summarized in the execution roadmap and backed by `metadata/hfbNNN_*.json`
 evidence.
 
-Last updated: 2026-05-17
+Last updated: 2026-05-18
 
-Latest D1S source-level update: HFB-860 extends the existing zero-temperature
+Latest D1S source-level update: HFB-861 extends the HFB-860 force-CPU safety
+repair into the later `gamdel` feedback stage. The large-D1S no-Coulomb
+`gamdel` source-default predicate, thermal Gogny device-residency predicate,
+and final `allow_gogny_gpu_broyden` gate now reject
+`HFBTHO_FORCE_CPU_DENSIT=1`, so explicit CPU/reference runs do not leak back
+into GPU field-feedback or Broyden ownership after density/field construction
+has been forced CPU-owned. Validation passes: targeted guard test `1/1`,
+rebuild `0:38.07`, full policy `230/230`, hygiene `43/43`, JSON evidence, and
+`git diff --check`. Cr50 finite-temperature CPU-mode guard smoke exits cleanly
+with zero transfers; Cr50 D1S `icou=-4` remains `45/45` with
+`H2D/D2H=1.014/1.039 MiB`; Pb208 exact Coulomb remains exact `39/39` with
+`H2D/D2H=1.248/1.203 MiB`. A start-31 HFB858 tail-gamma probe is row-safe but
+does not reduce packet count, so it is not promoted. HFB-108 remains blocked by
+the unchanged repeated density/field boundary. Evidence:
+`metadata/hfb861_gamdel_force_cpu_guard.json`.
+
+Previous D1S source-level update: HFB-860 extends the existing zero-temperature
 QP static/ALambda one-block scalar packet selector from `kl <= 512` to
 `kl <= 1024` and adds the missing `force_cpu_densit` guard to source-default
 large, thermal, and small-tail D1S GPU field takeovers. This keeps CPU/reference

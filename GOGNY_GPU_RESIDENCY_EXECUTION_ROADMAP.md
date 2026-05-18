@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-17 23:45 UTC
+Last updated: 2026-05-18 00:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-860 extends the same zero-temperature
+Latest D1S source-level update: HFB-861 closes the remaining
+`HFBTHO_FORCE_CPU_DENSIT=1` ownership leak in the later `gamdel` feedback
+stage. The earlier HFB-860 guard blocked source-default GPU field launch, but
+the large-D1S no-Coulomb `gamdel` source-default predicate, the thermal Gogny
+device-residency predicate, and the final `allow_gogny_gpu_broyden` gate still
+needed explicit force-CPU rejection. HFB-861 adds those guards and extends the
+policy test to check the `gamdel` bodies directly. Validation: targeted guard
+test passes `1/1`, GPU rebuild passes in `0:38.07` with max RSS `690444 KB`,
+full policy passes `230/230`, validation/registry/planner hygiene passes
+`43/43`, JSON evidence validates, and `git diff --check` is clean. Runtime
+evidence: the Cr50 finite-temperature CPU-mode smoke run exits cleanly with
+zero transfers, Cr50 D1S `icou=-4` remains `45/45` with energy diff `0`,
+final-observable diff `1.0e-6`, sustained GPU, and `H2D/D2H=1.014/1.039 MiB`;
+Pb208 exact Coulomb remains exact at `39/39` with energy diff `0`,
+final-observable diff `1.409717e-11`, sustained GPU, and
+`H2D/D2H=1.248/1.203 MiB`. A start-31 HFB-858 tail-gamma probe was row-safe but
+left `broyden.beta_work_dot_packet` unchanged at `30x/0.007 MiB`, so it is not
+promoted. HFB-108 remains blocked because the dominant repeated
+`D2H:densit.ro_dj_bulk_with_norm_sums` and
+`H2D:state.field_arrays_d1s_compact_no_pair_bulk` boundary is unchanged.
+Evidence: `metadata/hfb861_gamdel_force_cpu_guard.json`.
+
+Previous D1S source-level update: HFB-860 extends the same zero-temperature
 one-block QP static/ALambda scalar path from `kl <= 512` to `kl <= 1024` and
 repairs the large/thermal/small-tail D1S field gate so
 `HFBTHO_FORCE_CPU_DENSIT=1` prevents source-default GPU field launch. This is a

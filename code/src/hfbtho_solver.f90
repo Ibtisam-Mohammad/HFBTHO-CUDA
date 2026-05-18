@@ -17292,7 +17292,7 @@ Contains
     gamdel_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
-         (.Not. wel_file_read_attempted)
+         (.Not. force_cpu_densit_is_enabled()) .And. (.Not. wel_file_read_attempted) .And. (debug_solver < 2)
     gamdel_large_hfbdiag_enabled_local = hfbdiag_gpu_large_is_enabled() .Or. gamdel_large_d1s_nocoul_source_default
     large_nocoul_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature) .And. &
          gamdel_large_hfbdiag_enabled_local .And. gogny_gpu_broyden_is_enabled() .And. &
@@ -17306,7 +17306,8 @@ Contains
          thermal_hfbdiag_gpu_is_enabled() .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
-         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. force_cpu_densit_is_enabled())
     icou2_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature) .And. &
          hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled() .And. &
          (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == 2) .And. &
@@ -20042,7 +20043,8 @@ Contains
             (.Not. used_cpu_pack_fallback) .And. hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. gamdel_large_hfbdiag_enabled_local) .And. &
             ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
             (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
-            (.Not. Any(nkblo_INI /= 0)) .And. gpu_state_brin_is_ready()
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+            gpu_state_brin_is_ready()
 
        If(finite_range .And. allow_gogny_gpu_broyden) Then
           If(hfb661_d1s_pre_broyden_sync_is_enabled() .And. hfb659_field_tur_ready) Then
