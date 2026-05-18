@@ -151,6 +151,16 @@
       "note": "Opt-out for the HFB-959 large-D1S no-Coulomb phase2 term-cache source default; restores HFB-943 compact phase2 for fallback timing comparisons."
     },
     {
+      "pattern": "^HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK$",
+      "status": "validation-opt-in",
+      "note": "Default-off post-HFB959/HFB961 lane-packing probe for the D1S no-Coulomb phase2 term-cache kernel; must not be emitted by campaign profiles without strict-row and timing evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for the HFB-962 large-D1S no-Coulomb phase2 term-cache lane-pack source default; restores HFB-961 packed scalar term-cache traversal for fallback timing comparisons."
+    },
+    {
       "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",
       "status": "rejected-no-go",
       "note": "HFB-311 naive Coulomb-Gaussian expect takeover removed hot-loop density D2H but produced wrong physics; never campaign-emit."

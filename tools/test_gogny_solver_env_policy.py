@@ -2350,6 +2350,37 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb961_unpack_flags", kernels)
         self.assertNotIn("d_gogny_phase2_term_flags_cached", kernels)
 
+    def test_gogny_phase2_termcache_lanepack_probe_is_default_off(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split("static int hfb962_phase2_termcache_lanepack_enabled()", 1)[1].split(
+            "static int hfb962_large_phase2_termcache_lanepack_enabled", 1
+        )[0]
+        promoted_helper = kernels.split("static int hfb962_large_phase2_termcache_lanepack_enabled()", 1)[1].split(
+            "static int hfb329_phase2_compact_enabled", 1
+        )[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK")}
+        self.assertEqual(statuses, {"validation-opt-in"})
+        disable_statuses = {
+            entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK_DISABLE")
+        }
+        self.assertEqual(disable_statuses, {"production-or-runner-mode"})
+        self.assertIn("HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK", helper)
+        self.assertIn("hfb962_phase2_termcache_lanepack_env_enabled = (env != NULL", helper)
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", promoted_helper)
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", promoted_helper)
+        self.assertIn("HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK_DISABLE", promoted_helper)
+        self.assertIn("field_requested && promoted_requested && !disabled", promoted_helper)
+        self.assertIn("use_large_promoted_phase2_termcache_lanepack", launch)
+        self.assertIn("use_phase2_term_cache &&", launch)
+        self.assertIn("hfb962_phase2_termcache_lanepack_enabled() ||", launch)
+        self.assertIn("use_large_promoted_phase2_termcache_lanepack) &&", launch)
+        self.assertIn("n_g == 2 && n_g_all == 2", launch)
+        self.assertIn("k_phase2_gamma_termcache_lanepack<<<", launch)
+        self.assertIn("blockIdx.x * (blockDim.x / 2) + (lane >> 1)", kernels)
+
     def test_compact_gogny_skips_empty_z_pairs_without_trace_shadow(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(

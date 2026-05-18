@@ -10,6 +10,25 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest accepted large-D1S finite-range phase2 speedup: HFB-962 promotes a
+post-HFB-959/HFB-961 term-cache lane-pack kernel by source default only inside
+the existing large even-even D1S no-Coulomb promoted field envelope. The kernel
+maps one warp to sixteen active compact `(ita,itc)` consumers times the two D1S
+Gaussian lanes, while preserving the per-consumer/per-Gaussian cached-term
+order and the same direct/exchange/pairing formulas. Small Cr50 opt-in is
+physics-clean (`62/62`) but slower (`phase2 0.475931 -> 0.695389 s`), so small
+cases remain off by default. Sn120 source-default validation, without explicit
+HFB-962 env, stays exact at `94/94`, `energy_diff=0`, final-observable diff
+`2.978595e-10`, sustained GPU, `H2D/D2H=0.293/0.873 MiB`, and peak GPU memory
+`7098 MiB`. Versus HFB-961, elapsed improves from `191.9 s` to `181.8 s`,
+`gamdel_gogny` from `113.691 s/93x` to `102.972 s/93x`, and
+`hfb318_gogny_phase2_gamma_device` from `76.413825 s/93x` to
+`66.284792 s/93x`. The opt-out
+`HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK_DISABLE=1` restores the HFB-961 class:
+Sn120 remains exact at `94/94`, elapsed `193.5 s`, and phase2
+`76.414768 s/93x`. Evidence:
+`metadata/hfb962_phase2_termcache_lanepack_promotion.json`.
+
 Latest accepted large-D1S finite-range memory cleanup: HFB-961 packs the
 HFB-959 per-term spin/channel flags into the cached `zrho` base integer,
 removing one per-term device `int` array while preserving the same term order

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 23:24 UTC
+Last updated: 2026-05-18 23:39 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,33 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S phase2 speedup: HFB-962 promotes a lane-packed
+term-cache phase2 kernel by source default inside the same guarded large
+D1S no-Coulomb HFB-959/HFB-961 envelope. The implementation is deliberately
+not a new physics path: it uses the same packed term metadata, current
+resident `Zrho`, `rk`, and `ak`, and the same Gogny direct/exchange/pairing
+contractions. The scheduling change is that one warp now covers sixteen active
+compact consumers and the two D1S Gaussian lanes, instead of launching a warp
+where only the two Gaussian lanes do useful work for one consumer. Per-consumer
+term order is preserved. `HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK_DISABLE=1`
+restores the HFB-961 scalar term-cache traversal for fallback timing.
+
+Validation: Cr50 explicit opt-in stays exact at `62/62`, `energy_diff=0`, and
+final-observable diff `0`, but is slower in the small phase2 bucket
+(`0.475931 -> 0.695389 s`), so small cases are not source-default. Sn120
+large opt-in stays exact at `94/94`, `energy_diff=0`, final-observable diff
+`5.336460e-10`, sustained GPU, and drops elapsed to `181.5 s`. The promoted
+source-default Sn120 run, without explicit HFB-962 env, also stays exact at
+`94/94`, `energy_diff=0`, final-observable diff `2.978595e-10`, sustained GPU,
+and unchanged `H2D/D2H=0.293/0.873 MiB`. Versus HFB-961, elapsed improves from
+`191.9 s` to `181.8 s`, `gamdel_gogny` from `113.691 s/93x` to
+`102.972 s/93x`, `hfb318_gogny_device_path` from `88.650516 s/93x` to
+`78.500309 s/93x`, and `hfb318_gogny_phase2_gamma_device` from
+`76.413825 s/93x` to `66.284792 s/93x`. The opt-out control remains exact at
+`94/94` and returns to HFB-961 timing (`193.5 s` elapsed,
+`76.414768 s/93x` phase2). Evidence:
+`metadata/hfb962_phase2_termcache_lanepack_promotion.json`.
 
 Latest accepted large-D1S phase2 residency cleanup: HFB-961 compacts the
 accepted HFB-959 term-cache metadata by packing the 3-bit spin/channel flags
