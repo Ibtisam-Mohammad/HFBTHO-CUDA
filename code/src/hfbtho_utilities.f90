@@ -5323,12 +5323,13 @@ Contains
     Call load_rkak_golden_logical_env('HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT', &
          hfb336_requested)
     hfb336_coulgauss_icoum4_resident_enabled = hfb336_requested .And. &
-         (.Not. hfb556_coulgauss_tail_cpu_is_enabled())
+         ((.Not. hfb556_coulgauss_tail_cpu_is_enabled()) .Or. &
+         hfb604_d1s_unsafe_early_tail_ok_is_enabled())
     If(hfb336_requested .And. (.Not. hfb336_coulgauss_icoum4_resident_enabled)) Then
        Write(*,'(a)') '[HFB879_HFB336_TAIL_GUARD] ' // &
             'HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT is ignored while the HFB556 CPU-tail boundary is active.'
        Write(*,'(a)') '[HFB879_HFB336_TAIL_GUARD] ' // &
-            'Set HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=-1 only for validation-only full-resident probes.'
+            'Set HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=-1 for full-resident probes, or HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1 for delayed-tail classification.'
        Call Flush(6)
     End If
     hfb336_coulgauss_icoum4_resident_initialized = .True.

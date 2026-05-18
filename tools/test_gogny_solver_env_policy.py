@@ -1447,8 +1447,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             utilities,
         )
         self.assertIn("(.Not. hfb556_coulgauss_tail_cpu_is_enabled())", utilities)
+        self.assertIn("hfb604_d1s_unsafe_early_tail_ok_is_enabled())", utilities)
         self.assertIn("[HFB879_HFB336_TAIL_GUARD]", utilities)
-        self.assertTrue(any("fail-closes while the HFB556 CPU-tail boundary is active" in note for note in policy_notes))
+        self.assertTrue(
+            any(
+                "fail-closes while the HFB556 CPU-tail boundary is active unless HFB604 unsafe-tail classification is explicitly enabled"
+                in note
+                for note in policy_notes
+            )
+        )
 
     def test_hfb509_icoum4_rkak_cpu_arith_probe_is_opt_in(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

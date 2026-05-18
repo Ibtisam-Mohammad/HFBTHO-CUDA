@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 03:36 UTC
+Last updated: 2026-05-18 03:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest classification-only source update: HFB-880 allows the HFB336 compound
+`icou=-4` path to compose with a delayed HFB556 CPU-tail boundary only when the
+existing unsafe classification flag `HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK=1`
+is explicitly set. Production behavior remains fail-closed: without that flag,
+an HFB336 request while the HFB556 CPU-tail boundary is active still returns to
+the validated source-default hybrid path. The delayed-tail sweep is rejected as
+a performance route. Tail starts `25`, `24`, and `23` reduce transfer to
+`H2D/D2H=0.335/0.399`, `0.383/0.447`, and `0.432/0.497 MiB`, respectively, but
+they produce `42/45`, `42/45`, and `43/45` rows. Tail start `22` worsens the
+trajectory to `83/45` rows. The current-source HFB596 min-31 reprobe also
+remains row rejected at `53/45`. This closes delayed CPU-tail tuning as a
+promotion path: the next promotable speedup must move the upstream
+density/local-field/Broyden producer ownership coherently to the GPU rather
+than tuning where the CPU boundary resumes. Evidence:
+`metadata/hfb880_hfb336_delayed_tail_rejection.json`.
 
 Latest source-level guard: HFB-879 prevents the default-off HFB336
 `icou=-4` full-resident compound probe from silently composing with the

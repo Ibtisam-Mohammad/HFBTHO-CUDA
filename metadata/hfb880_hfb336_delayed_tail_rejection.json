@@ -1,0 +1,173 @@
+{
+  "id": "HFB-880",
+  "title": "Classify HFB336 delayed CPU-tail composition as rejected for D1S icou=-4",
+  "date_utc": "2026-05-18T03:58:00Z",
+  "physics_requirement": "A lower-transfer HFB336 Coulomb-Gaussian compound path is not publication-promotable unless it preserves the CPU reference fixed-point trajectory, including strict row/tail behavior. Matching final scalar observables alone is insufficient for HFBTHO publication evidence.",
+  "source_change": {
+    "file": "code/src/hfbtho_utilities.f90",
+    "change": "The HFB336 compound residency guard still fail-closes by default while the HFB556 CPU-tail boundary is active, but permits deliberate delayed-tail classification only when the existing HFBTHO_HFB604_D1S_UNSAFE_EARLY_TAIL_OK validation flag is explicitly enabled.",
+    "default_behavior": "Unchanged production default: HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 is ignored while the HFB556 CPU-tail boundary is active unless the unsafe classification flag is set.",
+    "classification_only": true
+  },
+  "negative_evidence": {
+    "hfb336_tail25_with_hfb604_unsafe": {
+      "run_root": "audit_runs/hfb880_hfb336_tail25_icoum4_20260518",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 7.9,
+      "wall": "0:07.95",
+      "maxrss_kb": 377796,
+      "energy_diff": 0.0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 80.0,
+      "h2d_mib": 0.335,
+      "d2h_mib": 0.399,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:0.3MiB/6x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.3MiB/6x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "interpretation": "Lower transfer than source default, but row count is not reference-equivalent."
+    },
+    "hfb336_tail24_with_hfb604_unsafe": {
+      "run_root": "audit_runs/hfb880_hfb336_tail24_icoum4_20260518",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 8.8,
+      "wall": "0:11.20",
+      "maxrss_kb": 374192,
+      "energy_diff": 0.0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 86.2,
+      "h2d_mib": 0.383,
+      "d2h_mib": 0.447,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:0.3MiB/7x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.3MiB/7x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "interpretation": "Still row rejected while reintroducing more CPU-boundary transfers."
+    },
+    "hfb336_tail23_with_hfb604_unsafe": {
+      "run_root": "audit_runs/hfb880_hfb336_tail23_icoum4_20260518",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "43/45",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 8.0,
+      "wall": "0:08.43",
+      "maxrss_kb": 377936,
+      "energy_diff": 0.0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 89.3,
+      "h2d_mib": 0.432,
+      "d2h_mib": 0.497,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:0.4MiB/8x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.4MiB/8x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "interpretation": "Closest row count in this sweep, but still not strict-row promotable."
+    },
+    "hfb336_tail22_with_hfb604_unsafe": {
+      "run_root": "audit_runs/hfb880_hfb336_tail22_icoum4_20260518",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "83/45",
+      "row_status": "rows_mismatch",
+      "elapsed_sec": 16.9,
+      "wall": "0:18.46",
+      "maxrss_kb": 375664,
+      "energy_diff": 0.0,
+      "final_observable_diff": "9.999999e-07",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 93.1,
+      "h2d_mib": 0.481,
+      "d2h_mib": 0.569,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:0.4MiB/9x",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.4MiB/9x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ],
+      "interpretation": "Earlier rejoin is dynamically worse and cannot be used as a rescue boundary."
+    },
+    "hfb596_min31_reprobe_current_source": {
+      "run_root": "audit_runs/hfb880_min31_reprobe_icoum4_20260518",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "53/45",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 11.8,
+      "wall": "0:13.49",
+      "maxrss_kb": 377168,
+      "final_observable_diff": "9.999999e-07",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 90.0,
+      "h2d_mib": 0.961,
+      "d2h_mib": 0.991,
+      "interpretation": "The older residual-tail-min-31 hypothesis remains rejected on current source."
+    }
+  },
+  "production_guard_regression": {
+    "run_root": "audit_runs/hfb880_guard_default_recheck_icoum4_20260518",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "rows": "45/45",
+    "row_status": "near_threshold_tail",
+    "elapsed_sec": 8.6,
+    "wall": "0:10.47",
+    "maxrss_kb": 375904,
+    "energy_diff": 0.0,
+    "final_observable_diff": "1.000000e-06",
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 83.3,
+    "h2d_mib": 1.010,
+    "d2h_mib": 1.035,
+    "interpretation": "The HFB879 production fail-closed guard remains intact when HFB604 unsafe classification is not enabled."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB880_DELAYED_TAIL_REBUILD wall=%E maxrss=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall": "1:12.18",
+      "maxrss_kb": 673728,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    "tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb879_hfb336_compound_fails_closed_with_cpu_tail_boundary",
+        "result": "1 passed"
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB880_POLICY_FULL wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "234 passed",
+        "wall": "0:03.11",
+        "maxrss_kb": 26040
+      },
+      {
+        "command": "python3 -m json.tool metadata/hfb880_hfb336_delayed_tail_rejection.json",
+        "result": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|cuBLAS|NaN|fatal|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|segmentation|ended_marker_missing\" audit_runs/hfb880_hfb336_tail25_icoum4_20260518 audit_runs/hfb880_hfb336_tail24_icoum4_20260518 audit_runs/hfb880_hfb336_tail23_icoum4_20260518 audit_runs/hfb880_hfb336_tail22_icoum4_20260518 audit_runs/hfb880_guard_default_recheck_icoum4_20260518 audit_runs/hfb880_min31_reprobe_icoum4_20260518",
+      "result": "no matches"
+    }
+  },
+  "classification": {
+    "accepted_progress": "Small source-level validation control: HFB604 unsafe classification can deliberately expose HFB336 plus delayed-tail behavior without weakening source-default fail-closed production behavior.",
+    "rejected_as_speedup": "Tail starts 22-25 are not promotable despite lower H2D/D2H because strict row/tail behavior differs from the CPU reference.",
+    "next_blocker": "The remaining HFB-108 blocker is not tail-cutoff tuning. It is a coherent device-owned density/local-field/Broyden producer path that preserves the fixed-point trajectory."
+  }
+}
