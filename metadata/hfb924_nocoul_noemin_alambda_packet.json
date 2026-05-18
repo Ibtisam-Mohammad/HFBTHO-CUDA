@@ -1,0 +1,139 @@
+{
+  "id": "HFB-924",
+  "title": "Promote no-Coul final-min ALambda to no-emin scalar packet",
+  "date_utc": "2026-05-18",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "description": "Include the existing small_final_nocoul_min_packet_default_chain guard in zero_temp_static_alambda_noemin_allowed so accepted no-Coul final-min static ALambda reductions use the two-double no-emin packet instead of the four-double noalnorm packet."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "description": "Add static policy assertions that the no-Coul final-min guard remains part of the no-emin ALambda predicate."
+    }
+  ],
+  "physics_scope": {
+    "force": "Gogny D1S",
+    "case": "small Cr50 n00=8 no-Coulomb final-min default chain",
+    "guards": [
+      "icou == 0",
+      "not coulomb_gaussian",
+      "not finite temperature",
+      "n00 <= 12",
+      "no WEL restart read",
+      "numberCons == 0",
+      "no initial blocking",
+      "not projection-like runtime",
+      "not DO_FITT",
+      "not collective inertia",
+      "not fission fragments",
+      "kindhfb >= 0",
+      "gpu_state_rkak_is_ready",
+      "Main_State%d_rk and Main_State%d_ak associated"
+    ],
+    "non_scope": [
+      "Does not change finite-range density or field authority.",
+      "Does not promote HFB885/HFB919 full-device no-Coul field takeover.",
+      "Does not alter icou=-4 or icou=-5 predicates except existing shared no-emin path ordering."
+    ]
+  },
+  "validation": {
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "237 tests passed",
+        "wall_time": "0:02.12",
+        "maxrss_kb": 41216
+      },
+      {
+        "command": "make -C code/src gpu",
+        "result": "passed",
+        "wall_time": "1:21.19",
+        "maxrss_kb": 679068
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "output_root": "audit_runs/hfb924_nocoul_noemin_final",
+        "reference_root": "audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805,
+        "elapsed_s": 11.0,
+        "wall_time": "0:13.70",
+        "maxrss_kb": 369676
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "output_root": "audit_runs/hfb924_icoum4_regression",
+        "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "energy": -441.183151,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "gpu": "sustained",
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.046,
+        "elapsed_s": 9.2,
+        "wall_time": "0:11.53",
+        "maxrss_kb": 374744
+      }
+    ]
+  },
+  "transfer_delta_vs_hfb922_nocoul": {
+    "hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet": {
+      "before_count": 39,
+      "after_count": 0,
+      "before_bytes": 1248,
+      "after_bytes": 0,
+      "before_time_s": 0.001835,
+      "after_time_s": 0.0
+    },
+    "hfb823.qp_static_alambda_zero_temp_sum_al_packet": {
+      "before_count": 891,
+      "after_count": 930,
+      "before_bytes": 14256,
+      "after_bytes": 14880,
+      "before_time_s": 0.062338,
+      "after_time_s": 0.064901
+    },
+    "net_effect": "Replaces 39 four-double noalnorm packets with 39 two-double no-emin packets. Net D2H byte reduction is 624 bytes; run-level MiB totals are unchanged at printed precision."
+  },
+  "residual_blocker": {
+    "summary": "This is accepted scalar cleanup, not a breakthrough. The no-Coul publication blocker remains the first 30 CPU-authoritative density/field iterations.",
+    "dominant_tags_after": [
+      {
+        "tag": "densit.ro_with_norm_sums",
+        "count": 30,
+        "bytes": 768960,
+        "time_s": 0.097177
+      },
+      {
+        "tag": "state.field_arrays_d1s_compact_no_pair_vnvp_spin_device",
+        "count": 30,
+        "bytes": 768000,
+        "time_s": 0.001
+      },
+      {
+        "tag": "expect.full_deferred_norm_packet",
+        "count": 31,
+        "bytes": 10664,
+        "time_s": 0.278794
+      },
+      {
+        "tag": "broyden.beta_work_dot_packet",
+        "count": 44,
+        "bytes": 11256,
+        "time_s": 0.009341
+      }
+    ],
+    "next_required_work": "A real no-Coul speedup requires a device-owned nonlinear fixed-point transaction or a formal accepted near-threshold-tail publication policy; more scalar packet trimming will not remove the bursty density/field CPU boundary."
+  }
+}

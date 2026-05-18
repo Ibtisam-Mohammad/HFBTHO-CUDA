@@ -9641,6 +9641,7 @@ Contains
 	          If(zero_temp_static_alambda_fused_allowed) Then
 	             zero_temp_static_alambda_fused_al_start = al
 	             zero_temp_static_alambda_noemin_allowed = ((icanon == 0) .Or. &
+	                  small_final_nocoul_min_packet_default_chain .Or. &
 	                  small_final_icoum4_final_packet_default_chain .Or. &
 	                  small_final_icoum5_tiny_full_packet_chain) .And. &
 	                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
