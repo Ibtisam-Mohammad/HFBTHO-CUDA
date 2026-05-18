@@ -9138,3 +9138,48 @@ repair. The remaining blocker is still a coherent deterministic source owner
 for the density/local-field/Broyden fixed-point transaction, or acceptance that
 the CPU-authoritative two-column field boundary is required while other
 residency floors are removed.
+
+## Latest Follow-Up: HFB-874 Expect/Deferred-Norm Packet Fusion
+
+HFB-874 removes a separate scalar synchronization in accepted mirror-none
+Gogny paths by fusing deferred density-normalization publication into the
+already-required basic expectation packet. The new
+`gpu_expect_basic_reductions_with_deferred_norm` path leaves density
+normalization arithmetic unchanged: `gpu_sum_and_normalize_density_pair_deferred`
+still produces and applies the normalization factors on device, and the host
+still publishes `drhoi`, `Sumnz`, `DNFactor`, and `varmas` through
+`complete_densit_gpu_deferred_norm_from_sums`. The only ownership change is
+publication shape: the old `densit.normalize_sums_deferred_expect_packet` D2H
+is removed, and a single `expect.basic_deferred_norm_packet` carries the 10
+basic expectation scalars plus the four deferred density sums.
+
+Validated source-default evidence:
+
+- Cr50 D1S `icou=-5`: solver-clean, sustained GPU, exact `29/29` rows against
+  CPU, energy diff `0`, final-observable diff `8.981260e-12`, and
+  `expect.basic_deferred_norm_packet 29x/0.003 MiB` with the old deferred
+  density packet absent.
+- Cr50 D1S no-Coulomb: solver-clean, sustained GPU, accepted `62/62`
+  near-threshold-tail rows, energy diff `0`, final-observable diff
+  `3.195419e-08`, and `expect.basic_deferred_norm_packet 32x/0.003 MiB` with
+  the old deferred density packet absent.
+- Cr50 D1S `icou=-4`: solver-clean, sustained GPU, accepted `45/45`
+  near-threshold-tail rows, energy diff `0`, final-observable diff `1.0e-6`,
+  and `expect.basic_deferred_norm_packet 25x/0.003 MiB` with the old deferred
+  density packet absent.
+- Cr50 D1 force-family: solver-clean, sustained GPU, exact `24/24` rows,
+  energy diff `0`, final-observable diff `8.071765e-12`, and
+  `expect.basic_deferred_norm_packet 24x/0.003 MiB` with the old deferred
+  density packet absent.
+
+Validation: fresh GPU build passed (`0:58.11`, max RSS `671968 KB`), full
+solver environment policy passed (`233/233`), `git diff --check` passed, and
+the four run roots are clean for CUDA/cuSOLVER/NaN/fatal/error/fallback
+markers. Evidence: `metadata/hfb874_expect_deferred_norm_packet.json`.
+
+Important accounting caveat: the new packet exposes the previously hidden
+basic-expect D2H wait in transfer summaries, so audited D2H bytes/time can
+increase even though one separate D2H synchronization per deferred-norm expect
+call has been removed. No wall-clock speedup or HFB-108 promotion is claimed.
+The dominant blocker remains the coupled density mirror, compact field pack,
+and Broyden input boundary.

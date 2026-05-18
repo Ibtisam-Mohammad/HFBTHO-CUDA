@@ -721,6 +721,16 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_expect_basic_reductions
 
+        Subroutine gpu_expect_basic_reductions_with_deferred_norm(nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, &
+             hb0n, hb0p, facECM, out_vals, status) Bind(C, Name="gpu_expect_basic_reductions_with_deferred_norm")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_tau, d_wdcor, d_fh, d_fl
+             Real(C_Double), Value :: hb0n, hb0p, facECM
+             Real(C_Double), Intent(Out) :: out_vals(*)
+             Integer(C_Int), Intent(Out) :: status
+        End Subroutine gpu_expect_basic_reductions_with_deferred_norm
+
         Subroutine gpu_expect_pairing_reductions(nghl, d_ro, d_aka, d_wdcor, reg_active, h_geff_inv, cpv0n, cpv1n, cpv0p, cpv1p, rho_c, out_vals) &
              Bind(C, Name="gpu_expect_pairing_reductions")
              Use Iso_C_Binding

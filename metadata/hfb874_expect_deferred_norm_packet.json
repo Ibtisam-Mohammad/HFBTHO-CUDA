@@ -1,0 +1,170 @@
+{
+  "id": "HFB-874",
+  "title": "Fuse expect-basic and deferred density-normalization publication",
+  "date_utc": "2026-05-18",
+  "classification": "accepted source-level synchronization cleanup; not HFB-108 promotion",
+  "objective": "Remove the separate deferred density-normalization D2H packet on accepted mirror-none Gogny paths by publishing its four scalars with the already-required basic expectation packet.",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "Adds gpu_expect_basic_reductions_with_deferred_norm, which computes the existing 10 basic expectation scalars, appends the pending four density-normalization sums by device-to-device copy, and performs one 14-double D2H publication packet.",
+    "unchanged_physics": [
+      "Density sums and normalization factors are still produced by gpu_sum_and_normalize_density_pair_deferred.",
+      "The host still publishes drhoi, Sumnz, DNFactor, and varmas through complete_densit_gpu_deferred_norm_from_sums.",
+      "No finite-range field, Broyden, ALambda, canonical, or density arithmetic is changed."
+    ],
+    "transfer_contract": {
+      "removed_label": "D2H densit.normalize_sums_deferred_expect_packet",
+      "new_label": "D2H expect.basic_deferred_norm_packet",
+      "interpretation": "The new label includes the previously hidden 10-double basic expectation D2H plus the four deferred density sums. Audited D2H bytes therefore become more complete; the actual synchronization shape removes one separate density-normalization D2H per deferred-norm expect call."
+    }
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB874_BUILD wall=%E maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": 0,
+      "wall": "0:58.11",
+      "maxrss_kb": 671968,
+      "warning": "Existing CUDA warning only: iz_abdc declared but never referenced."
+    },
+    "policy": {
+      "focused_tests": "2/2 passed",
+      "focused_command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb774_force_family_deferred_density_norm_publishes_after_expect_sync tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_expect_reduction_wrappers_reuse_scratch_and_avoid_explicit_sync",
+      "full_command": "/usr/bin/time -f 'HFB874_FULL_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "full_status": "233/233 passed",
+      "full_wall": "0:02.64",
+      "full_maxrss_kb": 26324
+    },
+    "diff_check": {
+      "command": "/usr/bin/time -f 'HFB874_DIFF_CHECK wall=%E maxrss=%M' git diff --check",
+      "status": 0,
+      "wall": "0:00.87",
+      "maxrss_kb": 13264
+    },
+    "marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|NaN|nan|FATAL|STOP|ERROR|Error|GPU_WARN|fallback_expected\\\\s+true\" audit_runs/hfb874_expect_deferred_norm_icoum5_20260518 audit_runs/hfb874_expect_deferred_norm_nocoul_20260518 audit_runs/hfb874_expect_deferred_norm_icoum4_20260518 audit_runs/hfb874_expect_deferred_norm_d1_20260518 -g '*.*'",
+      "matches": 0
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m5",
+      "run_root": "audit_runs/hfb874_expect_deferred_norm_icoum5_20260518",
+      "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+      "command_wall": "0:06.74",
+      "command_maxrss_kb": 378184,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.2,
+      "rows": "29/29",
+      "rows_status": "exact_rows=29",
+      "energy_diff": 0.0,
+      "final_observable_diff": 8.98126e-12,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 88.9,
+      "gpu_mean_max_util_pct": "62.6/84",
+      "gpu_mem_mib_min_max": "2771/3709",
+      "h2d_mib": 0.003,
+      "d2h_mib": 0.075,
+      "new_packet": "D2H expect.basic_deferred_norm_packet 29x/0.003 MiB/0.287526 s",
+      "removed_packet": "D2H densit.normalize_sums_deferred_expect_packet absent",
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.063 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 330x/0.005 MiB",
+        "D2H expect.basic_deferred_norm_packet 29x/0.003 MiB"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run_root": "audit_runs/hfb874_expect_deferred_norm_nocoul_20260518",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "command_wall": "0:13.72",
+      "command_maxrss_kb": 367428,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.195419e-08,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 95.0,
+      "gpu_mean_max_util_pct": "67.8/80",
+      "gpu_mem_mib_min_max": "2771/3591",
+      "h2d_mib": 0.79,
+      "d2h_mib": 0.793,
+      "new_packet": "D2H expect.basic_deferred_norm_packet 32x/0.003 MiB/0.309142 s",
+      "removed_packet": "D2H densit.normalize_sums_deferred_expect_packet absent",
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB",
+        "H2D gamdel.brin_cpu_mix 1x/0.041 MiB"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "run_root": "audit_runs/hfb874_expect_deferred_norm_icoum4_20260518",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "command_wall": "0:10.65",
+      "command_maxrss_kb": 374092,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.0,
+      "rows": "45/45",
+      "rows_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "final_observable_diff": 1e-06,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 96.8,
+      "gpu_mean_max_util_pct": "68.0/85",
+      "gpu_mem_mib_min_max": "2771/3709",
+      "h2d_mib": 1.01,
+      "d2h_mib": 1.034,
+      "new_packet": "D2H expect.basic_deferred_norm_packet 25x/0.003 MiB/0.246144 s",
+      "removed_packet": "D2H densit.normalize_sums_deferred_expect_packet absent",
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB"
+      ]
+    },
+    {
+      "case": "cr50_d1_n08_nocoul",
+      "run_root": "audit_runs/hfb874_expect_deferred_norm_d1_20260518",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "command_wall": "0:13.37",
+      "command_maxrss_kb": 360728,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.8,
+      "rows": "24/24",
+      "rows_status": "exact_rows=24",
+      "energy_diff": 0.0,
+      "final_observable_diff": 8.071765e-12,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 92.7,
+      "gpu_mean_max_util_pct": "64.4/78",
+      "gpu_mem_mib_min_max": "2771/2995",
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.039,
+      "new_packet": "D2H expect.basic_deferred_norm_packet 24x/0.003 MiB/0.234192 s",
+      "removed_packet": "D2H densit.normalize_sums_deferred_expect_packet absent",
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.023 MiB",
+        "H2D multipole.jx_cache.compact16_packet 1x/0.014 MiB",
+        "D2H hfb870.static_alambda_pair_sum_al_noemin_bulk 752x/0.011 MiB"
+      ]
+    }
+  ],
+  "decision": "Accept as a scoped synchronization cleanup. CPU/GPU rows and final observables are unchanged across D1S icou=-5, D1S no-Coulomb, D1S icou=-4, and non-D1S D1 force-family coverage. The separate deferred density-normalization D2H label is removed on all four runs, replaced by one combined packet per pending expect call.",
+  "limitations": [
+    "This does not reduce the dominant HFB-108 density/local-field boundary packets.",
+    "Audited D2H totals can increase slightly because the basic expectation D2H, previously hidden, is now included in the new fused packet label.",
+    "Wall-clock speedup is not claimed; this is primarily transfer-count reduction and cleaner residency accounting."
+  ],
+  "next_steps": [
+    "Continue HFB-108 source-authority work on the coupled density mirror, compact field pack, and Broyden input boundary.",
+    "Avoid further scalar-byte trimming unless it removes synchronization count or enables broader residency.",
+    "If pursuing thermal next, validate the same fused packet against the accepted GPU thermal reference because the current CPU thermal baseline is not comparable."
+  ]
+}

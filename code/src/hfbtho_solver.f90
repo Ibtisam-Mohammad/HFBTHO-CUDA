@@ -27877,6 +27877,7 @@ Contains
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
     Logical, Save :: hfb293_icou2_vc_shadow_done = .False.
+    Real(C_Double) :: expect_basic_deferred_packet(14)
     Integer(C_Int) :: density_norm_deferred_status
 #endif
 
@@ -28834,27 +28835,31 @@ Contains
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_aka_persist, d_dro_persist, d_dj_persist, &
                                        d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
                                        d_wdcor_persist, d_fh_persist, d_fl_persist, d_extfield0_persist, d_extfield1_persist
-          Use HFBTHO_GPU, Only : gpu_expect_basic_reductions, gpu_expect_pairing_reductions, gpu_expect_local_edf_reductions, &
+          Use HFBTHO_GPU, Only : gpu_expect_basic_reductions, gpu_expect_basic_reductions_with_deferred_norm, &
+                                 gpu_expect_pairing_reductions, gpu_expect_local_edf_reductions, &
                                  gpu_expect_ro_scalar_reductions, gpu_expect_coulomb_ro_reductions, &
                                  gpu_expect_coulomb_ro_reductions_cached, &
                                  gpu_expect_coulomb_ro_reductions_cached_zero_hartree, &
-                                 gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree, &
-                                 gpu_density_normalization_sums_deferred_d2h
+                                 gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree
 
           Integer(C_Int) :: reg_active
 
-          Call gpu_expect_basic_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist, &
-               Real(hb0n, C_Double), Real(hb0p, C_Double), Real(facECM, C_Double), expect_basic_gpu)
           If(densit_gpu_deferred_norm_pending()) Then
-             Call gpu_density_normalization_sums_deferred_d2h(density_norm_deferred_sums, density_norm_deferred_status)
+             expect_basic_deferred_packet = 0.0_C_Double
+             Call gpu_expect_basic_reductions_with_deferred_norm(Int(nghl, C_Int), d_ro_persist, d_tau_persist, &
+                  d_wdcor_persist, d_fh_persist, d_fl_persist, Real(hb0n, C_Double), &
+                  Real(hb0p, C_Double), Real(facECM, C_Double), expect_basic_deferred_packet, &
+                  density_norm_deferred_status)
              If(density_norm_deferred_status /= 0_C_Int) Then
                 If(ierror_flag < Size(ierror_info)) Then
                    ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'("STOP: deferred GPU density normalization D2H failed status=",i0)') &
+                   Write(ierror_info(ierror_flag),'("STOP: fused GPU expect/deferred density normalization D2H failed status=",i0)') &
                         Int(density_norm_deferred_status, Kind=ipr)
                 End If
                 Return
              End If
+             expect_basic_gpu = Real(expect_basic_deferred_packet(1:10), Kind=pr)
+             density_norm_deferred_sums = Real(expect_basic_deferred_packet(11:14), Kind=pr)
              Call complete_densit_gpu_deferred_norm_from_sums(density_norm_deferred_sums, density_norm_deferred_success)
              If(.Not. density_norm_deferred_success) Then
                 If(ierror_flag < Size(ierror_info)) Then
@@ -28863,6 +28868,9 @@ Contains
                 End If
                 Return
              End If
+          Else
+             Call gpu_expect_basic_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist, &
+                  Real(hb0n, C_Double), Real(hb0p, C_Double), Real(facECM, C_Double), expect_basic_gpu)
           End If
           reg_active = 0_C_Int
           If(pairing_regularization .And. All(geff_inv /= 0.0_pr)) reg_active = 1_C_Int
