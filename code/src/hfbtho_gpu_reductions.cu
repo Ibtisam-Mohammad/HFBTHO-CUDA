@@ -2795,10 +2795,11 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
                                                    const double* d_qp_eval_all,
                                                    double* d_out) {
     extern __shared__ double sdata[];
+    const bool omit_min_metadata = (emit_al_only == 3);
     double* s_sum = sdata;
-    double* s_min_eval = &sdata[blockDim.x];
-    double* s_min_alnorm = &sdata[2 * blockDim.x];
-    double* s_bound = &sdata[3 * blockDim.x];
+    double* s_min_eval = omit_min_metadata ? nullptr : &sdata[blockDim.x];
+    double* s_min_alnorm = omit_min_metadata ? nullptr : &sdata[2 * blockDim.x];
+    double* s_bound = omit_min_metadata ? &sdata[blockDim.x] : &sdata[3 * blockDim.x];
 
     const int tid = threadIdx.x;
     double local_sum = 0.0;
@@ -2810,7 +2811,7 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
         const double pn = d_pn_all[i];
         const double eqp = d_qp_eval_all[i];
         local_sum += pn;
-        if (pn > 1.0e-4 && eqp < local_min_eval) {
+        if (!omit_min_metadata && pn > 1.0e-4 && eqp < local_min_eval) {
             local_min_eval = eqp;
             local_min_alnorm = pn;
         }
@@ -2824,8 +2825,10 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
         s_bound[tid] = 1.0e300;
     }
     s_sum[tid] = local_sum;
-    s_min_eval[tid] = local_min_eval;
-    s_min_alnorm[tid] = local_min_alnorm;
+    if (!omit_min_metadata) {
+        s_min_eval[tid] = local_min_eval;
+        s_min_alnorm[tid] = local_min_alnorm;
+    }
     __syncthreads();
 
     for (int size = 2; size <= blockDim.x; size <<= 1) {
@@ -2855,7 +2858,7 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
     for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
         if (tid < offset) {
             s_sum[tid] += s_sum[tid + offset];
-            if (s_min_eval[tid + offset] < s_min_eval[tid]) {
+            if (!omit_min_metadata && s_min_eval[tid + offset] < s_min_eval[tid]) {
                 s_min_eval[tid] = s_min_eval[tid + offset];
                 s_min_alnorm[tid] = s_min_alnorm[tid + offset];
             }
@@ -2869,9 +2872,15 @@ __global__ void k_qp_static_zero_temp_alambda_pair(int kl, double al_ref, int nt
 
     if (tid == 0) {
         d_out[0] = s_sum[0];
-        d_out[1] = s_min_eval[0];
-        d_out[2] = s_min_alnorm[0];
-        if (emit_al_only == 2) {
+        if (emit_al_only == 3) {
+            d_out[1] = 0.5 * (s_bound[nth - 1] + s_bound[nth_next - 1]);
+        } else {
+            d_out[1] = s_min_eval[0];
+            d_out[2] = s_min_alnorm[0];
+        }
+        if (emit_al_only == 3) {
+            // sum/al only; emin and alnorm are intentionally not produced.
+        } else if (emit_al_only == 2) {
             d_out[2] = 0.5 * (s_bound[nth - 1] + s_bound[nth_next - 1]);
         } else if (emit_al_only != 0) {
             d_out[3] = 0.5 * (s_bound[nth - 1] + s_bound[nth_next - 1]);
@@ -5734,6 +5743,46 @@ extern "C" {
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
 
         for (int i = 0; i < 3; ++i) {
+            out_vals[i] = h_qp_static_reduction_out_cached[i];
+        }
+    }
+
+    void gpu_qp_static_zero_temp_alambda_pair_sum_al_noemin(int kl, double al_ref, int nth,
+                                                            double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        out_vals[1] = 0.0;
+        if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+        if (nth > kl) nth = kl;
+        const int nth_next = (nth < kl) ? (nth + 1) : nth;
+        if (kl > 256 || nth_next > LAST_BOUND_INSERT_MAX_NTH) return;
+
+        const size_t count = 2;
+        if (!gpu_qp_static_reduction_buffers(count)) return;
+
+        k_qp_static_zero_temp_alambda_pair<<<1, 256, 2 * 256 * sizeof(double)>>>(
+            kl, al_ref, nth, 3, d_pn_all, d_qp_eval_all, d_qp_static_reduction_out_cached);
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp compact no-emin ALambda pair launch failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+
+        const size_t out_bytes = count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_qp_static_reduction_out_cached,
+                         d_qp_static_reduction_out_cached,
+                         out_bytes, cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: QP static zero-temp compact no-emin ALambda pair result copy failed: %s\n",
+                    cudaGetErrorString(err));
+            return;
+        }
+        gpu_transfer_audit_print_c("D2H", "hfb870.static_alambda_pair_sum_al_noemin_bulk",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+
+        for (int i = 0; i < 2; ++i) {
             out_vals[i] = h_qp_static_reduction_out_cached[i];
         }
     }

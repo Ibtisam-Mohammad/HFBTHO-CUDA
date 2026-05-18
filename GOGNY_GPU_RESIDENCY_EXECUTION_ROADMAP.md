@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 01:37 UTC
+Last updated: 2026-05-18 01:49 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -61,6 +61,21 @@ standalone field-array arithmetic problem. The next speedup attempt must move
 density mirror, compact field-pack, Broyden input, and expect ownership
 together or preserve the CPU boundary together. Evidence:
 `metadata/hfb869_coulgauss_boundary_trace.json`.
+
+Latest force-family source-level cleanup: HFB-870 narrows the hot built-in
+D1/D1p/D1N static ALambda pair packet for the existing non-Lipkin-Nogami
+force-family source-default branch. A new kernel emit mode returns only
+`sum_pn` and `al` (`16` bytes/call), skips the min-eigenvalue/alnorm reduction
+work in that kernel, and leaves the diagnostic bracket path plus
+`kindhfb < 0` Lipkin-Nogami path on the older full packets. D1, D1p, and D1N
+Cr50 no-Coulomb all remain CPU-exact in rows and energy:
+`24/24`, `24/24`, and `28/28`; final-observable diffs are `8.071765e-12`,
+`1.880380e-10`, and `2.640945e-10`. The ALambda packet drops from HFB-822
+`0.017/0.017/0.020 MiB` to `0.011/0.012/0.014 MiB`, and total D2H drops from
+`0.043/0.043/0.046 MiB` to `0.037/0.037/0.039 MiB`. The D1S `icou=-4` guard is
+unchanged at `45/45`, near-threshold-tail, `H2D/D2H=1.014/1.032 MiB`, proving
+this does not touch the HFB-108 Coulomb-Gaussian blocker. Evidence:
+`metadata/hfb870_force_family_noemin_alambda_packet.json`.
 
 Previous D1S source-level update: HFB-868 removes the remaining tiny temporary
 device scratch arrays in the guarded small-D1S `icou=-5` Woods-Saxon startup
@@ -7066,7 +7081,7 @@ Immediate next milestone:
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
 | M5 | Coulomb-Gaussian `icou=-4` | Active upstream trajectory-state blocker | 75% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
-| M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Built-in D1/D1p/D1N source-default partial; READ unpromoted | 77% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
+| M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Built-in D1/D1p/D1N source-default partial; READ unpromoted | 78% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Guarded resident scalar path | 45% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked densities, residual map, lambda trajectory, and final reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |

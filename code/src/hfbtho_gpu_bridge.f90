@@ -978,6 +978,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_static_zero_temp_alambda_pair_al_noalnorm
 
+        Subroutine gpu_qp_static_zero_temp_alambda_pair_sum_al_noemin(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_vals) &
+            Bind(C, Name="gpu_qp_static_zero_temp_alambda_pair_sum_al_noemin")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl, nth
+            Real(C_Double), Value :: al_ref
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_static_zero_temp_alambda_pair_sum_al_noemin
+
         Subroutine gpu_qp_static_zero_temp_reductions_segment(offset, n, d_pn_all, d_qp_eval_all, out_vals) &
             Bind(C, Name="gpu_qp_static_zero_temp_reductions_segment")
             Use Iso_C_Binding
@@ -2272,6 +2281,22 @@ Contains
       emin = Real(out_vals(2), Kind=8)
       al_out = Real(out_vals(3), Kind=8)
     End Subroutine gpu_qp_static_zero_temp_alambda_pair_al_noalnorm_metadata
+
+    Subroutine gpu_qp_static_zero_temp_alambda_pair_sum_al_noemin_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, &
+         sum_pn, al_out)
+      Implicit None
+      Integer, Intent(In) :: kl, nth
+      Real(8), Intent(In) :: al_ref
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: sum_pn, al_out
+      Real(C_Double) :: out_vals(2)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_static_zero_temp_alambda_pair_sum_al_noemin(Int(kl, C_Int), Real(al_ref, C_Double), Int(nth, C_Int), &
+           d_pn_all, d_qp_eval_all, out_vals)
+      sum_pn = Real(out_vals(1), Kind=8)
+      al_out = Real(out_vals(2), Kind=8)
+    End Subroutine gpu_qp_static_zero_temp_alambda_pair_sum_al_noemin_metadata
 
     Subroutine gpu_qp_static_zero_temp_metadata_segment(offset, n, d_pn_all, d_qp_eval_all, sum_pn, emin, alnorm)
       Implicit None
