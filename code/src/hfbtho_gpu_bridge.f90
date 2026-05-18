@@ -775,12 +775,17 @@ Module HFBTHO_GPU
         Subroutine gpu_expect_fused_nocoul_reductions_with_deferred_norm(nghl, lambda_max, parity, &
              d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_wdcor, d_fh, d_fl, d_ext0, d_ext1, hb0n, hb0p, facECM, h_local_scalars, &
-             cdrho0, cdrho1, sigma, h_q_units, out_vals, status) &
+             cdrho0, cdrho1, sigma, h_q_units, append_finite_coulomb_trace, nb, nbx, ndx, &
+             do_coul_dir, do_coul_exc, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_coul_g_dir, &
+             d_coul_g_exc, d_coul_d_dir, d_rk, d_ak, out_vals, status) &
              Bind(C, Name="gpu_expect_fused_nocoul_reductions_with_deferred_norm")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: nghl, lambda_max, parity
+             Integer(C_Int), Value :: nghl, lambda_max, parity, append_finite_coulomb_trace
+             Integer(C_Int), Value :: nb, nbx, ndx, do_coul_dir, do_coul_exc
              Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
              Type(C_Ptr), Value :: d_wdcor, d_fh, d_fl, d_ext0, d_ext1
+             Type(C_Ptr), Value :: d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc
+             Type(C_Ptr), Value :: d_coul_d_dir, d_rk, d_ak
              Real(C_Double), Value :: hb0n, hb0p, facECM, cdrho0, cdrho1, sigma
              Real(C_Double), Intent(In) :: h_local_scalars(*), h_q_units(*)
              Real(C_Double), Intent(Out) :: out_vals(*)

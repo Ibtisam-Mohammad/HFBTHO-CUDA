@@ -1,0 +1,114 @@
+{
+  "id": "HFB-927",
+  "title": "Fuse small-D1S Coulomb-Gaussian finite+Coulomb trace tail into deferred expect packet",
+  "date_utc": "2026-05-18",
+  "classification": "source-level residency/performance progress; exact scalar packet fusion",
+  "summary": "The small D1S Coulomb-Gaussian resident sub-path now appends the finite-range plus Gaussian-Coulomb trace scalars to the existing fused expect/deferred-normalization D2H packet. This removes the iterative standalone gogny.trace_finite_coulomb_packet synchronization without changing the finite-range, Coulomb, density-normalization, or expectation scalar definitions.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Extended gpu_expect_fused_nocoul_reductions_with_deferred_norm with an optional 12-double finite+Coulomb trace tail and one combined D2H packet label."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "change": "Updated the C binding signature for the optional trace-tail arguments."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Enables the trace-tail append only for resident small D1S Coulomb-Gaussian icou=-4/-5 deferred expect paths, then reuses the precomputed trace scalars in the later finite-range/Coulomb trace sections."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_time": "1:20.27",
+      "maxrss_kb": 680232,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "unit_tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "passed",
+        "tests": 237,
+        "wall_time": "0:03.48"
+      },
+      {
+        "command": "python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py",
+        "result": "passed",
+        "tests": 6,
+        "wall_time": "0:02.25"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_m5",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb927_icoum5_fused_trace",
+        "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+        "result": "passed",
+        "wall_time": "0:08.11",
+        "maxrss_kb": 377152,
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.98126e-12,
+        "rows": "29/29",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.081,
+        "transfer_change": "iterative gogny.trace_finite_coulomb_packet count reduced from 29 to 1; fused expect.full_deferred_norm_finite_coulomb_packet appears 28 times with 440-byte packets"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "cpu-gogny",
+        "output_root": "audit_runs/hfb927_icoum4_cpu_ref",
+        "result": "passed",
+        "wall_time": "0:08.24",
+        "maxrss_kb": 328928,
+        "purpose": "local current-source CPU reference because the historical hfb338 reference directory was absent in this workspace"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb927_icoum4_fused_trace_compare",
+        "reference_root": "audit_runs/hfb927_icoum4_cpu_ref/cpu-gogny",
+        "result": "passed",
+        "wall_time": "0:11.56",
+        "maxrss_kb": 376528,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.0e-6,
+        "rows": "45/45",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.046,
+        "transfer_change": "resident sub-window uses expect.full_deferred_norm_finite_coulomb_packet 23 times; accepted icou=-4 hybrid CPU density/field boundary remains dominant"
+      },
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb927_nocoul_default_guard",
+        "reference_root": "audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny",
+        "result": "passed",
+        "wall_time": "0:14.00",
+        "maxrss_kb": 369960,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.18779e-8,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805,
+        "purpose": "append-off guard for the shared deferred expect packet ABI"
+      }
+    ]
+  },
+  "physics_assessment": [
+    "The fused packet does not approximate or reorder host-visible physics decisions; it only changes where already-device trace scalars are copied back.",
+    "The icou=-5 case remains exact against the CPU baseline with unchanged rows and final observables.",
+    "The icou=-4 case remains on the accepted hybrid path; this patch does not claim full icou=-4 residency because density/field transfer still dominates outside the resident sub-window.",
+    "This does not resolve the HFB-885 no-Coulomb strict-row blocker. That remains a nonlinear near-threshold fixed-point sensitivity issue, not a missing finite-range trace or Coulomb trace issue."
+  ],
+  "next_targets": [
+    "For immediate exact performance, attack hfb823.qp_static_alambda_zero_temp_sum_al_packet latency by batching per-block ALambda outputs if the hfbdiag block layout can expose a safe contiguous metadata packet.",
+    "For the hard no-Coulomb blocker, continue with CPU-equivalent residual/Broyden/termination emulation or an explicit near-threshold publication policy; do not promote HFB-885 silently."
+  ]
+}

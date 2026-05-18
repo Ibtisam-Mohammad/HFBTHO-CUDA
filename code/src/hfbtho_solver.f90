@@ -28048,6 +28048,7 @@ Contains
     Logical :: hfb770_force_family_final_rkak_reuse_enabled
     Logical :: hfb770_force_family_final_rkak_reuse_active
     Logical :: density_norm_deferred_success, expect_fused_deferred_active, expect_fused_reductions_active
+    Logical :: expect_fused_finite_coulomb_trace_active
     Logical :: expect_multipole_gpu_ready
     Character(Len=32) :: hfb106_env_value
     Character(Len=48) :: hfb106_final_rkak_label
@@ -28056,7 +28057,7 @@ Contains
     Logical, Save :: densit_gpu_runtime_disabled = .False.
     Logical, Save :: hfb293_icou2_vc_shadow_done = .False.
     Real(C_Double) :: expect_basic_deferred_packet(14)
-    Real(C_Double) :: expect_fused_deferred_packet(25 + 2*(lambdaMax+1))
+    Real(C_Double) :: expect_fused_deferred_packet(37 + 2*(lambdaMax+1))
     Integer(C_Int) :: density_norm_deferred_status
 #endif
 
@@ -29066,13 +29067,17 @@ Contains
        Call Flush(6)
     End If
     expect_fused_deferred_active = .False.
+    expect_fused_finite_coulomb_trace_active = .False.
     expect_multipole_gpu_ready = .False.
+    gogny_finite_coulomb_trace_ready = .False.
     If(gpu_expect_takeover_active) Then
        Block
           Use Iso_C_Binding
+          Use HFBTHO, Only : Main_State
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_aka_persist, d_dro_persist, d_dj_persist, &
                                        d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
-                                       d_wdcor_persist, d_fh_persist, d_fl_persist, d_extfield0_persist, d_extfield1_persist
+                                       d_wdcor_persist, d_fh_persist, d_fl_persist, d_extfield0_persist, d_extfield1_persist, &
+                                       gpu_state_rkak_is_ready, gpu_state_sync_rkak_host_to_device
           Use HFBTHO_GPU, Only : gpu_expect_basic_reductions, gpu_expect_basic_reductions_with_deferred_norm, &
                                  gpu_expect_fused_nocoul_reductions, &
                                  gpu_expect_fused_nocoul_reductions_with_deferred_norm, &
@@ -29083,6 +29088,7 @@ Contains
                                  gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree
 
           Integer(C_Int) :: reg_active, parity_flag
+          Integer(C_Int) :: trace_append_flag, trace_do_dir, trace_do_exc
           Integer(ipr) :: multipole_count
           Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
           Logical :: expect_reduction_fusion_path_active
@@ -29124,6 +29130,22 @@ Contains
                (lambdaMax >= 0) .And. (lambdaMax <= 8)
           If(expect_fused_deferred_active) Then
              multipole_count = 2_ipr * (lambdaMax + 1_ipr)
+             expect_fused_finite_coulomb_trace_active = finite_range .And. coulomb_gaussian .And. &
+                  gogny_fields_device_authoritative .And. (.Not. expect_trace_enabled) .And. &
+                  C_Associated(Main_State%d_id) .And. C_Associated(d_gamma_g_dir) .And. &
+                  C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir) .And. &
+                  C_Associated(d_coulf_g_dir) .And. C_Associated(d_coulf_g_exc) .And. &
+                  C_Associated(d_coulf_d_dir) .And. &
+                  ((icou == -4) .Or. (icou == -5))
+             If(expect_fused_finite_coulomb_trace_active .And. (.Not. gpu_state_rkak_is_ready())) Then
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
+                     'expect_fused_fr_coul_g')
+             End If
+             expect_fused_finite_coulomb_trace_active = expect_fused_finite_coulomb_trace_active .And. &
+                  gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
+             trace_append_flag = Merge(1_C_Int, 0_C_Int, expect_fused_finite_coulomb_trace_active)
+             trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)
+             trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)
              expect_fused_deferred_packet = 0.0_C_Double
              Call gpu_expect_fused_nocoul_reductions_with_deferred_norm(Int(nghl, C_Int), Int(lambdaMax, C_Int), &
                   parity_flag, d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_nablar_persist, &
@@ -29131,6 +29153,9 @@ Contains
                   d_wdcor_persist, d_fh_persist, d_fl_persist, d_extfield0_persist, d_extfield1_persist, &
                   Real(hb0n, C_Double), Real(hb0p, C_Double), Real(facECM, C_Double), local_edf_scalars, &
                   Real(Cdrho(0), C_Double), Real(Cdrho(1), C_Double), Real(sigma, C_Double), q_units, &
+                  trace_append_flag, Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), trace_do_dir, trace_do_exc, &
+                  Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, &
+                  d_coulf_d_dir, Main_State%d_rk, Main_State%d_ak, &
                   expect_fused_deferred_packet, density_norm_deferred_status)
              If(density_norm_deferred_status /= 0_C_Int) Then
                 If(ierror_flag < Size(ierror_info)) Then
@@ -29145,6 +29170,21 @@ Contains
              expect_ro_scalar_gpu = Real(expect_fused_deferred_packet(19:21), Kind=pr)
              expect_multipole_gpu = Real(expect_fused_deferred_packet(22:21+multipole_count), Kind=pr)
              density_norm_deferred_sums = Real(expect_fused_deferred_packet(22+multipole_count:25+multipole_count), Kind=pr)
+             If(expect_fused_finite_coulomb_trace_active) Then
+                e_gamma_fr_dir = Real(expect_fused_deferred_packet(26+multipole_count), pr) * 0.5_pr
+                e_gamma_fr_exc = Real(expect_fused_deferred_packet(27+multipole_count), pr) * 0.5_pr
+                delrho1 = Real(expect_fused_deferred_packet(28+multipole_count), pr)
+                delrho2 = Real(expect_fused_deferred_packet(29+multipole_count), pr)
+                delkap1 = Real(expect_fused_deferred_packet(30+multipole_count), pr)
+                delkap2 = Real(expect_fused_deferred_packet(31+multipole_count), pr)
+                If(trace_do_dir /= 0_C_Int) ecodi = Real(expect_fused_deferred_packet(32+multipole_count), pr) * 0.5_pr
+                If(trace_do_exc /= 0_C_Int) ecoex = Real(expect_fused_deferred_packet(33+multipole_count), pr) * 0.5_pr
+                cdelrho1 = Real(expect_fused_deferred_packet(34+multipole_count), pr)
+                cdelrho2 = Real(expect_fused_deferred_packet(35+multipole_count), pr)
+                cdelkap1 = Real(expect_fused_deferred_packet(36+multipole_count), pr)
+                cdelkap2 = Real(expect_fused_deferred_packet(37+multipole_count), pr)
+                gogny_finite_coulomb_trace_ready = .True.
+             End If
              Call complete_densit_gpu_deferred_norm_from_sums(density_norm_deferred_sums, density_norm_deferred_success)
              If(.Not. density_norm_deferred_success) Then
                 If(ierror_flag < Size(ierror_info)) Then
@@ -29458,10 +29498,13 @@ Contains
        Write(*,'(a)') '[EXPECT_TRACE] finite_range_trace_start'
        Call Flush(6)
     End If
-    gogny_finite_coulomb_trace_ready = .False.
+    ! May already be ready when the fused expect/deferred-normalization packet
+    ! appended the finite-range plus Gaussian-Coulomb trace tail.
     If(finite_range) Then
 #if(USE_GPU==1)
-       If(gogny_fields_device_authoritative .And. coulomb_gaussian .And. (.Not. expect_trace_enabled)) Then
+       If(gogny_finite_coulomb_trace_ready) Then
+          Continue
+       Else If(gogny_fields_device_authoritative .And. coulomb_gaussian .And. (.Not. expect_trace_enabled)) Then
           Block
              Use Iso_C_Binding
              Use HFBTHO_GPU_State
