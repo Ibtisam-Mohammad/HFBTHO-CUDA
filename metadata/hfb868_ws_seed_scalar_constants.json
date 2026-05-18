@@ -1,0 +1,154 @@
+{
+  "id": "HFB-868",
+  "title": "Pass icou=-5 Woods-Saxon seed constants as kernel scalars",
+  "timestamp_utc": "2026-05-18T01:18:39Z",
+  "classification": "accepted source-level startup transfer/allocation cleanup for guarded small-D1S icou=-5; not HFB-108 promotion",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "The gpu_seed_ws_fields_from_gauss public ABI is unchanged, but its CUDA wrapper no longer allocates five temporary two-double device arrays for r0v/av/vso/rso/aso. The wrapper now dereferences those host arrays and passes the ten two-isospin constants as scalar kernel arguments.",
+    "removed_work": [
+      "5 cudaMalloc calls for two-double Woods-Saxon constant arrays",
+      "5 cudaMemcpyHostToDevice calls for the same constants",
+      "5 cudaFree calls after the seed kernel"
+    ],
+    "unchanged_physics": [
+      "Woods-Saxon field arithmetic is unchanged.",
+      "Gauss-node cache behavior is unchanged.",
+      "The Fortran/C bridge signature and host call sites are unchanged.",
+      "Density, finite-range field iteration, Broyden, and HFB diagonalization arithmetic are unchanged."
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB868_BUILD wall=%E maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": 0,
+      "wall": "0:05.78",
+      "maxrss_kb": 204416,
+      "warning": "Existing CUDA warning only: iz_abdc declared but never referenced.",
+      "executable_sha256": "3aec0663cbd119cb54fd0c1b082a287db92d89ba28633b5353701e9fbe09dce7"
+    },
+    "policy_tests": {
+      "focused_command": "cd tools && /usr/bin/time -f 'HFB868_TARGETED_POLICY wall=%E maxrss=%M' python3 -m unittest test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_gauss_seed_inputs_are_cached_across_setup_kernels test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb848_icoum5_ws_field_seed_is_source_default_guarded test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_ho_node_seed_can_reuse_resident_basis_quantum_numbers",
+      "focused_status": 0,
+      "focused_tests": 3,
+      "focused_wall": "0:00.19",
+      "focused_maxrss_kb": 20972,
+      "full_solver_policy_command": "cd tools && /usr/bin/time -f 'HFB868_SOLVER_POLICY wall=%E maxrss=%M' python3 -m unittest test_gogny_solver_env_policy",
+      "full_solver_policy_status": 0,
+      "full_solver_policy_tests": 232,
+      "full_solver_policy_wall": "0:02.82",
+      "full_solver_policy_maxrss_kb": 26292
+    },
+    "cr50_d1s_n08_icou_m5_primary": {
+      "command": "/usr/bin/time -f 'HFB868_ICOU_M5 wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --output-root audit_runs/hfb868_ws_seed_scalar_icoum5_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.9,
+      "wall": "0:07.79",
+      "maxrss_kb": 404292,
+      "energy_diff": 0.0,
+      "final_observable_diff": 8.981260e-12,
+      "rows": "29/29",
+      "rows_physics_diff_status": "0",
+      "gpu_shape": "bursty",
+      "gpu_active_pct": 81.0,
+      "gpu_mean_util_pct": 53.1,
+      "gpu_max_util_pct": 85,
+      "gpu_memory_mib": {
+        "min": 2781,
+        "max": 3719,
+        "delta": 938
+      },
+      "transfer_h2d_mib": 0.003,
+      "transfer_d2h_mib": 0.073,
+      "transfer_time_sec": 0.889720,
+      "state_ws_field_seed": {
+        "count": 1,
+        "bytes": 0,
+        "seconds": 0.0,
+        "prior_hfb850_bytes": 80
+      },
+      "cold_start_note": "This first post-build run attributed 0.843 s to state.pack_geometry_ho_nodes_seed; the repeat run below returned to the normal 0.011 s range. The WS seed byte result was unchanged."
+    },
+    "cr50_d1s_n08_icou_m5_repeat": {
+      "command": "/usr/bin/time -f 'HFB868_ICOU_M5_REPEAT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --output-root audit_runs/hfb868_ws_seed_scalar_icoum5_repeat_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.2,
+      "wall": "0:05.10",
+      "maxrss_kb": 378236,
+      "energy_diff": 0.0,
+      "final_observable_diff": 8.981260e-12,
+      "rows": "29/29",
+      "rows_physics_diff_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 89.5,
+      "gpu_mean_util_pct": 60.2,
+      "gpu_max_util_pct": 85,
+      "gpu_memory_mib": {
+        "min": 2781,
+        "max": 3719,
+        "delta": 938
+      },
+      "transfer_h2d_mib": 0.003,
+      "transfer_d2h_mib": 0.073,
+      "transfer_time_sec": 0.057576,
+      "state_pack_geometry_ho_nodes_seed": {
+        "count": 1,
+        "bytes": 1280,
+        "seconds": 0.011
+      },
+      "state_ws_field_seed": {
+        "count": 1,
+        "bytes": 0,
+        "seconds": 0.0,
+        "prior_hfb850_bytes": 80
+      },
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:2x/0.063 MiB",
+        "D2H:hfb823.qp_static_alambda_zero_temp_sum_al_packet:330x/0.005 MiB",
+        "D2H:gogny.trace_finite_coulomb_packet:29x/0.003 MiB"
+      ],
+      "error_scan": "clean for FATAL/CUDA Error/cuSOLVER/NaN/STOP/GPU_WARN/GPU_DENSIT_FALLBACK/fallback_expected true/ERROR/Error markers"
+    },
+    "cr50_d1s_n08_icou_m4_guard": {
+      "command": "/usr/bin/time -f 'HFB868_ICOU_M4_GUARD wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb868_ws_seed_scalar_icoum4_guard_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.9,
+      "wall": "0:10.39",
+      "maxrss_kb": 377416,
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.0e-6,
+      "rows": "45/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 93.5,
+      "gpu_mean_util_pct": 68.5,
+      "gpu_max_util_pct": 83,
+      "gpu_memory_mib": {
+        "min": 2781,
+        "max": 3719,
+        "delta": 938
+      },
+      "transfer_h2d_mib": 1.014,
+      "transfer_d2h_mib": 1.032,
+      "transfer_time_sec": 0.262926,
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:19x/0.928 MiB",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:19x/0.928 MiB",
+        "D2H:hfbdiag.small_final_packet_bulk:2x/0.056 MiB"
+      ],
+      "error_scan": "clean for FATAL/CUDA Error/cuSOLVER/NaN/STOP/GPU_WARN/GPU_DENSIT_FALLBACK/fallback_expected true/ERROR/Error markers"
+    }
+  },
+  "physics_assessment": {
+    "correctness": "The changed icou=-5 startup seed path preserves exact rows and final observables against the CPU-Gogny reference. The neighboring icou=-4 path is unchanged within its accepted near-threshold-tail classification.",
+    "performance": "This removes tiny startup allocation/copy churn and eliminates the audited 80-byte state.ws_field_seed H2D payload. Rounded MiB totals are unchanged because the payload is below summary precision; the value is mainly reduced startup synchronization and cleaner residency accounting.",
+    "publication_scope": "This is not a full-residency promotion and does not unblock HFB-108.",
+    "remaining_blocker": "For icou=-4, the dominant accepted boundary remains the repeated densit.ro_dj_bulk_with_norm_sums D2H and state.field_arrays_d1s_compact_no_pair_bulk H2D packets."
+  }
+}

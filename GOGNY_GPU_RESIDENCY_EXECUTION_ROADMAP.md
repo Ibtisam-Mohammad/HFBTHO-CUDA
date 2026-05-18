@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 01:11 UTC
+Last updated: 2026-05-18 01:18 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,24 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-867 removes unused CUDA allocation churn
+Latest D1S source-level update: HFB-868 removes the remaining tiny temporary
+device scratch arrays in the guarded small-D1S `icou=-5` Woods-Saxon startup
+seed path. The public `gpu_seed_ws_fields_from_gauss` ABI remains unchanged,
+but the CUDA wrapper now passes the two-isospin `r0v/av/vso/rso/aso` constants
+as scalar kernel arguments instead of allocating five two-double device arrays,
+copying them H2D, and freeing them after the one-shot seed kernel. Cr50 D1S
+`icou=-5` remains exact at `29/29` rows with energy diff `0` and final
+observable diff `8.981260e-12`; the repeat run is sustained GPU with
+`H2D/D2H=0.003/0.073 MiB`, and the audited `state.ws_field_seed` label is now
+`0 bytes` versus the HFB-850 prior `80 bytes`. The neighboring Cr50 D1S
+`icou=-4` guard remains `45/45` near-threshold-tail with energy diff `0`,
+final-observable diff `1.0e-6`, sustained GPU, and
+`H2D/D2H=1.014/1.032 MiB`. This is accepted startup allocation/copy cleanup
+for a branch-local resident seed path, not HFB-108 promotion; the dominant
+`icou=-4` repeated density/local-field boundary is unchanged. Evidence:
+`metadata/hfb868_ws_seed_scalar_constants.json`.
+
+Previous D1S source-level update: HFB-867 removes unused CUDA allocation churn
 from the resident-basis HO geometry seeding path. The device-basis entry point
 already receives resident `d_nz/d_nr/d_nl`, so it now seeds only the Gauss-node
 cache and no longer asks `ensure_seed_geometry_cache` to allocate unused

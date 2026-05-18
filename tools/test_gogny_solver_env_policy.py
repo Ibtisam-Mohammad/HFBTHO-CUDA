@@ -3592,6 +3592,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("upload_seed_geometry_x_values", ws_body)
         self.assertNotIn("cudaMalloc((void**)&d_xh", mesh_body)
         self.assertNotIn("cudaMalloc((void**)&d_xh", ws_body)
+        self.assertNotIn("cudaMalloc((void**)&d_r0v", ws_body)
+        self.assertNotIn("cudaMemcpy(d_r0v", ws_body)
+        self.assertIn("h_r0v[0], h_r0v[1]", ws_body)
         self.assertIn("gpu_seed_geometry_cache_last_copy_bytes_c", state)
         self.assertIn("seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)", state)
 

@@ -1676,9 +1676,11 @@ __global__ void k_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double 
                                             double b2_0, double b3_0, double b4_0,
                                             double hb0n, double hb0p,
                                             int npr_n, int npr_p,
-                                            const double* d_r0v, const double* d_av,
-                                            const double* d_vso, const double* d_rso,
-                                            const double* d_aso,
+                                            double r0v_n, double r0v_p,
+                                            double av_n, double av_p,
+                                            double vso_n, double vso_p,
+                                            double rso_n, double rso_p,
+                                            double aso_n, double aso_p,
                                             double* d_vn, double* d_vp,
                                             double* d_dvn, double* d_dvp,
                                             double* d_vrn, double* d_vrp,
@@ -1760,17 +1762,22 @@ __global__ void k_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double 
     const double hqc_amu = hqc / amu;
 
     const int npr[2] = {npr_n, npr_p};
+    const double r0v[2] = {r0v_n, r0v_p};
+    const double av[2] = {av_n, av_p};
+    const double vso[2] = {vso_n, vso_p};
+    const double rso[2] = {rso_n, rso_p};
+    const double aso[2] = {aso_n, aso_p};
     double u[2];
     double w[2];
     double dv[2];
     for (int it = 0; it < 2; ++it) {
         int ita = 1 - it;
-        double rav = d_r0v[it] * amas13;
-        double rao = d_rso[it] * amas13;
+        double rav = r0v[it] * amas13;
+        double rao = rso[it] * amas13;
         double vpws = v0ws * (one - akv * ((double)(npr[it] - npr[ita])) / amas);
-        double vls = half * hqc_amu * hqc_amu * vpws * d_vso[it];
-        double e_ws = exp((r - rav * facb) / d_av[it]);
-        double e_so = exp((r - rao * facb) / d_aso[it]);
+        double vls = half * hqc_amu * hqc_amu * vpws * vso[it];
+        double e_ws = exp((r - rav * facb) / av[it]);
+        double e_so = exp((r - rao * facb) / aso[it]);
         u[it] = vpws / (one + e_ws);
         w[it] = -vls / (one + e_so);
         dv[it] = -0.5 * exp((r - rav * facb) / 2.0);
@@ -1827,24 +1834,11 @@ void gpu_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
         return;
     }
 
-    double *d_r0v = NULL, *d_av = NULL, *d_vso = NULL, *d_rso = NULL, *d_aso = NULL;
-    size_t bytes_iso = 2 * sizeof(double);
     seed_geometry_last_copy_bytes = 0;
     if (!upload_seed_geometry_x_values(ngh, ngl, h_xh, h_xl)) {
         printf("[GPU_WS_FIELD_SEED_ERROR] Gauss cache upload failed ngh=%d ngl=%d\n", ngh, ngl);
         return;
     }
-    CHECK_CUDA(cudaMalloc((void**)&d_r0v, bytes_iso));
-    CHECK_CUDA(cudaMalloc((void**)&d_av, bytes_iso));
-    CHECK_CUDA(cudaMalloc((void**)&d_vso, bytes_iso));
-    CHECK_CUDA(cudaMalloc((void**)&d_rso, bytes_iso));
-    CHECK_CUDA(cudaMalloc((void**)&d_aso, bytes_iso));
-    CHECK_CUDA(cudaMemcpy(d_r0v, h_r0v, bytes_iso, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_av, h_av, bytes_iso, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_vso, h_vso, bytes_iso, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_rso, h_rso, bytes_iso, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_aso, h_aso, bytes_iso, cudaMemcpyHostToDevice));
-    seed_geometry_last_copy_bytes += (long long)(5 * bytes_iso);
 
     int nghl = ngh * ngl;
     int threads = 256;
@@ -1853,7 +1847,12 @@ void gpu_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
                                                      d_seed_xh_cached, d_seed_xl_cached,
                                                      amas, hqc, amu, v0ws, akv, r0,
                                                      b2_0, b3_0, b4_0, hb0n, hb0p,
-                                                     npr_n, npr_p, d_r0v, d_av, d_vso, d_rso, d_aso,
+                                                     npr_n, npr_p,
+                                                     h_r0v[0], h_r0v[1],
+                                                     h_av[0], h_av[1],
+                                                     h_vso[0], h_vso[1],
+                                                     h_rso[0], h_rso[1],
+                                                     h_aso[0], h_aso[1],
                                                      d_vn, d_vp, d_dvn, d_dvp,
                                                      d_vrn, d_vrp, d_vzn, d_vzp,
                                                      d_vdn, d_vdp, d_vsn, d_vsp,
@@ -1861,11 +1860,6 @@ void gpu_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
                                                      d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
                                                      d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
     CHECK_CUDA(cudaGetLastError());
-    CHECK_CUDA(cudaFree(d_r0v));
-    CHECK_CUDA(cudaFree(d_av));
-    CHECK_CUDA(cudaFree(d_vso));
-    CHECK_CUDA(cudaFree(d_rso));
-    CHECK_CUDA(cudaFree(d_aso));
 }
 
 __global__ void k_seed_pack_geometry_ho_from_basis(int ngh, int ngl, int ntx,
