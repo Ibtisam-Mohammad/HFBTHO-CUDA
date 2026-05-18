@@ -10,6 +10,25 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest large-D1S finite-range speedup: HFB-943 promotes Gogny phase2 compact
+active-consumer traversal inside the existing large even-even D1S no-Coulomb
+promoted envelope and skips z-pairs with no phase2 consumers. This is not a
+physics shortcut: the compact cache enumerates the same `(ita,itc)` pairs that
+the square phase2 kernel would accept, while empty z-pairs have no finite-range
+field consumer and therefore no `gamma/delta` contribution. Same-mode Sn120
+profiling drops elapsed from `344.4 s` to `221.8 s`; `gamdel_gogny` drops from
+`259.385 s/93x` to `136.776 s/93x`; and
+`hfb318_gogny_phase2_gamma_device` drops from `217.248961 s/93x` to
+`100.392304 s/93x`. The compact setup is very sparse:
+`72031` active consumers out of `1386296289` square slots. Post-patch
+source-default compact validation (without explicit `HFBTHO_HFB329...`) gives
+Sn120 `221.9 s`; the same-source opt-out control gives `342.2 s` and matches
+the compact reference at `94/94`, `energy_diff=0`, final-observable diff
+`4.274625e-10`. Cr50 small no-Coulomb default remains solver-clean and does not
+enter compact setup. Sn120 has `zero_pairs=0`, so the empty-pair skip is
+correctly present but not responsible for this measured speedup. Evidence:
+`metadata/hfb943_large_d1s_phase2_compact.json`.
+
 Latest large-D1S density-kernel cleanup: HFB-942 adds default-off density
 producer telemetry and then applies the existing `local_ro_dj_only` density
 kernel mode to the already-promoted large D1S no-Coulomb mirror-none path. The

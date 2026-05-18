@@ -2292,6 +2292,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn(": cudaGetLastError();", launch)
         self.assertNotIn("cudaError_t final_err = cudaDeviceSynchronize();", launch)
 
+    def test_large_promoted_gogny_phase2_compact_is_guarded(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split("static int hfb943_large_phase2_compact_enabled()", 1)[1].split(
+            "static int hfb342_phase2_deterministic_enabled", 1
+        )[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", helper)
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", helper)
+        self.assertIn("HFBTHO_HFB943_LARGE_PHASE2_COMPACT_DISABLE", helper)
+        self.assertIn("field_requested && promoted_requested && !disabled", helper)
+        self.assertIn("hfb943_large_phase2_compact_enabled() && icou == 0 && n_coul == 0 && nzx > 12", launch)
+        self.assertIn("(hfb329_phase2_compact_enabled() || use_large_promoted_phase2_compact)", launch)
+
+    def test_compact_gogny_skips_empty_z_pairs_without_trace_shadow(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        self.assertIn("compact_active_count = h_gogny_phase2_pair_counts_cached[pair_index]", launch)
+        self.assertIn("compact_active_count <= 0", launch)
+        self.assertIn("!use_hfb343_zrho_trace && !use_hfb377_phase2_shadow", launch)
+        self.assertIn("cudaEventRecord(gogny_phase2_end_events[pair_index], 0)", launch)
+        self.assertIn("continue;", launch)
+
     def test_gpu_stage_errors_fail_closed_by_default(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         iter_body = solver.split("Subroutine iter(lpr,history)", 1)[1].split(

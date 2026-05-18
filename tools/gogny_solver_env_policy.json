@@ -123,7 +123,12 @@
     {
       "pattern": "^HFBTHO_HFB(328_PHASE2_CENSUS|329_PHASE2_COMPACT)$",
       "status": "validation-opt-in",
-      "note": "Default-off Gogny phase2 census and compact active-consumer traversal controls; compact remains validation-only unless composed and gated by a promoted capability."
+      "note": "Default-off Gogny phase2 census and compact active-consumer traversal controls; HFB-943 source-enables compact only inside the guarded large-D1S promoted envelope."
+    },
+    {
+      "pattern": "^HFBTHO_HFB943_LARGE_PHASE2_COMPACT_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for the HFB-943 large-D1S promoted phase2 compact source default; restores the non-compact square traversal for fallback timing comparisons."
     },
     {
       "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",

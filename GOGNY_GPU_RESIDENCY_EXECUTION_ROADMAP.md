@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 19:21 UTC
+Last updated: 2026-05-18 19:41 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
+phase2 traversal by source default only inside the existing large even-even
+D1S no-Coulomb promoted envelope (`HFBTHO_GOGNY_LARGE_GPU_FIELD=1` plus
+`HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1`, `icou=0`, no Coulomb packet, and
+`nzx>12`). The compact cache is a basis-connectivity optimization, not a
+changed force: it enumerates the same active `(ita,itc)` pairs accepted by
+`k_phase2_gamma`, and HFB-943 additionally skips z-pairs with zero active
+phase2 consumers when no zrho trace or deterministic shadow is enabled. In the
+same promoted Sn120 mode, the non-compact profile is `344.4 s` elapsed with
+`gamdel_gogny=259.385 s/93x` and
+`hfb318_gogny_phase2_gamma_device=217.248961 s/93x`; the compact profile is
+`221.8 s` elapsed with `gamdel_gogny=136.776 s/93x` and
+`hfb318_gogny_phase2_gamma_device=100.392304 s/93x`. Compact setup reports
+`72031` active consumers out of `1386296289` square slots. Post-patch
+source-default compact validation reaches `221.9 s` without explicit compact
+env; the same-source opt-out control reaches `342.2 s` and matches the compact
+reference at `94/94`, `energy_diff=0`, final-observable diff `4.274625e-10`.
+Cr50 small no-Coulomb default remains solver-clean and does not enter compact
+setup. Sn120 has `zero_pairs=0`, so the empty z-pair skip is included for
+correct sparse cases but did not contribute to this Sn120 timing delta. Evidence:
+`metadata/hfb943_large_d1s_phase2_compact.json`.
 
 Latest large-D1S density-kernel cleanup: HFB-942 first adds default-off
 CUDA-event telemetry (`HFBTHO_HFB941_DENSIT_PROFILE`) around the large density

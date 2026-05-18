@@ -1,0 +1,203 @@
+{
+  "id": "HFB-943",
+  "title": "Promote compact Gogny phase2 traversal for large D1S no-Coulomb",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "48c7f5910cb02056cabd819be79ee0183060294d",
+  "classification": "accepted-large-d1s-performance",
+  "physics_contract": {
+    "scope": "Large even-even zero-temperature D1S no-Coulomb promoted envelope only.",
+    "source_gate": "HFBTHO_GOGNY_LARGE_GPU_FIELD=1 and HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1, icou=0, n_coul=0, nzx>12.",
+    "opt_out": "HFBTHO_HFB943_LARGE_PHASE2_COMPACT_DISABLE=1 restores non-compact square phase2 traversal.",
+    "method": "Reuse the HFB-329 compact cache to enumerate the same active (ita,itc) finite-range consumers that k_phase2_gamma accepts, instead of launching square ntx*ntx lanes for every z-pair.",
+    "empty_pair_rule": "If compact active_count is zero, skip zrho memset, phase1, and phase2 for that z-pair unless zrho trace or phase2 shadow diagnostics are active.",
+    "not_a_physics_shortcut": "No force constants, density matrices, pairing tensors, radial integrals, or gamma/delta formulas are changed."
+  },
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: add guarded HFB-943 large promoted compact phase2 source default and disable switch.",
+    "code/src/hfbtho_gpu_kernels.cu: print compact nonzero/zero z-pair statistics.",
+    "code/src/hfbtho_gpu_kernels.cu: skip compact z-pairs with no active phase2 consumers when diagnostics do not need zrho.",
+    "tools/test_gogny_solver_env_policy.py: add static guards for source gating and empty-pair skip.",
+    "tools/gogny_solver_env_policy.json: register the HFB-943 disable switch and update compact policy.",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md and GOGNY_GPU_RESIDENCY_MILESTONES.md: record HFB-943 status and evidence."
+  ],
+  "pre_patch_same_mode_profiles": {
+    "sn120_noncompact_profile": {
+      "output_root": "audit_runs/hfb943_sn120_base_phase2_profile",
+      "mode": "gpu-large-device-expect-audit",
+      "explicit_env": [
+        "HFBTHO_GOGNY_LARGE_GPU_FIELD=1",
+        "HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1",
+        "HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1",
+        "HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1",
+        "HFBTHO_HFBDIAG_BATCH_STREAMS=8",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 344.4,
+      "energy": -1385.166933,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.016,
+      "d2h_mib": 0.596,
+      "hfb314_iter_total_wall_sec": 324.284,
+      "hfb314_gamdel_gogny_total_wall_sec": 259.385,
+      "hfb318_gogny_device_path_sec": 229.451322,
+      "hfb318_gogny_phase2_gamma_device_sec": 217.248961,
+      "hfb318_gogny_phase1_zrho_device_sec": 11.805491
+    },
+    "sn120_compact_profile": {
+      "output_root": "audit_runs/hfb943_sn120_compact_phase2_profile",
+      "mode": "gpu-large-device-expect-audit",
+      "explicit_env_addition": "HFBTHO_HFB329_PHASE2_COMPACT=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 221.8,
+      "energy": -1385.166933,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.598,
+      "compact_setup": {
+        "ntx": 1773,
+        "nzx": 20,
+        "nbx": 37,
+        "n_z_pairs": 441,
+        "total_active": 72031,
+        "square_slots": 1386296289,
+        "active_fraction": 5.195931e-05
+      },
+      "hfb314_iter_total_wall_sec": 202.025,
+      "hfb314_gamdel_gogny_total_wall_sec": 136.776,
+      "hfb318_gogny_device_path_sec": 112.607456,
+      "hfb318_gogny_phase2_gamma_device_sec": 100.392304,
+      "hfb318_gogny_phase1_zrho_device_sec": 11.834375
+    }
+  },
+  "post_patch_validation": {
+    "build": {
+      "command": "make -C code/src -j2 all USE_GPU=1",
+      "status": 0,
+      "wall": "0:06.17",
+      "maxrss_kb": 204800
+    },
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": 0,
+      "tests": 244,
+      "wall": "0:03.09"
+    },
+    "cr50_small_default_guard": {
+      "output_root": "audit_runs/hfb943_cr50_small_default_guard",
+      "reference_root": "data/outputs/reference_extracted/run_000005",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.8,
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "rows": "62/53",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "compact_setup_seen": false,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    },
+    "cr50_compact_postpatch_guard": {
+      "output_root": "audit_runs/hfb943_cr50_compact_postpatch_guard",
+      "reference_root": "audit_runs/hfb943_cr50_small_default_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "explicit_compact_env": true,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.9,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "62/62",
+      "rows_physics_diff_status": "0",
+      "rows_physics_diff_reason": "exact_rows=62",
+      "compact_setup": {
+        "ntx": 165,
+        "nzx": 8,
+        "nbx": 17,
+        "n_z_pairs": 81,
+        "nonzero_pairs": 80,
+        "zero_pairs": 1,
+        "max_pair_active": 95,
+        "total_active": 1333,
+        "square_slots": 2205225,
+        "active_fraction": 6.044735e-04
+      },
+      "hfb318_gogny_phase2_gamma_device_sec": 0.847505,
+      "hfb318_gogny_phase1_zrho_device_sec": 0.149551,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.791,
+      "d2h_mib": 0.805
+    },
+    "sn120_source_default_compact_profile": {
+      "output_root": "audit_runs/hfb943_sn120_source_default_compact_profile",
+      "mode": "gpu-large-device-expect-audit",
+      "explicit_compact_env": false,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 221.9,
+      "energy": -1385.166933,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.598,
+      "compact_setup": {
+        "ntx": 1773,
+        "nzx": 20,
+        "nbx": 37,
+        "n_z_pairs": 441,
+        "nonzero_pairs": 441,
+        "zero_pairs": 0,
+        "max_pair_active": 715,
+        "total_active": 72031,
+        "square_slots": 1386296289,
+        "active_fraction": 5.195931e-05
+      },
+      "hfb314_iter_total_wall_sec": 201.914,
+      "hfb314_gamdel_gogny_total_wall_sec": 136.820,
+      "hfb318_gogny_device_path_sec": 112.502402,
+      "hfb318_gogny_phase2_gamma_device_sec": 100.295091,
+      "hfb318_gogny_phase1_zrho_device_sec": 11.829088,
+      "note": "The available data/outputs/reference_extracted/run_000014 CPU-like reference is not a strict comparator for this run; it differs by 2.1e-5 MeV and large final observables, so same-source disable control is used for equivalence."
+    },
+    "sn120_disable_noncompact_control": {
+      "output_root": "audit_runs/hfb943_sn120_disable_noncompact_control",
+      "reference_root": "audit_runs/hfb943_sn120_source_default_compact_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+      "disable_env": "HFBTHO_HFB943_LARGE_PHASE2_COMPACT_DISABLE=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 342.2,
+      "energy_diff": 0.0,
+      "final_observable_diff": 4.274625e-10,
+      "rows": "94/94",
+      "rows_physics_diff_status": "0",
+      "rows_physics_diff_reason": "exact_rows=94",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.016,
+      "d2h_mib": 0.596
+    }
+  },
+  "speedup_summary": {
+    "same_mode_profile_elapsed_sec": {
+      "noncompact": 344.4,
+      "compact": 221.8,
+      "speedup": 1.552750225
+    },
+    "same_source_elapsed_sec": {
+      "disable_noncompact": 342.2,
+      "source_default_compact_profiled": 221.9,
+      "speedup": 1.542135196
+    },
+    "profile_phase2_gamma_speedup": 2.164,
+    "profile_gamdel_gogny_speedup": 1.895
+  },
+  "limitations": [
+    "Validated for large even-even D1S no-Coulomb Sn120 and guarded small Cr50 non-takeover behavior.",
+    "The zero-active z-pair skip is present but Sn120 has zero_pairs=0, so it did not contribute to the measured Sn120 speedup.",
+    "Do not extend to small-D1S, Coulomb-Gaussian, finite-temperature, blocking, READ/WEL, constraints, or fission paths without separate strict-row/final-observable evidence.",
+    "Remaining Sn120 bottlenecks after HFB-943 are still phase2 gamma (~100 s/93x), HFBdiag host submit (~53 s), and expect/deferred packet wait (~10 s)."
+  ]
+}
