@@ -29227,8 +29227,9 @@ Contains
     End Do !ihli
     End If
 #ifdef USE_GPU
-    If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &
-         (force_family_ro_dj_density_active .And. densit_gpu_success)) Then
+    If((.Not. gpu_expect_takeover_active) .And. &
+         (coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &
+         (force_family_ro_dj_density_active .And. densit_gpu_success))) Then
        Block
           Use Iso_C_Binding, Only : C_Int, C_Double
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist
@@ -29241,7 +29242,8 @@ Contains
        EKIN_N = expect_basic_gpu(9)
        EKIN_P = expect_basic_gpu(10)
     End If
-    If((hfb659_ro_only_spin_device_active .Or. force_family_ro_dj_density_active) .And. densit_gpu_success) Then
+    If((.Not. gpu_expect_takeover_active) .And. &
+         (hfb659_ro_only_spin_device_active .Or. force_family_ro_dj_density_active) .And. densit_gpu_success) Then
        Block
           Use Iso_C_Binding, Only : C_Int
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, &

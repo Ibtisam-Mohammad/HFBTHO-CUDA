@@ -2289,7 +2289,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             solver,
         )
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)", solver)
-        self.assertIn("If(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &", solver)
+        self.assertIn("If((.Not. gpu_expect_takeover_active) .And. &", solver)
+        self.assertIn("(coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &", solver)
+        self.assertIn("(hfb659_ro_only_spin_device_active .Or. force_family_ro_dj_density_active) .And. densit_gpu_success) Then", solver)
         self.assertIn("compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And.", solver)
         self.assertIn("(CpV0(0) == zero) .And. (CpV0(1) == zero)", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &", solver)

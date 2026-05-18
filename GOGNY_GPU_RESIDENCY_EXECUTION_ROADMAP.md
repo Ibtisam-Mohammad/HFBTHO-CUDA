@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 06:58 UTC
+Last updated: 2026-05-18 07:12 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,7 +42,7 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest source/performance update: HFB-890-HFB-894 tighten the HFB-885
+Latest source/performance update: HFB-890-HFB-895 tighten the HFB-885
 normalization and expect-synchronization picture without promoting HFB-885.
 HFB-891 adds missing transfer-audit labels for GPU `expect()` result copies,
 raising the truthful HFB-885 full-device accounting from the previously
@@ -55,11 +55,17 @@ immediate-normalization control still gives `64/62`, so normalization scalar
 publication timing is not the row-tail source. HFB-894 caches unchanged
 `expect.local_edf_scalars` and `expect.multipole_q_units` on device, reducing
 those H2D packets from `127x/64x` to `1x/1x` and leaving the current truthful
-HFB-885 profile at `H2D/D2H=0.058/0.081 MiB`. The hard remaining performance
-blocker is now repeated tiny scalar D2H synchronization, especially
-`expect.basic_deferred_norm_packet` (`64x`, about `0.595 s`) and
+HFB-885 profile at `H2D/D2H=0.058/0.081 MiB`. HFB-895 removes duplicate
+post-loop repair reductions when `gpu_expect_takeover_active` already owns the
+same basic and local-EDF expectation quantities: `expect.basic_reductions` is
+removed from the HFB-885 path, `expect.local_edf_reductions` drops from `127x`
+to `64x`, and total D2H drops to `0.073 MiB` with unchanged energy and the same
+`64/62` near-threshold row-tail status. The hard remaining performance blocker
+is now repeated tiny scalar D2H synchronization, especially
+`expect.basic_deferred_norm_packet` (`64x`, about `0.64 s`) and
 `hfb823.qp_static_alambda_zero_temp_sum_al_packet` (`843x`). Evidence:
-`metadata/hfb890_hfb894_expect_sync_and_norm_classification.json`.
+`metadata/hfb890_hfb894_expect_sync_and_norm_classification.json` and
+`metadata/hfb895_expect_repair_reduction_dedup.json`.
 
 Latest blocker localization: HFB-886 adds a default-off same-input
 small-D1S no-Coulomb compact-field parity trace. It composes with HFB-885 but
