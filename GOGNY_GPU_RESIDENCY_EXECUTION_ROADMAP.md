@@ -56,6 +56,13 @@ the fallback stream remained poisoned. Evidence:
 `metadata/hfb907_hfbdiag_lower_fill_and_zrho_memset.json` and
 `metadata/hfb905_hfbdiag_queue_graph_rejection.json`.
 
+HFB-908 then tested the next tempting hfbdiag shortcut, an analytic `nd=1`
+metadata path. It is rejected and reverted: the run stayed energy-clean but
+worsened the sensitive no-Coulomb tail to `68/62` and slowed to `14.2 s`.
+This reinforces the current rule: do not replace feedback-loop eigenvectors
+with merely mathematically equivalent conventions unless trajectory parity is
+proven. Evidence: `metadata/hfb908_nd1_hfbdiag_analytic_rejection.json`.
+
 Latest source/performance update: HFB-890-HFB-896 tighten the HFB-885
 normalization and expect-synchronization picture without promoting HFB-885.
 HFB-891 adds missing transfer-audit labels for GPU `expect()` result copies,

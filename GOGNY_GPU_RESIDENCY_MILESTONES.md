@@ -26,6 +26,14 @@ The graph source was reverted. Evidence:
 `metadata/hfb907_hfbdiag_lower_fill_and_zrho_memset.json` and
 `metadata/hfb905_hfbdiag_queue_graph_rejection.json`.
 
+Latest rejected speed hypothesis: HFB-908 tested a generic analytic `nd=1`
+HFBdiag metadata shortcut. It built and ran cleanly, but Cr50 D1S no-Coulomb
+worsened from HFB-907 `64/62` to `68/62`, elapsed time rose to `14.2 s`, and
+the longer tail increased scalar packet counts. The source was reverted. Do
+not shortcut feedback-loop eigenvectors unless the replacement is
+trajectory-equivalent. Evidence:
+`metadata/hfb908_nd1_hfbdiag_analytic_rejection.json`.
+
 Latest source/residency update: HFB-898 source-defaults the guarded HFB-885
 small-D1S no-Coulomb full-device local-field path inside its existing narrow
 physics envelope. The Cr50 D1S no-Coulomb default run now follows the resident

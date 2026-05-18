@@ -1,0 +1,55 @@
+{
+  "id": "HFB-908",
+  "title": "Reject default analytic nd=1 HFBdiag metadata shortcut",
+  "date_utc": "2026-05-18T09:01:00Z",
+  "classification": "rejected performance hypothesis; source reverted",
+  "summary": "A generic analytic fast path for nd=1 HFBdiag metadata blocks was implemented locally and tested against the sensitive Cr50 D1S no-Coulomb gate. Although the 2x2 Bogoliubov formula is mathematically valid and the final energy remained unchanged, the different eigenvector/roundoff convention perturbed the fixed-point tail, increased repeated scalar synchronization counts, and slowed the run. The source experiment was reverted and is not part of the active code.",
+  "tested_root": "audit_runs/hfb908_cr50_nocoul_nd1_fast",
+  "base_commit": "732275b26e65ffbdc4b7cd2c2d1df37ff26eb20f",
+  "case": "cr50_d1s_n08_nocoul_data",
+  "reference_root": "audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny",
+  "source_change_reverted": [
+    "code/src/hfbtho_gpu_hfbdiag.cu analytic nd=1 metadata kernel and batch dispatch",
+    "tools/test_gogny_solver_env_policy.py policy assertion for the analytic path",
+    "rebuilt tracked code/src/hfbtho_gpu executable"
+  ],
+  "validation": {
+    "preflight": {
+      "git_diff_check": "passed",
+      "policy_tests": "235 passed",
+      "build": "passed, HFB908_BUILD wall=1:23.09 maxrss=673576"
+    },
+    "run": {
+      "command": "/usr/bin/time -f 'HFB908_CR50_NOCOUL_ND1_FAST wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb908_cr50_nocoul_nd1_fast --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 14.2,
+      "wall": "0:16.20",
+      "maxrss_kb": 395416,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": "9.999999e-07",
+      "rows": "68/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=6,tail_si=3e-08",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.076,
+      "fatal_marker_scan": "clean"
+    },
+    "regression_vs_hfb907": {
+      "hfb907_elapsed_seconds": 11.9,
+      "hfb907_rows": "64/62",
+      "hfb907_d2h_mib": 0.073,
+      "hfb908_effect": "worse row-tail count, slower runtime, and slightly higher D2H due longer iteration tail"
+    }
+  },
+  "physics_interpretation": [
+    "The nd=1 analytic formula preserves final energy but changes the iterative quasiparticle convention enough to perturb the near-threshold fixed-point tail.",
+    "For publication-quality HFBTHO GPU porting, mathematically equivalent eigenvector shortcuts are not safe unless they preserve the fixed-point trajectory or are restricted to non-feedback final reporting.",
+    "The next hfbdiag performance target should avoid replacing eigenvectors in the feedback loop; safer candidates are reducing synchronization around existing cuSolver outputs or proving a trajectory-equivalent batched eigensolver."
+  ],
+  "decision": {
+    "keep_source": false,
+    "promote": false,
+    "reason": "The fast path is not row-tail neutral and is slower on the preflight case."
+  }
+}
