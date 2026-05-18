@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 08:53 UTC
+Last updated: 2026-05-18 09:33 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest implementation note: HFB-910 extends the fused D1S
+expect/deferred-normalization packet beyond the default-off HFB-885 probe into
+the already accepted mirror-none tail contracts. The guard is still narrow:
+non-final D1S, `n00<=12`, host mirror mode `none`, pending deferred density
+normalization, inactive local pairing, active local EDF/ro-scalar consumers,
+and the existing small no-Coulomb or Coulomb-Gaussian `icou=-4/-5` local-density
+contracts. Cr50 D1S no-Coulomb remains `62/62`, energy unchanged, sustained
+GPU, and now emits `expect.full_deferred_norm_packet=31x`; local/ro/multipole
+D2H packets are cut from HFB-909 `62/61/61` to `31/30/30`. Cr50 D1S `icou=-4`
+remains exact `45/45` and cuts those packets from `45/45/45` to `21/21/21`.
+Cr50 D1S `icou=-5` remains exact `29/29` with `28x` fused packets. This is
+accepted as synchronization cleanup inside the validated hybrid boundary, not
+as HFB-108 publication promotion: the first-30 density/field CPU boundary and
+the deferred-normalization scalar readback remain the hard residency blockers.
+Evidence: `metadata/hfb910_d1s_mirror_none_expect_fusion.json`.
 
 Latest implementation note: HFB-907 makes two conservative setup reductions
 after rejecting the unsafe HFB-905 graph path. The accepted source writes only

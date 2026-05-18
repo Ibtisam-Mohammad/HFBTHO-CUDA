@@ -1,0 +1,132 @@
+{
+  "id": "HFB-910",
+  "title": "Fuse D1S mirror-none tail expect/deferred-normalization packets",
+  "date_utc": "2026-05-18",
+  "status": "accepted_source_level_cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Broadened the existing fused expect/deferred-normalization packet guard from the default-off HFB-885 no-Coulomb probe to accepted D1S mirror-none tail contracts."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-910 as synchronization-count cleanup, not full-residency promotion."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Updated the active roadmap with HFB-910 validation and remaining blocker classification."
+    }
+  ],
+  "physics_contract": {
+    "active_only_when": [
+      "expect() is non-final",
+      "functional is D1S",
+      "n00 <= 12",
+      "density host mirror mode is densit_host_mirror_none",
+      "device density normalization is already deferred and pending",
+      "local pairing contribution is zero",
+      "local EDF and ro-scalar consumers are active",
+      "lambdaMax is in the fused-kernel envelope [0, 8]",
+      "the path is either the accepted small-D1S no-Coulomb local-density contract or the accepted Coulomb-Gaussian icou=-4/-5 local-density contract"
+    ],
+    "unchanged_boundaries": [
+      "No promotion of HFB-885 full-device no-Coulomb field authority",
+      "No change to CPU-field-boundary strict default before the no-Coulomb tail",
+      "No change to Coulomb-Gaussian field source authority",
+      "No change to final/reporting expect() handling"
+    ]
+  },
+  "validation": {
+    "static": [
+      "git diff --check passed",
+      "python3 tools/test_gogny_solver_env_policy.py passed 235/235"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB910_BUILD3 wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall": "1:26.84",
+      "maxrss_kb": 674536,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_d1s_nocoul_default": {
+      "command": "/usr/bin/time -f 'HFB910_NOCOUL_DEFAULT_FINAL wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb910_d1s_fused_deferred_default --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 11.3,
+      "wall": "0:13.12",
+      "maxrss_kb": 365696,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "transfer_time_sec": 0.5012,
+      "packet_change_vs_hfb909": {
+        "expect.basic_deferred_norm_packet": "32 -> 1",
+        "expect.full_deferred_norm_packet": "0 -> 31",
+        "expect.local_edf_reductions": "62 -> 31",
+        "expect.ro_scalar_reductions": "61 -> 30",
+        "expect.multipole_reductions": "61 -> 30"
+      },
+      "remaining_dominant_boundary": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB"
+      ]
+    },
+    "cr50_d1s_icou_m4_regression": {
+      "command": "/usr/bin/time -f 'HFB910_ICOUM4_FINAL wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb907_cr50_icoum4_hfbdiag_fill_regression/gpu-audit --output-root audit_runs/hfb910_d1s_fused_deferred_icoum4 --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 9.7,
+      "wall": "0:11.62",
+      "maxrss_kb": 376268,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "transfer_time_sec": 0.3931,
+      "packet_change_vs_hfb909": {
+        "expect.basic_deferred_norm_packet": "25 -> 1",
+        "expect.full_deferred_norm_packet": "0 -> 24",
+        "expect.local_edf_reductions": "45 -> 21",
+        "expect.ro_scalar_reductions": "45 -> 21",
+        "expect.multipole_reductions": "45 -> 21"
+      },
+      "remaining_dominant_boundary": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB"
+      ]
+    },
+    "cr50_d1s_icou_m5_regression": {
+      "command": "/usr/bin/time -f 'HFB910_ICOUM5_FINAL wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --output-root audit_runs/hfb910_d1s_fused_deferred_icoum5 --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 5.6,
+      "wall": "0:07.77",
+      "maxrss_kb": 374724,
+      "energy": -440.494273,
+      "rows": "29/29",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.003,
+      "d2h_mib": 0.081,
+      "top_packet": "D2H expect.full_deferred_norm_packet 28x/0.009 MiB"
+    },
+    "hfb885_optin_control": {
+      "command": "/usr/bin/time -f 'HFB910_NOCOUL_HFB885_OPTIN wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb910_nocoul_hfb885_optin --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 12.1,
+      "wall": "0:13.77",
+      "maxrss_kb": 367696,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "interpretation": "The default-off full-device field probe remains available and remains non-promotable; HFB-910 does not change that classification."
+    }
+  },
+  "interpretation": {
+    "accepted": "HFB-910 reduces host synchronization count inside already resident mirror-none tails by replacing separate basic/deferred-normalization, local-EDF, ro-scalar, and multipole D2H packets with one fused packet where the physics contract already makes those device reductions authoritative.",
+    "not_claimed": "This is not full Gogny residency and not an HFB-108 publication promotion. Transfer volume changes little because the same scalar data still must be published to the host, and the dominant first-30 density/field CPU boundary remains.",
+    "next_blocker": "Repair trajectory-equivalent source authority for the first-30 D1S density/local-field transaction, or explicitly define a publication policy for near-threshold row-tail differences."
+  }
+}

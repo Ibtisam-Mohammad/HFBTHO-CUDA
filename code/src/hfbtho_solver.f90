@@ -28993,6 +28993,7 @@ Contains
           Integer(C_Int) :: reg_active, parity_flag
           Integer(ipr) :: multipole_count
           Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
+          Logical :: expect_deferred_fusion_path_active
 
           reg_active = 0_C_Int
           If(pairing_regularization .And. All(geff_inv /= 0.0_pr)) reg_active = 1_C_Int
@@ -29014,7 +29015,12 @@ Contains
                (Abs(Cdrho(0)) <= 1.0e-12_pr) .And. (Abs(Cdrho(1)) <= 1.0e-12_pr)
           parity_flag = 0_C_Int
           If(Parity) parity_flag = 1_C_Int
-          expect_fused_deferred_active = hfb885_small_nocoul_full_device_density_active .And. &
+          expect_deferred_fusion_path_active = (d1s_nocoul_local_density_mirror_active .Or. &
+               (coulg_d1s_local_density_mirror_active .And. coulomb_gaussian .And. &
+               (icou == -4 .Or. icou == -5))) .And. &
+               (.Not. lpr) .And. (n00 <= 12) .And. &
+               (get_densit_host_mirror_mode() == densit_host_mirror_none)
+          expect_fused_deferred_active = expect_deferred_fusion_path_active .And. &
                densit_gpu_deferred_norm_pending() .And. expect_local_pairing_zero .And. &
                (.Not. expect_local_edf_zero) .And. (.Not. expect_ro_scalar_skip) .And. &
                (lambdaMax >= 0) .And. (lambdaMax <= 8)

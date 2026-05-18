@@ -10,6 +10,23 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest performance/residency update: HFB-910 broadens the existing fused
+expect/deferred-normalization packet from the default-off HFB-885 probe to the
+validated D1S mirror-none tail contracts: small no-Coulomb and
+Coulomb-Gaussian `icou=-4/-5`, non-final, `n00<=12`, and only when the density
+normalization is already deferred on device. This does not alter field source
+authority or promote the rejected full-device no-Coulomb field path. Cr50 D1S
+no-Coulomb remains `62/62`, energy unchanged, sustained GPU, with
+`expect.full_deferred_norm_packet=31x`; separate local/ro/multipole D2H counts
+drop from HFB-909 `62/61/61` to `31/30/30`. Cr50 D1S `icou=-4` remains exact
+`45/45`, energy unchanged, with `expect.full_deferred_norm_packet=24x`;
+separate local/ro/multipole D2H counts drop from HFB-909 `45/45/45` to
+`21/21/21`. Cr50 D1S `icou=-5` remains exact `29/29` and uses
+`expect.full_deferred_norm_packet=28x`. This is a real synchronization-count
+cleanup, but the dominant first-30 density/field boundary is unchanged and
+still blocks full residency. Evidence:
+`metadata/hfb910_d1s_mirror_none_expect_fusion.json`.
+
 Latest performance/residency update: HFB-907 reduces physics-neutral setup work
 in the resident small-D1S path but does not claim a wall-time speedup. The HFB
 matrix builder now writes only the lower triangle consumed by cuSolver
