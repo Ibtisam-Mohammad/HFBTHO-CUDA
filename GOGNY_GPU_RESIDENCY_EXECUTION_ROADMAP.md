@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 03:55 UTC
+Last updated: 2026-05-18 05:47 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted source-level residency cleanup: HFB-882 promotes the guarded
+small-D1S no-Coulomb late-tail Broyden device-gamma path (HFB-710) from
+validation-default-off to source-default. The guard remains narrow:
+zero-temperature even-even D1S no-Coulomb, `n00<=12`, no WEL/restart, no
+constraints, no blocking, no projection-like runtime, and start iteration 54.
+Cr50 D1S no-Coulomb remains `62/62` against the CPU reference with
+final-observable diff `3.195419e-08`, sustained GPU, and `H2D/D2H=0.790/0.791
+MiB`; the opt-out control is also `62/62` but restores
+`D2H:broyden.beta_work_dot_packet` from source-default `52x/0.013 MiB` to
+`59x/0.015 MiB`. Cr50 D1S `icou=-4` regression remains `45/45` with
+`H2D/D2H=1.010/1.034 MiB`, confirming this no-Coulomb cleanup does not change
+the Coulomb-Gaussian hard boundary. This is small but real tail packet
+residency progress; it is not HFB-108 promotion. Evidence:
+`metadata/hfb882_small_nocoul_tail_gamma_default.json`.
 
 Latest accepted source-level performance cleanup: HFB-881 broadens the existing
 guarded `local_ro_dj_only` density-kernel path from ro-only/spin-device mirrors

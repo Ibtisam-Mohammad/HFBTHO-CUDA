@@ -222,8 +222,8 @@
     },
     {
       "pattern": "^HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA(_START)?$",
-      "status": "validation-opt-in",
-      "note": "HFB-710 bounded diagnostic for small-D1S no-Coulomb late-tail Broyden device-gamma. Start=32 changed strict rows; start=54 matched the HFB-708 GPU reference with negligible transfer gain, so it is not production default."
+      "status": "promoted-guarded-d1s-limited",
+      "note": "HFB-710 source-default small-D1S no-Coulomb late-tail Broyden device-gamma. The guarded start=54 path preserves the 62-row Cr50 D1S no-Coulomb CPU comparison and removes the remaining late-tail beta-work packet calls without changing the earlier density/field boundary."
     },
     {
       "pattern": "^HFBTHO_HFB872_BOUNDARY_PACKET_TRACE(_START|_END)?$",

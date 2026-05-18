@@ -364,7 +364,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If(hfb708_small_nocoul_min_final_packet_default_is_enabled()) j_device_rkak = .True.", multipole)
         self.assertIn("production-or-runner-mode", policy_statuses)
 
-    def test_hfb710_small_nocoul_tail_device_gamma_stays_validation_opt_in(self) -> None:
+    def test_hfb710_small_nocoul_tail_device_gamma_is_guarded_source_default(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         policy_statuses = {
@@ -372,14 +372,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             for entry in self.matching_policy_entries("HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA")
         }
 
-        self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .False.", utilities)
+        self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_enabled = .True.", utilities)
         self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_start = 54", utilities)
         self.assertIn("HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA", utilities)
         self.assertIn("hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled()", solver)
+        self.assertIn("(n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &", solver)
+        self.assertIn("(.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &", solver)
+        self.assertIn("(numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &", solver)
         self.assertIn("iiter >= hfb710_small_nocoul_tail_broyden_device_gamma_start_iter()", solver)
         self.assertIn("small_nocoul_tail_broyden_device_gamma_active", solver)
-        self.assertIn("validation-opt-in", policy_statuses)
-        self.assertNotIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("promoted-guarded-d1s-limited", policy_statuses)
+        self.assertNotIn("validation-opt-in", policy_statuses)
 
     def test_hfb872_boundary_packet_trace_is_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

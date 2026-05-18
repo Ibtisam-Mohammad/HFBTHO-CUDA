@@ -1,0 +1,160 @@
+{
+  "id": "HFB-882",
+  "title": "Promote guarded small-D1S no-Coulomb late-tail Broyden device-gamma",
+  "date_utc": "2026-05-18T05:47:00Z",
+  "classification": "accepted source-level residency cleanup inside the existing small-D1S no-Coulomb tail boundary",
+  "physics_requirement": "The HFB-710 start=54 path is used only after the accepted small-D1S no-Coulomb residual-tail handoff. It changes the Broyden beta/work gamma ownership for late-tail iterations while preserving the earlier CPU-authoritative density/local-field fixed-point boundary and the same CPU row/final observable comparison.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_utilities.f90",
+      "change": "Changed HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA from default-off to source-default true, retaining the guarded start iteration 54 and env opt-out."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "change": "Reclassified HFB-710 as promoted-guarded-d1s-limited with an explicit note that it is a late-tail no-Coulomb cleanup, not an early density/field takeover."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated the structural policy regression to require source-default true plus the existing D1S no-Coulomb, zero-temperature, no-WEL, no-constraint, no-blocking guards."
+    }
+  ],
+  "source_guard": {
+    "active_predicate": "small_nocoul_tail_broyden_device_gamma_active",
+    "required_scope": [
+      "finite_range",
+      "not switch_on_temperature",
+      "hfbdiag_gpu_is_enabled()",
+      "gogny_gpu_broyden_is_enabled()",
+      "n00 <= 12",
+      "Trim(skyrme) == 'D1S'",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "not wel_file_read_attempted",
+      "numberCons == 0",
+      "not Any(nkblo_INI /= 0)",
+      "not projection_like_runtime",
+      "not pairing_regularization",
+      "use_TMR_pairing == 0",
+      "not DO_FITT",
+      "not collective_inertia",
+      "not fission_fragments",
+      "kindhfb >= 0",
+      "hfb655_small_nocoul_final_packet_default_is_enabled()",
+      "iiter >= hfb710_small_nocoul_tail_broyden_device_gamma_start_iter()"
+    ],
+    "default_start_iteration": 54,
+    "opt_out": "HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA=0"
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB882_TAIL_GAMMA_REBUILD wall=%E maxrss=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall": "1:27.96",
+      "maxrss_kb": 673624,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    "focused_policy": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb710_small_nocoul_tail_device_gamma_is_guarded_source_default",
+      "result": "1 passed"
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'HFB882_POLICY_FULL wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "234 passed",
+      "wall": "0:02.87",
+      "maxrss_kb": 26028
+    },
+    "json_and_diff_hygiene": [
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "result": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "runtime": [
+      {
+        "name": "cr50_d1s_nocoul_data_source_default",
+        "command": "/usr/bin/time -f 'HFB882_NOCOUL_TAIL_GAMMA_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --output-root audit_runs/hfb882_nocoul_tail_gamma_default_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb882_nocoul_tail_gamma_default_20260518/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 10.5,
+        "wall": "0:12.16",
+        "maxrss_kb": 367112,
+        "energy_diff": 0.0,
+        "final_observable_diff": "3.195419e-08",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 94.6,
+        "gpu_max_mem_mib": 2110,
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.791,
+        "beta_work_packet": {
+          "label": "D2H:broyden.beta_work_dot_packet",
+          "count": 52,
+          "mib": 0.013,
+          "seconds": 0.011792
+        }
+      },
+      {
+        "name": "cr50_d1s_nocoul_data_optout_control",
+        "command": "/usr/bin/time -f 'HFB882_NOCOUL_TAIL_GAMMA_OPTOUT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --output-root audit_runs/hfb882_nocoul_tail_gamma_optout_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA=0",
+        "run_dir": "audit_runs/hfb882_nocoul_tail_gamma_optout_20260518/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 10.4,
+        "wall": "0:11.94",
+        "maxrss_kb": 367468,
+        "energy_diff": 0.0,
+        "final_observable_diff": "3.195419e-08",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 97.3,
+        "gpu_max_mem_mib": 2204,
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.793,
+        "beta_work_packet": {
+          "label": "D2H:broyden.beta_work_dot_packet",
+          "count": 59,
+          "mib": 0.015,
+          "seconds": 0.012475
+        }
+      },
+      {
+        "name": "cr50_d1s_icou_m4_regression",
+        "command": "/usr/bin/time -f 'HFB882_ICOUM4_TAIL_GAMMA_REGRESSION wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb882_icoum4_tail_gamma_regression_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb882_icoum4_tail_gamma_regression_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 9.0,
+        "wall": "0:10.72",
+        "maxrss_kb": 377812,
+        "energy_diff": 0.0,
+        "final_observable_diff": "1.000000e-06",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 93.8,
+        "gpu_max_mem_mib": 2279,
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.034,
+        "top_transfer_1": "D2H:densit.ro_dj_bulk_with_norm_sums:0.928 MiB/19x",
+        "top_transfer_2": "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.928 MiB/19x"
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|cuBLAS|NaN|fatal|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|segmentation|ended_marker_missing\" audit_runs/hfb882_nocoul_tail_gamma_default_20260518 audit_runs/hfb882_nocoul_tail_gamma_optout_20260518 audit_runs/hfb882_icoum4_tail_gamma_regression_20260518",
+      "result": "no matches"
+    }
+  },
+  "decision": {
+    "accepted": "HFB-710 is promoted as a guarded small-D1S no-Coulomb late-tail Broyden device-gamma default.",
+    "measured_effect": "The Cr50 D1S no-Coulomb default reduces D2H:broyden.beta_work_dot_packet from 59 calls/0.015 MiB with opt-out to 52 calls/0.013 MiB by default, while preserving 62/62 rows and final observables.",
+    "not_claimed": "This does not remove the dominant 30 density D2H and compact field H2D packets, does not change the early fixed-point trajectory, and does not promote HFB-108.",
+    "next_blocker": "The remaining hard blocker remains coherent device ownership of the small-D1S density/local-field/Broyden feedback transaction before the residual-tail handoff."
+  }
+}

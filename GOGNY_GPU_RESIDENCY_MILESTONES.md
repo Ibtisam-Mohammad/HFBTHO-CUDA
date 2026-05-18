@@ -10,7 +10,18 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest D1S source-level update: HFB-866 narrows the repeated deferred Broyden
+Latest D1S source-level update: HFB-882 promotes the guarded small-D1S
+no-Coulomb late-tail Broyden device-gamma path (HFB-710) to source default
+inside its existing start-54 envelope. Cr50 D1S no-Coulomb remains `62/62`
+against the CPU reference with final-observable diff `3.195419e-08`,
+sustained GPU, and `H2D/D2H=0.790/0.791 MiB`; the opt-out control stays
+`62/62` but restores `D2H:broyden.beta_work_dot_packet` from `52x/0.013 MiB`
+to `59x/0.015 MiB`. Cr50 D1S `icou=-4` remains `45/45` with
+`H2D/D2H=1.010/1.034 MiB`, so HFB-108 remains blocked by the unchanged
+density/local-field/Broyden feedback boundary. Evidence:
+`metadata/hfb882_small_nocoul_tail_gamma_default.json`.
+
+Previous D1S source-level update: HFB-866 narrows the repeated deferred Broyden
 `si`/mix packet from four doubles to three doubles by encoding the
 Broyden/linear mix decision in the sign of the returned max-index slot.
 Validation passes: focused Broyden policy `1/1`, full policy `232/232`,
