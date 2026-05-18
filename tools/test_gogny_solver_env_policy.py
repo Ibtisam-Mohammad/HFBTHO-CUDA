@@ -385,6 +385,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("promoted-guarded-d1s-limited", policy_statuses)
         self.assertNotIn("validation-opt-in", policy_statuses)
 
+    def test_hfb885_small_nocoul_full_device_field_is_validation_opt_in(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD")
+        }
+
+        self.assertIn("hfb885_small_nocoul_full_device_field_enabled = .False.", utilities)
+        self.assertIn("HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD", utilities)
+        self.assertIn("hfb885_small_nocoul_full_device_field_in_range(iiter)", solver)
+        self.assertIn("hfb885_small_nocoul_full_device_field_active = finite_range .And. (n00 <= 12) .And. &", solver)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+
     def test_hfb872_boundary_packet_trace_is_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         policy_statuses = {

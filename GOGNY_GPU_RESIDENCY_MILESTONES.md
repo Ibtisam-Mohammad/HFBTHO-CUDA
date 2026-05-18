@@ -34,19 +34,18 @@ not shortcut feedback-loop eigenvectors unless the replacement is
 trajectory-equivalent. Evidence:
 `metadata/hfb908_nd1_hfbdiag_analytic_rejection.json`.
 
-Latest source/residency update: HFB-898 source-defaults the guarded HFB-885
-small-D1S no-Coulomb full-device local-field path inside its existing narrow
-physics envelope. The Cr50 D1S no-Coulomb default run now follows the resident
-path without setting `HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1`:
-`H2D/D2H=0.058/0.073 MiB`, energy `-542.724908`, sustained GPU, and the known
-`64/62 near_threshold_tail` convergence tail. The explicit opt-out
-`HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=0` recovers the old CPU-boundary
-path with `62/62` and `H2D/D2H=0.790/0.805 MiB`. This is real residency
-progress, not yet small-case speedup: Cr50 elapsed was `11.7 s` default
-resident versus `10.7 s` opt-out because launch/sync/control overhead dominates
-this small basis. Publication status remains conservative until strict
-trajectory repair or reviewed near-threshold-tail acceptance is used. Evidence:
-`metadata/hfb898_small_nocoul_full_device_source_default.json`.
+Latest source/default correction: HFB-909 restores fail-closed default behavior
+for the guarded HFB-885 small-D1S no-Coulomb full-device local-field path. HFB
+remains GPU-driven by default, but the non-promotable first-iteration resident
+field takeover is again explicit opt-in
+(`HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1`) until strict trajectory
+parity or a reviewed near-threshold-tail publication policy exists. The reason
+is numerical, not cosmetic: HFB-898/HFB-907 showed the resident path cuts
+transfer to `H2D/D2H=0.058/0.073 MiB` but changes the Cr50 fixed-point tail to
+`64/62` and is slower than the row-safe CPU-field-boundary GPU path. Evidence:
+`metadata/hfb897_small_nocoul_full_device_blocker_recheck.json`,
+`metadata/hfb898_small_nocoul_full_device_source_default.json`, and
+`metadata/hfb909_restore_nocoul_strict_default.json`.
 
 Latest blocker recheck: HFB-897 confirms the HFB-885 row-tail blocker is not
 fixed by cutoff tuning or CUDA FMA policy. Default CPU-boundary control remains

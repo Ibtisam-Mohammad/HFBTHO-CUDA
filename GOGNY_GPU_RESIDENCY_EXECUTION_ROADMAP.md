@@ -63,6 +63,17 @@ This reinforces the current rule: do not replace feedback-loop eigenvectors
 with merely mathematically equivalent conventions unless trajectory parity is
 proven. Evidence: `metadata/hfb908_nd1_hfbdiag_analytic_rejection.json`.
 
+HFB-909 restores the small-D1S no-Coulomb default to the row-safe GPU path with
+the validated CPU-field boundary, leaving the HFB-885 full-device local-field
+route as explicit opt-in only. This is a fail-closed publication correction:
+HFB-898/HFB-907 proved that first-iteration full-device field residency cuts
+hot-loop transfer but is slower on Cr50 and changes the near-threshold
+fixed-point tail (`64/62` versus the `62/62` CPU-boundary GPU control). The
+full-device path remains the right residency repair target, but it must not be
+the default until trajectory-equivalent source authority is solved or the
+publication policy explicitly accepts the tail. Evidence:
+`metadata/hfb909_restore_nocoul_strict_default.json`.
+
 Latest source/performance update: HFB-890-HFB-896 tighten the HFB-885
 normalization and expect-synchronization picture without promoting HFB-885.
 HFB-891 adds missing transfer-audit labels for GPU `expect()` result copies,

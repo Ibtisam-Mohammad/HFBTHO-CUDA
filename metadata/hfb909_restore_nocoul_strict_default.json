@@ -1,0 +1,96 @@
+{
+  "id": "HFB-909",
+  "title": "Restore fail-closed default for small-D1S no-Coulomb full-device field",
+  "date_utc": "2026-05-18",
+  "classification": "source-default correction; publication-safety over non-promotable residency shortcut",
+  "summary": "The HFB-885 small-D1S no-Coulomb full-device local-field path is restored to explicit opt-in. The default GPU path again uses the validated CPU-field boundary through the sensitive early fixed-point window. This deliberately gives up the HFB-885 low-transfer default because the full-device path is not strict-row promotable and is slower on the Cr50 preflight despite lower transfer volume.",
+  "physics_decision": {
+    "default_after_hfb909": "GPU execution remains default, but first-iteration no-Coulomb full-device field takeover is fail-closed.",
+    "hfb885_status": "validation opt-in via HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+    "reason": "HFB-897/HFB-898/HFB-907 show that HFB-885 changes the near-threshold fixed-point tail from the row-safe 62/62 CPU-boundary GPU control to 64/62 and does not improve small-case wall time. A computationally safe publication default should not hide that non-promotable shortcut.",
+    "next_residency_target": "Repair the first-30 density/local-field/source-authority transaction so full-device field residency becomes trajectory-equivalent, or explicitly define a reviewed near-threshold-tail acceptance policy."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "change": "Default hfb885_small_nocoul_full_device_field_enabled back to .False.; env override remains available."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "change": "Reclassify HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD(_MAX_ITER)? as validation-opt-in."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add regression coverage that HFB-885 full-device no-Coulomb is default-off and policy validation-opt-in."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md and GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "change": "Record the fail-closed default correction and preserve HFB-885 as the explicit full-residency repair target."
+    }
+  ],
+  "validation": {
+    "static": [
+      "python3 -m json.tool tools/gogny_solver_env_policy.json passed",
+      "python3 tools/test_gogny_solver_env_policy.py passed 235/235",
+      "git diff --check passed"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB909_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall": "1:22.02",
+      "maxrss_kb": 674516,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_d1s_nocoul_default": {
+      "command": "/usr/bin/time -f 'HFB909_NOCOUL_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb909_nocoul_default_strict --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 11.6,
+      "wall": "0:13.82",
+      "maxrss_kb": 367552,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "top_transfers": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 891x/0.014 MiB"
+      ]
+    },
+    "cr50_d1s_icou_m4_regression": {
+      "command": "/usr/bin/time -f 'HFB909_ICOUM4_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb907_cr50_icoum4_hfbdiag_fill_regression/gpu-audit --output-root audit_runs/hfb909_icoum4_regression --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 9.1,
+      "wall": "0:11.34",
+      "maxrss_kb": 377936,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046
+    },
+    "cr50_d1s_nocoul_hfb885_optin": {
+      "command": "/usr/bin/time -f 'HFB909_NOCOUL_HFB885_OPTIN wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb909_nocoul_hfb885_optin --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 12.6,
+      "wall": "0:14.78",
+      "maxrss_kb": 367292,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.073,
+      "interpretation": "The full-device path remains available for repair probes and preserves the previously classified low-transfer/non-promotable behavior."
+    }
+  },
+  "non_claims": [
+    "This does not solve full no-Coulomb field residency.",
+    "This does not complete HFB-108 publication promotion.",
+    "This does not change finite-range Gogny arithmetic.",
+    "This is not a retreat to CPU execution; the default remains GPU HFBdiag/Gogny with the validated CPU-field source boundary."
+  ]
+}
