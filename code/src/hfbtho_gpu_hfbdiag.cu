@@ -110,6 +110,8 @@ static bool hfb912_hfbdiag_syevj_max_nd_env_initialized = false;
 static int hfb912_hfbdiag_syevj_max_nd_cached = 999999;
 static bool hfb936_hfbdiag_threaded_submit_env_initialized = false;
 static bool hfb936_hfbdiag_threaded_submit_cached = false;
+static bool hfb937_hfbdiag_thread_pool_submit_env_initialized = false;
+static bool hfb937_hfbdiag_thread_pool_submit_cached = false;
 static syevjInfo_t hfb912_syevj_params_cached = nullptr;
 static int* d_hfb912_syevj_block_index_stream_cached[MAX_STREAMS] = {nullptr};
 static int* d_hfb912_syevj_allibro_stream_cached[MAX_STREAMS] = {nullptr};
@@ -424,6 +426,18 @@ static bool hfb936_hfbdiag_threaded_submit_enabled() {
         hfb936_hfbdiag_threaded_submit_env_initialized = true;
     }
     return hfb936_hfbdiag_threaded_submit_cached;
+}
+
+static bool hfb937_hfbdiag_thread_pool_submit_enabled() {
+    if (!hfb937_hfbdiag_thread_pool_submit_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT");
+        hfb937_hfbdiag_thread_pool_submit_cached =
+            (env != nullptr && env[0] != '\0' &&
+             !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+               env[0] == 'n' || env[0] == 'N'));
+        hfb937_hfbdiag_thread_pool_submit_env_initialized = true;
+    }
+    return hfb937_hfbdiag_thread_pool_submit_cached;
 }
 
 static bool ensure_hfb912_syevj_params() {
@@ -2119,6 +2133,22 @@ struct hfb936_hfbdiag_submit_task {
     cusolverStatus_t solver_status;
 };
 
+struct hfb937_hfbdiag_pool_worker_state {
+    int lane;
+    pthread_t thread;
+    pthread_mutex_t mutex;
+    pthread_cond_t start_cond;
+    pthread_cond_t done_cond;
+    bool slot_initialized;
+    bool thread_started;
+    bool has_task;
+    bool done;
+    hfb936_hfbdiag_submit_task* task;
+};
+
+static hfb937_hfbdiag_pool_worker_state hfb937_hfbdiag_pool_workers[MAX_STREAMS];
+static bool hfb937_hfbdiag_pool_slots_initialized = false;
+
 static void* hfb936_hfbdiag_submit_lane_worker(void* raw_task) {
     hfb936_hfbdiag_submit_task* task = (hfb936_hfbdiag_submit_task*)raw_task;
     if (task == nullptr) return nullptr;
@@ -2194,6 +2224,124 @@ static void* hfb936_hfbdiag_submit_lane_worker(void* raw_task) {
     }
 
     return nullptr;
+}
+
+static void hfb937_hfbdiag_pool_init_slots() {
+    if (hfb937_hfbdiag_pool_slots_initialized) return;
+    for (int lane = 0; lane < MAX_STREAMS; ++lane) {
+        hfb937_hfbdiag_pool_worker_state* worker = &hfb937_hfbdiag_pool_workers[lane];
+        worker->lane = lane;
+        pthread_mutex_init(&worker->mutex, nullptr);
+        pthread_cond_init(&worker->start_cond, nullptr);
+        pthread_cond_init(&worker->done_cond, nullptr);
+        worker->slot_initialized = true;
+        worker->thread_started = false;
+        worker->has_task = false;
+        worker->done = true;
+        worker->task = nullptr;
+    }
+    hfb937_hfbdiag_pool_slots_initialized = true;
+}
+
+static void* hfb937_hfbdiag_pool_worker_loop(void* raw_worker) {
+    hfb937_hfbdiag_pool_worker_state* worker =
+        (hfb937_hfbdiag_pool_worker_state*)raw_worker;
+    if (worker == nullptr) return nullptr;
+
+    while (true) {
+        pthread_mutex_lock(&worker->mutex);
+        while (!worker->has_task) {
+            pthread_cond_wait(&worker->start_cond, &worker->mutex);
+        }
+        hfb936_hfbdiag_submit_task* task = worker->task;
+        pthread_mutex_unlock(&worker->mutex);
+
+        hfb936_hfbdiag_submit_lane_worker(task);
+
+        pthread_mutex_lock(&worker->mutex);
+        worker->task = nullptr;
+        worker->has_task = false;
+        worker->done = true;
+        pthread_cond_signal(&worker->done_cond);
+        pthread_mutex_unlock(&worker->mutex);
+    }
+    return nullptr;
+}
+
+static bool hfb937_hfbdiag_pool_ensure(int lane_count) {
+    if (lane_count < 0) return false;
+    if (lane_count > MAX_STREAMS) lane_count = MAX_STREAMS;
+    hfb937_hfbdiag_pool_init_slots();
+    for (int lane = 0; lane < lane_count; ++lane) {
+        hfb937_hfbdiag_pool_worker_state* worker = &hfb937_hfbdiag_pool_workers[lane];
+        if (worker->thread_started) continue;
+        int create_status = pthread_create(&worker->thread, nullptr,
+                                           hfb937_hfbdiag_pool_worker_loop,
+                                           worker);
+        if (create_status != 0) {
+            fprintf(stderr, "Host Error: HFB937 hfbdiag thread-pool create failed lane=%d status=%d\n",
+                    lane, create_status);
+            return false;
+        }
+        pthread_detach(worker->thread);
+        worker->thread_started = true;
+    }
+    return true;
+}
+
+static int hfb937_hfbdiag_pool_submit_and_wait(
+    int lane_count,
+    const int* lane_max_nhfb,
+    hfb936_hfbdiag_submit_task* submit_tasks,
+    int* queue_enqueue_ops
+) {
+    if (queue_enqueue_ops != nullptr) *queue_enqueue_ops = 0;
+    if (lane_count < 0) return -6;
+    if (lane_count > MAX_STREAMS) lane_count = MAX_STREAMS;
+    if (lane_max_nhfb == nullptr || submit_tasks == nullptr) return -6;
+    if (!hfb937_hfbdiag_pool_ensure(lane_count)) return -6;
+
+    bool submitted[MAX_STREAMS] = {false};
+    for (int lane = 0; lane < lane_count; ++lane) {
+        if (lane_max_nhfb[lane] <= 0) continue;
+        hfb937_hfbdiag_pool_worker_state* worker = &hfb937_hfbdiag_pool_workers[lane];
+        pthread_mutex_lock(&worker->mutex);
+        while (!worker->done) {
+            pthread_cond_wait(&worker->done_cond, &worker->mutex);
+        }
+        worker->task = &submit_tasks[lane];
+        worker->done = false;
+        worker->has_task = true;
+        pthread_cond_signal(&worker->start_cond);
+        pthread_mutex_unlock(&worker->mutex);
+        submitted[lane] = true;
+    }
+
+    int status = 0;
+    for (int lane = 0; lane < lane_count; ++lane) {
+        if (!submitted[lane]) continue;
+        hfb937_hfbdiag_pool_worker_state* worker = &hfb937_hfbdiag_pool_workers[lane];
+        pthread_mutex_lock(&worker->mutex);
+        while (!worker->done) {
+            pthread_cond_wait(&worker->done_cond, &worker->mutex);
+        }
+        pthread_mutex_unlock(&worker->mutex);
+
+        if (queue_enqueue_ops != nullptr) *queue_enqueue_ops += submit_tasks[lane].enqueue_ops;
+        if (submit_tasks[lane].status != 0 && status == 0) {
+            status = submit_tasks[lane].status;
+            if (submit_tasks[lane].solver_status != CUSOLVER_STATUS_SUCCESS) {
+                fprintf(stderr, "CUSOLVER Error: HFB937 pooled hfbdiag Dsyevd failed lane=%d ib=%d status=%d\n",
+                        lane, submit_tasks[lane].first_ib, submit_tasks[lane].solver_status);
+            }
+            if (submit_tasks[lane].cuda_status != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: HFB937 pooled hfbdiag submit failed lane=%d ib=%d status=%s\n",
+                        lane, submit_tasks[lane].first_ib, cudaGetErrorString(submit_tasks[lane].cuda_status));
+            }
+        }
+    }
+
+    return status;
 }
 
 __global__ void k_compute_block_overlaps(
@@ -3539,11 +3687,16 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             double queue_submit_ms = 0.0;
             int queue_enqueue_ops = 0;
             if (timing_enabled) queue_submit_start_ms = monotonic_time_ms();
+            const bool hfb937_thread_pool_submit_active =
+                hfb937_hfbdiag_thread_pool_submit_enabled() && (!event_timing_enabled) &&
+                (block_trace_ready == nullptr) &&
+                (lane_count > 1) && (valid_hfb_blocks > 1);
             const bool hfb936_threaded_submit_active =
+                (!hfb937_thread_pool_submit_active) &&
                 hfb936_hfbdiag_threaded_submit_enabled() && (!event_timing_enabled) &&
                 (block_trace_ready == nullptr) &&
                 (lane_count > 1) && (valid_hfb_blocks > 1);
-            if (hfb936_threaded_submit_active) {
+            if (hfb937_thread_pool_submit_active || hfb936_threaded_submit_active) {
                 pthread_t submit_threads[MAX_STREAMS];
                 hfb936_hfbdiag_submit_task submit_tasks[MAX_STREAMS];
                 bool submit_thread_started[MAX_STREAMS] = {false};
@@ -3571,32 +3724,41 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     submit_tasks[lane].first_ib = -1;
                     submit_tasks[lane].cuda_status = cudaSuccess;
                     submit_tasks[lane].solver_status = CUSOLVER_STATUS_SUCCESS;
-                    submit_create_status = pthread_create(&submit_threads[lane], nullptr,
-                                                          hfb936_hfbdiag_submit_lane_worker,
-                                                          &submit_tasks[lane]);
-                    if (submit_create_status != 0) {
-                        fprintf(stderr, "Host Error: HFB936 hfbdiag threaded submit pthread_create failed lane=%d status=%d\n",
-                                lane, submit_create_status);
-                        break;
+                    if (hfb936_threaded_submit_active) {
+                        submit_create_status = pthread_create(&submit_threads[lane], nullptr,
+                                                              hfb936_hfbdiag_submit_lane_worker,
+                                                              &submit_tasks[lane]);
+                        if (submit_create_status != 0) {
+                            fprintf(stderr, "Host Error: HFB936 hfbdiag threaded submit pthread_create failed lane=%d status=%d\n",
+                                    lane, submit_create_status);
+                            break;
+                        }
+                        submit_thread_started[lane] = true;
                     }
-                    submit_thread_started[lane] = true;
                 }
 
                 int threaded_status = (submit_create_status == 0) ? 0 : -6;
-                for (int lane = 0; lane < lane_count; ++lane) {
-                    if (!submit_thread_started[lane]) continue;
-                    int join_status = pthread_join(submit_threads[lane], nullptr);
-                    if (join_status != 0 && threaded_status == 0) threaded_status = -6;
-                    queue_enqueue_ops += submit_tasks[lane].enqueue_ops;
-                    if (submit_tasks[lane].status != 0 && threaded_status == 0) {
-                        threaded_status = submit_tasks[lane].status;
-                        if (submit_tasks[lane].solver_status != CUSOLVER_STATUS_SUCCESS) {
-                            fprintf(stderr, "CUSOLVER Error: HFB936 threaded hfbdiag Dsyevd failed lane=%d ib=%d status=%d\n",
-                                    lane, submit_tasks[lane].first_ib, submit_tasks[lane].solver_status);
-                        }
-                        if (submit_tasks[lane].cuda_status != cudaSuccess) {
-                            fprintf(stderr, "CUDA Error: HFB936 threaded hfbdiag submit failed lane=%d ib=%d status=%s\n",
-                                    lane, submit_tasks[lane].first_ib, cudaGetErrorString(submit_tasks[lane].cuda_status));
+                if (hfb937_thread_pool_submit_active && threaded_status == 0) {
+                    int pooled_enqueue_ops = 0;
+                    threaded_status = hfb937_hfbdiag_pool_submit_and_wait(
+                        lane_count, lane_max_nhfb, submit_tasks, &pooled_enqueue_ops);
+                    queue_enqueue_ops += pooled_enqueue_ops;
+                } else {
+                    for (int lane = 0; lane < lane_count; ++lane) {
+                        if (!submit_thread_started[lane]) continue;
+                        int join_status = pthread_join(submit_threads[lane], nullptr);
+                        if (join_status != 0 && threaded_status == 0) threaded_status = -6;
+                        queue_enqueue_ops += submit_tasks[lane].enqueue_ops;
+                        if (submit_tasks[lane].status != 0 && threaded_status == 0) {
+                            threaded_status = submit_tasks[lane].status;
+                            if (submit_tasks[lane].solver_status != CUSOLVER_STATUS_SUCCESS) {
+                                fprintf(stderr, "CUSOLVER Error: HFB936 threaded hfbdiag Dsyevd failed lane=%d ib=%d status=%d\n",
+                                        lane, submit_tasks[lane].first_ib, submit_tasks[lane].solver_status);
+                            }
+                            if (submit_tasks[lane].cuda_status != cudaSuccess) {
+                                fprintf(stderr, "CUDA Error: HFB936 threaded hfbdiag submit failed lane=%d ib=%d status=%s\n",
+                                        lane, submit_tasks[lane].first_ib, cudaGetErrorString(submit_tasks[lane].cuda_status));
+                            }
                         }
                     }
                 }

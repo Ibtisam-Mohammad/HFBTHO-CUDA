@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 16:06 UTC
+Last updated: 2026-05-18 16:46 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,7 +42,34 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest HFBdiag performance probe: HFB-936 adds a default-off per-lane pthread
+Latest HFBdiag performance probe: HFB-937 adds a default-off persistent
+per-lane pthread worker pool for the existing queue-all HFBdiag `Dsyevd`
+pipeline: `HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1`. It reuses the HFB-936
+lane task body, so it does not change HFB matrix construction, stream/lane
+assignment, cuSolver eigensolver choice, QP metadata formulas, density/field
+source authority, Broyden, or finite-range Gogny physics. The only intended
+change is to avoid repeated pthread create/join overhead while submitting the
+same independent HFBdiag lane queues. The path stays disabled under per-block
+trace/device-event timing.
+
+The source builds cleanly with the known `iz_abdc` CUDA warning. The default-off
+Cr50 D1S no-Coulomb guard remains `62/62` near-threshold-tail,
+`energy_diff=0`, final-observable diff `3.187790e-08`, sustained GPU, and
+`H2D/D2H=0.790/0.805 MiB`. With the HFB-937 pool enabled, the same case remains
+`62/62` with identical energy and transfer volume while elapsed improves from
+`11.8 s` to `10.2 s` and repeats at `9.9 s`; same-build HFB-936 per-call
+threading is `10.6 s`. The HFB-314 profile confirms the mechanism:
+HFBdiag host-submit drops `6.776347 -> 4.838442 s`, HFBdiag driver wall drops
+`8.826 -> 7.146 s`, and profiled elapsed drops `13.1 -> 11.3 s`. D1
+force-family remains exact at `24/24`, `energy_diff=0`,
+`H2D/D2H=0.017/0.037 MiB`. This is real host-orchestration speedup, not full
+Gogny residency: the repeated D1S no-Coulomb density mirror and compact field
+upload remain unchanged. Keep validation-only until a broad Coulomb, large,
+thermal, restart/READ-WEL, and blocking sweep proves the pool safe for
+source-default promotion. Evidence:
+`metadata/hfb937_hfbdiag_thread_pool_submit_probe.json`.
+
+Previous HFBdiag performance probe: HFB-936 adds a default-off per-lane pthread
 host-submit path for the existing queue-all HFBdiag `Dsyevd` pipeline:
 `HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT=1`. This does not change HFB matrix
 construction, cuSolver eigensolver choice, QP metadata formulas, density,

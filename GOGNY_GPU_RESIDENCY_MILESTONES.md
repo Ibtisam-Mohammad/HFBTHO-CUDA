@@ -10,7 +10,21 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest HFBdiag performance probe: HFB-936 adds default-off
+Latest HFBdiag performance probe: HFB-937 adds default-off
+`HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT`. It preserves the existing cuSolver
+`Dsyevd` HFBdiag trajectory and reuses persistent per-lane pthread workers to
+submit independent lane queues without changing HFB matrices, metadata
+formulas, density/field authority, Broyden, or finite-range physics. Cr50 D1S
+no-Coulomb remains `62/62`, `energy_diff=0`, final-observable diff
+`3.187790e-08`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`; elapsed improves
+from same-build default `11.8 s` to `10.2/9.9 s`, and the HFB-314 profile shows
+HFBdiag host-submit `6.776347 -> 4.838442 s`. D1 force-family remains exact at
+`24/24`. This is real HFBdiag host-orchestration speedup, not full residency;
+keep validation-only until the broader D1S Coulomb/large/thermal/restart/blocking
+sweep is clean. Evidence:
+`metadata/hfb937_hfbdiag_thread_pool_submit_probe.json`.
+
+Previous HFBdiag performance probe: HFB-936 adds default-off
 `HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT`. It keeps the existing cuSolver
 `Dsyevd` HFBdiag trajectory and submits independent lane queues from pthreads.
 Cr50 D1S no-Coulomb remains `62/62`, `energy_diff=0`, and

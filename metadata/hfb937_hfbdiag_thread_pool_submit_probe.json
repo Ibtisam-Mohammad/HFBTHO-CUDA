@@ -1,0 +1,250 @@
+{
+  "id": "HFB-937",
+  "title": "Probe persistent HFBdiag host-submit worker pool for trajectory-equivalent Dsyevd",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "status": "validation_opt_in_not_promoted",
+  "hypothesis": "HFB-936 showed that the accepted Cr50 D1S no-Coulomb path is limited by repeated host submission of many independent HFBdiag Dsyevd calls. Reusing persistent per-lane pthread workers should reduce per-batch pthread creation/join overhead while preserving the same HFB matrices, stream/lane assignment, cuSolver Dsyevd eigensolver, QP metadata formulas, density/field source authority, and fixed-point physics.",
+  "implementation": {
+    "switch": "HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1",
+    "default": "off",
+    "files": [
+      "code/src/hfbtho_gpu_hfbdiag.cu",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "Adds a default-off persistent per-lane pthread pool for the existing queue-all HFBdiag Dsyevd submission path.",
+      "The pool reuses the HFB-936 lane task body, so each worker submits only to its existing CUDA stream and cuSolver handle.",
+      "The pool path is disabled when per-block trace/device-event timing is active, and HFB-936 per-call threaded submit remains available as a fallback validation switch.",
+      "Worker threads are detached and live until process exit; this is acceptable for a validation probe but should be revisited before any source-default promotion."
+    ]
+  },
+  "validation": {
+    "static": [
+      {
+        "command": "rg -n \"\\\\.And\\\\.|\\\\.Or\\\\.|\\\\.Not\\\\.\" code/src/hfbtho_gpu_hfbdiag.cu || true",
+        "result": "clean"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "passed",
+        "tests": 241
+      },
+      {
+        "command": "python3 tools/test_gogny_validation_hygiene.py",
+        "result": "passed",
+        "tests": 26
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU_HFB937_POOL wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:22.86",
+      "maxrss_kb": 689748,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu(2454) unused variable iz_abdc"
+      ]
+    },
+    "runs": [
+      {
+        "name": "default_off_guard",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "run_dir": "audit_runs/hfb937_pool_default_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [],
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 11.8,
+          "energy": -542.724908,
+          "energy_diff": 0.0,
+          "final_observable_diff": 3.187790e-08,
+          "rows": "62/62",
+          "row_status": "near_threshold_tail",
+          "gpu_shape": "sustained",
+          "gpu_active_pct": 100.0,
+          "gpu_active10_pct": 90.9,
+          "gpu_mean_util_pct": 69.5,
+          "gpu_max_util_pct": 83,
+          "gpu_burst_count": 1,
+          "gpu_longest_idle_samples": 1,
+          "h2d_mib": 0.790,
+          "d2h_mib": 0.805
+        }
+      },
+      {
+        "name": "thread_pool_probe",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "run_dir": "audit_runs/hfb937_pool_notiming/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [
+          "HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1"
+        ],
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 10.2,
+          "speedup_vs_default": 1.157,
+          "energy": -542.724908,
+          "energy_diff": 0.0,
+          "final_observable_diff": 3.187790e-08,
+          "rows": "62/62",
+          "row_status": "near_threshold_tail",
+          "gpu_shape": "sustained",
+          "gpu_active_pct": 100.0,
+          "gpu_active10_pct": 90.0,
+          "gpu_mean_util_pct": 63.8,
+          "gpu_max_util_pct": 83,
+          "gpu_burst_count": 1,
+          "gpu_longest_idle_samples": 1,
+          "h2d_mib": 0.790,
+          "d2h_mib": 0.805
+        }
+      },
+      {
+        "name": "thread_pool_repeat",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "run_dir": "audit_runs/hfb937_pool_repeat/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [
+          "HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1"
+        ],
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 9.9,
+          "speedup_vs_default": 1.192,
+          "energy": -542.724908,
+          "energy_diff": 0.0,
+          "final_observable_diff": 3.187790e-08,
+          "rows": "62/62",
+          "row_status": "near_threshold_tail",
+          "gpu_shape": "sustained",
+          "gpu_active_pct": 100.0,
+          "gpu_active10_pct": 90.0,
+          "gpu_mean_util_pct": 64.3,
+          "gpu_max_util_pct": 80,
+          "gpu_burst_count": 1,
+          "gpu_longest_idle_samples": 1,
+          "h2d_mib": 0.790,
+          "d2h_mib": 0.805
+        }
+      },
+      {
+        "name": "hfb936_same_build_control",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "run_dir": "audit_runs/hfb937_hfb936_notiming/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [
+          "HFBTHO_HFB936_HFBDIAG_THREADED_SUBMIT=1"
+        ],
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 10.6,
+          "energy": -542.724908,
+          "energy_diff": 0.0,
+          "final_observable_diff": 3.187790e-08,
+          "rows": "62/62",
+          "row_status": "near_threshold_tail",
+          "gpu_shape": "sustained",
+          "h2d_mib": 0.790,
+          "d2h_mib": 0.805
+        }
+      },
+      {
+        "name": "force_family_d1_guard",
+        "case": "cr50_d1_n08_nocoul",
+        "run_dir": "audit_runs/hfb937_d1_pool_guard/gpu-audit/cr50_d1_n08_nocoul",
+        "env": [
+          "HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1"
+        ],
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 5.7,
+          "energy": -366.444089,
+          "energy_diff": 0.0,
+          "final_observable_diff": 5.798029e-12,
+          "rows": "24/24",
+          "row_status": "exact",
+          "gpu_shape": "sustained",
+          "h2d_mib": 0.017,
+          "d2h_mib": 0.037
+        }
+      },
+      {
+        "name": "profile_default",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "run_dir": "audit_runs/hfb937_profile_default/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [
+          "HFBTHO_HFB314_TIMING_PROFILE=1"
+        ],
+        "result": {
+          "elapsed_sec": 13.1,
+          "hfb314_iter_total_wall_sec": 11.585,
+          "hfb314_hfbdiag_driver_wall_sec": 8.826,
+          "hfb314_hfbdiag_total_wall_sec": 6.885879,
+          "hfb314_hfbdiag_host_submit_sec": 6.776347,
+          "rows": "62/62",
+          "energy_diff": 0.0,
+          "h2d_mib": 0.790,
+          "d2h_mib": 0.805
+        }
+      },
+      {
+        "name": "profile_thread_pool",
+        "case": "cr50_d1s_n08_nocoul_data",
+        "run_dir": "audit_runs/hfb937_profile_pool/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [
+          "HFBTHO_HFB314_TIMING_PROFILE=1",
+          "HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1"
+        ],
+        "result": {
+          "elapsed_sec": 11.3,
+          "speedup_vs_profile_default": 1.159,
+          "hfb314_iter_total_wall_sec": 9.845,
+          "hfb314_hfbdiag_driver_wall_sec": 7.146,
+          "hfb314_hfbdiag_total_wall_sec": 5.351862,
+          "hfb314_hfbdiag_host_submit_sec": 4.838442,
+          "rows": "62/62",
+          "energy_diff": 0.0,
+          "h2d_mib": 0.790,
+          "d2h_mib": 0.805
+        }
+      }
+    ],
+    "comparisons": [
+      {
+        "baseline": "audit_runs/hfb937_pool_default_guard/suite_summary.tsv",
+        "candidate": "audit_runs/hfb937_pool_notiming/suite_summary.tsv",
+        "speedup": 1.157,
+        "delta_energy": 0.0,
+        "rows": "62/62",
+        "transfer_change": "none"
+      },
+      {
+        "baseline": "audit_runs/hfb937_profile_default/suite_summary.tsv",
+        "candidate": "audit_runs/hfb937_profile_pool/suite_summary.tsv",
+        "speedup": 1.159,
+        "delta_energy": 0.0,
+        "rows": "62/62",
+        "profile_change": "hfbdiag_host_submit 6.776347 -> 4.838442 s; hfbdiag_driver_wall 8.826 -> 7.146 s"
+      }
+    ],
+    "marker_scan": {
+      "command": "rg -n \"CUDA Error|CUSOLVER Error|Host Error|Traceback|ERROR|NaN|Segmentation|fatal\" audit_runs/hfb937_pool_default_guard audit_runs/hfb937_pool_notiming audit_runs/hfb937_pool_repeat audit_runs/hfb937_hfb936_notiming audit_runs/hfb937_d1_pool_guard audit_runs/hfb937_profile_default audit_runs/hfb937_profile_pool",
+      "result": "clean"
+    }
+  },
+  "decision": {
+    "promote_default": false,
+    "reason": "The persistent pool gives real HFBdiag host-orchestration speedup while preserving the same rows, final energy, final observables, and transfer volumes on the small D1S no-Coulomb and D1 force-family guards. It is not full Gogny residency and does not reduce the remaining repeated density/field D2H/H2D boundary; it should remain validation-only until a broader Coulomb, large-D1S, thermal, restart, and blocking sweep proves the threaded host-submit policy is safe for source-default use.",
+    "next_steps": [
+      "Run a broader same-build HFB-937 pool sweep over D1S icou=-4, icou=-5, large no-Coulomb, thermal, restart/READ-WEL, and blocking cases.",
+      "If broad strict-row/promoted cases are clean, add an opt-out/source-default guarded policy for the HFBdiag pool on queue-all Dsyevd paths.",
+      "Continue the separate full-residency blocker: replace the CPU-authoritative D1S no-Coulomb density-to-local-field transaction without changing the near-floor fixed-point row trajectory."
+    ]
+  }
+}
