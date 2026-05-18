@@ -731,6 +731,21 @@ Module HFBTHO_GPU
              Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_expect_basic_reductions_with_deferred_norm
 
+        Subroutine gpu_expect_fused_nocoul_reductions_with_deferred_norm(nghl, lambda_max, parity, &
+             d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_wdcor, d_fh, d_fl, d_ext0, d_ext1, hb0n, hb0p, facECM, h_local_scalars, &
+             cdrho0, cdrho1, sigma, h_q_units, out_vals, status) &
+             Bind(C, Name="gpu_expect_fused_nocoul_reductions_with_deferred_norm")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, lambda_max, parity
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_wdcor, d_fh, d_fl, d_ext0, d_ext1
+             Real(C_Double), Value :: hb0n, hb0p, facECM, cdrho0, cdrho1, sigma
+             Real(C_Double), Intent(In) :: h_local_scalars(*), h_q_units(*)
+             Real(C_Double), Intent(Out) :: out_vals(*)
+             Integer(C_Int), Intent(Out) :: status
+        End Subroutine gpu_expect_fused_nocoul_reductions_with_deferred_norm
+
         Subroutine gpu_expect_pairing_reductions(nghl, d_ro, d_aka, d_wdcor, reg_active, h_geff_inv, cpv0n, cpv1n, cpv0p, cpv1p, rho_c, out_vals) &
              Bind(C, Name="gpu_expect_pairing_reductions")
              Use Iso_C_Binding

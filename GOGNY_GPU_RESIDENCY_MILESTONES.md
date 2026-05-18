@@ -10,7 +10,7 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest source/performance update: HFB-890-HFB-895 classify the HFB-885
+Latest source/performance update: HFB-890-HFB-896 classify the HFB-885
 normalization boundary and make the transfer audit more truthful. Missing
 `expect()` D2H labels showed the HFB-885 full-device probe was under-reporting
 small scalar traffic (`H2D/D2H=0.080/0.083 MiB` after labeling, still
@@ -26,12 +26,18 @@ reductions when the full GPU expect takeover already owns the same quantities:
 `expect.basic_reductions` is removed from this path,
 `expect.local_edf_reductions` drops from `127x` to `64x`, and HFB-885 D2H drops
 to `0.073 MiB` while energy and the `64/62` row-tail status remain unchanged.
-The next hard performance target is repeated tiny scalar D2H synchronization
-(`expect.basic_deferred_norm_packet`,
-`hfb823.qp_static_alambda_zero_temp_sum_al_packet`, Broyden scalars), not Gogny
-field arithmetic. Evidence:
+HFB-896 fuses the remaining HFB-885 no-Coulomb expect scalar publications into
+one guarded packet: the basic/deferred-normalization, local-EDF, ro-scalar, and
+multipole sync groups drop from HFB-895 `256` to `67` while total D2H stays
+`0.073 MiB`, energy stays unchanged, and the same `64/62` row-tail status
+remains. The default no-opt-in path remains strict-row clean at `62/62` and does
+not emit the fused packet. The next hard performance target is repeated
+non-expect scalar D2H synchronization
+(`hfb823.qp_static_alambda_zero_temp_sum_al_packet`, Broyden scalars), not
+Gogny field arithmetic. Evidence:
 `metadata/hfb890_hfb894_expect_sync_and_norm_classification.json` and
-`metadata/hfb895_expect_repair_reduction_dedup.json`.
+`metadata/hfb895_expect_repair_reduction_dedup.json` and
+`metadata/hfb896_fused_expect_deferred_packet.json`.
 
 Latest blocker localization: HFB-886 adds a default-off same-input compact
 field parity trace for the HFB-885 small-D1S no-Coulomb full-device field

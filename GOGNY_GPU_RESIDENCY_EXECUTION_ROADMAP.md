@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 07:12 UTC
+Last updated: 2026-05-18 07:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,7 +42,7 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest source/performance update: HFB-890-HFB-895 tighten the HFB-885
+Latest source/performance update: HFB-890-HFB-896 tighten the HFB-885
 normalization and expect-synchronization picture without promoting HFB-885.
 HFB-891 adds missing transfer-audit labels for GPU `expect()` result copies,
 raising the truthful HFB-885 full-device accounting from the previously
@@ -60,12 +60,20 @@ post-loop repair reductions when `gpu_expect_takeover_active` already owns the
 same basic and local-EDF expectation quantities: `expect.basic_reductions` is
 removed from the HFB-885 path, `expect.local_edf_reductions` drops from `127x`
 to `64x`, and total D2H drops to `0.073 MiB` with unchanged energy and the same
-`64/62` near-threshold row-tail status. The hard remaining performance blocker
-is now repeated tiny scalar D2H synchronization, especially
-`expect.basic_deferred_norm_packet` (`64x`, about `0.64 s`) and
-`hfb823.qp_static_alambda_zero_temp_sum_al_packet` (`843x`). Evidence:
+`64/62` near-threshold row-tail status. HFB-896 then fuses the validated
+HFB-885 no-Coulomb basic/deferred-normalization, local-EDF, ro-scalar, and
+multipole host publication into one guarded packet. The same scalar bytes still
+cross to the host, but the repeated expect sync groups drop from HFB-895
+`256` to `67` (`expect.full_deferred_norm_packet 63x` plus one residual
+final/reporting group), with energy unchanged and rows still `64/62`. The
+default no-opt-in path remains strict-row clean at `62/62` and does not emit the
+fused packet. The hard remaining performance blocker is now repeated non-expect
+scalar D2H synchronization, especially
+`hfb823.qp_static_alambda_zero_temp_sum_al_packet` (`843x`) and Broyden scalar
+feedback packets. Evidence:
 `metadata/hfb890_hfb894_expect_sync_and_norm_classification.json` and
-`metadata/hfb895_expect_repair_reduction_dedup.json`.
+`metadata/hfb895_expect_repair_reduction_dedup.json` and
+`metadata/hfb896_fused_expect_deferred_packet.json`.
 
 Latest blocker localization: HFB-886 adds a default-off same-input
 small-D1S no-Coulomb compact-field parity trace. It composes with HFB-885 but

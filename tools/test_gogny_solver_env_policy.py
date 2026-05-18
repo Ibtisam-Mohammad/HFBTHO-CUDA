@@ -3153,14 +3153,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("void gpu_sum_and_normalize_density_pair_deferred", reductions)
         self.assertIn("void gpu_density_normalization_sums_deferred_d2h", reductions)
         self.assertIn("void gpu_expect_basic_reductions_with_deferred_norm", reductions)
+        self.assertIn("void gpu_expect_fused_nocoul_reductions_with_deferred_norm", reductions)
         self.assertIn("k_finalize_expect_basic_deferred_norm_packet", reductions)
+        self.assertIn("k_append_deferred_norm_tail", reductions)
         self.assertIn("densit.normalize_sums_deferred_expect_packet", reductions)
         self.assertIn("expect.basic_deferred_norm_packet", reductions)
+        self.assertIn("expect.full_deferred_norm_packet", reductions)
         self.assertNotIn("cudaMemcpy(d_out + out_offset + basic_count", reductions)
         self.assertNotIn("D2D append failed", reductions)
         self.assertIn("Subroutine gpu_sum_and_normalize_density_pair_deferred", bridge)
         self.assertIn("Subroutine gpu_density_normalization_sums_deferred_d2h", bridge)
         self.assertIn("Subroutine gpu_expect_basic_reductions_with_deferred_norm", bridge)
+        self.assertIn("Subroutine gpu_expect_fused_nocoul_reductions_with_deferred_norm", bridge)
         self.assertIn("density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none)", densit)
         self.assertIn("hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active", densit)
         self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter)", densit)
@@ -3176,11 +3180,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Subroutine complete_densit_gpu_deferred_norm_from_sums", densit)
         self.assertIn("densit_gpu_deferred_norm_pending", solver)
         self.assertIn("gpu_expect_basic_reductions_with_deferred_norm", solver)
+        self.assertIn("gpu_expect_fused_nocoul_reductions_with_deferred_norm", solver)
         self.assertIn("expect_basic_deferred_packet(11:14)", solver)
+        self.assertIn("expect_fused_deferred_packet(22+multipole_count:25+multipole_count)", solver)
         self.assertNotIn("Call gpu_density_normalization_sums_deferred_d2h", solver)
         self.assertIn("Call complete_densit_gpu_deferred_norm_from_sums", solver)
-        self.assertLess(
+        first_deferred_expect_sync = min(
             solver.index("Call gpu_expect_basic_reductions_with_deferred_norm"),
+            solver.index("Call gpu_expect_fused_nocoul_reductions_with_deferred_norm"),
+        )
+        self.assertLess(
+            first_deferred_expect_sync,
             solver.index("Call complete_densit_gpu_deferred_norm_from_sums"),
         )
 
