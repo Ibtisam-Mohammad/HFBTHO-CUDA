@@ -10,6 +10,23 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest source/performance update: HFB-890-HFB-894 classify the HFB-885
+normalization boundary and make the transfer audit more truthful. Missing
+`expect()` D2H labels showed the HFB-885 full-device probe was under-reporting
+small scalar traffic (`H2D/D2H=0.080/0.083 MiB` after labeling, still
+`64/62`). HFB-893 moves HFB-885 to the existing fused deferred
+normalization/basic-expect packet from iteration 1, removing
+`densit.normalize_sums_device_norm_packet`; HFB-890 immediate-normalization
+control gives the same `64/62` and identical energy, so normalization timing is
+not the row-tail source. HFB-894 caches unchanged local-EDF scalar and
+multipole-unit host packets on device, reducing those H2D labels from
+`127x/64x` to `1x/1x` and restoring the truthful transfer total to
+`H2D/D2H=0.058/0.081 MiB`. The next hard performance target is repeated tiny
+scalar D2H synchronization (`expect.basic_deferred_norm_packet`,
+`hfb823.qp_static_alambda_zero_temp_sum_al_packet`, Broyden scalars), not
+Gogny field arithmetic. Evidence:
+`metadata/hfb890_hfb894_expect_sync_and_norm_classification.json`.
+
 Latest blocker localization: HFB-886 adds a default-off same-input compact
 field parity trace for the HFB-885 small-D1S no-Coulomb full-device field
 probe. It keeps CPU field authority and uses the resident GPU field as a

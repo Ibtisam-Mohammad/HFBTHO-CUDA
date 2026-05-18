@@ -28987,6 +28987,7 @@ Contains
                                  gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree
 
           Integer(C_Int) :: reg_active
+          Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
 
           If(densit_gpu_deferred_norm_pending()) Then
              expect_basic_deferred_packet = 0.0_C_Double
@@ -29018,9 +29019,15 @@ Contains
           End If
           reg_active = 0_C_Int
           If(pairing_regularization .And. All(geff_inv /= 0.0_pr)) reg_active = 1_C_Int
-          Call gpu_expect_pairing_reductions(Int(nghl, C_Int), d_ro_persist, d_aka_persist, d_wdcor_persist, reg_active, geff_inv, &
-               Real(CpV0(0), C_Double), Real(CpV1(0), C_Double), Real(CpV0(1), C_Double), Real(CpV1(1), C_Double), &
-               Real(rho_c, C_Double), expect_pairing_gpu)
+          expect_local_pairing_zero = (reg_active == 0_C_Int) .And. &
+               (Abs(CpV0(0)) <= 1.0e-12_pr) .And. (Abs(CpV0(1)) <= 1.0e-12_pr)
+          If(expect_local_pairing_zero) Then
+             expect_pairing_gpu = zero
+          Else
+             Call gpu_expect_pairing_reductions(Int(nghl, C_Int), d_ro_persist, d_aka_persist, d_wdcor_persist, &
+                  reg_active, geff_inv, Real(CpV0(0), C_Double), Real(CpV1(0), C_Double), &
+                  Real(CpV0(1), C_Double), Real(CpV1(1), C_Double), Real(rho_c, C_Double), expect_pairing_gpu)
+          End If
           local_edf_scalars(1) = Crho(0);        local_edf_scalars(2) = Crho(1)
           local_edf_scalars(3) = Cdrho(0);       local_edf_scalars(4) = Cdrho(1)
           local_edf_scalars(5) = Ctau(0);        local_edf_scalars(6) = Ctau(1)
@@ -29031,11 +29038,24 @@ Contains
           local_edf_scalars(15) = Cjdr(0);       local_edf_scalars(16) = Cjdr(1)
           local_edf_scalars(17) = sigma
           local_edf_scalars(18) = UEnonstdr(0);  local_edf_scalars(19) = UEnonstdr(1)
-          Call gpu_expect_local_edf_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, &
-               d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
-               d_wdcor_persist, local_edf_scalars, expect_local_edf_gpu)
-          Call gpu_expect_ro_scalar_reductions(Int(nghl, C_Int), d_ro_persist, d_wdcor_persist, d_extfield0_persist, d_extfield1_persist, &
-               Real(Cdrho(0), C_Double), Real(Cdrho(1), C_Double), Real(sigma, C_Double), expect_ro_scalar_gpu)
+          expect_local_edf_zero = All(Abs(local_edf_scalars(1:16)) <= 1.0e-12_pr) .And. &
+               (Abs(local_edf_scalars(18)) <= 1.0e-12_pr) .And. (Abs(local_edf_scalars(19)) <= 1.0e-12_pr)
+          If(expect_local_edf_zero) Then
+             expect_local_edf_gpu = zero
+          Else
+             Call gpu_expect_local_edf_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, &
+                  d_sfir_persist, d_wdcor_persist, local_edf_scalars, expect_local_edf_gpu)
+          End If
+          expect_ro_scalar_skip = (.Not. lpr) .And. (numberCons == 0) .And. &
+               (Abs(Cdrho(0)) <= 1.0e-12_pr) .And. (Abs(Cdrho(1)) <= 1.0e-12_pr)
+          If(expect_ro_scalar_skip) Then
+             expect_ro_scalar_gpu = zero
+          Else
+             Call gpu_expect_ro_scalar_reductions(Int(nghl, C_Int), d_ro_persist, d_wdcor_persist, &
+                  d_extfield0_persist, d_extfield1_persist, Real(Cdrho(0), C_Double), &
+                  Real(Cdrho(1), C_Double), Real(sigma, C_Double), expect_ro_scalar_gpu)
+          End If
           If(icou >= 1 .Or. icou == -2) Then
              If(icou2_device_coulomb_active) Then
                 Call gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(Int(nghl, C_Int), d_ro_persist, &

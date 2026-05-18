@@ -32,6 +32,7 @@ Module HFBTHO_Densit_GPU
   Real(pr), Allocatable, Target, Save :: d1s_ro_dj_bulk_mirror_fallback(:)
   Integer(ipr), Save :: d1s_density_mirror_host_nvalues = 0_ipr
   Logical, Save :: density_norm_sums_deferred_pending = .False.
+  Logical, Save :: hfb890_small_nocoul_immediate_norm_reported = .False.
 
 Contains
 
@@ -180,6 +181,7 @@ Contains
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: local_ro_dj_density_active
     Logical :: density_norm_deferred_active, d1s_small_nocoul_deferred_norm_active
+    Logical :: hfb890_small_nocoul_immediate_norm_active
     Logical :: d1s_small_coulgauss_deferred_norm_active, d1s_thermal_deferred_norm_active
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
@@ -213,6 +215,7 @@ Contains
     density_mirror_fused_with_sums = .False.
     density_norm_deferred_active = .False.
     d1s_small_nocoul_deferred_norm_active = .False.
+    hfb890_small_nocoul_immediate_norm_active = .False.
     local_ro_dj_density_active = .False.
     deferred_norm_status = 0_C_Int
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
@@ -866,7 +869,8 @@ Contains
             (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
             (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. &
-            (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter))
+            (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_active(iiter) .Or. &
+            hfb885_small_nocoul_full_device_field_in_range(iiter))
        d1s_small_coulgauss_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
             coulomb_gaussian .And. &
             ((icou == -4) .Or. &
@@ -880,6 +884,19 @@ Contains
             (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
             switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0))
+       hfb890_small_nocoul_immediate_norm_active = d1s_small_nocoul_deferred_norm_active .And. &
+            hfb885_small_nocoul_full_device_field_in_range(iiter) .And. &
+            hfb890_small_nocoul_immediate_norm_is_enabled()
+       If(hfb890_small_nocoul_immediate_norm_active) Then
+          d1s_small_nocoul_deferred_norm_active = .False.
+          If(iiter <= 1_ipr) hfb890_small_nocoul_immediate_norm_reported = .False.
+          If(.Not. hfb890_small_nocoul_immediate_norm_reported) Then
+             Write(*,'(a,1x,a,i0,1x,a)') '[HFB890_SMALL_NOCOUL_IMMEDIATE_NORM]', &
+                  'iter=', iiter, 'source=immediate_density_norm_scalar_publication'
+             Call Flush(6)
+             hfb890_small_nocoul_immediate_norm_reported = .True.
+          End If
+       End If
        density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none) .And. &
             (hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active .Or. &
             d1s_small_coulgauss_deferred_norm_active .Or. d1s_thermal_deferred_norm_active) .And. &

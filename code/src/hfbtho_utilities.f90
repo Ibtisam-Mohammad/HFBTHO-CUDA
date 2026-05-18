@@ -454,6 +454,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb886_small_nocoul_field_parity_enabled = .False.
   Integer(ipr), Save :: hfb886_small_nocoul_field_parity_start = 1_ipr
   Integer(ipr), Save :: hfb886_small_nocoul_field_parity_end = 30_ipr
+  Logical, Save :: hfb890_small_nocoul_immediate_norm_initialized = .False.
+  Logical, Save :: hfb890_small_nocoul_immediate_norm_enabled = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_initialized = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_enabled = .False.
   Logical, Save :: hfb706_small_nocoul_tur0_relation_field_initialized = .False.
@@ -4767,6 +4769,29 @@ Contains
          (iteration >= hfb886_small_nocoul_field_parity_start) .And. &
          (iteration <= hfb886_small_nocoul_field_parity_end)
   End Function hfb886_small_nocoul_field_parity_in_range
+  !=======================================================================
+  !> Initialize HFB-890 small-D1S no-Coulomb immediate normalization probe.
+  !>
+  !> This diagnostic composes with the HFB-885 full-device field path but
+  !> restores immediate host publication of the density-normalization scalars.
+  !> It tests whether deferred DNFactor/Sumnz/varmas/drhoi timing, rather than
+  !> Gogny field arithmetic, produces the remaining strict-row tail drift.
+  !=======================================================================
+  Subroutine init_hfb890_small_nocoul_immediate_norm()
+    If(hfb890_small_nocoul_immediate_norm_initialized) Return
+
+    hfb890_small_nocoul_immediate_norm_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB890_SMALL_NOCOUL_IMMEDIATE_NORM', &
+         hfb890_small_nocoul_immediate_norm_enabled)
+    hfb890_small_nocoul_immediate_norm_initialized = .True.
+  End Subroutine init_hfb890_small_nocoul_immediate_norm
+  !=======================================================================
+  !> True when HFB-890 should replace deferred density normalization.
+  !=======================================================================
+  Logical Function hfb890_small_nocoul_immediate_norm_is_enabled()
+    Call init_hfb890_small_nocoul_immediate_norm()
+    hfb890_small_nocoul_immediate_norm_is_enabled = hfb890_small_nocoul_immediate_norm_enabled
+  End Function hfb890_small_nocoul_immediate_norm_is_enabled
   !=======================================================================
   !> Initialize HFB-580 D1S tail device-field refresh probe.
   !>

@@ -306,6 +306,11 @@
       "note": "HFB-886 default-off same-input small-D1S no-Coulomb compact-field parity trace. It composes with HFB-885, keeps CPU field authority, and reports resident compact GPU field deltas for vn/vp/vsn/vsp/vhbn/vhbp to locate the first arithmetic divergence producer."
     },
     {
+      "pattern": "^HFBTHO_HFB890_SMALL_NOCOUL_IMMEDIATE_NORM$",
+      "status": "validation-opt-in",
+      "note": "HFB-890 default-off small-D1S no-Coulomb HFB-885 diagnostic. It keeps the full-device compact local-field path but disables deferred density-normalization scalar publication for that envelope from iteration 1, testing whether DNFactor/Sumnz/varmas/drhoi timing causes the remaining strict-row drift."
+    },
+    {
       "pattern": "^HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD$",
       "status": "validation-opt-in",
       "note": "HFB-676 default-off small-D1S no-Coulomb probe; uploads one CPU-authoritative rho0**sigma packet and forms the compact no-pair local field from resident ro/dj on device. It must remain opt-in until strict-row evidence proves it can replace the two-column CPU tUr packet."

@@ -1,0 +1,146 @@
+{
+  "id": "HFB-890-HFB-894",
+  "date_utc": "2026-05-18",
+  "title": "Classify HFB-885 normalization timing and expose/cache Gogny expect synchronization traffic",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "f92713370be00b2ae8540265ad641a8a73254690",
+  "status": "source-level performance and blocker-classification progress; not HFB-108 promotion",
+  "source_changes": [
+    {
+      "area": "density normalization",
+      "summary": "Added default-off HFBTHO_HFB890_SMALL_NOCOUL_IMMEDIATE_NORM and made the HFB-885 small-D1S no-Coulomb full-device path use the existing fused deferred normalization/expect packet from iteration 1 unless HFB-890 explicitly disables it."
+    },
+    {
+      "area": "transfer audit",
+      "summary": "Added audit labels for previously hidden expect() D2H packets and related small H2D inputs: basic, pairing, local EDF, ro-scalar, multipole reductions, local EDF scalars, pairing geff_inv, and multipole q_units."
+    },
+    {
+      "area": "expect performance",
+      "summary": "Skipped local pairing expect reductions when the local pairing strengths are zero, and cached unchanged local EDF scalar and multipole q_unit packets on device."
+    }
+  ],
+  "validation": {
+    "static_checks": [
+      "git diff --check",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json"
+    ],
+    "unit_tests": [
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_gogny_solver_env_policy.py'",
+        "result": "234 tests OK"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_gogny_env_switch_registry.py'",
+        "result": "6 tests OK"
+      }
+    ],
+    "builds": [
+      {
+        "label": "HFB893_DEFERRED_NORM_REBUILD",
+        "wall": "1:20.97",
+        "maxrss_kb": 672900,
+        "result": "passed; known CUDA #177-D unused iz_abdc warning only"
+      },
+      {
+        "label": "HFB894_EXPECT_CACHE_REBUILD",
+        "wall": "1:21.54",
+        "maxrss_kb": 673144,
+        "result": "passed; known CUDA #177-D unused iz_abdc warning only"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "label": "hfb891_expect_audit_labels",
+      "path": "audit_runs/hfb891_expect_audit_labels",
+      "purpose": "Truthful transfer accounting after adding missing expect() audit labels.",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.6,
+      "wrapper_wall": "0:13.06",
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.080,
+      "d2h_mib": 0.083,
+      "important_transfers": [
+        "H2D:expect.local_edf_scalars 127x/0.018 MiB",
+        "D2H:expect.multipole_reductions 64x/0.009 MiB",
+        "D2H:expect.local_edf_reductions 127x/0.008 MiB",
+        "D2H:expect.basic_reductions 94x/0.007 MiB"
+      ]
+    },
+    {
+      "label": "hfb893_hfb885_deferred_norm_all_iters",
+      "path": "audit_runs/hfb893_hfb885_deferred_norm_all_iters",
+      "purpose": "Use fused deferred density normalization/expect packet for all HFB-885 iterations.",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.6,
+      "wrapper_wall": "0:14.40",
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.080,
+      "d2h_mib": 0.081,
+      "important_transfers": [
+        "D2H:densit.normalize_sums_device_norm_packet removed",
+        "D2H:expect.basic_deferred_norm_packet 64x/0.007 MiB/0.597124 s",
+        "D2H:expect.basic_reductions reduced to 64x/0.005 MiB"
+      ]
+    },
+    {
+      "label": "hfb894_expect_constant_cache",
+      "path": "audit_runs/hfb894_expect_constant_cache",
+      "purpose": "Cache unchanged expect local EDF scalars and multipole q_units on device.",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.7,
+      "wrapper_wall": "0:14.56",
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.081,
+      "important_transfers": [
+        "H2D:expect.local_edf_scalars reduced from 127x to 1x",
+        "H2D:expect.multipole_q_units reduced from 64x to 1x",
+        "D2H:expect.basic_deferred_norm_packet remains 64x/0.007 MiB/0.595332 s"
+      ]
+    },
+    {
+      "label": "hfb890_current_immediate_norm_all_iters",
+      "path": "audit_runs/hfb890_current_immediate_norm_all_iters",
+      "purpose": "Current-source HFB-890 control: force immediate density-normalization scalar publication for all HFB-885 iterations.",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "wrapper_wall": "0:13.07",
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.081,
+      "important_transfers": [
+        "HFB890 marker appears at iter=1",
+        "D2H:densit.normalize_sums_device_norm_packet 64x/0.002 MiB/0.593903 s",
+        "D2H:expect.basic_reductions 128x/0.010 MiB"
+      ]
+    }
+  ],
+  "physics_conclusions": [
+    "Changing density-normalization scalar publication timing does not explain the HFB-885 row-tail mismatch: immediate and deferred modes both give the same near-threshold 64/62 result and identical final energy.",
+    "The D1S local EDF expect path is physically nonzero because the density-dependent term is active; it must not be skipped under the HFB-885 no-Coulomb envelope.",
+    "The local pairing expect path is identically zero when CpV0 neutron/proton strengths are zero and pairing regularization is inactive; skipping it preserves the result and removes its GPU reduction/copy traffic.",
+    "The most important remaining synchronization cost is not bulk transfer volume but repeated tiny scalar D2H synchronization, especially the density-normalization/basic-expect packet and QP lambda packets."
+  ],
+  "next_steps": [
+    "Design a fused per-iteration scalar packet that combines density normalization/basic expect/local EDF/ro-scalar/multipole/Broyden scalars where the host truly needs them, reducing D2H synchronization count rather than bytes.",
+    "Investigate the 843x hfb823.qp_static_alambda_zero_temp_sum_al_packet sequence and determine whether per-block lambda search can keep intermediate sums device-resident.",
+    "Keep HFB-885 unpromoted until strict-row policy is resolved or the publication gate explicitly accepts near-threshold tail equivalence."
+  ]
+}

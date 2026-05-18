@@ -52,8 +52,12 @@ static double* d_expect_geff_inv_cached = nullptr;
 static size_t d_expect_geff_inv_count_cached = 0;
 static double* d_expect_local_scalars_cached = nullptr;
 static size_t d_expect_local_scalars_count_cached = 0;
+static double h_expect_local_scalars_cached_values[19] = {0.0};
+static bool h_expect_local_scalars_cache_valid = false;
 static double* d_expect_q_units_cached = nullptr;
 static size_t d_expect_q_units_count_cached = 0;
+static double h_expect_q_units_cached_values[9] = {0.0};
+static bool h_expect_q_units_cache_valid = false;
 static double* d_expect_cou_cached = nullptr;
 static size_t d_expect_cou_count_cached = 0;
 static double* d_expect_vdhartree_cached = nullptr;
@@ -4392,11 +4396,13 @@ extern "C" {
             d_expect_local_scalars_cached = nullptr;
             d_expect_local_scalars_count_cached = 0;
         }
+        h_expect_local_scalars_cache_valid = false;
         if (d_expect_q_units_cached != nullptr) {
             cudaFree(d_expect_q_units_cached);
             d_expect_q_units_cached = nullptr;
             d_expect_q_units_count_cached = 0;
         }
+        h_expect_q_units_cache_valid = false;
         if (d_expect_cou_cached != nullptr) {
             cudaFree(d_expect_cou_cached);
             d_expect_cou_cached = nullptr;
@@ -5477,7 +5483,8 @@ extern "C" {
             return;
         }
 
-        gpu_expect_finalize_and_copy("gpu_expect_basic_reductions", 10, blocks, d_out, out_vals);
+        gpu_expect_finalize_and_copy("gpu_expect_basic_reductions", 10, blocks, d_out, out_vals,
+                                     "expect.basic_reductions");
     }
 
     void gpu_expect_basic_reductions_with_deferred_norm(int nghl, double* d_ro, double* d_tau, double* d_wdcor,
@@ -5575,7 +5582,11 @@ extern "C" {
                                                   (size_t)2 * (size_t)nghl,
                                                   "expect geff_inv");
             if (d_geff_inv == nullptr) return;
+            double copy_start = gpu_audit_seconds_now_c();
             cudaMemcpy(d_geff_inv, h_geff_inv, 2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "expect.pairing.geff_inv",
+                                       (size_t)2 * (size_t)nghl * sizeof(double),
+                                       gpu_audit_seconds_now_c() - copy_start);
         }
 
         k_expect_pairing_reductions<<<blocks, threads, 4 * threads * sizeof(double)>>>(
@@ -5587,7 +5598,8 @@ extern "C" {
             return;
         }
 
-        gpu_expect_finalize_and_copy("gpu_expect_pairing_reductions", 4, blocks, d_out, out_vals);
+        gpu_expect_finalize_and_copy("gpu_expect_pairing_reductions", 4, blocks, d_out, out_vals,
+                                     "expect.pairing_reductions");
     }
 
     void gpu_expect_local_edf_reductions(int nghl, double* d_ro, double* d_tau, double* d_dro, double* d_dj,
@@ -5604,7 +5616,16 @@ extern "C" {
                                                      19, "expect local scalars");
         if (d_out == nullptr || d_scalars == nullptr) return;
 
-        cudaMemcpy(d_scalars, h_scalars, 19 * sizeof(double), cudaMemcpyHostToDevice);
+        const size_t scalar_bytes = (size_t)19 * sizeof(double);
+        if (!h_expect_local_scalars_cache_valid ||
+            memcmp(h_expect_local_scalars_cached_values, h_scalars, scalar_bytes) != 0) {
+            double copy_start = gpu_audit_seconds_now_c();
+            cudaMemcpy(d_scalars, h_scalars, scalar_bytes, cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "expect.local_edf_scalars",
+                                       scalar_bytes, gpu_audit_seconds_now_c() - copy_start);
+            memcpy(h_expect_local_scalars_cached_values, h_scalars, scalar_bytes);
+            h_expect_local_scalars_cache_valid = true;
+        }
 
         k_expect_local_edf_reductions<<<blocks, threads, 8 * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcor, d_scalars, d_out);
@@ -5615,7 +5636,8 @@ extern "C" {
             return;
         }
 
-        gpu_expect_finalize_and_copy("gpu_expect_local_edf_reductions", 8, blocks, d_out, out_vals);
+        gpu_expect_finalize_and_copy("gpu_expect_local_edf_reductions", 8, blocks, d_out, out_vals,
+                                     "expect.local_edf_reductions");
     }
 
     void gpu_expect_ro_scalar_reductions(int nghl, double* d_ro, double* d_wdcor, double* d_ext0,
@@ -5637,7 +5659,8 @@ extern "C" {
             return;
         }
 
-        gpu_expect_finalize_and_copy("gpu_expect_ro_scalar_reductions", 3, blocks, d_out, out_vals);
+        gpu_expect_finalize_and_copy("gpu_expect_ro_scalar_reductions", 3, blocks, d_out, out_vals,
+                                     "expect.ro_scalar_reductions");
     }
 
     void gpu_expect_coulomb_ro_reductions(int nghl, double* d_ro, const double* h_cou,
@@ -5781,7 +5804,16 @@ extern "C" {
                                              &d_expect_q_units_count_cached,
                                              9, "expect q_units");
         if (d_out == nullptr || d_q_units == nullptr) return;
-        cudaMemcpy(d_q_units, h_q_units, 9 * sizeof(double), cudaMemcpyHostToDevice);
+        const size_t q_unit_bytes = (size_t)9 * sizeof(double);
+        if (!h_expect_q_units_cache_valid ||
+            memcmp(h_expect_q_units_cached_values, h_q_units, q_unit_bytes) != 0) {
+            double copy_start = gpu_audit_seconds_now_c();
+            cudaMemcpy(d_q_units, h_q_units, q_unit_bytes, cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "expect.multipole_q_units",
+                                       q_unit_bytes, gpu_audit_seconds_now_c() - copy_start);
+            memcpy(h_expect_q_units_cached_values, h_q_units, q_unit_bytes);
+            h_expect_q_units_cache_valid = true;
+        }
 
         k_expect_multipole_reductions<<<blocks, threads, (size_t)n_out * threads * sizeof(double)>>>(
             nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, d_q_units, d_out);
@@ -5792,7 +5824,8 @@ extern "C" {
             return;
         }
 
-        gpu_expect_finalize_and_copy("gpu_expect_multipole_reductions", n_out, blocks, d_out, out_vals);
+        gpu_expect_finalize_and_copy("gpu_expect_multipole_reductions", n_out, blocks, d_out, out_vals,
+                                     "expect.multipole_reductions");
     }
 
     void gpu_qp_static_zero_temp_reductions(int kl, double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
