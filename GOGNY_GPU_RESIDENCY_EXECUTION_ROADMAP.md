@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 21:44 UTC
+Last updated: 2026-05-18 21:52 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -131,6 +131,19 @@ not a speed promotion: elapsed is `216.0 s` versus HFB-944 `215.2 s`, HFBdiag
 host-submit remains `45.202773 s/783x`, and compact phase2 remains the dominant
 device cost at `100.362401 s/93x`. Keep this as validation evidence, not a
 source default. Evidence: `metadata/hfb950_alambda_strided_oneblock_probe.json`.
+
+Rejected HFB-951 phase2 compiler-hint probe: adding `__forceinline__` to the
+hot radial/z-index device helpers and `__restrict__` to `k_phase2_gamma`
+pointers preserved physics but did not improve the large-D1S compact phase2
+path. Cr50 small D1S no-Coulomb remained exact at `62/62`; Sn120 large D1S
+remained exact at `94/94`, `energy_diff=0`, final-observable diff
+`2.441993e-10`, and unchanged `H2D/D2H=0.018/0.598 MiB`. Performance regressed:
+elapsed `216.8 s` versus HFB-944 `215.2 s`, and
+`hfb318_gogny_phase2_gamma_device=100.552534 s/93x` versus HFB-944
+`100.421794 s/93x`. The probe was reverted. This confirms the next phase2
+speedup must be algorithmic, e.g. a radial-term topology cache or data-layout
+change that removes repeated `dev_rindex`/`dev_nblock_val` work, not broad
+compiler hints. Evidence: `metadata/hfb951_phase2_inline_restrict_rejection.json`.
 
 Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
 phase2 traversal by source default only inside the existing large even-even
