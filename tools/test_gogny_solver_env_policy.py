@@ -392,6 +392,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_START", solver)
         self.assertIn("HFBTHO_HFB872_BOUNDARY_PACKET_TRACE_END", solver)
         self.assertIn("[HFB872_BOUNDARY_PACKET]", solver)
+        self.assertIn("stage=device_density_field_stats", solver)
+        self.assertIn("gpu_matrix_column_stats_d2h", solver)
+        self.assertIn("gpu_matrix_global_stats_d2h", solver)
+        self.assertIn("hfb872_device_stats_valid", solver)
         self.assertEqual(policy_statuses, {"audit-telemetry"})
 
     def test_hfb858_icoum4_tail_device_gamma_is_source_default_guarded(self) -> None:

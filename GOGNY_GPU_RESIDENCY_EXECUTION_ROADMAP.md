@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 02:41 UTC
+Last updated: 2026-05-18 02:52 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest boundary localization update: HFB-877 extends the default-off HFB-872
+boundary packet with live device-side density and compact no-pair field
+statistics. The trace now prints `device_density_field_stats` from resident
+`ro/dj/vn/vp/vsn/vsp` buffers, so stale host mirrors are no longer used as
+proxies when `field_runtime=T` and `fields_synced_for_pack=F`. Validation keeps
+the accepted Cr50 D1S `icou=-4` comparison at `45/45` rows with energy diff
+`0`, final diff `1.0e-6`, sustained GPU, and `H2D/D2H=1.010/1.035 MiB`; the
+device and host stats match to roundoff at iterations 12-13. Cr50 D1S
+no-Coulomb remains `62/62`, energy diff `0`, final diff `3.195419e-08`,
+sustained GPU, and `H2D/D2H=0.790/0.794 MiB`; at iteration 31 the host field
+sums are zero/stale while the new device stats show nonzero resident fields.
+This is blocker-localization source progress only, not HFB-108 promotion or
+wall-time speedup; the trace-only stats add `hfb378.matrix_global_stats` small
+D2H packets only when `HFBTHO_HFB872_BOUNDARY_PACKET_TRACE=1`. Evidence:
+`metadata/hfb877_boundary_device_stats_trace.json`.
 
 Latest source-level synchronization cleanup: HFB-876 removes the extra
 synchronous device-to-device append from the HFB-874 fused

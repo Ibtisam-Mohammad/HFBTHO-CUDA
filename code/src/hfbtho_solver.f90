@@ -16952,6 +16952,7 @@ Contains
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative, gamma_g_dir, gamma_g_exc, delta_g_dir
+    Use HFBTHO_GPU, Only : gpu_matrix_column_stats_d2h, gpu_matrix_global_stats_d2h
     Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
                                  hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
                                  set_gogny_large_gpu_field_runtime_active, &
@@ -17025,7 +17026,8 @@ Contains
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb300_icou2_final_expect_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
-                                 gpu_state_d1s_tur0_relation_stats
+                                 gpu_state_d1s_tur0_relation_stats, d_ro_persist, d_dj_persist, &
+                                 d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,ro,dj,wct_gogny,lambdaMax, &
@@ -17177,6 +17179,8 @@ Contains
     Real(pr) :: hfb707_tur_relation_stats(32)
     Real(pr) :: force_family_compact_field_omitted_max
     Real(pr) :: hfb872_residual, hfb872_abs_residual, hfb872_max_abs_residual
+    Real(pr) :: hfb872_device_stats(4,8)
+    Logical :: hfb872_device_stats_valid
     Character(1) :: bbroyden_shadow
     
     If(neck_constraints) Call QNFIND()
@@ -17246,6 +17250,8 @@ Contains
     hfb872_boundary_packet_trace_active = .False.
     hfb872_boundary_packet_trace_start = 1_ipr
     hfb872_boundary_packet_trace_end = Huge(0_ipr)
+    hfb872_device_stats = zero
+    hfb872_device_stats_valid = .False.
     block_broyden_pair_point_trace_context = .False.
     block_broyden_pair_point_trace_idx = 3036
     block_broyden_pair_point_trace_start = 42
@@ -19748,6 +19754,24 @@ Contains
              hfb872_max_idx = hfb872_idx
           End If
        End Do
+       hfb872_device_stats = zero
+       hfb872_device_stats_valid = C_Associated(d_ro_persist) .And. C_Associated(d_dj_persist) .And. &
+            C_Associated(d_vn_persist) .And. C_Associated(d_vp_persist) .And. &
+            C_Associated(d_vsn_persist) .And. C_Associated(d_vsp_persist)
+       If(hfb872_device_stats_valid) Then
+          Call gpu_matrix_column_stats_d2h(Int(nghl, C_Int), Int(nghl, C_Int), 0_C_Int, &
+               d_ro_persist, hfb872_device_stats(:,1))
+          Call gpu_matrix_column_stats_d2h(Int(nghl, C_Int), Int(nghl, C_Int), 1_C_Int, &
+               d_ro_persist, hfb872_device_stats(:,2))
+          Call gpu_matrix_column_stats_d2h(Int(nghl, C_Int), Int(nghl, C_Int), 0_C_Int, &
+               d_dj_persist, hfb872_device_stats(:,3))
+          Call gpu_matrix_column_stats_d2h(Int(nghl, C_Int), Int(nghl, C_Int), 1_C_Int, &
+               d_dj_persist, hfb872_device_stats(:,4))
+          Call gpu_matrix_global_stats_d2h(Int(nghl, C_Int), d_vn_persist, hfb872_device_stats(:,5))
+          Call gpu_matrix_global_stats_d2h(Int(nghl, C_Int), d_vp_persist, hfb872_device_stats(:,6))
+          Call gpu_matrix_global_stats_d2h(Int(nghl, C_Int), d_vsn_persist, hfb872_device_stats(:,7))
+          Call gpu_matrix_global_stats_d2h(Int(nghl, C_Int), d_vsp_persist, hfb872_device_stats(:,8))
+       End If
        Do iw=lout,lfile
           Write(iw,*) '[HFB872_BOUNDARY_PACKET]', 'stage=pre_broyden', 'iter=', iiter, &
                'icou=', icou, 'coulomb_gaussian=', coulomb_gaussian, &
@@ -19767,6 +19791,16 @@ Contains
                'sum_vsn=', Sum(vsn), 'sum_vsp=', Sum(vsp), &
                'max_abs_vn=', Maxval(Abs(vn)), 'max_abs_vp=', Maxval(Abs(vp)), &
                'max_abs_vsn=', Maxval(Abs(vsn)), 'max_abs_vsp=', Maxval(Abs(vsp))
+          Write(iw,*) '[HFB872_BOUNDARY_PACKET]', 'stage=device_density_field_stats', 'iter=', iiter, &
+               'device_stats_valid=', hfb872_device_stats_valid, &
+               'sum_ro_n=', hfb872_device_stats(1,1), 'sum_ro_p=', hfb872_device_stats(1,2), &
+               'sum_dj_n=', hfb872_device_stats(1,3), 'sum_dj_p=', hfb872_device_stats(1,4), &
+               'sum_vn=', hfb872_device_stats(1,5), 'sum_vp=', hfb872_device_stats(1,6), &
+               'sum_vsn=', hfb872_device_stats(1,7), 'sum_vsp=', hfb872_device_stats(1,8), &
+               'max_abs_vn=', Abs(hfb872_device_stats(4,5)), &
+               'max_abs_vp=', Abs(hfb872_device_stats(4,6)), &
+               'max_abs_vsn=', Abs(hfb872_device_stats(4,7)), &
+               'max_abs_vsp=', Abs(hfb872_device_stats(4,8))
           Flush(iw)
        End Do
     End If
