@@ -136,6 +136,11 @@
       "note": "Opt-out for the HFB-943 large-D1S promoted phase2 compact source default; restores the non-compact square traversal for fallback timing comparisons."
     },
     {
+      "pattern": "^HFBTHO_HFB956_PHASE1_COMPACT$",
+      "status": "validation-opt-in",
+      "note": "Default-off GPU-resident Gogny phase1 Zrho active-pair traversal probe; HFB-956/HFB-957 evidence is physics-clean but not performance-promotable."
+    },
+    {
       "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",
       "status": "rejected-no-go",
       "note": "HFB-311 naive Coulomb-Gaussian expect takeover removed hot-loop density D2H but produced wrong physics; never campaign-emit."

@@ -79,6 +79,17 @@ failed: Sn120 elapsed worsened from HFB-944 `215.2 s` to `221.3 s`, and
 cost exceeds removed atomics for this compact D1S profile. Evidence:
 `metadata/hfb955_phase2_two_lane_owner_rejection.json`.
 
+Latest rejected phase1 launch-compaction probe: HFB-956/HFB-957 tested a
+default-off Gogny phase1 Zrho active `(itb,itd)` list. The linearized
+many-active-pairs-per-block mapping stayed exact but worsened Sn120 elapsed to
+`220.5 s` and phase1 to `14.727851 s/93x`. The corrected one-active-pair-per-
+block mapping stayed exact for Cr50 `62/62` and Sn120 `94/94`; it reduced
+Sn120 phase1 only from HFB-944 `11.833713 s/93x` to `11.716433 s/93x` while
+total elapsed still worsened to `216.9 s`. The path is retained only as the
+explicit default-off validation probe `HFBTHO_HFB956_PHASE1_COMPACT`; it is not
+source-default or publication-promotable. Evidence:
+`metadata/hfb957_phase1_compact_rejection.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes Gogny phase2 compact
 active-consumer traversal inside the existing large even-even D1S no-Coulomb
 promoted envelope and skips z-pairs with no phase2 consumers. This is not a

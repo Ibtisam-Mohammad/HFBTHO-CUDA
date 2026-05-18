@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 21:52 UTC
+Last updated: 2026-05-18 22:50 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -114,6 +114,17 @@ worsened to `234.9 s` versus HFB-944 `215.2 s`, and
 `118.345989 s/93x`. The per-point zero test adds global loads and branching
 inside the hottest loop and does not pay for itself. No source changes were
 retained. Evidence: `metadata/hfb948_zero_zrho_skip_rejection.json`.
+
+Rejected HFB-956/HFB-957 phase1 launch-compaction probe: phase1 active
+`(itb,itd)` traversal is algebraically safe but not worth promoting. The first
+linearized mapping stayed exact but worsened Sn120 elapsed to `220.5 s` and
+phase1 to `14.727851 s/93x`. The corrected one-active-pair-per-block mapping
+also stayed exact (`Cr50 62/62`, `Sn120 94/94`) and reduced Sn120 phase1 from
+HFB-944 `11.833713 s/93x` to `11.716433 s/93x`, but total elapsed still
+worsened to `216.9 s` versus `215.2 s`. The implementation is demoted to the
+explicit default-off validation switch `HFBTHO_HFB956_PHASE1_COMPACT`; no large
+source default is retained. Evidence:
+`metadata/hfb957_phase1_compact_rejection.json`.
 
 HFB-950 ALambda residency probe: HFB-950 corrects the HFB-946 ALambda
 large-`kl` one-block experiment so the two-value zero-temperature ALambda solve

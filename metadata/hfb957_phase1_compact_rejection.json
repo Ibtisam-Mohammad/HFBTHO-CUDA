@@ -1,0 +1,129 @@
+{
+  "id": "HFB-957",
+  "title": "Reject promoted Gogny phase1 active-pair compact traversal",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "7b2246bedbc5c3a7adc5e1b11fb3a59e299b5c64",
+  "classification": "rejected-large-d1s-phase1-launch-probe",
+  "hypothesis": "The Gogny phase1 Zrho producer launches over the full nttx*nttx square for each z-pair and immediately rejects most pairs by oscillator shell or cutoff. A cached active (itb,itd) list might reduce launch work without changing the finite-range equations.",
+  "physics_contract": [
+    "The same Zrho contractions, Z-block lookups, rk/ak inputs, Gogny force constants, and atomic additions are used.",
+    "The compact list includes only phase1 pairs that the square kernel can ever accept: npb == npd and both radial/angular cutoff tests pass.",
+    "No HFB matrices, HFBdiag, Broyden, density normalization, expectation formulas, or finite-range phase2 equations are changed."
+  ],
+  "baseline": {
+    "name": "HFB-944 source-default Sn120 large-D1S promoted profile",
+    "output_root": "audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+    "elapsed_sec": 215.2,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "final_observable_diff": 1.061835e-10,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.018,
+    "d2h_mib": 0.598,
+    "hfb314_iter_total_wall_sec": 194.974,
+    "hfb314_gamdel_gogny_total_wall_sec": 137.314,
+    "hfb318_gogny_device_path_sec": 112.638051,
+    "hfb318_gogny_phase1_zrho_device_sec": 11.833713,
+    "hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+    "hfb314_hfbdiag_host_submit_sec": 45.201810,
+    "hfb314_expect_driver_wall_sec": 10.265
+  },
+  "runs": [
+    {
+      "label": "hfb956_linear_compact_cr50_guard",
+      "output_root": "audit_runs/hfb956_cr50_phase1_compact_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.6,
+      "rows": "62/62",
+      "energy": -542.724908,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "hfb318_gogny_phase1_zrho_device_sec": 0.259643,
+      "baseline_phase1_sec": 0.146487,
+      "interpretation": "The first linearized compact mapping is correct but worsens phase1 on the small guard by mixing many active pairs inside one block."
+    },
+    {
+      "label": "hfb956_linear_compact_sn120_profile",
+      "output_root": "audit_runs/hfb956_sn120_phase1_compact_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 220.5,
+      "rows": "94/94",
+      "energy": -1385.166933,
+      "final_observable_diff": 4.329195e-10,
+      "gpu_shape": "sustained",
+      "hfb318_gogny_device_path_sec": 115.538704,
+      "hfb318_gogny_phase1_zrho_device_sec": 14.727851,
+      "hfb318_gogny_phase2_gamma_device_sec": 100.418993,
+      "interpretation": "The linearized compact mapping is also a large-D1S regression; it was not retained as a source default."
+    },
+    {
+      "label": "hfb957_block_compact_cr50_guard",
+      "output_root": "audit_runs/hfb957_cr50_phase1_block_compact_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.3,
+      "rows": "62/62",
+      "energy": -542.724908,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "phase1_setup": {
+        "nttx": 45,
+        "active_pairs": 285,
+        "square_slots": 2025,
+        "active_fraction": 0.1407407
+      },
+      "hfb318_gogny_phase1_zrho_device_sec": 0.14356,
+      "baseline_phase1_sec": 0.146487,
+      "interpretation": "The one-active-pair-per-block topology preserves physics and slightly improves the isolated phase1 counter, but small-case elapsed remains worse/noise-dominated."
+    },
+    {
+      "label": "hfb957_block_compact_sn120_profile",
+      "output_root": "audit_runs/hfb957_sn120_phase1_block_compact_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 216.9,
+      "baseline_elapsed_sec": 215.2,
+      "rows": "94/94",
+      "energy": -1385.166933,
+      "final_observable_diff": 6.80302e-10,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.598,
+      "phase1_setup": {
+        "nttx": 190,
+        "active_pairs": 2470,
+        "square_slots": 36100,
+        "active_fraction": 0.06842105
+      },
+      "hfb314_iter_total_wall_sec": 196.54,
+      "baseline_hfb314_iter_total_wall_sec": 194.974,
+      "hfb314_gamdel_gogny_total_wall_sec": 138.594,
+      "baseline_hfb314_gamdel_gogny_total_wall_sec": 137.314,
+      "hfb318_gogny_device_path_sec": 112.507534,
+      "baseline_hfb318_gogny_device_path_sec": 112.638051,
+      "hfb318_gogny_phase1_zrho_device_sec": 11.716433,
+      "baseline_hfb318_gogny_phase1_zrho_device_sec": 11.833713,
+      "hfb318_gogny_phase2_gamma_device_sec": 100.397141,
+      "baseline_hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+      "hfb314_hfbdiag_host_submit_sec": 45.414387,
+      "baseline_hfb314_hfbdiag_host_submit_sec": 45.201810,
+      "transfer_time_sec": 10.660657,
+      "interpretation": "The block-compact topology gives only a 0.117 s/93x phase1 improvement and no reliable wall-time gain. HFBdiag and overall elapsed regress, so it is not publication-promotable."
+    }
+  ],
+  "decision": "Rejected for promotion. Retain only as an explicit default-off validation probe, HFBTHO_HFB956_PHASE1_COMPACT, so the large-D1S default path remains HFB-944/HFB-943.",
+  "source_state": {
+    "accepted_source_changes": true,
+    "default_behavior_changed": false,
+    "retained_default_off_probe": "HFBTHO_HFB956_PHASE1_COMPACT",
+    "large_source_default_removed": true
+  },
+  "next_recommended_work": [
+    "Do not promote phase1 active-pair compaction; phase1 is now too small a fraction of the Sn120 wall clock for this to matter.",
+    "Do not repeat the linearized many-active-pairs-per-block mapping.",
+    "Move effort back to structural phase2 radial-topology/data-layout work or HFBdiag/expect synchronization boundaries."
+  ]
+}

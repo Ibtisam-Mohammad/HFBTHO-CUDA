@@ -2307,6 +2307,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb943_large_phase2_compact_enabled() && icou == 0 && n_coul == 0 && nzx > 12", launch)
         self.assertIn("(hfb329_phase2_compact_enabled() || use_large_promoted_phase2_compact)", launch)
 
+    def test_gogny_phase1_compact_probe_is_default_off(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split("static int hfb956_phase1_compact_enabled()", 1)[1].split(
+            "static int hfb329_phase2_compact_enabled", 1
+        )[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        self.assertIn("HFBTHO_HFB956_PHASE1_COMPACT", helper)
+        self.assertIn("hfb956_phase1_compact_env_enabled = (env != NULL", helper)
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", helper)
+        self.assertIn("hfb956_phase1_compact_enabled() &&", launch)
+        self.assertNotIn("use_large_promoted_phase1_compact", launch)
+        self.assertIn("ensure_gogny_phase1_compact_cache(nttx, n_rlx_cutoff, d_nrr, d_nll, d_noo)", launch)
+        self.assertIn("k_phase1_zrho_compact<<<", launch)
+
     def test_compact_gogny_skips_empty_z_pairs_without_trace_shadow(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
