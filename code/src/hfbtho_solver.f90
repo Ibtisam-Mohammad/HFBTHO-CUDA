@@ -15386,6 +15386,7 @@ Contains
                                  hfb670_small_nocoul_residual_tail_is_enabled, &
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  hfb662_small_nocoul_compact_field_is_enabled, &
+                                 hfb885_small_nocoul_full_device_field_in_range, &
                                  force_cpu_densit_is_enabled, &
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
                                  densit_host_mirror_force_family_ro_dj, &
@@ -15451,6 +15452,7 @@ Contains
     Logical :: hfb769_force_family_mirror_none_enabled
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: hfb662_small_nocoul_compact_field_active
+    Logical :: hfb885_small_nocoul_full_device_field_active
     Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
     Logical :: hfb841_icoum5_tur0_relation_capture_active
@@ -15459,6 +15461,7 @@ Contains
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Logical, Save :: hfb662_small_nocoul_compact_field_reported = .False.
+    Logical, Save :: hfb885_small_nocoul_full_device_field_reported = .False.
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
     Real(pr), Allocatable :: trace_ro_save(:,:), trace_tau_save(:,:), trace_dro_save(:,:), trace_dj_save(:,:)
     Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
@@ -15493,10 +15496,12 @@ Contains
     hfb769_force_family_mirror_none_enabled = .True.
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
+    hfb885_small_nocoul_full_device_field_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
     hfb841_icoum5_tur0_relation_capture_active = .False.
     hfb676_field_rho_power_capture_active = .False.
     If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
+    If(iiter <= 1) hfb885_small_nocoul_full_device_field_reported = .False.
     hfb659_field_tur_capture_active = .False.
     hfb671_field_tur_capture_default_active = .False.
     hfb659_field_tur_ready = .False.
@@ -15687,7 +15692,30 @@ Contains
          hfb662_small_nocoul_compact_field_is_enabled() .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
+    hfb885_small_nocoul_full_device_field_active = finite_range .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         hfb885_small_nocoul_full_device_field_in_range(iiter) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
+         (Maxval(Abs(vDHartree)) == zero) .And. &
+         (Abs(CpV0(0)) <= 1.0e-12_pr) .And. (Abs(CpV0(1)) <= 1.0e-12_pr) .And. &
+         (Abs(CpV1(0)) <= 1.0e-12_pr) .And. (Abs(CpV1(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Crdr(0)) <= 1.0e-12_pr) .And. (Abs(Crdr(1)) <= 1.0e-12_pr) .And. &
+         (Abs(CJ(0)) <= 1.0e-12_pr) .And. (Abs(CJ(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Cnrho(0)) <= 1.0e-12_pr) .And. (Abs(Cnrho(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Cjdr(0)) <= 1.0e-12_pr) .And. (Abs(Cjdr(1)) <= 1.0e-12_pr) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     Call set_gogny_small_nocoul_compact_field_runtime_active(hfb662_small_nocoul_compact_field_active)
+    Call set_gogny_small_nocoul_compact_field_runtime_active( &
+         hfb662_small_nocoul_compact_field_active .Or. hfb885_small_nocoul_full_device_field_active)
     block_wel_device_field_active = (n00 <= 12) .And. finite_range .And. wel_file_read_attempted .And. &
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. &
@@ -15710,6 +15738,7 @@ Contains
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. block_wel_device_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. thermal_gogny_gpu_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb471_small_nocoul_field_takeover_active
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb885_small_nocoul_full_device_field_active
     block_wel_field_parity_trace = block_wel_device_field_active .And. &
          block_hfbdiag_wel_field_parity_trace_is_enabled() .And. read_wel_broyden_trace_in_range(iiter)
     hfb287_icou2_field_shadow_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
@@ -15782,6 +15811,8 @@ Contains
          hfb581_d1s_tail_mirror_none_field_active .Or. &
          hfb662_small_nocoul_compact_field_active) .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
+    hfb312_d1s_compact_no_pair_field_active = hfb312_d1s_compact_no_pair_field_active .Or. &
+         (hfb885_small_nocoul_full_device_field_active .And. (CpV0(0) == zero) .And. (CpV0(1) == zero))
     env_value = ''
     env_length = 0
     env_status = 0
@@ -16187,6 +16218,15 @@ Contains
                 Flush(iw)
              End Do
              hfb662_small_nocoul_compact_field_reported = .True.
+          End If
+          If(hfb885_small_nocoul_full_device_field_active .And. &
+               (.Not. hfb885_small_nocoul_full_device_field_reported)) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD]', &
+                     'iter=', iiter, 'source=resident_density_compact_field_cpu_boundary_removed'
+                Flush(iw)
+             End Do
+             hfb885_small_nocoul_full_device_field_reported = .True.
           End If
        End Block
        If(.Not. do_large_gogny_field_shadow) Then
@@ -27786,9 +27826,10 @@ Contains
 	                                 hfb670_small_nocoul_residual_tail_active, &
 	                                 hfb670_small_nocoul_residual_tail_is_enabled, &
 	                                 hfb582_d1s_final_mirror_none_is_enabled, &
-	                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
-	                                 hfb659_d1s_ro_only_spin_device_is_enabled, &
-	                                 hfb827_icoum4_pretail_ro_only_spin_device_active, &
+                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
+                                 hfb659_d1s_ro_only_spin_device_is_enabled, &
+                                 hfb885_small_nocoul_full_device_field_in_range, &
+                                 hfb827_icoum4_pretail_ro_only_spin_device_active, &
 	                                 hfb865_icoum4_exact_ro_only_spin_device_active, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
 	                                 read_wel_feedback_trace_matrix_report, &
@@ -27873,6 +27914,7 @@ Contains
     Logical :: coulg_expect_takeover_active
     Logical :: coulg_full_device_density_active
     Logical :: hfb842_icoum5_full_device_density_active
+    Logical :: hfb885_small_nocoul_full_device_density_active
     Logical :: coulg_d1s_local_density_mirror_active, d1s_nocoul_local_density_mirror_active
     Logical :: coulg_d1s_no_tau_kinetic_active, d1s_nocoul_no_tau_kinetic_active
     Logical :: hfb659_ro_only_spin_device_active
@@ -28033,6 +28075,7 @@ Contains
     hfb769_force_family_mirror_none_active = .False.
     hfb770_force_family_final_rkak_reuse_enabled = .True.
     hfb770_force_family_final_rkak_reuse_active = .False.
+    hfb885_small_nocoul_full_device_density_active = .False.
     hfb106_final_rkak_label = 'hfb106.final_expect_rkak'
     hfb106_final_rkak_source = 'device_field_expect_rkak_sync'
     hfb659_ro_only_spin_device_active = .False.
@@ -28375,6 +28418,20 @@ Contains
                                  (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
                                  (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
                                  (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr)
+    hfb885_small_nocoul_full_device_density_active = d1s_nocoul_local_density_mirror_active .And. &
+                                 hfb885_small_nocoul_full_device_field_in_range(iiter) .And. &
+                                 (.Not. lpr) .And. (n00 <= 12) .And. &
+                                 (Maxval(Abs(vDHartree)) == zero) .And. &
+                                 (Abs(CpV0(0)) <= 1.0e-12_pr) .And. (Abs(CpV0(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(CpV1(0)) <= 1.0e-12_pr) .And. (Abs(CpV1(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Crho(0)) <= 1.0e-12_pr) .And. (Abs(Crho(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Cdrho(0) + Cdrho(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(CrDr(0)) <= 1.0e-12_pr) .And. (Abs(CrDr(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(CJ(0)) <= 1.0e-12_pr) .And. (Abs(CJ(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Cnrho(0)) <= 1.0e-12_pr) .And. (Abs(Cnrho(1)) <= 1.0e-12_pr) .And. &
+                                 (Abs(Cjdr(0)) <= 1.0e-12_pr) .And. (Abs(Cjdr(1)) <= 1.0e-12_pr)
+    If(hfb885_small_nocoul_full_device_density_active) average_J = .False.
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
@@ -28409,11 +28466,14 @@ Contains
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. icou2_expect_scalar_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. coulg_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb842_icoum5_full_device_density_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb885_small_nocoul_full_device_density_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb769_force_family_mirror_none_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
     large_gogny_expect_takeover_active = large_gogny_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
+    hfb885_small_nocoul_full_device_density_active = hfb885_small_nocoul_full_device_density_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
     hfb769_force_family_mirror_none_active = hfb769_force_family_mirror_none_active .And. &
                                  (.Not. densit_gpu_runtime_disabled)
 #endif
@@ -28467,6 +28527,11 @@ Contains
           ! Scalar-only probe: keep full mirrors before claiming residency.
           Call set_densit_host_mirror_mode(densit_host_mirror_full)
        End If
+    Else If(hfb885_small_nocoul_full_device_density_active) Then
+       ! HFB-885 is a validation-only full-device small-D1S no-Coulomb probe:
+       ! resident ro/dj feed the compact local-field kernel, so the hot-loop
+       ! CPU density mirror is not a physics input in this guarded envelope.
+       Call set_densit_host_mirror_mode(densit_host_mirror_none)
     Else If(small_nocoul_expect_mirror_none_active) Then
        ! HFB-473 is a default-off publication-candidate probe after HFB-471
        ! field ownership and HFB-472 GPU expect scalar validation.  It removes
@@ -28574,6 +28639,14 @@ Contains
           Write(iw,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB769_FORCE_FAMILY_MIRROR_NONE]', &
                'iter=', iiter, 'force=', Trim(skyrme), &
                'source=resident_density_no_host_ro_dj'
+          Flush(iw)
+       End Do
+    End If
+    If(hfb885_small_nocoul_full_device_density_active .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none)) Then
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,a)') '[HFB885_SMALL_NOCOUL_MIRROR_NONE]', &
+               'iter=', iiter, 'source=resident_density_compact_field_probe'
           Flush(iw)
        End Do
     End If

@@ -296,6 +296,11 @@
       "note": "HFB-662 default-off small-D1S no-Coulomb HFB-471 refinement; uses the compact no-pair D1S device field launcher only after the density mirror is already none, avoiding the rejected high-D2H compact-field/no-mirror-missing combination."
     },
     {
+      "pattern": "^HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD(_MAX_ITER)?$",
+      "status": "validation-opt-in",
+      "note": "HFB-885 default-off small-D1S no-Coulomb full-device local-field probe. It removes the early hot-loop CPU density/local-field transaction by setting the density mirror to none and using the compact D1S no-pair device field from resident ro/dj; optional MAX_ITER gates row-sensitive tail classification. It must not be promoted without strict CPU/GPU row evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB676_SMALL_NOCOUL_RHO_POWER_FIELD$",
       "status": "validation-opt-in",
       "note": "HFB-676 default-off small-D1S no-Coulomb probe; uploads one CPU-authoritative rho0**sigma packet and forms the compact no-pair local field from resident ro/dj on device. It must remain opt-in until strict-row evidence proves it can replace the two-column CPU tUr packet."

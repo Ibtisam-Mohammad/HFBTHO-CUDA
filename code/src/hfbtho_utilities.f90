@@ -447,6 +447,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb661_d1s_pre_broyden_sync_enabled = .False.
   Logical, Save :: hfb662_small_nocoul_compact_field_initialized = .False.
   Logical, Save :: hfb662_small_nocoul_compact_field_enabled = .False.
+  Logical, Save :: hfb885_small_nocoul_full_device_field_initialized = .False.
+  Logical, Save :: hfb885_small_nocoul_full_device_field_enabled = .False.
+  Integer(ipr), Save :: hfb885_small_nocoul_full_device_field_max_iter = Huge(0_ipr)
   Logical, Save :: hfb676_small_nocoul_rho_power_field_initialized = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_enabled = .False.
   Logical, Save :: hfb706_small_nocoul_tur0_relation_field_initialized = .False.
@@ -4685,6 +4688,45 @@ Contains
     Call init_hfb662_small_nocoul_compact_field()
     hfb662_small_nocoul_compact_field_is_enabled = hfb662_small_nocoul_compact_field_enabled
   End Function hfb662_small_nocoul_compact_field_is_enabled
+  !=======================================================================
+  !> Initialize HFB-885 full-device small-D1S no-Coulomb local-field probe.
+  !>
+  !> This validation-only switch removes the early fixed-point CPU density and
+  !> local-field transaction by letting the compact D1S no-pair kernel consume
+  !> resident ro/dj directly. It must remain opt-in until strict CPU/GPU row
+  !> evidence proves the nonlinear trajectory is unchanged.
+  !=======================================================================
+  Subroutine init_hfb885_small_nocoul_full_device_field()
+    If(hfb885_small_nocoul_full_device_field_initialized) Return
+
+    hfb885_small_nocoul_full_device_field_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD', &
+         hfb885_small_nocoul_full_device_field_enabled)
+    hfb885_small_nocoul_full_device_field_max_iter = Huge(0_ipr)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER', &
+         hfb885_small_nocoul_full_device_field_max_iter)
+    If(hfb885_small_nocoul_full_device_field_max_iter < 1_ipr) &
+         hfb885_small_nocoul_full_device_field_max_iter = 0_ipr
+    hfb885_small_nocoul_full_device_field_initialized = .True.
+  End Subroutine init_hfb885_small_nocoul_full_device_field
+  !=======================================================================
+  !> True when the default-off full-device small no-Coulomb field probe is on.
+  !=======================================================================
+  Logical Function hfb885_small_nocoul_full_device_field_is_enabled()
+    Call init_hfb885_small_nocoul_full_device_field()
+    hfb885_small_nocoul_full_device_field_is_enabled = hfb885_small_nocoul_full_device_field_enabled
+  End Function hfb885_small_nocoul_full_device_field_is_enabled
+  !=======================================================================
+  !> True when HFB-885 may own the current iteration.
+  !=======================================================================
+  Logical Function hfb885_small_nocoul_full_device_field_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb885_small_nocoul_full_device_field()
+    hfb885_small_nocoul_full_device_field_in_range = &
+         hfb885_small_nocoul_full_device_field_enabled .And. &
+         (iteration >= 1_ipr) .And. (iteration <= hfb885_small_nocoul_full_device_field_max_iter)
+  End Function hfb885_small_nocoul_full_device_field_in_range
   !=======================================================================
   !> Initialize HFB-580 D1S tail device-field refresh probe.
   !>

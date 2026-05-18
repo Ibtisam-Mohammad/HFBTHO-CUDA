@@ -10,6 +10,17 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest blocker classification: HFB-885 adds a default-off full-device
+small-D1S no-Coulomb compact local-field probe. It proves the existing resident
+`ro/dj` compact no-pair kernel can remove the first-30 CPU density/field
+transaction (`H2D/D2H=0.058/0.056 MiB` versus default `0.790/0.789 MiB`) while
+keeping the final energy at `-542.724908`, but it is not promotable:
+all-iteration HFB885 is `64/62`, `MAX_ITER=28` is `81/62`, and `MAX_ITER=20`
+is `69/62`. The default guarded path remains unchanged at `62/62`. Next
+milestone is not another cutoff; it is first-30 field-parity instrumentation
+and CPU-order repair for the D1S density-dependent local field. Evidence:
+`metadata/hfb885_small_nocoul_full_device_field_probe.json`.
+
 Latest validation/reference update: HFB-884 refreshes a current-source CPU
 reference for the broad-manifest `cr50_d1s_n08_nocoul_data` case and adds it
 to the reference catalog. The rebuilt default GPU path is strict-row clean

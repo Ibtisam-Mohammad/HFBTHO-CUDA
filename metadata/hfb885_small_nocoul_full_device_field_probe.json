@@ -1,0 +1,111 @@
+{
+  "id": "HFB-885",
+  "title": "Classify small-D1S no-Coulomb full-device local-field ownership",
+  "date_utc": "2026-05-18",
+  "classification": "validation-only source probe, rejected for promotion",
+  "summary": "A guarded default-off HFB885 path routes the small D1S no-Coulomb hot loop through resident-density compact local fields and removes the dominant first-30 CPU density/field transaction. The transfer reduction is large, but strict row behavior is not publication-clean: the full-device path converges to the same final energy with 64/62 rows, and max-iteration cutoffs at 28 and 20 are worse. The path therefore remains validation-only and must not be source-defaulted.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Adds default-off HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD and optional MAX_ITER gating."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds a tightly guarded D1S no-Coulomb mirror-none density/field route that reuses the existing compact no-pair device local-field kernel from resident ro/dj."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classifies HFB885 controls as validation-opt-in."
+    }
+  ],
+  "builds": [
+    {
+      "command": "/usr/bin/time -f 'HFB885_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:41.52",
+      "maxrss_kb": 673388,
+      "known_warning": "hfbtho_gpu_kernels.cu variable iz_abdc was declared but never referenced"
+    },
+    {
+      "command": "/usr/bin/time -f 'HFB885_GATED_BUILD wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "elapsed": "1:28.25",
+      "maxrss_kb": 673840,
+      "known_warning": "hfbtho_gpu_kernels.cu variable iz_abdc was declared but never referenced"
+    }
+  ],
+  "validation": {
+    "static": [
+      "git diff --check: passed",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json: passed",
+      "PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_gogny_solver_env_policy.py': 234/234 passed"
+    ],
+    "default_regression": {
+      "command": "/usr/bin/time -f 'HFB885_DEFAULT_REGRESSION wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb885_default_regression --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.8,
+      "wrapper_elapsed": "0:12.86",
+      "maxrss_kb": 367556,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.789,
+      "top_transfers": [
+        "D2H:densit.ro_with_norm_sums:30x/0.7MiB",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:30x/0.7MiB",
+        "H2D:gamdel.brin_cpu_mix:1x/0.0MiB"
+      ]
+    }
+  },
+  "probes": [
+    {
+      "name": "full_device_all_iterations",
+      "command": "/usr/bin/time -f 'HFB885_NOCOUL_FULL_DEVICE_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb885_nocoul_full_device_probe --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.4,
+      "wrapper_elapsed": "0:13.95",
+      "maxrss_kb": 365032,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "rows_reason": "first_mismatch=30,row_delta=2,tail_si=3e-08",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.056,
+      "assessment": "Rejected for promotion despite large transfer reduction. Final energy is unchanged, but strict row trajectory is not preserved."
+    },
+    {
+      "name": "full_device_max_iter_28",
+      "command": "/usr/bin/time -f 'HFB885_MAX28_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb885_nocoul_full_device_max28_probe --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=28 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.3,
+      "wrapper_elapsed": "0:16.25",
+      "maxrss_kb": 365784,
+      "energy": -542.724908,
+      "rows": "81/62",
+      "h2d_mib": 0.106,
+      "d2h_mib": 0.113,
+      "assessment": "Rejected. Late switchback to the CPU-boundary path is worse than staying full-device."
+    },
+    {
+      "name": "full_device_max_iter_20",
+      "command": "/usr/bin/time -f 'HFB885_MAX20_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb885_nocoul_full_device_max20_probe --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=20 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.1,
+      "wrapper_elapsed": "0:14.88",
+      "maxrss_kb": 369348,
+      "energy": -542.724908,
+      "rows": "69/62",
+      "h2d_mib": 0.302,
+      "d2h_mib": 0.303,
+      "assessment": "Rejected. Earlier switchback recovers less transfer savings and still fails strict row behavior."
+    }
+  ],
+  "physics_conclusion": {
+    "positive": "The existing compact no-pair device field can carry the full no-Coulomb D1S local-field algebra from resident density and removes the dominant transfer pair when used continuously.",
+    "blocker": "The nonlinear fixed-point trajectory is sensitive at printed-residual/mixing precision. The likely remaining issue is CPU-order parity for the density-dependent field source and/or Broyden feedback state, not missing residency plumbing.",
+    "next_valid_target": "Do not promote HFB885. The next repair should add a field-parity harness comparing CPU tUr/vn/vp/vs against the compact resident kernel at iterations 1-30, then make the device algebra match CPU operation order or selectively keep CPU-authoritative scalar packets only for the sensitive density-dependent term."
+  }
+}

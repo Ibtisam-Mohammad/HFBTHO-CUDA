@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 06:05 UTC
+Last updated: 2026-05-18 06:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -58,6 +58,22 @@ but it closes an important validation gap and confirms that the next real
 speedup must replace the first-30 density/local-field fixed-point transaction,
 not shift the tail boundary by one iteration. Evidence:
 `metadata/hfb884_nocoul_current_cpu_reference_and_min30_rejection.json`.
+
+Latest full-device blocker classification: HFB-885 adds a default-off,
+validation-only small-D1S no-Coulomb full-device local-field route using the
+existing compact no-pair field kernel from resident `ro/dj`. The route removes
+the dominant first-30 CPU transaction almost completely
+(`H2D/D2H=0.058/0.056 MiB` versus default `0.790/0.789 MiB`), and the final
+energy remains `-542.724908`, but strict row behavior is not promotion-clean
+(`64/62`, first mismatch around the row-30 residual/mixing tail). Cutoff probes
+show a late switchback is worse: `MAX_ITER=28` gives `81/62` with
+`0.106/0.113 MiB`, and `MAX_ITER=20` gives `69/62` with `0.302/0.303 MiB`.
+The default path remains unchanged at `62/62` with the original transfer
+profile. Conclusion: do not promote HFB-885; the next real target is a
+CPU-order field-parity harness for the first-30 compact D1S local field
+(`tUr`, `vn/vp`, `vsn/vsp`) and then a CPU-order device repair or minimal
+CPU-authoritative scalar packet for the density-dependent term. Evidence:
+`metadata/hfb885_small_nocoul_full_device_field_probe.json`.
 
 Latest accepted source-level residency cleanup: HFB-883 tightens the HFB-710
 small-D1S no-Coulomb late-tail Broyden device-gamma source default from start
