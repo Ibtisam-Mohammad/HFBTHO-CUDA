@@ -1,0 +1,77 @@
+{
+  "id": "HFB-946",
+  "title": "Reject post-HFB944 large-D1S specialization probes",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "8166c2c8787be78f58e2936cb0188f64dae0cc79",
+  "classification": "rejected-large-d1s-performance-probes",
+  "baseline": {
+    "name": "HFB-944 Sn120 large-D1S compact plus HFBdiag pool source default",
+    "output_root": "audit_runs/hfb944_sn120_pool_source_default_profile",
+    "elapsed_sec": 215.2,
+    "rows": "94/94",
+    "energy_diff": 0.0,
+    "final_observable_diff": 1.061835e-10,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.018,
+    "d2h_mib": 0.598,
+    "hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+    "hfb314_hfbdiag_host_submit_sec": 45.201810
+  },
+  "probes": [
+    {
+      "name": "D1S no-Coulomb compact phase2 specialization",
+      "hypothesis": "Remove unreachable Coulomb/general-force branches from the accepted large-D1S compact phase2 kernel while preserving the same active-pair list and summation structure.",
+      "output_root": "audit_runs/hfb946_sn120_d1s_nocoul_phase2_spec_probe",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy_diff": 0.0,
+      "final_observable_diff": 5.618404e-10,
+      "elapsed_sec": 217.9,
+      "hfb318_gogny_phase2_gamma_device_sec": 102.050942,
+      "decision": "Rejected. Correctness is preserved, but phase2 is slower than HFB-944."
+    },
+    {
+      "name": "Large-kl ALambda one-block strided opt-in",
+      "hypothesis": "Let the existing zero-temperature ALambda one-block solver use 1024 threads with striding for kl>1024 to avoid host-driven Newton reduction packets.",
+      "output_root": "audit_runs/hfb946_sn120_alambda_strided_probe",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy_diff": 0.0,
+      "final_observable_diff": 4.351932e-10,
+      "elapsed_sec": 214.7,
+      "transfer_result": "hfbdiag.qp_alambda_zero_temp_reduction_packet remained 2126 calls, 0.227 MiB, 0.139621 s.",
+      "decision": "Rejected as implemented. The intended packet-collapse producer was not reached, so the small elapsed change is not accepted as residency progress."
+    },
+    {
+      "name": "Large D1S local_ro_dj density launch at 128 threads",
+      "hypothesis": "Keep the accepted V-only ro/tau/dro/dj density physics but use 128 threads for the large mirror-none D1S path instead of the HFB-801 64-thread topology derived from small-D1S evidence.",
+      "output_root": "audit_runs/hfb946_sn120_large_density128_profile",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.572040e-10,
+      "elapsed_sec": 215.9,
+      "densit_pair_kernel_sec": 9.743895,
+      "densit_pair_kernel_calls": 94,
+      "comparison": "Worse than the accepted HFB-942 large local_ro_dj density profile of 9.571239 s/94x.",
+      "decision": "Rejected. 64 threads remains the better accepted topology for the large D1S mirror-none profile."
+    }
+  ],
+  "source_state": {
+    "accepted_source_changes": false,
+    "reverted_experimental_changes": [
+      "No D1S no-Coulomb phase2 specialized kernel retained.",
+      "No large-kl ALambda strided one-block opt-in retained.",
+      "No large-density 128-thread launch mode retained."
+    ]
+  },
+  "next_recommended_work": [
+    "Do not spend more time on launch packing, deterministic phase2 owner summation, branch-only phase2 specialization, or 128-thread large-density topology for Sn120.",
+    "The remaining high-value phase2 path must reduce repeated radial-index/radial-integral work inside k_phase2_gamma rather than only changing launch shape.",
+    "The ALambda packet path needs producer tracing before another implementation attempt, because the first opt-in did not reach the intended one-block solve packet."
+  ]
+}

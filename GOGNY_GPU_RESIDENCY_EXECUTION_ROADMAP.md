@@ -77,6 +77,18 @@ large Sn120 speedup; the next phase2 work should reduce arithmetic/indexing
 inside the accepted compact kernel or specialize the no-Coulomb D1S force path.
 Evidence: `metadata/hfb945_phase2_rejected_probes.json`.
 
+Rejected post-HFB944 large-path probes: HFB-946 tested three additional
+source-level ideas and retained none. A D1S no-Coulomb compact phase2
+specialization stayed exact at `94/94` but worsened phase2 to
+`102.050942 s/93x` and elapsed to `217.9 s`. A large-`kl` ALambda one-block
+striding opt-in stayed exact at `94/94`, but the intended packet collapse did
+not occur: `hfbdiag.qp_alambda_zero_temp_reduction_packet` remained `2126x`, so
+the small elapsed change is not accepted as residency progress. A large D1S
+`local_ro_dj` density launch at 128 threads stayed exact but worsened
+`densit.pair_kernel` to `9.743895 s/94x` versus the accepted HFB-942
+`9.571239 s/94x`. Evidence:
+`metadata/hfb946_rejected_large_path_probes.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
 phase2 traversal by source default only inside the existing large even-even
 D1S no-Coulomb promoted envelope (`HFBTHO_GOGNY_LARGE_GPU_FIELD=1` plus
