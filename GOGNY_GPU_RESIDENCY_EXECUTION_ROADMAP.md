@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 15:32 UTC
+Last updated: 2026-05-18 15:46 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,7 +42,31 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest force-family performance cleanup: HFB-933 widens the existing fused
+Latest force-family performance cleanup: HFB-934 terminates redundant
+non-D1S force-family zero-pairing inner normalization passes after the resident
+HFB-752 static ALambda pair selection has numerically stagnated. The default-on
+guard is restricted to the existing HFB-755/HFB-748/HFB-752 built-in
+D1/D1p/D1N no-Coulomb source-default envelope with `CpV0(it-1)==0`; it waits
+until at least six norm-improvement passes and requires both `sumnz` and
+`al` to be unchanged within the guarded `1e-12` tolerance. It then marks the
+stale residual converged so the solver proceeds to the same final-pass shape
+that the original path reached only after `inner==20` exhaustion. No ALambda
+formula, QP scalar production, HFBdiag kernel, density/field formula, Broyden
+arithmetic, or final canonical packet definition is changed.
+
+Validated Cr50 force-family results are strict-row exact against CPU: D1
+`24/24`, D1p `24/24`, and D1N `28/28`, all with zero energy difference.
+Compared with HFB-933, solver elapsed drops from `12.0 -> 5.8 s` for D1,
+`12.4 -> 6.0 s` for D1p, and `14.0 -> 6.7 s` for D1N. The hot hfb870 static
+ALambda D2H packet counts drop from `752/756/885` to `262/266/311`, and
+HFB-748 norm-pass counts drop from `714/716/839` to `224/226/265`. The D1S
+no-Coulomb guard remains untouched: zero HFB-934 markers, zero hfb870 packets,
+and the known `62/62` near-threshold-tail class with `H2D/D2H=0.790/0.805 MiB`.
+Opt-out with `HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT=0` restores
+the old D1 behavior (`714` norm passes, `752` hfb870 packets, `12.4 s`).
+Evidence: `metadata/hfb934_force_family_stagnant_norm_shortcut.json`.
+
+Previous force-family performance cleanup: HFB-933 widens the existing fused
 no-Coulomb expect/deferred-normalization packet to the already source-default
 D1/D1p/D1N force-family mirror-none path (`HFB-769` resident density,
 `HFB-768` device compact field, `HFB-770/771` final handoff chain). The fused

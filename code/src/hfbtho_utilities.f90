@@ -545,6 +545,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb752_force_family_static_alambda_pair_bulk_enabled = .False.
   Logical, Save :: hfb772_force_family_zero_pairing_norm_shortcut_initialized = .False.
   Logical, Save :: hfb772_force_family_zero_pairing_norm_shortcut_enabled = .True.
+  Logical, Save :: hfb934_force_family_stagnant_norm_shortcut_initialized = .False.
+  Logical, Save :: hfb934_force_family_stagnant_norm_shortcut_enabled = .True.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .True.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -5801,6 +5803,25 @@ Contains
     hfb772_force_family_zero_pairing_norm_shortcut_is_enabled = &
          hfb772_force_family_zero_pairing_norm_shortcut_enabled
   End Function hfb772_force_family_zero_pairing_norm_shortcut_is_enabled
+  !=======================================================================
+  !> Initialize guarded zero-pairing force-family stagnant-norm shortcut
+  !=======================================================================
+  Subroutine init_hfb934_force_family_stagnant_norm_shortcut()
+    If(hfb934_force_family_stagnant_norm_shortcut_initialized) Return
+
+    hfb934_force_family_stagnant_norm_shortcut_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT', &
+         hfb934_force_family_stagnant_norm_shortcut_enabled)
+    hfb934_force_family_stagnant_norm_shortcut_initialized = .True.
+  End Subroutine init_hfb934_force_family_stagnant_norm_shortcut
+  !=======================================================================
+  !> True unless the stagnant zero-pairing norm shortcut is disabled.
+  !=======================================================================
+  Logical Function hfb934_force_family_stagnant_norm_shortcut_is_enabled()
+    Call init_hfb934_force_family_stagnant_norm_shortcut()
+    hfb934_force_family_stagnant_norm_shortcut_is_enabled = &
+         hfb934_force_family_stagnant_norm_shortcut_enabled
+  End Function hfb934_force_family_stagnant_norm_shortcut_is_enabled
   !=======================================================================
   !> True when the accepted HFB748-HFB752 packetization should be source-default
   !> inside the already explicit non-D1S force-family diagnostic chain.

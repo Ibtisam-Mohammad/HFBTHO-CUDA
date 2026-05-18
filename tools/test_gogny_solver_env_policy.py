@@ -5210,6 +5210,34 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB772_FORCE_FAMILY_ZERO_PAIRING_NORM_SHORTCUT]", solver)
         self.assertIn("[HFB776_FORCE_FAMILY_FINAL_NORM_SHORTCUT]", solver)
 
+    def test_hfb934_force_family_stagnant_norm_shortcut_is_guarded_and_opt_out(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT")
+        }
+
+        self.assertIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("hfb934_force_family_stagnant_norm_shortcut_enabled = .True.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT'",
+            utilities,
+        )
+        self.assertIn("hfb934_force_family_stagnant_norm_shortcut_is_enabled", solver)
+        self.assertIn("hfb934_force_family_stagnant_norm_shortcut_active = &", solver)
+        self.assertIn("hfb748_force_family_device_scalar_norm_active .And. &", solver)
+        self.assertIn("hfb755_force_family_chain_source_default .And. &", solver)
+        self.assertIn("(CpV0(it-1) == zero)", solver)
+        self.assertIn("hfb934_force_family_previous_sumnz = Huge(one)", solver)
+        self.assertIn("hfb934_force_family_previous_al = Huge(one)", solver)
+        self.assertIn("hfb752_force_family_static_alambda_pair_bulk_pass .And. norm_to_improve .And. &", solver)
+        self.assertIn("(inner(it) >= 5_ipr)", solver)
+        self.assertIn("hfb934_force_family_stagnant_norm_shortcut_candidate = &", solver)
+        self.assertIn("Abs(hfb934_force_family_current_sumnz - hfb934_force_family_previous_sumnz)", solver)
+        self.assertIn("Abs(al - hfb934_force_family_previous_al)", solver)
+        self.assertIn("[HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT]", solver)
+
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

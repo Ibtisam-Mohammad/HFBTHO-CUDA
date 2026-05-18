@@ -1,0 +1,199 @@
+{
+  "id": "HFB-934",
+  "title": "Terminate stagnant force-family zero-pairing ALambda norm loops",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "f53b6448b4a46df5d6520232d565b601e2d4eb0d",
+  "classification": "accepted source-level force-family performance/residency cleanup; not HFB-108 promotion",
+  "objective": "Remove redundant non-D1S force-family zero-pairing inner normalization passes after the resident static ALambda pair selection has numerically stagnated.",
+  "physics_contract": [
+    "The shortcut is restricted to the existing HFB755/HFB748/HFB752 built-in D1/D1p/D1N no-Coulomb source-default envelope with CpV0(it-1)==0.",
+    "It does not change ALambda selection, QP scalar production, HFBdiag kernels, density/field formulas, Broyden arithmetic, or final canonical packet definitions.",
+    "It fires only after at least six norm-improvement passes in the same inner loop and only when both the particle-number residual and ALambda are unchanged within the 1e-12 guarded tolerance.",
+    "When accepted, it sets the stale residual to zero so the solver proceeds to the same final pass shape that the original code reached through inner==20 exhaustion."
+  ],
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_utilities.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "Adds HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT as a default-on opt-out control.",
+      "Adds hfb934_force_family_stagnant_norm_shortcut_active under the same non-D1S force-family source-default zero-pairing guard, excluding HFBdiag/QP/debug trace modes.",
+      "Tracks consecutive in-loop sumnz/al values and emits [HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT] when the resident ALambda pair packet has stagnated.",
+      "Keeps D1S explicitly outside the path through the existing hfb748 source-default force-family guard."
+    ],
+    "opt_out": "HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT=0 restores all redundant stagnant norm attempts and the previous hfb870 packet counts."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU_HFB934_STAGNANT_NORM wall=%E maxrss=%M' make -C code/src gpu",
+      "status": 0,
+      "wall": "1:23.85",
+      "maxrss_kb": 688140,
+      "warning": "Known CUDA warning only: hfbtho_gpu_kernels.cu variable iz_abdc unused."
+    },
+    "policy": {
+      "focused_command": "/usr/bin/time -f 'HFB934_FOCUSED_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb934_force_family_stagnant_norm_shortcut_is_guarded_and_opt_out",
+      "focused_status": "1/1 passed",
+      "focused_wall": "0:00.43",
+      "full_command": "/usr/bin/time -f 'HFB934_FULL_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "full_status": "238/238 passed",
+      "full_wall": "0:04.10"
+    },
+    "hygiene": {
+      "command": "/usr/bin/time -f 'HFB934_HYGIENE wall=%E maxrss=%M' python3 tools/test_gogny_validation_hygiene.py",
+      "status": "26/26 passed",
+      "wall": "0:05.01"
+    },
+    "json": {
+      "command": "/usr/bin/time -f 'HFB934_JSON_POLICY wall=%E maxrss=%M' python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "status": 0,
+      "wall": "0:00.04"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": 0
+    },
+    "error_scan": {
+      "command": "rg -in \"cuda error|cusolver|cublas|\\bnan\\b|fatal|segmentation|traceback|fallback_expected\\ttrue|STOP\" audit_runs/hfb934_d1_stagnant_norm audit_runs/hfb934_d1p_stagnant_norm audit_runs/hfb934_d1n_stagnant_norm audit_runs/hfb934_d1s_guard audit_runs/hfb934_d1_optout -g '*.*'",
+      "matches": 0
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1_n08_nocoul",
+      "run_root": "audit_runs/hfb934_d1_stagnant_norm",
+      "reference_root": "audit_runs/hfb740_d1_cpu_20260516/cpu-gogny",
+      "command_wall": "0:07.98",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "previous_hfb933_elapsed_sec": 12.0,
+      "rows": "24/24",
+      "rows_status": "exact_rows=24",
+      "energy_diff": 0.0,
+      "final_observable_diff": 5.798029e-12,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 55.7,
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.037,
+      "transfer_time_sec": 0.262062,
+      "hfb934_markers": 35,
+      "hfb748_norm_passes": {
+        "previous_hfb933": 714,
+        "current": 224
+      },
+      "hfb870_packets": {
+        "previous_hfb933": "752x/0.011 MiB/0.039308 s",
+        "current": "262x/0.004 MiB/0.014120 s"
+      }
+    },
+    {
+      "case": "cr50_d1p_n08_nocoul",
+      "run_root": "audit_runs/hfb934_d1p_stagnant_norm",
+      "reference_root": "audit_runs/hfb740_d1p_cpu_20260516/cpu-gogny",
+      "command_wall": "0:06.75",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "previous_hfb933_elapsed_sec": 12.4,
+      "rows": "24/24",
+      "rows_status": "exact_rows=24",
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.887202e-10,
+      "gpu_shape": "bursty",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 60.0,
+      "gpu_mean_util_pct": 46.4,
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.037,
+      "transfer_time_sec": 0.269829,
+      "hfb934_markers": 35,
+      "hfb748_norm_passes": {
+        "previous_hfb933": 716,
+        "current": 226
+      },
+      "hfb870_packets": {
+        "previous_hfb933": "756x/0.012 MiB/0.044004 s",
+        "current": "266x/0.004 MiB/0.017016 s"
+      },
+      "gpu_shape_note": "The profiler classified this short 6.0 s case as bursty because the 1 s sampler caught idle gaps after the accelerated norm loop; transfer and strict-row evidence are the acceptance criteria here."
+    },
+    {
+      "case": "cr50_d1n_n08_nocoul",
+      "run_root": "audit_runs/hfb934_d1n_stagnant_norm",
+      "reference_root": "audit_runs/hfb740_d1n_cpu_20260516/cpu-gogny",
+      "command_wall": "0:09.00",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.7,
+      "previous_hfb933_elapsed_sec": 14.0,
+      "rows": "28/28",
+      "rows_status": "exact_rows=28",
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.693241e-10,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 85.7,
+      "gpu_mean_util_pct": 55.1,
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.039,
+      "transfer_time_sec": 0.305456,
+      "hfb934_markers": 41,
+      "hfb748_norm_passes": {
+        "previous_hfb933": 839,
+        "current": 265
+      },
+      "hfb870_packets": {
+        "previous_hfb933": "885x/0.014 MiB/0.048171 s",
+        "current": "311x/0.005 MiB/0.016385 s"
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "run_root": "audit_runs/hfb934_d1s_guard",
+      "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny",
+      "purpose": "D1S no-Coulomb guard for unchanged blocked path",
+      "command_wall": "0:13.68",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "rows": "62/62",
+      "rows_status": "near_threshold_tail:first_mismatch=30,row_delta=0,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.187790e-08,
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "hfb934_markers": 0,
+      "hfb870_packets": 0,
+      "hfb748_norm_passes": 0
+    },
+    {
+      "case": "cr50_d1_n08_nocoul",
+      "run_root": "audit_runs/hfb934_d1_optout",
+      "env": "HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT=0",
+      "purpose": "opt-out restoration",
+      "command_wall": "0:14.22",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.4,
+      "rows": "24/24",
+      "rows_status": "exact_rows=24",
+      "energy_diff": 0.0,
+      "hfb934_markers": 0,
+      "hfb748_norm_passes": 714,
+      "hfb870_packets": "752x/0.011 MiB/0.041389 s"
+    }
+  ],
+  "decision": "Accept as real source-level speed/residency progress for built-in non-D1S D1/D1p/D1N no-Coulomb force-family cases. It removes redundant inner-loop host synchronization while preserving strict CPU rows and final observables in the validated cases.",
+  "limitations": [
+    "This does not promote or modify the D1S HFB-108 small no-Coulomb fixed-point path.",
+    "The remaining top D1/D1p/D1N synchronization is now the fused expect/deferred-normalization packet and final reporting packet, not hfb870.",
+    "The guard has not been widened to READ/WEL, blocking, finite temperature, constraints, Coulomb variants, or larger nuclei; those need separate physics validation."
+  ],
+  "next_steps": [
+    "Run a broader non-D1S force-family matrix beyond Cr50 before claiming publication-wide default speedup.",
+    "Investigate whether the remaining fused expect packet can be scheduled or overlapped without changing host publication semantics.",
+    "Continue D1S HFB-108 on the fixed-point residual/Broyden/xmix source-authority blocker; HFB-934 is orthogonal to that blocker."
+  ]
+}

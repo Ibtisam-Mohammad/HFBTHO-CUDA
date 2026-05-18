@@ -3263,6 +3263,7 @@ Contains
 	                                           hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled, &
 	                                           hfb752_force_family_static_alambda_pair_bulk_is_enabled, &
 	                                           hfb772_force_family_zero_pairing_norm_shortcut_is_enabled, &
+	                                           hfb934_force_family_stagnant_norm_shortcut_is_enabled, &
 	                                           hfb754_force_family_packet_source_default_is_enabled, &
 	                                           hfb755_force_family_builtin_source_default_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
@@ -3419,6 +3420,8 @@ Contains
                hfb752_force_family_static_alambda_pair_bulk_pass, &
 	               hfb772_force_family_zero_pairing_norm_shortcut_active, &
 	               hfb776_force_family_final_norm_shortcut_active, &
+	               hfb934_force_family_stagnant_norm_shortcut_active, &
+	               hfb934_force_family_stagnant_norm_shortcut_candidate, &
 	               gogny_small_final_force_ok
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3455,6 +3458,9 @@ Contains
 	                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
 		                hfb752_e_ntz, hfb752_e_ntz_next, &
 		                hfb772_force_family_original_sumnz, &
+		                hfb934_force_family_previous_sumnz, hfb934_force_family_previous_al, &
+		                hfb934_force_family_current_sumnz, hfb934_force_family_sumnz_tol, &
+		                hfb934_force_family_al_tol, &
 		                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
 	                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign, &
 	                block_device_alambda_pre_al, &
@@ -3667,6 +3673,8 @@ Contains
     hfb775_force_family_noak_final_packet_active = .False.
     hfb821_force_family_norho_final_packet_active = .False.
     hfb776_force_family_final_norm_shortcut_active = .False.
+    hfb934_force_family_stagnant_norm_shortcut_active = .False.
+    hfb934_force_family_stagnant_norm_shortcut_candidate = .False.
     hfb756_force_family_final_rkak_blocks = 0
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Keep fixed-point diagnostics available for the device-capable Gaussian
@@ -4279,6 +4287,17 @@ Contains
 	         (.Not. block_hfbdiag_wel_trace_active) .And. &
 	         (.Not. block_hfbdiag_wel_qp_bridge_trace) .And. &
 	         (CpV0(it-1) == zero) .And. (Abs(si) <= 1.0e-8_pr)
+	    hfb934_force_family_stagnant_norm_shortcut_active = &
+	         hfb934_force_family_stagnant_norm_shortcut_is_enabled() .And. &
+	         hfb748_force_family_device_scalar_norm_active .And. &
+	         hfb755_force_family_chain_source_default .And. &
+	         (.Not. hfbdiag_trace_enabled_local) .And. &
+	         (.Not. gogny_qp_scalar_value_trace_active) .And. &
+	         (.Not. gogny_qp_reduction_trace_active) .And. &
+	         (.Not. gogny_qp_producer_trace_active) .And. &
+	         (.Not. block_hfbdiag_wel_trace_active) .And. &
+	         (.Not. block_hfbdiag_wel_qp_bridge_trace) .And. &
+	         (CpV0(it-1) == zero)
 	    hfb748_force_family_device_scalar_norm_pass = .False.
     hfb750_force_family_canonical_norm_qp_bulk_active = .False.
     hfb758_force_family_final_norm_scalar_metadata_pass = .False.
@@ -4700,6 +4719,8 @@ Contains
     !sitest=Max(Min(0.10_pr,si*0.010_pr),0.000010_pr)
     sitest=Min(0.10_pr,si*0.010_pr)
     norm_to_improve=.True.; inner(it)=-1; sumnz(it)=one
+    hfb934_force_family_previous_sumnz = Huge(one)
+    hfb934_force_family_previous_al = Huge(one)
     Do While(norm_to_improve)
 
        inner(it)=inner(it)+1
@@ -9730,6 +9751,38 @@ Contains
 		          emin = gpu_emin
 		          alnorm = gpu_alnorm
 		          sumnz(it) = two*gpu_sum_pn - tz(it)
+		          hfb934_force_family_current_sumnz = sumnz(it)
+		          hfb934_force_family_stagnant_norm_shortcut_candidate = .False.
+		          If(hfb934_force_family_stagnant_norm_shortcut_active .And. &
+		               hfb752_force_family_static_alambda_pair_bulk_pass .And. norm_to_improve .And. &
+		               (inner(it) >= 5_ipr)) Then
+		             hfb934_force_family_sumnz_tol = Max(1.0e-12_pr, &
+		                  256.0_pr*Epsilon(one)*Max(one, Max(Abs(hfb934_force_family_current_sumnz), &
+		                  Abs(hfb934_force_family_previous_sumnz))))
+		             hfb934_force_family_al_tol = Max(1.0e-12_pr, &
+		                  256.0_pr*Epsilon(one)*Max(one, Max(Abs(al), Abs(hfb934_force_family_previous_al))))
+		             hfb934_force_family_stagnant_norm_shortcut_candidate = &
+		                  (Abs(hfb934_force_family_current_sumnz - hfb934_force_family_previous_sumnz) <= &
+		                  hfb934_force_family_sumnz_tol) .And. &
+		                  (Abs(al - hfb934_force_family_previous_al) <= hfb934_force_family_al_tol)
+		             If(hfb934_force_family_stagnant_norm_shortcut_candidate) Then
+		                sumnz(it) = zero
+		                If(gogny_residency_trace_enabled_local) Then
+		                   Write(*,'(a,5(a,i0,1x),8(a,es24.16,1x))') &
+		                        '[HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT]', &
+		                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, 'ntz=', ntz, &
+		                        'stagnant_sumnz=', hfb934_force_family_current_sumnz, &
+		                        'prev_sumnz=', hfb934_force_family_previous_sumnz, &
+		                        'al=', al, 'prev_al=', hfb934_force_family_previous_al, &
+		                        'sumnz_tol=', hfb934_force_family_sumnz_tol, &
+		                        'al_tol=', hfb934_force_family_al_tol, &
+		                        'last_bound=', hfb752_e_ntz, 'next_bound=', hfb752_e_ntz_next
+		                   Call Flush(6)
+		                End If
+		             End If
+		          End If
+		          hfb934_force_family_previous_sumnz = hfb934_force_family_current_sumnz
+		          hfb934_force_family_previous_al = al
 		          If((hfb772_force_family_zero_pairing_norm_shortcut_active .Or. &
 		               hfb776_force_family_final_norm_shortcut_active) .And. &
 		               hfb752_force_family_static_alambda_pair_bulk_pass .And. norm_to_improve) Then

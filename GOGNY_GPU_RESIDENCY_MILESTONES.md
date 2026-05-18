@@ -10,6 +10,16 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest accepted force-family speedup: HFB-934 terminates stagnant
+zero-pairing ALambda inner normalization loops in the guarded built-in
+D1/D1p/D1N no-Coulomb source-default path. Cr50 D1/D1p/D1N remain strict-row
+exact (`24/24`, `24/24`, `28/28`) with zero energy difference while solver
+elapsed drops from HFB-933 `12.0/12.4/14.0 s` to `5.8/6.0/6.7 s`.
+The hot `hfb870.static_alambda_pair_sum_al_noemin_bulk` packet count drops
+from `752/756/885` to `262/266/311`. D1S no-Coulomb is explicitly unchanged
+and remains the known HFB-108 near-threshold-tail blocker. Evidence:
+`metadata/hfb934_force_family_stagnant_norm_shortcut.json`.
+
 Latest hard-blocker probe: HFB-930 extends the validation-only HFB-716
 round-to-nearest arithmetic switch to the HFB-919 device-built small-D1S
 no-Coulomb `tUr0/tUr1` packet. Source-default behavior is unchanged and remains

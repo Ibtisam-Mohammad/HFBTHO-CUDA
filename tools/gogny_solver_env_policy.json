@@ -711,6 +711,11 @@
       "note": "Default-enabled only inside the guarded HFB755/HFB748/HFB752 built-in force-family zero-pairing no-Coulomb envelope; env=0 restores the historical inner-loop norm attempts after the static ALambda pair-bound packet."
     },
     {
+      "pattern": "^HFBTHO_HFB934_FORCE_FAMILY_STAGNANT_NORM_SHORTCUT$",
+      "status": "production-or-runner-mode",
+      "note": "Default-enabled only inside the guarded HFB755/HFB748/HFB752 non-D1S force-family zero-pairing no-Coulomb envelope; env=0 restores all redundant stagnant inner norm attempts for regression isolation."
+    },
+    {
       "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE|BETA_CHOLESKY))$",
       "status": "validation-opt-in",
       "note": "READ/WEL localization and debug-bridge probes; beta Cholesky is a diagnostic override because default GPU Broyden uses CPU-matching DSYTRF/DSYTRI."
