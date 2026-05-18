@@ -1,0 +1,137 @@
+{
+  "id": "HFB-923",
+  "title": "Reject broad Broyden-gamma and earlier icou=-4 tail-gamma shortcuts",
+  "date_utc": "2026-05-18",
+  "git_base": "07dbf52c83f95a3a29ba024d94f17a01c3db006f",
+  "classification": "negative_evidence_for_residency_shortcuts",
+  "summary": "Two tempting low-effort routes were tested after the HFB-922 constant-packet preseed. Forcing the broad HFB-691 device-gamma path does not remove the dominant density/local-field CPU boundary and changes strict row behavior. Moving the accepted HFB-858 icou=-4 tail-gamma start earlier is row-safe in the Cr50 probe but gives no packet-count, transfer-volume, or wall-time improvement. No source promotion is justified from these probes.",
+  "build": {
+    "command": "/usr/bin/time -f 'BUILD_GPU wall=%E maxrss=%M' make -C code/src gpu",
+    "status": 0,
+    "wall_time": "1:21.25",
+    "maxrss_kb": 677108,
+    "known_warning": "hfbtho_gpu_kernels.cu: iz_abdc set but not used"
+  },
+  "baseline_context": {
+    "hfb922_nocoul_default": {
+      "run_root": "audit_runs/hfb922_expect_preseed_nocoul",
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 11.1,
+      "energy": -542.724908,
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "dominant_transfers": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB/0.095836 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB/0.001000 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 891x/0.014 MiB/0.062338 s",
+        "D2H expect.full_deferred_norm_packet 31x/0.010 MiB/0.277663 s"
+      ]
+    },
+    "hfb922_icoum4_default": {
+      "run_root": "audit_runs/hfb922_expect_preseed_icoum4",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 8.6,
+      "energy": -441.183151,
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "dominant_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB/0.060983 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB/0.000000 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 733x/0.011 MiB/0.050426 s",
+        "D2H expect.full_deferred_norm_packet 24x/0.008 MiB/0.225213 s"
+      ]
+    }
+  },
+  "probes": [
+    {
+      "name": "force_global_device_gamma_nocoul",
+      "hypothesis": "The broad HFB-691 device-gamma path may safely remove remaining Broyden scalar synchronization without touching the density/local-field boundary.",
+      "command": "python3 tools/gpu_serial_run.py --name hfb923-force-gamma-nocoul -- env HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --output-root audit_runs/hfb923_force_gamma_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.9,
+      "energy": -542.724908,
+      "rows": "72/62",
+      "row_status": "near_threshold_tail",
+      "row_delta": 10,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.802,
+      "transfer_time_sec": 0.602548,
+      "dominant_transfers": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB/0.097680 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB/0.001000 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 1113x/0.017 MiB/0.076223 s",
+        "D2H expect.full_deferred_norm_packet 41x/0.013 MiB/0.372480 s"
+      ],
+      "decision": "rejected",
+      "reason": "The global device-gamma override worsens row count, increases scalar synchronization count, and leaves the dominant density/local-field CPU transaction intact."
+    },
+    {
+      "name": "force_global_device_gamma_icoum4",
+      "hypothesis": "The broad HFB-691 device-gamma path may also be safe for the accepted icou=-4 Gaussian-Coulomb hybrid.",
+      "command": "python3 tools/gpu_serial_run.py --name hfb923-force-gamma-icoum4 -- env HFBTHO_HFB691_BROYDEN_DEVICE_GAMMA=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb923_force_gamma_icoum4",
+      "manual_compare_command": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb780_icoum4_cpu_20260517/suite_summary.tsv --candidate-summary audit_runs/hfb923_force_gamma_icoum4/suite_summary.tsv",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.9,
+      "energy": -441.183150,
+      "manual_compare_rows": "42/45",
+      "row_status": "row_rejected_against_hfb780_reference",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.036,
+      "transfer_time_sec": 0.342646,
+      "dominant_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB/0.062884 s",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB/0.002000 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 614x/0.009 MiB/0.043556 s",
+        "D2H expect.full_deferred_norm_packet 21x/0.007 MiB/0.197964 s"
+      ],
+      "decision": "rejected",
+      "reason": "The global device-gamma override changes the accepted icou=-4 row trajectory and still leaves the repeated density/local-field packets."
+    },
+    {
+      "name": "icoum4_tail_gamma_start31",
+      "hypothesis": "Starting the existing HFB-858 icou=-4 tail device-gamma one iteration earlier may reduce scalar packets while preserving strict rows.",
+      "command": "python3 tools/gpu_serial_run.py --name hfb923-icoum4-gamma-start31 -- env HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA_START=31 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb923_icoum4_gamma_start31",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.1,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "beta_packet": "D2H broyden.beta_work_dot_packet 29x/0.007 MiB/0.007199 s",
+      "decision": "not_promoted",
+      "reason": "Row behavior remains acceptable, but the beta packet count and dominant density/local-field packets are unchanged."
+    },
+    {
+      "name": "icoum4_tail_gamma_start30",
+      "hypothesis": "Starting the existing HFB-858 icou=-4 tail device-gamma two iterations earlier may reduce scalar packets while preserving strict rows.",
+      "command": "python3 tools/gpu_serial_run.py --name hfb923-icoum4-gamma-start30 -- env HFBTHO_HFB858_ICOUM4_TAIL_BROYDEN_DEVICE_GAMMA_START=30 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb923_icoum4_gamma_start30",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.1,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "beta_packet": "D2H broyden.beta_work_dot_packet 29x/0.007 MiB/0.008449 s",
+      "decision": "not_promoted",
+      "reason": "Row behavior remains acceptable, but no measurable residency or timing gain is present."
+    }
+  ],
+  "physics_assessment": {
+    "broad_broyden_gamma": "Rejected. Broyden scalar ownership cannot be widened independently from the nonlinear density/local-field feedback loop without changing the fixed-point trajectory.",
+    "earlier_icoum4_tail_gamma": "Rejected as a source-default change. It is not wrong in the Cr50 probe, but it does not remove any active blocker.",
+    "dominant_remaining_boundary": [
+      "Small D1S no-Coulomb: D2H densit.ro_with_norm_sums plus H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device, 30x each.",
+      "Small D1S icou=-4: D2H densit.ro_dj_bulk_with_norm_sums plus H2D state.field_arrays_d1s_compact_no_pair_bulk, 19x each."
+    ],
+    "next_valid_work": "Do not chase broader HFB-691 or tail-start knobs. The next credible performance/residency work must either implement a consistently device-owned nonlinear fixed-point transaction, or explicitly adopt a publication policy that treats near-threshold-tail row differences as acceptable only after broad final-observable/component/repeat timing evidence."
+  }
+}
