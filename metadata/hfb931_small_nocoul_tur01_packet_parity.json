@@ -1,0 +1,132 @@
+{
+  "issue": "HFB-931",
+  "title": "Classify small-D1S no-Coulomb resident tUr0/tUr1 packet parity",
+  "date_utc": "2026-05-18T15:06:35Z",
+  "branch": "experimental-symphony-orchestration",
+  "status": "blocker-localization-not-promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds a validation-only HFB931 diagnostic under the existing HFB886 field-parity and HFB919 resident-packet gates. The comparison now uses CPU density-packet semantics by subtracting the central spin-current Crdj*dj contribution from captured CPU tUr before comparing to d_d1s_no_pair_field_bulk_persist."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extends the HFB919 policy regression to require the HFB931 diagnostic label and resident packet symbol while keeping the HFB919 packet validation-opt-in."
+    }
+  ],
+  "validation": {
+    "policy_test": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb919_device_tur01_packet_is_validation_opt_in",
+      "status": "passed",
+      "wall": "0:00.17",
+      "maxrss_kb": 20520
+    },
+    "build": {
+      "command": "make -C code/src gpu",
+      "status": "passed",
+      "wall": "1:20.99",
+      "maxrss_kb": 684724,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc unused"
+    },
+    "packet_parity_run": {
+      "command": "tools/gogny_truth_set.py run cr50_d1s_n08_nocoul_data with HFB885 full device field, HFB919 device tUr01 packet, HFB716 RN, HFB886 parity window 29-31, transfer audit, serialized by gpu_serial_run.py",
+      "output_root": "audit_runs/hfb931_density_packet_2931",
+      "status": "solver ended without errors",
+      "solver_elapsed_sec": 10.3,
+      "wall": "0:12.32",
+      "maxrss_kb": 367968,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "50/62",
+      "row_status": "near_threshold_tail",
+      "final_observable_diff": 9.999999e-07,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.131,
+      "d2h_mib": 0.065,
+      "max_field_diffs": {
+        "iter_29_vn_vp": "2.8421709430404007e-14",
+        "iter_30_vn_vp": "4.2632564145606011e-14",
+        "iter_31_vn_vp": "4.2632564145606011e-14",
+        "vsn_vsp": "3.5527136788005009e-15",
+        "vhbn_vhbp": 0.0
+      },
+      "max_density_packet_diffs": {
+        "iter_29_tur0": "2.8421709430404007e-14",
+        "iter_29_tur1": "4.4408920985006262e-16",
+        "iter_30_tur0": "4.2632564145606011e-14",
+        "iter_30_tur1": "4.4408920985006262e-16",
+        "iter_31_tur0": "4.2632564145606011e-14",
+        "iter_31_tur1": "4.4408920985006262e-16"
+      }
+    },
+    "window_probes": [
+      {
+        "name": "hfb931_maxiter1_strict_probe",
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "energy_diff": 0.0,
+        "final_observable_diff": 9.999999e-07,
+        "h2d_mib": 0.766,
+        "d2h_mib": 0.782,
+        "elapsed_sec": 11.5,
+        "interpretation": "Only first-iteration resident packet/field window preserves row count, but it gives negligible transfer/timing benefit and remains at the final-observable boundary."
+      },
+      {
+        "name": "hfb931_maxiter2_strict_probe",
+        "rows": "55/62",
+        "row_status": "near_threshold_tail",
+        "energy_diff": 0.0,
+        "h2d_mib": 0.741,
+        "d2h_mib": 0.750,
+        "elapsed_sec": 9.9,
+        "interpretation": "Extending the window beyond one iteration changes strict row behavior."
+      },
+      {
+        "name": "hfb931_maxiter8_strict_probe",
+        "rows": "56/62",
+        "row_status": "near_threshold_tail",
+        "energy_diff": 0.0,
+        "h2d_mib": 0.595,
+        "d2h_mib": 0.605,
+        "elapsed_sec": 10.0,
+        "interpretation": "Larger early window reduces transfers but remains strict-row unsafe."
+      },
+      {
+        "name": "hfb931_maxiter28_strict_probe",
+        "rows": "54/62",
+        "row_status": "near_threshold_tail",
+        "energy_diff": 0.0,
+        "h2d_mib": 0.107,
+        "d2h_mib": 0.116,
+        "elapsed_sec": 11.0,
+        "interpretation": "Near-full early window substantially reduces transfers but is not a strict publication repair."
+      },
+      {
+        "name": "hfb931_maxiter1_no_rn_probe",
+        "rows": "59/62",
+        "row_status": "near_threshold_tail",
+        "energy_diff": 0.0,
+        "h2d_mib": 0.766,
+        "d2h_mib": 0.778,
+        "elapsed_sec": 10.3,
+        "interpretation": "Removing RN arithmetic does not improve strict row identity for the first-iteration packet probe."
+      }
+    ]
+  },
+  "physics_conclusion": {
+    "accepted": [
+      "The HFB919 device-built density tUr0/tUr1 packet matches the CPU density-packet semantics to roundoff after the CPU full tUr capture is corrected for the Crdj*dj spin-current contribution.",
+      "The corresponding final local fields match CPU shadow values to roundoff in the tested iteration window."
+    ],
+    "rejected": [
+      "The earlier raw packet mismatch is not evidence of wrong finite-range/local-field physics; it compared GPU density-packet contents against full CPU tUr after spin-current terms.",
+      "Prefix/window tuning of HFB885/HFB919 beyond one iteration is not a strict-row publication repair for Cr50 D1S no-Coulomb."
+    ],
+    "remaining_blocker": "Small-D1S no-Coulomb full residency is blocked by near-threshold fixed-point row-tail/trajectory governance and residual CPU-boundary ownership, not by the density tUr0/tUr1 packet formula."
+  },
+  "next_steps": [
+    "Keep HFB885/HFB919 default-off until either strict row identity is restored by a full fixed-point transaction repair or a project-level near-threshold-tail publication policy is explicitly approved.",
+    "Do not spend more work on local density-packet algebra for this blocker; search upstream in fixed-point/Broyden stop transaction authority, expectation/lambda feedback, and host mirror publication order.",
+    "Use the corrected HFB931 diagnostic when future resident field work needs to distinguish density-packet parity from full-field parity."
+  ]
+}

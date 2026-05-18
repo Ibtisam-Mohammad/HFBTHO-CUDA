@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 14:46 UTC
+Last updated: 2026-05-18 15:06 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,7 +42,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest hard-blocker probe: HFB-930 extends the existing validation-only
+Latest hard-blocker probe: HFB-931 corrects the packet-level diagnostic for
+the validation-only HFB-919 resident small-D1S no-Coulomb `tUr0/tUr1` producer.
+The previous raw comparison was not physics-equivalent: it compared the GPU
+density-only packet against CPU `tUr` after central spin-current `Crdj*dj`
+terms. The diagnostic now subtracts the CPU spin-current contribution before
+comparing to `d_d1s_no_pair_field_bulk_persist`. In the Cr50 D1S no-Coulomb
+window `29-31`, the density packet matches to roundoff
+(`max_d_density_tur0 <= 4.27e-14`, `max_d_density_tur1 <= 4.45e-16`) and the
+final unpacked fields still match CPU shadow values to roundoff
+(`vn/vp <= 4.27e-14`, `vsn/vsp <= 3.56e-15`). This rejects "wrong
+finite-range local-field formula" as the HFB-108 no-Coulomb blocker. The
+remaining problem is fixed-point row-tail/source-authority governance:
+first-iteration-only HFB-885/HFB-919 keeps `62/62` row count but gives no useful
+speedup and remains at the `1e-6` final-observable boundary, while max-iter
+`2`, `8`, and `28` reduce transfers but change row counts (`55/62`, `56/62`,
+`54/62`). Decision: keep HFB-885/HFB-919 default-off and stop treating
+local-field packet algebra as the repair target. Evidence:
+`metadata/hfb931_small_nocoul_tur01_packet_parity.json`.
+
+Previous hard-blocker probe: HFB-930 extends the existing validation-only
 `HFBTHO_HFB716_COMPACT_FIELD_RN` arithmetic path to the HFB-919 device-built
 small-D1S no-Coulomb `tUr0/tUr1` packet. Default behavior is unchanged and
 regresses cleanly at `62/62`, `energy=-542.724908`, final-observable diff

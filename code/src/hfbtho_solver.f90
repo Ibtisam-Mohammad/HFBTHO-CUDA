@@ -180,7 +180,9 @@ Module HFBTHO_solver
   Real(pr), Save :: hfb373_cpu_fixed_lane_update_delta(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Allocatable, Save :: hfb659_field_tur0(:), hfb659_field_tur1(:)
   Real(pr), Allocatable, Save :: hfb676_field_rho0_sigma(:)
+  Real(pr), Allocatable, Save :: hfb931_field_tur0(:), hfb931_field_tur1(:)
   Logical, Save :: hfb659_field_tur_ready = .False.
+  Logical, Save :: hfb931_field_tur_ready = .False.
   Character(Len=48), Save :: gogny_last_field_source_label = 'host_field'
   Real(pr), Save :: hfb373_cpu_fixed_lane_df(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_dv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
@@ -15464,6 +15466,7 @@ Contains
     Logical :: hfb885_small_nocoul_full_device_field_active
     Logical :: hfb919_small_nocoul_device_tur01_packet_active
     Logical :: hfb886_small_nocoul_field_parity_active
+    Logical :: hfb931_tur01_packet_parity_active
     Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
     Logical :: hfb841_icoum5_tur0_relation_capture_active
@@ -15512,6 +15515,7 @@ Contains
     hfb885_small_nocoul_full_device_field_active = .False.
     hfb919_small_nocoul_device_tur01_packet_active = .False.
     hfb886_small_nocoul_field_parity_active = .False.
+    hfb931_tur01_packet_parity_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
     hfb841_icoum5_tur0_relation_capture_active = .False.
     hfb676_field_rho_power_capture_active = .False.
@@ -15521,6 +15525,7 @@ Contains
     hfb659_field_tur_capture_active = .False.
     hfb671_field_tur_capture_default_active = .False.
     hfb659_field_tur_ready = .False.
+    hfb931_field_tur_ready = .False.
     thermal_gogny_gpu_field_active = .False.
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
@@ -15733,6 +15738,16 @@ Contains
          hfb886_small_nocoul_field_parity_in_range(iiter)
     hfb919_small_nocoul_device_tur01_packet_active = hfb885_small_nocoul_full_device_field_active .And. &
          hfb919_small_nocoul_device_tur01_packet_is_enabled()
+    hfb931_tur01_packet_parity_active = hfb886_small_nocoul_field_parity_active .And. &
+         hfb919_small_nocoul_device_tur01_packet_active
+    If(hfb931_tur01_packet_parity_active) Then
+       If(Allocated(hfb931_field_tur0)) Then
+          If(Size(hfb931_field_tur0) /= nghl) Deallocate(hfb931_field_tur0, hfb931_field_tur1)
+       End If
+       If(.Not. Allocated(hfb931_field_tur0)) Allocate(hfb931_field_tur0(nghl), hfb931_field_tur1(nghl))
+       hfb931_field_tur0 = zero
+       hfb931_field_tur1 = zero
+    End If
     Call set_gogny_small_nocoul_compact_field_runtime_active(hfb662_small_nocoul_compact_field_active)
     Call set_gogny_small_nocoul_compact_field_runtime_active( &
          hfb662_small_nocoul_compact_field_active .Or. hfb885_small_nocoul_full_device_field_active)
@@ -16468,6 +16483,10 @@ Contains
           hfb659_field_tur0(ihli) = tUr(1)
           hfb659_field_tur1(ihli) = tUr(2)
        End If
+       If(hfb931_tur01_packet_parity_active) Then
+          hfb931_field_tur0(ihli) = tUr(1)
+          hfb931_field_tur1(ihli) = tUr(2)
+       End If
        If(hfb676_field_rho_power_capture_active) hfb676_field_rho0_sigma(ihli) = RHO_0**sigma
        pUt(1)  =tUt(1)+tUt(2)+hb0n*facECM;pUt(2)  =tUt(1)  -tUt(2)+hb0p*facECM
        pUDr(1) =tUDr(1)+tUDr(2);          pUDr(2) =tUDr(1) -tUDr(2)
@@ -16734,6 +16753,7 @@ Contains
 
     End Do !ihli
     If(hfb659_field_tur_capture_active) hfb659_field_tur_ready = .True.
+    If(hfb931_tur01_packet_parity_active) hfb931_field_tur_ready = .True.
     If(block_trace_active .And. block_trace_found) Then
        Do block_trace_iw=lout,lfile
           Write(block_trace_iw,'(a,1x,5(a,i0,1x),14(a,es24.16,1x))') Trim(block_trace_vn_label), &
@@ -16895,10 +16915,51 @@ Contains
                      'idx_vn=', hfb886_idx_vn, 'idx_vp=', hfb886_idx_vp, &
                      'idx_vsn=', hfb886_idx_vsn, 'idx_vsp=', hfb886_idx_vsp, &
                      'idx_vhbn=', hfb886_idx_vhbn, 'idx_vhbp=', hfb886_idx_vhbp
-                Flush(iw)
-             End Do
-          End Block
-       End If
+	                Flush(iw)
+	             End Do
+             If(hfb931_tur01_packet_parity_active .And. hfb931_field_tur_ready) Then
+                Block
+                   Use Iso_C_Binding, Only : C_Int, C_Associated
+                   Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                   Use HFBTHO_GPU_State, Only : d_d1s_no_pair_field_bulk_persist
+
+                   Integer(ipr) :: hfb931_idx_tur0, hfb931_idx_tur1
+                   Real(pr) :: hfb931_d_tur0, hfb931_d_tur1
+                   Real(pr), Allocatable :: hfb931_cpu_density_packet(:,:)
+                   Real(pr), Allocatable :: hfb931_device_packet(:,:)
+
+                   If(C_Associated(d_d1s_no_pair_field_bulk_persist)) Then
+                      Allocate(hfb931_cpu_density_packet(nghl, 2))
+                      Allocate(hfb931_device_packet(nghl, 2))
+                      Call gpu_get_matrix_d2h(Int(nghl, C_Int), 2_C_Int, &
+                           d_d1s_no_pair_field_bulk_persist, hfb931_device_packet)
+                      ! The resident packet stores density-dependent tUr(0/1) only.
+                      ! CPU tUr is captured after central spin-current Crdj*dj terms are added.
+                      hfb931_cpu_density_packet(:, 1) = hfb931_field_tur0 - Crdj(0) * (dj(:, 1) + dj(:, 2))
+                      hfb931_cpu_density_packet(:, 2) = hfb931_field_tur1 - Crdj(1) * (dj(:, 1) - dj(:, 2))
+                      hfb931_idx_tur0 = Maxloc(Abs(hfb931_cpu_density_packet(:, 1) - hfb931_device_packet(:, 1)), Dim=1)
+                      hfb931_idx_tur1 = Maxloc(Abs(hfb931_cpu_density_packet(:, 2) - hfb931_device_packet(:, 2)), Dim=1)
+                      hfb931_d_tur0 = Abs(hfb931_cpu_density_packet(hfb931_idx_tur0, 1) - &
+                           hfb931_device_packet(hfb931_idx_tur0, 1))
+                      hfb931_d_tur1 = Abs(hfb931_cpu_density_packet(hfb931_idx_tur1, 2) - &
+                           hfb931_device_packet(hfb931_idx_tur1, 2))
+                      Do iw=lout,lfile
+                         Write(iw,'(a,1x,a,i0,1x,2(a,es24.16,1x),2(a,i0,1x),4(a,es24.16,1x))') &
+                              '[HFB931_SMALL_NOCOUL_TUR01_PACKET_PARITY]', 'iter=', iiter, &
+                              'max_d_density_tur0=', hfb931_d_tur0, 'max_d_density_tur1=', hfb931_d_tur1, &
+                              'idx_tur0=', hfb931_idx_tur0, 'idx_tur1=', hfb931_idx_tur1, &
+                              'cpu_density_tur0=', hfb931_cpu_density_packet(hfb931_idx_tur0, 1), &
+                              'gpu_density_tur0=', hfb931_device_packet(hfb931_idx_tur0, 1), &
+                              'cpu_density_tur1=', hfb931_cpu_density_packet(hfb931_idx_tur1, 2), &
+                              'gpu_density_tur1=', hfb931_device_packet(hfb931_idx_tur1, 2)
+                         Flush(iw)
+                      End Do
+                      Deallocate(hfb931_cpu_density_packet, hfb931_device_packet)
+                   End If
+                End Block
+             End If
+	          End Block
+	       End If
        If(block_wel_field_parity_trace .And. Allocated(trace_ro_save)) Then
           If(block_field_state_trace_active) &
                Call block_field_state_trace_report(iiter, 'field_return_shadow_cpu', 'host_shadow', &
