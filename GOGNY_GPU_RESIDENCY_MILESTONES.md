@@ -28,7 +28,23 @@ therefore remains validation-only; do not promote it for HFB-108 without an
 explicit near-threshold-tail policy campaign. Evidence:
 `metadata/hfb919_device_tur01_packet_probe.json`.
 
-Latest default-safe performance cleanup: HFB-920 completes the HFB-918 pinned
+Latest default-safe performance cleanup: HFB-921 moves the immutable Gogny
+finite-range force packet to setup-time residency. `gpu_copy_gogny_constants()`
+now seeds the existing pinned W/B/H/M(+Gaussian Coulomb) cache immediately
+after matrix elements and basis constants are copied, while `gamdel_gogny()`
+keeps a fallback preseed for late constant refresh paths. This does not change
+finite-range arithmetic, local-field source authority, density mirrors, or
+strict-row policy. Cr50 D1S no-Coulomb remains `62/62`,
+`energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`; audited
+`gogny.force.constants` wait moves before iteration 1 and drops from HFB-920
+`0.013255 s` to `0.000173 s`. Cr50 D1S `icou=-4` remains `45/45`,
+`energy=-441.183151`, sustained GPU, and `H2D/D2H=1.010/1.046 MiB`; the same
+packet wait drops from `0.012844 s` to `0.000231 s`. This is a small accepted
+synchronization cleanup; the dominant blocker remains the repeated
+CPU-authoritative density/field transaction. Evidence:
+`metadata/hfb921_gogny_force_setup_preseed.json`.
+
+Previous default-safe performance cleanup: HFB-920 completes the HFB-918 pinned
 density mirror path by copying directly into the existing pinned Fortran mirror
 packet when CUDA confirms that the output pointer is page-locked; non-pinned
 outputs still use the old cached staging packet. This is physically neutral:

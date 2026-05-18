@@ -3394,11 +3394,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_gogny_force_constants_cache_uses_pinned_host_packet(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         cache_body = kernels.split("static int ensure_gogny_force_cache(", 1)[1].split(
             "void gpu_gogny_kernel_scratch_finalize", 1
         )[0]
         release_body = kernels.split("static void free_gogny_force_cache()", 1)[1].split(
             "static int create_gogny_event_array", 1
+        )[0]
+        prezero_body = gogny.split("! The finite-range kernel uses a small immutable W/B/H/M(+Coulomb)", 1)[1].split(
+            "Call gpu_zero_gogny_fields", 1
+        )[0]
+        copy_constants_body = gogny.split("Subroutine gpu_copy_gogny_constants()", 1)[1].split(
+            "End Subroutine gpu_copy_gogny_constants", 1
         )[0]
 
         self.assertIn("static int h_gogny_force_constants_pinned_cached = 0;", kernels)
@@ -3408,6 +3416,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("if (h_gogny_force_constants_pinned_cached) cudaFreeHost(h_gogny_force_constants_cached);", release_body)
         self.assertIn("h_gogny_force_constants_pinned_cached = 0;", release_body)
         self.assertIn('"H2D", "gogny.force.constants"', cache_body)
+        self.assertIn("extern \"C\" int gpu_prepare_gogny_force_constants", kernels)
+        self.assertIn("Function gpu_prepare_gogny_force_constants", bridge)
+        self.assertIn("Use UNEDF, Only : n_g, n_g_all", copy_constants_body)
+        self.assertIn("gpu_copy_gogny_constants could not preseed Gogny force constants", copy_constants_body)
+        self.assertIn("Call set_all_gaussians(n_g_coul)", prezero_body)
+        self.assertIn("gpu_prepare_gogny_force_constants(Int(n_g, C_Int), Int(n_g_all, C_Int)", prezero_body)
 
     def test_qp_static_alambda_zero_temp_fused_oneblock_packet_is_guarded(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

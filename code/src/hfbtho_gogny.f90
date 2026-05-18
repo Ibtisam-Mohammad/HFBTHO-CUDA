@@ -905,6 +905,22 @@ Contains
              Call gpu_copy_gogny_constants()
           End If
        End If
+
+       ! The finite-range kernel uses a small immutable W/B/H/M(+Coulomb)
+       ! packet. Seed it before zeroing fields so kernel launch does not force
+       ! a synchronous H2D copy after gpu_zero_gogny_fields().
+       If (n_g_all > n_g .And. icou == -4 .And. V_g_coul(1) == 0.0_C_Double) Then
+          Call set_all_gaussians(n_g_coul)
+       End If
+       Block
+         Integer(C_Int) :: gogny_force_cache_status
+         gogny_force_cache_status = gpu_prepare_gogny_force_constants(Int(n_g, C_Int), Int(n_g_all, C_Int), &
+              V_g_coul, W_g, B_g, H_g, M_g)
+         If(gogny_force_cache_status == 0_C_Int) Then
+            Write(*,'(a)') '[GPU_ERROR] gamdel_gogny could not preseed Gogny force constants'
+            Call Flush(6)
+         End If
+       End Block
         
        ! 1. Ensure current density matrices are already resident on the device.
        If (.Not. gpu_state_rkak_is_ready()) Then
@@ -958,10 +974,6 @@ Contains
           c_map_rmax = Int(Size(ib_zrls, 2) - 1, C_Int)
           c_map_lmax = Int(Size(ib_zrls, 3) - 1, C_Int)
  
-            If (icou == -4 .and. V_g_coul(1) == 0.0_C_Double) Then
-                Call set_all_gaussians(n_g_coul) 
-            End If
-
             ! [FIX] Use explicit variable for C_Long_Long value passing
             Block
               Integer(C_Long_Long) :: vr_idx_val
@@ -6114,7 +6126,7 @@ Contains
 
 #if(USE_GPU==1)
   Subroutine gpu_copy_gogny_constants()
-    Use UNEDF, Only : n_g_all, mu_g_all
+    Use UNEDF, Only : n_g, n_g_all, mu_g_all, W_g, B_g, H_g, M_g, V_g_coul, n_g_coul, set_all_gaussians
     Use Iso_C_Binding
     Use HFBTHO_GPU
     Use HFBTHO_multipole_moments, Only : numberCons
@@ -6124,7 +6136,7 @@ Contains
     Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, wel_file_read_attempted, nkblo_INI, &
                        nbx, nttx, ntx, nzrlx, id, ia, &
                        nzz, nzzx, nrr, nll, nss, noo, &
-                       nzx, nrx, nlx
+                       nzx, nrx, nlx, icou
 
     Logical :: block_residual_broyden_constant_reseed
     Logical :: constants_resident
@@ -6423,6 +6435,20 @@ Contains
      gogny_gpu_constants_nbx = nbx
      gogny_gpu_constants_ntx = ntx
      gogny_gpu_constants_nttx = nttx
+     If(n_g > 0 .And. n_g_all >= n_g) Then
+        Block
+          Integer(C_Int) :: gogny_force_cache_status
+          If(n_g_all > n_g .And. icou == -4 .And. V_g_coul(1) == 0.0_C_Double) Then
+             Call set_all_gaussians(n_g_coul)
+          End If
+          gogny_force_cache_status = gpu_prepare_gogny_force_constants(Int(n_g, C_Int), Int(n_g_all, C_Int), &
+               V_g_coul, W_g, B_g, H_g, M_g)
+          If(gogny_force_cache_status == 0_C_Int) Then
+             Write(*,'(a)') '[GPU_ERROR] gpu_copy_gogny_constants could not preseed Gogny force constants'
+             Call Flush(6)
+          End If
+        End Block
+     End If
      ! Write(*,*) "[GPU] nzx_on_gpu updated to:", nzx_on_gpu
 
   End Subroutine gpu_copy_gogny_constants

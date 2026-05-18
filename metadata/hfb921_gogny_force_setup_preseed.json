@@ -1,0 +1,98 @@
+{
+  "id": "HFB-921",
+  "date_utc": "2026-05-18",
+  "title": "Preseed Gogny finite-range force constants during setup",
+  "classification": "default-safe performance and residency cleanup",
+  "source_changes": [
+    "Added gpu_prepare_gogny_force_constants(), a C-callable wrapper around the existing pinned host/device Gogny force-constant cache.",
+    "gpu_copy_gogny_constants() now seeds the W/B/H/M(+Gaussian Coulomb) packet immediately after matrix elements and basis constants are copied.",
+    "gamdel_gogny() keeps a fallback preseed before finite-range field zeroing for late constant refresh and READ/WEL-style paths.",
+    "The icou=-4 set_all_gaussians() ordering is preserved before any preseed that includes Coulomb Gaussian constants."
+  ],
+  "physics_contract": {
+    "finite_range_arithmetic_changed": false,
+    "field_source_authority_changed": false,
+    "density_mirror_contract_changed": false,
+    "strict_row_policy_changed": false,
+    "notes": "This only changes when immutable force constants are uploaded. Gamma/delta kernels, local-field source authority, Broyden, and expectation reductions are unchanged."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall": "1:21.89",
+      "maxrss_kib": 675272,
+      "warnings": ["known hfbtho_gpu_kernels.cu iz_abdc unused warning"]
+    },
+    "tests": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 237
+      },
+      {
+        "command": "python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py",
+        "status": "pass",
+        "tests": 6
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb921_force_setup_preseed_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 10.8,
+        "wrapper_wall": "0:13.46",
+        "wrapper_maxrss_kib": 366316,
+        "energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 70.2,
+        "gpu_max_util_pct": 93,
+        "gpu_burst_count": 1,
+        "transfer_h2d_mib": 0.790,
+        "transfer_d2h_mib": 0.805,
+        "gogny_force_constants_seconds": 0.000173,
+        "gogny_force_constants_hfb920_seconds": 0.013255,
+        "dominant_remaining_boundary": "densit.ro_with_norm_sums 30x/0.733 MiB plus state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb921_force_setup_preseed_icoum4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 8.3,
+        "wrapper_wall": "0:10.35",
+        "wrapper_maxrss_kib": 376656,
+        "energy": -441.183151,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 69.0,
+        "gpu_max_util_pct": 85,
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 1.010,
+        "transfer_d2h_mib": 1.046,
+        "gogny_force_constants_seconds": 0.000231,
+        "gogny_force_constants_hfb920_seconds": 0.012844,
+        "dominant_remaining_boundary": "densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB plus state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB"
+      }
+    ]
+  },
+  "assessment": {
+    "real_progress": true,
+    "scope": "small exact synchronization cleanup",
+    "speedup_claim": "Do not claim broad wall-time speedup from this single change; audited force-copy wait drops by about two orders of magnitude, while total elapsed remains dominated by density/field CPU-boundary traffic and run-to-run scalar wait noise.",
+    "next_blocker": "Trajectory-equivalent replacement or policy decision for the CPU-authoritative tUr0/tUr1 local-field source transaction."
+  }
+}

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 12:14 UTC
+Last updated: 2026-05-18 12:35 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest default-safe performance cleanup: HFB-921 moves the immutable Gogny
+finite-range force packet to setup-time residency. `gpu_copy_gogny_constants()`
+now seeds the existing pinned W/B/H/M(+Gaussian Coulomb) cache immediately
+after matrix elements and basis constants are copied; `gamdel_gogny()` keeps a
+fallback preseed for late constant refresh paths. This does not alter
+finite-range arithmetic, local-field source authority, density mirrors,
+Broyden, or strict-row policy. Cr50 D1S no-Coulomb remains solver-clean at
+`62/62`, `energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`;
+the audited `gogny.force.constants` wait moves before iteration 1 and drops
+from HFB-920 `0.013255 s` to `0.000173 s`. Cr50 D1S `icou=-4` remains
+solver-clean at `45/45`, `energy=-441.183151`, sustained GPU, and
+`H2D/D2H=1.010/1.046 MiB`; the same force packet wait drops from HFB-920
+`0.012844 s` to `0.000231 s`. This is real but small synchronization cleanup,
+not the full-residency breakthrough: the dominant accepted-path blocker is
+still the repeated CPU-authoritative density/field transaction. Evidence:
+`metadata/hfb921_gogny_force_setup_preseed.json`.
 
 Latest default-safe performance cleanup: HFB-920 completes the HFB-918 pinned
 density mirror path by copying directly into the existing pinned Fortran mirror

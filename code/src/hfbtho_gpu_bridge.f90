@@ -388,6 +388,15 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_integers
 
+        Function gpu_prepare_gogny_force_constants(n_g, n_g_all, h_V_g_coul, Wg, Bg, Hg, Mg) Result(status) &
+             Bind(C, Name="gpu_prepare_gogny_force_constants")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: n_g, n_g_all
+             Real(C_Double), Intent(In) :: h_V_g_coul(*)
+             Real(C_Double), Intent(In) :: Wg(*), Bg(*), Hg(*), Mg(*)
+             Integer(C_Int) :: status
+        End Function gpu_prepare_gogny_force_constants
+
         Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, map_zmax, map_rmax, map_lmax, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, iteration, d_rk, d_ak, &
              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &

@@ -4143,6 +4143,15 @@ static int ensure_gogny_force_cache(
     return 1;
 }
 
+extern "C" int gpu_prepare_gogny_force_constants(
+    int n_g, int n_g_all,
+    const double* h_V_g_coul,
+    const double* h_Wg, const double* h_Bg, const double* h_Hg, const double* h_Mg
+) {
+    int n_coul = (n_g_all > n_g) ? (n_g_all - n_g) : 0;
+    return ensure_gogny_force_cache(n_g, n_g_all, n_coul, h_Wg, h_Bg, h_Hg, h_Mg, h_V_g_coul) ? 1 : 0;
+}
+
 void gpu_gogny_kernel_scratch_finalize() {
     free_vector_points_gather_cache();
     free_broyden_feedback_snapshot_cache();
