@@ -10,7 +10,27 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest performance/residency update: HFB-910 broadens the existing fused
+Latest performance/residency update: HFB-911 fuses the remaining non-deferred
+expect scalar publications on the same accepted small-D1S mirror contracts used
+by HFB-910. When density normalization is not pending, non-final D1S
+`n00<=12` calls now publish basic, local-EDF, ro-scalar, and multipole
+expectation scalars through one `expect.full_reductions_packet` while preserving
+the existing CUDA reduction arithmetic and leaving the deferred-normalization
+packet untouched. Cr50 D1S no-Coulomb remains `62/62`, energy unchanged,
+sustained GPU, and changes HFB-910's separate first-segment expect packets from
+`basic/local/ro/multipole = 30/31/30/30` to `1/2/1/1` plus
+`expect.full_reductions_packet=29x`; elapsed time in this single audit run moves
+from HFB-910 `11.3 s` to `10.4 s`. Cr50 D1S `icou=-4` remains exact `45/45`
+and moves separate packets from `20/21/21/21` to `0/1/1/1` plus
+`expect.full_reductions_packet=20x`; elapsed moves from `9.7 s` to `9.0 s`.
+Cr50 D1S `icou=-5` remains exact `29/29`; it was already mostly in the
+deferred packet path, so HFB-911 is a no-regression validation there. The
+default-off HFB-885 full-device field probe remains non-promotable at `64/62`.
+This is accepted synchronization-count cleanup, not HFB-108 publication
+promotion: the dominant density/field CPU boundary still owns the row-safe
+trajectory. Evidence: `metadata/hfb911_non_deferred_expect_packet.json`.
+
+Previous performance/residency update: HFB-910 broadens the existing fused
 expect/deferred-normalization packet from the default-off HFB-885 probe to the
 validated D1S mirror-none tail contracts: small no-Coulomb and
 Coulomb-Gaussian `icou=-4/-5`, non-final, `n00<=12`, and only when the density

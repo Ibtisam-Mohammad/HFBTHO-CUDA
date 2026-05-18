@@ -1,0 +1,162 @@
+{
+  "id": "HFB-911",
+  "title": "Fuse non-deferred D1S expect scalar publication packets",
+  "date_utc": "2026-05-18",
+  "status": "accepted_source_level_cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added the Fortran C binding for the non-deferred fused D1S expect packet publisher."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added gpu_expect_fused_nocoul_reductions, which reuses the existing basic, local-EDF, ro-scalar, and multipole CUDA reductions and publishes their host-visible scalars through one D2H packet."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Routes accepted small-D1S mirror-none expect calls through the fused non-deferred packet when no density normalization tail is pending, while preserving the HFB-910 deferred packet path."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Recorded HFB-911 as synchronization-count cleanup, not full-residency promotion."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Updated the active roadmap with HFB-911 validation and remaining blocker classification."
+    }
+  ],
+  "physics_contract": {
+    "active_only_when": [
+      "expect() is non-final",
+      "functional is D1S",
+      "n00 <= 12",
+      "the path is either the accepted small-D1S no-Coulomb local-density contract or the accepted Coulomb-Gaussian icou=-4/-5 local-density contract",
+      "device density normalization is not pending",
+      "local pairing contribution is zero",
+      "local EDF and ro-scalar consumers are active",
+      "lambdaMax is in the fused-kernel envelope [0, 8]"
+    ],
+    "unchanged_boundaries": [
+      "No promotion of HFB-885 full-device no-Coulomb field authority",
+      "No change to CPU-field-boundary strict default before the no-Coulomb tail",
+      "No change to Coulomb-Gaussian field source authority",
+      "No change to final/reporting expect() handling",
+      "No change to density normalization arithmetic or deferred HFB-910 packet semantics"
+    ]
+  },
+  "validation": {
+    "static": [
+      "python3 -m json.tool metadata/hfb911_non_deferred_expect_packet.json passed",
+      "git diff --check passed",
+      "python3 tools/test_gogny_solver_env_policy.py passed 235/235"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB911_BUILD_FINAL wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "passed",
+      "wall": "1:27.30",
+      "maxrss_kb": 674388,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_d1s_nocoul_default": {
+      "command": "/usr/bin/time -f 'HFB911_NOCOUL_REDUCTION_PACKET wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb911_non_deferred_expect_fusion_nocoul --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 10.4,
+      "wall": "0:11.94",
+      "maxrss_kb": 367696,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "transfer_time_sec": 0.490182,
+      "packet_change_vs_hfb910": {
+        "expect.full_reductions_packet": "0 -> 29",
+        "expect.basic_reductions": "30 -> 1",
+        "expect.local_edf_reductions": "31 -> 2",
+        "expect.ro_scalar_reductions": "30 -> 1",
+        "expect.multipole_reductions": "30 -> 1",
+        "expect.full_deferred_norm_packet": "31 -> 31"
+      },
+      "remaining_dominant_boundary": [
+        "D2H densit.ro_with_norm_sums 30x/0.733 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB",
+        "D2H expect.full_deferred_norm_packet 31x/0.010 MiB/0.278283 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 891x/0.014 MiB/0.053989 s"
+      ]
+    },
+    "cr50_d1s_icou_m4_regression": {
+      "command": "/usr/bin/time -f 'HFB911_ICOUM4_REDUCTION_PACKET wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb907_cr50_icoum4_hfbdiag_fill_regression/gpu-audit --output-root audit_runs/hfb911_non_deferred_expect_fusion_icoum4 --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 9.0,
+      "wall": "0:10.62",
+      "maxrss_kb": 376280,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "transfer_time_sec": 0.385582,
+      "packet_change_vs_hfb910": {
+        "expect.full_reductions_packet": "0 -> 20",
+        "expect.basic_reductions": "20 -> 0",
+        "expect.local_edf_reductions": "21 -> 1",
+        "expect.ro_scalar_reductions": "21 -> 1",
+        "expect.multipole_reductions": "21 -> 1",
+        "expect.full_deferred_norm_packet": "24 -> 24"
+      },
+      "remaining_dominant_boundary": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H expect.full_deferred_norm_packet 24x/0.008 MiB/0.213577 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 733x/0.011 MiB/0.046928 s"
+      ]
+    },
+    "cr50_d1s_icou_m5_regression": {
+      "command": "/usr/bin/time -f 'HFB911_ICOUM5_REDUCTION_PACKET wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m5 --mode gpu-audit --reference-root audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny --output-root audit_runs/hfb911_non_deferred_expect_fusion_icoum5 --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 5.1,
+      "wall": "0:06.78",
+      "maxrss_kb": 374312,
+      "energy": -440.494273,
+      "rows": "29/29",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.003,
+      "d2h_mib": 0.081,
+      "transfer_time_sec": 0.320833,
+      "interpretation": "This branch was already dominated by the HFB-910 deferred packet, so HFB-911 mainly validates no regression rather than adding a new non-deferred packet count."
+    },
+    "hfb885_optin_control": {
+      "command": "/usr/bin/time -f 'HFB911_HFB885_OPTIN_CONTROL wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb911_hfb885_optin_control --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "status": "ended_without_errors",
+      "elapsed_seconds": 12.1,
+      "wall": "0:13.70",
+      "maxrss_kb": 367572,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "interpretation": "The default-off full-device field probe remains non-promotable; HFB-911 does not change that classification."
+    }
+  },
+  "rejected_local_probes": [
+    {
+      "name": "one-block fused expect kernel",
+      "run_root": "audit_runs/hfb911_expect_oneblock_nocoul",
+      "result": "solver-clean 62/62 but slower: elapsed 12.8 s and expect.full_deferred_norm_packet wait 0.286539 s versus HFB-910 0.280499 s",
+      "disposition": "source reverted"
+    },
+    {
+      "name": "block-parallel fused expect kernel",
+      "run_root": "audit_runs/hfb911_expect_block_fused_nocoul",
+      "result": "solver-clean 62/62 but slower: elapsed 11.8 s and expect.full_deferred_norm_packet wait 0.293032 s versus HFB-910 0.280499 s",
+      "disposition": "source reverted"
+    }
+  ],
+  "interpretation": {
+    "accepted": "HFB-911 reduces host synchronization count for non-deferred expect publications by grouping basic, local-EDF, ro-scalar, and multipole scalar readbacks into one packet while preserving the existing per-observable CUDA arithmetic and order.",
+    "not_claimed": "This is not full Gogny residency and not an HFB-108 publication promotion. Transfer volume changes little because the same scalar data still crosses to the host, and the dominant density/field CPU boundary remains.",
+    "next_blocker": "The next real performance target is trajectory-equivalent ownership of the first-30 D1S density/local-field transaction, followed by the deferred normalization and HFB823 scalar feedback packets."
+  }
+}

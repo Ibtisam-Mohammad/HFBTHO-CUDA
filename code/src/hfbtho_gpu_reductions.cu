@@ -5576,6 +5576,155 @@ extern "C" {
         density_norm_sums_deferred_valid = false;
     }
 
+    void gpu_expect_fused_nocoul_reductions(int nghl, int lambda_max, int parity,
+                                            double* d_ro, double* d_tau, double* d_dro,
+                                            double* d_dj, double* d_nablar, double* d_nablaz,
+                                            double* d_szfi, double* d_sfiz, double* d_srfi,
+                                            double* d_sfir, double* d_wdcor, double* d_fh,
+                                            double* d_fl, double* d_ext0, double* d_ext1,
+                                            double hb0n, double hb0p, double facECM,
+                                            const double* h_local_scalars,
+                                            double cdrho0, double cdrho1, double sigma,
+                                            const double* h_q_units,
+                                            double* out_vals, int* status) {
+        if (status != nullptr) *status = 0;
+        if (out_vals == nullptr || status == nullptr) return;
+        if (nghl <= 0 || lambda_max < 0 || lambda_max > 8 ||
+            d_ro == nullptr || d_tau == nullptr || d_dro == nullptr || d_dj == nullptr ||
+            d_nablar == nullptr || d_nablaz == nullptr || d_szfi == nullptr || d_sfiz == nullptr ||
+            d_srfi == nullptr || d_sfir == nullptr || d_wdcor == nullptr || d_fh == nullptr ||
+            d_fl == nullptr || d_ext0 == nullptr || d_ext1 == nullptr ||
+            h_local_scalars == nullptr || h_q_units == nullptr) {
+            *status = -1;
+            return;
+        }
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        const int basic_count = 10;
+        const int local_count = 8;
+        const int ro_count = 3;
+        const int multipole_count = 2 * (lambda_max + 1);
+        const int reduction_count = basic_count + local_count + ro_count + multipole_count;
+        const int packet_count = reduction_count;
+        const size_t basic_offset = 0;
+        const size_t local_offset = basic_offset + (size_t)basic_count * (size_t)blocks;
+        const size_t ro_offset = local_offset + (size_t)local_count * (size_t)blocks;
+        const size_t multipole_offset = ro_offset + (size_t)ro_count * (size_t)blocks;
+        const size_t packet_offset = (size_t)reduction_count * (size_t)blocks;
+        double* d_out = gpu_expect_scalar_out_buffer(packet_offset + (size_t)packet_count);
+        double* d_scalars = gpu_expect_device_buffer(&d_expect_local_scalars_cached,
+                                                     &d_expect_local_scalars_count_cached,
+                                                     19, "expect local scalars");
+        double* d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
+                                                     &d_expect_q_units_count_cached,
+                                                     9, "expect q_units");
+        if (d_out == nullptr || d_scalars == nullptr || d_q_units == nullptr) {
+            *status = -3;
+            return;
+        }
+
+        const size_t scalar_bytes = (size_t)19 * sizeof(double);
+        if (!h_expect_local_scalars_cache_valid ||
+            memcmp(h_expect_local_scalars_cached_values, h_local_scalars, scalar_bytes) != 0) {
+            double copy_start = gpu_audit_seconds_now_c();
+            cudaMemcpy(d_scalars, h_local_scalars, scalar_bytes, cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "expect.local_edf_scalars",
+                                       scalar_bytes, gpu_audit_seconds_now_c() - copy_start);
+            memcpy(h_expect_local_scalars_cached_values, h_local_scalars, scalar_bytes);
+            h_expect_local_scalars_cache_valid = true;
+        }
+
+        const size_t q_unit_bytes = (size_t)9 * sizeof(double);
+        if (!h_expect_q_units_cache_valid ||
+            memcmp(h_expect_q_units_cached_values, h_q_units, q_unit_bytes) != 0) {
+            double copy_start = gpu_audit_seconds_now_c();
+            cudaMemcpy(d_q_units, h_q_units, q_unit_bytes, cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "expect.multipole_q_units",
+                                       q_unit_bytes, gpu_audit_seconds_now_c() - copy_start);
+            memcpy(h_expect_q_units_cached_values, h_q_units, q_unit_bytes);
+            h_expect_q_units_cache_valid = true;
+        }
+
+        k_expect_basic_reductions<<<blocks, threads, basic_count * threads * sizeof(double)>>>(
+            nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM,
+            d_out + basic_offset);
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul basic launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *status = -4;
+            return;
+        }
+
+        k_expect_local_edf_reductions<<<blocks, threads, local_count * threads * sizeof(double)>>>(
+            nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz,
+            d_srfi, d_sfir, d_wdcor, d_scalars, d_out + local_offset);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul local EDF launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *status = -5;
+            return;
+        }
+
+        k_expect_ro_scalar_reductions<<<blocks, threads, ro_count * threads * sizeof(double)>>>(
+            nghl, d_ro, d_wdcor, d_ext0, d_ext1, cdrho0, cdrho1, sigma,
+            d_out + ro_offset);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul ro-scalar launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *status = -6;
+            return;
+        }
+
+        k_expect_multipole_reductions<<<blocks, threads, (size_t)multipole_count * threads * sizeof(double)>>>(
+            nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, d_q_units,
+            d_out + multipole_offset);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul multipole launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *status = -7;
+            return;
+        }
+
+        int finalize_threads = 128;
+        int finalize_blocks = (reduction_count + finalize_threads - 1) / finalize_threads;
+        if (finalize_blocks < 1) finalize_blocks = 1;
+        k_finalize_expect_scalar_reductions<<<finalize_blocks, finalize_threads>>>(
+            reduction_count, blocks, d_out, d_out);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul finalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *status = -8;
+            return;
+        }
+
+        double* d_packet = d_out + packet_offset;
+        double* h_out = gpu_expect_host_out_buffer((size_t)packet_count);
+        double* copy_target = (h_out != nullptr) ? h_out : out_vals;
+        const size_t out_bytes = (size_t)packet_count * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t copy_err = cudaMemcpy(copy_target, d_packet, out_bytes, cudaMemcpyDeviceToHost);
+        if (copy_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul result copy failed: %s\n",
+                    cudaGetErrorString(copy_err));
+            *status = -10;
+            return;
+        }
+        if (h_out != nullptr) {
+            memcpy(out_vals, h_out, out_bytes);
+        }
+        gpu_transfer_audit_print_c("D2H", "expect.full_reductions_packet",
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+    }
+
     void gpu_expect_fused_nocoul_reductions_with_deferred_norm(int nghl, int lambda_max, int parity,
                                                                double* d_ro, double* d_tau, double* d_dro,
                                                                double* d_dj, double* d_nablar, double* d_nablaz,

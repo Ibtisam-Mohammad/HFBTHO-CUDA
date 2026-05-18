@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 09:33 UTC
+Last updated: 2026-05-18 09:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,7 +42,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest implementation note: HFB-910 extends the fused D1S
+Latest implementation note: HFB-911 fuses the non-deferred D1S expect scalar
+publications left before the HFB-910 deferred-normalization packet takes over.
+The implementation deliberately reuses the existing basic, local-EDF,
+ro-scalar, and multipole CUDA reductions and only changes the host publication
+shape to one `expect.full_reductions_packet`. The guard remains narrow:
+non-final D1S, `n00<=12`, accepted no-Coulomb or Coulomb-Gaussian `icou=-4/-5`
+local-density contracts, no pending deferred density normalization, inactive
+local pairing, active local EDF/ro-scalar consumers, and `lambdaMax<=8`.
+Cr50 D1S no-Coulomb remains `62/62`, energy unchanged, sustained GPU, and
+reduces separate first-segment expect D2H calls from HFB-910
+`basic/local/ro/multipole = 30/31/30/30` to `1/2/1/1` plus
+`expect.full_reductions_packet=29x`; audited elapsed time moves from `11.3 s`
+to `10.4 s`. Cr50 D1S `icou=-4` remains exact `45/45`, moving those packets
+from `20/21/21/21` to `0/1/1/1` plus `expect.full_reductions_packet=20x`, with
+elapsed `9.7 s -> 9.0 s`. Cr50 D1S `icou=-5` remains exact `29/29`; this path
+is already dominated by the deferred packet and is treated as no-regression.
+The default-off HFB-885 full-device field control still gives `64/62`, so
+HFB-911 does not promote unsafe field authority. Evidence:
+`metadata/hfb911_non_deferred_expect_packet.json`.
+
+Previous implementation note: HFB-910 extends the fused D1S
 expect/deferred-normalization packet beyond the default-off HFB-885 probe into
 the already accepted mirror-none tail contracts. The guard is still narrow:
 non-final D1S, `n00<=12`, host mirror mode `none`, pending deferred density

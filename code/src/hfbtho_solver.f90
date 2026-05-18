@@ -27983,7 +27983,8 @@ Contains
     Logical :: hfb769_force_family_mirror_none_active
     Logical :: hfb770_force_family_final_rkak_reuse_enabled
     Logical :: hfb770_force_family_final_rkak_reuse_active
-    Logical :: density_norm_deferred_success, expect_fused_deferred_active, expect_multipole_gpu_ready
+    Logical :: density_norm_deferred_success, expect_fused_deferred_active, expect_fused_reductions_active
+    Logical :: expect_multipole_gpu_ready
     Character(Len=32) :: hfb106_env_value
     Character(Len=48) :: hfb106_final_rkak_label
     Character(Len=48) :: hfb106_final_rkak_source
@@ -28983,6 +28984,7 @@ Contains
                                        d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
                                        d_wdcor_persist, d_fh_persist, d_fl_persist, d_extfield0_persist, d_extfield1_persist
           Use HFBTHO_GPU, Only : gpu_expect_basic_reductions, gpu_expect_basic_reductions_with_deferred_norm, &
+                                 gpu_expect_fused_nocoul_reductions, &
                                  gpu_expect_fused_nocoul_reductions_with_deferred_norm, &
                                  gpu_expect_pairing_reductions, gpu_expect_local_edf_reductions, &
                                  gpu_expect_ro_scalar_reductions, gpu_expect_coulomb_ro_reductions, &
@@ -28993,6 +28995,7 @@ Contains
           Integer(C_Int) :: reg_active, parity_flag
           Integer(ipr) :: multipole_count
           Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
+          Logical :: expect_reduction_fusion_path_active
           Logical :: expect_deferred_fusion_path_active
 
           reg_active = 0_C_Int
@@ -29015,11 +29018,16 @@ Contains
                (Abs(Cdrho(0)) <= 1.0e-12_pr) .And. (Abs(Cdrho(1)) <= 1.0e-12_pr)
           parity_flag = 0_C_Int
           If(Parity) parity_flag = 1_C_Int
-          expect_deferred_fusion_path_active = (d1s_nocoul_local_density_mirror_active .Or. &
+          expect_reduction_fusion_path_active = (d1s_nocoul_local_density_mirror_active .Or. &
                (coulg_d1s_local_density_mirror_active .And. coulomb_gaussian .And. &
                (icou == -4 .Or. icou == -5))) .And. &
-               (.Not. lpr) .And. (n00 <= 12) .And. &
+               (.Not. lpr) .And. (n00 <= 12)
+          expect_deferred_fusion_path_active = expect_reduction_fusion_path_active .And. &
                (get_densit_host_mirror_mode() == densit_host_mirror_none)
+          expect_fused_reductions_active = expect_reduction_fusion_path_active .And. &
+               (.Not. densit_gpu_deferred_norm_pending()) .And. expect_local_pairing_zero .And. &
+               (.Not. expect_local_edf_zero) .And. (.Not. expect_ro_scalar_skip) .And. &
+               (lambdaMax >= 0) .And. (lambdaMax <= 8)
           expect_fused_deferred_active = expect_deferred_fusion_path_active .And. &
                densit_gpu_deferred_norm_pending() .And. expect_local_pairing_zero .And. &
                (.Not. expect_local_edf_zero) .And. (.Not. expect_ro_scalar_skip) .And. &
@@ -29055,6 +29063,29 @@ Contains
                 End If
                 Return
              End If
+             expect_multipole_gpu_ready = .True.
+          Else If(expect_fused_reductions_active) Then
+             multipole_count = 2_ipr * (lambdaMax + 1_ipr)
+             expect_fused_deferred_packet = 0.0_C_Double
+             Call gpu_expect_fused_nocoul_reductions(Int(nghl, C_Int), Int(lambdaMax, C_Int), &
+                  parity_flag, d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_nablar_persist, &
+                  d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
+                  d_wdcor_persist, d_fh_persist, d_fl_persist, d_extfield0_persist, d_extfield1_persist, &
+                  Real(hb0n, C_Double), Real(hb0p, C_Double), Real(facECM, C_Double), local_edf_scalars, &
+                  Real(Cdrho(0), C_Double), Real(Cdrho(1), C_Double), Real(sigma, C_Double), q_units, &
+                  expect_fused_deferred_packet, density_norm_deferred_status)
+             If(density_norm_deferred_status /= 0_C_Int) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'("STOP: fused GPU no-Coul expect packet failed status=",i0)') &
+                        Int(density_norm_deferred_status, Kind=ipr)
+                End If
+                Return
+             End If
+             expect_basic_gpu = Real(expect_fused_deferred_packet(1:10), Kind=pr)
+             expect_local_edf_gpu = Real(expect_fused_deferred_packet(11:18), Kind=pr)
+             expect_ro_scalar_gpu = Real(expect_fused_deferred_packet(19:21), Kind=pr)
+             expect_multipole_gpu = Real(expect_fused_deferred_packet(22:21+multipole_count), Kind=pr)
              expect_multipole_gpu_ready = .True.
           Else If(densit_gpu_deferred_norm_pending()) Then
              expect_basic_deferred_packet = 0.0_C_Double
@@ -29093,14 +29124,14 @@ Contains
           End If
           If(expect_local_edf_zero) Then
              expect_local_edf_gpu = zero
-          Else If(.Not. expect_fused_deferred_active) Then
+          Else If(.Not. expect_fused_deferred_active .And. (.Not. expect_fused_reductions_active)) Then
              Call gpu_expect_local_edf_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, &
                   d_sfir_persist, d_wdcor_persist, local_edf_scalars, expect_local_edf_gpu)
           End If
           If(expect_ro_scalar_skip) Then
              expect_ro_scalar_gpu = zero
-          Else If(.Not. expect_fused_deferred_active) Then
+          Else If(.Not. expect_fused_deferred_active .And. (.Not. expect_fused_reductions_active)) Then
              Call gpu_expect_ro_scalar_reductions(Int(nghl, C_Int), d_ro_persist, d_wdcor_persist, &
                   d_extfield0_persist, d_extfield1_persist, Real(Cdrho(0), C_Double), &
                   Real(Cdrho(1), C_Double), Real(sigma, C_Double), expect_ro_scalar_gpu)
