@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-17 23:59 UTC
+Last updated: 2026-05-18 08:53 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -51,19 +51,16 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
-HFB-859 extends the existing zero-temperature QP static/ALambda one-block
-scalar packet path from `kl <= 256` to `kl <= 512` without adding a case-specific
-switch. This removes the larger Pb208 exact-Coulomb scalar fallback loop while
-preserving the CPU baseline: Pb208 remains exact at `39/39` rows with
-`H2D/D2H=1.248/1.203 MiB`, and the old HFB858
-`hfbdiag.qp_alambda_zero_temp_reduction_packet` plus
-`hfbdiag.qp_static_zero_temp_reduction_packet` labels are absent. Cr50 D1S
-`icou=-4` remains `45/45`, sustained, and `H2D/D2H=1.014/1.039 MiB`. This is
-accepted scalar synchronization/residency cleanup for larger eligible blocks,
-not HFB-108 publication promotion. The dominant accepted `icou=-4` blocker is
-still the repeated density/field boundary:
-`densit.ro_dj_bulk_with_norm_sums` and
-`state.field_arrays_d1s_compact_no_pair_bulk`, each `19x/0.928 MiB`.
+HFB-907 reduces deterministic setup work without changing the Gogny/HFB
+equations. The hfbdiag matrix builder now writes only the lower triangle used
+by cuSolver, and the deterministic finite-range phase-1 path skips the
+redundant `Zrho` memset while leaving the atomic path unchanged. Cr50 D1S
+no-Coulomb remains energy-clean with the known `64/62 near_threshold_tail` and
+`H2D/D2H=0.058/0.073 MiB`; Cr50 D1S `icou=-4` remains `45/45` and
+energy-clean. This is not a speedup claim: small-case timing remains about
+`11.9 s`, and profiling still points at hfbdiag `Dsyevd` solve/host-submit as
+the dominant hard target. HFB-905 explicitly rejects CUDA graph replay around
+cuSolver because capture failed and poisoned fallback execution.
 
 Previous engineering increment:
 

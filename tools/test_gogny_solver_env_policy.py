@@ -172,6 +172,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb512_phase1_deterministic_enabled() || deterministic_override", kernels)
         self.assertIn("k_phase1_zrho_deterministic_owner", kernels)
         self.assertIn("k_phase1_zrho<<<", kernels)
+        self.assertIn("if (!use_phase1_deterministic) {\n            cudaMemset(d_work_zrho", kernels)
         self.assertIn("validation-opt-in", statuses)
 
     def test_hfb553_density_deterministic_probe_is_default_off_gpu_resident(self) -> None:
@@ -4075,9 +4076,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_hfbdiag_fuses_matrix_zero_and_construction(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("__global__ void k_fill_hfbmat_block", hfbdiag)
-        self.assertIn("d_hfbmat[idx] = value", hfbdiag)
-        self.assertIn("value = 0.0", hfbdiag)
-        self.assertIn("if (row >= col)", hfbdiag)
+        self.assertIn("CUBLAS_FILL_MODE_LOWER", hfbdiag)
+        self.assertIn("d_hfbmat[n1_0 + n2_0 * nhfb] = hla", hfbdiag)
+        self.assertIn("d_hfbmat[nd2_0 + n1_0 * nhfb] = dla", hfbdiag)
+        self.assertIn("d_hfbmat[nd1_0 + n2_0 * nhfb] = dla", hfbdiag)
+        self.assertIn("d_hfbmat[nd1_0 + nd2_0 * nhfb] = -hla", hfbdiag)
+        self.assertIn("hfbdiag_fill_grid", hfbdiag)
         self.assertIn("k_fill_hfbmat_block<<<", hfbdiag)
         self.assertNotIn("cudaMemsetAsync(d_hfbdiag_A_stream_cached", hfbdiag)
         self.assertNotIn("cudaMemset(d_hfbdiag_A_cached", hfbdiag)

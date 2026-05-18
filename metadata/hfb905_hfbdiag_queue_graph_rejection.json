@@ -1,0 +1,34 @@
+{
+  "id": "HFB-905",
+  "title": "Reject hfbdiag cuSolver queue-graph replay path",
+  "date_utc": "2026-05-18T08:53:15Z",
+  "classification": "rejected performance experiment; source reverted",
+  "summary": "A CUDA graph capture/replay attempt around the stream-queued hfbdiag Dsyevd pipeline was tested and rejected. On this driver/cuSolver stack, cusolverDnDsyevd capture failed during the first lane, the failed capture poisoned the stream, and the fallback subsequently failed the queued Dsyevd call. The solver stopped before a physical HFB result was available.",
+  "tested_root": "audit_runs/hfb905_hfbdiag_queue_graph",
+  "case": "cr50_d1s_n08_nocoul_data",
+  "reference_root": "audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny",
+  "result": {
+    "status": "fatal_marker_seen",
+    "solver_status": "fatal_marker_seen",
+    "elapsed_seconds": 1.5,
+    "rows": "1/62",
+    "gpu_shape": "bursty",
+    "h2d_mib": 0.042,
+    "d2h_mib": 0.008,
+    "energy_diff": "nan",
+    "final_observables": "missing"
+  },
+  "failure_markers": [
+    "CUSOLVER Error: hfbdiag queue graph Dsyevd capture failed on lane 0 with status 7",
+    "CUDA Error: hfbdiag queue graph capture end failed on lane 0: operation failed due to a previous error during capture",
+    "CUDA Warning: disabling HFB900 hfbdiag queue graph path after capture failure",
+    "CUDA Error: operation failed due to a previous error during capture in hfbtho_gpu_hfbdiag.cu at 3269",
+    "CUSOLVER Error: hfbdiag queued Dsyevd failed with status 6",
+    "STOP: ALambda_gpu_zero_temp did not converge"
+  ],
+  "source_decision": {
+    "graph_source_kept": false,
+    "reason": "cuSolver Dsyevd is not graph-capturable in the required stream-queued hfbdiag shape on this stack, and failed capture is not safely recoverable inside the active solver transaction.",
+    "next_allowed_work": "Do not retry CUDA graph replay around Dsyevd without a separate isolated capability probe that proves capture support and stream recovery before entering HFBTHO fixed-point iterations."
+  }
+}

@@ -4235,7 +4235,9 @@ void gpu_launch_gogny_kernel(
         int za = (nzac - 1 - zc) / n_z_dim;
         int pair_index = nzac - 1;
         if (phase_timing_ready) cudaEventRecord(gogny_memset_start_events[pair_index], 0);
-        cudaMemset(d_work_zrho, 0, zrho_total_size);
+        if (!use_phase1_deterministic) {
+            cudaMemset(d_work_zrho, 0, zrho_total_size);
+        }
         if (phase_timing_ready) cudaEventRecord(gogny_memset_end_events[pair_index], 0);
         if (phase_timing_ready) cudaEventRecord(gogny_phase1_start_events[pair_index], 0);
         if (use_phase1_deterministic) {

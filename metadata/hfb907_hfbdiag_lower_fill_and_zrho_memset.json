@@ -1,0 +1,107 @@
+{
+  "id": "HFB-907",
+  "title": "Reduce deterministic Gogny/HFBdiag setup work",
+  "date_utc": "2026-05-18T08:53:15Z",
+  "classification": "accepted source-level setup reduction; no speedup claim",
+  "summary": "This step removes two pieces of redundant device setup work without changing the HFB/Gogny equations. The HFB matrix fill now writes only the cuSolver-consumed lower triangle for CUBLAS_FILL_MODE_LOWER, and the deterministic Gogny phase-1 path skips the per-(za,zc) Zrho memset because the deterministic owner overwrites every Zrho element read by phase 2. Non-deterministic phase-1 retains the existing memset.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "change": "k_fill_hfbmat_block now launches over triangular (n1,n2) HFB block pairs and writes only lower-triangle HFB entries consumed by cuSolver, avoiding ignored upper-triangle zero/value traffic."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "gpu_launch_gogny_kernel skips cudaMemset(d_work_zrho) only when use_phase1_deterministic is active; the atomic/non-deterministic path is unchanged."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Policy coverage now asserts the lower-triangle HFBdiag fill contract and the deterministic-only Zrho memset guard."
+    }
+  ],
+  "validation": {
+    "policy_and_hygiene": {
+      "command": "git diff --check && python3 tools/test_gogny_solver_env_policy.py",
+      "result": "passed",
+      "tests": 234
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB906_BUILD2 wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:33.57",
+      "maxrss_kb": 674100,
+      "known_warning": "hfbtho_gpu_kernels.cu iz_abdc declared but never referenced"
+    },
+    "small_nocoul_traced": {
+      "output_root": "audit_runs/hfb906_cr50_nocoul_hfbdiag_fill_zrho_skip",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "environment": [
+        "HFBTHO_GPU_LAUNCH_GAP_TRACE=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 17.2,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.073,
+      "gpu_shape": "sustained",
+      "dominant_profile_labels": [
+        "hfb314_hfbdiag_solve_device 12.058624 s / 843 block-count",
+        "hfb314_hfbdiag_host_submit 7.730165 s / 843 block-count",
+        "hfb318_gogny_device_path 2.471795 s / 63 calls"
+      ],
+      "interpretation": "Heavy tracing inflates wall time; this run is used for phase attribution, not speedup."
+    },
+    "small_nocoul_timing": {
+      "command": "/usr/bin/time -f 'HFB907_CR50_NOCOUL_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny --output-root audit_runs/hfb907_cr50_nocoul_hfbdiag_fill_default_timing --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 11.9,
+      "wall": "0:13.49",
+      "maxrss_kb": 366884,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail:first_mismatch=30,row_delta=2,tail_si=3e-08",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.073,
+      "gpu_shape": "sustained",
+      "fatal_marker_scan": "clean"
+    },
+    "icou_m4_regression": {
+      "command": "/usr/bin/time -f 'HFB907_CR50_ICOUM4_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb907_cr50_icoum4_hfbdiag_fill_regression --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 9.4,
+      "wall": "0:10.90",
+      "maxrss_kb": 376280,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "gpu_shape": "sustained",
+      "fatal_marker_scan": "clean",
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2x/0.056 MiB"
+      ]
+    }
+  },
+  "physics_interpretation": [
+    "The HFB matrix values consumed by cuSolver are unchanged: CUBLAS_FILL_MODE_LOWER reads only the lower triangle, and the kernel writes the same lower-triangle HFB structure as the previous fill.",
+    "Skipping the Zrho memset is valid only under deterministic phase-1 ownership, where every phase-2-readable Zrho output is written by a unique owner. Atomic/non-deterministic accumulation still starts from zero exactly as before.",
+    "The Cr50 no-Coulomb and icou=-4 results remain final-energy clean and marker-clean. The no-Coulomb publication blocker remains the known 64/62 near-threshold tail."
+  ],
+  "performance_interpretation": [
+    "This is setup-work reduction, not a demonstrated small-case wall-speedup. The no-Coulomb run is 11.9 s elapsed versus HFB-898 11.7 s, within noise and still dominated by hfbdiag/cuSolver orchestration.",
+    "The traced run confirms the next hard speed target is hfbdiag solve/host-submit control, not more finite-range transfer trimming in this small basis."
+  ],
+  "next_targets": [
+    "Investigate a generic tiny-HFB-block path or a safer batched eigensolver strategy to reduce repeated cuSolver Dsyevd submissions without changing quasiparticle physics.",
+    "Keep the strict-row HFB-108 blocker separate from performance work: row/tail promotion still requires a trajectory-equivalent source-authority repair or an explicit reviewed near-threshold-tail policy."
+  ]
+}

@@ -698,35 +698,39 @@ __global__ void k_fill_hfbmat_block(
     double* d_hfbmat
 ) {
     int nhfb = 2 * nd;
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int matrix_size = nhfb * nhfb;
-    if (idx >= matrix_size) return;
+    int n1_0 = blockIdx.x * blockDim.x + threadIdx.x;
+    int n2_0 = blockIdx.y * blockDim.y + threadIdx.y;
+    if (n1_0 >= nd || n2_0 > n1_0) return;
 
-    int row = idx % nhfb;
-    int col = idx / nhfb;
-    double value = 0.0;
+    int nd1_0 = nd + n1_0;
+    int nd2_0 = nd + n2_0;
+    int pair_idx = ibro_start + n1_0 * (n1_0 + 1) / 2 + n2_0;
 
-    if (row >= col) {
-        if (row < nd && col < nd) {
-            int pair_idx = row * (row + 1) / 2 + col;
-            value = d_brin[nhhph + ibro_start + pair_idx];
-            if (row == col) value -= al;
-        } else if (row >= nd && col < nd) {
-            int rb = row - nd;
-            int hi = rb > col ? rb : col;
-            int lo = rb > col ? col : rb;
-            int pair_idx = hi * (hi + 1) / 2 + lo;
-            value = d_brin[nhhpp + ibro_start + pair_idx];
-        } else if (row >= nd && col >= nd) {
-            int rb = row - nd;
-            int cb = col - nd;
-            int pair_idx = rb * (rb + 1) / 2 + cb;
-            value = -d_brin[nhhph + ibro_start + pair_idx];
-            if (rb == cb) value += al;
-        }
+    double hla = d_brin[nhhph + pair_idx];
+    double dla = d_brin[nhhpp + pair_idx];
+
+    // cuSolver is called with CUBLAS_FILL_MODE_LOWER.  Match the CPU DSYEVD
+    // lower-triangle construction and avoid wasting bandwidth on the ignored
+    // upper triangle.
+    d_hfbmat[n1_0 + n2_0 * nhfb] = hla;
+    d_hfbmat[nd2_0 + n1_0 * nhfb] = dla;
+    d_hfbmat[nd1_0 + n2_0 * nhfb] = dla;
+    d_hfbmat[nd1_0 + nd2_0 * nhfb] = -hla;
+
+    if (n1_0 == n2_0) {
+        d_hfbmat[n1_0 + n1_0 * nhfb] -= al;
+        d_hfbmat[nd1_0 + nd1_0 * nhfb] += al;
     }
+}
 
-    d_hfbmat[idx] = value;
+static dim3 hfbdiag_fill_threads() {
+    return dim3(16, 16, 1);
+}
+
+static dim3 hfbdiag_fill_grid(int nd) {
+    const int tile = 16;
+    int n = nd > 0 ? nd : 1;
+    return dim3((n + tile - 1) / tile, (n + tile - 1) / tile, 1);
 }
 
 __global__ void k_extract_vu_all(
@@ -1800,12 +1804,10 @@ void gpu_build_hfb_block_from_brin(
     double* d_brin,
     double* d_A
 ) {
-    int nhfb = 2 * nd;
-    int threads = 256;
-    int blocks = (nhfb * nhfb + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
+    dim3 fill_threads = hfbdiag_fill_threads();
+    dim3 fill_blocks = hfbdiag_fill_grid(nd);
 
-    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_A);
+    k_fill_hfbmat_block<<<fill_blocks, fill_threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_A);
     CHECK_CUDA(cudaGetLastError());
 }
 
@@ -2116,10 +2118,9 @@ void gpu_diagonalize_brin_block_qp_columns_cached_device(
         return;
     }
 
-    int threads = 256;
-    int blocks = (nhfb * nhfb + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+    dim3 fill_threads = hfbdiag_fill_threads();
+    dim3 fill_blocks = hfbdiag_fill_grid(nd);
+    k_fill_hfbmat_block<<<fill_blocks, fill_threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
     cudaError_t launch_err = cudaGetLastError();
     if (launch_err != cudaSuccess) {
         fprintf(stderr, "CUDA Error: hfbdiag cached qp-column build launch failed: %s\n",
@@ -2168,6 +2169,8 @@ void gpu_diagonalize_brin_block_qp_columns_cached_device(
         return;
     }
 
+    int threads = 256;
+    int blocks = 0;
 	    if (d_Vqp != nullptr && d_Uqp != nullptr && uv_offset >= 0) {
 	        int uv_size = nd * nd;
 	        blocks = (uv_size + threads - 1) / threads;
@@ -2239,10 +2242,9 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
         return;
     }
 
-    int threads = 256;
-    int blocks = (nhfb * nhfb + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+    dim3 fill_threads = hfbdiag_fill_threads();
+    dim3 fill_blocks = hfbdiag_fill_grid(nd);
+    k_fill_hfbmat_block<<<fill_blocks, fill_threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
     cudaError_t launch_err = cudaGetLastError();
     if (launch_err != cudaSuccess) {
         fprintf(stderr, "CUDA Error: hfbdiag final-canonical packet build launch failed: %s\n",
@@ -2284,6 +2286,8 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     if (d_Vqp != nullptr && d_Uqp != nullptr &&
         d_pn_all != nullptr && d_qp_eval_all != nullptr &&
         uv_offset >= 0 && qp_offset >= 0) {
+        int threads = 256;
+        int blocks = 0;
         blocks = (nd * nd + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         k_extract_vu_and_store_qp_metadata_block<<<blocks, threads>>>(
@@ -2298,6 +2302,8 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
         }
     }
 
+    int threads = 256;
+    int blocks = 0;
     if (packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6 ||
         packet_mode == 7 || packet_mode == 8 || packet_mode == 10 || packet_mode == 11) {
         blocks = (nd * nd + threads - 1) / threads;
@@ -2439,10 +2445,9 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
         return;
     }
 
-    int threads = 256;
-    int blocks = (nhfb * nhfb + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+    dim3 fill_threads = hfbdiag_fill_threads();
+    dim3 fill_blocks = hfbdiag_fill_grid(nd);
+    k_fill_hfbmat_block<<<fill_blocks, fill_threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
     CHECK_CUDA(cudaGetLastError());
 
     if (d_info_cached == NULL) {
@@ -2474,14 +2479,16 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
 
     if (d_Vqp != nullptr && d_Uqp != nullptr) {
         int uv_size = nd * nd;
-        threads = 256;
+        int threads = 256;
+        int blocks = 0;
         blocks = (uv_size + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         k_extract_vu_and_store_qp_metadata_block<<<blocks, threads>>>(
             nd, qp_offset, uv_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
             d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
     } else {
-        threads = 256;
+        int threads = 256;
+        int blocks = 0;
         blocks = (nd + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
@@ -2617,10 +2624,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             if (trace_events_ready) CHECK_CUDA(cudaEventRecord(stage_start));
             int ibro_start = h_allibro[ib];
 
-            int threads = 256;
-            int blocks = (nhfb * nhfb + threads - 1) / threads;
-            if (blocks < 1) blocks = 1;
-            k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+            dim3 fill_threads = hfbdiag_fill_threads();
+            dim3 fill_blocks = hfbdiag_fill_grid(nd);
+            k_fill_hfbmat_block<<<fill_blocks, fill_threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
             CHECK_CUDA(cudaGetLastError());
             if (trace_events_ready) {
                 float stage_ms = 0.0f;
@@ -2651,14 +2657,16 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             if (trace_events_ready) CHECK_CUDA(cudaEventRecord(stage_start));
             if (d_Vqp != nullptr && d_Uqp != nullptr) {
                 int uv_size = nd * nd;
-                threads = 256;
+                int threads = 256;
+                int blocks = 0;
                 blocks = (uv_size + threads - 1) / threads;
                 if (blocks < 1) blocks = 1;
                 k_extract_vu_and_store_qp_metadata_block<<<blocks, threads>>>(
                     nd, qp_offset, uv_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
                     d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
             } else {
-                threads = 256;
+                int threads = 256;
+                int blocks = 0;
                 blocks = (nd + threads - 1) / threads;
                 if (blocks < 1) blocks = 1;
                 k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
@@ -2849,10 +2857,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_start_events[ib], streams[lane]));
                 int ibro_start = h_allibro[ib];
-                int threads = 256;
-                int blocks = (nhfb * nhfb + threads - 1) / threads;
-                if (blocks < 1) blocks = 1;
-                k_fill_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
+                dim3 fill_threads = hfbdiag_fill_threads();
+                dim3 fill_blocks = hfbdiag_fill_grid(nd);
+                k_fill_hfbmat_block<<<fill_blocks, fill_threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
                 CHECK_CUDA(cudaGetLastError());
                 queue_enqueue_ops += 1;
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_end_events[ib], streams[lane]));
@@ -2874,7 +2881,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(metadata_start_events[ib], streams[lane]));
                 if (d_Vqp != nullptr && d_Uqp != nullptr) {
                     int uv_size = nd * nd;
-                    threads = 256;
+                    int threads = 256;
+                    int blocks = 0;
                     blocks = (uv_size + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
                     k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
@@ -2882,7 +2890,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                         d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
                     queue_enqueue_ops += 1;
                 } else {
-                    threads = 256;
+                    int threads = 256;
+                    int blocks = 0;
                     blocks = (nd + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
                     k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
@@ -3061,10 +3070,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_start_events[lane], streams[lane]));
 
                 int ibro_start = h_allibro[ib];
-                int threads = 256;
-                int blocks = (nhfb * nhfb + threads - 1) / threads;
-                if (blocks < 1) blocks = 1;
-                k_fill_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
+                dim3 fill_threads = hfbdiag_fill_threads();
+                dim3 fill_blocks = hfbdiag_fill_grid(nd);
+                k_fill_hfbmat_block<<<fill_blocks, fill_threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
                 CHECK_CUDA(cudaGetLastError());
                 wave_enqueue_ops += 1;
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_end_events[lane], streams[lane]));
@@ -3086,7 +3094,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(metadata_start_events[lane], streams[lane]));
                 if (d_Vqp != nullptr && d_Uqp != nullptr) {
                     int uv_size = nd * nd;
-                    threads = 256;
+                    int threads = 256;
+                    int blocks = 0;
                     blocks = (uv_size + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
                     k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
@@ -3094,7 +3103,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                         d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
                     wave_enqueue_ops += 1;
                 } else {
-                    threads = 256;
+                    int threads = 256;
+                    int blocks = 0;
                     blocks = (nd + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
                     k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(

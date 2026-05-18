@@ -10,6 +10,22 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest performance/residency update: HFB-907 reduces physics-neutral setup work
+in the resident small-D1S path but does not claim a wall-time speedup. The HFB
+matrix builder now writes only the lower triangle consumed by cuSolver
+`CUBLAS_FILL_MODE_LOWER`, and deterministic Gogny phase-1 skips the redundant
+per-`Zrho` memset because the deterministic owner overwrites every phase-2
+input element. Non-deterministic/atomic phase-1 still zeroes exactly as before.
+Validation passes policy tests (`234/234`), a fresh GPU build, Cr50 D1S
+no-Coulomb (`11.9 s`, `64/62 near_threshold_tail`,
+`H2D/D2H=0.058/0.073 MiB`, energy unchanged), and Cr50 D1S `icou=-4`
+(`9.4 s`, `45/45`, `H2D/D2H=1.010/1.046 MiB`, energy unchanged). HFB-905
+rejects CUDA graph replay around `cusolverDnDsyevd`: capture fails with
+cuSolver status 7, poisons the stream, and leads to ALambda non-convergence.
+The graph source was reverted. Evidence:
+`metadata/hfb907_hfbdiag_lower_fill_and_zrho_memset.json` and
+`metadata/hfb905_hfbdiag_queue_graph_rejection.json`.
+
 Latest source/residency update: HFB-898 source-defaults the guarded HFB-885
 small-D1S no-Coulomb full-device local-field path inside its existing narrow
 physics envelope. The Cr50 D1S no-Coulomb default run now follows the resident

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 07:20 UTC
+Last updated: 2026-05-18 08:53 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest implementation note: HFB-907 makes two conservative setup reductions
+after rejecting the unsafe HFB-905 graph path. The accepted source writes only
+the HFBdiag lower triangle read by `CUBLAS_FILL_MODE_LOWER` and skips
+`d_work_zrho` memset only for the deterministic phase-1 Gogny owner. Cr50 D1S
+no-Coulomb remains marker-clean at energy `-542.724908`,
+`H2D/D2H=0.058/0.073 MiB`, and the known `64/62 near_threshold_tail`; Cr50 D1S
+`icou=-4` remains `45/45`, marker-clean, and energy unchanged. No small-case
+speedup is claimed: the no-Coulomb timing is `11.9 s`, and the profiled run
+still points at hfbdiag `Dsyevd` solve/host-submit as the dominant hard target.
+HFB-905 graph replay is explicitly rejected because cuSolver capture failed and
+the fallback stream remained poisoned. Evidence:
+`metadata/hfb907_hfbdiag_lower_fill_and_zrho_memset.json` and
+`metadata/hfb905_hfbdiag_queue_graph_rejection.json`.
 
 Latest source/performance update: HFB-890-HFB-896 tighten the HFB-885
 normalization and expect-synchronization picture without promoting HFB-885.
