@@ -28,18 +28,21 @@ therefore remains validation-only; do not promote it for HFB-108 without an
 explicit near-threshold-tail policy campaign. Evidence:
 `metadata/hfb919_device_tur01_packet_probe.json`.
 
-Latest default-safe performance cleanup: HFB-918 stages fused D1S density
-mirror packets through a cached pinned host buffer before copying into the
-existing Fortran mirror. This is physically neutral: device normalization,
-mirror contents, CPU `tUr0/tUr1` source authority, and strict row policy are
-unchanged. Cr50 D1S no-Coulomb remains solver-clean with `62` rows and
-`H2D/D2H=0.790/0.805 MiB`; audited `densit.ro_with_norm_sums` wait moves from
-the current default samples `0.100428/0.099116 s` to pinned samples
-`0.095362/0.095917/0.097512 s`. Cr50 D1S `icou=-4` also remains solver-clean
-with `45` rows and sustained GPU. This is a small wait reduction, not full
-residency: the dominant accepted-path blocker is still the CPU-authoritative
-first-30 D1S `tUr0/tUr1` density/field transaction. Evidence:
-`metadata/hfb918_pinned_density_mirror_packet.json`.
+Latest default-safe performance cleanup: HFB-920 completes the HFB-918 pinned
+density mirror path by copying directly into the existing pinned Fortran mirror
+packet when CUDA confirms that the output pointer is page-locked; non-pinned
+outputs still use the old cached staging packet. This is physically neutral:
+device normalization, mirror contents, CPU `tUr0/tUr1` source authority, and
+strict row policy are unchanged. Cr50 D1S no-Coulomb remains solver-clean with
+`62/62` rows, `energy=-542.724908`, sustained GPU, and
+`H2D/D2H=0.790/0.805 MiB`; audited `densit.ro_with_norm_sums` wait improves
+from HFB-919 control `0.095543 s` to `0.091725 s`. Cr50 D1S `icou=-4` remains
+solver-clean with `45/45` rows, `energy=-441.183151`, sustained GPU, and
+`H2D/D2H=1.010/1.046 MiB`; audited `densit.ro_dj_bulk_with_norm_sums` improves
+from HFB-918 control `0.060438 s` to `0.058029 s`. This is a small accepted
+path cleanup, not full residency: the dominant accepted-path blocker is still
+the CPU-authoritative first-30 D1S `tUr0/tUr1` density/field transaction.
+Evidence: `metadata/hfb920_direct_pinned_density_mirror.json`.
 
 Latest policy-candidate result: HFB-917 classifies the HFB-885 prefix-10 path
 as a possible near-threshold-tail speed policy candidate, not a strict-row or

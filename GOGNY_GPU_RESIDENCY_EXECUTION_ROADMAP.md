@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 12:05 UTC
+Last updated: 2026-05-18 12:14 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -42,19 +42,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
-Latest default-safe performance cleanup: HFB-918 changes the accepted density
-mirror D2H staging, not the physics owner. `gpu_sum_normalize_pack_density_mirror`
-now copies the required fused mirror packet into a cached pinned host packet
-and then into the existing Fortran mirror. The normalized density packet,
-CPU-authoritative `tUr0/tUr1` local-field source, and strict row policy are
-unchanged. Cr50 D1S no-Coulomb remains solver-clean with `62` rows and
-`H2D/D2H=0.790/0.805 MiB`; density mirror wait improves modestly from current
-default samples near `0.100/0.099 s` to pinned samples near
-`0.095/0.096/0.098 s`. Cr50 D1S `icou=-4` also remains solver-clean with
-`45` rows. This is useful cleanup but does not move HFB-108: full no-Coulomb
-residency still requires a trajectory-equivalent replacement for the first-30
-CPU `tUr0/tUr1` source-authority transaction, or a formal near-threshold-tail
-publication policy. Evidence: `metadata/hfb918_pinned_density_mirror_packet.json`.
+Latest default-safe performance cleanup: HFB-920 completes the HFB-918 pinned
+density mirror path by copying directly into the existing pinned Fortran mirror
+packet when CUDA confirms that the output pointer is page-locked; non-pinned
+outputs still fall back to the old cached staging packet. This changes only the
+host-copy topology after the same GPU normalization/pack kernels, so the
+normalized density packet, CPU-authoritative `tUr0/tUr1` local-field source,
+and strict row policy are unchanged. Cr50 D1S no-Coulomb remains solver-clean
+with `62/62` rows, `energy=-542.724908`, sustained GPU, and
+`H2D/D2H=0.790/0.805 MiB`; audited `densit.ro_with_norm_sums` improves from the
+HFB-919 control `0.095543 s` to `0.091725 s`. Cr50 D1S `icou=-4` remains
+solver-clean with `45/45` rows, `energy=-441.183151`, sustained GPU, and
+`H2D/D2H=1.010/1.046 MiB`; audited `densit.ro_dj_bulk_with_norm_sums` improves
+from the HFB-918 control `0.060438 s` to `0.058029 s`. This is useful accepted
+path cleanup but does not move HFB-108: full no-Coulomb residency still
+requires a trajectory-equivalent replacement for the first-30 CPU `tUr0/tUr1`
+source-authority transaction, or a formal near-threshold-tail publication
+policy. Evidence: `metadata/hfb920_direct_pinned_density_mirror.json`.
 
 Latest policy fork: HFB-917 shows the only currently positive small-D1S
 no-Coulomb speed signal is not strict-row completion or full residency; it is a

@@ -258,6 +258,23 @@ static double* gpu_density_mirror_host_packet(size_t count) {
     return h_density_mirror_packet_cached;
 }
 
+static bool gpu_host_pointer_is_pinned(const void* ptr) {
+    if (ptr == nullptr) return false;
+
+    cudaPointerAttributes attr;
+    memset(&attr, 0, sizeof(attr));
+    cudaError_t attr_err = cudaPointerGetAttributes(&attr, ptr);
+    if (attr_err != cudaSuccess) {
+        cudaGetLastError();
+        return false;
+    }
+#if CUDART_VERSION >= 10000
+    return attr.type == cudaMemoryTypeHost;
+#else
+    return attr.memoryType == cudaMemoryTypeHost;
+#endif
+}
+
 static void gpu_expect_release_host_out_buffer() {
     if (h_expect_scalar_out_cached == nullptr) return;
     if (h_expect_scalar_out_pinned_cached) {
@@ -5452,7 +5469,8 @@ extern "C" {
         }
 
         const size_t out_bytes = packet_count * sizeof(double);
-        double* h_packet = gpu_density_mirror_host_packet(packet_count);
+        const bool direct_host_packet = gpu_host_pointer_is_pinned(mirror_out);
+        double* h_packet = direct_host_packet ? nullptr : gpu_density_mirror_host_packet(packet_count);
         double* copy_target = (h_packet != nullptr) ? h_packet : mirror_out;
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(copy_target, d_density_mirror_sums_cached,

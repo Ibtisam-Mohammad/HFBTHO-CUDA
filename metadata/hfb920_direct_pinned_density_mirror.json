@@ -1,0 +1,133 @@
+{
+  "id": "HFB-920",
+  "title": "Copy fused density mirror packets directly into pinned Fortran host mirrors",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "status": "accepted_default_safe_performance_cleanup",
+  "physics_scope": {
+    "functional": "D1S Gogny",
+    "paths_validated": [
+      "Cr50 n00=8 even-even zero-temperature no-Coulomb",
+      "Cr50 n00=8 even-even zero-temperature Coulomb-Gaussian icou=-4"
+    ],
+    "physics_owner_change": false,
+    "strict_row_repair": false,
+    "notes": "The same GPU normalization and density-mirror packing kernels are used. Only the host-copy target changes when CUDA reports that the Fortran mirror output pointer is pinned; pageable/non-CUDA pointers retain the previous cached staging-packet fallback."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Add gpu_host_pointer_is_pinned() and direct D2H copy into pinned mirror_out for gpu_sum_normalize_pack_density_mirror; fallback remains gpu_density_mirror_host_packet plus memcpy."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Update density-mirror structure invariant to require direct pinned detection and preserved fallback staging."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Record HFB-920 as accepted default-safe performance cleanup and keep HFB-108 blocker classification unchanged."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Record HFB-920 in the concise tracker."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall": "1:21.23",
+      "maxrss_kb": 675664,
+      "note": "Existing hfbtho_gpu_kernels.cu unused-variable warning only."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 237
+      },
+      {
+        "command": "python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py",
+        "status": "pass",
+        "tests": 6
+      },
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb920_direct_mirror",
+        "status": "pass",
+        "solver": "ended_without_errors",
+        "elapsed_sec": 10.5,
+        "wrapper_wall": "0:13.35",
+        "wrapper_maxrss_kb": 368096,
+        "energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 71.0,
+        "gpu_max_util_pct": 92,
+        "gpu_mem_mib": {
+          "min": 2883,
+          "max": 3704,
+          "delta": 821
+        },
+        "transfer_mib": {
+          "h2d": 0.790,
+          "d2h": 0.805
+        },
+        "density_mirror_label": "densit.ro_with_norm_sums",
+        "density_mirror_count": 30,
+        "density_mirror_mib": 0.733,
+        "density_mirror_seconds": 0.091725,
+        "comparison_control": {
+          "id": "HFB-919 default control",
+          "density_mirror_seconds": 0.095543,
+          "relative_density_mirror_time_change": -0.03996
+        }
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb920_icoum4_direct_mirror",
+        "status": "pass",
+        "solver": "ended_without_errors",
+        "elapsed_sec": 8.5,
+        "wrapper_wall": "0:10.85",
+        "wrapper_maxrss_kb": 376280,
+        "energy": -441.183151,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 68.8,
+        "gpu_max_util_pct": 84,
+        "gpu_mem_mib": {
+          "min": 2883,
+          "max": 3822,
+          "delta": 939
+        },
+        "transfer_mib": {
+          "h2d": 1.010,
+          "d2h": 1.046
+        },
+        "density_mirror_label": "densit.ro_dj_bulk_with_norm_sums",
+        "density_mirror_count": 19,
+        "density_mirror_mib": 0.928,
+        "density_mirror_seconds": 0.058029,
+        "comparison_control": {
+          "id": "HFB-918 pinned density mirror icou=-4",
+          "density_mirror_seconds": 0.060438,
+          "relative_density_mirror_time_change": -0.03986
+        }
+      }
+    ]
+  },
+  "conclusion": "Accepted as a default-safe performance cleanup. This modestly reduces accepted-path density mirror wait without changing physics ownership. It does not resolve the HFB-108/HFB-117 publication blocker because the strict-row small-D1S trajectory still depends on the CPU-authoritative density/field source-boundary transaction."
+}
