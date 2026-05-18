@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 21:22 UTC
+Last updated: 2026-05-18 21:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -103,6 +103,17 @@ accepted large-D1S work should reduce arithmetic/indexing/radial-integral
 traffic inside the accepted compact `k_phase2_gamma`, improve HFBdiag cuSolver
 orchestration, or trace the true ALambda producer before changing it. Evidence:
 `metadata/hfb947_rejected_residency_probes.json`.
+
+Rejected HFB-948 phase2 inner-loop probe: a guarded large-D1S no-Coulomb
+compact phase2 zero-contraction skip stayed numerically clean, but was a clear
+performance regression. Cr50 small guard remained exact at `62/62`; Sn120
+large remained exact at `94/94`, `energy_diff=0`, final-observable diff
+`2.303295e-10`, and unchanged `H2D/D2H=0.018/0.598 MiB`. However elapsed
+worsened to `234.9 s` versus HFB-944 `215.2 s`, and
+`hfb318_gogny_phase2_gamma_device` worsened from `100.421794 s/93x` to
+`118.345989 s/93x`. The per-point zero test adds global loads and branching
+inside the hottest loop and does not pay for itself. No source changes were
+retained. Evidence: `metadata/hfb948_zero_zrho_skip_rejection.json`.
 
 Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
 phase2 traversal by source default only inside the existing large even-even

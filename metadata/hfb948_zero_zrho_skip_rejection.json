@@ -1,0 +1,95 @@
+{
+  "id": "HFB-948",
+  "title": "Reject large-D1S compact phase2 zero-contraction skip",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "42c1a377c460fdd566db0f32b27d602739b9a327",
+  "classification": "rejected-large-d1s-phase2-inner-loop-probe",
+  "hypothesis": "Inside the promoted large-D1S no-Coulomb compact phase2 path, skip radial-index, radial-integral, and atomic-add work for any inner-loop point whose six zrho/kappa inputs are exactly zero.",
+  "physics_contract": [
+    "The finite-range Gogny force, active-pair selection, HFBdiag, Broyden, density, and expectation formulas are unchanged.",
+    "The skip is algebraically safe only when all six contraction inputs zrho_nd, zrho_pd, zrho_ne, zrho_pe, zkap_n, and zkap_p are exactly zero.",
+    "The probe was guarded to the promoted large-D1S no-Coulomb compact phase2 path during testing."
+  ],
+  "baseline": {
+    "name": "HFB-944 Sn120 large-D1S compact phase2 plus HFBdiag pool source default",
+    "output_root": "audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+    "elapsed_sec": 215.2,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "energy_diff": 0.0,
+    "final_observable_diff": 1.061835e-10,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.018,
+    "d2h_mib": 0.598,
+    "hfb314_iter_total_wall_sec": 194.974,
+    "hfb314_gamdel_gogny_total_wall_sec": 137.314,
+    "hfb318_gogny_device_path_sec": 112.638051,
+    "hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+    "hfb314_hfbdiag_host_submit_sec": 45.201810,
+    "hfb314_expect_driver_wall_sec": 10.265
+  },
+  "runs": [
+    {
+      "label": "cr50_small_guard",
+      "output_root": "audit_runs/hfb948_cr50_zero_zrho_skip_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "reference_root": "audit_runs/hfb944_cr50_small_pool_default_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.1,
+      "rows": "62/62",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "interpretation": "Small-D1S no-Coulomb guard remains correct and does not enter the large promoted zero-skip path."
+    },
+    {
+      "label": "sn120_large_profile",
+      "output_root": "audit_runs/hfb948_sn120_zero_zrho_skip_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+      "reference_root": "audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 234.9,
+      "baseline_elapsed_sec": 215.2,
+      "rows": "94/94",
+      "energy": -1385.166933,
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.303295e-10,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.598,
+      "hfb314_iter_total_wall_sec": 214.940,
+      "baseline_hfb314_iter_total_wall_sec": 194.974,
+      "hfb314_gamdel_gogny_total_wall_sec": 157.200,
+      "baseline_hfb314_gamdel_gogny_total_wall_sec": 137.314,
+      "hfb318_gogny_device_path_sec": 130.558162,
+      "baseline_hfb318_gogny_device_path_sec": 112.638051,
+      "hfb318_gogny_phase2_gamma_device_sec": 118.345989,
+      "baseline_hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+      "hfb314_hfbdiag_host_submit_sec": 45.264269,
+      "baseline_hfb314_hfbdiag_host_submit_sec": 45.201810,
+      "hfb314_expect_driver_wall_sec": 10.289,
+      "baseline_hfb314_expect_driver_wall_sec": 10.265,
+      "transfer_time_sec": 10.613959,
+      "baseline_transfer_time_sec": 10.573104,
+      "interpretation": "Correctness is preserved, but phase2 worsens by about 17.9 s/93x and dominates the elapsed regression."
+    }
+  ],
+  "decision": "Rejected. The added zrho/kappa zero-load and branch test costs more than the radial-index/radial-integral work it avoids on the Sn120 D1S compact topology.",
+  "source_state": {
+    "accepted_source_changes": false,
+    "reverted_experimental_changes": [
+      "No HFBTHO_HFB948_PHASE2_ZERO_ZRHO_SKIP_DISABLE switch retained.",
+      "No zero-contraction skip retained in k_phase2_gamma.",
+      "No policy or unit-test changes retained for this rejected switch."
+    ]
+  },
+  "next_recommended_work": [
+    "Do not add scalar zero checks inside the hot phase2 inner loop unless a preceding compact structure can prove a whole tile is zero without per-point global loads.",
+    "The next phase2 attempt should restructure reusable radial-index/radial-integral work at a coarser granularity than one `(rb,rd,lb,ld)` point.",
+    "HFBdiag host-submit time remains essentially unchanged by phase2 probes and should be treated as a separate orchestration target."
+  ]
+}
