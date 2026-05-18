@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest D1S source-level update: HFB-862 promotes a guarded `icou=-4` pre-tail
+Latest D1S source-level update: HFB-863 masks the fully composed Broyden
+device-gamma context with `(.Not. force_cpu_densit_is_enabled())` after all
+branch-local predicates are ORed together. This extends the HFB-860/HFB-861
+CPU-reference ownership repair to the final context used by later Broyden
+device-gamma calls, including the HFB-862 pre-tail promotion. Validation
+passes: focused guard test `1/1`, full policy `231/231`, GPU rebuild
+`0:38.64`, and clean runtime fatal/CUDA/cuSOLVER/NaN scan over the HFB-863
+Cr50 guard/default roots. The forced-CPU-density Cr50 smoke exits without
+solver errors but is not a physics baseline (`202/45`, high transfers); the
+normal accepted Cr50 `icou=-4` path remains `45/45` with
+`H2D/D2H=1.014/1.038 MiB`. This is safety/source-ownership repair, not a
+speedup; HFB-108 remains blocked by the unchanged repeated density/field
+boundary. Evidence:
+`metadata/hfb863_broyden_device_gamma_force_cpu_guard.json`.
+
+Previous D1S source-level update: HFB-862 promotes a guarded `icou=-4` pre-tail
 Broyden device-gamma cleanup for the single HFB-827 residual-tail predecessor
 packet. The new `HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA` switch is
 source-default with env=0 opt-out, requires HFB-827, composes with HFB-858, and

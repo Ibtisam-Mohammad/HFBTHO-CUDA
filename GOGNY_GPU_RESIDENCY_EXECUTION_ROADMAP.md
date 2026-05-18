@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 00:13 UTC
+Last updated: 2026-05-18 00:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,31 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-862 promotes a guarded `icou=-4`
+Latest D1S source-level update: HFB-863 closes the post-HFB-862 force-CPU
+guard gap for the composed Broyden device-gamma context. After all thermal,
+large no-Coulomb, `icou=2`, `icou=-5`, `icou=-4`, small no-Coulomb, and
+force-family device-gamma predicates are ORed into
+`thermal_broyden_device_gamma_active`, the final composed value is now masked
+by `(.Not. force_cpu_densit_is_enabled())`. This makes
+`HFBTHO_FORCE_CPU_DENSIT=1` authoritative for CPU/reference ownership even when
+future branch-local predicates are added to the same context.
+
+Validation: the focused force-CPU structural test passes (`1/1`, `0.227 s`,
+max RSS `20792 KB`), the full solver environment policy suite remains
+`231/231` (`0:02.88`, max RSS `26124 KB`), and the GPU executable rebuilds in
+`0:38.64` with max RSS `669692 KB` and SHA256
+`4af3701529dd9d79026dfc8f1bfb1571060f4dd635442eca48efceb9a93d5f85`.
+The forced-CPU-density Cr50 `icou=-4` smoke exits without solver errors
+(`77.7 s`, sustained GPU telemetry, no fatal/CUDA/cuSOLVER/NaN markers) but is
+not a physics comparison baseline: it intentionally disables residency and
+shows `202/45` rows with `H2D/D2H=33.063/161.346 MiB`. The normal accepted
+Cr50 `icou=-4` path remains `45/45`, energy diff `0`, final-observable diff
+`1.0e-6`, sustained GPU, and `H2D/D2H=1.014/1.038 MiB`. This is safety/source
+ownership repair, not performance progress. HFB-108 remains blocked by the
+same repeated density/field boundary. Evidence:
+`metadata/hfb863_broyden_device_gamma_force_cpu_guard.json`.
+
+Previous D1S source-level update: HFB-862 promotes a guarded `icou=-4`
 pre-tail Broyden device-gamma packet cleanup for the single HFB-827
 residual-tail predecessor packet. The new
 `HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA` switch is source-default

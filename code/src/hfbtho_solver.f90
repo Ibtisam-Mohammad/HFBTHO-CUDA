@@ -17537,6 +17537,8 @@ Contains
          (kindhfb >= 0)
     thermal_broyden_device_gamma_active = thermal_broyden_device_gamma_active .Or. &
          force_family_broyden_device_gamma_active
+    thermal_broyden_device_gamma_active = thermal_broyden_device_gamma_active .And. &
+         (.Not. force_cpu_densit_is_enabled())
     env_value = ''
     env_length = 0
     env_status = 0
