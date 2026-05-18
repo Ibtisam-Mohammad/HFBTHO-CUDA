@@ -30,6 +30,19 @@ at about `100.4 s/93x`. The opt-out control returns to `222.6 s` and
 not inherit the large-path source default. Evidence:
 `metadata/hfb944_large_d1s_hfbdiag_pool_default.json`.
 
+Latest rejected large-D1S phase2 topology probe: HFB-952 tested and reverted a
+default-off warp-packed compact phase2 launch that filled one warp with two D1S
+Gaussian lanes across 16 active `(ita,itc)` consumers. The physics stayed clean:
+Cr50 no-Coulomb remained `62/62`, and Sn120 remained `94/94`,
+`energy_diff=0`, sustained GPU, and `H2D/D2H=0.018/0.598 MiB`. Performance
+failed decisively: Sn120 elapsed worsened from HFB-944 `215.2 s` to `255.3 s`,
+and `hfb318_gogny_phase2_gamma_device` worsened from `100.421794 s/93x` to
+`136.454894 s/93x`. Interpretation: simple active-consumer packing increases
+radial/index divergence and atomic scatter more than it recovers inactive
+Gaussian lanes. Do not repeat isolated block-y/warp-packed compact launch
+packing; the next phase2 path needs structural radial-topology or output-owner
+work. Evidence: `metadata/hfb952_phase2_warppack_rejection.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes Gogny phase2 compact
 active-consumer traversal inside the existing large even-even D1S no-Coulomb
 promoted envelope and skips z-pairs with no phase2 consumers. This is not a

@@ -1,0 +1,110 @@
+{
+  "id": "HFB-952",
+  "title": "Reject large-D1S compact phase2 warp-packed launch topology",
+  "date_utc": "2026-05-18",
+  "classification": "rejected-large-d1s-phase2-performance-probe",
+  "base_commit": "a9f9a32b7789facc74fda1b331adf16bc9c7e2eb",
+  "source_state": {
+    "accepted_source_changes": false,
+    "reverted_files": [
+      "code/src/hfbtho_gpu_kernels.cu",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py",
+      "code/src/hfbtho_gpu"
+    ],
+    "probe_description": "Added a default-off HFBTHO_HFB952_PHASE2_COMPACT_WARPPACK launch path for large promoted D1S no-Coulomb compact phase2. The probe used blockDim=(2,16,1), mapped threadIdx.x to the two D1S force Gaussians, and mapped threadIdx.y to 16 compact active (ita,itc) consumers per warp."
+  },
+  "hypothesis": "The accepted large-D1S compact phase2 path launches one block per active consumer with only two useful Gaussian lanes in a 32-thread block. Packing 16 active consumers and two Gaussian lanes into each warp could reduce lane waste and launch overhead while preserving the same finite-range equations and active-pair list.",
+  "physics_contract": {
+    "formulas_changed": false,
+    "active_pair_traversal_changed": false,
+    "summation_order_changed": false,
+    "force_constants_changed": false,
+    "density_or_broyden_changed": false,
+    "hfbdiag_changed": false,
+    "applicable_envelope": "large even-even zero-temperature D1S no-Coulomb promoted compact phase2 only"
+  },
+  "validation": {
+    "policy_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_every_solver_env_call_has_policy_label tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_large_promoted_gogny_phase2_compact_is_guarded",
+      "status": "pass",
+      "wall_time": "0:00.28",
+      "maxrss_kib": 35748
+    },
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_time": "0:06.52",
+      "maxrss_kib": 204800,
+      "notes": "Known iz_abdc unused warning only."
+    },
+    "cr50_small_guard": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb952_cr50_warppack_guard --reference-root audit_runs/hfb944_cr50_small_pool_default_guard/gpu-audit/cr50_d1s_n08_nocoul_data --timeout-sec 600 --sample-interval 1.0 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB952_PHASE2_COMPACT_WARPPACK=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.8,
+      "wall_time": "0:13.02",
+      "maxrss_kib": 393544,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "62/62",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    },
+    "sn120_large_profile": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-large-device-expect-audit --output-root audit_runs/hfb952_sn120_warppack_profile --reference-root audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data --timeout-sec 900 --sample-interval 1.0 --env HFBTHO_GOGNY_LARGE_GPU_FIELD=1 --env HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1 --env HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 --env HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1 --env HFBTHO_HFBDIAG_BATCH_STREAMS=8 --env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 --env HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB952_PHASE2_COMPACT_WARPPACK=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 255.3,
+      "wall_time": "4:01.54",
+      "maxrss_kib": 1007756,
+      "energy": -1385.166933,
+      "energy_diff": 0.0,
+      "final_observable_diff": 5.775291e-10,
+      "rows": "94/94",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 90.9,
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.598,
+      "transfer_time_sec": 10.653527,
+      "profile": {
+        "hfb314_iter_total_wall": "234.725s/93x",
+        "hfb314_gamdel_gogny_total_wall": "176.757s/93x",
+        "hfb314_gogny_kernel_enqueue_wall": "175.745s/93x",
+        "hfb318_gogny_device_path": "148.664968s/93x",
+        "hfb318_gogny_phase2_gamma_device": "136.454894s/93x",
+        "hfb318_gogny_phase1_zrho_device": "11.831605s/93x",
+        "hfb314_hfbdiag_host_submit": "45.411330s/783x",
+        "hfb314_expect_driver_wall": "10.343s/93x"
+      }
+    }
+  },
+  "baseline_comparison": {
+    "baseline": "HFB-944 Sn120 large-D1S stream8 source default",
+    "baseline_elapsed_sec": 215.2,
+    "probe_elapsed_sec": 255.3,
+    "baseline_phase2_sec": 100.421794,
+    "probe_phase2_sec": 136.454894,
+    "baseline_device_path_sec": 112.638051,
+    "probe_device_path_sec": 148.664968,
+    "baseline_gamdel_gogny_sec": 137.314,
+    "probe_gamdel_gogny_sec": 176.757,
+    "baseline_hfbdiag_host_submit_sec": 45.201810,
+    "probe_hfbdiag_host_submit_sec": 45.411330,
+    "baseline_d2h_mib": 0.598,
+    "probe_d2h_mib": 0.598
+  },
+  "decision": {
+    "result": "reject-and-revert",
+    "reason": "The launch topology preserves physics but materially worsens the dominant phase2 device bucket and total elapsed time. Packing many different active consumers into one warp likely increases branch divergence, radial-index divergence, and atomic-target scatter enough to outweigh the saved inactive Gaussian lanes."
+  },
+  "next_recommended_work": [
+    "Do not retry simple block-y or warp-packed active-consumer launch packing as an isolated optimization.",
+    "The next phase2 work should reduce repeated radial topology/index work or change output ownership more structurally, not only change block geometry.",
+    "Keep HFB-944 as the accepted large-D1S phase2/HFBdiag baseline: phase2 about 100.42s/93x, HFBdiag host-submit about 45.20s/783x, Sn120 elapsed about 215.2s."
+  ]
+}
