@@ -10,7 +10,18 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest blocker classification: HFB-885 adds a default-off full-device
+Latest blocker localization: HFB-886 adds a default-off same-input compact
+field parity trace for the HFB-885 small-D1S no-Coulomb full-device field
+probe. It keeps CPU field authority and uses the resident GPU field as a
+shadow. Across iterations 1-30, `vn/vp` agree to `4.263256e-14`, `vsn/vsp`
+agree to `3.552714e-15`, and `vhbn/vhbp` are exact, while the full-device
+composition still gives the rejected `64/62` row/tail result. This is a useful
+negative result: the compact D1S local-field arithmetic is not the blocker.
+Next milestone is density/field-packet/gamdel/Broyden ownership auditing around
+iterations 29-31, not another field-kernel rewrite or cutoff probe. Evidence:
+`metadata/hfb886_small_nocoul_field_parity_trace.json`.
+
+Previous blocker classification: HFB-885 adds a default-off full-device
 small-D1S no-Coulomb compact local-field probe. It proves the existing resident
 `ro/dj` compact no-pair kernel can remove the first-30 CPU density/field
 transaction (`H2D/D2H=0.058/0.056 MiB` versus default `0.790/0.789 MiB`) while

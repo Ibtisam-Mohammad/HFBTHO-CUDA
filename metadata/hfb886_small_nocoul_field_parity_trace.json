@@ -1,0 +1,73 @@
+{
+  "id": "HFB-886",
+  "title": "Classify small-D1S no-Coulomb full-device field divergence with same-input compact-field parity trace",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "d9906dc669de8bcc850192527b83537bd079d36f",
+  "classification": "audit-telemetry-and-blocker-localization",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY with START/END controls.",
+    "Composed the trace with HFB-885 so CPU field authority is retained while the resident compact no-pair D1S field is launched as a same-input shadow.",
+    "Reported max absolute CPU/GPU deltas and indices for vn, vp, vsn, vsp, vhbn, and vhbp.",
+    "Registered the HFB-886 switches as audit telemetry in tools/gogny_solver_env_policy.json."
+  ],
+  "physics_boundary": {
+    "case": "cr50_d1s_n08_nocoul_data",
+    "functional": "D1S",
+    "n_shells": 8,
+    "n_protons": 24,
+    "n_neutrons": 26,
+    "icou": 0,
+    "variant": "even-even zero-temperature no-Coulomb",
+    "authority": "CPU field remains authoritative; GPU field is a same-input shadow only."
+  },
+  "run": {
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb886_field_parity_1_30 --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --timeout-sec 180 --sample-interval 0.25 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY=1 --env HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_START=1 --env HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_END=30 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+    "wrapper_time": "HFB886_FIELD_PARITY_1_30 wall=0:13.62 maxrss=367136",
+    "status": "ended_without_errors",
+    "elapsed_sec": 11.7,
+    "energy": -542.724908,
+    "reference_energy": -542.724908,
+    "current_rows": 64,
+    "reference_rows": 62,
+    "rows_status": "near_threshold_tail",
+    "rows_reason": "near_threshold_tail:first_mismatch=30,row_delta=2,tail_si=3e-08,final_payload_diff=9.99999997475e-07",
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_mean_util_pct": 72.9,
+    "gpu_max_util_pct": 86,
+    "transfer_h2d_mib": 0.790,
+    "transfer_d2h_mib": 0.056,
+    "top_transfers": [
+      "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.7MiB/30x",
+      "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+      "D2H:hfbdiag.small_final_packet_bulk:0.0MiB/2x"
+    ],
+    "output_root": "audit_runs/hfb886_field_parity_1_30"
+  },
+  "field_parity": {
+    "trace_line_count": 30,
+    "iteration_range": "1-30",
+    "max_abs_delta_vn_vp": 4.263256414560601e-14,
+    "max_abs_delta_vsn_vsp": 3.552713678800501e-15,
+    "max_abs_delta_vhbn_vhbp": 0.0,
+    "overall_max_iteration": 22,
+    "interpretation": "The compact no-pair D1S local-field arithmetic agrees with the CPU path to roundoff when evaluated on the same density."
+  },
+  "validation": {
+    "static_checks": [
+      "git diff --check passed",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json passed",
+      "PYTHONPATH=tools python3 -m unittest discover -s tools -p test_gogny_solver_env_policy.py passed 234/234",
+      "PYTHONPATH=tools python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py passed 6/6"
+    ],
+    "build": "make -C code/src gpu passed; HFB886_REBUILD wall=1:27.60 maxrss=673080; known CUDA warning #177-D for unused iz_abdc",
+    "runtime_error_scan": "No fatal, CUDA, cuSOLVER, NaN, STOP, or GPU_WARN markers observed in the HFB-886 output beyond the intentional HFB886/GOGNY_FIELD_SHADOW telemetry."
+  },
+  "conclusion": {
+    "promotion_status": "not-promotable",
+    "reason": "HFB-886 is a diagnostic trace and still shows the same HFB-885 strict row/tail mismatch under full-device field composition.",
+    "blocker_classification": "The HFB-885 divergence is not caused by compact D1S local-field arithmetic. The next source of error must be sought in density normalization or mirror ownership, field packet publication/order, gamdel input assembly, Broyden feedback state, or fixed-point sequencing around the first row mismatch.",
+    "next_target": "Instrument the same-input density and gamdel/Broyden feedback boundary around iterations 29-31, then repair the ownership transition rather than tuning iteration cutoffs."
+  }
+}

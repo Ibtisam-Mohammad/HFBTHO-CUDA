@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 06:25 UTC
+Last updated: 2026-05-18 06:32 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest blocker localization: HFB-886 adds a default-off same-input
+small-D1S no-Coulomb compact-field parity trace. It composes with HFB-885 but
+keeps CPU field authority, so it is diagnostic rather than a residency
+promotion. The Cr50 D1S no-Coulomb trace covers iterations 1-30 and shows that
+CPU and resident compact GPU local fields agree to roundoff:
+`max(|vn/vp|)=4.263256e-14`, `max(|vsn/vsp|)=3.552714e-15`, and
+`vhbn/vhbp` are exact. The HFB-885 row/tail mismatch remains (`64/62` versus
+the CPU `62/62` reference), but this rules out the compact local-field formula
+as the divergence producer. The next promotable work must audit and repair the
+fixed-point ownership boundary around the first row mismatch: density
+normalization/mirror ownership, field packet publication/order, `gamdel` input
+assembly, and Broyden feedback state around iterations 29-31. Evidence:
+`metadata/hfb886_small_nocoul_field_parity_trace.json`.
 
 Latest validation/reference update: HFB-884 creates a fresh current-source
 CPU-Gogny reference for `cr50_d1s_n08_nocoul_data` and records it in

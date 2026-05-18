@@ -15387,6 +15387,7 @@ Contains
                                  hfb642_d1s_tail_device_field_host_pack_is_enabled, &
                                  hfb662_small_nocoul_compact_field_is_enabled, &
                                  hfb885_small_nocoul_full_device_field_in_range, &
+                                 hfb886_small_nocoul_field_parity_in_range, &
                                  force_cpu_densit_is_enabled, &
                                  get_densit_host_mirror_mode, densit_host_mirror_none, &
                                  densit_host_mirror_force_family_ro_dj, &
@@ -15453,6 +15454,7 @@ Contains
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb885_small_nocoul_full_device_field_active
+    Logical :: hfb886_small_nocoul_field_parity_active
     Logical :: hfb670_small_nocoul_residual_tail_now
     Logical :: hfb659_field_tur_capture_active
     Logical :: hfb841_icoum5_tur0_relation_capture_active
@@ -15497,6 +15499,7 @@ Contains
     hfb471_small_nocoul_field_takeover_active = .False.
     hfb662_small_nocoul_compact_field_active = .False.
     hfb885_small_nocoul_full_device_field_active = .False.
+    hfb886_small_nocoul_field_parity_active = .False.
     hfb670_small_nocoul_residual_tail_now = .False.
     hfb841_icoum5_tur0_relation_capture_active = .False.
     hfb676_field_rho_power_capture_active = .False.
@@ -15713,6 +15716,8 @@ Contains
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
          (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb886_small_nocoul_field_parity_active = hfb885_small_nocoul_full_device_field_active .And. &
+         hfb886_small_nocoul_field_parity_in_range(iiter)
     Call set_gogny_small_nocoul_compact_field_runtime_active(hfb662_small_nocoul_compact_field_active)
     Call set_gogny_small_nocoul_compact_field_runtime_active( &
          hfb662_small_nocoul_compact_field_active .Or. hfb885_small_nocoul_full_device_field_active)
@@ -15879,7 +15884,8 @@ Contains
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. &
          gogny_large_gpu_field_shadow_in_range(iiter)
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
-         hfb287_icou2_field_shadow_active .Or. hfb768_force_family_field_shadow_active
+         hfb287_icou2_field_shadow_active .Or. hfb768_force_family_field_shadow_active .Or. &
+         hfb886_small_nocoul_field_parity_active
     field_shadow_density_sync_active = do_large_gogny_field_shadow .And. &
          (.Not. hfb768_force_family_field_shadow_active)
     If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
@@ -16809,6 +16815,38 @@ Contains
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIZp', vSFIZp, gpu_field_shadow(:,20))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSRFIp', vSRFIp, gpu_field_shadow(:,21))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIRp', vSFIRp, gpu_field_shadow(:,22))
+       If(hfb886_small_nocoul_field_parity_active) Then
+          Block
+             Integer(ipr) :: hfb886_idx_vn, hfb886_idx_vp, hfb886_idx_vsn
+             Integer(ipr) :: hfb886_idx_vsp, hfb886_idx_vhbn, hfb886_idx_vhbp
+             Real(pr) :: hfb886_d_vn, hfb886_d_vp, hfb886_d_vsn
+             Real(pr) :: hfb886_d_vsp, hfb886_d_vhbn, hfb886_d_vhbp
+
+             hfb886_idx_vn = Maxloc(Abs(vn - gpu_field_shadow(:, 1)), Dim=1)
+             hfb886_idx_vp = Maxloc(Abs(vp - gpu_field_shadow(:, 2)), Dim=1)
+             hfb886_idx_vsn = Maxloc(Abs(vsn - gpu_field_shadow(:,11)), Dim=1)
+             hfb886_idx_vsp = Maxloc(Abs(vsp - gpu_field_shadow(:,12)), Dim=1)
+             hfb886_idx_vhbn = Maxloc(Abs(vhbn - gpu_field_shadow(:,13)), Dim=1)
+             hfb886_idx_vhbp = Maxloc(Abs(vhbp - gpu_field_shadow(:,14)), Dim=1)
+             hfb886_d_vn = Abs(vn(hfb886_idx_vn) - gpu_field_shadow(hfb886_idx_vn, 1))
+             hfb886_d_vp = Abs(vp(hfb886_idx_vp) - gpu_field_shadow(hfb886_idx_vp, 2))
+             hfb886_d_vsn = Abs(vsn(hfb886_idx_vsn) - gpu_field_shadow(hfb886_idx_vsn,11))
+             hfb886_d_vsp = Abs(vsp(hfb886_idx_vsp) - gpu_field_shadow(hfb886_idx_vsp,12))
+             hfb886_d_vhbn = Abs(vhbn(hfb886_idx_vhbn) - gpu_field_shadow(hfb886_idx_vhbn,13))
+             hfb886_d_vhbp = Abs(vhbp(hfb886_idx_vhbp) - gpu_field_shadow(hfb886_idx_vhbp,14))
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,6(a,es24.16,1x),6(a,i0,1x))') &
+                     '[HFB886_SMALL_NOCOUL_FIELD_PARITY]', 'iter=', iiter, &
+                     'max_d_vn=', hfb886_d_vn, 'max_d_vp=', hfb886_d_vp, &
+                     'max_d_vsn=', hfb886_d_vsn, 'max_d_vsp=', hfb886_d_vsp, &
+                     'max_d_vhbn=', hfb886_d_vhbn, 'max_d_vhbp=', hfb886_d_vhbp, &
+                     'idx_vn=', hfb886_idx_vn, 'idx_vp=', hfb886_idx_vp, &
+                     'idx_vsn=', hfb886_idx_vsn, 'idx_vsp=', hfb886_idx_vsp, &
+                     'idx_vhbn=', hfb886_idx_vhbn, 'idx_vhbp=', hfb886_idx_vhbp
+                Flush(iw)
+             End Do
+          End Block
+       End If
        If(block_wel_field_parity_trace .And. Allocated(trace_ro_save)) Then
           If(block_field_state_trace_active) &
                Call block_field_state_trace_report(iiter, 'field_return_shadow_cpu', 'host_shadow', &

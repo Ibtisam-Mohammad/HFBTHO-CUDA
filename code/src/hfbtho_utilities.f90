@@ -450,6 +450,10 @@ Module HFBTHO_utilities
   Logical, Save :: hfb885_small_nocoul_full_device_field_initialized = .False.
   Logical, Save :: hfb885_small_nocoul_full_device_field_enabled = .False.
   Integer(ipr), Save :: hfb885_small_nocoul_full_device_field_max_iter = Huge(0_ipr)
+  Logical, Save :: hfb886_small_nocoul_field_parity_initialized = .False.
+  Logical, Save :: hfb886_small_nocoul_field_parity_enabled = .False.
+  Integer(ipr), Save :: hfb886_small_nocoul_field_parity_start = 1_ipr
+  Integer(ipr), Save :: hfb886_small_nocoul_field_parity_end = 30_ipr
   Logical, Save :: hfb676_small_nocoul_rho_power_field_initialized = .False.
   Logical, Save :: hfb676_small_nocoul_rho_power_field_enabled = .False.
   Logical, Save :: hfb706_small_nocoul_tur0_relation_field_initialized = .False.
@@ -4727,6 +4731,42 @@ Contains
          hfb885_small_nocoul_full_device_field_enabled .And. &
          (iteration >= 1_ipr) .And. (iteration <= hfb885_small_nocoul_full_device_field_max_iter)
   End Function hfb885_small_nocoul_full_device_field_in_range
+  !=======================================================================
+  !> Initialize HFB-886 same-input compact-field parity trace.
+  !>
+  !> This diagnostic keeps CPU field authority while launching the HFB-885
+  !> compact resident field and reporting CPU/GPU field deltas. It is intended
+  !> to locate the first arithmetic divergence producer, not to reduce transfers.
+  !=======================================================================
+  Subroutine init_hfb886_small_nocoul_field_parity()
+    If(hfb886_small_nocoul_field_parity_initialized) Return
+
+    hfb886_small_nocoul_field_parity_enabled = .False.
+    hfb886_small_nocoul_field_parity_start = 1_ipr
+    hfb886_small_nocoul_field_parity_end = 30_ipr
+    Call load_rkak_golden_logical_env('HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY', &
+         hfb886_small_nocoul_field_parity_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_START', &
+         hfb886_small_nocoul_field_parity_start)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_END', &
+         hfb886_small_nocoul_field_parity_end)
+    If(hfb886_small_nocoul_field_parity_start < 1_ipr) &
+         hfb886_small_nocoul_field_parity_start = Huge(0_ipr)
+    If(hfb886_small_nocoul_field_parity_end < hfb886_small_nocoul_field_parity_start) &
+         hfb886_small_nocoul_field_parity_end = hfb886_small_nocoul_field_parity_start
+    hfb886_small_nocoul_field_parity_initialized = .True.
+  End Subroutine init_hfb886_small_nocoul_field_parity
+  !=======================================================================
+  !> True when the default-off HFB-886 parity trace should run.
+  !=======================================================================
+  Logical Function hfb886_small_nocoul_field_parity_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb886_small_nocoul_field_parity()
+    hfb886_small_nocoul_field_parity_in_range = hfb886_small_nocoul_field_parity_enabled .And. &
+         (iteration >= hfb886_small_nocoul_field_parity_start) .And. &
+         (iteration <= hfb886_small_nocoul_field_parity_end)
+  End Function hfb886_small_nocoul_field_parity_in_range
   !=======================================================================
   !> Initialize HFB-580 D1S tail device-field refresh probe.
   !>
