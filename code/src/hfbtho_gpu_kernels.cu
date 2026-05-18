@@ -2203,7 +2203,9 @@ void gpu_seed_pack_geometry_ho_from_nodes_device_basis(int ngh, int ngl, int ntx
     }
 
     seed_geometry_last_copy_bytes = 0;
-    if (!ensure_seed_geometry_cache(ngh, ngl, ntx)) {
+    // The basis quantum numbers are already resident in this entry point, so
+    // only the Gauss-node cache is needed here.
+    if (!ensure_seed_geometry_cache(ngh, ngl, 0)) {
         printf("[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] scratch allocation failed ngh=%d ngl=%d ntx=%d\n",
                ngh, ngl, ntx);
         return;

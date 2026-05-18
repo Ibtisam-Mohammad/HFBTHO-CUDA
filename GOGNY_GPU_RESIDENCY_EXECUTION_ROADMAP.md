@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 00:58 UTC
+Last updated: 2026-05-18 01:11 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-866 narrows the repeated deferred Broyden
+Latest D1S source-level update: HFB-867 removes unused CUDA allocation churn
+from the resident-basis HO geometry seeding path. The device-basis entry point
+already receives resident `d_nz/d_nr/d_nl`, so it now seeds only the Gauss-node
+cache and no longer asks `ensure_seed_geometry_cache` to allocate unused
+`d_seed_nz/d_seed_nr/d_seed_nl` scratch arrays. Cr50 D1S `icou=-4` remains
+`45/45` with energy diff `0`, final-observable diff `1.0e-6`, sustained GPU,
+and `H2D/D2H=1.014/1.032 MiB`; the audited
+`state.pack_geometry_ho_nodes_seed` setup region is `0.010 s` versus the HFB-866
+Cr50 prior `0.890 s` in the same top-transfer table. Pb208 exact Coulomb
+remains `39/39` with final-observable diff `8.6402e-12`, sustained GPU,
+`H2D/D2H=1.248/1.201 MiB`, and the same seed region at `0.009 s`. This is
+accepted cold-start/setup performance cleanup, not HFB-108 promotion: the
+dominant repeated `densit.ro_dj_bulk_with_norm_sums` D2H and
+`state.field_arrays_d1s_compact_no_pair_bulk` H2D boundary remains unchanged.
+Evidence: `metadata/hfb867_device_basis_seed_scratch_skip.json`.
+
+Previous D1S source-level update: HFB-866 narrows the repeated deferred Broyden
 `si`/mix packet from four doubles to three doubles by encoding the
 Broyden/linear mix decision in the sign of the returned max-index slot. The
 host still decodes the residual value, residual absolute value, and max index;
