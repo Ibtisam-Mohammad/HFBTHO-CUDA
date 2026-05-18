@@ -1,0 +1,208 @@
+{
+  "id": "HFB-925",
+  "title": "Recheck small-D1S no-Coulomb full-device field boundary and fixed-point tail",
+  "date_utc": "2026-05-18",
+  "classification": "blocker-localization evidence; no source promotion",
+  "summary": "The HFB-885 full-device no-Coulomb field path removes the dominant density/field transfer boundary but remains strict-row unpromotable. New parity and fixed-point traces show the device compact field agrees with the CPU field to roundoff over iterations 1-30, and the residual/xmix sequence is almost identical through the iteration-31 handoff. The remaining issue is near-threshold nonlinear convergence sensitivity, not a missing D1S local-field term.",
+  "build": {
+    "command": "make -C code/src gpu",
+    "result": "passed",
+    "wall_time": "1:20.62",
+    "maxrss_kb": 678624,
+    "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+  },
+  "runs": [
+    {
+      "label": "hfb919_tur01_parity_1_30",
+      "output_root": "audit_runs/hfb925_nocoul_field_parity_1_30",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1",
+        "HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY=1",
+        "HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_START=1",
+        "HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_END=30"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_s": 14.9,
+      "wall_time": "0:17.13",
+      "maxrss_kb": 369512,
+      "energy": -542.724908,
+      "rows": "76/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.081,
+      "parity_result": {
+        "iterations": "1-30",
+        "max_d_vn": 4.263256414560601e-14,
+        "max_d_vp": 4.263256414560601e-14,
+        "max_d_vsn": 3.552713678800501e-15,
+        "max_d_vsp": 3.552713678800501e-15,
+        "max_d_vhbn": 0.0,
+        "max_d_vhbp": 0.0
+      },
+      "interpretation": "HFB-919 packet parity is roundoff-clean over the early window, but the packet producer is slower/worse after the handoff and should not be promoted."
+    },
+    {
+      "label": "hfb885_compact_field_parity_1_30",
+      "output_root": "audit_runs/hfb925_nocoul_hfb885_field_parity_1_30",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY=1",
+        "HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_START=1",
+        "HFBTHO_HFB886_SMALL_NOCOUL_FIELD_PARITY_END=30"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_s": 12.5,
+      "wall_time": "0:14.61",
+      "maxrss_kb": 368096,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.072,
+      "parity_result": {
+        "iterations": "1-30",
+        "max_d_vn": 4.263256414560601e-14,
+        "max_d_vp": 4.263256414560601e-14,
+        "max_d_vsn": 3.552713678800501e-15,
+        "max_d_vsp": 3.552713678800501e-15,
+        "max_d_vhbn": 0.0,
+        "max_d_vhbp": 0.0
+      },
+      "interpretation": "The lean HFB-885 compact field is the correct device producer to keep for future no-Coul work; field arithmetic is not the blocker."
+    },
+    {
+      "label": "hfb885_max_iter_30",
+      "output_root": "audit_runs/hfb925_nocoul_hfb885_max30",
+      "env": [
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+        "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=30"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_s": 14.4,
+      "wall_time": "0:16.61",
+      "maxrss_kb": 367804,
+      "energy": -542.724908,
+      "rows": "78/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.083,
+      "interpretation": "Rejected. Using the exact iteration-30 boundary as a cutoff is worse than the full HFB-885 path and must not be promoted."
+    },
+    {
+      "label": "default_fixed_point_trace_29_33",
+      "output_root": "audit_runs/hfb925_default_fixed_point_trace",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_s": 11.3,
+      "wall_time": "0:13.38",
+      "maxrss_kb": 368088,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "fixed_point_tail": [
+        {
+          "iter": 29,
+          "field_source": "host_field_cpu_loop",
+          "si": 2.619437111661682e-9,
+          "xmix_after": 0.22000000000000003,
+          "decision": "increase"
+        },
+        {
+          "iter": 30,
+          "field_source": "host_field_cpu_loop",
+          "si": 1.2970531315659173e-9,
+          "xmix_after": 0.24200000000000005,
+          "decision": "increase"
+        },
+        {
+          "iter": 31,
+          "field_source": "device_tail_compact_no_pair_field",
+          "si": 2.752062755462248e-8,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        },
+        {
+          "iter": 32,
+          "field_source": "device_tail_compact_no_pair_field",
+          "si": 2.8771900417723373e-8,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        },
+        {
+          "iter": 33,
+          "field_source": "device_tail_compact_no_pair_field",
+          "si": 2.7996762241855322e-8,
+          "xmix_after": 0.22000000000000003,
+          "decision": "increase"
+        }
+      ]
+    },
+    {
+      "label": "hfb885_fixed_point_trace_29_33",
+      "output_root": "audit_runs/hfb925_hfb885_fixed_point_trace",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_s": 12.7,
+      "wall_time": "0:16.16",
+      "maxrss_kb": 367708,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.072,
+      "fixed_point_tail": [
+        {
+          "iter": 29,
+          "field_source": "device_small_nocoul_compact_field",
+          "si": 2.5907027634275437e-9,
+          "xmix_after": 0.22000000000000003,
+          "decision": "increase"
+        },
+        {
+          "iter": 30,
+          "field_source": "device_small_nocoul_compact_field",
+          "si": 1.2799645787708869e-9,
+          "xmix_after": 0.24200000000000005,
+          "decision": "increase"
+        },
+        {
+          "iter": 31,
+          "field_source": "device_tail_compact_no_pair_field",
+          "si": 2.7343254771494685e-8,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        },
+        {
+          "iter": 32,
+          "field_source": "device_tail_compact_no_pair_field",
+          "si": 2.8642602956097107e-8,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        },
+        {
+          "iter": 33,
+          "field_source": "device_tail_compact_no_pair_field",
+          "si": 2.7307947902954766e-8,
+          "xmix_after": 0.22000000000000003,
+          "decision": "increase"
+        }
+      ]
+    }
+  ],
+  "physics_assessment": [
+    "The compact no-Coul device local field is algebraically correct at same-input level across the sensitive first 30 iterations.",
+    "HFB-919 is not the right promotion route; it preserves packet structure but worsens strict-row behavior and runtime.",
+    "The rejected max-30 cutoff rules out a simple boundary-window promotion.",
+    "Default and HFB-885 fixed-point traces differ only at the one-percent level in already tiny SI values around 1e-9 to 3e-8. The row-count difference is a near-threshold tail/termination sensitivity, not an observable physics discrepancy in this case."
+  ],
+  "next_decision": {
+    "strict_row_identity_required": "Do not promote HFB-885. The next technical path is bitwise/source-equivalent feedback emulation: preserve CPU-order residual/Broyden/termination arithmetic while moving more storage and kernels to device, or retain CPU authority.",
+    "near_threshold_tail_policy_allowed": "HFB-885 compact full-device field is the performance candidate. Run a broad repeated publication campaign with final components/densities and explicit near-threshold-tail policy instead of more cutoff probes."
+  }
+}
