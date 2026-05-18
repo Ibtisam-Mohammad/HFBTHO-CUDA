@@ -4636,8 +4636,7 @@ static int cpu_num_m_cached = 0;
 static double cpu_num_w0 = 0.01;
 
 #define BROYDEN_SI_PACKET_FIELDS 3
-#define BROYDEN_SI_MIX_PACKET_FIELDS 4
-#define BROYDEN_SI_MIX_DECISION_SLOT 3
+#define BROYDEN_SI_MIX_PACKET_FIELDS 3
 #define BROYDEN_DEVICE_GAMMA_MAX_M 32
 
 struct BroydenGammaPacket {
@@ -5021,7 +5020,8 @@ __global__ void k_broyden_curvature_mix_decision_packet(const double* curvature,
                                                         double* packet) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
     if (curvature == NULL || packet == NULL) return;
-    packet[BROYDEN_SI_MIX_DECISION_SLOT] = (curvature[0] > -1.0) ? 1.0 : 0.0;
+    double idx = fabs(packet[2]);
+    packet[2] = (curvature[0] > -1.0) ? idx : -idx;
 }
 
 __global__ void k_broyden_serial_curvature_mix_decision_packet(const double* x,
@@ -5035,7 +5035,8 @@ __global__ void k_broyden_serial_curvature_mix_decision_packet(const double* x,
     for (int k = 0; k < n; ++k) {
         sum += x[k] * y[k];
     }
-    packet[BROYDEN_SI_MIX_DECISION_SLOT] = (sum > -1.0) ? 1.0 : 0.0;
+    double idx = fabs(packet[2]);
+    packet[2] = (sum > -1.0) ? idx : -idx;
 }
 
 __global__ void k_broyden_serial_beta_matrix(const double* df, int n, int m,
@@ -5991,7 +5992,8 @@ static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
 
-    int packet_idx = (int)(h_broyden_si_packet[2] + 0.5);
+    const double packet_idx_signed = h_broyden_si_packet[2];
+    int packet_idx = (int)(fabs(packet_idx_signed) + 0.5);
     if (packet_idx < 1 || packet_idx > n) {
         printf("[BROYDEN_MIX_DECISION_PACKET] status=invalid_index idx=%d n=%d\n",
                packet_idx, n);
@@ -6001,7 +6003,7 @@ static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
     *max_idx = packet_idx;
     *max_val = h_broyden_si_packet[0];
     *max_abs = h_broyden_si_packet[1];
-    *mix_decision = (h_broyden_si_packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
+    *mix_decision = (packet_idx_signed >= 0.0) ? 1 : 0;
     return 1;
 }
 
@@ -6045,7 +6047,8 @@ static int broyden_serial_curvature_mix_deferred_packet_host(int n,
         return 0;
     }
 
-    int packet_idx = (int)(h_broyden_si_packet[2] + 0.5);
+    const double packet_idx_signed = h_broyden_si_packet[2];
+    int packet_idx = (int)(fabs(packet_idx_signed) + 0.5);
     if (packet_idx < 1 || packet_idx > n) {
         printf("[HFB610_BROYDEN_SERIAL_CURVATURE_PACKET] status=invalid_index idx=%d n=%d\n",
                packet_idx, n);
@@ -6055,7 +6058,7 @@ static int broyden_serial_curvature_mix_deferred_packet_host(int n,
     *max_idx = packet_idx;
     *max_val = h_broyden_si_packet[0];
     *max_abs = h_broyden_si_packet[1];
-    *mix_decision = (h_broyden_si_packet[BROYDEN_SI_MIX_DECISION_SLOT] >= 0.5) ? 1 : 0;
+    *mix_decision = (packet_idx_signed >= 0.0) ? 1 : 0;
     return 1;
 }
 

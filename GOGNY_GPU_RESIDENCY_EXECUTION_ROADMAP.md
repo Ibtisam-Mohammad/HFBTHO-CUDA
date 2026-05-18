@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 00:54 UTC
+Last updated: 2026-05-18 00:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-865 adds a default-off exact-iteration
+Latest D1S source-level update: HFB-866 narrows the repeated deferred Broyden
+`si`/mix packet from four doubles to three doubles by encoding the
+Broyden/linear mix decision in the sign of the returned max-index slot. The
+host still decodes the residual value, residual absolute value, and max index;
+only the separate decision double is removed. Validation passes: focused
+Broyden policy `1/1`, full policy `232/232`, hygiene `43/43`, rebuild
+`0:06.13`, and clean fatal/CUDA/cuSOLVER/NaN scan. Cr50 D1S `icou=-4` remains
+`45/45` with energy diff `0`, final-observable diff `1.0e-6`, sustained GPU,
+and `H2D/D2H=1.014/1.032 MiB`; Pb208 exact Coulomb remains `39/39` with
+final-observable diff `9.549694e-12` and `H2D/D2H=1.248/1.201 MiB`. This drops
+the deferred Broyden packet from `32` to `24` bytes per call (`43` Cr50 calls,
+`37` Pb208 calls), a tiny scalar-byte cleanup. HFB-108 remains blocked by the
+unchanged repeated density/field boundary. Evidence:
+`metadata/hfb866_broyden_si_mix_three_double_packet.json`.
+
+Previous D1S source-level update: HFB-865 adds a default-off exact-iteration
 `icou=-4` ro-only/spin-device probe and rejects the exact-30 boundary as a
 promotion path. The current-source control that moves only the HFB-825
 field-spin unpack to iteration 30 is still row-rejected (`54/45`) despite

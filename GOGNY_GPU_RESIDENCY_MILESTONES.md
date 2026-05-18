@@ -10,7 +10,20 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest D1S source-level update: HFB-865 adds a default-off exact-iteration
+Latest D1S source-level update: HFB-866 narrows the repeated deferred Broyden
+`si`/mix packet from four doubles to three doubles by encoding the
+Broyden/linear mix decision in the sign of the returned max-index slot.
+Validation passes: focused Broyden policy `1/1`, full policy `232/232`,
+hygiene `43/43`, GPU rebuild `0:06.13`, and clean runtime
+fatal/CUDA/cuSOLVER/NaN scans over Cr50/Pb208 HFB866 roots. Cr50 D1S
+`icou=-4` remains `45/45` with `H2D/D2H=1.014/1.032 MiB`; Pb208 exact Coulomb
+remains `39/39` with `H2D/D2H=1.248/1.201 MiB`. The packet payload drops from
+`32` to `24` bytes per call (`43` Cr50 calls, `37` Pb208 calls). This is tiny
+scalar transfer-byte progress, not HFB-108 promotion; the repeated
+density/field boundary remains unchanged. Evidence:
+`metadata/hfb866_broyden_si_mix_three_double_packet.json`.
+
+Previous D1S source-level update: HFB-865 adds a default-off exact-iteration
 D1S `icou=-4` ro-only/spin-device probe and rejects the adjacent exact-30
 boundary as a safe promotion path. The field-only exact-30 control remains
 row-rejected (`54/45`), and the stronger ro-only/resident-`dj` probe is worse

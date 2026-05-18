@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-866",
+  "title": "Narrow deferred Broyden si/mix packet to three doubles",
+  "created_utc": "2026-05-18T00:58:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "dbe7c92d8d2b8a62124308b87c8aded0e38ed8fa",
+  "classification": "accepted tiny Broyden scalar transfer-byte cleanup; not HFB-108 promotion",
+  "summary": "HFB-866 reduces the deferred Broyden residual-max plus mix-decision D2H packet from four doubles to three doubles. The packet still returns residual value, residual absolute value, and max residual index; the Broyden/linear mix decision is encoded in the sign of the index slot after the curvature decision kernel. Host decode uses the absolute value for the index and the sign for the mix decision. This preserves the scalar contract while reducing each broyden.si_mix_packet_deferred copy from 32 to 24 bytes.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Changed BROYDEN_SI_MIX_PACKET_FIELDS from four to three, removed the separate decision slot, and encoded the mix decision by signing packet[2]."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extended structural Broyden transfer coverage to require the three-double packet and sign-encoded decision decode."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "summary": "Recorded HFB-866 validation and kept the density/field boundary as the active HFB-108 blocker."
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_MILESTONES.md",
+      "summary": "Added the concise HFB-866 milestone entry."
+    }
+  ],
+  "validation": {
+    "targeted_policy": {
+      "command": "/usr/bin/time -f 'HFB866_TARGETED_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_broyden_cpu_debug_bridges_use_audited_transfers",
+      "result": "PASS",
+      "tests": "1/1",
+      "wall": "0:00.18",
+      "maxrss_kb": 20784
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'HFB866_FULL_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "PASS",
+      "tests": "232/232",
+      "wall": "0:04.36",
+      "maxrss_kb": 26168
+    },
+    "hygiene": {
+      "command": "/usr/bin/time -f 'HFB866_HYGIENE wall=%E maxrss=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_env_switch_registry tools.test_gogny_planner_profiles",
+      "result": "PASS",
+      "tests": "43/43",
+      "wall": "0:07.89",
+      "maxrss_kb": 22912
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB866_BUILD wall=%E maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "PASS",
+      "wall": "0:06.13",
+      "maxrss_kb": 204672,
+      "executable_sha256": "e2b05d18d4c87137a6a399ecc286d47959857fc4002e4d82dff61b6c92aa86bd"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"FATAL|CUDA Error|cuSOLVER|NaN|nan|infinity|SIGSEGV|Traceback|STOP|GPU_FATAL|GPU_ERROR|ERROR|Error\" audit_runs/hfb866_broyden_si_mix3_cr50_20260518 audit_runs/hfb866_broyden_si_mix3_pb208_20260518",
+      "result": "no matches"
+    }
+  },
+  "runs": [
+    {
+      "name": "cr50_icoum4_default",
+      "command": "/usr/bin/time -f 'HFB866_CR50_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb866_broyden_si_mix3_cr50_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb866_broyden_si_mix3_cr50_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.2,
+      "wall": "0:11.57",
+      "maxrss_kb": 403016,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0",
+      "energy_diff": 0.0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 85.7,
+      "gpu_mean_util_pct": 61.2,
+      "gpu_max_util_pct": 84,
+      "gpu_memory_mib": {
+        "min": 2781,
+        "max": 3719,
+        "delta": 938
+      },
+      "transfers_mib": {
+        "h2d": 1.014,
+        "d2h": 1.032,
+        "time_sec": 1.158505
+      },
+      "broyden_si_mix_packet": "43x/24 bytes per call/1032 bytes total",
+      "baseline_broyden_si_mix_packet": "HFB-865/HFB-864 path used 43x/32 bytes per call/1376 bytes total",
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:19x/0.928 MiB/0.185222 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:19x/0.928 MiB/0.001000 s",
+        "D2H:hfbdiag.small_final_packet_bulk:2x/0.056 MiB"
+      ]
+    },
+    {
+      "name": "pb208_coul_exact_default",
+      "command": "/usr/bin/time -f 'HFB866_PB208_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny --output-root audit_runs/hfb866_broyden_si_mix3_pb208_20260518 --timeout-sec 600 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb866_broyden_si_mix3_pb208_20260518/gpu-audit/pb208_coul_exact",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.6,
+      "wall": "0:18.18",
+      "maxrss_kb": 492460,
+      "rows": "39/39",
+      "row_status": "exact_rows=39",
+      "energy_diff": 0.0,
+      "final_observable_diff": "9.549694e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 86.0,
+      "gpu_mean_util_pct": 71.9,
+      "gpu_max_util_pct": 98,
+      "gpu_memory_mib": {
+        "min": 2781,
+        "max": 4509,
+        "delta": 1728
+      },
+      "transfers_mib": {
+        "h2d": 1.248,
+        "d2h": 1.201,
+        "time_sec": 0.480412
+      },
+      "broyden_si_mix_packet": "37x/24 bytes per call/888 bytes total",
+      "baseline_broyden_si_mix_packet": "HFB-865/HFB-864 path used 37x/32 bytes per call/1184 bytes total",
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:19x/0.928 MiB/0.370161 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:19x/0.928 MiB/0.002000 s",
+        "D2H:hfbdiag.small_final_packet_bulk:2x/0.233 MiB"
+      ]
+    }
+  ],
+  "decision": {
+    "accepted": "Accept HFB-866 because Cr50 and Pb208 preserve the current accepted row/final-observable behavior, runtime error scans are clean, and the repeated deferred Broyden si/mix packet is narrower at 24 bytes per call.",
+    "packet_delta": "Cr50 deferred si/mix D2H drops 344 bytes across 43 calls; Pb208 drops 296 bytes across 37 calls. Overall transfer summaries round this to about 0.001 MiB, so this is intentionally classified as tiny scalar-byte cleanup.",
+    "remaining_blocker": "The dominant HFB-108 blocker is unchanged: D2H densit.ro_dj_bulk_with_norm_sums and H2D state.field_arrays_d1s_compact_no_pair_bulk remain 19x/0.928 MiB each on the accepted icou=-4 path."
+  },
+  "negative_claims": [
+    "No HFB-108 publication promotion is claimed.",
+    "This does not change density, local-field, HFBdiag, xmix, row policy, or final observable physics.",
+    "This does not repair the repeated density/field transfer boundary.",
+    "This is tiny scalar transfer-byte cleanup, not broad wall-time speedup evidence."
+  ]
+}
