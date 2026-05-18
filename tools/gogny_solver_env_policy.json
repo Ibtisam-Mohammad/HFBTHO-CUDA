@@ -738,7 +738,12 @@
     {
       "pattern": "^HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT$",
       "status": "validation-opt-in",
-      "note": "Default-off HFBdiag host-submit latency probe; reuses persistent per-lane pthread workers to submit the existing Dsyevd queue without changing HFB matrices, eigensolver, or QP metadata formulas."
+      "note": "Explicit HFBdiag host-submit latency override; globally validation-opt-in, while HFB-944 source-enables the same persistent worker pool only inside the guarded large-D1S promoted field envelope when this env is unset."
+    },
+    {
+      "pattern": "^HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for the HFB-944 large-D1S promoted HFBdiag persistent submit-pool source default; restores legacy host submission for fallback timing and same-source controls."
     },
     {
       "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE|BETA_CHOLESKY))$",

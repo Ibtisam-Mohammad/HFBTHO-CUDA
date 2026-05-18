@@ -10,6 +10,26 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest large-D1S HFBdiag scheduler speedup: HFB-944 promotes the HFB-937
+persistent per-lane HFBdiag submit pool by source default only inside the
+existing large D1S promoted field envelope when
+`HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT` is unset. This is not a physics
+shortcut: it submits the same queued cuSolver `Dsyevd` HFBdiag work on the same
+lane streams/handles and changes no HFB matrices, densities, finite-range
+fields, Broyden vectors, eigensolver choice, or QP metadata formulas.
+`HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE=1` restores legacy host submission
+for same-source timing controls. Sn120 source-default validation, without an
+explicit HFB-937 env, stays exact at `94/94`, `energy_diff=0`,
+final-observable diff `1.061835e-10`, sustained GPU, and
+`H2D/D2H=0.018/0.598 MiB`; elapsed improves from the HFB-943 compact baseline
+`221.9 s` to `215.2 s`. The HFBdiag host-submit profile drops from
+`52.689282 s/783x` to `45.201810 s/783x`, while Gogny phase2 remains unchanged
+at about `100.4 s/93x`. The opt-out control returns to `222.6 s` and
+`52.646373 s/783x` host-submit while matching the source-default result at
+`94/94`, `energy_diff=0`. Cr50 small no-Coulomb default remains exact and does
+not inherit the large-path source default. Evidence:
+`metadata/hfb944_large_d1s_hfbdiag_pool_default.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes Gogny phase2 compact
 active-consumer traversal inside the existing large even-even D1S no-Coulomb
 promoted envelope and skips z-pairs with no phase2 consumers. This is not a

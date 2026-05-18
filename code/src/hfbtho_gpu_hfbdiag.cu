@@ -123,6 +123,12 @@ static int hfb912_syevj_lwork_cached[MAX_STREAMS] = {0};
 static int hfb912_syevj_lwork_nhfb_cached[MAX_STREAMS] = {0};
 static int hfb912_syevj_lwork_batch_cached[MAX_STREAMS] = {0};
 
+static bool hfbdiag_env_truthy(const char* env) {
+    return (env != nullptr && env[0] != '\0' &&
+            !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+              env[0] == 'n' || env[0] == 'N'));
+}
+
 static bool hfbdiag_trace_runtime_enabled() {
     if (!hfbdiag_trace_env_initialized) {
         const char* env = getenv("HFBTHO_HFBDIAG_TRACE");
@@ -430,11 +436,18 @@ static bool hfb936_hfbdiag_threaded_submit_enabled() {
 
 static bool hfb937_hfbdiag_thread_pool_submit_enabled() {
     if (!hfb937_hfbdiag_thread_pool_submit_env_initialized) {
-        const char* env = getenv("HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT");
-        hfb937_hfbdiag_thread_pool_submit_cached =
-            (env != nullptr && env[0] != '\0' &&
-             !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
-               env[0] == 'n' || env[0] == 'N'));
+        const char* explicit_env = getenv("HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT");
+        if (explicit_env != nullptr && explicit_env[0] != '\0') {
+            hfb937_hfbdiag_thread_pool_submit_cached = hfbdiag_env_truthy(explicit_env);
+        } else {
+            const char* large_field_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD");
+            const char* large_promoted_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED");
+            const char* disable_env = getenv("HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE");
+            hfb937_hfbdiag_thread_pool_submit_cached =
+                hfbdiag_env_truthy(large_field_env) &&
+                hfbdiag_env_truthy(large_promoted_env) &&
+                !hfbdiag_env_truthy(disable_env);
+        }
         hfb937_hfbdiag_thread_pool_submit_env_initialized = true;
     }
     return hfb937_hfbdiag_thread_pool_submit_cached;

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 19:41 UTC
+Last updated: 2026-05-18 20:16 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest large-D1S HFBdiag scheduler speedup: HFB-944 promotes the HFB-937
+persistent HFBdiag submit pool by source default only inside the large D1S
+promoted field envelope when the explicit HFB-937 override is unset. The
+promotion is scheduler-only: it submits the same queued cuSolver `Dsyevd`
+HFBdiag work to the same lane streams and handles, with no changes to HFB
+matrix construction, densities, finite-range Gogny fields, Broyden state,
+eigensolver choice, or quasiparticle metadata formulas. The explicit
+`HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT` env remains authoritative, and
+`HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE=1` restores legacy submission for
+same-source controls.
+
+Validation: Cr50 small D1S no-Coulomb default remains exact at `62/62`,
+`energy_diff=0`, and unchanged `H2D/D2H=0.790/0.805 MiB`, proving the
+large-path default does not leak into the small guard. Sn120 large D1S
+source-default validation, without explicitly setting HFB-937, remains exact at
+`94/94`, `energy_diff=0`, final-observable diff `1.061835e-10`, sustained GPU,
+and `H2D/D2H=0.018/0.598 MiB`; elapsed is `215.2 s` versus the HFB-943 compact
+baseline `221.9 s`. The HFBdiag host-submit counter drops from
+`52.689282 s/783x` to `45.201810 s/783x`, while finite-range phase2 stays
+constant (`100.295091 -> 100.421794 s/93x`). The opt-out control returns to
+`222.6 s` and `52.646373 s/783x` host-submit while matching the promoted result
+at `94/94`, `energy_diff=0`. Evidence:
+`metadata/hfb944_large_d1s_hfbdiag_pool_default.json`.
 
 Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
 phase2 traversal by source default only inside the existing large even-even

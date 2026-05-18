@@ -5337,10 +5337,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT")
         }
+        disable_policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE")
+        }
 
         self.assertIn("validation-opt-in", policy_statuses)
+        self.assertIn("production-or-runner-mode", disable_policy_statuses)
         self.assertIn("hfb937_hfbdiag_thread_pool_submit_cached = false", hfbdiag)
-        self.assertIn("getenv(\"HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT\")", hfbdiag)
+        self.assertIn("explicit_env = getenv(\"HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT\")", hfbdiag)
+        self.assertIn("explicit_env != nullptr && explicit_env[0] != '\\0'", hfbdiag)
+        self.assertIn("hfbdiag_env_truthy(explicit_env)", hfbdiag)
+        self.assertIn("getenv(\"HFBTHO_GOGNY_LARGE_GPU_FIELD\")", hfbdiag)
+        self.assertIn("getenv(\"HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED\")", hfbdiag)
+        self.assertIn("getenv(\"HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE\")", hfbdiag)
+        self.assertIn("!hfbdiag_env_truthy(disable_env)", hfbdiag)
         self.assertIn("hfb937_hfbdiag_pool_worker_loop", hfbdiag)
         self.assertIn("hfb937_hfbdiag_pool_submit_and_wait", hfbdiag)
         self.assertIn("pthread_cond_wait", hfbdiag)
@@ -5348,6 +5359,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb937_thread_pool_submit_active", hfbdiag)
         self.assertIn("!event_timing_enabled", hfbdiag)
         self.assertIn("block_trace_ready == nullptr", hfbdiag)
+        self.assertIn("lane_count > 1", hfbdiag)
+        self.assertIn("valid_hfb_blocks > 1", hfbdiag)
         self.assertIn("cusolverDnDsyevd(", hfbdiag)
 
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
