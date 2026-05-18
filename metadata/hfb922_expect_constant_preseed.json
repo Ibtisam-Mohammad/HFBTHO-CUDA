@@ -1,0 +1,112 @@
+{
+  "id": "HFB-922",
+  "date_utc": "2026-05-18",
+  "title": "Preseed small-D1S expect constant packets before density/expect kernels",
+  "classification": "default-safe performance and residency cleanup",
+  "source_changes": [
+    "Added C-callable wrappers gpu_prepare_expect_local_edf_scalars() and gpu_prepare_expect_multipole_q_units() around the existing expectation constant caches.",
+    "Added cached setup helpers for the 19-value local-EDF scalar packet and the 9-value multipole q_units packet in hfbtho_gpu_reductions.cu.",
+    "In the accepted small-D1S expectation envelope, hfbtho_solver.f90 now preloads those constant packets before compute_densit_gpu() and before the first expectation reductions.",
+    "The guard is restricted to basis==1, n00<=12, zero-temperature, no WEL/blocked/constraint/projection-like runtime, and the already accepted D1S no-Coulomb or Gaussian-Coulomb paths."
+  ],
+  "physics_contract": {
+    "expect_reduction_arithmetic_changed": false,
+    "finite_range_arithmetic_changed": false,
+    "density_mirror_contract_changed": false,
+    "field_source_authority_changed": false,
+    "broyden_or_iteration_policy_changed": false,
+    "strict_row_policy_changed": false,
+    "notes": "This only changes when immutable expectation constants are uploaded. The density, local-field, finite-range, expectation reduction, and Broyden numerical paths are unchanged."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU wall=%E maxrss=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall": "1:21.73",
+      "maxrss_kib": 677580,
+      "warnings": ["known hfbtho_gpu_kernels.cu iz_abdc unused warning"]
+    },
+    "tests": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 237,
+        "wall_sec": 3.436
+      },
+      {
+        "command": "python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py",
+        "status": "pass",
+        "tests": 6,
+        "wall_sec": 3.150
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb922_expect_preseed_nocoul",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 11.1,
+        "wrapper_wall": "0:13.48",
+        "wrapper_maxrss_kib": 368028,
+        "energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 70.8,
+        "gpu_burst_count": 2,
+        "transfer_h2d_mib": 0.790,
+        "transfer_d2h_mib": 0.805,
+        "transfer_time_sec": 0.483149,
+        "expect_local_edf_scalars_seconds": 0.000015,
+        "expect_multipole_q_units_seconds": 0.000008,
+        "expect_full_deferred_norm_packet_count": 31,
+        "expect_full_deferred_norm_packet_seconds": 0.277663,
+        "dominant_remaining_boundary": "densit.ro_with_norm_sums 30x/0.733 MiB plus state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb922_expect_preseed_icoum4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 8.6,
+        "wrapper_wall": "0:10.32",
+        "wrapper_maxrss_kib": 377896,
+        "energy": -441.183151,
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 67.3,
+        "gpu_burst_count": 1,
+        "transfer_h2d_mib": 1.010,
+        "transfer_d2h_mib": 1.046,
+        "transfer_time_sec": 0.374112,
+        "expect_local_edf_scalars_seconds": 0.000029,
+        "expect_multipole_q_units_seconds": 0.000013,
+        "expect_full_deferred_norm_packet_count": 24,
+        "expect_full_deferred_norm_packet_seconds": 0.225213,
+        "dominant_remaining_boundary": "densit.ro_dj_bulk_with_norm_sums 19x/0.928 MiB plus state.field_arrays_d1s_compact_no_pair_bulk 19x/0.928 MiB"
+      }
+    ],
+    "log_error_scan": {
+      "command": "rg -n \"CUDA Error|GPU_ERROR|STOP:|NaN|nan|Fatal|fatal\" audit_runs/hfb922_expect_preseed_nocoul audit_runs/hfb922_expect_preseed_icoum4",
+      "status": "pass",
+      "matches": 0
+    }
+  },
+  "assessment": {
+    "real_progress": true,
+    "scope": "small exact synchronization placement cleanup",
+    "speedup_claim": "Do not claim broad wall-time speedup from this change. It moves constant-packet H2D waits before the first density/expect kernels and reduces those waits to microseconds, but the first required expectation result synchronization and the repeated density/field CPU boundary still dominate.",
+    "hfb108_status": "still_blocked",
+    "next_blocker": "Trajectory-equivalent replacement of the CPU-authoritative tUr0/tUr1 local-field transaction, or an explicit reviewed near-threshold-tail publication policy."
+  }
+}

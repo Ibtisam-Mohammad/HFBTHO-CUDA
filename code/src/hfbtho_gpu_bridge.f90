@@ -747,6 +747,16 @@ Module HFBTHO_GPU
              Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_expect_basic_reductions_with_deferred_norm
 
+        Subroutine gpu_prepare_expect_local_edf_scalars(h_scalars) Bind(C, Name="gpu_prepare_expect_local_edf_scalars")
+             Use Iso_C_Binding
+             Real(C_Double), Intent(In) :: h_scalars(*)
+        End Subroutine gpu_prepare_expect_local_edf_scalars
+
+        Subroutine gpu_prepare_expect_multipole_q_units(h_q_units) Bind(C, Name="gpu_prepare_expect_multipole_q_units")
+             Use Iso_C_Binding
+             Real(C_Double), Intent(In) :: h_q_units(*)
+        End Subroutine gpu_prepare_expect_multipole_q_units
+
         Subroutine gpu_expect_fused_nocoul_reductions(nghl, lambda_max, parity, &
              d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_wdcor, d_fh, d_fl, d_ext0, d_ext1, hb0n, hb0p, facECM, h_local_scalars, &

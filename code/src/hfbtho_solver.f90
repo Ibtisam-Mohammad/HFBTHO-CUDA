@@ -28760,6 +28760,32 @@ Contains
          get_densit_host_mirror_mode() == densit_host_mirror_none) .And. (.Not. lpr)) .Or. &
          (coulg_d1s_no_tau_kinetic_active .And. &
          get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))
+#ifdef USE_GPU
+    If(basis == 1 .And. (.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (n00 <= 12) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
+         ((icou == -4 .Or. icou == -5) .And. coulomb_gaussian))) Then
+       local_edf_scalars(1) = Crho(0);        local_edf_scalars(2) = Crho(1)
+       local_edf_scalars(3) = Cdrho(0);       local_edf_scalars(4) = Cdrho(1)
+       local_edf_scalars(5) = Ctau(0);        local_edf_scalars(6) = Ctau(1)
+       local_edf_scalars(7) = CrDr(0);        local_edf_scalars(8) = CrDr(1)
+       local_edf_scalars(9) = CrdJ(0);        local_edf_scalars(10) = CrdJ(1)
+       local_edf_scalars(11) = CJ(0);         local_edf_scalars(12) = CJ(1)
+       local_edf_scalars(13) = Cnrho(0);      local_edf_scalars(14) = Cnrho(1)
+       local_edf_scalars(15) = Cjdr(0);       local_edf_scalars(16) = Cjdr(1)
+       local_edf_scalars(17) = sigma
+       local_edf_scalars(18) = UEnonstdr(0);  local_edf_scalars(19) = UEnonstdr(1)
+       If(.Not. (All(Abs(local_edf_scalars(1:16)) <= 1.0e-12_pr) .And. &
+            (Abs(local_edf_scalars(18)) <= 1.0e-12_pr) .And. &
+            (Abs(local_edf_scalars(19)) <= 1.0e-12_pr))) Then
+          Call gpu_prepare_expect_local_edf_scalars(local_edf_scalars)
+       End If
+       If(lambdaMax >= 0 .And. lambdaMax <= 8) Then
+          Call gpu_prepare_expect_multipole_q_units(q_units)
+       End If
+    End If
+#endif
     If(read_wel_feedback_trace_active) Then
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'REqpN', REqpN)
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RVqpN', RVqpN)

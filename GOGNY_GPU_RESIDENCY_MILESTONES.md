@@ -10,6 +10,22 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest default-safe performance cleanup: HFB-922 moves immutable expectation
+constant packets into setup-time residency for the accepted small-D1S paths.
+The 19-value local EDF scalar packet and 9-value multipole `q_units` packet are
+now cached before `compute_densit_gpu()` and before first expectation use,
+without changing density, finite-range, expectation-reduction, Broyden, or
+strict-row arithmetic. Cr50 D1S no-Coulomb remains `62/62`,
+`energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`;
+`expect.local_edf_scalars` and `expect.multipole_q_units` audit as one-shot
+microsecond setup copies (`0.000015 s` and `0.000008 s`). Cr50 D1S `icou=-4`
+remains `45/45`, `energy=-441.183151`, sustained GPU, and
+`H2D/D2H=1.010/1.046 MiB`; those packets audit at `0.000029 s` and
+`0.000013 s`. This is accepted synchronization-placement cleanup, not HFB-108
+promotion; the repeated CPU-authoritative density/field transaction and first
+required `expect.full_deferred_norm_packet` result wait remain the blockers.
+Evidence: `metadata/hfb922_expect_constant_preseed.json`.
+
 Latest hard-blocker result: HFB-919 adds a default-off repair probe for the
 small-D1S no-Coulomb full-residency blocker. Instead of using the rejected
 direct compact field kernel alone, it builds the accepted two-column

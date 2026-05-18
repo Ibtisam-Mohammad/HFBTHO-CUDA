@@ -782,6 +782,58 @@ static void gpu_transfer_audit_print_c(const char* direction, const char* label,
     fflush(stdout);
 }
 
+static bool gpu_prepare_expect_local_scalars_cached(const double* h_scalars) {
+    if (h_scalars == nullptr) return false;
+    double* d_scalars = gpu_expect_device_buffer(&d_expect_local_scalars_cached,
+                                                 &d_expect_local_scalars_count_cached,
+                                                 19, "expect local scalars");
+    if (d_scalars == nullptr) return false;
+
+    const size_t scalar_bytes = (size_t)19 * sizeof(double);
+    if (!h_expect_local_scalars_cache_valid ||
+        memcmp(h_expect_local_scalars_cached_values, h_scalars, scalar_bytes) != 0) {
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t err = cudaMemcpy(d_scalars, h_scalars, scalar_bytes, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: expect local scalar packet copy failed: %s\n",
+                    cudaGetErrorString(err));
+            h_expect_local_scalars_cache_valid = false;
+            return false;
+        }
+        gpu_transfer_audit_print_c("H2D", "expect.local_edf_scalars",
+                                   scalar_bytes, gpu_audit_seconds_now_c() - copy_start);
+        memcpy(h_expect_local_scalars_cached_values, h_scalars, scalar_bytes);
+        h_expect_local_scalars_cache_valid = true;
+    }
+    return true;
+}
+
+static bool gpu_prepare_expect_q_units_cached(const double* h_q_units) {
+    if (h_q_units == nullptr) return false;
+    double* d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
+                                                 &d_expect_q_units_count_cached,
+                                                 9, "expect q_units");
+    if (d_q_units == nullptr) return false;
+
+    const size_t q_unit_bytes = (size_t)9 * sizeof(double);
+    if (!h_expect_q_units_cache_valid ||
+        memcmp(h_expect_q_units_cached_values, h_q_units, q_unit_bytes) != 0) {
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t err = cudaMemcpy(d_q_units, h_q_units, q_unit_bytes, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: expect multipole unit packet copy failed: %s\n",
+                    cudaGetErrorString(err));
+            h_expect_q_units_cache_valid = false;
+            return false;
+        }
+        gpu_transfer_audit_print_c("H2D", "expect.multipole_q_units",
+                                   q_unit_bytes, gpu_audit_seconds_now_c() - copy_start);
+        memcpy(h_expect_q_units_cached_values, h_q_units, q_unit_bytes);
+        h_expect_q_units_cache_valid = true;
+    }
+    return true;
+}
+
 static bool gpu_coulomb_profile_enabled_c() {
     const char* env = getenv("HFBTHO_HFB295_ICOUP2_VC_PROFILE");
     if (env == nullptr || env[0] == '\0') return false;
@@ -4392,6 +4444,14 @@ __global__ void k_qp_last_bound_zero_temp_select_insert_pair(int kl, double al_r
 }
 
 extern "C" {
+    void gpu_prepare_expect_local_edf_scalars(const double* h_scalars) {
+        gpu_prepare_expect_local_scalars_cached(h_scalars);
+    }
+
+    void gpu_prepare_expect_multipole_q_units(const double* h_q_units) {
+        gpu_prepare_expect_q_units_cached(h_q_units);
+    }
+
     void gpu_reductions_scratch_finalize() {
         if (d_last_bound_enb_cached != nullptr) {
             cudaFree(d_last_bound_enb_cached);
