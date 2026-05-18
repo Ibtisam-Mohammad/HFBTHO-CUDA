@@ -1,0 +1,107 @@
+{
+  "id": "HFB-918",
+  "title": "Stage D1S density mirror packets through cached pinned host memory",
+  "date_utc": "2026-05-18",
+  "classification": "default_safe_performance_cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Added a cached pinned host packet for gpu_sum_normalize_pack_density_mirror(), with malloc fallback and scratch-finalizer cleanup."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Extended density-mirror policy coverage to require the pinned host packet, finalizer release, and unchanged fused normalization/pack ordering."
+    }
+  ],
+  "physics_contract": {
+    "default_behavior": "unchanged",
+    "changed_boundary": "D2H staging only: the same device packet is copied to pinned host memory, then byte-copied into the existing Fortran mirror buffer.",
+    "unchanged_boundaries": [
+      "No change to density normalization arithmetic.",
+      "No change to CPU-authoritative D1S tUr0/tUr1 field source through the strict first-30 no-Coulomb window.",
+      "No promotion of the HFB-885 full-device no-Coulomb field path.",
+      "No relaxation of strict row matching policy."
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      "git diff --check passed",
+      "python3 tools/test_gogny_solver_env_policy.py passed 236/236",
+      "python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py passed 6/6"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB918_CLEAN_PINNED_MIRROR_MAKE wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "PASS",
+      "wall": "1:31.53",
+      "maxrss_kib": 675184,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": [
+    {
+      "name": "cr50_d1s_n08_nocoul_clean_smoke",
+      "command": "/usr/bin/time -f 'HFB918_CLEAN_PINNED_MIRROR_SMOKE wall=%E maxrss=%M' python3 tools/gpu_serial_run.py --name hfb918_clean_pinned_density_mirror_smoke -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb918_clean_pinned_density_mirror_smoke --sample-interval 0.25 --repeat 1",
+      "status": "ended_without_errors",
+      "elapsed_sec": 13.0,
+      "energy": -542.724908,
+      "rows": "62/0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "top_transfers": [
+        "D2H expect.full_deferred_norm_packet 31x 0.010 MiB 0.277206 s",
+        "D2H densit.ro_with_norm_sums 30x 0.733 MiB 0.097512 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 891x 0.014 MiB 0.060939 s"
+      ]
+    },
+    {
+      "name": "cr50_d1s_n08_nocoul_repeat2_before_probe_cleanup",
+      "status": "ended_without_errors",
+      "elapsed_sec": "10.9, 11.1",
+      "energy": -542.724908,
+      "rows": "62/0, 62/0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "density_mirror_wait_sec": "0.095362, 0.095917",
+      "note": "These repeats used the same default pinned mirror path before the rejected fused-expect probe was removed; the probe was default-off and did not affect this default path."
+    },
+    {
+      "name": "cr50_d1s_n08_icou_m4_smoke",
+      "status": "ended_without_errors",
+      "elapsed_sec": 9.0,
+      "energy": -441.183151,
+      "rows": "45/0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "top_transfers": [
+        "D2H expect.full_deferred_norm_packet 24x 0.008 MiB 0.211664 s",
+        "D2H densit.ro_dj_bulk_with_norm_sums 19x 0.928 MiB 0.060438 s",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 733x 0.011 MiB 0.049270 s"
+      ]
+    }
+  ],
+  "comparison": {
+    "pre_patch_default_samples": [
+      "HFB-918 default repeat before pinned staging: densit.ro_with_norm_sums 30x 0.733 MiB 0.100428 s",
+      "HFB-918 default repeat before pinned staging: densit.ro_with_norm_sums 30x 0.733 MiB 0.099116 s"
+    ],
+    "post_patch_samples": [
+      "Pinned repeat: densit.ro_with_norm_sums 30x 0.733 MiB 0.095362 s",
+      "Pinned repeat: densit.ro_with_norm_sums 30x 0.733 MiB 0.095917 s",
+      "Clean pinned smoke: densit.ro_with_norm_sums 30x 0.733 MiB 0.097512 s"
+    ],
+    "interpretation": "Pinned staging gives a small row-safe wait reduction for the accepted CPU-field-boundary path. It is not full residency and does not address the dominant source-authority blocker."
+  },
+  "rejected_probe": {
+    "summary": "A temporary default-off fused expectation partial-reduction kernel was tested and then removed before commit. It preserved rows in Cr50 D1S no-Coulomb but did not reduce the expect.full_deferred_norm_packet wait because that D2H copy synchronizes earlier GPU work.",
+    "evidence": [
+      "default repeat2 elapsed 11.0, 11.3 s; candidate repeat2 elapsed 10.9, 11.9 s",
+      "default expect.full_deferred_norm_packet waits 0.282864, 0.283644 s",
+      "candidate expect.full_deferred_norm_packet waits 0.284789, 0.285619 s"
+    ],
+    "decision": "Do not keep or promote the fused-expect launch probe."
+  },
+  "next_target": "The full-residency blocker remains trajectory-equivalent replacement of the CPU-authoritative D1S tUr0/tUr1 local-field transaction, or a formal near-threshold-tail publication policy. Independent performance work should target HFB823 static-ALambda and other repeated scalar synchronization waits."
+}

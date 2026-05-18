@@ -20,6 +20,9 @@ static int density_norm_sums_deferred_blocks = 0;
 static bool density_norm_sums_deferred_valid = false;
 static double* d_density_mirror_sums_cached = nullptr;
 static size_t d_density_mirror_sums_count_cached = 0;
+static double* h_density_mirror_packet_cached = nullptr;
+static size_t h_density_mirror_packet_count_cached = 0;
+static bool h_density_mirror_packet_pinned_cached = false;
 static double* h_density_scalar_out_cached = nullptr;
 static size_t h_density_scalar_out_count_cached = 0;
 static bool h_density_scalar_out_pinned_cached = false;
@@ -212,6 +215,47 @@ static double* gpu_density_scalar_host_out_buffer(size_t count) {
     }
     h_density_scalar_out_count_cached = count;
     return h_density_scalar_out_cached;
+}
+
+static void gpu_density_mirror_release_host_packet() {
+    if (h_density_mirror_packet_cached == nullptr) return;
+    if (h_density_mirror_packet_pinned_cached) {
+        cudaError_t err = cudaFreeHost(h_density_mirror_packet_cached);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: density mirror host packet cudaFreeHost failed: %s\n",
+                    cudaGetErrorString(err));
+        }
+    } else {
+        free(h_density_mirror_packet_cached);
+    }
+    h_density_mirror_packet_cached = nullptr;
+    h_density_mirror_packet_count_cached = 0;
+    h_density_mirror_packet_pinned_cached = false;
+}
+
+static double* gpu_density_mirror_host_packet(size_t count) {
+    if (count == 0) return nullptr;
+    if (h_density_mirror_packet_count_cached >= count && h_density_mirror_packet_cached != nullptr) {
+        return h_density_mirror_packet_cached;
+    }
+
+    gpu_density_mirror_release_host_packet();
+    cudaError_t host_err = cudaHostAlloc((void**)&h_density_mirror_packet_cached,
+                                         count * sizeof(double), cudaHostAllocDefault);
+    if (host_err == cudaSuccess) {
+        h_density_mirror_packet_pinned_cached = true;
+    } else {
+        h_density_mirror_packet_cached = (double*)malloc(count * sizeof(double));
+        h_density_mirror_packet_pinned_cached = false;
+    }
+    if (h_density_mirror_packet_cached == nullptr) {
+        fprintf(stderr, "CUDA Error: density mirror host packet allocation failed count=%zu pinned_err=%s\n",
+                count, cudaGetErrorString(host_err));
+        h_density_mirror_packet_count_cached = 0;
+        return nullptr;
+    }
+    h_density_mirror_packet_count_cached = count;
+    return h_density_mirror_packet_cached;
 }
 
 static void gpu_expect_release_host_out_buffer() {
@@ -4354,6 +4398,9 @@ extern "C" {
             d_density_mirror_sums_cached = nullptr;
             d_density_mirror_sums_count_cached = 0;
         }
+        if (h_density_mirror_packet_cached != nullptr) {
+            gpu_density_mirror_release_host_packet();
+        }
         if (h_density_scalar_out_cached != nullptr) {
             gpu_density_scalar_release_host_out_buffer();
         }
@@ -5405,13 +5452,18 @@ extern "C" {
         }
 
         const size_t out_bytes = packet_count * sizeof(double);
+        double* h_packet = gpu_density_mirror_host_packet(packet_count);
+        double* copy_target = (h_packet != nullptr) ? h_packet : mirror_out;
         double copy_start = gpu_audit_seconds_now_c();
-        cudaError_t copy_err = cudaMemcpy(mirror_out, d_density_mirror_sums_cached,
+        cudaError_t copy_err = cudaMemcpy(copy_target, d_density_mirror_sums_cached,
                                           out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
             return;
+        }
+        if (h_packet != nullptr) {
+            memcpy(mirror_out, h_packet, out_bytes);
         }
         const char* audit_label = "densit.ro_with_norm_sums";
         if (mirror_cols == 4) audit_label = "densit.ro_dj_bulk_with_norm_sums";

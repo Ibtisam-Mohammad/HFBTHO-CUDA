@@ -10,6 +10,19 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest default-safe performance cleanup: HFB-918 stages fused D1S density
+mirror packets through a cached pinned host buffer before copying into the
+existing Fortran mirror. This is physically neutral: device normalization,
+mirror contents, CPU `tUr0/tUr1` source authority, and strict row policy are
+unchanged. Cr50 D1S no-Coulomb remains solver-clean with `62` rows and
+`H2D/D2H=0.790/0.805 MiB`; audited `densit.ro_with_norm_sums` wait moves from
+the current default samples `0.100428/0.099116 s` to pinned samples
+`0.095362/0.095917/0.097512 s`. Cr50 D1S `icou=-4` also remains solver-clean
+with `45` rows and sustained GPU. This is a small wait reduction, not full
+residency: the dominant accepted-path blocker is still the CPU-authoritative
+first-30 D1S `tUr0/tUr1` density/field transaction. Evidence:
+`metadata/hfb918_pinned_density_mirror_packet.json`.
+
 Latest policy-candidate result: HFB-917 classifies the HFB-885 prefix-10 path
 as a possible near-threshold-tail speed policy candidate, not a strict-row or
 full-residency repair. After a fresh rebuild, two serialized prefix-10 repeats

@@ -42,6 +42,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest default-safe performance cleanup: HFB-918 changes the accepted density
+mirror D2H staging, not the physics owner. `gpu_sum_normalize_pack_density_mirror`
+now copies the required fused mirror packet into a cached pinned host packet
+and then into the existing Fortran mirror. The normalized density packet,
+CPU-authoritative `tUr0/tUr1` local-field source, and strict row policy are
+unchanged. Cr50 D1S no-Coulomb remains solver-clean with `62` rows and
+`H2D/D2H=0.790/0.805 MiB`; density mirror wait improves modestly from current
+default samples near `0.100/0.099 s` to pinned samples near
+`0.095/0.096/0.098 s`. Cr50 D1S `icou=-4` also remains solver-clean with
+`45` rows. This is useful cleanup but does not move HFB-108: full no-Coulomb
+residency still requires a trajectory-equivalent replacement for the first-30
+CPU `tUr0/tUr1` source-authority transaction, or a formal near-threshold-tail
+publication policy. Evidence: `metadata/hfb918_pinned_density_mirror_packet.json`.
+
 Latest policy fork: HFB-917 shows the only currently positive small-D1S
 no-Coulomb speed signal is not strict-row completion or full residency; it is a
 near-threshold-tail policy candidate. HFB-885 prefix-10 repeats are stable at

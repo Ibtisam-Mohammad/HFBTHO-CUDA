@@ -3234,7 +3234,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d1s_ro_dj_bulk_mirror_host(4*nghl+1:4*nghl+4)", densit)
         self.assertIn("d1s_ro_dj_bulk_mirror_host(2*nghl+1:2*nghl+4)", densit)
         self.assertIn("static double* d_density_mirror_sums_cached", reductions)
+        self.assertIn("static double* h_density_mirror_packet_cached", reductions)
         self.assertIn("cudaFree(d_density_mirror_sums_cached)", finalizer)
+        self.assertIn("gpu_density_mirror_release_host_packet();", finalizer)
+        self.assertIn("cudaHostAlloc((void**)&h_density_mirror_packet_cached", reductions)
         self.assertIn("k_pack_density_mirror_with_sums", reductions)
         self.assertIn("k_normalize_pack_density_mirror_with_sums", reductions)
         self.assertIn("k_sum_normalize_pack_density_mirror_local_oneblock_exact", reductions)
@@ -3249,13 +3252,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_sum_normalize_pack_density_mirror_local_oneblock_exact<<<", body)
         self.assertIn("d_packet[(size_t)total_density + (size_t)global_idx] = d_dj[global_idx];", reductions)
         self.assertIn("k_normalize_pack_density_mirror_with_sums<<<", body)
+        self.assertIn("double* h_packet = gpu_density_mirror_host_packet(packet_count);", body)
+        self.assertIn("memcpy(mirror_out, h_packet, out_bytes);", body)
         self.assertNotIn("k_normalize_density_pair_from_device_factors<<<", body)
         self.assertNotIn("k_pack_density_mirror_with_sums<<<", body)
         self.assertLess(
             body.index("k_sum_normalize_pack_density_mirror_local_oneblock_exact<<<"),
-            body.index("cudaMemcpy(mirror_out"),
+            body.index("cudaMemcpy(copy_target"),
         )
-        self.assertLess(body.index("k_normalize_pack_density_mirror_with_sums"), body.index("cudaMemcpy(mirror_out"))
+        self.assertLess(body.index("k_normalize_pack_density_mirror_with_sums"), body.index("cudaMemcpy(copy_target"))
         self.assertNotIn("cudaDeviceSynchronize()", body)
 
     def test_hfb807_density_mirror_thread_override_is_unsafe_probe(self) -> None:
