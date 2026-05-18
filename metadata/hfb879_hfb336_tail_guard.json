@@ -1,0 +1,202 @@
+{
+  "id": "HFB-879",
+  "title": "Fail-close HFB336 compound icou=-4 residency when the HFB556 CPU-tail boundary is active",
+  "date_utc": "2026-05-18T03:36:12Z",
+  "physics_requirement": "The default-off HFB336 full-resident Coulomb-Gaussian D1S probe must not silently compose with the source-default HFB556 CPU-tail hybrid boundary, because that mixed ownership changes the fixed-point trajectory and can produce row-bad or timeout behavior.",
+  "pre_guard_negative_evidence": {
+    "hfb336_with_default_tail": {
+      "command": "/usr/bin/time -f 'HFB879_HFB336_DEFAULT_TAIL_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb879_hfb336_default_tail_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+      "run_dir": "audit_runs/hfb879_hfb336_default_tail_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "105/45",
+      "row_status": "rows_mismatch",
+      "elapsed_sec": 21.6,
+      "wall": "0:20.83",
+      "maxrss_kb": 375948,
+      "energy": -441.183150,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.969,
+      "d2h_mib": 1.068,
+      "interpretation": "This mixed HFB336 plus HFB556-tail composition did not improve the dominant transfer profile and badly changed row count."
+    },
+    "hfb336_tail25_probe": {
+      "command": "/usr/bin/time -f 'HFB879_HFB336_TAIL25_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb879_hfb336_tail25_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=25",
+      "run_dir": "audit_runs/hfb879_hfb336_tail25_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 124,
+      "solver_status": "ended_marker_missing",
+      "rows": "0/45",
+      "gpu_shape": "tiny_bursts",
+      "elapsed_sec": 300.1,
+      "wall": "4:39.73",
+      "maxrss_kb": 308432,
+      "interpretation": "A later explicit tail CPU start is not a promotion route; it timed out before iteration-row publication."
+    }
+  },
+  "localization_evidence": {
+    "compound_trace_roots": [
+      "audit_runs/hfb879_compound_feedback_trace2_icoum4_20260518",
+      "audit_runs/hfb879_compound_mid_trace_icoum4_20260518",
+      "audit_runs/hfb879_compound_tail_trace_icoum4_20260518"
+    ],
+    "default_trace_roots": [
+      "audit_runs/hfb879_default_feedback_trace_icoum4_20260518",
+      "audit_runs/hfb879_default_mid_trace_icoum4_20260518",
+      "audit_runs/hfb879_default_tail_trace_icoum4_20260518"
+    ],
+    "trace_gates": [
+      "HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE",
+      "HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE"
+    ],
+    "first_controlling_lane_split": {
+      "iteration": 25,
+      "compound": {
+        "max_idx": 1348,
+        "lane": "p_ph",
+        "abs_residual": "2.132e-09",
+        "xmix": 0.200
+      },
+      "source_default": {
+        "max_idx": 1018,
+        "lane": "n_ph",
+        "abs_residual": "2.150e-09",
+        "xmix": 0.200
+      }
+    },
+    "first_significant_abs_residual_split": {
+      "iteration": 26,
+      "compound_abs_residual": "7.420e-09",
+      "source_default_abs_residual": "2.274e-09"
+    },
+    "first_xmix_split": {
+      "iteration": 28,
+      "compound_xmix": 0.220,
+      "source_default_xmix": 0.200
+    },
+    "interpretation": "The selected residual lane matched through iteration 24. The split appears in the active residual-max lane while the source-default path is in its CPU-tail authority window, so the safe fix is to prevent the unvalidated HFB336 full-resident contract from composing with the HFB556 hybrid tail boundary."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_utilities.f90",
+      "change": "HFB336 is now effective only when HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT is requested and hfb556_coulgauss_tail_cpu_is_enabled() is false. With the CPU-tail boundary active it fail-closes to the validated HFB558/HFB556 hybrid path."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "change": "The HFB336 policy note now states that the compound full-resident probe fail-closes while the HFB556 CPU-tail boundary is active."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "change": "Added policy coverage for the HFB879 HFB336 plus HFB556 fail-closed guard."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB879_TAIL_GUARD_REBUILD wall=%E maxrss=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall": "1:12.85",
+      "maxrss_kb": 673480,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    "tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb879_hfb336_compound_fails_closed_with_cpu_tail_boundary tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb495_icoum4_final_packet_uses_existing_compact_gate tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_final_no_mixing_keeps_brin_device_owned_for_canonical_projection",
+        "result": "3 passed"
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB879_POLICY_FULL wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "234 passed",
+        "wall": "0:02.40",
+        "maxrss_kb": 26472
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "runtime": [
+      {
+        "name": "hfb336_request_with_default_tail_after_guard",
+        "command": "/usr/bin/time -f 'HFB879_TAIL_GUARD_HFB336_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb879_tail_guard_hfb336_default_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "run_dir": "audit_runs/hfb879_tail_guard_hfb336_default_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 9.5,
+        "wall": "0:08.73",
+        "maxrss_kb": 376132,
+        "energy_diff": 0.0,
+        "final_observable_diff": "1.000000e-06",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 84.0,
+        "gpu_max_mem_mib": 3731,
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.035,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:0.9MiB/19x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.9MiB/19x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ]
+      },
+      {
+        "name": "hfb336_full_resident_tail_disabled_after_guard",
+        "command": "/usr/bin/time -f 'HFB879_TAIL_GUARD_HFB336_FULL wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb879_tail_guard_hfb336_full_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=-1",
+        "run_dir": "audit_runs/hfb879_tail_guard_hfb336_full_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "42/45",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 8.3,
+        "wall": "0:09.90",
+        "maxrss_kb": 375760,
+        "energy_diff": 0.0,
+        "final_observable_diff": "9.999999e-07",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 86.2,
+        "gpu_max_mem_mib": 3731,
+        "h2d_mib": 0.017,
+        "d2h_mib": 0.171,
+        "top_transfers": [
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+          "D2H:densit.ro_dj_bulk_with_norm_sums:0.0MiB/1x",
+          "D2H:gamdel.brout_no_mixing:0.0MiB/1x"
+        ]
+      },
+      {
+        "name": "source_default_regression",
+        "command": "/usr/bin/time -f 'HFB879_TAIL_GUARD_DEFAULT_REGRESSION wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb879_tail_guard_default_regression_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb879_tail_guard_default_regression_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 9.4,
+        "wall": "0:08.47",
+        "maxrss_kb": 374076,
+        "energy_diff": 0.0,
+        "final_observable_diff": "1.000000e-06",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 83.3,
+        "gpu_max_mem_mib": 3731,
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.034,
+        "top_transfers": [
+          "D2H:densit.ro_dj_bulk_with_norm_sums:0.9MiB/19x",
+          "H2D:state.field_arrays_d1s_compact_no_pair_bulk:0.9MiB/19x",
+          "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+        ]
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|cuBLAS|NaN|fatal|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|segmentation\" audit_runs/hfb879_tail_guard_hfb336_default_icoum4_20260518 audit_runs/hfb879_tail_guard_hfb336_full_icoum4_20260518 audit_runs/hfb879_tail_guard_default_regression_icoum4_20260518",
+      "result": "no matches"
+    }
+  },
+  "classification": {
+    "accepted_progress": "Source-level correctness guard: HFB336 can no longer accidentally combine its full-resident validation contract with the production HFB556 CPU-tail hybrid and produce wrong/slow row behavior.",
+    "not_promotion": "This does not promote HFB336 full residency. The explicit tail-disabled full-resident path remains default-off and row-tail different at 42/45.",
+    "next_blocker": "The remaining HFB-108 blocker is still the density/local-field/Broyden fixed-point source-authority boundary; HFB879 localizes the first HFB336-vs-source-default controlling split to the residual-max lane at iteration 25."
+  }
+}

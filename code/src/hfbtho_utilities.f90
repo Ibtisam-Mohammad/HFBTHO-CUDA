@@ -5315,11 +5315,22 @@ Contains
   !> Initialize HFB-336 Coulomb-Gaussian compound resident candidate
   !=======================================================================
   Subroutine init_hfb336_coulgauss_icoum4_resident()
+    Logical :: hfb336_requested
+
     If(hfb336_coulgauss_icoum4_resident_initialized) Return
 
-    hfb336_coulgauss_icoum4_resident_enabled = .False.
+    hfb336_requested = .False.
     Call load_rkak_golden_logical_env('HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT', &
-         hfb336_coulgauss_icoum4_resident_enabled)
+         hfb336_requested)
+    hfb336_coulgauss_icoum4_resident_enabled = hfb336_requested .And. &
+         (.Not. hfb556_coulgauss_tail_cpu_is_enabled())
+    If(hfb336_requested .And. (.Not. hfb336_coulgauss_icoum4_resident_enabled)) Then
+       Write(*,'(a)') '[HFB879_HFB336_TAIL_GUARD] ' // &
+            'HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT is ignored while the HFB556 CPU-tail boundary is active.'
+       Write(*,'(a)') '[HFB879_HFB336_TAIL_GUARD] ' // &
+            'Set HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=-1 only for validation-only full-resident probes.'
+       Call Flush(6)
+    End If
     hfb336_coulgauss_icoum4_resident_initialized = .True.
   End Subroutine init_hfb336_coulgauss_icoum4_resident
   !=======================================================================

@@ -443,7 +443,7 @@
     {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
-      "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."
+      "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together. It now fail-closes while the HFB556 CPU-tail boundary is active; set HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=-1 only for validation-only full-resident probes. HFB-311 alone remains rejected-no-go."
     },
     {
       "pattern": "^HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET$",

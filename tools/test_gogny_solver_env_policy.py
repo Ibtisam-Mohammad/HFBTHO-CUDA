@@ -1435,6 +1435,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cpu_rkak_reference_needed = .False.", hfbdiag)
         self.assertIn("small_icoum4_direct_rkak_metadata) .And. finite_range", hfbdiag)
 
+    def test_hfb879_hfb336_compound_fails_closed_with_cpu_tail_boundary(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_notes = {
+            entry["note"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT")
+        }
+        self.assertIn("hfb336_requested", utilities)
+        self.assertIn(
+            "hfb336_coulgauss_icoum4_resident_enabled = hfb336_requested .And. &",
+            utilities,
+        )
+        self.assertIn("(.Not. hfb556_coulgauss_tail_cpu_is_enabled())", utilities)
+        self.assertIn("[HFB879_HFB336_TAIL_GUARD]", utilities)
+        self.assertTrue(any("fail-closes while the HFB556 CPU-tail boundary is active" in note for note in policy_notes))
+
     def test_hfb509_icoum4_rkak_cpu_arith_probe_is_opt_in(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

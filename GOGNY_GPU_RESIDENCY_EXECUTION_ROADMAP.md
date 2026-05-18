@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 04:25 UTC
+Last updated: 2026-05-18 03:36 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,33 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest source-level guard: HFB-879 prevents the default-off HFB336
+`icou=-4` full-resident compound probe from silently composing with the
+source-default HFB556 CPU-tail hybrid boundary. New HFB395/HFB371 traces fill
+the missing iterations `21-34`: the HFB336 full-resident and source-default
+paths keep the same residual-max lane through iteration 24, first split in the
+controlling max lane at iteration 25 (`p_ph idx=1348` versus `n_ph idx=1018`),
+become numerically significant by iteration 26, and alter `xmix` by iteration
+28. That localizes the row-tail difference to the active fixed-point
+source-authority boundary, not final canonical reporting or same-input Broyden
+algebra.
+
+The source fix makes `HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1` effective
+only when the HFB556 CPU-tail boundary is disabled; with the normal HFB556
+boundary active it fail-closes to the validated HFB558/HFB556 hybrid path.
+This repairs a bad mixed-ownership control: before the guard, HFB336 with the
+default tail boundary produced `105/45` rows with no useful transfer gain
+(`H2D/D2H=0.969/1.068 MiB`), and an explicit tail-25 probe timed out at
+300.1s. After the guard, the same HFB336 request returns to `45/45`
+near-threshold-tail rows, energy diff `0`, final-observable diff `1.0e-6`,
+sustained GPU, and `H2D/D2H=1.010/1.035 MiB`; the explicit validation-only
+full-resident probe with `TAIL_CPU_START=-1` remains available at `42/45` and
+`0.017/0.171 MiB`. This is a correctness/safety guard, not HFB-108 promotion.
+Validation: fresh GPU rebuild `1:12.85`, focused policy `3/3`, full policy
+`234/234`, `git diff --check`, three Cr50 D1S `icou=-4` runtime probes, and
+clean CUDA/cuSOLVER/cuBLAS/NaN/fatal/STOP/GPU_WARN marker scan. Evidence:
+`metadata/hfb879_hfb336_tail_guard.json`.
 
 Latest source-level correctness/residency repair: HFB-878 guards bare HFB336
 `icou=-4` compound residency away from unsafe final-canonical packet ownership.
