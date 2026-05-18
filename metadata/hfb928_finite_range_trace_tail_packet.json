@@ -1,0 +1,115 @@
+{
+  "id": "HFB-928",
+  "title": "Fuse finite-range trace tails into accepted small-D1S expectation packets",
+  "date_utc": "2026-05-18",
+  "classification": "source-level residency/performance progress; exact scalar packet fusion",
+  "summary": "The accepted small-D1S resident expectation path now appends optional Gogny finite-range trace tails to the existing fused expectation D2H packets. Mode 1 appends the six finite-range trace scalars for no-Coulomb D1S. Mode 2 appends the twelve finite-range plus Gaussian-Coulomb trace scalars for icou=-4/-5. The scalar definitions are unchanged; only the host synchronization boundary is fused.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Extended both gpu_expect_fused_nocoul_reductions entry points with trace_tail_mode. Mode 1 launches k_gogny_finite_range_trace_packet and mode 2 launches k_gogny_finite_coulomb_trace_packet before the existing fused expectation D2H copy."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "change": "Updated the Fortran C bindings for the shared trace-tail arguments used by deferred-normalization and non-deferred fused expectation packets."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Selects trace tail mode from the same resident small-D1S force/field guards, syncs rk/ak once if required, consumes the fused tail scalars, and skips the later standalone finite-range or finite+Coulomb trace D2H call when the packet already supplied them."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "git diff --check && /usr/bin/time -f 'BUILD_GPU_HFB928 wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_time": "1:24.25",
+      "maxrss_kb": 679636,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "unit_tests": [
+      {
+        "command": "/usr/bin/time -f 'UNIT_POLICY_HFB928 wall=%E maxrss=%M' python3 tools/test_gogny_solver_env_policy.py",
+        "result": "passed",
+        "tests": 237,
+        "wall_time": "0:03.96",
+        "maxrss_kb": 41048
+      },
+      {
+        "command": "/usr/bin/time -f 'UNIT_REGISTRY_HFB928 wall=%E maxrss=%M' python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py",
+        "result": "passed",
+        "tests": 6,
+        "wall_time": "0:03.63",
+        "maxrss_kb": 22272
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb928_nocoul_trace_tail",
+        "reference_root": "audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny",
+        "result": "passed",
+        "wall_time": "0:14.10",
+        "maxrss_kb": 367840,
+        "energy": -542.724908,
+        "energy_diff": 0.0,
+        "final_observable_diff": 3.18779e-8,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805,
+        "transfer_time_sec": 0.499052,
+        "transfer_change": "standalone gogny.trace_finite_range_packet reduced from 61 calls to 1; fused expect.full_deferred_norm_finite_range_packet appears 31 times and expect.full_reductions_finite_range_packet appears 29 times"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb928_icoum4_trace_tail",
+        "reference_root": "audit_runs/hfb927_icoum4_cpu_ref/cpu-gogny",
+        "result": "passed",
+        "wall_time": "0:10.96",
+        "maxrss_kb": 374528,
+        "energy": -441.183151,
+        "energy_diff": 0.0,
+        "final_observable_diff": 1.0e-6,
+        "rows": "45/45",
+        "gpu_shape": "sustained",
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.046,
+        "transfer_time_sec": 0.368793,
+        "transfer_change": "standalone gogny.trace_finite_coulomb_packet reduced from 21 calls to 1; fused expect.full_reductions_finite_coulomb_packet appears 20 times"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m5",
+        "mode": "gpu-audit",
+        "output_root": "audit_runs/hfb928_icoum5_trace_tail",
+        "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+        "result": "passed",
+        "wall_time": "0:07.76",
+        "maxrss_kb": 377112,
+        "energy": -440.494273,
+        "energy_diff": 0.0,
+        "final_observable_diff": 8.98126e-12,
+        "rows": "29/29",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.081,
+        "transfer_time_sec": 0.316131,
+        "transfer_change": "no regression from HFB-927; standalone gogny.trace_finite_coulomb_packet remains at 1 setup/final call and iterative deferred packets remain fused"
+      }
+    ]
+  },
+  "physics_assessment": [
+    "This is a physically exact synchronization fusion: the same gamma/delta/Coulomb trace contractions are computed on device and copied through an already-required expectation packet.",
+    "No density, pairing tensor, finite-range field, Coulomb Gaussian field, Broyden, diagonalization, row-selection, or termination arithmetic is changed.",
+    "The no-Coulomb Cr50 D1S path remains strict-row identical against the current CPU reference at 62/62 with unchanged energy and final observables.",
+    "The icou=-4 and icou=-5 Coulomb-Gaussian paths remain baseline-clean for the tested Cr50 D1S cases.",
+    "This does not resolve the publication blocker: the accepted no-Coulomb path still performs the repeated CPU-authoritative density/field transaction, and HFB-885 full-device field ownership remains a near-threshold strict-row blocker."
+  ],
+  "next_targets": [
+    "Attack HFB-823 ALambda packet latency next because it is now one of the most frequent small D2H synchronization sources after expectation packet fusion.",
+    "For true full residency, focus on trajectory-equivalent replacement of the CPU tUr0/tUr1 compact local-field source boundary, including residual/Broyden/termination equivalence around the sensitive iteration-29 to iteration-31 window.",
+    "Do not promote the HFB-885 full-device no-Coulomb field path without either strict-row equivalence or a separately approved near-threshold-tail publication policy."
+  ]
+}

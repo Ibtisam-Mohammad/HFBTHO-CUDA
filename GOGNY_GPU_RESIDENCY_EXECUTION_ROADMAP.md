@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 12:53 UTC
+Last updated: 2026-05-18 14:08 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest default-safe performance cleanup: HFB-928 fuses finite-range trace tails
+into the accepted small-D1S expectation packets. The no-Coulomb path now
+appends the six finite-range trace scalars to the fused deferred/non-deferred
+expect packets, reducing iterative `gogny.trace_finite_range_packet` calls from
+61 to 1 for Cr50 D1S no-Coulomb while preserving `62/62` rows,
+`energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`. The
+Gaussian-Coulomb `icou=-4` path extends the same mechanism to the 12-scalar
+finite+Coulomb tail, reducing standalone `gogny.trace_finite_coulomb_packet`
+from 21 to 1 while preserving `45/45` rows and `energy=-441.183151`; `icou=-5`
+remains exact at `29/29`, `energy=-440.494273`, and `H2D/D2H=0.003/0.081 MiB`.
+This is exact synchronization-count cleanup, not HFB-108 promotion: the
+dominant accepted-path blocker remains the repeated CPU-authoritative
+density/field transaction, and HFB-885 full-device field ownership remains
+unpromoted. Evidence: `metadata/hfb928_finite_range_trace_tail_packet.json`.
 
 Latest default-safe performance cleanup: HFB-922 moves immutable expectation
 constant packets into setup-time residency for the accepted small-D1S paths.

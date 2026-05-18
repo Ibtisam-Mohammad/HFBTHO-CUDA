@@ -10,6 +10,19 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest default-safe performance cleanup: HFB-928 fuses finite-range trace tails
+into the accepted small-D1S expectation packets. Cr50 D1S no-Coulomb remains
+`62/62`, `energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`,
+while iterative standalone `gogny.trace_finite_range_packet` calls drop from
+61 to 1. Cr50 D1S `icou=-4` remains `45/45`, `energy=-441.183151`, sustained
+GPU, and `H2D/D2H=1.010/1.046 MiB`, while standalone
+`gogny.trace_finite_coulomb_packet` drops from 21 to 1. Cr50 D1S `icou=-5`
+remains exact at `29/29`, `energy=-440.494273`, and `H2D/D2H=0.003/0.081 MiB`.
+This is exact synchronization-count cleanup, not HFB-108 promotion; the
+dominant accepted-path blocker is still the repeated CPU-authoritative
+density/field transaction. Evidence:
+`metadata/hfb928_finite_range_trace_tail_packet.json`.
+
 Latest default-safe performance cleanup: HFB-922 moves immutable expectation
 constant packets into setup-time residency for the accepted small-D1S paths.
 The 19-value local EDF scalar packet and 9-value multipole `q_units` packet are

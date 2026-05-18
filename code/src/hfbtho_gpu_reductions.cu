@@ -5716,6 +5716,15 @@ extern "C" {
                                             const double* h_local_scalars,
                                             double cdrho0, double cdrho1, double sigma,
                                             const double* h_q_units,
+                                            int trace_tail_mode,
+                                            int nb, int nbx, int ndx,
+                                            int do_coul_dir, int do_coul_exc,
+                                            int* d_id,
+                                            double* d_gamma_dir, double* d_gamma_exc,
+                                            double* d_delta_dir,
+                                            double* d_coul_g_dir, double* d_coul_g_exc,
+                                            double* d_coul_d_dir,
+                                            double* d_rk, double* d_ak,
                                             double* out_vals, int* status) {
         if (status != nullptr) *status = 0;
         if (out_vals == nullptr || status == nullptr) return;
@@ -5726,6 +5735,19 @@ extern "C" {
             d_fl == nullptr || d_ext0 == nullptr || d_ext1 == nullptr ||
             h_local_scalars == nullptr || h_q_units == nullptr) {
             *status = -1;
+            return;
+        }
+        const bool append_trace = (trace_tail_mode != 0);
+        if (trace_tail_mode < 0 || trace_tail_mode > 2 ||
+            (append_trace &&
+             (nb <= 0 || nbx < 0 || ndx <= 0 || d_id == nullptr ||
+              d_gamma_dir == nullptr || d_gamma_exc == nullptr ||
+              d_delta_dir == nullptr || d_rk == nullptr || d_ak == nullptr)) ||
+            (trace_tail_mode == 2 &&
+             (d_coul_d_dir == nullptr ||
+              (do_coul_dir != 0 && d_coul_g_dir == nullptr) ||
+              (do_coul_exc != 0 && d_coul_g_exc == nullptr)))) {
+            *status = -11;
             return;
         }
 
@@ -5739,7 +5761,8 @@ extern "C" {
         const int ro_count = 3;
         const int multipole_count = 2 * (lambda_max + 1);
         const int reduction_count = basic_count + local_count + ro_count + multipole_count;
-        const int packet_count = reduction_count;
+        const int trace_count = (trace_tail_mode == 2) ? 12 : ((trace_tail_mode == 1) ? 6 : 0);
+        const int packet_count = reduction_count + trace_count;
         const size_t basic_offset = 0;
         const size_t local_offset = basic_offset + (size_t)basic_count * (size_t)blocks;
         const size_t ro_offset = local_offset + (size_t)local_count * (size_t)blocks;
@@ -5837,6 +5860,34 @@ extern "C" {
         }
 
         double* d_packet = d_out + packet_offset;
+        if (append_trace) {
+            double* d_trace_tail = d_packet + reduction_count;
+            cudaError_t memset_err = cudaMemset(d_trace_tail, 0, (size_t)trace_count * sizeof(double));
+            if (memset_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul trace tail memset failed: %s\n",
+                        cudaGetErrorString(memset_err));
+                *status = -12;
+                return;
+            }
+            if (trace_tail_mode == 1) {
+                k_gogny_finite_range_trace_packet<<<nb, 128, 6 * 128 * sizeof(double)>>>(
+                    nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
+                    d_rk, d_ak, d_trace_tail);
+            } else {
+                k_gogny_finite_coulomb_trace_packet<<<nb, 128, 12 * 128 * sizeof(double)>>>(
+                    nb, nbx, ndx, do_coul_dir, do_coul_exc, d_id, d_gamma_dir,
+                    d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc,
+                    d_coul_d_dir, d_rk, d_ak, d_trace_tail);
+            }
+            launch_err = cudaGetLastError();
+            if (launch_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul trace tail launch failed: %s\n",
+                        cudaGetErrorString(launch_err));
+                *status = -13;
+                return;
+            }
+        }
+
         double* h_out = gpu_expect_host_out_buffer((size_t)packet_count);
         double* copy_target = (h_out != nullptr) ? h_out : out_vals;
         const size_t out_bytes = (size_t)packet_count * sizeof(double);
@@ -5851,7 +5902,10 @@ extern "C" {
         if (h_out != nullptr) {
             memcpy(out_vals, h_out, out_bytes);
         }
-        gpu_transfer_audit_print_c("D2H", "expect.full_reductions_packet",
+        gpu_transfer_audit_print_c("D2H",
+                                   (trace_tail_mode == 2) ? "expect.full_reductions_finite_coulomb_packet" :
+                                   ((trace_tail_mode == 1) ? "expect.full_reductions_finite_range_packet" :
+                                    "expect.full_reductions_packet"),
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
     }
 
@@ -5865,7 +5919,7 @@ extern "C" {
                                                                const double* h_local_scalars,
                                                                double cdrho0, double cdrho1, double sigma,
                                                                const double* h_q_units,
-                                                               int append_finite_coulomb_trace,
+                                                               int trace_tail_mode,
                                                                int nb, int nbx, int ndx,
                                                                int do_coul_dir, int do_coul_exc,
                                                                int* d_id,
@@ -5893,14 +5947,16 @@ extern "C" {
             density_norm_sums_deferred_valid = false;
             return;
         }
-        const bool append_trace = (append_finite_coulomb_trace != 0);
-        if (append_trace &&
-            (nb <= 0 || nbx < 0 || ndx <= 0 || d_id == nullptr ||
-             d_gamma_dir == nullptr || d_gamma_exc == nullptr ||
-             d_delta_dir == nullptr || d_coul_d_dir == nullptr ||
-             d_rk == nullptr || d_ak == nullptr ||
-             (do_coul_dir != 0 && d_coul_g_dir == nullptr) ||
-             (do_coul_exc != 0 && d_coul_g_exc == nullptr))) {
+        const bool append_trace = (trace_tail_mode != 0);
+        if (trace_tail_mode < 0 || trace_tail_mode > 2 ||
+            (append_trace &&
+             (nb <= 0 || nbx < 0 || ndx <= 0 || d_id == nullptr ||
+              d_gamma_dir == nullptr || d_gamma_exc == nullptr ||
+              d_delta_dir == nullptr || d_rk == nullptr || d_ak == nullptr)) ||
+            (trace_tail_mode == 2 &&
+             (d_coul_d_dir == nullptr ||
+              (do_coul_dir != 0 && d_coul_g_dir == nullptr) ||
+              (do_coul_exc != 0 && d_coul_g_exc == nullptr)))) {
             *status = -11;
             density_norm_sums_deferred_blocks = 0;
             density_norm_sums_deferred_valid = false;
@@ -5917,7 +5973,7 @@ extern "C" {
         const int ro_count = 3;
         const int multipole_count = 2 * (lambda_max + 1);
         const int reduction_count = basic_count + local_count + ro_count + multipole_count;
-        const int trace_count = append_trace ? 12 : 0;
+        const int trace_count = (trace_tail_mode == 2) ? 12 : ((trace_tail_mode == 1) ? 6 : 0);
         const int packet_count = reduction_count + 4 + trace_count;
         const size_t basic_offset = 0;
         const size_t local_offset = basic_offset + (size_t)basic_count * (size_t)blocks;
@@ -6046,20 +6102,26 @@ extern "C" {
             double* d_trace_tail = d_packet + reduction_count + 4;
             cudaError_t memset_err = cudaMemset(d_trace_tail, 0, (size_t)trace_count * sizeof(double));
             if (memset_err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul finite+Coulomb trace tail memset failed: %s\n",
+                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul deferred trace tail memset failed: %s\n",
                         cudaGetErrorString(memset_err));
                 *status = -12;
                 density_norm_sums_deferred_blocks = 0;
                 density_norm_sums_deferred_valid = false;
                 return;
             }
-            k_gogny_finite_coulomb_trace_packet<<<nb, 128, 12 * 128 * sizeof(double)>>>(
-                nb, nbx, ndx, do_coul_dir, do_coul_exc, d_id, d_gamma_dir,
-                d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc,
-                d_coul_d_dir, d_rk, d_ak, d_trace_tail);
+            if (trace_tail_mode == 1) {
+                k_gogny_finite_range_trace_packet<<<nb, 128, 6 * 128 * sizeof(double)>>>(
+                    nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
+                    d_rk, d_ak, d_trace_tail);
+            } else {
+                k_gogny_finite_coulomb_trace_packet<<<nb, 128, 12 * 128 * sizeof(double)>>>(
+                    nb, nbx, ndx, do_coul_dir, do_coul_exc, d_id, d_gamma_dir,
+                    d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc,
+                    d_coul_d_dir, d_rk, d_ak, d_trace_tail);
+            }
             launch_err = cudaGetLastError();
             if (launch_err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul finite+Coulomb trace tail launch failed: %s\n",
+                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul deferred trace tail launch failed: %s\n",
                         cudaGetErrorString(launch_err));
                 *status = -13;
                 density_norm_sums_deferred_blocks = 0;
@@ -6085,8 +6147,9 @@ extern "C" {
             memcpy(out_vals, h_out, out_bytes);
         }
         gpu_transfer_audit_print_c("D2H",
-                                   append_trace ? "expect.full_deferred_norm_finite_coulomb_packet"
-                                                : "expect.full_deferred_norm_packet",
+                                   (trace_tail_mode == 2) ? "expect.full_deferred_norm_finite_coulomb_packet" :
+                                   ((trace_tail_mode == 1) ? "expect.full_deferred_norm_finite_range_packet" :
+                                    "expect.full_deferred_norm_packet"),
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
