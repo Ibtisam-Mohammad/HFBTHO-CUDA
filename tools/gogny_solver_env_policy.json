@@ -231,6 +231,11 @@
       "note": "HFB-858 source-default small-D1S icou=-4 tail-only Broyden device-gamma inside the accepted HFB-581/HFB-596 tail window; env=0 restores the CPU gamma beta/work packet. Global HFB-691 device gamma remains rejected outside this guarded tail."
     },
     {
+      "pattern": "^HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA$",
+      "status": "promoted-guarded-d1s-limited",
+      "note": "HFB-862 source-default small-D1S icou=-4 Broyden device-gamma for the single HFB-827 residual-tail predecessor packet only; env=0 restores the HFB-858 tail-only boundary."
+    },
+    {
       "pattern": "^HFBTHO_HFB568_ICOUM4_FINAL_BRIN_D2D$",
       "status": "validation-opt-in",
       "note": "HFB-568 D1S icou=-4 final no-mixing brout-to-brin device handoff probe; requires the validated HFB-560/561/562 final-packet chain so final canonical reporting does not depend on a refreshed host brin mirror."

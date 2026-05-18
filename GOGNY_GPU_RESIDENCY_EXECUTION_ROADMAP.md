@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 00:05 UTC
+Last updated: 2026-05-18 00:13 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-861 closes the remaining
+Latest D1S source-level update: HFB-862 promotes a guarded `icou=-4`
+pre-tail Broyden device-gamma packet cleanup for the single HFB-827
+residual-tail predecessor packet. The new
+`HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA` switch is source-default
+with env=0 opt-out, requires the existing HFB-827 pre-tail ro-only/spin-device
+predicate, composes with HFB-858, and keeps the same zero-temperature even-even
+D1S Coulomb-Gaussian no-WEL/no-blocking/no-projection/no-constraints guard.
+Validation: full policy passes `231/231`, GPU rebuild passes in `0:57.28` with
+max RSS `669736 KB`, validation/registry/planner hygiene passes `43/43`, JSON
+policy validates, and `git diff --check` is clean. Cr50 D1S `icou=-4` remains
+`45/45` with energy diff `0`, final-observable diff `1.0e-6`, sustained GPU,
+and `H2D/D2H=1.014/1.038 MiB`; the HFB-862 opt-out control remains `45/45`
+but restores `D2H:broyden.beta_work_dot_packet` from default `29x/0.007 MiB`
+to `30x/0.007 MiB`. Pb208 exact Coulomb remains exact at `39/39` with energy
+diff `0`, final-observable diff `9.094947e-12`, sustained GPU, and
+`H2D/D2H=1.248/1.202 MiB`, also with `broyden.beta_work_dot_packet=29x`.
+Runtime fatal/CUDA/cuSOLVER/NaN scans are clean. This is real but tiny Broyden
+packet residency progress; HFB-108 remains blocked because the dominant
+`D2H:densit.ro_dj_bulk_with_norm_sums` and
+`H2D:state.field_arrays_d1s_compact_no_pair_bulk` boundary is still
+`19x/0.928 MiB` each. Evidence:
+`metadata/hfb862_icoum4_pretail_broyden_device_gamma.json`.
+
+Previous D1S source-level update: HFB-861 closes the remaining
 `HFBTHO_FORCE_CPU_DENSIT=1` ownership leak in the later `gamdel` feedback
 stage. The earlier HFB-860 guard blocked source-default GPU field launch, but
 the large-D1S no-Coulomb `gamdel` source-default predicate, the thermal Gogny

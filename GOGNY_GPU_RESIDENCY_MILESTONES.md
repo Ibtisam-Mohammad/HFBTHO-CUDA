@@ -10,7 +10,22 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest D1S source-level update: HFB-861 extends the HFB-860 force-CPU safety
+Latest D1S source-level update: HFB-862 promotes a guarded `icou=-4` pre-tail
+Broyden device-gamma cleanup for the single HFB-827 residual-tail predecessor
+packet. The new `HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA` switch is
+source-default with env=0 opt-out, requires HFB-827, composes with HFB-858, and
+keeps the standard zero-temperature even-even D1S Coulomb-Gaussian exclusions.
+Validation passes: full policy `231/231`, rebuild `0:57.28`, hygiene `43/43`,
+JSON policy, `git diff --check`, and clean runtime fatal/CUDA/cuSOLVER/NaN
+scan. Cr50 D1S `icou=-4` remains `45/45` with `H2D/D2H=1.014/1.038 MiB`; the
+HFB-862 opt-out restores `D2H:broyden.beta_work_dot_packet` from `29x` to
+`30x`. Pb208 exact Coulomb remains exact `39/39` with
+`H2D/D2H=1.248/1.202 MiB` and `broyden.beta_work_dot_packet=29x`. This is real
+but tiny Broyden packet residency progress; HFB-108 remains blocked by the
+unchanged repeated density/field boundary. Evidence:
+`metadata/hfb862_icoum4_pretail_broyden_device_gamma.json`.
+
+Previous D1S source-level update: HFB-861 extends the HFB-860 force-CPU safety
 repair into the later `gamdel` feedback stage. The large-D1S no-Coulomb
 `gamdel` source-default predicate, thermal Gogny device-residency predicate,
 and final `allow_gogny_gpu_broyden` gate now reject

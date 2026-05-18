@@ -394,6 +394,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("icoum4_tail_broyden_device_gamma_active", solver)
         self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
 
+    def test_hfb862_icoum4_pretail_device_gamma_is_hfb827_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA")
+        }
+
+        self.assertIn("hfb862_icoum4_pretail_broyden_device_gamma_enabled = .True.", utilities)
+        self.assertIn("HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA", utilities)
+        self.assertIn("hfb862_icoum4_pretail_broyden_device_gamma_is_enabled()", solver)
+        self.assertIn("icoum4_pretail_broyden_device_gamma_active", solver)
+        self.assertIn("hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .And. &", solver)
+        self.assertIn("hfb858_icoum4_tail_broyden_device_gamma_is_enabled() .And. &", solver)
+        self.assertIn("iiter + 1_ipr >= hfb858_icoum4_tail_broyden_device_gamma_start_iter()", solver)
+        self.assertEqual(policy_statuses, {"promoted-guarded-d1s-limited"})
+
     def test_hfb568_icoum4_final_brin_d2d_requires_full_packet_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

@@ -363,6 +363,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb858_icoum4_tail_broyden_device_gamma_initialized = .False.
   Logical, Save :: hfb858_icoum4_tail_broyden_device_gamma_enabled = .True.
   Integer(ipr), Save :: hfb858_icoum4_tail_broyden_device_gamma_start = 32
+  Logical, Save :: hfb862_icoum4_pretail_broyden_device_gamma_initialized = .False.
+  Logical, Save :: hfb862_icoum4_pretail_broyden_device_gamma_enabled = .True.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3767,6 +3769,26 @@ Contains
     hfb858_icoum4_tail_broyden_device_gamma_start_iter = &
          hfb858_icoum4_tail_broyden_device_gamma_start
   End Function hfb858_icoum4_tail_broyden_device_gamma_start_iter
+  !=======================================================================
+  !> Initialize source-default small-D1S icou=-4 pre-tail Broyden device-gamma.
+  !>
+  !> This is only allowed for the already accepted HFB-827 residual-tail
+  !> predecessor packet, and composes with the HFB-858 tail device-gamma gate.
+  !=======================================================================
+  Subroutine init_hfb862_icoum4_pretail_broyden_device_gamma()
+    If(hfb862_icoum4_pretail_broyden_device_gamma_initialized) Return
+
+    hfb862_icoum4_pretail_broyden_device_gamma_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA', &
+         hfb862_icoum4_pretail_broyden_device_gamma_enabled)
+    hfb862_icoum4_pretail_broyden_device_gamma_initialized = .True.
+  End Subroutine init_hfb862_icoum4_pretail_broyden_device_gamma
+  !=======================================================================
+  Logical Function hfb862_icoum4_pretail_broyden_device_gamma_is_enabled()
+    Call init_hfb862_icoum4_pretail_broyden_device_gamma()
+    hfb862_icoum4_pretail_broyden_device_gamma_is_enabled = &
+         hfb862_icoum4_pretail_broyden_device_gamma_enabled
+  End Function hfb862_icoum4_pretail_broyden_device_gamma_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

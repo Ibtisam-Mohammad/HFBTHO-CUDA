@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-862",
+  "title": "Promote icou=-4 pre-tail Broyden device-gamma for the HFB-827 predecessor packet",
+  "created_utc": "2026-05-18T00:13:50Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "f7c3b94579120573a16bc8a214d7a34cdb665cf1",
+  "classification": "accepted guarded packet cleanup; not HFB-108 promotion",
+  "summary": "HFB-862 adds a separate source-default gate that lets the single HFB-827 residual-tail predecessor packet use the HFB-691 device-gamma Broyden context. The gate is restricted to zero-temperature even-even D1S Coulomb-Gaussian icou=-4, requires the existing HFB-827 pre-tail ro-only/spin-device predicate, requires HFB-858 to remain enabled, and preserves all existing no-WEL/no-blocking/no-projection/no-constraints/no-fit/no-collective/no-fission exclusions. It removes one pre-tail beta/work D2H packet without changing the density, local-field, Broyden row policy, xmix policy, or final observable formulas.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Added HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA as a source-default boolean with env=0 opt-out."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Added icoum4_pretail_broyden_device_gamma_active and ORed it into the existing Broyden device-gamma context only when HFB-827 is active and the next iteration is inside the HFB-858 tail start."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Registered the HFB-862 switch as promoted-guarded-d1s-limited."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added structural coverage requiring the HFB-827 pre-tail guard, HFB-858 composition, and policy classification."
+    }
+  ],
+  "validation": {
+    "policy": {
+      "command": "/usr/bin/time -f 'HFB862_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "PASS",
+      "tests": "231/231",
+      "wall": "0:03.08",
+      "maxrss_kb": 26312
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB862_BUILD wall=%E maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "PASS",
+      "wall": "0:57.28",
+      "maxrss_kb": 669736,
+      "executable_sha256": "a06f3a372cac4527323dcb023d3dfdc703a6b7386f2ba606d1417598435302fe"
+    },
+    "hygiene": {
+      "command": "/usr/bin/time -f 'HFB862_HYGIENE wall=%E maxrss=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_env_switch_registry tools.test_gogny_planner_profiles",
+      "result": "PASS",
+      "tests": "43/43",
+      "wall": "0:07.69",
+      "maxrss_kb": 22912
+    },
+    "json_policy": {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "result": "PASS"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"FATAL|CUDA Error|cuSOLVER|NaN|nan|infinity|SIGSEGV|Traceback|STOP|GPU_FATAL|GPU_ERROR|ERROR|Error\" audit_runs/hfb862_cr50_pretail_gamma_default_20260518 audit_runs/hfb862_cr50_pretail_gamma_optout_20260518 audit_runs/hfb862_pb208_pretail_gamma_default_20260518",
+      "result": "no matches"
+    }
+  },
+  "runs": [
+    {
+      "name": "cr50_icoum4_default",
+      "command": "/usr/bin/time -f 'HFB862_CR50_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb862_cr50_pretail_gamma_default_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb862_cr50_pretail_gamma_default_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.0,
+      "wall": "0:10.41",
+      "maxrss_kb": 375756,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0",
+      "energy_diff": 0.0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 93.5,
+      "gpu_mean_util_pct": 67.2,
+      "gpu_max_util_pct": 82,
+      "gpu_memory_mib": {
+        "min": 2782,
+        "max": 3721,
+        "delta": 939
+      },
+      "transfers_mib": {
+        "h2d": 1.014,
+        "d2h": 1.038,
+        "time_sec": 0.274934
+      },
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:19x/0.928 MiB/0.183354 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:19x/0.928 MiB/0.002000 s",
+        "D2H:hfbdiag.small_final_packet_bulk:2x/0.056 MiB",
+        "D2H:broyden.beta_work_dot_packet:29x/0.007 MiB/0.006410 s"
+      ]
+    },
+    {
+      "name": "cr50_icoum4_hfb862_optout",
+      "command": "/usr/bin/time -f 'HFB862_CR50_OPTOUT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb862_cr50_pretail_gamma_optout_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB862_ICOUM4_PRETAIL_BROYDEN_DEVICE_GAMMA=0",
+      "run_dir": "audit_runs/hfb862_cr50_pretail_gamma_optout_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.7,
+      "wall": "0:10.07",
+      "maxrss_kb": 375796,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0",
+      "energy_diff": 0.0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 1.014,
+        "d2h": 1.039,
+        "time_sec": 0.262823
+      },
+      "restored_packet": "D2H:broyden.beta_work_dot_packet:30x/0.007 MiB/0.005437 s"
+    },
+    {
+      "name": "pb208_coul_exact_default",
+      "command": "/usr/bin/time -f 'HFB862_PB208_DEFAULT wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case pb208_coul_exact --mode gpu-audit --reference-root audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny --output-root audit_runs/hfb862_pb208_pretail_gamma_default_20260518 --timeout-sec 600 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb862_pb208_pretail_gamma_default_20260518/gpu-audit/pb208_coul_exact",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.1,
+      "wall": "0:15.91",
+      "maxrss_kb": 490596,
+      "rows": "39/39",
+      "row_status": "exact_rows=39",
+      "energy_diff": 0.0,
+      "final_observable_diff": "9.094947e-12",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 87.5,
+      "gpu_mean_util_pct": 71.6,
+      "gpu_max_util_pct": 98,
+      "gpu_memory_mib": {
+        "min": 2782,
+        "max": 4511,
+        "delta": 1729
+      },
+      "transfers_mib": {
+        "h2d": 1.248,
+        "d2h": 1.202,
+        "time_sec": 0.471136
+      },
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:19x/0.928 MiB/0.366333 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:19x/0.928 MiB/0.000000 s",
+        "D2H:hfbdiag.small_final_packet_bulk:2x/0.233 MiB",
+        "D2H:broyden.beta_work_dot_packet:29x/0.007 MiB/0.009675 s"
+      ]
+    }
+  ],
+  "decision": {
+    "accepted": "Promote HFB-862 as a guarded source-default cleanup because Cr50 and Pb208 preserve the accepted row/final-observable behavior, the HFB-862 opt-out restores exactly one beta/work packet on Cr50, and no fatal/CUDA/cuSOLVER/NaN markers were found.",
+    "packet_delta": "Cr50 D2H broyden.beta_work_dot_packet changes from opt-out 30x/0.007 MiB to default 29x/0.007 MiB; Pb208 default also reports 29x.",
+    "remaining_blocker": "The dominant HFB-108 blocker is unchanged: D2H densit.ro_dj_bulk_with_norm_sums and H2D state.field_arrays_d1s_compact_no_pair_bulk remain 19x/0.928 MiB each on the accepted icou=-4 path."
+  },
+  "negative_claims": [
+    "No full Gogny residency promotion is claimed.",
+    "No HFB-108 publication promotion is claimed.",
+    "This does not change the CPU-authoritative density/local-field boundary.",
+    "This does not validate unrestricted/global HFB-691 device gamma for icou=-4."
+  ]
+}

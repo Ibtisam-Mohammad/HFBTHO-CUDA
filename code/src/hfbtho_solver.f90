@@ -17010,6 +17010,7 @@ Contains
                                  hfb710_small_nocoul_tail_broyden_device_gamma_start_iter, &
                                  hfb858_icoum4_tail_broyden_device_gamma_is_enabled, &
                                  hfb858_icoum4_tail_broyden_device_gamma_start_iter, &
+                                 hfb862_icoum4_pretail_broyden_device_gamma_is_enabled, &
                                  hfb755_force_family_builtin_source_default_is_enabled, &
                                  force_cpu_densit_is_enabled, &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled, &
@@ -17099,6 +17100,7 @@ Contains
     Logical :: icou2_broyden_device_gamma_active
     Logical :: icoum5_broyden_device_gamma_active
     Logical :: icoum4_tail_broyden_device_gamma_active
+    Logical :: icoum4_pretail_broyden_device_gamma_active
     Logical :: small_nocoul_tail_broyden_device_gamma_active
     Logical :: force_family_broyden_device_gamma_active
     Logical :: thermal_broyden_device_gamma_active
@@ -17200,6 +17202,7 @@ Contains
     icou2_broyden_device_gamma_active = .False.
     icoum5_broyden_device_gamma_active = .False.
     icoum4_tail_broyden_device_gamma_active = .False.
+    icoum4_pretail_broyden_device_gamma_active = .False.
     small_nocoul_tail_broyden_device_gamma_active = .False.
     force_family_broyden_device_gamma_active = .False.
     hfb755_force_family_builtin_family_gamdel = .False.
@@ -17343,6 +17346,17 @@ Contains
          (kindhfb >= 0) .And. hfb581_d1s_tail_mirror_none_active(iiter) .And. &
          hfb858_icoum4_tail_broyden_device_gamma_is_enabled() .And. &
          (iiter >= hfb858_icoum4_tail_broyden_device_gamma_start_iter())
+    icoum4_pretail_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature) .And. &
+         hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled() .And. &
+         (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. coulomb_gaussian .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .And. &
+         hfb858_icoum4_tail_broyden_device_gamma_is_enabled() .And. &
+         hfb862_icoum4_pretail_broyden_device_gamma_is_enabled() .And. &
+         (iiter + 1_ipr >= hfb858_icoum4_tail_broyden_device_gamma_start_iter())
     small_nocoul_tail_broyden_device_gamma_active = finite_range .And. (.Not. switch_on_temperature) .And. &
          hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled() .And. &
          (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
@@ -17356,6 +17370,7 @@ Contains
     thermal_broyden_device_gamma_active = thermal_gogny_device_residency_active .Or. &
          large_nocoul_broyden_device_gamma_active .Or. icou2_broyden_device_gamma_active .Or. &
          icoum5_broyden_device_gamma_active .Or. icoum4_tail_broyden_device_gamma_active .Or. &
+         icoum4_pretail_broyden_device_gamma_active .Or. &
          small_nocoul_tail_broyden_device_gamma_active
     compact_d1s_field_sync_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (((coulomb_gaussian .And. (n00 <= 12) .And. (icou == -4 .Or. icou == -5)) .Or. &
