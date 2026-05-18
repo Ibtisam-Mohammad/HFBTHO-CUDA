@@ -1406,7 +1406,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_icoum4_compact_default_chain)", hfbdiag)
         self.assertIn("small_final_nocoul_packet_chain = (icou == 0) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
         self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain", hfbdiag)
-        self.assertIn("(small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &", hfbdiag)
+        self.assertNotIn("(small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &", hfbdiag)
         self.assertIn("small_final_icou2_vanishing_device_chain .Or. &", hfbdiag)
         self.assertIn("hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And.", hfbdiag)
 
@@ -3677,7 +3677,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("device_no_mixing_final_canonical_nocoul_brin", final_refresh)
         self.assertIn("device_no_mixing_final_canonical_icoum4_brin", final_refresh)
         self.assertIn("coulomb_gaussian .And. (icou == -4)", final_refresh)
-        self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled() .Or. &", final_refresh)
+        self.assertNotIn("hfb336_coulgauss_icoum4_resident_is_enabled() .Or. &", final_refresh)
         self.assertIn("hfb568_icoum4_final_brin_d2d_is_enabled() .And. &", final_refresh)
         self.assertIn("hfb560_icoum4_full_final_packet_is_enabled() .And. &", final_refresh)
         self.assertIn("hfb561_icoum4_full_packet_bulk_is_enabled() .And. &", final_refresh)

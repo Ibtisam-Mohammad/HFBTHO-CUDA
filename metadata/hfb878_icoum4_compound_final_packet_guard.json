@@ -1,0 +1,105 @@
+{
+  "id": "HFB-878",
+  "title": "Guard bare HFB336 icou=-4 compound residency away from unsafe final-canonical packet ownership",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "physics_requirement": "The default-off HFB336 compound resident icou=-4 D1S probe may reduce density/field transfers only if final canonical observables, especially Sum canonical e_v*V^2_k, remain publication-equivalent to the CPU baseline.",
+  "problem": {
+    "pre_fix_compound_probe": "audit_runs/hfb878_compound_resident_probe_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+    "symptom": "The compound resident probe removed the dominant hot-loop field and density transfers but changed Sum canonical e_v*V^2_k from CPU -537.439363 to -0.178347, giving overall final-observable diff about 5.373e+02.",
+    "producer": "Bare HFB336 was allowed to select compact-AK final canonical packet ownership and final no-mixing canonical brin D2D even though its final canonical packet contract is not validated. Restoring only gamdel.brout_no_mixing was insufficient; the bad canonical sum persisted, showing the active producer was the final packet selection rather than only stale device brin readiness."
+  },
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "change": "Removed bare hfb336_coulgauss_icoum4_resident_is_enabled() from device_no_mixing_final_canonical_icoum4_brin. icou=-4 final brin D2D now requires the validated HFB568/HFB560/HFB561/HFB562 chain or the existing HFB584 tail-final chain."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "change": "Removed bare small_final_icoum4_device_chain from small final-canonical packet predicates so HFB336 no longer promotes the compact-AK packet mode by itself. Validated source-default/full-packet chains remain available."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated policy coverage to reject bare HFB336 final brin D2D and bare HFB336 compact final-packet admission."
+    }
+  ],
+  "validation": {
+    "policy": {
+      "focused": {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb495_icoum4_final_packet_uses_existing_compact_gate tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_final_no_mixing_keeps_brin_device_owned_for_canonical_projection",
+        "result": "2 tests passed"
+      },
+      "full": {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "233 tests passed in 2.574s"
+      }
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB878_PACKET_GUARD_REBUILD wall=%E maxrss=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "passed",
+      "wall": "1:12.03",
+      "maxrss_kb": 673928,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu(2454): warning #177-D: variable iz_abdc was declared but never referenced"
+      ]
+    },
+    "compound_hfb336_probe": {
+      "command": "/usr/bin/time -f 'HFB878_PACKET_GUARD_COMPOUND_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb878_packet_guard_compound_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START=-1",
+      "run_dir": "audit_runs/hfb878_packet_guard_compound_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_s": 7.7,
+      "wall": "0:09.41",
+      "maxrss_kb": 376112,
+      "energy": -441.183151,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.171,
+      "sum_canonical_ev2_cpu": -537.439363,
+      "sum_canonical_ev2_gpu": -537.439363,
+      "sum_canonical_ev2_abs_diff": 7.023e-09,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "error_scan": "No CUDA/cuSOLVER/cuBLAS/NaN/fatal/STOP/GPU_WARN/GPU_DENSIT_FALLBACK/segmentation markers found.",
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2 calls 0.056 MiB",
+        "D2H densit.ro_dj_bulk_with_norm_sums 1 call 0.049 MiB",
+        "D2H gamdel.brout_no_mixing 1 call 0.041 MiB",
+        "H2D multipole.jx_cache.compact16_packet 1 call 0.014 MiB",
+        "D2H hfb823.qp_static_alambda_zero_temp_sum_al_packet 600 calls 0.009 MiB",
+        "D2H broyden.beta_work_dot_packet 29 calls 0.007 MiB",
+        "D2H expect.basic_deferred_norm_packet 41 calls 0.004 MiB"
+      ]
+    },
+    "source_default_regression": {
+      "command": "/usr/bin/time -f 'HFB878_PACKET_GUARD_DEFAULT_PROBE wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb878_packet_guard_default_icoum4_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb878_packet_guard_default_icoum4_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_s": 9.3,
+      "wall": "0:08.76",
+      "maxrss_kb": 374092,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "gpu_usage": "sustained",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.034,
+      "sum_canonical_ev2_abs_diff": 3.595e-09,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "error_scan": "No CUDA/cuSOLVER/cuBLAS/NaN/fatal/STOP/GPU_WARN/GPU_DENSIT_FALLBACK/segmentation markers found.",
+      "top_transfers": [
+        "D2H densit.ro_dj_bulk_with_norm_sums 19 calls 0.928 MiB",
+        "H2D state.field_arrays_d1s_compact_no_pair_bulk 19 calls 0.928 MiB",
+        "D2H hfbdiag.small_final_packet_bulk 2 calls 0.056 MiB",
+        "H2D gamdel.brin_cpu_mix 1 call 0.041 MiB"
+      ]
+    }
+  },
+  "interpretation": {
+    "accepted_progress": "The default-off HFB336 compound-resident probe no longer corrupts final canonical reporting. It preserves the near-full transfer reduction profile, with only the small final brout publication retained for correctness.",
+    "not_promotion": "This is not HFB-108 publication promotion. The compound probe is still default-off and row-tail different at 42/45, while the source-default path remains the accepted hybrid boundary at 45/45.",
+    "next_blocker": "The remaining HFB-108 blocker is strict row-tail/source-authority behavior, not final canonical sum corruption in the HFB336 compound path."
+  }
+}

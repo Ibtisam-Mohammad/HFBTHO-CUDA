@@ -4992,7 +4992,7 @@ Contains
 			       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 	            finite_range .And. gogny_small_final_force_ok .And. &
-		            (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
+		            (small_final_nocoul_packet_chain .Or. &
 		            small_final_icoum5_compact_ak_packet_chain .Or. &
 		            small_final_icoum4_full_packet_bulk_chain .Or. &
 		            small_final_icoum4_full_noak_packet_bulk_chain .Or. &
@@ -5670,7 +5670,7 @@ Contains
 					                  ((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &
 					                  small_final_icoum5_tiny_full_packet_chain) .And. &
 				                  finite_range .And. gogny_small_final_force_ok .And. &
-				                  (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
+				                  (small_final_nocoul_packet_chain .Or. &
 				                  (small_final_icoum4_compact_default_chain .And. &
 				                  hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 				                  small_final_icoum5_compact_ak_packet_chain) .And. &
@@ -7681,7 +7681,7 @@ Contains
 				               ((nd >= 3) .Or. hfb747_force_family_final_packet_active .Or. &
 				               small_final_icoum5_tiny_full_packet_chain) .And. &
 			               finite_range .And. gogny_small_final_force_ok .And. &
-			               (small_final_nocoul_packet_chain .Or. small_final_icoum4_device_chain .Or. &
+			               (small_final_nocoul_packet_chain .Or. &
 			               (small_final_icoum4_compact_default_chain .And. &
 			               hfb559_icoum4_compact_final_packet_is_enabled()) .Or. small_final_icou2_packet_chain .Or. &
 			               small_final_icoum5_compact_ak_packet_chain) .And. &
@@ -19628,8 +19628,7 @@ Contains
 
        device_no_mixing_final_canonical_icoum4_brin = coulomb_gaussian .And. (icou == -4) .And. &
 	            (n00 <= 12) .And. (.Not. canonical_wavefunctions) .And. &
-	            (hfb336_coulgauss_icoum4_resident_is_enabled() .Or. &
-	            (hfb568_icoum4_final_brin_d2d_is_enabled() .And. &
+	            ((hfb568_icoum4_final_brin_d2d_is_enabled() .And. &
 	            hfb560_icoum4_full_final_packet_is_enabled() .And. &
 	            hfb561_icoum4_full_packet_bulk_is_enabled() .And. &
 	            hfb562_icoum4_vanishing_packet_bulk_is_enabled()) .Or. &
