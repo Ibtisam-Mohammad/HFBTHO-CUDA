@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 14:36 UTC
+Last updated: 2026-05-18 14:46 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest hard-blocker probe: HFB-930 extends the existing validation-only
+`HFBTHO_HFB716_COMPACT_FIELD_RN` arithmetic path to the HFB-919 device-built
+small-D1S no-Coulomb `tUr0/tUr1` packet. Default behavior is unchanged and
+regresses cleanly at `62/62`, `energy=-542.724908`, final-observable diff
+`3.187790e-08`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`. The opt-in
+full-device HFB-919+RN probe cuts transfers to `0.058/0.065 MiB` and improves
+the rejected row trajectory from prior HFB-919 `76/62` to `50/62`, but still
+fails strict rows. A first-iteration-only cutoff recovers `62/62` and removes
+one density/field pair (`30 -> 29`, `H2D/D2H=0.766/0.782 MiB`), but final
+observables sit at the `1e-6` boundary and timing does not improve. Cutoffs 10,
+20, and 29 are rejected (`81/62`, `67/62`, `51/62`). Decision: keep this
+default-off as blocker-localization evidence, not publication promotion.
+Evidence: `metadata/hfb930_tur01_rn_blocker_probe.json`.
 
 Latest default-safe performance cleanup: HFB-929 extends the accepted
 small-D1S no-Coulomb final `expect(lpr=1)` path into the fused

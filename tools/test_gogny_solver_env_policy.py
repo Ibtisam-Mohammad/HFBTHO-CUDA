@@ -1044,12 +1044,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB716_COMPACT_FIELD_RN", field)
         self.assertIn("hfb716_compact_field_rn_enabled_c()", field)
         self.assertIn("k_field_skyrme_rn_probe<<<blocks, threads>>>", field)
+        self.assertIn("k_build_d1s_no_pair_tur01_density_packet<<<blocks, threads>>>", field)
         self.assertIn(
             "int compact_field_rn = (compact_no_pair != 0 && hfb716_compact_field_rn_enabled_c()) ? 1 : 0;",
             field,
         )
+        self.assertIn("int compact_field_rn = hfb716_compact_field_rn_enabled_c() ? 1 : 0;", field)
         self.assertIn("int compact_no_pair, int compact_field_rn,", rn_kernel)
         self.assertIn("if (compact_no_pair && compact_field_rn) {", rn_kernel)
+        self.assertIn("if (compact_field_rn != 0) {", field)
+        self.assertIn("tUr0 = __dadd_rn(tUr0, __dmul_rn(__dmul_rn(2.0, Urhorho_0_0), RHO_0));", field)
         self.assertIn("__dadd_rn", rn_kernel)
         self.assertIn("__dmul_rn", rn_kernel)
         self.assertIn("__ddiv_rn", rn_kernel)

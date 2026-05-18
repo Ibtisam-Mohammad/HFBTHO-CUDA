@@ -10,6 +10,18 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest hard-blocker probe: HFB-930 extends the validation-only HFB-716
+round-to-nearest arithmetic switch to the HFB-919 device-built small-D1S
+no-Coulomb `tUr0/tUr1` packet. Source-default behavior is unchanged and remains
+`62/62`, `energy=-542.724908`, final-observable diff `3.187790e-08`, sustained
+GPU, and `H2D/D2H=0.790/0.805 MiB`. The full-device opt-in improves the
+rejected HFB-919 row trajectory from `76/62` to `50/62` at
+`H2D/D2H=0.058/0.065 MiB`, but strict rows still fail. First-iteration-only
+RN takeover removes one density/field pair (`30 -> 29`) and keeps `62/62`, but
+final observables are at the `1e-6` boundary and wall time does not improve;
+cutoffs 10/20/29 reject at `81/62`, `67/62`, and `51/62`. Keep default-off.
+Evidence: `metadata/hfb930_tur01_rn_blocker_probe.json`.
+
 Latest default-safe performance cleanup: HFB-929 fuses the final small-D1S
 no-Coulomb `expect(lpr=1)` reporting tail into the finite-range
 deferred-normalization packet. Cr50 D1S no-Coulomb remains `62/62`,

@@ -392,7 +392,7 @@ __global__ void k_field_skyrme_rn_probe(
 }
 
 __global__ void k_build_d1s_no_pair_tur01_density_packet(
-    int nghl, const double* d_scalars, const double* d_ro, double* d_packet
+    int nghl, const double* d_scalars, const double* d_ro, double* d_packet, int compact_field_rn
 ) {
     int ihli = blockIdx.x * blockDim.x + threadIdx.x;
     if (ihli >= nghl) return;
@@ -408,16 +408,36 @@ __global__ void k_build_d1s_no_pair_tur01_density_packet(
     double RHO_0 = ro_n + ro_p;
     double RHO_1 = ro_n - ro_p;
     double eps = 2.2204460492503131e-16;
-    double rho0_sigma = pow(RHO_0, sigma);
-    double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;
-    double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;
-    double Urhorho_0_1 = sigma * Cdrho0 * rho0_sigma / (RHO_0 + eps);
-    double Urhorho_1_1 = sigma * Cdrho1 * rho0_sigma / (RHO_0 + eps);
 
     double tUr0 = 0.0;
     double tUr1 = 0.0;
-    tUr0 += 2.0 * Urhorho_0_0 * RHO_0 + Urhorho_0_1 * RHO_0 * RHO_0 + Urhorho_1_1 * RHO_1 * RHO_1;
-    tUr1 += 2.0 * Urhorho_1_0 * RHO_1;
+    if (compact_field_rn != 0) {
+        RHO_0 = __dadd_rn(ro_n, ro_p);
+        RHO_1 = __dadd_rn(ro_n, -ro_p);
+        double rho0_sigma = pow(RHO_0, sigma);
+        double Urhorho_0_0 = __dadd_rn(Crho0, __dmul_rn(Cdrho0, rho0_sigma));
+        double Urhorho_1_0 = __dadd_rn(Crho1, __dmul_rn(Cdrho1, rho0_sigma));
+        double sigma_rho0_sigma = __dmul_rn(sigma, rho0_sigma);
+        double denom = __dadd_rn(RHO_0, eps);
+        double Urhorho_0_1 = __ddiv_rn(__dmul_rn(Cdrho0, sigma_rho0_sigma), denom);
+        double Urhorho_1_1 = __ddiv_rn(__dmul_rn(Cdrho1, sigma_rho0_sigma), denom);
+        double rho0_sq = __dmul_rn(RHO_0, RHO_0);
+        double rho1_sq = __dmul_rn(RHO_1, RHO_1);
+
+        tUr0 = __dadd_rn(tUr0, __dmul_rn(__dmul_rn(2.0, Urhorho_0_0), RHO_0));
+        tUr0 = __dadd_rn(tUr0, __dmul_rn(Urhorho_0_1, rho0_sq));
+        tUr0 = __dadd_rn(tUr0, __dmul_rn(Urhorho_1_1, rho1_sq));
+        tUr1 = __dadd_rn(tUr1, __dmul_rn(__dmul_rn(2.0, Urhorho_1_0), RHO_1));
+    } else {
+        double rho0_sigma = pow(RHO_0, sigma);
+        double Urhorho_0_0 = Crho0 + Cdrho0 * rho0_sigma;
+        double Urhorho_1_0 = Crho1 + Cdrho1 * rho0_sigma;
+        double Urhorho_0_1 = sigma * Cdrho0 * rho0_sigma / (RHO_0 + eps);
+        double Urhorho_1_1 = sigma * Cdrho1 * rho0_sigma / (RHO_0 + eps);
+
+        tUr0 += 2.0 * Urhorho_0_0 * RHO_0 + Urhorho_0_1 * RHO_0 * RHO_0 + Urhorho_1_1 * RHO_1 * RHO_1;
+        tUr1 += 2.0 * Urhorho_1_0 * RHO_1;
+    }
 
     d_packet[ihli] = tUr0;
     d_packet[nghl + ihli] = tUr1;
@@ -430,8 +450,9 @@ extern "C" {
         if (nghl <= 0) return;
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
+        int compact_field_rn = hfb716_compact_field_rn_enabled_c() ? 1 : 0;
         k_build_d1s_no_pair_tur01_density_packet<<<blocks, threads>>>(
-            nghl, d_scalars, d_ro, d_packet
+            nghl, d_scalars, d_ro, d_packet, compact_field_rn
         );
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {

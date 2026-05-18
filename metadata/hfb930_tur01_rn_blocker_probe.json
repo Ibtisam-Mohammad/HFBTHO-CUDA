@@ -1,0 +1,154 @@
+{
+  "id": "HFB-930",
+  "title": "Extend RN arithmetic probe to small-D1S no-Coulomb device tUr0/tUr1 packet",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "eb2167fba934c7820bd6ada3c369fb048228fcf7",
+  "status": "validation_opt_in_not_promoted",
+  "hypothesis": "HFB-919 proved the accepted two-column D1S no-Coulomb tUr0/tUr1 packet can be built on device, but strict rows still changed. The HFB-919 packet producer used ordinary CUDA arithmetic while the HFB-716 round-to-nearest probe only covered the direct compact-field kernel. Extending HFBTHO_HFB716_COMPACT_FIELD_RN to the HFB-919 packet producer might reduce the CPU/GPU source-boundary perturbation enough to recover strict rows.",
+  "implementation": {
+    "files": [
+      "code/src/hfbtho_gpu_field.cu",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "Added a compact_field_rn argument to k_build_d1s_no_pair_tur01_density_packet.",
+      "When HFBTHO_HFB716_COMPACT_FIELD_RN=1, the HFB-919 tUr0/tUr1 packet producer now uses __dadd_rn, __dmul_rn, and __ddiv_rn for the local density-dependent packet arithmetic.",
+      "Default behavior is unchanged because HFBTHO_HFB716_COMPACT_FIELD_RN remains validation-opt-in and HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET remains validation-opt-in.",
+      "Policy coverage now asserts that the existing HFB-716 RN switch covers both the direct compact-field RN probe and the HFB-919 tUr0/tUr1 packet producer."
+    ]
+  },
+  "validation": {
+    "targeted_policy": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb716_compact_field_rn_is_default_off_validation_probe",
+      "result": "passed",
+      "tests": 1
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'POLICY_HFB930 wall=%E maxrss=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "result": "passed",
+      "tests": 237,
+      "wall": "0:02.87",
+      "maxrss_kb": 41336
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU_HFB930_RN wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:20.02",
+      "maxrss_kb": 679108,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu(2454) unused variable iz_abdc"
+      ]
+    },
+    "runs": [
+      {
+        "name": "default_no_coulomb_regression",
+        "run_dir": "audit_runs/hfb930_default_nocoul_regression/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "command": "python3 tools/gpu_serial_run.py --name hfb930_default_nocoul_regression --log-root audit_runs/hfb930_gpu_serial -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb930_default_nocoul_regression --timeout-sec 300 --sample-interval 1 --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny",
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "wall": "0:12.71",
+          "solver_elapsed_sec": 11.7,
+          "energy": -542.724908,
+          "energy_diff_vs_cpu": 0.0,
+          "final_observable_diff_vs_cpu": 3.18779e-08,
+          "rows": "62/62",
+          "row_status": "near_threshold_tail",
+          "gpu_shape": "sustained",
+          "h2d_mib": 0.79,
+          "d2h_mib": 0.805
+        }
+      },
+      {
+        "name": "full_device_tur01_rn",
+        "run_dir": "audit_runs/hfb930_tur01_rn/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [
+          "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+          "HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1",
+          "HFBTHO_HFB716_COMPACT_FIELD_RN=1"
+        ],
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "wall": "0:11.60",
+          "solver_elapsed_sec": 10.0,
+          "energy": -542.724908,
+          "energy_diff_vs_cpu": 0.0,
+          "final_observable_diff_vs_cpu": 9.999999e-07,
+          "rows": "50/62",
+          "row_status": "near_threshold_tail",
+          "gpu_shape": "sustained",
+          "h2d_mib": 0.058,
+          "d2h_mib": 0.065,
+          "interpretation": "RN improves the HFB-919 full-device row count from prior 76/62 to 50/62 and keeps low transfers, but strict rows remain rejected."
+        }
+      },
+      {
+        "name": "cutoff1_tur01_rn",
+        "run_dir": "audit_runs/hfb930_tur01_rn_cutoff1/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "env": [
+          "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1",
+          "HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD_MAX_ITER=1",
+          "HFBTHO_HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET=1",
+          "HFBTHO_HFB716_COMPACT_FIELD_RN=1"
+        ],
+        "result": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "wall": "0:13.55",
+          "solver_elapsed_sec": 11.8,
+          "energy": -542.724908,
+          "energy_diff_vs_cpu": 0.0,
+          "final_observable_diff_vs_cpu": 9.999999e-07,
+          "rows": "62/62",
+          "row_status": "near_threshold_tail",
+          "gpu_shape": "sustained",
+          "h2d_mib": 0.766,
+          "d2h_mib": 0.782,
+          "density_field_packets": "30 -> 29",
+          "interpretation": "First-iteration-only RN device tUr0/tUr1 recovers the accepted row count and removes one density/field transfer pair, but final-observable tolerance is at the 1e-6 boundary and wall time is not improved in this run. It is therefore not promoted."
+        }
+      },
+      {
+        "name": "cutoff10_tur01_rn",
+        "run_dir": "audit_runs/hfb930_tur01_rn_cutoff10/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "result": {
+          "rows": "81/62",
+          "solver_elapsed_sec": 15.2,
+          "h2d_mib": 0.546,
+          "d2h_mib": 0.574,
+          "decision": "rejected"
+        }
+      },
+      {
+        "name": "cutoff20_tur01_rn",
+        "run_dir": "audit_runs/hfb930_tur01_rn_cutoff20/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "result": {
+          "rows": "67/62",
+          "solver_elapsed_sec": 13.4,
+          "h2d_mib": 0.302,
+          "d2h_mib": 0.322,
+          "decision": "rejected"
+        }
+      },
+      {
+        "name": "cutoff29_tur01_rn",
+        "run_dir": "audit_runs/hfb930_tur01_rn_cutoff29/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "result": {
+          "rows": "51/62",
+          "solver_elapsed_sec": 10.1,
+          "h2d_mib": 0.082,
+          "d2h_mib": 0.09,
+          "decision": "rejected"
+        }
+      }
+    ]
+  },
+  "decision": "Keep the RN tUr0/tUr1 packet path default-off as a blocker-localization tool. It gives real evidence that CPU/GPU arithmetic order affects the small-D1S no-Coulomb fixed-point trajectory, but it does not produce a publication-promotable strict-row full-residency path.",
+  "next_steps": [
+    "Do not promote first-iteration RN takeover without broader repeats and a final-observable policy decision.",
+    "For strict publication, the remaining path is a true CPU-source-equivalent local-field producer or acceptance that the near-threshold row tail is physically equivalent.",
+    "Use HFB-930 evidence to avoid spending more time on broad prefix cutoffs: only cutoff1 preserved 62/62, and its speed/final-observable evidence is not strong enough."
+  ]
+}
