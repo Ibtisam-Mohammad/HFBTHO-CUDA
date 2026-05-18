@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 20:16 UTC
+Last updated: 2026-05-18 21:22 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -88,6 +88,21 @@ the small elapsed change is not accepted as residency progress. A large D1S
 `densit.pair_kernel` to `9.743895 s/94x` versus the accepted HFB-942
 `9.571239 s/94x`. Evidence:
 `metadata/hfb946_rejected_large_path_probes.json`.
+
+Rejected HFB-947 residency/performance probes: two further guarded source
+experiments were tested and retained none. A compact phase2 static active-pair
+metadata cache stayed exact at `94/94`, but repeated Sn120 profiles only moved
+phase2 from the HFB-944 baseline `100.421794 s/93x` to `100.271132` and
+`100.347894 s/93x`, while elapsed stayed worse or noise-level (`216.6 s`,
+`215.8 s` versus `215.2 s`). An expectation basic/local/ro fused-core kernel
+also stayed exact on Cr50 and Sn120, but did not reduce expectation wall:
+Sn120 `expect` was `10.289 s/93x` versus baseline `10.265 s/93x`, with
+finite-range packet wait `10.191628 s` versus `10.139582 s`. These results
+confirm the current dominant path is not launch-count cleanup. The next
+accepted large-D1S work should reduce arithmetic/indexing/radial-integral
+traffic inside the accepted compact `k_phase2_gamma`, improve HFBdiag cuSolver
+orchestration, or trace the true ALambda producer before changing it. Evidence:
+`metadata/hfb947_rejected_residency_probes.json`.
 
 Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
 phase2 traversal by source default only inside the existing large even-even

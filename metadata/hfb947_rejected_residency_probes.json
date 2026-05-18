@@ -1,0 +1,162 @@
+{
+  "id": "HFB-947",
+  "title": "Reject metadata-cache and expectation-core fusion probes",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "5e0b919ecde6f48a1679b033b7649059a28ebdf5",
+  "classification": "rejected-large-d1s-residency-performance-probes",
+  "baseline": {
+    "name": "HFB-944 Sn120 large-D1S compact phase2 plus HFBdiag pool source default",
+    "output_root": "audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+    "elapsed_sec": 215.2,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "energy_diff": 0.0,
+    "final_observable_diff": 1.061835e-10,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.018,
+    "d2h_mib": 0.598,
+    "transfer_time_sec": 10.573104,
+    "hfb314_iter_total_wall_sec": 194.974,
+    "hfb314_iter_total_calls": 93,
+    "hfb314_gamdel_gogny_total_wall_sec": 137.314,
+    "hfb314_gamdel_gogny_total_calls": 93,
+    "hfb318_gogny_device_path_sec": 112.638051,
+    "hfb318_gogny_device_path_calls": 93,
+    "hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+    "hfb318_gogny_phase2_gamma_device_calls": 93,
+    "hfb314_hfbdiag_host_submit_sec": 45.201810,
+    "hfb314_hfbdiag_host_submit_calls": 783,
+    "hfb314_expect_driver_wall_sec": 10.265,
+    "hfb314_expect_driver_wall_calls": 93,
+    "dominant_transfer_labels": [
+      "D2H hfbdiag.qp_alambda_zero_temp_reduction_packet 2126x 0.227 MiB 0.142105 s",
+      "D2H hfbdiag.large_final_packet_bulk 2x 0.203 MiB 0.000000 s",
+      "D2H hfbdiag.qp_static_zero_temp_reduction_packet 804x 0.129 MiB 0.060666 s",
+      "D2H expect.full_deferred_norm_finite_range_packet 94x 0.035 MiB 10.139582 s"
+    ],
+    "interpretation": "The largest audited expectation transfer time is dominated by synchronization/dependency wait around finite-range expectation work, not by the small transferred byte count."
+  },
+  "probes": [
+    {
+      "name": "Compact phase2 static active-pair metadata cache",
+      "source_area": "code/src/hfbtho_gpu_kernels.cu",
+      "hypothesis": "Cache compact phase2 active-pair metadata in static device buffers so repeated Sn120 iterations reuse active pair topology instead of reconstructing it.",
+      "runs": [
+        {
+          "label": "first_profile",
+          "output_root": "audit_runs/hfb947_sn120_phase2_meta_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "rows": "94/94",
+          "energy": -1385.166933,
+          "energy_diff": 0.0,
+          "final_observable_diff": 5.795755e-10,
+          "elapsed_sec": 216.6,
+          "h2d_mib": 0.018,
+          "d2h_mib": 0.598,
+          "hfb318_gogny_phase2_gamma_device_sec": 100.271132,
+          "hfb318_gogny_device_path_sec": 112.469351,
+          "hfb314_gamdel_gogny_total_wall_sec": 137.765,
+          "hfb314_hfbdiag_host_submit_sec": 45.095717,
+          "hfb314_expect_driver_wall_sec": 10.391
+        },
+        {
+          "label": "repeat_profile",
+          "output_root": "audit_runs/hfb947_sn120_phase2_meta_repeat/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "rows": "94/94",
+          "energy": -1385.166933,
+          "energy_diff": 0.0,
+          "final_observable_diff": 6.482423e-10,
+          "elapsed_sec": 215.8,
+          "h2d_mib": 0.018,
+          "d2h_mib": 0.598,
+          "hfb318_gogny_phase2_gamma_device_sec": 100.347894,
+          "hfb318_gogny_device_path_sec": 112.582946,
+          "hfb314_gamdel_gogny_total_wall_sec": 137.920,
+          "hfb314_hfbdiag_host_submit_sec": 44.874376,
+          "hfb314_expect_driver_wall_sec": 10.281,
+          "gpu_mean_util_percent": 90.1,
+          "gpu_burst_count": 3
+        }
+      ],
+      "decision": "Rejected. Correctness is preserved, but the phase2 improvement is noise-level and wall time does not improve. The extra metadata loads are not a useful path to Sn120 speedup."
+    },
+    {
+      "name": "Expectation basic/local/ro core fusion",
+      "source_area": "code/src/hfbtho_gpu_reductions.cu",
+      "hypothesis": "Fuse basic expectation, local EDF, and ro-scalar reductions into one guarded core kernel while preserving packet layout and finite-range trace handling.",
+      "runs": [
+        {
+          "label": "cr50_small_guard",
+          "output_root": "audit_runs/hfb947_cr50_expect_core_fusion_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+          "baseline_output_root": "audit_runs/hfb944_cr50_small_pool_default_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "rows": "62/62",
+          "energy": -542.724908,
+          "energy_diff": 0.0,
+          "final_observable_diff": 0.0,
+          "elapsed_sec": 13.3,
+          "baseline_elapsed_sec": 11.7,
+          "hfb314_expect_driver_wall_sec": 0.448,
+          "baseline_hfb314_expect_driver_wall_sec": 0.447,
+          "deferred_finite_range_packet_sec": 0.307088,
+          "baseline_deferred_finite_range_packet_sec": 0.310421,
+          "hfb314_hfbdiag_host_submit_sec": 6.114049,
+          "baseline_hfb314_hfbdiag_host_submit_sec": 5.924898,
+          "h2d_mib": 0.790,
+          "d2h_mib": 0.805
+        },
+        {
+          "label": "sn120_large_profile",
+          "output_root": "audit_runs/hfb947_sn120_expect_core_fusion_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+          "baseline_output_root": "audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "rows": "94/94",
+          "energy": -1385.166933,
+          "energy_diff": 0.0,
+          "final_observable_diff": 1.161879e-10,
+          "elapsed_sec": 215.8,
+          "baseline_elapsed_sec": 215.2,
+          "h2d_mib": 0.018,
+          "d2h_mib": 0.598,
+          "hfb314_expect_driver_wall_sec": 10.289,
+          "baseline_hfb314_expect_driver_wall_sec": 10.265,
+          "deferred_finite_range_packet_sec": 10.191628,
+          "baseline_deferred_finite_range_packet_sec": 10.139582,
+          "hfb318_gogny_phase2_gamma_device_sec": 100.367574,
+          "baseline_hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+          "hfb314_hfbdiag_host_submit_sec": 45.341738,
+          "baseline_hfb314_hfbdiag_host_submit_sec": 45.201810,
+          "gpu_shape": "sustained",
+          "gpu_mean_util_percent": 90.2,
+          "gpu_burst_count": 3
+        }
+      ],
+      "decision": "Rejected. The fused core is numerically safe, but it does not reduce the expectation wall time on either guard or large run. Register/shared-memory pressure and unchanged finite-range dependency wait offset any launch-count benefit."
+    }
+  ],
+  "source_state": {
+    "accepted_source_changes": false,
+    "reverted_experimental_changes": [
+      "No compact phase2 static active-pair metadata cache retained.",
+      "No expectation basic/local/ro fused-core kernel retained."
+    ]
+  },
+  "physics_assessment": [
+    "Both probes preserve the HFB fixed-point trajectory and final observables within the accepted audit tolerance.",
+    "Neither probe changes finite-range Gogny physics, pairing, Coulomb state, Broyden input, HFBdiag eigensolver choice, or quasiparticle formulas.",
+    "The correct conclusion is performance rejection, not physics rejection."
+  ],
+  "next_recommended_work": [
+    "Stop pursuing launch packing, branch-only phase2 specialization, metadata-only phase2 caching, and basic/local/ro expectation fusion for large Sn120 D1S speedup.",
+    "The next phase2 target must reduce repeated arithmetic, radial-index lookup, or radial-integral access inside k_phase2_gamma while preserving the accepted compact active-pair traversal.",
+    "The HFBdiag path still exposes roughly 45 s of host-submit time over 783 calls; further work should inspect cuSolver orchestration and batching rather than quasiparticle formulas.",
+    "The expectation D2H timing label is mostly finite-range kernel dependency wait; profile expectation subkernels before changing formulas again.",
+    "The ALambda packet count should be traced to the actual producer before another one-block large-kl implementation attempt."
+  ]
+}
