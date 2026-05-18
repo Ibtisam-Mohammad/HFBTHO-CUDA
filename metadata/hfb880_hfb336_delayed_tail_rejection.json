@@ -1,7 +1,7 @@
 {
   "id": "HFB-880",
   "title": "Classify HFB336 delayed CPU-tail composition as rejected for D1S icou=-4",
-  "date_utc": "2026-05-18T03:58:00Z",
+  "date_utc": "2026-05-18T03:48:00Z",
   "physics_requirement": "A lower-transfer HFB336 Coulomb-Gaussian compound path is not publication-promotable unless it preserves the CPU reference fixed-point trajectory, including strict row/tail behavior. Matching final scalar observables alone is insufficient for HFBTHO publication evidence.",
   "source_change": {
     "file": "code/src/hfbtho_utilities.f90",

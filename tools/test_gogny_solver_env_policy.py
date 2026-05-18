@@ -3265,7 +3265,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "__global__ void k_densit", 1
         )[0]
         self.assertIn("Ctau, CrDr, Cnrho, Cjdr, CJ", densit)
-        self.assertIn("local_ro_dj_density_active = d1s_ro_only_spin_device_active", densit)
+        self.assertIn("host_mirror_mode == densit_host_mirror_d1s_local_no_tau", densit)
+        self.assertIn("d1s_local_pairing_inactive = d1s_local_no_tau_mirror_active", densit)
+        self.assertIn("local_ro_dj_density_active = d1s_local_no_tau_mirror_active", densit)
         self.assertIn("All(Abs(Cnrho) <= 1.0e-12_pr)", densit)
         self.assertIn("All(Abs(Cjdr) <= 1.0e-12_pr)", densit)
         self.assertIn("All(Abs(CJ) <= 1.0e-12_pr)", densit)

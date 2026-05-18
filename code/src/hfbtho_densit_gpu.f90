@@ -250,9 +250,11 @@ Contains
     trace_norm_piu = 0.0_pr
     host_density_sums = 0.0_pr
     d1s_ro_only_spin_device_active = host_mirror_mode == densit_host_mirror_d1s_local_ro_only_spin_device
-    d1s_local_pairing_inactive = d1s_ro_only_spin_device_active .And. &
+    d1s_local_no_tau_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau) .Or. &
+         d1s_ro_only_spin_device_active
+    d1s_local_pairing_inactive = d1s_local_no_tau_mirror_active .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
-    local_ro_dj_density_active = d1s_ro_only_spin_device_active .And. d1s_local_pairing_inactive .And. &
+    local_ro_dj_density_active = d1s_local_no_tau_mirror_active .And. d1s_local_pairing_inactive .And. &
          All(Abs(Ctau) <= 1.0e-12_pr) .And. All(Abs(CrDr) <= 1.0e-12_pr) .And. &
          All(Abs(Cnrho) <= 1.0e-12_pr) .And. All(Abs(Cjdr) <= 1.0e-12_pr) .And. &
          All(Abs(CJ) <= 1.0e-12_pr)

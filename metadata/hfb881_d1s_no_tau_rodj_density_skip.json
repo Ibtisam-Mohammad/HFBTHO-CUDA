@@ -1,0 +1,151 @@
+{
+  "id": "HFB-881",
+  "title": "Extend guarded ro/dj-only density producer skip to D1S no-tau mirrors",
+  "date_utc": "2026-05-18T03:54:00Z",
+  "classification": "accepted source-level performance cleanup within the existing CPU-tail boundary",
+  "physics_requirement": "The accepted D1S no-tau CPU-tail mirror publishes only ro/dj density data for CPU-authoritative local fields. When pairing, tau, gradient, tensor, and current-density couplings are zero, the GPU density producer can skip inactive U/pairing/spin/nabla accumulation while preserving the same ro/dj fixed-point boundary.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_densit_gpu.f90",
+      "change": "Broadened local_ro_dj_density_active from the ro-only spin-device mirror to the D1S no-tau mirror plus ro-only spin-device mirror under the existing zero-coupling gates."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "change": "Updated the structural density-producer test so the optimization must remain guarded by the no-tau mirror and zero-coupling predicates."
+    }
+  ],
+  "source_guard": {
+    "host_mirror_modes": [
+      "densit_host_mirror_d1s_local_no_tau",
+      "densit_host_mirror_d1s_local_ro_only_spin_device"
+    ],
+    "required_physics_gates": [
+      "CpV0(0) == 0 and CpV0(1) == 0",
+      "Abs(Ctau) <= 1.0e-12",
+      "Abs(CrDr) <= 1.0e-12",
+      "Abs(Cnrho) <= 1.0e-12",
+      "Abs(Cjdr) <= 1.0e-12",
+      "Abs(CJ) <= 1.0e-12",
+      "zero temperature and no blocked quasiparticle inside the CUDA skip path"
+    ],
+    "unchanged_boundary": "The CPU-tail density/field transaction still publishes the same ro/dj host mirror and uploads the same compact no-pair field packet; this is not a full-residency promotion."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB881_RODJ_SKIP_REBUILD wall=%E maxrss=%M' make -B -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall": "1:11.98",
+      "maxrss_kb": 673556,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    "focused_policy": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_ro_only_spin_density_skips_inactive_local_accumulation",
+      "result": "1 passed"
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'HFB881_POLICY_FULL wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "234 passed",
+      "wall": "0:02.73",
+      "maxrss_kb": 26392
+    },
+    "json_and_diff_hygiene": [
+      {
+        "command": "python3 -m json.tool metadata/hfb881_d1s_no_tau_rodj_density_skip.json",
+        "result": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "runtime": [
+      {
+        "name": "cr50_d1s_icou_m4_default",
+        "command": "/usr/bin/time -f 'HFB881_ICOUM4_RODJ_SKIP wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --exe code/src/hfbtho_gpu --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb881_icoum4_rodj_skip_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb881_icoum4_rodj_skip_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 8.8,
+        "wall": "0:10.18",
+        "maxrss_kb": 377816,
+        "energy_diff": 0.0,
+        "final_observable_diff": "1.000000e-06",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 87.1,
+        "gpu_max_mem_mib": 3714,
+        "h2d_mib": 1.010,
+        "d2h_mib": 1.034,
+        "densit_ro_dj_bulk": {
+          "count": 19,
+          "mib": 0.928,
+          "seconds": 0.060111,
+          "baseline": "HFB880 guard default recheck",
+          "baseline_seconds": 0.174557,
+          "delta_seconds": -0.114446,
+          "wait_reduction_pct": 65.56
+        }
+      },
+      {
+        "name": "pb208_d1s_icou_m4_default",
+        "command": "/usr/bin/time -f 'HFB881_PB208_RODJ_SKIP wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case pb208_coul_exact --mode gpu-audit --exe code/src/hfbtho_gpu --reference-root audit_runs/hfb618_pb208_cpu_reference_20260515/cpu-gogny --output-root audit_runs/hfb881_pb208_rodj_skip_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb881_pb208_rodj_skip_20260518/gpu-audit/pb208_coul_exact",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "39/39",
+        "row_status": "exact_rows",
+        "elapsed_sec": 15.3,
+        "wall": "0:16.99",
+        "maxrss_kb": 492468,
+        "energy_diff": 0.0,
+        "final_observable_diff": "1.205080e-11",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 81.1,
+        "gpu_max_mem_mib": 4504,
+        "h2d_mib": 1.228,
+        "d2h_mib": 1.202,
+        "densit_ro_dj_bulk": {
+          "count": 19,
+          "mib": 0.928,
+          "seconds": 0.180722,
+          "supportive_prior_baseline": "HFB827 Pb208 default promotion evidence",
+          "supportive_prior_baseline_seconds": 0.391411,
+          "delta_seconds": -0.210689,
+          "wait_reduction_pct": 53.83,
+          "baseline_note": "Supportive trend only because HFB827 is not the immediately preceding commit."
+        }
+      },
+      {
+        "name": "cr50_d1s_nocoul_data_guard",
+        "command": "/usr/bin/time -f 'HFB881_NOCOUL_DATA_RODJ_SKIP wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe code/src/hfbtho_gpu --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --output-root audit_runs/hfb881_nocoul_data_rodj_skip_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "run_dir": "audit_runs/hfb881_nocoul_data_rodj_skip_20260518/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "elapsed_sec": 11.2,
+        "wall": "0:12.82",
+        "maxrss_kb": 367348,
+        "energy_diff": 0.0,
+        "final_observable_diff": "3.195419e-08",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 92.3,
+        "gpu_max_mem_mib": 3596,
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.793,
+        "top_transfer_1": "D2H:densit.ro_with_norm_sums:0.733 MiB/30x/0.088177 s",
+        "top_transfer_2": "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:0.732 MiB/30x/0.002000 s"
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA|cuSOLVER|cuBLAS|NaN|fatal|STOP|GPU_WARN|GPU_DENSIT_FALLBACK|segmentation|ended_marker_missing\" audit_runs/hfb881_icoum4_rodj_skip_20260518 audit_runs/hfb881_pb208_rodj_skip_20260518 audit_runs/hfb881_nocoul_data_rodj_skip_20260518",
+      "result": "no matches"
+    }
+  },
+  "decision": {
+    "accepted": "The source edit is accepted as a guarded density-kernel performance cleanup for D1S no-tau ro/dj mirrors.",
+    "not_claimed": "No transfer-volume reduction, no HFB-108 publication promotion, and no full GPU residency are claimed.",
+    "next_blocker": "The same 19 ro/dj D2H and compact field H2D packets remain in the accepted icou=-4 path. The next real residency step is still coherent device ownership of the density/local-field/Broyden transaction."
+  }
+}

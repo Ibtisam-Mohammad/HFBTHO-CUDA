@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 03:58 UTC
+Last updated: 2026-05-18 03:55 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,23 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted source-level performance cleanup: HFB-881 broadens the existing
+guarded `local_ro_dj_only` density-kernel path from ro-only/spin-device mirrors
+to the accepted D1S no-tau `ro/dj` mirror. The physics boundary is unchanged:
+the CPU-tail still publishes the same `ro/dj` host mirror and uploads the same
+compact no-pair field packet, but when pairing, tau, gradient, tensor, and
+current-density couplings are zero the CUDA density producer skips inactive
+U/pairing/spin/nabla accumulation. Cr50 D1S `icou=-4` remains solver-clean at
+`45/45` rows with final-observable diff `1.0e-6`, sustained GPU, and unchanged
+transfer volume `H2D/D2H=1.010/1.034 MiB`; the audited wait behind
+`densit.ro_dj_bulk_with_norm_sums` drops from the HFB880 guard recheck
+`0.174557 s` to `0.060111 s` for the same `19x/0.928 MiB` packet. Pb208
+`icou=-4` remains exact at `39/39`, final-observable diff `1.205080e-11`, and
+`H2D/D2H=1.228/1.202 MiB`. Cr50 D1S no-Coulomb remains `62/62` with final diff
+`3.195419e-08`. This is accepted as a density-kernel wait reduction inside the
+existing hybrid boundary, not HFB-108 promotion. Evidence:
+`metadata/hfb881_d1s_no_tau_rodj_density_skip.json`.
 
 Latest classification-only source update: HFB-880 allows the HFB336 compound
 `icou=-4` path to compose with a delayed HFB556 CPU-tail boundary only when the
