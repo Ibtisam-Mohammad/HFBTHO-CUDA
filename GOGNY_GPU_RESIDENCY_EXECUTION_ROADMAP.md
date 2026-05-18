@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 22:50 UTC
+Last updated: 2026-05-18 23:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,34 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S phase2 speedup: HFB-959 promotes a compact
+radial/angular term-cache phase2 path by source default inside the existing
+large D1S no-Coulomb promoted field envelope. The cache stores only
+iteration-independent topology for each accepted compact finite-range
+consumer: `zrho` base, six `rindex` values, and spin-channel flags. It does
+not change the Gogny direct/exchange/pairing formulas, density source, pairing
+tensor source, HFBdiag, Broyden, or final-observable machinery.
+`HFBTHO_HFB959_PHASE2_TERM_CACHE_DISABLE=1` restores the previous HFB-943/
+HFB-944 compact phase2 path for fallback timing comparisons; explicit
+`HFBTHO_HFB959_PHASE2_TERM_CACHE=1` remains available for validation probes
+outside the promoted envelope.
+
+Validation: Cr50 compact opt-in stays exact at `62/62`, `energy_diff=0`,
+final-observable diff `0`, and improves phase2 from HFB-944 `0.932335 s/61x`
+to `0.472155 s/61x`. Sn120 opt-in stays exact at `94/94`, `energy_diff=0`,
+final-observable diff `1.004082e-09`, sustained GPU, and improves elapsed to
+`191.6 s`. The promoted source-default Sn120 run, without explicit HFB-959
+env, also stays exact at `94/94`, `energy_diff=0`, final-observable diff
+`7.721610e-10`, and sustained GPU. Versus HFB-944, elapsed improves from
+`215.2 s` to `192.1 s`, `gamdel_gogny` from `137.314 s/93x` to
+`113.342 s/93x`, `hfb318_gogny_device_path` from `112.638051 s/93x` to
+`88.287019 s/93x`, and `hfb318_gogny_phase2_gamma_device` from
+`100.421794 s/93x` to `76.079866 s/93x`. The Sn120 setup reports
+`72031` active consumers, `88965100` cached terms, max `1240` terms per
+consumer, and about `3054.649 MiB` term-cache storage; peak GPU memory rises
+to about `7438 MiB` on the RTX 3060 gate. Evidence:
+`metadata/hfb959_phase2_term_cache_promotion.json`.
 
 Latest large-D1S HFBdiag scheduler speedup: HFB-944 promotes the HFB-937
 persistent HFBdiag submit pool by source default only inside the large D1S

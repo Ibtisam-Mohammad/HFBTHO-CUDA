@@ -1,0 +1,121 @@
+{
+  "id": "HFB-959",
+  "date_utc": "2026-05-18",
+  "classification": "accepted-large-d1s-nocoul-phase2-term-cache",
+  "question": "Can the dominant large-D1S no-Coulomb compact Gogny phase2 kernel be sped up by precomputing radial/angular term topology once per basis and reusing it across iterations?",
+  "source_changes": [
+    "Added a guarded HFB959 compact phase2 term cache in code/src/hfbtho_gpu_kernels.cu.",
+    "The cache stores per-active-pair zrho bases, six radial indices, and spin-channel flags for nonzero finite-range terms.",
+    "Added k_phase2_gamma_termcache for no-Coulomb compact force-only phase2 contraction.",
+    "Promoted the term-cache path by source default only inside the existing large D1S no-Coulomb promoted field envelope.",
+    "Added HFBTHO_HFB959_PHASE2_TERM_CACHE_DISABLE as the source-default opt-out."
+  ],
+  "physics_contract": [
+    "No finite-range matrix element formula is changed.",
+    "No density, pairing tensor, HFBdiag, Broyden, or expectation formula is changed.",
+    "The cache precomputes geometry/topology that is independent of iteration densities and Gogny Gaussian coefficients.",
+    "The promoted source default is restricted to icou=0, no Coulomb Gaussian lane, n_g == n_g_all, and the existing large D1S promoted compact envelope."
+  ],
+  "baseline": {
+    "id": "HFB-944",
+    "output_root": "audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+    "elapsed_sec": 215.2,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "final_observable_diff": 1.061835e-10,
+    "hfb314_iter_total_wall_sec": 194.974,
+    "hfb314_gamdel_gogny_total_wall_sec": 137.314,
+    "hfb318_gogny_device_path_sec": 112.638051,
+    "hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+    "hfb318_gogny_phase1_zrho_device_sec": 11.833713,
+    "hfb314_hfbdiag_host_submit_sec": 45.201810,
+    "transfer_h2d_mib": 0.018,
+    "transfer_d2h_mib": 0.598
+  },
+  "small_guard": {
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb959_cr50_phase2_term_cache_compact_guard --reference-root audit_runs/hfb944_cr50_small_pool_default_guard/gpu-audit/cr50_d1s_n08_nocoul_data --timeout-sec 600 --sample-interval 1.0 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB329_PHASE2_COMPACT=1 --env HFBTHO_HFB959_PHASE2_TERM_CACHE=1",
+    "output_root": "audit_runs/hfb959_cr50_phase2_term_cache_compact_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 11.5,
+    "rows": "62/62",
+    "energy": -542.724908,
+    "energy_diff": 0.0,
+    "final_observable_diff": 0.0,
+    "hfb318_gogny_phase2_gamma_device_sec": 0.472155,
+    "baseline_hfb318_gogny_phase2_gamma_device_sec": 0.932335,
+    "cache_setup": {
+      "active_pairs": 1333,
+      "total_terms": 190265,
+      "max_terms_per_pair": 145,
+      "approx_mib": 6.537
+    }
+  },
+  "large_opt_in_probe": {
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-large-device-expect-audit --output-root audit_runs/hfb959_sn120_phase2_term_cache_profile --reference-root audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data --timeout-sec 900 --sample-interval 1.0 --env HFBTHO_GOGNY_LARGE_GPU_FIELD=1 --env HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1 --env HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 --env HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1 --env HFBTHO_HFBDIAG_BATCH_STREAMS=8 --env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 --env HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB959_PHASE2_TERM_CACHE=1",
+    "output_root": "audit_runs/hfb959_sn120_phase2_term_cache_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 191.6,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "energy_diff": 0.0,
+    "final_observable_diff": 1.004082e-09,
+    "gpu_shape": "sustained",
+    "gpu_mean_util_pct": 89.2,
+    "gpu_max_mem_mib": 7438,
+    "transfer_h2d_mib": 0.293,
+    "transfer_d2h_mib": 0.873,
+    "hfb314_iter_total_wall_sec": 171.632,
+    "hfb314_gamdel_gogny_total_wall_sec": 113.474,
+    "hfb318_gogny_device_path_sec": 88.340413,
+    "hfb318_gogny_phase2_gamma_device_sec": 76.119114,
+    "hfb318_gogny_phase1_zrho_device_sec": 11.843776,
+    "cache_setup": {
+      "active_pairs": 72031,
+      "total_terms": 88965100,
+      "max_terms_per_pair": 1240,
+      "approx_mib": 3054.649
+    }
+  },
+  "large_source_default_validation": {
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-large-device-expect-audit --output-root audit_runs/hfb959_sn120_source_default_profile --reference-root audit_runs/hfb944_sn120_pool_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data --timeout-sec 900 --sample-interval 1.0 --env HFBTHO_GOGNY_LARGE_GPU_FIELD=1 --env HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1 --env HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 --env HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1 --env HFBTHO_HFBDIAG_BATCH_STREAMS=8 --env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 --env HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+    "output_root": "audit_runs/hfb959_sn120_source_default_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 192.1,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "energy_diff": 0.0,
+    "final_observable_diff": 7.721610e-10,
+    "gpu_shape": "sustained",
+    "gpu_mean_util_pct": 89.8,
+    "gpu_max_mem_mib": 7438,
+    "transfer_h2d_mib": 0.293,
+    "transfer_d2h_mib": 0.873,
+    "hfb314_iter_total_wall_sec": 171.306,
+    "hfb314_gamdel_gogny_total_wall_sec": 113.342,
+    "hfb318_gogny_device_path_sec": 88.287019,
+    "hfb318_gogny_phase2_gamma_device_sec": 76.079866,
+    "hfb318_gogny_phase1_zrho_device_sec": 11.824701,
+    "hfb314_hfbdiag_host_submit_sec": 45.435048,
+    "cache_setup": {
+      "active_pairs": 72031,
+      "total_terms": 88965100,
+      "max_terms_per_pair": 1240,
+      "approx_mib": 3054.649
+    }
+  },
+  "speedup": {
+    "elapsed_sec_delta_vs_hfb944": -23.1,
+    "elapsed_speedup_vs_hfb944": 1.1202499,
+    "phase2_sec_delta_vs_hfb944": -24.341928,
+    "phase2_speedup_vs_hfb944": 1.319956
+  },
+  "decision": "Promote HFB959 source-default only for the guarded large D1S no-Coulomb compact field envelope; keep explicit HFBTHO_HFB959_PHASE2_TERM_CACHE as validation opt-in for non-default experiments and provide HFBTHO_HFB959_PHASE2_TERM_CACHE_DISABLE for fallback timing controls.",
+  "residual_risks": [
+    "The cache adds about 3.05 GiB device memory for Sn120 N=20, raising peak GPU memory to about 7.4 GiB on the RTX 3060 test system.",
+    "Coulomb-Gaussian branches, finite-temperature, blocking, and non-D1S force-family variants are not promoted by this evidence.",
+    "HFBdiag host-submit and expectation deferred-norm wait are now larger fractions of the remaining Sn120 wall time."
+  ]
+}

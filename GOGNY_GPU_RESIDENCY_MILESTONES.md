@@ -10,6 +10,29 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest accepted large-D1S finite-range phase2 speedup: HFB-959 promotes a
+radial/angular term-cache phase2 path by source default only inside the
+existing large even-even D1S no-Coulomb promoted compact envelope. This is not
+a physics shortcut: the cache stores iteration-independent topology for each
+accepted compact `(ita,itc)` consumer (`zrho` base, six radial indices, and
+spin-channel flags) and the kernel evaluates the same finite-range direct,
+exchange, and pairing contractions against the current resident `Zrho`, `rk`,
+and `ak`. `HFBTHO_HFB959_PHASE2_TERM_CACHE_DISABLE=1` restores the HFB-943/
+HFB-944 compact phase2 path for timing controls; explicit
+`HFBTHO_HFB959_PHASE2_TERM_CACHE=1` remains a validation opt-in outside the
+source-default envelope. Cr50 compact opt-in stayed exact at `62/62` and cut
+phase2 from `0.932335 s/61x` to `0.472155 s/61x`. Sn120 source-default
+validation, without explicit HFB-959 env, stayed exact at `94/94`,
+`energy_diff=0`, final-observable diff `7.721610e-10`, sustained GPU, and
+`H2D/D2H=0.293/0.873 MiB`; elapsed improved from HFB-944 `215.2 s` to
+`192.1 s`, `gamdel_gogny` from `137.314 s/93x` to `113.342 s/93x`, and
+`hfb318_gogny_phase2_gamma_device` from `100.421794 s/93x` to
+`76.079866 s/93x`. The Sn120 cache has `72031` active consumers and
+`88965100` radial terms, requiring about `3054.649 MiB` extra device storage
+and raising peak GPU memory to about `7438 MiB`; this is acceptable on the
+12 GiB RTX 3060 gate but must remain scoped. Evidence:
+`metadata/hfb959_phase2_term_cache_promotion.json`.
+
 Latest large-D1S HFBdiag scheduler speedup: HFB-944 promotes the HFB-937
 persistent per-lane HFBdiag submit pool by source default only inside the
 existing large D1S promoted field envelope when

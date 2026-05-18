@@ -2310,7 +2310,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_gogny_phase1_compact_probe_is_default_off(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         helper = kernels.split("static int hfb956_phase1_compact_enabled()", 1)[1].split(
-            "static int hfb329_phase2_compact_enabled", 1
+            "static int hfb959_phase2_term_cache_enabled", 1
         )[0]
         launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
             "// ----------------------------------------------------------------------", 1
@@ -2322,6 +2322,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("use_large_promoted_phase1_compact", launch)
         self.assertIn("ensure_gogny_phase1_compact_cache(nttx, n_rlx_cutoff, d_nrr, d_nll, d_noo)", launch)
         self.assertIn("k_phase1_zrho_compact<<<", launch)
+
+    def test_gogny_phase2_term_cache_probe_is_default_off(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split("static int hfb959_phase2_term_cache_enabled()", 1)[1].split(
+            "static int hfb959_large_phase2_term_cache_enabled", 1
+        )[0]
+        promoted_helper = kernels.split("static int hfb959_large_phase2_term_cache_enabled()", 1)[1].split(
+            "static int hfb329_phase2_compact_enabled", 1
+        )[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        self.assertIn("HFBTHO_HFB959_PHASE2_TERM_CACHE", helper)
+        self.assertIn("hfb959_phase2_term_cache_env_enabled = (env != NULL", helper)
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", promoted_helper)
+        self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", promoted_helper)
+        self.assertIn("HFBTHO_HFB959_PHASE2_TERM_CACHE_DISABLE", promoted_helper)
+        self.assertIn("field_requested && promoted_requested && !disabled", promoted_helper)
+        self.assertIn("hfb959_large_phase2_term_cache_enabled() && icou == 0 && n_coul == 0 && nzx > 12", launch)
+        self.assertIn("(hfb959_phase2_term_cache_enabled() || use_large_promoted_phase2_term_cache)", launch)
+        self.assertIn("icou == 0 && n_coul == 0 && n_g == n_g_all", launch)
+        self.assertIn("ensure_gogny_phase2_term_cache", launch)
+        self.assertIn("k_phase2_gamma_termcache<<<", launch)
 
     def test_compact_gogny_skips_empty_z_pairs_without_trace_shadow(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

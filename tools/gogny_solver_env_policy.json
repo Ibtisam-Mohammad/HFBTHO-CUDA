@@ -141,6 +141,16 @@
       "note": "Default-off GPU-resident Gogny phase1 Zrho active-pair traversal probe; HFB-956/HFB-957 evidence is physics-clean but not performance-promotable."
     },
     {
+      "pattern": "^HFBTHO_HFB959_PHASE2_TERM_CACHE$",
+      "status": "validation-opt-in",
+      "note": "Explicit opt-in for the no-Coulomb compact Gogny phase2 radial/angular term-cache path; HFB-959 source-enables the same path only inside the guarded large-D1S promoted envelope."
+    },
+    {
+      "pattern": "^HFBTHO_HFB959_PHASE2_TERM_CACHE_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for the HFB-959 large-D1S no-Coulomb phase2 term-cache source default; restores HFB-943 compact phase2 for fallback timing comparisons."
+    },
+    {
       "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",
       "status": "rejected-no-go",
       "note": "HFB-311 naive Coulomb-Gaussian expect takeover removed hot-loop density D2H but produced wrong physics; never campaign-emit."
