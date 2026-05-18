@@ -66,6 +66,17 @@ constant (`100.295091 -> 100.421794 s/93x`). The opt-out control returns to
 at `94/94`, `energy_diff=0`. Evidence:
 `metadata/hfb944_large_d1s_hfbdiag_pool_default.json`.
 
+Rejected phase2 speed probes: HFB-945 tested two tempting finite-range phase2
+optimizations against the HFB-944 Sn120 large-D1S baseline. The existing
+deterministic owner kernel is correctness-safe at `94/94`, `energy_diff=0`,
+but it slows elapsed to `315.7 s` and phase2 to `196.092599 s/93x`, because it
+serializes the two D1S Gaussians inside one owner thread. A compact block-y
+packing probe also stays exact at `94/94`, `energy_diff=0`, but slows elapsed
+to `228.2 s` and phase2 to `111.501234 s/93x`. Do not pursue these paths for
+large Sn120 speedup; the next phase2 work should reduce arithmetic/indexing
+inside the accepted compact kernel or specialize the no-Coulomb D1S force path.
+Evidence: `metadata/hfb945_phase2_rejected_probes.json`.
+
 Latest large-D1S finite-range speedup: HFB-943 promotes `HFB-329` compact
 phase2 traversal by source default only inside the existing large even-even
 D1S no-Coulomb promoted envelope (`HFBTHO_GOGNY_LARGE_GPU_FIELD=1` plus

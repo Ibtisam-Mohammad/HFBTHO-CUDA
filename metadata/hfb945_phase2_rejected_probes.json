@@ -1,0 +1,74 @@
+{
+  "id": "HFB-945",
+  "title": "Reject large-D1S phase2 owner and block-packing probes",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "19fb572ec57306e144f1072e90619e867d9f7378",
+  "classification": "rejected-large-d1s-performance-probes",
+  "baseline": {
+    "name": "HFB-944 Sn120 large-D1S compact plus HFBdiag pool source default",
+    "output_root": "audit_runs/hfb944_sn120_pool_source_default_profile",
+    "elapsed_sec": 215.2,
+    "rows": "94/94",
+    "energy_diff": 0.0,
+    "final_observable_diff": 1.061835e-10,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.018,
+    "d2h_mib": 0.598,
+    "hfb318_gogny_phase2_gamma_device_sec": 100.421794,
+    "hfb314_gamdel_gogny_total_wall_sec": 137.314,
+    "hfb314_hfbdiag_host_submit_sec": 45.201810
+  },
+  "probes": [
+    {
+      "name": "deterministic phase2 owner kernel",
+      "hypothesis": "Avoid inner-loop atomics and one-block-per-active-pair launch overhead by using the existing deterministic per-pair owner producer.",
+      "env": "HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2=1",
+      "output_root": "audit_runs/hfb945_sn120_phase2_deterministic_probe",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy_diff": 0.0,
+      "final_observable_diff": 7.046310e-10,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.598,
+      "elapsed_sec": 315.7,
+      "hfb318_gogny_phase2_gamma_device_sec": 196.092599,
+      "hfb314_gamdel_gogny_total_wall_sec": 238.501,
+      "hfb314_hfbdiag_host_submit_sec": 45.062861,
+      "decision": "Rejected for performance. It is correctness-safe for this Sn120 run, but serializing the two D1S Gaussians inside one owner thread roughly doubles the phase2 device time."
+    },
+    {
+      "name": "compact active-pair block-y packing",
+      "hypothesis": "Keep the fast per-Gaussian lanes but pack four active compact pairs into one CUDA block using threadIdx.y to reduce one-block-per-pair scheduler overhead.",
+      "env": "HFBTHO_HFB945_PHASE2_COMPACT_BLOCK_Y=4",
+      "output_root": "audit_runs/hfb945_sn120_compact_blocky4_probe",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.929017e-10,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.598,
+      "elapsed_sec": 228.2,
+      "hfb318_gogny_phase2_gamma_device_sec": 111.501234,
+      "hfb314_gamdel_gogny_total_wall_sec": 149.244,
+      "hfb314_hfbdiag_host_submit_sec": 45.115493,
+      "decision": "Rejected for performance. It preserves rows and final observables, but the packed y-dimension worsens phase2 device time by about 11.1 s/93x against HFB-944."
+    }
+  ],
+  "source_state": {
+    "accepted_source_changes": false,
+    "reverted_experimental_changes": [
+      "No deterministic phase2 source-default promotion.",
+      "No compact block-y packing helper or launch change retained."
+    ]
+  },
+  "next_phase2_direction": [
+    "The failed probes show that launch packing and serial owner summation are not the main scalable path for Sn120.",
+    "The next phase2 work should target reducing arithmetic and memory work inside the accepted compact kernel, likely by precomputing reusable radial-index/radial-integral structure for active pairs or splitting the no-Coulomb D1S-only force path into a specialized kernel with fewer branches and fewer dev_rindex calls.",
+    "Any future phase2 change must preserve the HFB-944 exact Sn120 comparator and should be measured against hfb318_gogny_phase2_gamma_device=100.421794 s/93x."
+  ]
+}
