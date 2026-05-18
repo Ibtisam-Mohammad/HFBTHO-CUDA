@@ -1,0 +1,153 @@
+{
+  "id": "HFB-929",
+  "title": "Fuse final no-Coulomb Gogny expect/deferred-normalization tail packet",
+  "date_utc": "2026-05-18",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "c2168d2addda25a4fdb4e30e884d10aa22fbe93e",
+  "status": "accepted_nocoul_only",
+  "physics_scope": {
+    "accepted": [
+      "small D1S no-Coulomb final expect(lpr=1) path already owned by small_nocoul_final_expect_active",
+      "zero-temperature even-even Cr50 n00=8 preflight envelope"
+    ],
+    "explicitly_not_promoted": [
+      "Coulomb-Gaussian icou=-4 final expect lpr fusion",
+      "Coulomb-Gaussian icou=-5 final expect lpr fusion",
+      "full density/local-field source authority",
+      "near-threshold-tail policy promotion"
+    ]
+  },
+  "hypothesis": "The final reporting expect(lpr=1) call on the already accepted small-D1S no-Coulomb GPU final path can reuse the finite-range fused deferred-normalization packet instead of publishing a separate basic deferred packet, standalone finite-range trace packet, multipole packet, and scalar reductions. This should reduce final synchronization count without changing density, finite-range field, Broyden, or strict-row trajectory.",
+  "implementation": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": [
+      "Added expect_final_fusion_path_active for lpr && small_nocoul_final_expect_active.",
+      "Allowed expect_reduction_fusion_path_active on the final lpr call only when that no-Coulomb final path is active.",
+      "Kept non-final no-Coulomb and Coulomb-Gaussian fused expect behavior unchanged.",
+      "Added policy test coverage so the final-lpr fusion remains no-Coulomb scoped."
+    ]
+  },
+  "rejected_broadening": {
+    "attempt": "A first local attempt also enabled final-lpr fusion for coulg_expect_takeover_active and hfb842_icoum5_full_device_density_active.",
+    "reason_rejected": "Coulomb final energies shifted by about -100 MeV while rows and transfer summaries looked superficially clean; this indicates the Coulomb final-observable packet semantics are not equivalent to the no-Coulomb final trace path.",
+    "evidence": [
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "run_dir": "audit_runs/hfb929_final_expect_fusion_icoum4/gpu-audit/cr50_d1s_n08_icou_m4",
+        "accepted_hfb928_energy": -441.183151,
+        "broad_attempt_energy": -541.66196,
+        "delta_vs_accepted": -100.478809
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m5",
+        "run_dir": "audit_runs/hfb929_final_expect_fusion_icoum5/gpu-audit/cr50_d1s_n08_icou_m5",
+        "accepted_hfb928_energy": -440.494273,
+        "broad_attempt_energy": -540.963994,
+        "delta_vs_accepted": -100.469721
+      }
+    ],
+    "future_rule": "Do not enable final-lpr fused finite-Coulomb packets until the Coulomb final scalar/trace packet is proven component-equivalent against accepted GPU and CPU baselines."
+  },
+  "validation": {
+    "policy": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "passed",
+      "tests": 237,
+      "elapsed_sec": 2.82
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_GPU_HFB929_NARROW wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall": "1:20.07",
+      "maxrss_kb": 678940,
+      "warnings": [
+        "Known CUDA warning: hfbtho_gpu_kernels.cu(2454) unused variable iz_abdc"
+      ]
+    },
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_nocoul_data",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb929_nocoul_final_expect_fusion_nocoul/gpu-audit/cr50_d1s_n08_nocoul_data",
+        "reference_root": "audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny",
+        "wall": "0:13.35",
+        "solver_elapsed_sec": 11.3,
+        "maxrss_kb": 367752,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -542.724908,
+        "energy_diff_vs_cpu": 0.0,
+        "final_observable_diff_vs_cpu": 3.18779e-08,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 90.9,
+        "gpu_max_mem_mib": 3688,
+        "h2d_mib": 0.79,
+        "d2h_mib": 0.805,
+        "transfer_time_sec": 0.486011,
+        "packet_delta_vs_hfb928": {
+          "expect.full_deferred_norm_finite_range_packet_count": "31 -> 32",
+          "expect.basic_deferred_norm_packet_count": "1 -> 0",
+          "gogny.trace_finite_range_packet_count": "1 -> 0",
+          "expect.multipole_reductions_count": "1 -> 0",
+          "expect.local_edf_reductions_count": "2 -> 1",
+          "expect.ro_scalar_reductions_count": "1 -> 0"
+        }
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb929_nocoul_final_expect_fusion_icoum4_regression/gpu-audit/cr50_d1s_n08_icou_m4",
+        "reference_root": "audit_runs/hfb927_icoum4_cpu_ref/cpu-gogny",
+        "wall": "0:10.43",
+        "solver_elapsed_sec": 9.3,
+        "maxrss_kb": 376400,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -441.183151,
+        "delta_energy_vs_hfb928": 0.0,
+        "rows": "45/45",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 77.8,
+        "gpu_max_mem_mib": 3806,
+        "h2d_mib": 1.01,
+        "d2h_mib": 1.046,
+        "purpose": "Coulomb regression guard; final-lpr fusion intentionally inactive"
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m5",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb929_nocoul_final_expect_fusion_icoum5_regression/gpu-audit/cr50_d1s_n08_icou_m5",
+        "reference_root": "audit_runs/hfb828_icoum5_cpu_current_20260517/cpu-gogny",
+        "wall": "0:07.30",
+        "solver_elapsed_sec": 5.3,
+        "maxrss_kb": 377180,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -440.494273,
+        "delta_energy_vs_hfb928": 0.0,
+        "rows": "29/29",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 83.3,
+        "gpu_max_mem_mib": 3806,
+        "h2d_mib": 0.003,
+        "d2h_mib": 0.081,
+        "purpose": "Coulomb regression guard; final-lpr fusion intentionally inactive"
+      }
+    ],
+    "hygiene": {
+      "git_diff_check": "passed",
+      "fatal_marker_scan": "passed: no CUDA/cuSOLVER/NaN/STOP/FATAL/GPU_WARN/fallback_expected true/Error markers in accepted HFB-929 run directories"
+    }
+  },
+  "result": "Accepted as a small synchronization-count cleanup on the row-safe no-Coulomb default path. It does not change the dominant first-30 density/local-field CPU boundary and does not unblock HFB-108.",
+  "next_steps": [
+    "Keep Coulomb final-lpr fusion disabled until finite-Coulomb final packet semantics are component-proven.",
+    "Return to the dominant small-D1S no-Coulomb blocker: trajectory-equivalent device ownership for the CPU tUr0/tUr1 density/local-field transaction.",
+    "Do not count this change as full GPU residency or publication promotion."
+  ]
+}

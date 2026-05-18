@@ -3232,6 +3232,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("densit_gpu_deferred_norm_pending", solver)
         self.assertIn("gpu_expect_basic_reductions_with_deferred_norm", solver)
         self.assertIn("gpu_expect_fused_nocoul_reductions_with_deferred_norm", solver)
+        self.assertIn("expect_final_fusion_path_active = lpr .And. small_nocoul_final_expect_active", solver)
+        self.assertIn("((.Not. lpr) .Or. expect_final_fusion_path_active) .And. (n00 <= 12)", solver)
         self.assertIn("Call gpu_prepare_expect_local_edf_scalars(local_edf_scalars)", solver)
         self.assertIn("Call gpu_prepare_expect_multipole_q_units(q_units)", solver)
         self.assertIn("expect_basic_deferred_packet(11:14)", solver)

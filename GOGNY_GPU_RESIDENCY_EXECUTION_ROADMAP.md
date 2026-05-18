@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 14:08 UTC
+Last updated: 2026-05-18 14:36 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest default-safe performance cleanup: HFB-929 extends the accepted
+small-D1S no-Coulomb final `expect(lpr=1)` path into the fused
+finite-range/deferred-normalization packet. Cr50 D1S no-Coulomb remains
+`62/62`, `energy=-542.724908`, final-observable diff `3.187790e-08`, sustained
+GPU, and `H2D/D2H=0.790/0.805 MiB`; the final standalone
+`expect.basic_deferred_norm_packet`, `gogny.trace_finite_range_packet`,
+`expect.multipole_reductions`, and `expect.ro_scalar_reductions` packets are
+absorbed into `expect.full_deferred_norm_finite_range_packet` (`31 -> 32`).
+The same broadening was tested and rejected for Coulomb-Gaussian final paths:
+`icou=-4/-5` final energies shifted by about `-100 MeV`, so those paths remain
+on the safe HFB-928 behavior and were regression-validated at zero energy delta
+against HFB-928. This is no-Coulomb final synchronization cleanup only; the
+dominant CPU-authoritative density/field transaction still blocks full
+residency and HFB-108. Evidence:
+`metadata/hfb929_nocoul_final_expect_lpr_fusion.json`.
 
 Latest default-safe performance cleanup: HFB-928 fuses finite-range trace tails
 into the accepted small-D1S expectation packets. The no-Coulomb path now

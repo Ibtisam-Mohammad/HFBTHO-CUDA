@@ -10,6 +10,20 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest default-safe performance cleanup: HFB-929 fuses the final small-D1S
+no-Coulomb `expect(lpr=1)` reporting tail into the finite-range
+deferred-normalization packet. Cr50 D1S no-Coulomb remains `62/62`,
+`energy=-542.724908`, final-observable diff `3.187790e-08`, sustained GPU, and
+`H2D/D2H=0.790/0.805 MiB`; final standalone
+`expect.basic_deferred_norm_packet`, `gogny.trace_finite_range_packet`,
+`expect.multipole_reductions`, and `expect.ro_scalar_reductions` disappear,
+with `expect.full_deferred_norm_finite_range_packet` increasing `31 -> 32`.
+The attempted Coulomb-Gaussian broadening is explicitly rejected because it
+shifted `icou=-4/-5` final energies by about `-100 MeV`; Coulomb paths stay on
+the HFB-928-safe behavior and regress at zero energy delta. This is no-Coulomb
+final synchronization cleanup, not full residency or HFB-108 promotion.
+Evidence: `metadata/hfb929_nocoul_final_expect_lpr_fusion.json`.
+
 Latest default-safe performance cleanup: HFB-928 fuses finite-range trace tails
 into the accepted small-D1S expectation packets. Cr50 D1S no-Coulomb remains
 `62/62`, `energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`,

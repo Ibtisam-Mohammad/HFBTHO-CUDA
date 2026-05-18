@@ -29089,7 +29089,7 @@ Contains
           Integer(C_Int) :: trace_tail_mode, trace_do_dir, trace_do_exc
           Integer(ipr) :: multipole_count
           Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
-          Logical :: expect_reduction_fusion_path_active
+          Logical :: expect_reduction_fusion_path_active, expect_final_fusion_path_active
           Logical :: expect_deferred_fusion_path_active
 
           reg_active = 0_C_Int
@@ -29112,10 +29112,11 @@ Contains
                (Abs(Cdrho(0)) <= 1.0e-12_pr) .And. (Abs(Cdrho(1)) <= 1.0e-12_pr)
           parity_flag = 0_C_Int
           If(Parity) parity_flag = 1_C_Int
+          expect_final_fusion_path_active = lpr .And. small_nocoul_final_expect_active
           expect_reduction_fusion_path_active = (d1s_nocoul_local_density_mirror_active .Or. &
                (coulg_d1s_local_density_mirror_active .And. coulomb_gaussian .And. &
                (icou == -4 .Or. icou == -5))) .And. &
-               (.Not. lpr) .And. (n00 <= 12)
+               ((.Not. lpr) .Or. expect_final_fusion_path_active) .And. (n00 <= 12)
           expect_deferred_fusion_path_active = expect_reduction_fusion_path_active .And. &
                (get_densit_host_mirror_mode() == densit_host_mirror_none)
           expect_fused_reductions_active = expect_reduction_fusion_path_active .And. &
