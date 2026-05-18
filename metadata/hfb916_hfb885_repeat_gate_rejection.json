@@ -1,0 +1,104 @@
+{
+  "id": "HFB-916",
+  "title": "Reject HFB-885 near-threshold publication promotion on current small-D1S preflight timing",
+  "date_utc": "2026-05-18",
+  "classification": "rejected_publication_promotion_transfer_reduction_without_speedup",
+  "hypothesis": "If strict row identity is relaxed only for reviewed near-threshold convergence tails, the HFB-885 full-device small-D1S no-Coulomb path may be promotable because it removes the repeated density D2H and compact-field H2D boundary while preserving final physics.",
+  "source_changes": [
+    {
+      "path": "none",
+      "change": "No source edits were made. HFB-916 evaluates current source behavior after a clean GPU rebuild."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB916_MAKE_CHECK wall=%E maxrss=%M' make -C code/src gpu",
+      "result": "PASS",
+      "wall": "1:32.12",
+      "maxrss_kib": 675368,
+      "known_warning": "hfbtho_gpu_kernels.cu(2454): variable iz_abdc was declared but never referenced"
+    },
+    "case": "cr50_d1s_n08_nocoul_data",
+    "reference_root": "audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny"
+  },
+  "runs": {
+    "default_repeat2": {
+      "command": "/usr/bin/time -f 'HFB916_DEFAULT_REPEAT2 wall=%E maxrss=%M' python3 tools/gpu_serial_run.py --name hfb916_default_repeat2 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb916_default_repeat2 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --repeat 2 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "time_wrapper": "HFB916_DEFAULT_REPEAT2 wall=0:26.71 maxrss=367968",
+      "repeat_1": {
+        "elapsed_sec": 11.0,
+        "energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805
+      },
+      "repeat_2": {
+        "elapsed_sec": 11.8,
+        "energy": -542.724908,
+        "rows": "62/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.790,
+        "d2h_mib": 0.805
+      },
+      "suite_summaries": [
+        "audit_runs/hfb916_default_repeat2/repeat_01/suite_summary.tsv",
+        "audit_runs/hfb916_default_repeat2/repeat_02/suite_summary.tsv"
+      ]
+    },
+    "hfb885_full_device_repeat2": {
+      "command": "/usr/bin/time -f 'HFB916_HFB885_REPEAT2 wall=%E maxrss=%M' python3 tools/gpu_serial_run.py --name hfb916_hfb885_repeat2 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb916_hfb885_repeat2 --reference-root audit_runs/hfb778_d1s_current_cpu_20260516/cpu-gogny --timeout-sec 300 --sample-interval 0.25 --repeat 2 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "time_wrapper": "HFB916_HFB885_REPEAT2 wall=0:28.96 maxrss=369472",
+      "repeat_1": {
+        "elapsed_sec": 12.2,
+        "energy": -542.724908,
+        "rows": "64/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.058,
+        "d2h_mib": 0.073
+      },
+      "repeat_2": {
+        "elapsed_sec": 12.2,
+        "energy": -542.724908,
+        "rows": "64/62",
+        "row_status": "near_threshold_tail",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.058,
+        "d2h_mib": 0.073
+      },
+      "suite_summaries": [
+        "audit_runs/hfb916_hfb885_repeat2/repeat_01/suite_summary.tsv",
+        "audit_runs/hfb916_hfb885_repeat2/repeat_02/suite_summary.tsv"
+      ]
+    }
+  },
+  "promotion_gate": {
+    "command": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb916_default_repeat2/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb916_hfb885_repeat2/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb916_hfb885_repeat2/repeat_02/suite_summary.tsv --case cr50_d1s_n08_nocoul_data --allow-near-threshold-tail-rows --min-timing-repeats 2 --min-speedup 1.0 --residency-policy total-transfer-reduction --output audit_runs/hfb916_hfb885_near_tail_gate.tsv",
+    "result": "REJECT",
+    "report": "audit_runs/hfb916_hfb885_near_tail_gate.tsv",
+    "decision": "reject",
+    "capability_gate": "fail",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "fail",
+    "telemetry_gate": "pass",
+    "speedup": 0.902,
+    "baseline_transfer_mib": 1.595,
+    "candidate_transfer_mib": 0.131,
+    "reason": "unpromotable_support_tier=manual-run;unpromotable_support_tier=manual-run;speedup=0.902"
+  },
+  "physics_interpretation": [
+    "HFB-885 is reproducible and final-physics clean for this Cr50 preflight under the existing near-threshold-tail classifier, but it is not a publication-speed improvement for the small case because two extra nonlinear iterations erase the transfer-volume gain.",
+    "The candidate reduces total audited transfer by about 91.8% versus the row-safe default repeat, but elapsed time is slower: median 12.2 s versus baseline repeat-1 11.0 s and default repeat pair 11.0/11.8 s.",
+    "This makes HFB-885 a useful residency diagnostic and possible large-case policy candidate, but not an HFB-108 small-D1S publication promotion."
+  ],
+  "next_implementation_target": [
+    "Do not promote HFB-885 based on transfer reduction alone.",
+    "For strict-row completion, target CPU-trajectory-equivalent device source authority across the first-30 density/local-field transaction.",
+    "For policy-based completion, require a broader repeat campaign with timing medians, final observables/components, and explicit near-threshold-tail governance; the small Cr50 preflight currently fails the speed gate."
+  ],
+  "promotion_status": "rejected_no_default_promotion"
+}

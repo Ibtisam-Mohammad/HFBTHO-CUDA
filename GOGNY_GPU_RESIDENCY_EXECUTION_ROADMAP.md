@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 11:20 UTC
+Last updated: 2026-05-18 11:45 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,20 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest promotion-gate note: HFB-916 rejects HFB-885 as a small-D1S Cr50
+publication promotion even under reviewed near-threshold-tail row acceptance.
+The full-device candidate is reproducible (`64/62`, identical energy,
+`H2D/D2H=0.058/0.073 MiB`, `12.2/12.2 s`), and it passes the physics,
+residency, and telemetry gates when `--allow-near-threshold-tail-rows` is
+explicitly supplied. It fails the performance gate against a fair current
+default repeat (`62/62`, `H2D/D2H=0.790/0.805 MiB`, `11.0/11.8 s`) with
+`speedup=0.902`, and the capability gate remains unpromotable. Conclusion:
+for this preflight, transfer-volume reduction is not enough; the two extra
+fixed-point iterations erase the speed benefit. Keep HFB-885 default-off and
+focus source work on strict-row trajectory equivalence, or reserve
+near-threshold-tail governance for a broader large-case campaign where timing
+actually improves. Evidence: `metadata/hfb916_hfb885_repeat_gate_rejection.json`.
 
 Latest blocker-localization note: HFB-915 rejects two tempting small-D1S
 no-Coulomb speed shortcuts. HFB-885 prefix takeover through iterations

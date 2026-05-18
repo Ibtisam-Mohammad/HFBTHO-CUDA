@@ -10,6 +10,20 @@ evidence.
 
 Last updated: 2026-05-18
 
+Latest promotion-gate result: HFB-916 tests the current HFB-885 full-device
+small-D1S no-Coulomb path as a reviewed near-threshold-tail candidate after a
+fresh rebuild and two serialized repeats. The result is reproducible and
+physics-clean under the near-threshold classifier (`64/62`, identical energy,
+sustained GPU, `H2D/D2H=0.058/0.073 MiB` twice), but it is not a speed
+promotion for the Cr50 preflight. A fair current-default repeat gives
+`62/62`, identical energy, sustained GPU, `H2D/D2H=0.790/0.805 MiB`, and
+`11.0/11.8 s`; HFB-885 gives `12.2/12.2 s`. The promotion gate with
+`--allow-near-threshold-tail-rows`, two candidate repeats, and total-transfer
+reduction rejects the candidate: physics/residency/telemetry pass, but
+performance fails (`speedup=0.902`) and capability remains unpromotable. HFB
+885 therefore remains a diagnostic residency path, not an HFB-108 publication
+promotion. Evidence: `metadata/hfb916_hfb885_repeat_gate_rejection.json`.
+
 Latest rejected speed hypothesis: HFB-915 tests whether the default-off HFB-885
 full-device small-D1S no-Coulomb field path can be made publication-safe by
 only taking over a bounded early prefix, or by forcing round-to-nearest
