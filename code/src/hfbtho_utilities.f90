@@ -438,6 +438,9 @@ Module HFBTHO_utilities
   Logical, Save :: hfb826_icoum4_pretail_spin_device_enabled = .True.
   Logical, Save :: hfb827_icoum4_pretail_ro_only_spin_device_initialized = .False.
   Logical, Save :: hfb827_icoum4_pretail_ro_only_spin_device_enabled = .True.
+  Logical, Save :: hfb865_icoum4_exact_ro_only_spin_device_initialized = .False.
+  Logical, Save :: hfb865_icoum4_exact_ro_only_spin_device_enabled = .False.
+  Integer(ipr), Save :: hfb865_icoum4_exact_ro_only_spin_device_start = Huge(0_ipr)
   Logical, Save :: hfb659_d1s_ro_only_spin_device_initialized = .False.
   Logical, Save :: hfb659_d1s_ro_only_spin_device_enabled = .True.
   Logical, Save :: hfb661_d1s_pre_broyden_sync_initialized = .False.
@@ -4388,6 +4391,39 @@ Contains
          hfb596_d1s_residual_pretail_ready .And. &
          (iteration == hfb596_d1s_residual_pretail_iter)
   End Function hfb827_icoum4_pretail_ro_only_spin_device_active
+  !=======================================================================
+  !> Initialize HFB-865 exact-iteration icou=-4 ro-only spin-device probe.
+  !>
+  !> This validation-only switch tests whether the HFB-827 resident-dj central
+  !> spin-current repair can be moved to an adjacent exact iteration. HFB-825
+  !> already showed exact-30 field-only spin unpack is not row-safe, so this
+  !> remains default-off until explicit CPU/GPU evidence proves otherwise.
+  !=======================================================================
+  Subroutine init_hfb865_icoum4_exact_ro_only_spin_device()
+    If(hfb865_icoum4_exact_ro_only_spin_device_initialized) Return
+
+    hfb865_icoum4_exact_ro_only_spin_device_enabled = .False.
+    hfb865_icoum4_exact_ro_only_spin_device_start = 30_ipr
+    Call load_rkak_golden_logical_env('HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_UNPACK', &
+         hfb865_icoum4_exact_ro_only_spin_device_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_START', &
+         hfb865_icoum4_exact_ro_only_spin_device_start)
+    If(hfb865_icoum4_exact_ro_only_spin_device_start < 1) &
+         hfb865_icoum4_exact_ro_only_spin_device_start = Huge(0_ipr)
+    hfb865_icoum4_exact_ro_only_spin_device_initialized = .True.
+  End Subroutine init_hfb865_icoum4_exact_ro_only_spin_device
+  !=======================================================================
+  !> True when the exact-iteration icou=-4 ro-only/spin-device probe is active.
+  !=======================================================================
+  Logical Function hfb865_icoum4_exact_ro_only_spin_device_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb865_icoum4_exact_ro_only_spin_device()
+    hfb865_icoum4_exact_ro_only_spin_device_active = &
+         hfb865_icoum4_exact_ro_only_spin_device_enabled .And. &
+         hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
+         (iteration == hfb865_icoum4_exact_ro_only_spin_device_start)
+  End Function hfb865_icoum4_exact_ro_only_spin_device_active
   !=======================================================================
   !> Initialize HFB-659 D1S no-Coulomb ro-only CPU mirror probe.
   !>

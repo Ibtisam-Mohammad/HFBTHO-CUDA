@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-865",
+  "title": "Classify exact-30 icou=-4 ro-only spin-device boundary",
+  "created_utc": "2026-05-18T00:54:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "a6809b2d1cff3fc8598b0965503c5d52fa332da1",
+  "classification": "validation-only source-level boundary probe; rejected for promotion",
+  "summary": "HFB-865 adds a default-off exact-iteration D1S icou=-4 ro-only/spin-device probe to test whether the HFB-827 resident-dj central spin-current repair can be moved one iteration earlier than the accepted residual-tail predecessor. Current-source Cr50 evidence rejects both exact-30 field-only spin unpack and exact-30 ro-only/spin-device takeover: field-only changes the row trajectory to 54/45, while ro-only changes it to 106/45 and slows the run. The default path remains unchanged and row-clean at 45/45.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Added default-off HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_UNPACK and exact iteration selector HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_START, defaulting to iteration 30."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Routed the validation-only HFB-865 predicate into the D1S icou=-4 host mirror selector and compact no-pair field sync so the probe uses a ro-only density mirror plus resident-dj spin-device field unpack."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classified the new HFB-865 switches as validation-opt-in only."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added structural policy coverage proving the HFB-865 switch is default-off and validation-only."
+    }
+  ],
+  "validation": {
+    "targeted_policy": {
+      "command": "/usr/bin/time -f 'HFB865_TARGETED_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb865_icoum4_exact_ro_only_spin_device_is_validation_only",
+      "result": "PASS",
+      "tests": "1/1",
+      "wall": "0:00.26",
+      "maxrss_kb": 34416
+    },
+    "full_policy": {
+      "command": "/usr/bin/time -f 'HFB865_FULL_POLICY wall=%E maxrss=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "PASS",
+      "tests": "232/232",
+      "wall": "0:03.36",
+      "maxrss_kb": 26492
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'HFB865_BUILD wall=%E maxrss=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "result": "PASS",
+      "wall": "0:59.43",
+      "maxrss_kb": 670268,
+      "executable_sha256": "f6e2717febe9253ee981b7db69f2baa8555fa733a3ad7fdb1cd37c0c630a7807"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"FATAL|CUDA Error|cuSOLVER|NaN|nan|infinity|SIGSEGV|Traceback|STOP|GPU_FATAL|GPU_ERROR|ERROR|Error\" audit_runs/hfb865_default_regression_20260518 audit_runs/hfb865_exact30_roonly_probe_20260518 audit_runs/hfb865_exact30_spin_probe_20260518",
+      "result": "no matches"
+    }
+  },
+  "runs": [
+    {
+      "name": "cr50_default_regression",
+      "command": "/usr/bin/time -f 'HFB865_DEFAULT_CR50 wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb865_default_regression_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "run_dir": "audit_runs/hfb865_default_regression_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.8,
+      "wall": "0:07.92",
+      "maxrss_kb": 375780,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=0",
+      "energy_diff": 0.0,
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 93.3,
+      "gpu_mean_util_pct": 68.1,
+      "gpu_max_util_pct": 83,
+      "gpu_memory_mib": {
+        "min": 2781,
+        "max": 3719,
+        "delta": 938
+      },
+      "transfers_mib": {
+        "h2d": 1.014,
+        "d2h": 1.033,
+        "time_sec": 0.268811
+      },
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:19x/0.928 MiB/0.179940 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:19x/0.928 MiB/0.001000 s",
+        "D2H:hfbdiag.small_final_packet_bulk:2x/0.056 MiB"
+      ]
+    },
+    {
+      "name": "cr50_exact30_field_only_spin_probe",
+      "command": "/usr/bin/time -f 'HFB865_PROBE_EXACT30 wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb865_exact30_spin_probe_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_UNPACK=1 --env HFBTHO_HFB825_ICOUM4_LATE_SPIN_DEVICE_START=30",
+      "run_dir": "audit_runs/hfb865_exact30_spin_probe_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.7,
+      "wall": "0:12.39",
+      "maxrss_kb": 374340,
+      "rows": "54/45",
+      "row_status": "near_threshold_tail:first_mismatch=26,row_delta=9",
+      "energy_diff": "9.99999997475e-07",
+      "final_observable_diff": "1.000000e-06",
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 0.990,
+        "d2h": 1.038,
+        "time_sec": 0.281755
+      },
+      "decision": "Rejected. Moving the spin-device field unpack to exact iteration 30 changes strict row behavior even though final observables remain near the accepted tail tolerance."
+    },
+    {
+      "name": "cr50_exact30_roonly_spin_probe",
+      "command": "/usr/bin/time -f 'HFB865_EXACT30_ROONLY wall=%E maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny --output-root audit_runs/hfb865_exact30_roonly_probe_20260518 --timeout-sec 300 --sample-interval 0.25 --env HFBTHO_GOGNY_RESIDENCY_TRACE=1 --env HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_UNPACK=1 --env HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_START=30",
+      "run_dir": "audit_runs/hfb865_exact30_roonly_probe_20260518/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 21.5,
+      "wall": "0:23.32",
+      "maxrss_kb": 377512,
+      "rows": "106/45",
+      "row_status": "rows_mismatch:current=106,reference=45",
+      "energy_diff": 0.0,
+      "final_observable_diff": "2.629031e-08",
+      "gpu_shape": "sustained",
+      "transfers_mib": {
+        "h2d": 0.990,
+        "d2h": 1.037,
+        "time_sec": 0.377142
+      },
+      "top_transfers": [
+        "D2H:densit.ro_dj_bulk_with_norm_sums:18x/0.879 MiB/0.171109 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_bulk:18x/0.879 MiB/0.002000 s",
+        "D2H:densit.ro_with_norm_sums:2x/0.049 MiB/0.003146 s",
+        "H2D:state.field_arrays_d1s_compact_no_pair_vnvp_spin_device:2x/0.049 MiB"
+      ],
+      "decision": "Rejected. Omitting host dj at exact iteration 30 worsens the trajectory, increases iterations and scalar packet counts, and is not a valid density/field residency repair."
+    }
+  ],
+  "decision": {
+    "default_path": "Accepted as unchanged: source-default Cr50 icou=-4 remains 45/45 with the same dominant density/field transfers.",
+    "rejected_promotion": "Do not broaden HFB-827 or HFB-825 to exact iteration 30. Both low-transfer exact-30 variants are row-rejected.",
+    "physics_interpretation": "The blocker is not a simple per-iteration spin-current field packet or resident-dj central repair rule. The exact-30 rejection supports the existing HFB-855 conclusion that the repair must address coherent fixed-point source/feedback ownership before the local-field boundary is widened."
+  },
+  "negative_claims": [
+    "No HFB-108 publication promotion is claimed.",
+    "No source-default performance improvement is claimed.",
+    "No broader HFB312 field takeover is enabled.",
+    "The HFB-865 switch is validation-only and must not be campaign-emitted as residency evidence."
+  ]
+}

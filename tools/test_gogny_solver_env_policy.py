@@ -545,6 +545,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)", solver)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
+    def test_hfb865_icoum4_exact_ro_only_spin_device_is_validation_only(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_UNPACK")
+        }
+        start_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_START")
+        }
+
+        self.assertIn("HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_UNPACK", utilities)
+        self.assertIn("HFBTHO_HFB865_ICOUM4_EXACT_RO_ONLY_SPIN_DEVICE_START", utilities)
+        self.assertIn("hfb865_icoum4_exact_ro_only_spin_device_enabled = .False.", utilities)
+        self.assertIn("hfb865_icoum4_exact_ro_only_spin_device_start = 30_ipr", utilities)
+        self.assertIn("HFB-825", utilities)
+        self.assertIn("hfb865_icoum4_exact_ro_only_spin_device_active(iiter)", solver)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)", solver)
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertEqual(start_statuses, {"validation-opt-in"})
+
     def test_hfb837_icoum5_ro_only_spin_device_uses_resident_dj(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 

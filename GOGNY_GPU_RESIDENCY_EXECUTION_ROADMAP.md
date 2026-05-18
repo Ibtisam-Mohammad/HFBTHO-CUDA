@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 00:36 UTC
+Last updated: 2026-05-18 00:54 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,7 +41,21 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
-Latest D1S source-level update: HFB-864 narrows the high-count HFB823
+Latest D1S source-level update: HFB-865 adds a default-off exact-iteration
+`icou=-4` ro-only/spin-device probe and rejects the exact-30 boundary as a
+promotion path. The current-source control that moves only the HFB-825
+field-spin unpack to iteration 30 is still row-rejected (`54/45`) despite
+lowering H2D to `0.990 MiB`; the stronger HFB-865 ro-only/resident-`dj`
+variant is worse (`106/45`, `21.5 s`, `H2D/D2H=0.990/1.037 MiB`) even though
+it cuts one more repeated `ro_dj`/field packet. The default path remains
+unchanged and row-clean: Cr50 D1S `icou=-4` is `45/45`, energy diff `0`,
+final-observable diff `1.0e-6`, sustained GPU, and
+`H2D/D2H=1.014/1.033 MiB`. This confirms that the safe next move is not to
+widen HFB-827/HFB-825 by exact iteration; the active blocker remains coherent
+fixed-point source/feedback ownership before the density/local-field boundary.
+Evidence: `metadata/hfb865_icoum4_exact_roonly_boundary_rejection.json`.
+
+Previous D1S source-level update: HFB-864 narrows the high-count HFB823
 zero-temperature no-`emin` ALambda scalar packet from three doubles to two
 doubles. The CUDA kernel now encodes non-convergence by writing `NaN` into the
 returned ALambda slot for `emit_mode=2`; the host wrapper restores the existing

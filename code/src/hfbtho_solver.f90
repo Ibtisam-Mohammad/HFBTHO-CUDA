@@ -15393,6 +15393,7 @@ Contains
                                  hfb825_icoum4_late_spin_device_unpack_active, &
                                  hfb826_icoum4_pretail_spin_device_active, &
                                  hfb827_icoum4_pretail_ro_only_spin_device_active, &
+                                 hfb865_icoum4_exact_ro_only_spin_device_active, &
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
@@ -18357,7 +18358,8 @@ Contains
                      (coulomb_gaussian .And. (icou == -4) .And. &
                      (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
                      hfb826_icoum4_pretail_spin_device_active(iiter, si) .Or. &
-                     hfb827_icoum4_pretail_ro_only_spin_device_active(iiter))) .Or. &
+                     hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .Or. &
+                     hfb865_icoum4_exact_ro_only_spin_device_active(iiter))) .Or. &
                      (coulomb_gaussian .And. (icou == -5) .And. &
                      (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
              End If
@@ -19204,7 +19206,8 @@ Contains
                         (coulomb_gaussian .And. (icou == -4) .And. &
                         (hfb825_icoum4_late_spin_device_unpack_active(iiter) .Or. &
                         hfb826_icoum4_pretail_spin_device_active(iiter, si) .Or. &
-                        hfb827_icoum4_pretail_ro_only_spin_device_active(iiter))) .Or. &
+                        hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .Or. &
+                        hfb865_icoum4_exact_ro_only_spin_device_active(iiter))) .Or. &
                         (coulomb_gaussian .And. (icou == -5) .And. &
                         (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
                 End If
@@ -27649,6 +27652,7 @@ Contains
 	                                 hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
 	                                 hfb659_d1s_ro_only_spin_device_is_enabled, &
 	                                 hfb827_icoum4_pretail_ro_only_spin_device_active, &
+	                                 hfb865_icoum4_exact_ro_only_spin_device_active, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
 	                                 read_wel_feedback_trace_matrix_report, &
 	                                 block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -28373,7 +28377,8 @@ Contains
           End If
           Call set_densit_host_mirror_mode(densit_host_mirror_none)
        Else If(coulg_d1s_no_tau_kinetic_active .And. &
-            hfb827_icoum4_pretail_ro_only_spin_device_active(iiter)) Then
+            (hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .Or. &
+            hfb865_icoum4_exact_ro_only_spin_device_active(iiter))) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_ro_only_spin_device)
        Else If(coulg_d1s_no_tau_kinetic_active .And. coulomb_gaussian .And. &
             (icou == -5) .And. &

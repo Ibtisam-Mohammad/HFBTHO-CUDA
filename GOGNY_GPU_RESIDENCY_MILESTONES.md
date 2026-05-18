@@ -10,7 +10,19 @@ evidence.
 
 Last updated: 2026-05-18
 
-Latest D1S source-level update: HFB-864 reduces the high-count HFB823
+Latest D1S source-level update: HFB-865 adds a default-off exact-iteration
+D1S `icou=-4` ro-only/spin-device probe and rejects the adjacent exact-30
+boundary as a safe promotion path. The field-only exact-30 control remains
+row-rejected (`54/45`), and the stronger ro-only/resident-`dj` probe is worse
+(`106/45`, `21.5 s`) despite reducing one more `ro_dj`/field packet. The
+default path remains unchanged: Cr50 D1S `icou=-4` is `45/45`, energy diff
+`0`, final-observable diff `1.0e-6`, sustained GPU, and
+`H2D/D2H=1.014/1.033 MiB`. This is blocker-classification source work, not a
+promotion or speedup; do not widen HFB-827/HFB-825 by exact iteration. The next
+repair remains coherent fixed-point source/feedback ownership. Evidence:
+`metadata/hfb865_icoum4_exact_roonly_boundary_rejection.json`.
+
+Previous D1S source-level update: HFB-864 reduces the high-count HFB823
 zero-temperature no-`emin` ALambda scalar packet from three doubles to two
 doubles. The success path now copies only `sum_pn` and `al`; non-convergence is
 encoded by a `NaN` ALambda sentinel and restored to the existing host-side
