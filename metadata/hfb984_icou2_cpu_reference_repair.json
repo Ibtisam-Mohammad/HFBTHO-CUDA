@@ -1,0 +1,125 @@
+{
+  "id": "HFB-984",
+  "title": "Repair small-D1S icou=2 CPU reference ownership guards",
+  "date_utc": "2026-05-19T04:25:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "status": "accepted-reference-correctness-repair",
+  "problem": {
+    "scope": "Small zero-temperature even-even D1S positive-Coulomb substitution cases with icou=2.",
+    "symptom": "The cpu-gogny comparator for Cr50 icou=2 was not a physical CPU reference: it produced energy 6199.247950 and logged repeated device_coulomb_zero_hartree_field ownership plus GPU_FATAL Coulomb-cache markers despite HFBTHO_FORCE_CPU_DENSIT=1.",
+    "physics_risk": "A GPU publication comparison against that run would be invalid because the finite-range/Coulomb field fixed-point boundary was neither original CPU nor valid GPU-authoritative physics."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Gate icou=2 initial workspace device seeding on .Not. force_cpu_densit_is_enabled()."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Gate HFB-287/HFB-288 icou=2 field shadow/takeover activation on .Not. force_cpu_densit_is_enabled(), so cpu-gogny cannot select device_coulomb_zero_hartree_field."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Gate all small_final_icou2 device/vanishing final packet ownership predicates on .Not. force_cpu_densit_is_enabled()."
+    }
+  ],
+  "unchanged": [
+    "GPU default icou=2 source path and numerical formulas",
+    "finite-range Gogny contractions",
+    "Coulomb substitution formulas",
+    "HFBdiag eigensolver",
+    "Broyden arithmetic",
+    "row comparison policy"
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src gpu -j2",
+      "status": "pass",
+      "wall_sec": 62.54,
+      "maxrss_kb": 686912
+    },
+    "focused_runs": {
+      "cr50_cpu_repaired": {
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode cpu-gogny --output-root audit_runs/hfb984_cr50_icoup2_cpu_repair",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 9.8,
+        "wall": "0:12.22",
+        "maxrss_kb": 315332,
+        "energy": -441.141157,
+        "rows": "26/0",
+        "row_status": "no_reference",
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0,
+        "log_checks": {
+          "field_runtime": "F",
+          "field_source": "host_field_cpu_loop",
+          "device_coulomb_zero_hartree_field_present": false,
+          "gpu_fatal_present": false
+        }
+      },
+      "cr50_gpu_vs_repaired_cpu": {
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb984_cr50_icoup2_cpu_repair/cpu-gogny --output-root audit_runs/hfb984_cr50_icoup2_gpu_vs_cpu_repair",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 5.0,
+        "wall": "0:07.27",
+        "maxrss_kb": 368772,
+        "energy": -441.141157,
+        "energy_diff": 0.0,
+        "rows": "26/26",
+        "row_status": "0",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.018,
+        "d2h_mib": 0.043,
+        "profile_sec": {
+          "hfb314_iter_total_wall": 3.647,
+          "hfb314_hfbdiag_driver_wall": 2.400,
+          "hfb314_hfbdiag_total_wall": 1.970764,
+          "hfb314_hfbdiag_host_submit": 1.918473,
+          "hfb314_gamdel_gogny_total_wall": 0.801,
+          "hfb318_gogny_device_path": 0.453083,
+          "hfb318_gogny_phase2_gamma_device": 0.377675
+        }
+      },
+      "ca48_cpu_repaired": {
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_icou_p2 --mode cpu-gogny --output-root audit_runs/hfb984_ca48_icoup2_cpu_repair",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 10.2,
+        "wall": "0:12.41",
+        "maxrss_kb": 315412,
+        "energy": -423.767233,
+        "rows": "34/0",
+        "row_status": "no_reference",
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "ca48_gpu_vs_repaired_cpu": {
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb984_ca48_icoup2_cpu_repair/cpu-gogny --output-root audit_runs/hfb984_ca48_icoup2_gpu_vs_cpu_repair",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 4.0,
+        "wall": "0:06.64",
+        "maxrss_kb": 368092,
+        "energy": -423.767233,
+        "energy_diff": 0.0,
+        "rows": "34/34",
+        "row_status": "0",
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.018,
+        "d2h_mib": 0.034,
+        "profile_sec": {
+          "hfb314_iter_total_wall": 3.001,
+          "hfb314_hfbdiag_driver_wall": 1.374,
+          "hfb314_hfbdiag_total_wall": 1.004357,
+          "hfb314_hfbdiag_host_submit": 0.965363,
+          "hfb314_gamdel_gogny_total_wall": 1.061,
+          "hfb318_gogny_device_path": 0.604994,
+          "hfb318_gogny_phase2_gamma_device": 0.503590
+        }
+      }
+    }
+  },
+  "decision": "Accept as a correctness repair to the CPU reference contract for icou=2. This does not broaden GPU residency; it prevents invalid mixed CPU/device field ownership from poisoning publication comparators."
+}

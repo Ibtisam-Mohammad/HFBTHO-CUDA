@@ -23,6 +23,16 @@ and improves HFBdiag host-submit `5.316591 -> 3.754328 s` versus opt-out.
 Thermal Cr50 D1S T=1.5 emits no HFB-983 marker. Evidence:
 `metadata/hfb983_small_d1s_hfbdiag_pool_default.json`.
 
+Latest accepted reference-correctness repair: HFB-984 repairs the small-D1S
+`icou=2` `cpu-gogny` comparator by preventing device workspace seeding,
+HFB-287/HFB-288 field takeover/shadow, and small-final `icou=2` device packets
+when `HFBTHO_FORCE_CPU_DENSIT=1`. The rejected pre-repair Cr50 CPU comparator
+entered `device_coulomb_zero_hartree_field`, logged repeated invalid Coulomb
+cache markers, and produced `6199.247950`. Repaired Cr50 CPU now gives
+`-441.141157` with `H2D/D2H=0/0`; GPU-audit against it is exact at `26/26`.
+Repaired Ca48 CPU gives `-423.767233`; GPU-audit against it is exact at
+`34/34`. Evidence: `metadata/hfb984_icou2_cpu_reference_repair.json`.
+
 Latest accepted large-D1S phase orchestration speedup: HFB-972 promotes an
 ordered phase1/phase2 pipeline inside the already-promoted large even-even D1S
 no-Coulomb term-cache lane-pack envelope. The implementation adds a second

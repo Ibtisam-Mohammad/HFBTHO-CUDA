@@ -4854,6 +4854,7 @@ Contains
           End Block
        End If
 	       small_final_icou2_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+	            (.Not. force_cpu_densit_is_enabled()) .And. &
 	            hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
 	            hfb288_icou2_field_takeover_is_enabled() .And. &
 	            hfb289_icou2_coulomb_cache_is_enabled() .And. &
@@ -4864,6 +4865,7 @@ Contains
 	            hfb300_icou2_final_expect_is_enabled() .And. &
 	            (Abs(ept(it)) >= 0.0001_pr)
 		       small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+		            (.Not. force_cpu_densit_is_enabled()) .And. &
 		            hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
 		            hfb288_icou2_field_takeover_is_enabled() .And. &
 		            hfb289_icou2_coulomb_cache_is_enabled() .And. &
@@ -5573,8 +5575,9 @@ Contains
              End If
           End If
 	          If(use_device_hfb_build .And. (.Not. qpvec_column_shadow_enabled)) Then
-		             small_final_icou2_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
-		                  hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+			             small_final_icou2_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+			                  (.Not. force_cpu_densit_is_enabled()) .And. &
+			                  hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
 		                  hfb288_icou2_field_takeover_is_enabled() .And. &
 		                  hfb289_icou2_coulomb_cache_is_enabled() .And. &
 		                  hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
@@ -5583,8 +5586,9 @@ Contains
 		                  hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
 		                  hfb300_icou2_final_expect_is_enabled() .And. &
 		                  (Abs(ept(it)) >= 0.0001_pr)
-			             small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
-			                  hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+				             small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+				                  (.Not. force_cpu_densit_is_enabled()) .And. &
+				                  hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
 			                  hfb288_icou2_field_takeover_is_enabled() .And. &
 			                  hfb289_icou2_coulomb_cache_is_enabled() .And. &
 			                  hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
@@ -7591,6 +7595,7 @@ Contains
                (.Not. metadata_shadow_block)
           If(thermal_metadata_only_block) cpu_rkak_reference_needed = .False.
 		          small_final_icou2_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+		               (.Not. force_cpu_densit_is_enabled()) .And. &
 		               hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
 		               hfb288_icou2_field_takeover_is_enabled() .And. &
 		               hfb289_icou2_coulomb_cache_is_enabled() .And. &
@@ -7601,6 +7606,7 @@ Contains
 		               hfb300_icou2_final_expect_is_enabled() .And. &
 		               (Abs(ept(it)) >= 0.0001_pr)
 			          small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+			               (.Not. force_cpu_densit_is_enabled()) .And. &
 			               hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
 			               hfb288_icou2_field_takeover_is_enabled() .And. &
 			               hfb289_icou2_coulomb_cache_is_enabled() .And. &
@@ -13783,7 +13789,8 @@ Contains
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
-         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. force_cpu_densit_is_enabled())
     seed_ws_large_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
          (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. &
@@ -15878,6 +15885,7 @@ Contains
          block_hfbdiag_wel_field_parity_trace_is_enabled() .And. read_wel_broyden_trace_in_range(iiter)
     hfb287_icou2_field_shadow_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 2) .And. hfb287_icou2_field_shadow_is_enabled() .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
@@ -15885,6 +15893,7 @@ Contains
          gogny_large_gpu_field_shadow_in_range(iiter)
     hfb288_icou2_field_takeover_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 2) .And. hfb288_icou2_field_takeover_is_enabled() .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &

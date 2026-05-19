@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 03:58 UTC
+Last updated: 2026-05-19 04:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,25 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted reference-correctness repair: HFB-984 fixes the small-D1S
+`icou=2` `cpu-gogny` comparator contract. The previous rebuilt Cr50 CPU run was
+not a physical CPU reference: despite `HFBTHO_FORCE_CPU_DENSIT=1`, it entered
+the device Coulomb zero-Hartree field path, logged repeated invalid device
+Coulomb cache markers, and produced the unphysical energy `6199.247950`. The
+solver now gates `icou=2` device workspace seeding, HFB-287/HFB-288 field
+shadow/takeover, and all small-final `icou=2` device packet predicates on
+`.Not. force_cpu_densit_is_enabled()`.
+
+Validation: repaired Cr50 `cpu-gogny` is solver-clean with physical energy
+`-441.141157`, `H2D/D2H=0.000/0.000 MiB`, `field_runtime=F`, and
+`field_source=host_field_cpu_loop`. GPU-audit Cr50 against that repaired CPU
+reference is exact at `26/26`, energy diff `0`, sustained GPU, and
+`H2D/D2H=0.018/0.043 MiB`. A second Ca48 check is also exact: repaired CPU
+energy `-423.767233`, GPU-audit `34/34`, energy diff `0`, sustained GPU, and
+`H2D/D2H=0.018/0.034 MiB`. This is not a new residency promotion; it prevents
+invalid mixed CPU/device ownership from contaminating publication comparisons.
+Evidence: `metadata/hfb984_icou2_cpu_reference_repair.json`.
 
 Latest accepted small-D1S HFBdiag scheduling speedup: HFB-983 promotes the
 existing persistent HFBdiag submit pool only inside the strict small
