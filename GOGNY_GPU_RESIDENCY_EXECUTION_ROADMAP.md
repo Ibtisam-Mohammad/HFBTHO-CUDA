@@ -42,6 +42,26 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest accepted small-D1S `icou=2` expectation-packet residency cleanup:
+HFB-987 lets the promoted `icou=2` device-Coulomb path use the existing fused
+finite-range expectation/deferred-normalization packet while leaving Coulomb
+direct/exchange expectation on the already-validated
+`gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree` path. This removes
+the repeated `expect.local_edf_reductions`, `expect.multipole_reductions`,
+`expect.ro_scalar_reductions`, and `gogny.trace_finite_range_packet` D2H
+labels, replacing them plus HFB-986's deferred basic packet with
+`expect.full_deferred_norm_finite_range_packet`. The same patch pre-seeds
+expect local-EDF constants for `icou2_device_coulomb_active`, removing a
+one-time post-density scalar-upload sync in the fused path.
+
+Validation: Cr50, Ca48, and Ni56 `icou=2` remain exact against repaired CPU
+references at `26/26`, `34/34`, and `29/29`, with sustained GPU sampling. Total
+audited transfer time changes modestly from HFB986 `0.402338 -> 0.396207 s`,
+`0.469028 -> 0.461527 s`, and `0.414674 -> 0.411745 s`; this is packet/residency
+cleanup, not a major wall-time breakthrough. A Cr50 no-Coulomb guard remains
+exact at `62/62` with unchanged `H2D/D2H=0.790/0.805 MiB`. Evidence:
+`metadata/hfb987_icou2_expect_fusion.json`.
+
 Latest accepted small-D1S `icou=2` density-normalization residency cleanup:
 HFB-986 extends the existing deferred density-normalization publication method
 to the already-promoted zero-temperature D1S `icou=2` chain. The guard is

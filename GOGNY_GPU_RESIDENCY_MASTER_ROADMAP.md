@@ -51,6 +51,17 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
+HFB-987 fuses the promoted small-D1S `icou=2` finite-range expectation packets
+with deferred density-normalization publication, while keeping the Coulomb
+direct/exchange expectation on its already-validated device-Coulomb reduction.
+Cr50, Ca48, and Ni56 remain exact against repaired CPU references, the
+no-Coulomb guard remains exact, and four repeated hot-loop D2H packet labels
+are removed. This is branch-limited packet/residency cleanup with modest timing
+gain, not HFB-108 promotion. Evidence:
+`metadata/hfb987_icou2_expect_fusion.json`.
+
+Previous engineering increment:
+
 HFB-986 removes the standalone density-normalization scalar publication from
 the promoted small-D1S `icou=2` path by deferring those four scalars into the
 already-required expectation packet. Cr50, Ca48, and Ni56 `icou=2` remain exact
@@ -59,7 +70,7 @@ no-Coulomb guard remains exact at `62/62`. This is accepted branch-limited
 residency cleanup with modest synchronization savings, not broader HFB-108
 promotion. Evidence: `metadata/hfb986_icou2_deferred_density_norm.json`.
 
-Previous engineering increment:
+Earlier engineering increment:
 
 HFB-907 reduces deterministic setup work without changing the Gogny/HFB
 equations. The hfbdiag matrix builder now writes only the lower triangle used

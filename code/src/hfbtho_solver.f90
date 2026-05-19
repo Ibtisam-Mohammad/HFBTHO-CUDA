@@ -28956,7 +28956,8 @@ Contains
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (((Trim(skyrme) == 'D1S') .And. &
          (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
-         ((icou == -4 .Or. icou == -5) .And. coulomb_gaussian))) .Or. &
+         ((icou == -4 .Or. icou == -5) .And. coulomb_gaussian) .Or. &
+         ((icou == 2) .And. (.Not. coulomb_gaussian) .And. icou2_device_coulomb_active))) .Or. &
          (hfb755_force_family_chain_source_default .And. hfb755_force_family_builtin_family .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian)))) Then
        local_edf_scalars(1) = Crho(0);        local_edf_scalars(2) = Crho(1)
@@ -29283,6 +29284,7 @@ Contains
           Logical :: expect_local_pairing_zero, expect_local_edf_zero, expect_ro_scalar_skip
           Logical :: expect_reduction_fusion_path_active, expect_final_fusion_path_active
           Logical :: expect_deferred_fusion_path_active, expect_force_family_fusion_path_active
+          Logical :: expect_icou2_fusion_path_active
           Logical :: expect_large_nocoul_fusion_path_active
 
           reg_active = 0_C_Int
@@ -29313,13 +29315,18 @@ Contains
           expect_large_nocoul_fusion_path_active = large_d1s_nocoul_expect_source_default .And. &
                large_gogny_expect_takeover_active .And. finite_range .And. &
                (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 > 12)
+          expect_icou2_fusion_path_active = icou2_device_coulomb_active .And. finite_range .And. &
+               (.Not. coulomb_gaussian) .And. (icou == 2) .And. (n00 <= 12) .And. &
+               ((.Not. lpr) .Or. icou2_final_expect_active)
           expect_reduction_fusion_path_active = (((d1s_nocoul_local_density_mirror_active .And. &
                (n00 <= 12)) .Or. &
                (coulg_d1s_local_density_mirror_active .And. coulomb_gaussian .And. &
                (icou == -4 .Or. icou == -5) .And. (n00 <= 12)) .Or. &
-               expect_force_family_fusion_path_active .Or. expect_large_nocoul_fusion_path_active) .And. &
+               expect_force_family_fusion_path_active .Or. expect_large_nocoul_fusion_path_active .Or. &
+               expect_icou2_fusion_path_active) .And. &
                ((.Not. lpr) .Or. expect_final_fusion_path_active .Or. &
-               expect_force_family_fusion_path_active .Or. large_gogny_final_expect_active))
+               expect_force_family_fusion_path_active .Or. large_gogny_final_expect_active .Or. &
+               icou2_final_expect_active))
           expect_deferred_fusion_path_active = expect_reduction_fusion_path_active .And. &
                (get_densit_host_mirror_mode() == densit_host_mirror_none)
           expect_fused_reductions_active = expect_reduction_fusion_path_active .And. &

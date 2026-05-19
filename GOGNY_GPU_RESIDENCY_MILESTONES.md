@@ -10,6 +10,17 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted small-D1S `icou=2` expectation-packet residency cleanup:
+HFB-987 fuses the promoted `icou=2` finite-range expectation reductions with
+the HFB-986 deferred density-normalization publication. The fused path removes
+`expect.local_edf_reductions`, `expect.multipole_reductions`,
+`expect.ro_scalar_reductions`, and `gogny.trace_finite_range_packet` from the
+hot loop while keeping Coulomb direct/exchange expectation on its separate
+validated device-Coulomb reduction. Cr50, Ca48, and Ni56 remain exact at
+`26/26`, `34/34`, and `29/29`; total audited transfer time improves modestly
+to `0.396207 s`, `0.461527 s`, and `0.411745 s`. Evidence:
+`metadata/hfb987_icou2_expect_fusion.json`.
+
 Latest accepted small-D1S `icou=2` density-normalization residency cleanup:
 HFB-986 defers density-normalization scalar publication for the promoted
 zero-temperature D1S `icou=2` chain by replacing

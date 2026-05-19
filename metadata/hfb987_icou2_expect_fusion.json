@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-987",
+  "title": "Fuse small-D1S icou=2 finite-range expectation reductions",
+  "updated_utc": "2026-05-19T04:38:00Z",
+  "classification": "Accepted branch-limited expectation-packet residency cleanup for promoted small-D1S icou=2; not an HFB-108 all-Gogny publication promotion.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds expect_icou2_fusion_path_active so the promoted icou=2 device-Coulomb path can use gpu_expect_fused_nocoul_reductions_with_deferred_norm for basic, local-EDF, ro-scalar, multipole, finite-range trace, and density-normalization publication. Coulomb energy remains on the existing gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree path."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Extends the pre-density expectation constant preseed to the same icou2_device_coulomb_active branch, removing the one-time local-EDF scalar upload synchronization introduced by the fused packet."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds source-policy checks for the icou=2 fused-expect guard and preseed path."
+    }
+  ],
+  "physics_guard": {
+    "fused_path": "expect_icou2_fusion_path_active",
+    "required_state": [
+      "icou2_device_coulomb_active",
+      "finite_range",
+      "D1S",
+      "icou == 2",
+      "non-Gaussian Coulomb substitution",
+      "n00 <= 12",
+      "non-final expect or hfb300 final expect active",
+      "densit_gpu_deferred_norm_pending for the deferred fused packet"
+    ],
+    "unchanged_physics": [
+      "Coulomb direct/exchange expectation remains on gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree",
+      "HFBdiag and QP metadata formulas are unchanged",
+      "finite-range gamma/delta formulas are unchanged",
+      "Broyden trajectory and row policy are unchanged"
+    ]
+  },
+  "removed_iterative_packets": [
+    "expect.basic_deferred_norm_packet",
+    "expect.local_edf_reductions",
+    "expect.multipole_reductions",
+    "expect.ro_scalar_reductions",
+    "gogny.trace_finite_range_packet"
+  ],
+  "replacement_iterative_packet": "expect.full_deferred_norm_finite_range_packet",
+  "verification": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src gpu -j2",
+      "status": "passed",
+      "build_wall_sec": 60.88,
+      "max_rss_kb": 688340
+    },
+    "unit_tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "passed",
+        "tests": 251
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "error_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb987_cr50_icoup2_expect_fusion_preseed audit_runs/hfb987_ca48_icoup2_expect_fusion_preseed audit_runs/hfb987_ni56_icoup2_expect_fusion_preseed audit_runs/hfb987_nocoul_guard_preseed -S",
+      "status": "no_matches"
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb984_cr50_icoup2_cpu_repair/cpu-gogny",
+      "run_dir": "audit_runs/hfb987_cr50_icoup2_expect_fusion_preseed/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "wall_clock": "0:06.24",
+      "energy": -441.141157,
+      "energy_diff": 0.0,
+      "final_observable_diff": 6.843948e-11,
+      "rows": "26/26",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.043,
+      "hfb986_transfer_time_sec": 0.402338,
+      "hfb987_transfer_time_sec": 0.396207,
+      "fused_packet": "expect.full_deferred_norm_finite_range_packet 26x/0.010 MiB/0.341510 s",
+      "preseed_fix": "expect.local_edf_scalars one-time H2D wait is 0.000020 s in final source versus 0.100566 s in the preseed-missing probe"
+    },
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb984_ca48_icoup2_cpu_repair/cpu-gogny",
+      "run_dir": "audit_runs/hfb987_ca48_icoup2_expect_fusion_preseed/gpu-audit/ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.8,
+      "wall_clock": "0:05.93",
+      "energy": -423.767233,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.524292e-12,
+      "rows": "34/34",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.034,
+      "hfb986_transfer_time_sec": 0.469028,
+      "hfb987_transfer_time_sec": 0.461527,
+      "fused_packet": "expect.full_deferred_norm_finite_range_packet 34x/0.013 MiB/0.414407 s"
+    },
+    {
+      "case": "ni56_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb985_ni56_icoup2_cpu/cpu-gogny",
+      "run_dir": "audit_runs/hfb987_ni56_icoup2_expect_fusion_preseed/gpu-audit/ni56_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.3,
+      "wall_clock": "0:04.97",
+      "energy": -491.049645,
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.273737e-12,
+      "rows": "29/29",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.031,
+      "hfb986_transfer_time_sec": 0.414674,
+      "hfb987_transfer_time_sec": 0.411745,
+      "fused_packet": "expect.full_deferred_norm_finite_range_packet 29x/0.011 MiB/0.368451 s"
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb985_nocoul_guard/gpu-audit",
+      "run_dir": "audit_runs/hfb987_nocoul_guard_preseed/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.9,
+      "wall_clock": "0:11.44",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "62/62",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "purpose": "Regression guard proving the icou=2 fused-expect predicate does not perturb the accepted no-Coulomb path."
+    }
+  ],
+  "performance_interpretation": "This is real residency progress because it removes four repeated D2H packet labels and folds density-normalization publication into the fused finite-range expectation packet. Total transfer time improves only slightly because the fused packet still synchronizes the same upstream GPU work and small-case timings are noisy. It should not be represented as a major wall-time breakthrough.",
+  "next_target": "The remaining accepted icou=2 transfer floor is dominated by final HFBdiag packets and hfb820 one-block ALambda metadata count; broader HFB-108 progress still depends on row-safe full field ownership for harder Coulomb/force-family paths."
+}
