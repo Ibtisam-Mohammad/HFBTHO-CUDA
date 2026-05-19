@@ -2468,7 +2468,7 @@ __global__ void k_phase1_zrho(
             double val_kap_n = d_ak[ind_rk];
             double val_kap_p = d_ak[ind_rk + nbx*(long long)rk_stride];
 
-            int iz_abcd, iz_abdc, iz_acbd;
+            int iz_abcd, iz_acbd;
             int iz_abdc_val = dev_zindex(za, zb, zd, zc, nzx, d_Zblock);
             if (zc == zd) iz_abcd = iz_abdc_val; else iz_abcd = dev_zindex(za, zb, zc, zd, nzx, d_Zblock);
             if (zd == zb) iz_acbd = iz_abdc_val; else if (zc == zb) iz_acbd = iz_abcd; else iz_acbd = dev_zindex(za, zc, zb, zd, nzx, d_Zblock);

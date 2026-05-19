@@ -1,0 +1,105 @@
+{
+  "id": "HFB-976",
+  "title": "Reject non-improving Gogny hot-path micro-optimizations after HFB-972",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "a259298b6510e14f296e53ddd0941c8305e1526d",
+  "classification": "rejected-performance-probes",
+  "accepted_source_change": {
+    "summary": "Removed the unused phase1 local variable iz_abdc from code/src/hfbtho_gpu_kernels.cu. This is a no-physics cleanup that eliminates the recurring nvcc warning.",
+    "physics_effect": "none"
+  },
+  "baseline": {
+    "name": "HFB-972 source-default Sn120 large-D1S phase-pipeline profile",
+    "output_root": "audit_runs/hfb972_sn120_phase_pipeline_default_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+    "rows": "94/94 exact against prior source",
+    "energy": -1385.166933,
+    "hfb314_iter_total_wall_sec": 140.997,
+    "hfb314_gamdel_gogny_total_wall_sec": 82.573,
+    "hfb318_gogny_device_path_sec": 58.547121,
+    "hfb318_gogny_phase2_gamma_device_sec": 58.431213,
+    "hfb314_hfbdiag_host_submit_sec": 46.030074,
+    "hfb314_expect_driver_wall_sec": 10.477
+  },
+  "rejected_probes": [
+    {
+      "label": "hfb973_deferred_density_oneblock",
+      "hypothesis": "Collapse deferred density sum/finalize/apply into one exact one-block kernel to reduce the expectation wait chain.",
+      "status": "reverted",
+      "evidence": [
+        {
+          "output_root": "audit_runs/hfb973_cr50_deferred_oneblock_default/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+          "rows_vs_hfb972_cr50": "62/62 exact",
+          "energy_diff": 0.0,
+          "densit_norm_oneblock_sec": 0.00188,
+          "hfb314_expect_driver_wall_sec": 0.499
+        },
+        {
+          "output_root": "audit_runs/hfb973_cr50_deferred_oneblock_disabled/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+          "legacy_norm_kernel_sum_sec": 0.001194,
+          "hfb314_expect_driver_wall_sec": 0.525
+        }
+      ],
+      "decision": "Rejected because the one-block kernel itself is slower than the three legacy kernels; no clear wall-time improvement."
+    },
+    {
+      "label": "hfb974_phase2_zero_direct_atomic_skip",
+      "hypothesis": "Skip structural zero gamma_dir atomics for kind==2 phase2 term-cache terms.",
+      "status": "reverted",
+      "evidence": {
+        "output_root": "audit_runs/hfb974_cr50_phase2_zero_atomic_skip/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+        "rows_vs_hfb972_cr50": "62/62 exact",
+        "energy_diff": 0.0,
+        "phase2_gamma_device_sec": 0.934257,
+        "baseline_phase2_gamma_device_sec": 0.626137,
+        "iter_total_wall_sec": 10.762,
+        "baseline_iter_total_wall_sec": 10.466
+      },
+      "decision": "Rejected because branch overhead/regression exceeded any removed zero-atomic benefit."
+    },
+    {
+      "label": "hfb975_stream8_current_pipeline_control",
+      "hypothesis": "Retune current HFB-972 large-D1S HFBdiag stream count from source-default stream16 to stream8.",
+      "status": "no source change",
+      "evidence": {
+        "output_root": "audit_runs/hfb975_sn120_stream8_current_pipeline_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+        "rows_vs_hfb972_sn120": "94/94 exact",
+        "energy_diff": 0.0,
+        "hfb314_iter_total_wall_sec": 142.281,
+        "baseline_hfb314_iter_total_wall_sec": 140.997,
+        "hfb314_hfbdiag_host_submit_sec": 46.500291,
+        "baseline_hfb314_hfbdiag_host_submit_sec": 46.030074
+      },
+      "decision": "Rejected because stream8 is slower on the current phase-pipelined profile; keep source-default stream16."
+    },
+    {
+      "label": "hfb976_finite_range_trace_pair_cache",
+      "hypothesis": "Persist the triangular trace-pair n12/fac mapping to remove repeated sqrt/index work from the finite-range expectation trace tail.",
+      "status": "reverted",
+      "evidence": [
+        {
+          "output_root": "audit_runs/hfb976_cr50_trace_pair_cache/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+          "rows_vs_hfb972_cr50": "62/62 exact",
+          "energy_diff": 0.0,
+          "hfb314_expect_driver_wall_sec": 0.455,
+          "baseline_hfb314_expect_driver_wall_sec": 0.455
+        },
+        {
+          "output_root": "audit_runs/hfb976_sn120_trace_pair_cache_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+          "rows_vs_hfb972_sn120": "94/94 exact",
+          "energy_diff": 0.0,
+          "hfb314_expect_driver_wall_sec": 10.485,
+          "baseline_hfb314_expect_driver_wall_sec": 10.477,
+          "hfb314_iter_total_wall_sec": 141.058,
+          "baseline_hfb314_iter_total_wall_sec": 140.997
+        }
+      ],
+      "decision": "Rejected because the cache preserves physics but does not reduce the expectation wait or total iteration wall."
+    }
+  ],
+  "next_recommended_work": [
+    "Do not repeat one-block deferred density normalization, kind==2 zero-atomic skipping, stream8 retuning, or finite-range trace-pair caching as performance work.",
+    "The remaining high-value source targets are deeper phase2 term-cache data layout/radial topology changes and cuSolver HFBdiag orchestration that preserve Dsyevd trajectory.",
+    "Expectation packet D2H time remains a synchronization proxy; the rejected trace-pair cache indicates the triangular sqrt mapping is not the dominant cost."
+  ]
+}
