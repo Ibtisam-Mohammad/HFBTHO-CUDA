@@ -1,0 +1,137 @@
+{
+  "id": "HFB-972",
+  "date_utc": "2026-05-19",
+  "classification": "accepted-large-d1s-phase1-phase2-overlap-default",
+  "question": "Can the promoted large-D1S no-Coulomb Gogny path overlap phase1 zrho construction for the next z-pair with ordered phase2 term-cache lane-pack gamma accumulation for the current z-pair without changing the HFB trajectory?",
+  "source_changes": [
+    "Added HFBTHO_HFB972_GOGNY_PHASE_PIPELINE as an explicit override and HFBTHO_HFB972_GOGNY_PHASE_PIPELINE_DISABLE as a source-default opt-out.",
+    "Source-default activation is limited to the existing large-D1S promoted field envelope and the already accepted term-cache lane-pack phase2 path.",
+    "Added a second resident zrho scratch buffer plus one phase1 stream, one phase2 stream, and per-buffer events.",
+    "Phase2 launches remain serialized on one stream in the original z-pair order; phase1 for later z-pairs may overlap only because it writes a different scratch buffer and does not consume or update gamma fields.",
+    "Generic, deterministic, Coulomb, shadow/trace, and sync-debug paths continue to use the legacy serial phase1/phase2 schedule."
+  ],
+  "physics_contract": [
+    "Finite-range direct, exchange, and pairing formulas are unchanged.",
+    "The accepted HFB-959/HFB-962/HFB-966 cached-term order and per-pair phase2 kernel are unchanged.",
+    "Phase2 gamma/delta atomic updates preserve the same z-pair launch order by executing on a single ordered stream.",
+    "Phase1 zrho construction for each z-pair uses the same kernel and same input density/pairing fields as the serial path; overlap is limited to independent read-only rk/ak/Vz work and a private zrho scratch buffer.",
+    "No HFBdiag, Broyden, ALambda, final expectation, or density ownership formula is changed."
+  ],
+  "technical_preflight": {
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_sec": 4.79,
+      "maxrss_kib": 206080
+    },
+    "policy_tests": {
+      "python3 tools/test_gogny_solver_env_policy.py": "247 tests OK",
+      "python3 tools/test_gogny_planner_profiles.py": "13 tests OK",
+      "python3 tools/test_gogny_env_switch_registry.py": "6 tests OK"
+    },
+    "diff_check": "git diff --check passed"
+  },
+  "small_optin_guard": {
+    "command": "python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb972_cr50_phase_pipeline_guard --timeout-sec 300 --sample-interval 1.0 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB329_PHASE2_COMPACT=1 --env HFBTHO_HFB959_PHASE2_TERM_CACHE=1 --env HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK=1 --env HFBTHO_HFB972_GOGNY_PHASE_PIPELINE=1",
+    "output_root": "audit_runs/hfb972_cr50_phase_pipeline_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 12.2,
+    "wall_sec": 11.58,
+    "maxrss_kib": 368900,
+    "rows": "62/62",
+    "energy": -542.724908,
+    "energy_diff": 0.0,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.791,
+    "transfer_d2h_mib": 0.805,
+    "profile_sec": {
+      "hfb314_iter_total_wall": 10.466,
+      "hfb314_gamdel_gogny_total_wall": 1.665,
+      "hfb318_gogny_device_path": 0.695627,
+      "hfb318_gogny_phase1_zrho_device": 0.167187,
+      "hfb318_gogny_phase2_gamma_device": 0.626137
+    }
+  },
+  "large_optin_validation": {
+    "command": "python3 tools/gogny_truth_set.py run --case sn120_d1s_n20_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb972_sn120_phase_pipeline_profile --timeout-sec 1200 --sample-interval 1.0 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB972_GOGNY_PHASE_PIPELINE=1",
+    "output_root": "audit_runs/hfb972_sn120_phase_pipeline_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 162.1,
+    "wall_sec": 151.89,
+    "maxrss_kib": 1009740,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "energy_diff": 0.0,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.018,
+    "transfer_d2h_mib": 0.267,
+    "profile_sec": {
+      "hfb314_iter_total_wall": 141.044,
+      "hfb314_gamdel_gogny_total_wall": 82.62,
+      "hfb314_gogny_kernel_enqueue_wall": 81.753,
+      "hfb318_gogny_device_path": 58.566367,
+      "hfb318_gogny_phase1_zrho_device": 13.953678,
+      "hfb318_gogny_phase2_gamma_device": 58.45417,
+      "hfb314_hfbdiag_host_submit": 46.11854,
+      "hfb314_expect_driver_wall": 10.463
+    }
+  },
+  "large_source_default_validation": {
+    "command": "python3 tools/gogny_truth_set.py run --case sn120_d1s_n20_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb972_sn120_phase_pipeline_default_profile --timeout-sec 1200 --sample-interval 1.0 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+    "output_root": "audit_runs/hfb972_sn120_phase_pipeline_default_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 163.0,
+    "wall_sec": 152.74,
+    "maxrss_kib": 1010100,
+    "rows": "94/94",
+    "energy": -1385.166933,
+    "energy_diff": 0.0,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.018,
+    "transfer_d2h_mib": 0.267,
+    "profile_sec": {
+      "hfb314_iter_total_wall": 140.997,
+      "hfb314_gamdel_gogny_total_wall": 82.573,
+      "hfb314_gogny_kernel_enqueue_wall": 81.539,
+      "hfb318_gogny_device_path": 58.547121,
+      "hfb318_gogny_phase1_zrho_device": 13.942035,
+      "hfb318_gogny_phase2_gamma_device": 58.431213,
+      "hfb314_hfbdiag_host_submit": 46.030074,
+      "hfb314_expect_driver_wall": 10.477
+    }
+  },
+  "baseline": {
+    "source": "audit_runs/hfb970_sn120_trace_index_advance_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul/gpu_profile_summary.tsv",
+    "profile_sec": {
+      "hfb314_iter_total_wall": 149.483,
+      "hfb314_gamdel_gogny_total_wall": 91.175,
+      "hfb314_gogny_kernel_enqueue_wall": 90.199,
+      "hfb318_gogny_device_path": 66.831723,
+      "hfb318_gogny_phase1_zrho_device": 11.831107,
+      "hfb318_gogny_phase2_gamma_device": 54.620063,
+      "hfb314_hfbdiag_host_submit": 45.974195,
+      "hfb314_expect_driver_wall": 10.446
+    }
+  },
+  "speedup_vs_hfb970_source_default": {
+    "iter_total_wall_delta_sec": -8.486,
+    "gamdel_gogny_delta_sec": -8.602,
+    "gogny_kernel_enqueue_delta_sec": -8.66,
+    "gogny_device_path_delta_sec": -8.284602,
+    "gogny_device_path_speedup": 1.1415,
+    "iteration_wall_speedup": 1.0602,
+    "transfer_delta_h2d_mib": 0.0,
+    "transfer_delta_d2h_mib": 0.0
+  },
+  "interpretation": "The phase1 and phase2 event sums are larger under overlap because they measure work on separate streams, not an exclusive critical path. The meaningful metric is hfb318_gogny_device_path and total iteration wall, both of which improve while strict rows and energy remain exact.",
+  "decision": "Accept HFB-972 as a source-default large-D1S promoted-envelope speedup with HFBTHO_HFB972_GOGNY_PHASE_PIPELINE_DISABLE=1 as the fallback control.",
+  "residual_bottlenecks": [
+    "The ordered phase2 stream still costs about 58.4 s/93x on Sn120 and remains the dominant finite-range kernel section.",
+    "HFBdiag host submit remains about 46.0 s/783x and must stay Dsyevd-equivalent.",
+    "Expectation deferred-normalization packet remains about 10.37 s/94x.",
+    "Further speedup likely requires phase2 output-owner/data-layout work or HFBdiag orchestration that preserves the baseline eigensolver trajectory."
+  ]
+}

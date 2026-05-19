@@ -3899,6 +3899,8 @@ static int hfb962_phase2_termcache_lanepack_env_initialized = 0;
 static int hfb962_phase2_termcache_lanepack_env_enabled = 0;
 static int hfb962_large_phase2_termcache_lanepack_env_initialized = 0;
 static int hfb962_large_phase2_termcache_lanepack_env_enabled = 0;
+static int hfb972_gogny_phase_pipeline_env_initialized = 0;
+static int hfb972_gogny_phase_pipeline_env_enabled = 0;
 static int hfb329_phase2_compact_env_initialized = 0;
 static int hfb329_phase2_compact_env_enabled = 0;
 static int hfb943_large_phase2_compact_env_initialized = 0;
@@ -3981,6 +3983,13 @@ static cudaEvent_t* gogny_phase2_end_events = NULL;
 static cudaEvent_t gogny_total_start_event = NULL;
 static cudaEvent_t gogny_total_end_event = NULL;
 static int gogny_phase_timing_pairs_cached = 0;
+static double* d_hfb972_zrho_scratch_cached = NULL;
+static size_t hfb972_zrho_scratch_bytes_cached = 0;
+static cudaStream_t hfb972_phase1_stream = NULL;
+static cudaStream_t hfb972_phase2_stream = NULL;
+static cudaEvent_t hfb972_phase1_done_events[2] = {NULL, NULL};
+static cudaEvent_t hfb972_phase2_done_events[2] = {NULL, NULL};
+static cudaEvent_t hfb972_start_event = NULL;
 
 static int hfb314_gogny_profile_enabled() {
     if (!hfb314_gogny_profile_env_initialized) {
@@ -4044,6 +4053,28 @@ static int hfb962_large_phase2_termcache_lanepack_enabled() {
         hfb962_large_phase2_termcache_lanepack_env_initialized = 1;
     }
     return hfb962_large_phase2_termcache_lanepack_env_enabled;
+}
+
+static int hfb972_gogny_phase_pipeline_enabled() {
+    if (!hfb972_gogny_phase_pipeline_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB972_GOGNY_PHASE_PIPELINE");
+        if (env != NULL && env[0] != '\0') {
+            hfb972_gogny_phase_pipeline_env_enabled =
+                !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+                  env[0] == 'n' || env[0] == 'N');
+        } else {
+            const char* field_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD");
+            const char* promoted_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED");
+            const char* disable_env = getenv("HFBTHO_HFB972_GOGNY_PHASE_PIPELINE_DISABLE");
+            int field_requested = (field_env != NULL && field_env[0] != '\0' && field_env[0] != '0');
+            int promoted_requested = (promoted_env != NULL && promoted_env[0] != '\0' && promoted_env[0] != '0');
+            int disabled = (disable_env != NULL && disable_env[0] != '\0' && disable_env[0] != '0');
+            hfb972_gogny_phase_pipeline_env_enabled =
+                field_requested && promoted_requested && !disabled;
+        }
+        hfb972_gogny_phase_pipeline_env_initialized = 1;
+    }
+    return hfb972_gogny_phase_pipeline_env_enabled;
 }
 
 static int hfb329_phase2_compact_enabled() {
@@ -5284,6 +5315,88 @@ static void free_gogny_phase_timing_events() {
     gogny_total_end_event = NULL;
 }
 
+static void free_hfb972_gogny_phase_pipeline() {
+    if (d_hfb972_zrho_scratch_cached != NULL) {
+        cudaFree(d_hfb972_zrho_scratch_cached);
+        d_hfb972_zrho_scratch_cached = NULL;
+    }
+    hfb972_zrho_scratch_bytes_cached = 0;
+    for (int i = 0; i < 2; ++i) {
+        if (hfb972_phase1_done_events[i] != NULL) {
+            cudaEventDestroy(hfb972_phase1_done_events[i]);
+            hfb972_phase1_done_events[i] = NULL;
+        }
+        if (hfb972_phase2_done_events[i] != NULL) {
+            cudaEventDestroy(hfb972_phase2_done_events[i]);
+            hfb972_phase2_done_events[i] = NULL;
+        }
+    }
+    if (hfb972_start_event != NULL) {
+        cudaEventDestroy(hfb972_start_event);
+        hfb972_start_event = NULL;
+    }
+    if (hfb972_phase1_stream != NULL) {
+        cudaStreamDestroy(hfb972_phase1_stream);
+        hfb972_phase1_stream = NULL;
+    }
+    if (hfb972_phase2_stream != NULL) {
+        cudaStreamDestroy(hfb972_phase2_stream);
+        hfb972_phase2_stream = NULL;
+    }
+}
+
+static int ensure_hfb972_gogny_phase_pipeline(size_t zrho_bytes) {
+    if (zrho_bytes == 0) return 0;
+    if (hfb972_phase1_stream == NULL &&
+        cudaStreamCreateWithFlags(&hfb972_phase1_stream, cudaStreamNonBlocking) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB972 phase pipeline phase1 stream allocation failed\n");
+        free_hfb972_gogny_phase_pipeline();
+        return 0;
+    }
+    if (hfb972_phase2_stream == NULL &&
+        cudaStreamCreateWithFlags(&hfb972_phase2_stream, cudaStreamNonBlocking) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB972 phase pipeline phase2 stream allocation failed\n");
+        free_hfb972_gogny_phase_pipeline();
+        return 0;
+    }
+    if (hfb972_start_event == NULL &&
+        cudaEventCreateWithFlags(&hfb972_start_event, cudaEventDisableTiming) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB972 phase pipeline start event allocation failed\n");
+        free_hfb972_gogny_phase_pipeline();
+        return 0;
+    }
+    for (int i = 0; i < 2; ++i) {
+        if (hfb972_phase1_done_events[i] == NULL &&
+            cudaEventCreateWithFlags(&hfb972_phase1_done_events[i], cudaEventDisableTiming) != cudaSuccess) {
+            printf("[GPU_ERROR] HFB972 phase pipeline phase1 event allocation failed buffer=%d\n", i);
+            free_hfb972_gogny_phase_pipeline();
+            return 0;
+        }
+        if (hfb972_phase2_done_events[i] == NULL &&
+            cudaEventCreateWithFlags(&hfb972_phase2_done_events[i], cudaEventDisableTiming) != cudaSuccess) {
+            printf("[GPU_ERROR] HFB972 phase pipeline phase2 event allocation failed buffer=%d\n", i);
+            free_hfb972_gogny_phase_pipeline();
+            return 0;
+        }
+    }
+    if (d_hfb972_zrho_scratch_cached == NULL ||
+        hfb972_zrho_scratch_bytes_cached < zrho_bytes) {
+        if (d_hfb972_zrho_scratch_cached != NULL) {
+            cudaFree(d_hfb972_zrho_scratch_cached);
+            d_hfb972_zrho_scratch_cached = NULL;
+            hfb972_zrho_scratch_bytes_cached = 0;
+        }
+        if (cudaMalloc(&d_hfb972_zrho_scratch_cached, zrho_bytes) != cudaSuccess) {
+            printf("[GPU_ERROR] HFB972 phase pipeline zrho scratch allocation failed bytes=%zu\n",
+                   zrho_bytes);
+            free_hfb972_gogny_phase_pipeline();
+            return 0;
+        }
+        hfb972_zrho_scratch_bytes_cached = zrho_bytes;
+    }
+    return 1;
+}
+
 static int create_gogny_event_array(cudaEvent_t** events, int count) {
     *events = (cudaEvent_t*)calloc((size_t)count, sizeof(cudaEvent_t));
     if (*events == NULL) return 0;
@@ -5439,6 +5552,7 @@ void gpu_gogny_kernel_scratch_finalize() {
     free_gogny_phase1_compact_cache();
     free_gogny_phase2_compact_cache();
     free_gogny_phase_timing_events();
+    free_hfb972_gogny_phase_pipeline();
     free_hfb343_zrho_trace_buffers();
 }
 
@@ -5539,6 +5653,181 @@ void gpu_launch_gogny_kernel(
     if (use_hfb343_zrho_trace) {
         cudaMemset(d_hfb343_zrho_stats, 0, 4 * sizeof(double));
         cudaMemset(d_hfb343_zrho_meta, 0, 11 * sizeof(int));
+    }
+
+    int use_hfb972_phase_pipeline =
+        hfb972_gogny_phase_pipeline_enabled() &&
+        use_phase2_termcache_lanepack &&
+        !use_phase2_deterministic &&
+        !use_hfb343_zrho_trace &&
+        !use_hfb377_phase2_shadow &&
+        !sync_debug &&
+        d_work_zrho != NULL;
+    if (use_hfb972_phase_pipeline &&
+        ensure_hfb972_gogny_phase_pipeline(zrho_total_size)) {
+        double* zrho_buffers[2] = {d_work_zrho, d_hfb972_zrho_scratch_cached};
+        int zrho_buffer_has_phase2[2] = {0, 0};
+        int active_pipeline_pairs = 0;
+        cudaError_t pipeline_err = cudaSuccess;
+
+        if (phase_timing_ready) cudaEventRecord(gogny_total_start_event, 0);
+        pipeline_err = cudaEventRecord(hfb972_start_event, 0);
+        if (pipeline_err == cudaSuccess) {
+            pipeline_err = cudaStreamWaitEvent(hfb972_phase1_stream, hfb972_start_event, 0);
+        }
+        if (pipeline_err == cudaSuccess) {
+            pipeline_err = cudaStreamWaitEvent(hfb972_phase2_stream, hfb972_start_event, 0);
+        }
+        if (pipeline_err != cudaSuccess) {
+            printf("[GPU_ERROR] HFB972 phase pipeline start synchronization failed err=%s\n",
+                   cudaGetErrorString(pipeline_err));
+            return;
+        }
+
+        for (int nzac = 1; nzac <= n_z_pairs; nzac++) {
+            int zc = (nzac - 1) % n_z_dim;
+            int za = (nzac - 1 - zc) / n_z_dim;
+            int pair_index = nzac - 1;
+            int compact_active_offset = h_gogny_phase2_pair_offsets_cached[pair_index];
+            int compact_active_count = h_gogny_phase2_pair_counts_cached[pair_index];
+            if (compact_active_count <= 0) {
+                if (phase_timing_ready) {
+                    cudaEventRecord(gogny_memset_start_events[pair_index], 0);
+                    cudaEventRecord(gogny_memset_end_events[pair_index], 0);
+                    cudaEventRecord(gogny_phase1_start_events[pair_index], 0);
+                    cudaEventRecord(gogny_phase1_end_events[pair_index], 0);
+                    cudaEventRecord(gogny_phase2_start_events[pair_index], 0);
+                    cudaEventRecord(gogny_phase2_end_events[pair_index], 0);
+                }
+                continue;
+            }
+
+            int buffer_idx = active_pipeline_pairs & 1;
+            double* zrho_buffer = zrho_buffers[buffer_idx];
+            if (zrho_buffer_has_phase2[buffer_idx]) {
+                pipeline_err = cudaStreamWaitEvent(hfb972_phase1_stream,
+                                                   hfb972_phase2_done_events[buffer_idx], 0);
+                if (pipeline_err != cudaSuccess) {
+                    printf("[GPU_ERROR] HFB972 phase pipeline zrho reuse wait failed pair=%d err=%s\n",
+                           pair_index, cudaGetErrorString(pipeline_err));
+                    return;
+                }
+            }
+
+            if (phase_timing_ready) cudaEventRecord(gogny_memset_start_events[pair_index], hfb972_phase1_stream);
+            pipeline_err = cudaMemsetAsync(zrho_buffer, 0, zrho_total_size, hfb972_phase1_stream);
+            if (pipeline_err != cudaSuccess) {
+                printf("[GPU_ERROR] HFB972 phase pipeline zrho memset failed pair=%d err=%s\n",
+                       pair_index, cudaGetErrorString(pipeline_err));
+                return;
+            }
+            if (phase_timing_ready) cudaEventRecord(gogny_memset_end_events[pair_index], hfb972_phase1_stream);
+
+            if (phase_timing_ready) cudaEventRecord(gogny_phase1_start_events[pair_index], hfb972_phase1_stream);
+            if (use_phase1_compact) {
+                dim3 block_p1_compact(32, 1, 1);
+                unsigned int phase1_grid_y = (unsigned int)MIN(h_gogny_phase1_active_count_cached, 65535);
+                unsigned int phase1_grid_z = (unsigned int)((h_gogny_phase1_active_count_cached + (int)phase1_grid_y - 1) / (int)phase1_grid_y);
+                dim3 grid_p1_compact((n_g_all + 31)/32, phase1_grid_y, phase1_grid_z);
+                k_phase1_zrho_compact<<<grid_p1_compact, block_p1_compact, 0, hfb972_phase1_stream>>>(
+                    nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax,
+                    nbx, ndx, rk_stride, n_rlx, zrho_buffer, d_rk, d_ak, d_VzGogny,
+                    d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx,
+                    d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff,
+                    h_gogny_phase1_active_count_cached,
+                    d_gogny_phase1_active_itb_cached,
+                    d_gogny_phase1_active_itd_cached);
+            } else {
+                k_phase1_zrho<<<grid_p1, block_p1, 0, hfb972_phase1_stream>>>(
+                    nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax,
+                    nbx, ndx, rk_stride, n_rlx, zrho_buffer, d_rk, d_ak, d_VzGogny,
+                    d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx,
+                    d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
+            }
+            pipeline_err = cudaGetLastError();
+            if (pipeline_err != cudaSuccess) {
+                printf("[GPU_ERROR] HFB972 phase pipeline phase1 launch failed pair=%d err=%s\n",
+                       pair_index, cudaGetErrorString(pipeline_err));
+                return;
+            }
+            if (phase_timing_ready) cudaEventRecord(gogny_phase1_end_events[pair_index], hfb972_phase1_stream);
+            pipeline_err = cudaEventRecord(hfb972_phase1_done_events[buffer_idx], hfb972_phase1_stream);
+            if (pipeline_err == cudaSuccess) {
+                pipeline_err = cudaStreamWaitEvent(hfb972_phase2_stream,
+                                                   hfb972_phase1_done_events[buffer_idx], 0);
+            }
+            if (pipeline_err != cudaSuccess) {
+                printf("[GPU_ERROR] HFB972 phase pipeline phase1/phase2 dependency failed pair=%d err=%s\n",
+                       pair_index, cudaGetErrorString(pipeline_err));
+                return;
+            }
+
+            if (phase_timing_ready) cudaEventRecord(gogny_phase2_start_events[pair_index], hfb972_phase2_stream);
+            dim3 grid_p2_term_cache_pack((compact_active_count + 15)/16, 1, 1);
+            k_phase2_gamma_termcache_lanepack<<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
+                nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
+                nox, ntx, gamma_stride, n_rlx_cutoff,
+                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                zrho_buffer, d_VrGogny,
+                d_gogny_Wg_cached, d_gogny_Bg_cached,
+                d_gogny_Hg_cached, d_gogny_Mg_cached,
+                d_ib_zrls, d_id, d_ia,
+                d_nz, d_nr, d_nl, d_ns,
+                za, zc, max_vr_idx,
+                compact_active_offset, compact_active_count,
+                d_gogny_phase2_active_ita_cached,
+                d_gogny_phase2_active_itc_cached,
+                d_gogny_phase2_term_offsets_cached,
+                d_gogny_phase2_term_zbase_cached,
+                d_gogny_phase2_term_ir_abcd_cached,
+                d_gogny_phase2_term_jr_abcd_cached,
+                d_gogny_phase2_term_ir_abdc_cached,
+                d_gogny_phase2_term_jr_abdc_cached,
+                d_gogny_phase2_term_ir_acbd_cached,
+                d_gogny_phase2_term_jr_acbd_cached);
+            pipeline_err = cudaGetLastError();
+            if (pipeline_err != cudaSuccess) {
+                printf("[GPU_ERROR] HFB972 phase pipeline phase2 launch failed pair=%d err=%s\n",
+                       pair_index, cudaGetErrorString(pipeline_err));
+                return;
+            }
+            if (phase_timing_ready) cudaEventRecord(gogny_phase2_end_events[pair_index], hfb972_phase2_stream);
+            pipeline_err = cudaEventRecord(hfb972_phase2_done_events[buffer_idx], hfb972_phase2_stream);
+            if (pipeline_err != cudaSuccess) {
+                printf("[GPU_ERROR] HFB972 phase pipeline phase2 completion event failed pair=%d err=%s\n",
+                       pair_index, cudaGetErrorString(pipeline_err));
+                return;
+            }
+            zrho_buffer_has_phase2[buffer_idx] = 1;
+            active_pipeline_pairs += 1;
+        }
+
+        pipeline_err = cudaStreamSynchronize(hfb972_phase2_stream);
+        if (pipeline_err == cudaSuccess) {
+            pipeline_err = cudaStreamSynchronize(hfb972_phase1_stream);
+        }
+        if (pipeline_err != cudaSuccess) {
+            printf("[GPU_ERROR] HFB972 phase pipeline synchronization failed err=%s\n",
+                   cudaGetErrorString(pipeline_err));
+            return;
+        }
+        if (phase_timing_ready) {
+            cudaEventRecord(gogny_total_end_event, 0);
+            cudaEventSynchronize(gogny_total_end_event);
+            float total_ms = 0.0f;
+            double memset_seconds = sum_gogny_elapsed_seconds(gogny_memset_start_events, gogny_memset_end_events, n_z_pairs);
+            double phase1_seconds = sum_gogny_elapsed_seconds(gogny_phase1_start_events, gogny_phase1_end_events, n_z_pairs);
+            double phase2_seconds = sum_gogny_elapsed_seconds(gogny_phase2_start_events, gogny_phase2_end_events, n_z_pairs);
+            double total_seconds = 0.0;
+            if (cudaEventElapsedTime(&total_ms, gogny_total_start_event, gogny_total_end_event) == cudaSuccess) {
+                total_seconds = (double)total_ms / 1000.0;
+            }
+            hfb314_gogny_profile_report("hfb318_gogny_memset_device", iteration, n_z_pairs, memset_seconds);
+            hfb314_gogny_profile_report("hfb318_gogny_phase1_zrho_device", iteration, n_z_pairs, phase1_seconds);
+            hfb314_gogny_profile_report("hfb318_gogny_phase2_gamma_device", iteration, n_z_pairs, phase2_seconds);
+            hfb314_gogny_profile_report("hfb318_gogny_device_path", iteration, n_z_pairs, total_seconds);
+        }
+        return;
     }
 
     if (phase_timing_ready) cudaEventRecord(gogny_total_start_event, 0);

@@ -42,6 +42,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest accepted large-D1S phase orchestration speedup: HFB-972 makes the
+large-D1S promoted no-Coulomb term-cache lane-pack path pipeline phase1 and
+phase2 by source default. The schedule uses the original `d_work_zrho` plus one
+additional resident zrho scratch buffer. Phase1 for the next eligible z-pair
+can run on a separate stream while phase2 for the current z-pair accumulates
+gamma/delta on the ordered phase2 stream. Phase2 launches remain serialized in
+the original z-pair order, so cached-term traversal and atomic update order are
+not changed. The explicit override is `HFBTHO_HFB972_GOGNY_PHASE_PIPELINE=1`;
+the promoted-envelope fallback control is
+`HFBTHO_HFB972_GOGNY_PHASE_PIPELINE_DISABLE=1`.
+
+Validation: Cr50 explicit opt-in is solver-clean and exact at `62/62` rows,
+`energy_diff=0`, sustained GPU, and `H2D/D2H=0.791/0.805 MiB`. Sn120 opt-in is
+exact at `94/94`, `energy_diff=0`, `H2D/D2H=0.018/0.267 MiB`, and reduces the
+Gogny critical path from HFB-970 `66.831723 s` to `58.566367 s`. Sn120
+source-default validation without explicit HFB-972 env matches the opt-in:
+`94/94`, `energy_diff=0`, sustained GPU, `H2D/D2H=0.018/0.267 MiB`,
+`hfb318_gogny_device_path=58.547121 s`, and total iteration wall
+`140.997 s` versus HFB-970 `149.483 s`. The phase1 and phase2 per-stage event
+sums increase under overlap because they are no longer exclusive critical-path
+components; use `hfb318_gogny_device_path`, `hfb314_gamdel_gogny_total_wall`,
+and total iteration wall for speed acceptance. Evidence:
+`metadata/hfb972_large_phase_pipeline_default.json`.
+
 Latest accepted large-D1S direct-run promotion guard: HFB-970 removes a
 validation/performance trap in `tools/gogny_truth_set.py`. Direct one-off runs
 using `--mode gpu-large-device-expect-audit` now receive the same promoted

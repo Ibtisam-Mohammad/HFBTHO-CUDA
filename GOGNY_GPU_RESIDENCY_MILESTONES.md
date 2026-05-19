@@ -10,6 +10,25 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted large-D1S phase orchestration speedup: HFB-972 promotes an
+ordered phase1/phase2 pipeline inside the already-promoted large even-even D1S
+no-Coulomb term-cache lane-pack envelope. The implementation adds a second
+resident `zrho` scratch buffer and overlaps phase1 `zrho` construction for a
+later z-pair with phase2 gamma accumulation for the current z-pair; all phase2
+launches still execute on one stream in the original z-pair order. This changes
+scheduling only: finite-range formulas, cached term order, phase2 atomic order,
+HFBdiag, Broyden, ALambda, and final expectation logic are unchanged.
+`HFBTHO_HFB972_GOGNY_PHASE_PIPELINE_DISABLE=1` restores serial phase scheduling.
+Cr50 explicit opt-in remains exact at `62/62`, `energy_diff=0`, sustained GPU,
+and `H2D/D2H=0.791/0.805 MiB`. Sn120 source-default validation, without an
+explicit HFB-972 opt-in, remains exact at `94/94`, `energy_diff=0`, sustained
+GPU, and `H2D/D2H=0.018/0.267 MiB`; versus HFB-970, total iteration wall drops
+`149.483 -> 140.997 s`, `gamdel_gogny` drops `91.175 -> 82.573 s`, and the
+Gogny device path drops `66.831723 -> 58.547121 s`. The individual phase1 and
+phase2 event sums are larger because they now run on separate streams; the
+critical-path device event and solver wall time are the accepted speed metrics.
+Evidence: `metadata/hfb972_large_phase_pipeline_default.json`.
+
 Latest accepted large-D1S direct-run promotion guard: HFB-970 makes direct
 `gpu-large-device-expect*` truth-set runs use the same promoted large-D1S
 field/final-expect/mirror-none/stream8 environment as the stable-core planner
