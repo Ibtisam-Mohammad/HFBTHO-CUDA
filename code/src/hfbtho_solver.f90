@@ -4497,8 +4497,9 @@ Contains
                'selected-column shadow validates per-block debug path only'
        End If
     End If
-    hfb983_small_d1s_hfbdiag_pool_context = large_metadata_batch_enabled .And. &
-         use_device_hfb_build .And. (icanon == 0) .And. (n00 <= 12) .And. finite_range .And. &
+    hfb983_small_d1s_hfbdiag_pool_context = hfbdiag_metadata_batch_is_enabled() .And. &
+         use_device_hfb_build .And. qpvec_device_sync_enabled .And. (icanon == 0) .And. &
+         (iparenti(it) == 0) .And. (n00 <= 12) .And. finite_range .And. &
          (Trim(skyrme) == 'D1S') .And. &
          (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
           ((icou == -4) .And. coulomb_gaussian)) .And. &
@@ -4506,7 +4507,11 @@ Contains
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. DO_FITT) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
-         (kindhfb >= 0) .And. (debug_solver < 2)
+         (kindhfb >= 0) .And. (debug_solver < 2) .And. &
+         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
+         (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
+         (.Not. large_device_qp_cpu_reference) .And. (.Not. blocking_hfbdiag_gpu_optin)
+    large_metadata_batch_enabled = large_metadata_batch_enabled .Or. hfb983_small_d1s_hfbdiag_pool_context
     Call gpu_hfbdiag_set_small_d1s_pool_context(Merge(1_C_Int, 0_C_Int, &
          hfb983_small_d1s_hfbdiag_pool_context))
     hfb985_icou2_hfbdiag_pool_context = large_metadata_batch_enabled .And. &

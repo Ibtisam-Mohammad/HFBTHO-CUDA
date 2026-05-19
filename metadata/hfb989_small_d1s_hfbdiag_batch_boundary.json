@@ -1,0 +1,120 @@
+{
+  "title": "Clarify small-D1S HFBdiag metadata-batch boundary and reject adjacent speed hypotheses",
+  "classification": "source-level scheduling cleanup plus performance-boundary evidence; no full-residency promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Decouples the HFB983 small-D1S HFBdiag pool context from the broader large_metadata_batch_enabled predicate and lets the HFB983 context explicitly admit the metadata-batch path for guarded small D1S no-Coulomb and icou=-4 zero-temperature even-even envelopes."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Updates static policy coverage for the HFB983 metadata-batch admission predicate."
+    }
+  ],
+  "validation": {
+    "targeted_policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb937_hfbdiag_thread_pool_submit_is_validation_opt_in tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb643_d1s_cpu_order_pack_probe_is_default_off_and_device_resident -q",
+      "status": "pass",
+      "tests": 2
+    },
+    "diff_hygiene": {
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src gpu -j2",
+      "status": "pass",
+      "wall_sec": 69.98,
+      "max_rss_kib": 693148
+    }
+  },
+  "runs": [
+    {
+      "label": "default_no_coul_timing_profile",
+      "run_dir": "audit_runs/hfb989_hfb983_batch_nocoul_profile/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.9,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "0",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.790,
+      "transfer_d2h_mib": 0.805,
+      "markers": [
+        "[HFB983_SMALL_D1S_HFBDIAG_POOL] source=small_d1s_context"
+      ],
+      "top_profile": [
+        "hfb314_iter_total_wall 9.313000s/61",
+        "hfb314_hfbdiag_driver_wall 6.608000s/61",
+        "hfb314_hfbdiag_total_wall 5.201045s/891",
+        "hfb314_hfbdiag_host_submit 4.550106s/891"
+      ]
+    },
+    {
+      "label": "default_no_coul_no_profile",
+      "run_dir": "audit_runs/hfb989_default_noprofile/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.5,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "0",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.790,
+      "transfer_d2h_mib": 0.805
+    },
+    {
+      "label": "resident_cpu_order_pack_probe_rejected",
+      "run_dir": "audit_runs/hfb989_hfb885_cpu_order_pack/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 35.2,
+      "energy": -542.724908,
+      "rows": "61/62",
+      "row_status": "near_threshold_tail",
+      "transfer_h2d_mib": 0.058,
+      "transfer_d2h_mib": 0.070,
+      "interpretation": "The resident low-transfer path still fails strict row parity at the near-threshold tail, so no HFB643/HFB885 promotion was kept."
+    }
+  ],
+  "stream_sweep": [
+    {
+      "label": "default_16_streams",
+      "run_dir": "audit_runs/hfb989_hfb983_batch_nocoul_profile",
+      "elapsed_sec": 10.9,
+      "rows": "62/62",
+      "hfbdiag_driver_wall_sec": 6.608
+    },
+    {
+      "label": "stream8",
+      "run_dir": "audit_runs/hfb989_hfbdiag_pool_stream8",
+      "elapsed_sec": 11.6,
+      "rows": "62/62",
+      "decision": "reject; slower than default"
+    },
+    {
+      "label": "stream4",
+      "run_dir": "audit_runs/hfb989_hfbdiag_pool_stream4",
+      "elapsed_sec": 11.9,
+      "rows": "62/62",
+      "decision": "reject; slower than default"
+    },
+    {
+      "label": "stream32",
+      "run_dir": "audit_runs/hfb989_hfbdiag_pool_stream32",
+      "elapsed_sec": 11.7,
+      "rows": "62/62",
+      "decision": "reject; slower than default"
+    }
+  ],
+  "physics_interpretation": {
+    "strict_default_state": "The guarded Cr50 D1S no-Coulomb default remains strict-row clean, but still carries the CPU-authoritative density/local-field boundary: D2H densit.ro_with_norm_sums 30x/0.733 MiB and H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB.",
+    "resident_state": "The full resident HFB885-style path removes that boundary but still changes the near-threshold fixed-point/Broyden tail. Final printed energy is unchanged, but strict row parity is not publication-promotable.",
+    "performance_owner": "For the strict default, the dominant wall-time owner is repeated small HFBdiag work: 891 metadata-batch calls in the profiled run, with host submit around 4.55 s and total HFBdiag driver around 6.61 s.",
+    "next_target": "A real speedup now requires reducing repeated HFBdiag/ALambda solve cost or proving a strict-row-safe resident fixed-point transaction. More local-field formula rewrites and HFBdiag stream-count changes are not supported by this evidence."
+  }
+}
