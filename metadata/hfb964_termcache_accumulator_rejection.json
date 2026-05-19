@@ -1,0 +1,103 @@
+{
+  "id": "HFB-964",
+  "date_utc": "2026-05-19",
+  "classification": "rejected-large-d1s-phase2-termcache-accumulator",
+  "question": "Can the accepted HFB-962 D1S no-Coulomb term-cache lane-pack phase2 kernel reduce atomic pressure by accumulating each Gaussian lane over cached radial terms before issuing field atomics?",
+  "source_state": {
+    "accepted_source_changes": false,
+    "reverted_files": [
+      "code/src/hfbtho_gpu_kernels.cu",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py",
+      "code/src/hfbtho_gpu"
+    ],
+    "probe_description": "Added a default-off HFBTHO_HFB964_PHASE2_TERMCACHE_LANEPACK_ACCUMULATE path with a separate k_phase2_gamma_termcache_lanepack_accumulate kernel. The kernel preserved the cached term list and formulas but accumulated each lane's neutron/proton direct, exchange, and pairing increments across terms before atomicAdd."
+  },
+  "hypothesis": "After HFB-959/HFB-961/HFB-962 reduced radial-index work and lane waste, phase2 might be limited enough by inner-loop atomics that per-lane accumulation could help without increasing register pressure.",
+  "physics_contract": {
+    "formulas_changed": false,
+    "active_pair_traversal_changed": false,
+    "term_order_inside_lane": "preserved",
+    "atomic_order_changed": true,
+    "summation_order_changed": "Each Gaussian lane summed all cached terms locally before atomicAdd, instead of issuing atomics term by term.",
+    "density_or_broyden_changed": false,
+    "hfbdiag_changed": false,
+    "applicable_envelope": "explicit validation opt-in for D1S no-Coulomb term-cache lane-pack phase2"
+  },
+  "technical_preflight": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "pass",
+      "tests": 247,
+      "wall_time_sec": 3.214
+    },
+    "ptxas_resource_compile": {
+      "command": "make -B -C code/src USE_GPU=1 hfbtho_gpu_kernels.o CUDA_FLAGS='-O3 -c -arch=sm_70 -Xcompiler -fPIC -Xcompiler -pthread -Xptxas=-v'",
+      "status": "pass",
+      "wall_time": "0:06.02",
+      "maxrss_kib": 205952,
+      "accepted_lane_pack_registers_per_thread": 94,
+      "accumulator_registers_per_thread": 94,
+      "accumulator_stack_bytes": 0,
+      "accumulator_spill_stores_bytes": 0,
+      "accumulator_spill_loads_bytes": 0
+    },
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_time": "0:01.31",
+      "maxrss_kib": 29628
+    }
+  },
+  "small_cr50_gate": {
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb964_cr50_termcache_accumulate_guard --reference-root audit_runs/hfb962_cr50_termcache_lanepack_guard/gpu-audit/cr50_d1s_n08_nocoul_data --timeout-sec 600 --sample-interval 1.0 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB329_PHASE2_COMPACT=1 --env HFBTHO_HFB959_PHASE2_TERM_CACHE=1 --env HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK=1 --env HFBTHO_HFB964_PHASE2_TERMCACHE_LANEPACK_ACCUMULATE=1",
+    "output_root": "audit_runs/hfb964_cr50_termcache_accumulate_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 12.5,
+    "wall_time": "0:14.36",
+    "maxrss_kib": 396132,
+    "rows": "63/62",
+    "rows_physics_diff_status": "near_threshold_tail",
+    "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=34,row_delta=1,tail_si=3e-08,final_payload_diff=0",
+    "energy": -542.724908,
+    "energy_diff": 0.0,
+    "final_observable_diff": 3.116418e-08,
+    "gpu_shape": "sustained",
+    "gpu_mean_util_pct": 60.6,
+    "gpu_max_mem_mib": 3222,
+    "transfer_h2d_mib": 0.796,
+    "transfer_d2h_mib": 0.81,
+    "hfb314_iter_total_wall_sec": 10.04,
+    "hfb314_gamdel_gogny_total_wall_sec": 1.965,
+    "hfb318_gogny_device_path_sec": 0.962342,
+    "hfb318_gogny_phase2_gamma_device_sec": 0.767907,
+    "hfb318_gogny_phase1_zrho_device_sec": 0.153515,
+    "hfb314_hfbdiag_host_submit_sec": 5.932117,
+    "hfb314_expect_driver_wall_sec": 0.467
+  },
+  "baseline_hfb962_cr50_lane_pack": {
+    "output_root": "audit_runs/hfb962_cr50_termcache_lanepack_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+    "rows": "62/62",
+    "energy": -542.724908,
+    "energy_diff": 0.0,
+    "final_observable_diff": 0.0,
+    "elapsed_sec": 12.6,
+    "hfb314_iter_total_wall_sec": 10.034,
+    "hfb314_gamdel_gogny_total_wall_sec": 1.875,
+    "hfb318_gogny_device_path_sec": 0.88322,
+    "hfb318_gogny_phase2_gamma_device_sec": 0.695389,
+    "hfb318_gogny_phase1_zrho_device_sec": 0.148854,
+    "hfb314_hfbdiag_host_submit_sec": 6.053045,
+    "hfb314_expect_driver_wall_sec": 0.475
+  },
+  "decision": {
+    "result": "reject-and-revert",
+    "reason": "The probe is solver-clean but changes strict row/tail behavior on the small Cr50 gate and worsens the measured phase2 bucket from 0.695389 s/61x to 0.767907 s/62x. No large Sn120 run is justified."
+  },
+  "next_recommended_work": [
+    "Do not promote or retry per-lane term accumulation for the term-cache lane-pack path unless a deterministic row-safe accumulation contract is designed first.",
+    "The remaining phase2 route should target data layout/radial-integral traffic or a row-safe output ownership redesign, not local summation-order changes.",
+    "Keep HFB-963/HFB-962 as the accepted source state."
+  ]
+}
