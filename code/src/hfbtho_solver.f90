@@ -3315,6 +3315,7 @@ Contains
 		                       thermal_device_alambda_active, &
                            large_d1s_nocoul_source_default, large_hfbdiag_enabled_local, large_device_qp_enabled_local, &
                            small_icoum4_direct_rkak_metadata, hfb983_small_d1s_hfbdiag_pool_context, &
+                           hfb985_icou2_hfbdiag_pool_context, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
 	                   gogny_qp_producer_trace_active, &
@@ -4508,6 +4509,24 @@ Contains
          (kindhfb >= 0) .And. (debug_solver < 2)
     Call gpu_hfbdiag_set_small_d1s_pool_context(Merge(1_C_Int, 0_C_Int, &
          hfb983_small_d1s_hfbdiag_pool_context))
+    hfb985_icou2_hfbdiag_pool_context = large_metadata_batch_enabled .And. &
+         use_device_hfb_build .And. (icanon == 0) .And. (n00 <= 12) .And. finite_range .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+         hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+         hfb288_icou2_field_takeover_is_enabled() .And. &
+         hfb289_icou2_coulomb_cache_is_enabled() .And. &
+         hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
+         hfb291_icou2_device_coulomb_is_enabled() .And. &
+         hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+         hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+         hfb300_icou2_final_expect_is_enabled() .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. (kindhfb >= 0) .And. (debug_solver < 2)
+    Call gpu_hfbdiag_set_icou2_pool_context(Merge(1_C_Int, 0_C_Int, &
+         hfb985_icou2_hfbdiag_pool_context))
     large_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0) .And. &
          (n00 > 12) .And. large_hfbdiag_enabled_local .And. large_device_qp_enabled_local .And. &
          densit_gpu_large_is_enabled() .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &

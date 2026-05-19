@@ -5471,10 +5471,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE")
         }
+        icou2_disable_policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE")
+        }
 
         self.assertIn("validation-opt-in", policy_statuses)
         self.assertIn("production-or-runner-mode", disable_policy_statuses)
         self.assertIn("production-or-runner-mode", small_disable_policy_statuses)
+        self.assertIn("production-or-runner-mode", icou2_disable_policy_statuses)
         self.assertIn("hfb937_hfbdiag_thread_pool_submit_explicit_value = false", hfbdiag)
         self.assertIn("explicit_env = getenv(\"HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT\")", hfbdiag)
         self.assertIn("explicit_env != nullptr && explicit_env[0] != '\\0'", hfbdiag)
@@ -5483,18 +5488,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("getenv(\"HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED\")", hfbdiag)
         self.assertIn("getenv(\"HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE\")", hfbdiag)
         self.assertIn("getenv(\"HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE\")", hfbdiag)
+        self.assertIn("getenv(\"HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE\")", hfbdiag)
         self.assertIn("!hfbdiag_env_truthy(disable_env)", hfbdiag)
         self.assertIn("hfb983_small_d1s_hfbdiag_pool_context", hfbdiag)
         self.assertIn("[HFB983_SMALL_D1S_HFBDIAG_POOL]", hfbdiag)
+        self.assertIn("hfb985_icou2_hfbdiag_pool_context", hfbdiag)
+        self.assertIn("hfb985_icou2_hfbdiag_pool_enabled_for_batch", hfbdiag)
+        self.assertIn("valid_hfb_blocks < min_blocks", hfbdiag)
+        self.assertIn("[HFB985_ICOUP2_HFBDIAG_POOL]", hfbdiag)
         self.assertIn("gpu_hfbdiag_set_small_d1s_pool_context", bridge)
+        self.assertIn("gpu_hfbdiag_set_icou2_pool_context", bridge)
         self.assertIn("hfb983_small_d1s_hfbdiag_pool_context = large_metadata_batch_enabled", solver)
+        self.assertIn("hfb985_icou2_hfbdiag_pool_context = large_metadata_batch_enabled", solver)
         self.assertIn("((icou == -4) .And. coulomb_gaussian)", solver)
         self.assertIn("Call gpu_hfbdiag_set_small_d1s_pool_context", solver)
+        self.assertIn("Call gpu_hfbdiag_set_icou2_pool_context", solver)
         self.assertIn("hfb937_hfbdiag_pool_worker_loop", hfbdiag)
         self.assertIn("hfb937_hfbdiag_pool_submit_and_wait", hfbdiag)
         self.assertIn("pthread_cond_wait", hfbdiag)
         self.assertIn("pthread_detach", hfbdiag)
         self.assertIn("hfb937_thread_pool_submit_active", hfbdiag)
+        self.assertIn("hfb937_pool_requested", hfbdiag)
         self.assertIn("!event_timing_enabled", hfbdiag)
         self.assertIn("block_trace_ready == nullptr", hfbdiag)
         self.assertIn("lane_count > 1", hfbdiag)

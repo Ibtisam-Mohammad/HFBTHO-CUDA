@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 04:25 UTC
+Last updated: 2026-05-19 05:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted small-D1S `icou=2` HFBdiag scheduling speedup: HFB-985 extends
+the existing persistent HFBdiag submit pool to the already-promoted
+zero-temperature D1S `icou=2` metadata-batch chain, but only when the runtime
+HFBdiag batch has at least eight valid HFB blocks. This is a topology gate, not
+a nucleus gate. The explicit HFB-937 override still has highest priority,
+HFB-944/HFB-983 defaults are unchanged, and
+`HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE=1` restores legacy host submission
+for same-source controls. The physics path remains `cusolverDnDsyevd`; HFB
+matrices, QP metadata formulas, finite-range/Coulomb fields, Broyden, and row
+policy are unchanged.
+
+Validation: Cr50 `icou=2` stays exact against the repaired CPU reference at
+`26/26`, `energy_diff=0`, sustained GPU, and `H2D/D2H=0.018/0.043 MiB`; versus
+same-source opt-out, HFBdiag host-submit improves `1.846005 -> 1.497672 s`,
+HFBdiag total `1.904486 -> 1.688895 s`, and iteration wall
+`3.642 -> 3.447 s`. Ca48 stays exact at `34/34`, improving HFBdiag total
+`1.057348 -> 0.963276 s`. Ni56 uses a repaired CPU reference from HFB-985,
+stays exact at `29/29`, and improves HFBdiag total `0.902744 -> 0.813648 s`.
+A Cr50 no-Coulomb guard remains on the HFB-983 marker, emits no HFB-985 marker,
+and stays `62/62` near-threshold-tail with unchanged `H2D/D2H=0.790/0.805 MiB`.
+Evidence: `metadata/hfb985_icou2_hfbdiag_pool_default.json`.
 
 Latest accepted reference-correctness repair: HFB-984 fixes the small-D1S
 `icou=2` `cpu-gogny` comparator contract. The previous rebuilt Cr50 CPU run was

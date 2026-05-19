@@ -10,6 +10,17 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted small-D1S `icou=2` HFBdiag scheduling speedup: HFB-985
+source-enables the persistent HFBdiag submit pool for the already-promoted
+zero-temperature D1S `icou=2` metadata-batch chain, guarded by runtime topology
+(`valid_hfb_blocks >= 8`) and
+`HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE=1`. Cr50, Ca48, and Ni56 remain
+strict-row exact against repaired CPU references at `26/26`, `34/34`, and
+`29/29`. Same-source opt-out comparisons improve HFBdiag total
+`1.904486 -> 1.688895 s`, `1.057348 -> 0.963276 s`, and
+`0.902744 -> 0.813648 s` respectively. A no-Coulomb guard remains on HFB-983
+only. Evidence: `metadata/hfb985_icou2_hfbdiag_pool_default.json`.
+
 Latest accepted small-D1S HFBdiag scheduling speedup: HFB-983 source-enables
 the persistent HFBdiag submit pool for strict small zero-temperature D1S
 metadata-batch runs in the no-Coulomb and `icou=-4` envelopes, while preserving

@@ -76,6 +76,11 @@
       "note": "Default-off HFBdiag positive-quasiparticle Dsyevdx range probe for metadata-only GPU paths; must preserve strict rows before any promotion."
     },
     {
+      "pattern": "^HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for topology-gated small-D1S icou=2 HFBdiag persistent submit pool default."
+    },
+    {
       "pattern": "^HFBTHO_HFB972_GOGNY_PHASE_PIPELINE$",
       "status": "validation-opt-in",
       "note": "Explicit override for the HFB-972 Gogny phase pipeline; source-default is limited to the guarded large-D1S promoted field envelope."
