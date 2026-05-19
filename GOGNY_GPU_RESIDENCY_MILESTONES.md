@@ -10,6 +10,18 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted large-D1S direct-run promotion guard: HFB-970 makes direct
+`gpu-large-device-expect*` truth-set runs use the same promoted large-D1S
+field/final-expect/mirror-none/stream8 environment as the stable-core planner
+for eligible large even-even D1S no-Coulomb cases. This is tooling policy only,
+not solver-numerics promotion. Direct Sn120 validation without manual promoted
+`--env` flags is solver-clean, sustained-GPU, exact against HFB-969 promoted
+output at `94/94` rows with `energy_diff=0`, and runs at `168.0 s` with
+`H2D/D2H=0.018/0.267 MiB`. Small-D1S no-Coulomb boundary cases remain
+unpromoted. A triangular-index trace-kernel micro-probe was correctness-clean
+but performance-neutral and was reverted. Evidence:
+`metadata/hfb970_direct_large_d1s_promoted_env.json`.
+
 Latest accepted large-D1S HFBdiag/QP scalar residency cleanup: HFB-969 extends
 the accepted HFB-963 large-`kl` strided one-block policy to the fused
 zero-temperature static+ALambda scalar wrappers. This is a wrapper-topology

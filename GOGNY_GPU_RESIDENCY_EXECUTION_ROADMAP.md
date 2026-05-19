@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 01:05 UTC
+Last updated: 2026-05-19 02:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,31 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S direct-run promotion guard: HFB-970 removes a
+validation/performance trap in `tools/gogny_truth_set.py`. Direct one-off runs
+using `--mode gpu-large-device-expect-audit` now receive the same promoted
+large-D1S no-Coulomb field/final-expect/mirror-none/stream8 environment as the
+stable-core campaign planner, but only for eligible large even-even D1S
+no-Coulomb cases. Explicit `--env` values still override the defaults, and
+small-D1S no-Coulomb boundary cases remain unpromoted. This is runner policy,
+not a solver-numerics change.
+
+Validation: the direct Sn120 large-D1S run without manual promoted `--env`
+flags is solver-clean, sustained-GPU, exact against the HFB-969 promoted output
+at `94/94` normalized rows, `energy_diff=0`, and reports
+`H2D/D2H=0.018/0.267 MiB` with elapsed `168.0 s`. The generated `env.txt`
+contains `HFBTHO_GOGNY_LARGE_GPU_FIELD=1`,
+`HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1`,
+`HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1`,
+`HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1`, and stream8 queue-balanced HFBdiag
+switches. This replaces the previously misleading direct-mode fallback class
+that ran around `343.7 s` without the promoted large-field/ALambda guard. A
+trace-kernel triangular-index micro-probe was also tested and reverted:
+Cr50/Sn120 rows and energies stayed exact, but Sn120
+`expect.full_deferred_norm_finite_range_packet` was unchanged/noise
+(`10.337642 s` versus HFB-969 `10.321387 s`). Evidence:
+`metadata/hfb970_direct_large_d1s_promoted_env.json`.
 
 Latest accepted large-D1S HFBdiag/QP scalar residency cleanup: HFB-969 extends
 the HFB-963 large-`kl` strided one-block policy to the fused zero-temperature

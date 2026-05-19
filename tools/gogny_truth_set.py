@@ -546,6 +546,28 @@ def mode_env(mode: str) -> dict[str, str]:
     raise ValueError(f"unknown mode: {mode}")
 
 
+LARGE_D1S_DIRECT_PROMOTED_MODES = {
+    "gpu-large-device-expect",
+    "gpu-large-device-expect-audit",
+    "gpu-large-device-expect-trace",
+}
+
+
+def case_mode_env(mode: str, case: CaseSpec | None = None, metadata: dict[str, str] | None = None) -> dict[str, str]:
+    env_delta = mode_env(mode)
+    case_metadata = metadata
+    if case is not None and case_metadata is None and case.namelist.exists():
+        case_metadata = parse_namelist(case.namelist)
+    if (
+        case_metadata is not None
+        and mode in LARGE_D1S_DIRECT_PROMOTED_MODES
+        and normalized_force_family(case_metadata.get("functional", "")) == "D1S"
+        and eligible_large_fast_combined(case_metadata)
+    ):
+        env_delta.update(dict(LARGE_D1S_PROMOTED_ENV))
+    return env_delta
+
+
 def append_env_unique(
     base: tuple[tuple[str, str], ...],
     additions: tuple[tuple[str, str], ...],
@@ -1879,7 +1901,8 @@ def run_case(
         restart_seed_source = relpath(seed_source)
         restart_seed_sha256 = file_sha256(seed_source)
 
-    env_delta = mode_env(mode)
+    metadata = parse_namelist(case.namelist)
+    env_delta = case_mode_env(mode, case, metadata)
     if extra_env:
         env_delta.update(extra_env)
     env = os.environ.copy()
@@ -1887,7 +1910,6 @@ def run_case(
     timeout_sec = timeout_override if timeout_override is not None else case.timeout_sec
 
     write_env(run_dir / "env.txt", exe, mode, env_delta, timeout_sec)
-    metadata = parse_namelist(case.namelist)
     provenance = git_metadata()
     provenance["executable_sha256"] = file_sha256(exe)
 

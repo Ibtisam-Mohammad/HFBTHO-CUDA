@@ -1,0 +1,103 @@
+{
+  "id": "HFB-970",
+  "title": "Use promoted large-D1S residency environment for direct large-device expect runs",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "status": "accepted-tooling-performance-guard",
+  "motivation": "HFB-969 showed that a direct Sn120 run with --mode gpu-large-device-expect-audit but without the large-D1S promoted environment followed a slower non-promoted path. Campaign planning already injected the promoted field/final-expect/mirror-none/stream8 environment; direct one-off runs did not.",
+  "source_changes": [
+    {
+      "path": "tools/gogny_truth_set.py",
+      "summary": "Added case_mode_env(), which augments direct gpu-large-device-expect modes with LARGE_D1S_PROMOTED_ENV only for eligible large even-even D1S no-Coulomb cases. Explicit caller-provided --env values still override these defaults."
+    },
+    {
+      "path": "tools/test_gogny_planner_profiles.py",
+      "summary": "Added regression coverage proving direct Sn120 large-D1S expect-audit mode receives the promoted environment and small-D1S no-Coulomb boundary cases do not."
+    }
+  ],
+  "physics_contract": {
+    "solver_numerics_changed": false,
+    "finite_range_contractions_changed": false,
+    "hfbdiag_changed": false,
+    "broyden_changed": false,
+    "scope": "Runner environment selection only. The solver path is the same branch-limited promoted large-D1S no-Coulomb path already used by the stable-core campaign planner."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_seconds": 5.17,
+      "maxrss_kib": 199680
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "pass",
+        "tests": 13
+      },
+      {
+        "command": "python3 tools/test_gogny_env_switch_registry.py",
+        "status": "pass",
+        "tests": 6
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 247
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "known_workspace_data_failure",
+        "reason": "Fails on missing historical reference directories in this checkout; failures are not caused by HFB-970 env selection."
+      }
+    ],
+    "direct_env_check": {
+      "large_case": "sn120_n20_gogny_data",
+      "mode": "gpu-large-device-expect-audit",
+      "promoted_switches_present": [
+        "HFBTHO_GOGNY_LARGE_GPU_FIELD=1",
+        "HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1",
+        "HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1",
+        "HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1",
+        "HFBTHO_HFBDIAG_BATCH_STREAMS=8",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1"
+      ],
+      "small_case": "cr50_d1s_n08_nocoul_data",
+      "small_case_promoted_field": null
+    },
+    "sn120_direct_run": {
+      "command": "python3 tools/gogny_truth_set.py run --case sn120_d1s_n20_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb970_sn120_direct_promoted_env_regression --timeout-sec 1200 --sample-interval 1.0",
+      "output": "audit_runs/hfb970_sn120_direct_promoted_env_regression/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "solver_elapsed_seconds": 168.0,
+      "wall_seconds": 158.19,
+      "maxrss_kib": 1010292,
+      "energy": -1385.166933,
+      "rows_vs_hfb969_promoted": "94/94 exact normalized rows",
+      "energy_diff_vs_hfb969_promoted": 0.0,
+      "gpu": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.267,
+      "peak_gpu_memory_mib": 7086
+    }
+  },
+  "rejected_subprobe": {
+    "summary": "A source micro-probe replaced repeated triangular-index sqrt calls in Gogny trace kernels with per-thread incremental lower-triangle advancement. It preserved rows and energy but did not improve the Sn120 promoted target, so it was reverted.",
+    "cr50": {
+      "output": "audit_runs/hfb970_cr50_trace_index_advance_probe/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "rows_vs_hfb969": "62/62 exact normalized rows",
+      "energy_diff_vs_hfb969": 0.0
+    },
+    "sn120": {
+      "output": "audit_runs/hfb970_sn120_trace_index_advance_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+      "rows_vs_hfb969_promoted": "94/94 exact normalized rows",
+      "energy_diff_vs_hfb969_promoted": 0.0,
+      "expect_deferred_finite_range_seconds": 10.337642,
+      "hfb969_expect_deferred_finite_range_seconds": 10.321387,
+      "decision": "revert; correctness-safe but not performance-positive"
+    }
+  },
+  "next_performance_target": "The remaining true solver bottleneck is structural: repeated z-pair phase1/phase2 finite-range passes, with Sn120 phase2 around 54.6 s over 93 iterations and HFBdiag host submit around 45.8 s when timing profile is enabled. Further speedup requires launch-graph/fusion or a deeper term-cache data-layout change, not trace micro-optimizations."
+}

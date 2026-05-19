@@ -57,6 +57,27 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertNotIn("HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST", env)
         self.assertNotIn("HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD", env)
 
+    def test_direct_large_expect_mode_uses_promoted_large_d1s_env(self) -> None:
+        env = gogny_truth_set.case_mode_env(
+            "gpu-large-device-expect-audit",
+            self.cases["sn120_n20_gogny_data"],
+        )
+        self.assertEqual(env["HFBTHO_GOGNY_LARGE_GPU_FIELD"], "1")
+        self.assertEqual(env["HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED"], "1")
+        self.assertEqual(env["HFBTHO_GOGNY_LARGE_FINAL_EXPECT"], "1")
+        self.assertEqual(env["HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED"], "1")
+        self.assertEqual(env["HFBTHO_HFBDIAG_BATCH_STREAMS"], "8")
+        self.assertEqual(env["HFBTHO_HFBDIAG_BATCH_QUEUE_ALL"], "1")
+        self.assertEqual(env["HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE"], "1")
+
+    def test_direct_large_expect_mode_keeps_small_d1s_boundary_unpromoted(self) -> None:
+        env = gogny_truth_set.case_mode_env(
+            "gpu-large-device-expect-audit",
+            self.cases["cr50_d1s_n08_nocoul_data"],
+        )
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", env)
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED", env)
+
     def test_stream4_fast_large_profile_keeps_fallback_cases_stream4_only(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(
             self.cases["ca49_weak_pairing"],
