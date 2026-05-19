@@ -4694,16 +4694,69 @@ __global__ void k_phase2_term_count(
     int total_active, int nrx, int nox, int n_g_all, int n_rlx, int n_block_dim,
     int n_rlx_cutoff, const int* d_active_ita, const int* d_active_itc,
     const int* d_nr, const int* d_nl, const int* d_ns, const int* d_NBlock,
-    int* d_counts
+    int* d_counts, int* d_stats
 ) {
     int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (active_idx >= total_active || d_counts == NULL ||
         d_active_ita == NULL || d_active_itc == NULL) return;
     int ita = d_active_ita[active_idx];
     int itc = d_active_itc[active_idx];
-    d_counts[active_idx] = hfb959_count_terms_for_pair(
+    int count = hfb959_count_terms_for_pair(
         ita, itc, nrx, nox, n_g_all, n_rlx, n_block_dim, n_rlx_cutoff,
         d_nr, d_nl, d_ns, d_NBlock);
+    d_counts[active_idx] = count;
+    if (d_stats != NULL) {
+        atomicMax(&d_stats[0], count);
+        if (count <= 0) atomicAdd(&d_stats[1], 1);
+    }
+}
+
+__global__ void k_phase2_term_scan_blocks(
+    const int* d_counts, int* d_offsets, int* d_block_sums, int n
+) {
+    extern __shared__ int scan_smem[];
+    int tid = threadIdx.x;
+    int base = blockIdx.x * blockDim.x;
+    int idx = base + tid;
+    int valid = n - base;
+    if (valid > blockDim.x) valid = blockDim.x;
+    int value = (idx < n) ? d_counts[idx] : 0;
+    scan_smem[tid] = value;
+    __syncthreads();
+
+    for (int offset = 1; offset < blockDim.x; offset <<= 1) {
+        int addend = (tid >= offset) ? scan_smem[tid - offset] : 0;
+        __syncthreads();
+        scan_smem[tid] += addend;
+        __syncthreads();
+    }
+
+    if (idx < n) {
+        d_offsets[idx] = scan_smem[tid] - value;
+    }
+    if (valid > 0 && tid == valid - 1) {
+        d_block_sums[blockIdx.x] = scan_smem[tid];
+    }
+}
+
+__global__ void k_phase2_term_add_block_offsets(
+    int* d_offsets, const int* d_block_offsets, int n
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx < n) {
+        d_offsets[idx] += d_block_offsets[blockIdx.x];
+    }
+}
+
+__global__ void k_phase2_term_set_total_offset(
+    int* d_offsets, int n, const int* d_block_sums,
+    const int* d_block_offsets, int n_blocks
+) {
+    if (threadIdx.x == 0 && blockIdx.x == 0 && n > 0 && n_blocks > 0) {
+        int last = n_blocks - 1;
+        int block_offset = (d_block_offsets != NULL) ? d_block_offsets[last] : 0;
+        d_offsets[n] = block_offset + d_block_sums[last];
+    }
 }
 
 __global__ void k_phase2_term_fill(
@@ -4814,6 +4867,67 @@ __global__ void k_phase2_term_fill(
             }
         }
     }
+}
+
+static int hfb968_exclusive_scan_counts_device(const int* d_counts, int* d_offsets, int n) {
+    if (n <= 0 || d_counts == NULL || d_offsets == NULL) return 0;
+    const int scan_block = 256;
+    int n_blocks = (n + scan_block - 1) / scan_block;
+    int* d_block_sums = NULL;
+    int* d_block_offsets = NULL;
+    if (cudaMalloc(&d_block_sums, (size_t)n_blocks * sizeof(int)) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB968 phase2 term-cache block-sum allocation failed n=%d blocks=%d\n",
+               n, n_blocks);
+        return 0;
+    }
+
+    k_phase2_term_scan_blocks<<<n_blocks, scan_block, (size_t)scan_block * sizeof(int)>>>(
+        d_counts, d_offsets, d_block_sums, n);
+    cudaError_t err = cudaDeviceSynchronize();
+    if (err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB968 phase2 term-cache scan-block kernel failed err=%s\n",
+               cudaGetErrorString(err));
+        cudaFree(d_block_sums);
+        return 0;
+    }
+
+    if (n_blocks > 1) {
+        if (cudaMalloc(&d_block_offsets, (size_t)n_blocks * sizeof(int)) != cudaSuccess) {
+            printf("[GPU_ERROR] HFB968 phase2 term-cache block-offset allocation failed blocks=%d\n",
+                   n_blocks);
+            cudaFree(d_block_sums);
+            return 0;
+        }
+        if (!hfb968_exclusive_scan_counts_device(d_block_sums, d_block_offsets, n_blocks)) {
+            cudaFree(d_block_sums);
+            cudaFree(d_block_offsets);
+            return 0;
+        }
+        k_phase2_term_add_block_offsets<<<n_blocks, scan_block>>>(d_offsets, d_block_offsets, n);
+        err = cudaDeviceSynchronize();
+        if (err != cudaSuccess) {
+            printf("[GPU_ERROR] HFB968 phase2 term-cache add-block-offset kernel failed err=%s\n",
+                   cudaGetErrorString(err));
+            cudaFree(d_block_sums);
+            cudaFree(d_block_offsets);
+            return 0;
+        }
+    }
+
+    k_phase2_term_set_total_offset<<<1, 1>>>(
+        d_offsets, n, d_block_sums, d_block_offsets, n_blocks);
+    err = cudaDeviceSynchronize();
+    if (err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB968 phase2 term-cache total-offset kernel failed err=%s\n",
+               cudaGetErrorString(err));
+        cudaFree(d_block_sums);
+        if (d_block_offsets != NULL) cudaFree(d_block_offsets);
+        return 0;
+    }
+
+    cudaFree(d_block_sums);
+    if (d_block_offsets != NULL) cudaFree(d_block_offsets);
+    return 1;
 }
 
 static int ensure_gogny_phase2_compact_cache(
@@ -5000,81 +5114,94 @@ static int ensure_gogny_phase2_term_cache(
 
     free_gogny_phase2_term_cache();
 
-    int* h_counts = (int*)calloc((size_t)total_active, sizeof(int));
-    int* h_offsets = (int*)calloc((size_t)total_active + 1, sizeof(int));
     int* d_counts = NULL;
-    if (h_counts == NULL || h_offsets == NULL) {
-        printf("[GPU_ERROR] HFB959 phase2 term-cache host allocation failed active=%d\n",
-               total_active);
-        free(h_counts);
-        free(h_offsets);
-        return 0;
-    }
+    int* d_stats = NULL;
     if (cudaMalloc(&d_counts, (size_t)total_active * sizeof(int)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache count allocation failed active=%d\n",
                total_active);
-        free(h_counts);
-        free(h_offsets);
         return 0;
     }
+    if (cudaMalloc(&d_stats, 2 * sizeof(int)) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB968 phase2 term-cache stats allocation failed active=%d\n",
+               total_active);
+        cudaFree(d_counts);
+        return 0;
+    }
+    cudaMemset(d_stats, 0, 2 * sizeof(int));
 
     dim3 block(128, 1, 1);
     dim3 grid((total_active + 127) / 128, 1, 1);
     k_phase2_term_count<<<grid, block>>>(
         total_active, nrx, nox, n_g_all, n_rlx, n_block_dim, n_rlx_cutoff,
         d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached,
-        d_nr, d_nl, d_ns, d_NBlock, d_counts);
+        d_nr, d_nl, d_ns, d_NBlock, d_counts, d_stats);
     cudaError_t setup_err = cudaDeviceSynchronize();
     if (setup_err != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache count kernel failed err=%s\n",
                cudaGetErrorString(setup_err));
         cudaFree(d_counts);
-        free(h_counts);
-        free(h_offsets);
-        return 0;
-    }
-    setup_err = gpu_kernel_audited_memcpy(h_counts, d_counts,
-                                          (size_t)total_active * sizeof(int),
-                                          cudaMemcpyDeviceToHost, "D2H",
-                                          "gogny.phase2_term_cache.counts");
-    cudaFree(d_counts);
-    if (setup_err != cudaSuccess) {
-        printf("[GPU_ERROR] HFB959 phase2 term-cache count copy failed err=%s\n",
-               cudaGetErrorString(setup_err));
-        free(h_counts);
-        free(h_offsets);
+        cudaFree(d_stats);
         return 0;
     }
 
-    h_offsets[0] = 0;
-    long long total_terms_ll = 0;
-    int max_terms_per_pair = 0;
-    int zero_term_pairs = 0;
-    for (int i = 0; i < total_active; ++i) {
-        if (h_counts[i] <= 0) zero_term_pairs += 1;
-        if (h_counts[i] > max_terms_per_pair) max_terms_per_pair = h_counts[i];
-        total_terms_ll += (long long)h_counts[i];
-        if (total_terms_ll > (long long)INT_MAX) {
-            printf("[GPU_ERROR] HFB959 phase2 term-cache too large active=%d terms>%d\n",
-                   total_active, INT_MAX);
-            free(h_counts);
-            free(h_offsets);
-            return 0;
-        }
-        h_offsets[i + 1] = (int)total_terms_ll;
+    if (cudaMalloc(&d_gogny_phase2_term_offsets_cached,
+                   (size_t)(total_active + 1) * sizeof(int)) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB959 phase2 term-cache offset allocation failed active=%d\n",
+               total_active);
+        cudaFree(d_counts);
+        cudaFree(d_stats);
+        return 0;
     }
-    int total_terms = (int)total_terms_ll;
+
+    if (!hfb968_exclusive_scan_counts_device(d_counts, d_gogny_phase2_term_offsets_cached,
+                                             total_active)) {
+        cudaFree(d_counts);
+        cudaFree(d_stats);
+        free_gogny_phase2_term_cache();
+        return 0;
+    }
+
+    int total_terms = 0;
+    setup_err = gpu_kernel_audited_memcpy(&total_terms,
+                                          d_gogny_phase2_term_offsets_cached + total_active,
+                                          sizeof(int),
+                                          cudaMemcpyDeviceToHost, "D2H",
+                                          "gogny.phase2_term_cache.total_terms");
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB959 phase2 term-cache total copy failed err=%s\n",
+               cudaGetErrorString(setup_err));
+        cudaFree(d_counts);
+        cudaFree(d_stats);
+        free_gogny_phase2_term_cache();
+        return 0;
+    }
+
+    int h_stats[2] = {0, 0};
+    setup_err = gpu_kernel_audited_memcpy(h_stats, d_stats, 2 * sizeof(int),
+                                          cudaMemcpyDeviceToHost, "D2H",
+                                          "gogny.phase2_term_cache.stats");
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB968 phase2 term-cache stats copy failed err=%s\n",
+               cudaGetErrorString(setup_err));
+        cudaFree(d_counts);
+        cudaFree(d_stats);
+        free_gogny_phase2_term_cache();
+        return 0;
+    }
+    int max_terms_per_pair = h_stats[0];
+    int zero_term_pairs = h_stats[1];
+    cudaFree(d_counts);
+    cudaFree(d_stats);
+
     if (total_terms <= 0) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache found no terms active=%d\n",
                total_active);
-        free(h_counts);
-        free(h_offsets);
+        free_gogny_phase2_term_cache();
         return 0;
     }
 
     int terms_alloc = MAX(total_terms, 1);
-    if (cudaMalloc(&d_gogny_phase2_term_offsets_cached, (size_t)(total_active + 1) * sizeof(int)) != cudaSuccess ||
-        cudaMalloc(&d_gogny_phase2_term_zbase_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
+    if (cudaMalloc(&d_gogny_phase2_term_zbase_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
         cudaMalloc(&d_gogny_phase2_term_ir_abcd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
         cudaMalloc(&d_gogny_phase2_term_jr_abcd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
         cudaMalloc(&d_gogny_phase2_term_ir_abdc_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
@@ -5083,21 +5210,6 @@ static int ensure_gogny_phase2_term_cache(
         cudaMalloc(&d_gogny_phase2_term_jr_acbd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache device allocation failed active=%d terms=%d approx_mib=%10.3f\n",
                total_active, total_terms, (double)(8LL * terms_alloc * (long long)sizeof(int)) / 1048576.0);
-        free(h_counts);
-        free(h_offsets);
-        free_gogny_phase2_term_cache();
-        return 0;
-    }
-
-    setup_err = gpu_kernel_audited_memcpy(d_gogny_phase2_term_offsets_cached, h_offsets,
-                                          (size_t)(total_active + 1) * sizeof(int),
-                                          cudaMemcpyHostToDevice, "H2D",
-                                          "gogny.phase2_term_cache.offsets");
-    if (setup_err != cudaSuccess) {
-        printf("[GPU_ERROR] HFB959 phase2 term-cache offset copy failed err=%s\n",
-               cudaGetErrorString(setup_err));
-        free(h_counts);
-        free(h_offsets);
         free_gogny_phase2_term_cache();
         return 0;
     }
@@ -5114,8 +5226,6 @@ static int ensure_gogny_phase2_term_cache(
     if (setup_err != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache fill kernel failed err=%s\n",
                cudaGetErrorString(setup_err));
-        free(h_counts);
-        free(h_offsets);
         free_gogny_phase2_term_cache();
         return 0;
     }
@@ -5143,8 +5253,6 @@ static int ensure_gogny_phase2_term_cache(
     gogny_phase2_term_d_ns_cached = d_ns;
     gogny_phase2_term_d_NBlock_cached = d_NBlock;
 
-    free(h_counts);
-    free(h_offsets);
     return 1;
 }
 

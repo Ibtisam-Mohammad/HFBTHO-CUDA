@@ -1,0 +1,140 @@
+{
+  "id": "HFB-968",
+  "title": "Move large-D1S term-cache offset construction to device scan",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "classification": "accepted-large-d1s-termcache-residency-cleanup",
+  "question": "Can the accepted HFB-959/HFB-962/HFB-966 D1S no-Coulomb phase2 term-cache setup avoid copying all per-active-pair counts to CPU and uploading offsets back to GPU?",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: extend k_phase2_term_count to publish max/zero-count setup stats on device.",
+    "code/src/hfbtho_gpu_kernels.cu: add CUDA C exclusive-scan helper kernels for int count arrays, including recursive block-sum scan for larger active-pair lists.",
+    "code/src/hfbtho_gpu_kernels.cu: allocate d_gogny_phase2_term_offsets_cached before term arrays and fill it with the device scan, replacing the host h_counts/h_offsets term-cache setup path.",
+    "code/src/hfbtho_gpu_kernels.cu: replace D2H gogny.phase2_term_cache.counts plus H2D gogny.phase2_term_cache.offsets with scalar D2H total_terms and stats packets."
+  ],
+  "physics_contract": {
+    "unchanged": [
+      "active compact pair list",
+      "term-count formula",
+      "term fill order",
+      "zrho base and radial-index construction",
+      "phase2 direct/exchange/pairing formulas",
+      "phase2 atomic order",
+      "density, rk, ak, HFBdiag, Broyden, and final-observable ownership"
+    ],
+    "changed": [
+      "prefix-sum ownership for term offsets moves from CPU to CUDA kernels",
+      "setup logging now uses device max/zero-count stats plus scalar total_terms"
+    ]
+  },
+  "rejected_micro_probes_before_acceptance": [
+    {
+      "name": "lanepack restrict-only compiler contract",
+      "status": "rejected",
+      "reason": "Correct but not a meaningful speedup; Cr50 phase2 was 0.623672 s versus HFB-966 0.618240 s and Sn120 elapsed was noise-level/slightly worse.",
+      "cr50": {
+        "rows": "62/62",
+        "elapsed_sec": 12.4,
+        "hfb318_gogny_phase2_gamma_device_sec": 0.623672
+      },
+      "sn120": {
+        "rows": "94/94",
+        "elapsed_sec": 170.0,
+        "hfb318_gogny_phase2_gamma_device_sec": 54.675417,
+        "hfb318_gogny_phase2_gamma_device_baseline_sec": 54.694928
+      }
+    },
+    {
+      "name": "two-lane term-index warp broadcast",
+      "status": "rejected",
+      "reason": "Correct on the small gate but slower; shuffles cost more than duplicate metadata loads for this kernel.",
+      "cr50": {
+        "rows": "62/62",
+        "elapsed_sec": 13.4,
+        "hfb318_gogny_phase2_gamma_device_sec": 0.759511,
+        "hfb318_gogny_phase2_gamma_device_baseline_sec": 0.618240
+      }
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": 0,
+      "wall": "0:07.77",
+      "maxrss_kb": 206080,
+      "known_warning": "hfbtho_gpu_kernels.cu(2471): variable iz_abdc was declared but never referenced"
+    },
+    "cr50_small_guard": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb968_cr50_termcache_device_scan_guard --reference-root audit_runs/hfb966_cr50_narrow_fast_vr_guard/gpu-audit/cr50_d1s_n08_nocoul_data --timeout-sec 600 --sample-interval 1.0 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB329_PHASE2_COMPACT=1 --env HFBTHO_HFB959_PHASE2_TERM_CACHE=1 --env HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "elapsed_sec": 12.4,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.791,
+      "d2h_mib": 0.805,
+      "termcache_transfers": [
+        "D2H gogny.phase2_term_cache.total_terms 4 bytes",
+        "D2H gogny.phase2_term_cache.stats 8 bytes"
+      ],
+      "removed_transfers": [
+        "D2H gogny.phase2_term_cache.counts 5332 bytes",
+        "H2D gogny.phase2_term_cache.offsets 5336 bytes"
+      ],
+      "hfb318_gogny_phase2_gamma_device_sec": 0.624548,
+      "baseline_hfb318_gogny_phase2_gamma_device_sec": 0.618240
+    },
+    "sn120_large_source_default": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode gpu-large-device-expect-audit --output-root audit_runs/hfb968_sn120_termcache_device_scan_profile --reference-root audit_runs/hfb966_sn120_narrow_fast_vr_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data --timeout-sec 900 --sample-interval 1.0 --env HFBTHO_GOGNY_LARGE_GPU_FIELD=1 --env HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1 --env HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 --env HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1 --env HFBTHO_HFBDIAG_BATCH_STREAMS=8 --env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 --env HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166933,
+      "energy_diff": 0.0,
+      "final_observable_diff": 4.870344e-10,
+      "elapsed_sec": 169.9,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 87.1,
+      "gpu_max_mem_mib": 7086,
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.383,
+      "baseline_h2d_mib": 0.293,
+      "baseline_d2h_mib": 0.658,
+      "termcache_transfers": [
+        "D2H gogny.phase2_term_cache.total_terms 4 bytes 0.000089 s",
+        "D2H gogny.phase2_term_cache.stats 8 bytes 0.000095 s"
+      ],
+      "removed_transfers": [
+        "D2H gogny.phase2_term_cache.counts 288124 bytes 0.000238 s",
+        "H2D gogny.phase2_term_cache.offsets 288128 bytes 0.000061 s"
+      ],
+      "termcache_setup": {
+        "active_pairs": 72031,
+        "total_terms": 88965100,
+        "max_terms_per_pair": 1240,
+        "zero_term_pairs": 0,
+        "approx_mib": 2715.274
+      },
+      "profiles_sec": {
+        "hfb318_gogny_phase2_gamma_device": 54.630133,
+        "baseline_hfb318_gogny_phase2_gamma_device": 54.694928,
+        "hfb318_gogny_device_path": 66.860008,
+        "baseline_hfb318_gogny_device_path": 66.926231,
+        "hfb314_gamdel_gogny_total_wall": 90.846,
+        "baseline_hfb314_gamdel_gogny_total_wall": 90.997,
+        "hfb314_hfbdiag_host_submit": 45.667201,
+        "baseline_hfb314_hfbdiag_host_submit": 45.707933,
+        "hfb314_iter_total_wall": 148.948,
+        "baseline_hfb314_iter_total_wall": 149.248
+      }
+    }
+  },
+  "decision": "Accept HFB-968 as a term-cache setup residency cleanup. It is not a phase2 arithmetic speedup, but it removes the remaining bulk term-cache count/offset CPU round trip from the accepted large-D1S promoted path while preserving strict rows and final observables.",
+  "next_targets": [
+    "HFBdiag remains about 45.7 s/783x and must stay Dsyevd-equivalent; syevjBatched remains rejected.",
+    "Finite-range phase2 remains about 54.6 s/93x; future work should avoid term-order or reduction-order changes.",
+    "The remaining large-D1S D2H is now mostly final HFBdiag/static QP/final expectation packets, not term-cache setup."
+  ]
+}

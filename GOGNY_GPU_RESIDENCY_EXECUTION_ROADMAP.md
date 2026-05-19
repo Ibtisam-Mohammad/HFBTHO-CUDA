@@ -42,6 +42,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest accepted large-D1S term-cache residency cleanup: HFB-968 moves the
+HFB-959/HFB-962/HFB-966 phase2 term-cache offset construction from CPU to a
+CUDA C device exclusive scan. The setup still counts the same terms, fills the
+same cached `zrho`/radial-index arrays, and the phase2 consumer still visits
+terms in the same order with the same direct/exchange/pairing formulas and
+atomics. The removed boundary is setup-only: `D2H
+gogny.phase2_term_cache.counts` plus `H2D
+gogny.phase2_term_cache.offsets` are replaced by scalar D2H
+`gogny.phase2_term_cache.total_terms` and `gogny.phase2_term_cache.stats`.
+
+Validation: Cr50 D1S no-Coulomb lane-pack guard remains exact at `62/62`,
+`energy_diff=0`, final-observable diff `0`, sustained GPU, and
+`H2D/D2H=0.791/0.805 MiB`; the old small term-cache packets
+`5332` and `5336` bytes are replaced by `4` and `8` byte scalar packets.
+Sn120 promoted source-default validation remains exact at `94/94`,
+`energy_diff=0`, final-observable diff `4.870344e-10`, sustained GPU, peak
+memory `7086 MiB`, and transfer drops from HFB-966 `H2D/D2H=0.293/0.658 MiB`
+to `0.018/0.383 MiB`. The Sn120 cache remains identical in size and topology:
+`72031` active consumers, `88965100` terms, `max_terms_per_pair=1240`, and
+`approx_mib=2715.274`. This is residency cleanup, not a phase2 arithmetic
+speedup: phase2 is noise-level `54.694928 -> 54.630133 s/93x` and elapsed is
+`169.2 -> 169.9 s`. Evidence:
+`metadata/hfb968_termcache_device_scan_residency.json`.
+
 Latest accepted large-D1S phase2 speedup: HFB-966 narrows the accepted
 term-cache radial-integral fast lookup to the promoted lane-pack kernel. The
 cached term builder already constructs valid `VrGogny` radial indices using

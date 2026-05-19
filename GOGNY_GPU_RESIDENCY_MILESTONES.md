@@ -10,6 +10,21 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted large-D1S term-cache residency cleanup: HFB-968 moves the
+phase2 term-cache offset prefix sum from CPU host arrays to CUDA C device scan
+kernels. It preserves the accepted HFB-959/HFB-962/HFB-966 term counts,
+cached-term order, radial-index construction, direct/exchange/pairing formulas,
+atomic order, density sources, HFBdiag, Broyden, and final observables. Cr50
+guard remains exact at `62/62` with `H2D/D2H=0.791/0.805 MiB`, replacing the
+old small `gogny.phase2_term_cache.counts/offsets` packets with scalar
+`total_terms/stats` D2H. Sn120 source-default validation remains exact at
+`94/94`, `energy_diff=0`, final-observable diff `4.870344e-10`, sustained GPU,
+and transfer improves from HFB-966 `H2D/D2H=0.293/0.658 MiB` to
+`0.018/0.383 MiB`; the old `288124` byte counts D2H and `288128` byte offsets
+H2D packets are replaced by `4` and `8` byte scalar D2H packets. This is
+accepted as setup residency cleanup, not an arithmetic speedup. Evidence:
+`metadata/hfb968_termcache_device_scan_residency.json`.
+
 Latest accepted large-D1S finite-range phase2 speedup: HFB-966 uses a fast
 cached radial-integral lookup only in the promoted D1S no-Coulomb term-cache
 lane-pack kernel. The cached term producer still builds the same radial
