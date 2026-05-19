@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-988",
+  "title": "Use no-emin ALambda scalar packet on promoted small-D1S icou=2",
+  "updated_utc": "2026-05-19T04:43:32Z",
+  "classification": "Accepted branch-limited scalar-packet residency cleanup for promoted small-D1S icou=2; not an HFB-108 all-Gogny publication promotion.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Extends zero_temp_static_alambda_noemin_allowed to the fully promoted D1S icou=2 device-Coulomb owner chain, so eligible kindhfb>=0 static ALambda calls use gpu_qp_static_ztemp_alambda_sum_al_noemin_metadata instead of gpu_qp_static_ztemp_alambda_noalnorm_metadata."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds source-policy checks requiring the icou=2 owner chain and force_cpu_densit exclusion in the no-emin ALambda packet guard."
+    }
+  ],
+  "physics_guard": {
+    "force": "D1S",
+    "basis": "small n00 <= 12",
+    "branch": "icou=2 non-Gaussian Coulomb substitution",
+    "required_owners": [
+      "hfb286_icou2_expect_scalar_takeover",
+      "hfb288_icou2_field_takeover",
+      "hfb289_icou2_coulomb_cache",
+      "hfb290_icou2_zero_hartree_cache",
+      "hfb291_icou2_device_coulomb",
+      "hfb294_icou2_gpu_vc_takeover",
+      "hfb298_icou2_bootstrap_device_coulomb",
+      "hfb300_icou2_final_expect"
+    ],
+    "excluded_modes": [
+      "CPU densit/reference mode",
+      "WEL/restart",
+      "blocking",
+      "constraints",
+      "projection-like runtime",
+      "canonical wavefunction output",
+      "fit mode",
+      "collective inertia",
+      "fission fragments"
+    ],
+    "unchanged_physics": [
+      "The one-block ALambda Newton solve is unchanged.",
+      "The no-emin packet omits only emin/alnorm publication; emin is restored from existing eqpmin(it), as already accepted for guarded D1S no-Coulomb, icou=-4, and icou=-5 paths.",
+      "HFB matrices, QP metadata formulas, finite-range fields, Coulomb expectation, Broyden, and row policy are unchanged."
+    ]
+  },
+  "packet_change": {
+    "old_primary_packet": "hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet",
+    "new_primary_packet": "hfb823.qp_static_alambda_zero_temp_sum_al_packet",
+    "residual_hfb820_reason": "A small residual remains on final or otherwise ineligible calls outside the no-emin guard; this commit reduces but does not eliminate HFB820."
+  },
+  "verification": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src gpu -j2",
+      "status": "passed",
+      "build_wall_sec": 62.64,
+      "max_rss_kb": 687376
+    },
+    "unit_tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "passed",
+        "tests": 251
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "error_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb988_cr50_icoup2_noemin_alambda audit_runs/hfb988_ca48_icoup2_noemin_alambda audit_runs/hfb988_ni56_icoup2_noemin_alambda audit_runs/hfb988_nocoul_guard -S",
+      "status": "no_matches"
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb984_cr50_icoup2_cpu_repair/cpu-gogny",
+      "run_dir": "audit_runs/hfb988_cr50_icoup2_noemin_alambda/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.4,
+      "wall_clock": "0:05.95",
+      "energy": -441.141157,
+      "energy_diff": 0.0,
+      "final_observable_diff": 6.843948e-11,
+      "rows": "26/26",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.039,
+      "transfer_time_sec": 0.392341,
+      "hfb987_d2h_mib": 0.043,
+      "hfb987_transfer_time_sec": 0.396207,
+      "hfb820_change": "311x/0.009 MiB/0.022438 s -> 30x/0.001 MiB/0.001626 s",
+      "hfb823_change": "absent -> 281x/0.004 MiB/0.019849 s"
+    },
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb984_ca48_icoup2_cpu_repair/cpu-gogny",
+      "run_dir": "audit_runs/hfb988_ca48_icoup2_noemin_alambda/gpu-audit/ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.6,
+      "wall_clock": "0:05.60",
+      "energy": -423.767233,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.524292e-12,
+      "rows": "34/34",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.032,
+      "transfer_time_sec": 0.458708,
+      "hfb987_d2h_mib": 0.034,
+      "hfb987_transfer_time_sec": 0.461527,
+      "hfb820_change": "143x/0.004 MiB/0.010769 s -> 2x/0.000 MiB/0.000110 s",
+      "hfb823_change": "absent -> 141x/0.002 MiB/0.011048 s"
+    },
+    {
+      "case": "ni56_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb985_ni56_icoup2_cpu/cpu-gogny",
+      "run_dir": "audit_runs/hfb988_ni56_icoup2_noemin_alambda/gpu-audit/ni56_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.4,
+      "wall_clock": "0:05.01",
+      "energy": -491.049645,
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.273737e-12,
+      "rows": "29/29",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.029,
+      "transfer_time_sec": 0.417722,
+      "hfb987_d2h_mib": 0.031,
+      "hfb987_transfer_time_sec": 0.411745,
+      "hfb820_change": "122x/0.004 MiB/0.009564 s -> 2x/0.000 MiB/0.000105 s",
+      "hfb823_change": "absent -> 120x/0.002 MiB/0.009293 s",
+      "note": "Transfer bytes improve while audited transfer time is noise-level worse on this small run."
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb985_nocoul_guard/gpu-audit",
+      "run_dir": "audit_runs/hfb988_nocoul_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.6,
+      "wall_clock": "0:11.30",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "62/62",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "purpose": "Regression guard proving the icou=2 no-emin ALambda eligibility does not perturb the accepted no-Coulomb path."
+    }
+  ],
+  "performance_interpretation": "This is a small but real scalar-packet residency improvement: it reduces icou=2 D2H bytes and removes most HFB820 noalnorm packet publications. The wall-time impact is small/noisy because the dominant small-case synchronization remains HFBdiag/expect work rather than the omitted emin/alnorm doubles.",
+  "next_target": "For icou=2 the remaining high-value work is final HFBdiag packet policy and residual final HFB820 calls. For HFB-108 the larger blocker remains row-safe density/local-field source authority on no-Coulomb and Coulomb-Gaussian paths."
+}

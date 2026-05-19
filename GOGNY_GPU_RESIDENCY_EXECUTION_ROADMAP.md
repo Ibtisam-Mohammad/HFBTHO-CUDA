@@ -42,6 +42,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest accepted small-D1S `icou=2` ALambda scalar-packet cleanup: HFB-988
+extends the existing no-emin ALambda packet path to the fully promoted
+`icou=2` device-Coulomb chain. The one-block ALambda Newton solve is unchanged;
+the packet now omits only `emin/alnorm` for eligible `kindhfb>=0` calls and
+restores `emin` from existing `eqpmin(it)`, matching the method already
+accepted for guarded D1S no-Coulomb, `icou=-4`, and `icou=-5` paths.
+
+Validation: Cr50, Ca48, and Ni56 `icou=2` remain exact against repaired CPU
+references at `26/26`, `34/34`, and `29/29`. D2H drops from HFB987
+`0.043 -> 0.039 MiB`, `0.034 -> 0.032 MiB`, and `0.031 -> 0.029 MiB`.
+HFB820 noalnorm packets drop from `311x`, `143x`, and `122x` to `30x`, `2x`,
+and `2x`, with the eligible calls moving to HFB823 no-emin packets. A Cr50
+no-Coulomb guard remains exact at `62/62` with unchanged
+`H2D/D2H=0.790/0.805 MiB`. Evidence:
+`metadata/hfb988_icou2_noemin_alambda.json`.
+
 Latest accepted small-D1S `icou=2` expectation-packet residency cleanup:
 HFB-987 lets the promoted `icou=2` device-Coulomb path use the existing fused
 finite-range expectation/deferred-normalization packet while leaving Coulomb

@@ -51,6 +51,14 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
+HFB-988 routes eligible promoted small-D1S `icou=2` static ALambda calls
+through the existing no-emin packet, reducing D2H bytes while preserving exact
+Cr50/Ca48/Ni56 CPU agreement and the no-Coulomb guard. This is small scalar
+packet residency cleanup, not a full-residency breakthrough. Evidence:
+`metadata/hfb988_icou2_noemin_alambda.json`.
+
+Previous engineering increment:
+
 HFB-987 fuses the promoted small-D1S `icou=2` finite-range expectation packets
 with deferred density-normalization publication, while keeping the Coulomb
 direct/exchange expectation on its already-validated device-Coulomb reduction.
@@ -60,7 +68,7 @@ are removed. This is branch-limited packet/residency cleanup with modest timing
 gain, not HFB-108 promotion. Evidence:
 `metadata/hfb987_icou2_expect_fusion.json`.
 
-Previous engineering increment:
+Earlier engineering increment:
 
 HFB-986 removes the standalone density-normalization scalar publication from
 the promoted small-D1S `icou=2` path by deferring those four scalars into the

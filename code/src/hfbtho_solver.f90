@@ -9716,7 +9716,17 @@ Contains
 	                  hfb843_icoum5_final_mirror_none_is_enabled() .And. &
 	                  hfb844_icoum5_final_brin_d2d_is_enabled() .And. &
 	                  hfb845_icoum5_deferred_norm_is_enabled() .And. &
-	                  hfb846_icoum5_noemin_alambda_packet_is_enabled())) .And. &
+	                  hfb846_icoum5_noemin_alambda_packet_is_enabled()) .Or. &
+	                  ((icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+	                  hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+	                  hfb288_icou2_field_takeover_is_enabled() .And. &
+	                  hfb289_icou2_coulomb_cache_is_enabled() .And. &
+	                  hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
+	                  hfb291_icou2_device_coulomb_is_enabled() .And. &
+	                  hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+	                  hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+	                  hfb300_icou2_final_expect_is_enabled() .And. &
+	                  (.Not. force_cpu_densit_is_enabled()))) .And. &
 	                  (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
 	                  (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 	                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)

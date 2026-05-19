@@ -10,6 +10,14 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted small-D1S `icou=2` ALambda scalar-packet cleanup: HFB-988
+routes eligible promoted `icou=2` static ALambda calls through the existing
+HFB823 no-emin packet. Cr50, Ca48, and Ni56 stay exact at `26/26`, `34/34`,
+and `29/29`; D2H drops to `0.039`, `0.032`, and `0.029 MiB`. HFB820 calls
+drop from `311x`, `143x`, and `122x` to `30x`, `2x`, and `2x`, with the
+eligible calls moving to HFB823. Evidence:
+`metadata/hfb988_icou2_noemin_alambda.json`.
+
 Latest accepted small-D1S `icou=2` expectation-packet residency cleanup:
 HFB-987 fuses the promoted `icou=2` finite-range expectation reductions with
 the HFB-986 deferred density-normalization publication. The fused path removes
