@@ -1,0 +1,77 @@
+{
+  "id": "HFB-978",
+  "title": "Reject transposed large-D1S phase2 term-cache layout",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "03265e9e0af0664fd8932d5a40e87e911de240c7",
+  "classification": "rejected-performance-probe",
+  "hypothesis": "The HFB-972/HFB-962 D1S lane-pack phase2 kernel traverses a pair-major term cache. For Sn120, 72,031 active pairs have 88,965,100 terms with max 1,240 terms per pair, so term counts are effectively uniform. A z-pair transposed term-cache layout should make same-term metadata accesses contiguous across active pairs and improve phase2 memory coalescing without changing Gogny finite-range algebra, z-pair order, or output destinations.",
+  "source_status": "reverted",
+  "physics_status": "strict-row clean but performance rejected",
+  "implementation_summary": [
+    "Added persistent device pair-offset/count arrays from the compact phase2 setup.",
+    "Kept the existing scalar and pair-major lane-pack kernels intact.",
+    "Built a transposed term cache with slots ordered as term_local * active_count + active_idx for each z-pair.",
+    "Selected a separate transposed lane-pack phase2 kernel only when the transposed cache built successfully.",
+    "Added an opt-out policy entry during the probe; all source and policy edits were reverted after performance rejection."
+  ],
+  "baseline": {
+    "name": "HFB-972 source-default Sn120 large-D1S phase-pipeline profile",
+    "output_root": "audit_runs/hfb972_sn120_phase_pipeline_default_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+    "rows": "94/94 exact",
+    "energy": -1385.166933,
+    "hfb314_iter_total_wall_sec": 140.997,
+    "hfb314_gamdel_gogny_total_wall_sec": 82.573,
+    "hfb314_gogny_kernel_enqueue_wall_sec": 81.539,
+    "hfb318_gogny_device_path_sec": 58.547121,
+    "hfb318_gogny_phase2_gamma_device_sec": 58.431213,
+    "hfb318_gogny_phase1_zrho_device_sec": 13.942035,
+    "hfb314_hfbdiag_host_submit_sec": 46.030074,
+    "hfb314_expect_driver_wall_sec": 10.477,
+    "h2d_mib": 0.018,
+    "d2h_mib": 0.267
+  },
+  "evidence": [
+    {
+      "case": "cr50_d1s_n08_nocoul",
+      "output_root": "audit_runs/hfb978_cr50_transposed_termcache_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "note": "Cr50 validates the surrounding source but does not exercise the large promoted term-cache path because the source gate requires nzx > 12.",
+      "rows_vs_hfb973_cr50": "62/62 exact",
+      "energy_diff": 0.0,
+      "run_wall_sec": 15.13,
+      "hfb314_iter_total_wall_sec": 10.972,
+      "hfb318_gogny_phase2_gamma_device_sec": 0.923818
+    },
+    {
+      "case": "sn120_d1s_n20_nocoul",
+      "output_root": "audit_runs/hfb978_sn120_transposed_termcache_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+      "rows_vs_hfb972_sn120": "94/94 exact",
+      "energy_diff": 0.0,
+      "run_wall_sec": 171.76,
+      "setup": {
+        "active_pairs": 72031,
+        "transposed_slots": 88965100,
+        "total_terms": 88965100,
+        "max_terms_per_pair": 1240,
+        "slot_overhead": 1.0,
+        "transposed_cache_approx_mib": 2375.626
+      },
+      "hfb314_iter_total_wall_sec": 164.507,
+      "hfb314_gamdel_gogny_total_wall_sec": 105.411,
+      "hfb314_gogny_kernel_enqueue_wall_sec": 104.257,
+      "hfb318_gogny_device_path_sec": 78.991661,
+      "hfb318_gogny_phase2_gamma_device_sec": 78.880970,
+      "hfb318_gogny_phase1_zrho_device_sec": 13.245271,
+      "hfb314_hfbdiag_host_submit_sec": 46.565998,
+      "hfb314_expect_driver_wall_sec": 10.546,
+      "h2d_mib": 0.020,
+      "d2h_mib": 0.541
+    }
+  ],
+  "decision": "Rejected. The transposed layout is algebraically correct and has no slot overhead for Sn120, but it materially worsens the representative phase2 device path from 58.431213 s to 78.880970 s and iteration wall from 140.997 s to 164.507 s. The extra cache footprint and transposed access pattern do not improve the real RTX 3060 kernel behavior.",
+  "next_recommended_work": [
+    "Do not repeat full duplicate transposed term-cache storage for the current lane-pack kernel.",
+    "The remaining phase2 work needs a deeper producer/consumer redesign, likely reducing term count or changing output ownership without increasing register pressure, rather than another metadata-layout-only probe.",
+    "Given repeated phase2 micro/metadata failures, the next practical performance target should shift to Dsyevd-preserving HFBdiag orchestration or CUDA graph/persistent replay of the existing phase pipeline."
+  ]
+}
