@@ -59,6 +59,7 @@ static size_t d_hfbdiag_W_stream_size_cached[MAX_STREAMS] = {0};
 static size_t d_hfbdiag_work_stream_size_cached[MAX_STREAMS] = {0};
 static int hfbdiag_stream_lwork_cached[MAX_STREAMS] = {0};
 static int hfbdiag_stream_lwork_nhfb_cached[MAX_STREAMS] = {0};
+static int hfbdiag_stream_lwork_positive_subset_cached[MAX_STREAMS] = {0};
 static int hfbdiag_default_lwork_cached = 0;
 static int hfbdiag_default_lwork_nhfb_cached = 0;
 static int* h_hfbdiag_qp_offsets_cached = nullptr;
@@ -112,6 +113,8 @@ static bool hfb936_hfbdiag_threaded_submit_env_initialized = false;
 static bool hfb936_hfbdiag_threaded_submit_cached = false;
 static bool hfb937_hfbdiag_thread_pool_submit_env_initialized = false;
 static bool hfb937_hfbdiag_thread_pool_submit_cached = false;
+static bool hfb981_hfbdiag_syevdx_positive_env_initialized = false;
+static bool hfb981_hfbdiag_syevdx_positive_cached = false;
 static syevjInfo_t hfb912_syevj_params_cached = nullptr;
 static int* d_hfb912_syevj_block_index_stream_cached[MAX_STREAMS] = {nullptr};
 static int* d_hfb912_syevj_allibro_stream_cached[MAX_STREAMS] = {nullptr};
@@ -453,6 +456,15 @@ static bool hfb937_hfbdiag_thread_pool_submit_enabled() {
     return hfb937_hfbdiag_thread_pool_submit_cached;
 }
 
+static bool hfb981_hfbdiag_syevdx_positive_enabled() {
+    if (!hfb981_hfbdiag_syevdx_positive_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE");
+        hfb981_hfbdiag_syevdx_positive_cached = hfbdiag_env_truthy(env);
+        hfb981_hfbdiag_syevdx_positive_env_initialized = true;
+    }
+    return hfb981_hfbdiag_syevdx_positive_cached;
+}
+
 static bool ensure_hfb912_syevj_params() {
     if (hfb912_syevj_params_cached != nullptr) return true;
     cusolverStatus_t status = cusolverDnCreateSyevjInfo(&hfb912_syevj_params_cached);
@@ -706,7 +718,8 @@ static bool ensure_hfbdiag_stream_scratch(int lane, size_t nA, size_t nW, size_t
            d_hfbdiag_info_stream_cached[lane] != nullptr;
 }
 
-static bool ensure_hfbdiag_stream_solver_workspace(int lane, int nhfb, int* lwork_out) {
+static bool ensure_hfbdiag_stream_solver_workspace(int lane, int nhfb, int* lwork_out,
+                                                   bool positive_subset = false) {
     if (lwork_out == nullptr) return false;
     *lwork_out = 0;
     if (lane < 0 || lane >= MAX_STREAMS || nhfb <= 0) return false;
@@ -718,13 +731,25 @@ static bool ensure_hfbdiag_stream_solver_workspace(int lane, int nhfb, int* lwor
     }
 
     if (hfbdiag_stream_lwork_cached[lane] <= 0 ||
-        hfbdiag_stream_lwork_nhfb_cached[lane] < nhfb) {
+        hfbdiag_stream_lwork_nhfb_cached[lane] < nhfb ||
+        hfbdiag_stream_lwork_positive_subset_cached[lane] != (positive_subset ? 1 : 0)) {
         int lwork = 0;
-        cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
-            cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane], &lwork);
+        cusolverStatus_t solver_status = CUSOLVER_STATUS_SUCCESS;
+        if (positive_subset) {
+            int meig = 0;
+            const int nd = nhfb / 2;
+            solver_status = cusolverDnDsyevdx_bufferSize(
+                cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUSOLVER_EIG_RANGE_I,
+                CUBLAS_FILL_MODE_LOWER, nhfb, d_hfbdiag_A_stream_cached[lane], nhfb,
+                0.0, 0.0, nd + 1, nhfb, &meig, d_hfbdiag_W_stream_cached[lane], &lwork);
+        } else {
+            solver_status = cusolverDnDsyevd_bufferSize(
+                cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane], &lwork);
+        }
         if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-            fprintf(stderr, "CUSOLVER Error: hfbdiag parallel bufferSize failed with status %d\n", solver_status);
+            fprintf(stderr, "CUSOLVER Error: hfbdiag parallel %s bufferSize failed with status %d\n",
+                    positive_subset ? "Dsyevdx-positive" : "Dsyevd", solver_status);
             return false;
         }
 
@@ -734,6 +759,7 @@ static bool ensure_hfbdiag_stream_solver_workspace(int lane, int nhfb, int* lwor
         }
         hfbdiag_stream_lwork_cached[lane] = lwork;
         hfbdiag_stream_lwork_nhfb_cached[lane] = nhfb;
+        hfbdiag_stream_lwork_positive_subset_cached[lane] = positive_subset ? 1 : 0;
     }
 
     *lwork_out = hfbdiag_stream_lwork_cached[lane];
@@ -1171,6 +1197,62 @@ __global__ void k_pack_vu_columns_eval_block(
     if (idx < nd) {
         d_vu_eval[2 * uv_size + idx] = d_eigenvalues[nd + idx];
     }
+}
+
+__global__ void k_extract_vu_and_store_qp_metadata_block_positive_subset(
+    int nd,
+    int qp_offset,
+    int uv_offset,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_pn_all,
+    double* d_qp_eval_all,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int uv_size = nd * nd;
+    if (idx >= uv_size) return;
+
+    int nhfb = 2 * nd;
+    int k = idx / nd;
+    int n = idx - k * nd;
+    int col = k;
+    double v = d_eigenvectors[(nd + n) + col * nhfb];
+    d_Uqp[uv_offset + idx] = d_eigenvectors[n + col * nhfb];
+    d_Vqp[uv_offset + idx] = v;
+
+    if (n == 0) {
+        double sum = v * v;
+        for (int in = 1; in < nd; ++in) {
+            double vi = d_eigenvectors[(nd + in) + col * nhfb];
+            sum += vi * vi;
+        }
+        d_pn_all[qp_offset + k] = sum;
+        d_qp_eval_all[qp_offset + k] = d_eigenvalues[k];
+    }
+}
+
+__global__ void k_compute_store_qp_metadata_block_positive_subset(
+    int nd,
+    int qp_offset,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_pn_all,
+    double* d_qp_eval_all
+) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    int nhfb = 2 * nd;
+    int col = k;
+    double sum = 0.0;
+    for (int n = 0; n < nd; ++n) {
+        double v = d_eigenvectors[(nd + n) + col * nhfb];
+        sum += v * v;
+    }
+    d_pn_all[qp_offset + k] = sum;
+    d_qp_eval_all[qp_offset + k] = d_eigenvalues[k];
 }
 
 __global__ void k_pack_final_canonical_packet_block(
@@ -2139,6 +2221,7 @@ struct hfb936_hfbdiag_submit_task {
     double* d_qp_eval_all;
     double* d_Vqp;
     double* d_Uqp;
+    bool positive_subset;
     int status;
     int enqueue_ops;
     int first_ib;
@@ -2199,12 +2282,26 @@ static void* hfb936_hfbdiag_submit_lane_worker(void* raw_task) {
         }
         task->enqueue_ops += 1;
 
-        task->solver_status = cusolverDnDsyevd(
-            cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
-            d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+        int meig = 0;
+        if (task->positive_subset) {
+            task->solver_status = cusolverDnDsyevdx(
+                cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUSOLVER_EIG_RANGE_I,
+                CUBLAS_FILL_MODE_LOWER, nhfb, d_hfbdiag_A_stream_cached[lane], nhfb,
+                0.0, 0.0, nd + 1, nhfb, &meig, d_hfbdiag_W_stream_cached[lane],
+                d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+        } else {
+            task->solver_status = cusolverDnDsyevd(
+                cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+                d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+        }
         if (task->solver_status != CUSOLVER_STATUS_SUCCESS) {
             task->status = -5;
+            task->first_ib = ib;
+            return nullptr;
+        }
+        if (task->positive_subset && meig != nd) {
+            task->status = -9;
             task->first_ib = ib;
             return nullptr;
         }
@@ -2215,17 +2312,30 @@ static void* hfb936_hfbdiag_submit_lane_worker(void* raw_task) {
             const int threads = 256;
             int blocks = (uv_size + threads - 1) / threads;
             if (blocks < 1) blocks = 1;
-            k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
-                nd, task->qp_offsets[ib], task->uv_offsets[ib],
-                d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
-                task->d_pn_all, task->d_qp_eval_all, task->d_Vqp, task->d_Uqp);
+            if (task->positive_subset) {
+                k_extract_vu_and_store_qp_metadata_block_positive_subset<<<blocks, threads, 0, streams[lane]>>>(
+                    nd, task->qp_offsets[ib], task->uv_offsets[ib],
+                    d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                    task->d_pn_all, task->d_qp_eval_all, task->d_Vqp, task->d_Uqp);
+            } else {
+                k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
+                    nd, task->qp_offsets[ib], task->uv_offsets[ib],
+                    d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                    task->d_pn_all, task->d_qp_eval_all, task->d_Vqp, task->d_Uqp);
+            }
         } else {
             const int threads = 256;
             int blocks = (nd + threads - 1) / threads;
             if (blocks < 1) blocks = 1;
-            k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
-                nd, task->qp_offsets[ib], d_hfbdiag_A_stream_cached[lane],
-                d_hfbdiag_W_stream_cached[lane], task->d_pn_all, task->d_qp_eval_all);
+            if (task->positive_subset) {
+                k_compute_store_qp_metadata_block_positive_subset<<<blocks, threads, 0, streams[lane]>>>(
+                    nd, task->qp_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                    d_hfbdiag_W_stream_cached[lane], task->d_pn_all, task->d_qp_eval_all);
+            } else {
+                k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                    nd, task->qp_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                    d_hfbdiag_W_stream_cached[lane], task->d_pn_all, task->d_qp_eval_all);
+            }
         }
         task->cuda_status = cudaGetLastError();
         if (task->cuda_status != cudaSuccess) {
@@ -2463,6 +2573,7 @@ void gpu_hfbdiag_scratch_finalize() {
         }
         hfbdiag_stream_lwork_cached[lane] = 0;
         hfbdiag_stream_lwork_nhfb_cached[lane] = 0;
+        hfbdiag_stream_lwork_positive_subset_cached[lane] = 0;
         hfb912_syevj_lwork_cached[lane] = 0;
         hfb912_syevj_lwork_nhfb_cached[lane] = 0;
         hfb912_syevj_lwork_batch_cached[lane] = 0;
@@ -3392,6 +3503,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         hfb314_profile_enabled && hfb314_hfbdiag_device_events_runtime_enabled();
     const bool event_timing_enabled = trace_enabled || launch_gap_trace_enabled || hfb314_device_events_enabled;
     const bool timing_enabled = trace_enabled || launch_gap_trace_enabled || hfb314_profile_enabled;
+    const bool hfb981_positive_subset_active =
+        hfb981_hfbdiag_syevdx_positive_enabled() &&
+        d_pn_all != nullptr && d_qp_eval_all != nullptr;
     const double wall_start_ms = monotonic_time_ms();
     cudaEvent_t stage_start = nullptr;
     cudaEvent_t stage_end = nullptr;
@@ -3669,7 +3783,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             for (int lane = 0; lane < lane_count; ++lane) {
                 if (lane_max_nhfb[lane] <= 0) continue;
                 int lwork = 0;
-                if (!ensure_hfbdiag_stream_solver_workspace(lane, lane_max_nhfb[lane], &lwork)) {
+                if (!ensure_hfbdiag_stream_solver_workspace(lane, lane_max_nhfb[lane], &lwork,
+                                                            hfb981_positive_subset_active)) {
                     set_host_infos(nb, h_info, -4);
                     return;
                 }
@@ -3732,6 +3847,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     submit_tasks[lane].d_qp_eval_all = d_qp_eval_all;
                     submit_tasks[lane].d_Vqp = d_Vqp;
                     submit_tasks[lane].d_Uqp = d_Uqp;
+                    submit_tasks[lane].positive_subset = hfb981_positive_subset_active;
                     submit_tasks[lane].status = 0;
                     submit_tasks[lane].enqueue_ops = 0;
                     submit_tasks[lane].first_ib = -1;
@@ -3804,14 +3920,33 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_end_events[ib], streams[lane]));
 
                     if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(solve_start_events[ib], streams[lane]));
-                    cusolverStatus_t solver_status = cusolverDnDsyevd(
-                        cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-                        nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
-                        d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+                    int meig = 0;
+                    cusolverStatus_t solver_status = CUSOLVER_STATUS_SUCCESS;
+                    if (hfb981_positive_subset_active) {
+                        solver_status = cusolverDnDsyevdx(
+                            cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUSOLVER_EIG_RANGE_I,
+                            CUBLAS_FILL_MODE_LOWER, nhfb, d_hfbdiag_A_stream_cached[lane], nhfb,
+                            0.0, 0.0, nd + 1, nhfb, &meig, d_hfbdiag_W_stream_cached[lane],
+                            d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+                    } else {
+                        solver_status = cusolverDnDsyevd(
+                            cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                            nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+                            d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
+                    }
                     if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-                        fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevd failed with status %d\n", solver_status);
+                        fprintf(stderr, "CUSOLVER Error: hfbdiag queued %s failed with status %d\n",
+                                hfb981_positive_subset_active ? "Dsyevdx-positive" : "Dsyevd",
+                                solver_status);
                         for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
                         set_host_infos(nb, h_info, -5);
+                        return;
+                    }
+                    if (hfb981_positive_subset_active && meig != nd) {
+                        fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevdx-positive returned meig=%d expected=%d\n",
+                                meig, nd);
+                        for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
+                        set_host_infos(nb, h_info, -9);
                         return;
                     }
                     queue_enqueue_ops += 1;
@@ -3824,17 +3959,30 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                         int blocks = 0;
                         blocks = (uv_size + threads - 1) / threads;
                         if (blocks < 1) blocks = 1;
-                        k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
-                            nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
-                            d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                        if (hfb981_positive_subset_active) {
+                            k_extract_vu_and_store_qp_metadata_block_positive_subset<<<blocks, threads, 0, streams[lane]>>>(
+                                nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                                d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                        } else {
+                            k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
+                                nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                                d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                        }
                         queue_enqueue_ops += 1;
                     } else {
                         int threads = 256;
                         int blocks = 0;
                         blocks = (nd + threads - 1) / threads;
                         if (blocks < 1) blocks = 1;
-                        k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
-                            nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
+                        if (hfb981_positive_subset_active) {
+                            k_compute_store_qp_metadata_block_positive_subset<<<blocks, threads, 0, streams[lane]>>>(
+                                nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                                d_pn_all, d_qp_eval_all);
+                        } else {
+                            k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                                nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                                d_pn_all, d_qp_eval_all);
+                        }
                         queue_enqueue_ops += 1;
                     }
                     CHECK_CUDA(cudaGetLastError());
@@ -3975,7 +4123,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (nhfb > wave_max_nhfb) wave_max_nhfb = nhfb;
 
                 int lwork = 0;
-                if (!ensure_hfbdiag_stream_solver_workspace(lane, nhfb, &lwork)) {
+                if (!ensure_hfbdiag_stream_solver_workspace(lane, nhfb, &lwork,
+                                                            hfb981_positive_subset_active)) {
                     set_host_infos(nb, h_info, -4);
                     return;
                 }
@@ -4018,14 +4167,33 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_end_events[lane], streams[lane]));
 
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(solve_start_events[lane], streams[lane]));
-                cusolverStatus_t solver_status = cusolverDnDsyevd(
-                    cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-                    nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
-                    d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_stream_cached[lane]);
+                int meig = 0;
+                cusolverStatus_t solver_status = CUSOLVER_STATUS_SUCCESS;
+                if (hfb981_positive_subset_active) {
+                    solver_status = cusolverDnDsyevdx(
+                        cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUSOLVER_EIG_RANGE_I,
+                        CUBLAS_FILL_MODE_LOWER, nhfb, d_hfbdiag_A_stream_cached[lane], nhfb,
+                        0.0, 0.0, nd + 1, nhfb, &meig, d_hfbdiag_W_stream_cached[lane],
+                        d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_stream_cached[lane]);
+                } else {
+                    solver_status = cusolverDnDsyevd(
+                        cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                        nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+                        d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_stream_cached[lane]);
+                }
                 if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-                    fprintf(stderr, "CUSOLVER Error: hfbdiag parallel Dsyevd failed with status %d\n", solver_status);
+                    fprintf(stderr, "CUSOLVER Error: hfbdiag parallel %s failed with status %d\n",
+                            hfb981_positive_subset_active ? "Dsyevdx-positive" : "Dsyevd",
+                            solver_status);
                     for (int sync_lane = 0; sync_lane <= lane; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
                     set_host_infos(nb, h_info, -5);
+                    return;
+                }
+                if (hfb981_positive_subset_active && meig != nd) {
+                    fprintf(stderr, "CUSOLVER Error: hfbdiag parallel Dsyevdx-positive returned meig=%d expected=%d\n",
+                            meig, nd);
+                    for (int sync_lane = 0; sync_lane <= lane; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
+                    set_host_infos(nb, h_info, -9);
                     return;
                 }
                 wave_enqueue_ops += 1;
@@ -4038,17 +4206,30 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     int blocks = 0;
                     blocks = (uv_size + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
-                    k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
-                        nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
-                        d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                    if (hfb981_positive_subset_active) {
+                        k_extract_vu_and_store_qp_metadata_block_positive_subset<<<blocks, threads, 0, streams[lane]>>>(
+                            nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                            d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                    } else {
+                        k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
+                            nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                            d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                    }
                     wave_enqueue_ops += 1;
                 } else {
                     int threads = 256;
                     int blocks = 0;
                     blocks = (nd + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
-                    k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
-                        nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
+                    if (hfb981_positive_subset_active) {
+                        k_compute_store_qp_metadata_block_positive_subset<<<blocks, threads, 0, streams[lane]>>>(
+                            nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                            d_pn_all, d_qp_eval_all);
+                    } else {
+                        k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                            nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane],
+                            d_pn_all, d_qp_eval_all);
+                    }
                     wave_enqueue_ops += 1;
                 }
                 CHECK_CUDA(cudaGetLastError());

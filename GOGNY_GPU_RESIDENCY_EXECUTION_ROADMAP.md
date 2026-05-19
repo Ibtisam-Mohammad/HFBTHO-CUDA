@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 03:25 UTC
+Last updated: 2026-05-19 03:29 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -90,6 +90,16 @@ multi-second expectation buckets were synchronization/dependency proxies. Keep
 `HFBTHO_HFB980_EXPECT_SUBPROFILE` as audit telemetry only. The next speed work
 should target phase2 finite-range arithmetic/data layout or Dsyevd-preserving
 HFBdiag orchestration. Evidence: `metadata/hfb980_expect_subprofile.json`.
+
+Rejected HFBdiag eigensolver shortcut: HFB-981 tested a default-off
+`cusolverDnDsyevdx` positive-quasiparticle range path for metadata-only GPU
+HFBdiag. The implementation used separate positive-subset extraction kernels,
+so the consumed columns were mapped correctly. The clean Cr50 no-Coulomb guard
+still failed strict-row comparison (`64/62 near_threshold_tail`) while energy
+remained unchanged. No Sn120 timing run was justified. HFBdiag speed work must
+therefore stay `Dsyevd`-trajectory-preserving: scheduling, stream dependency,
+workspace/cache, or exact-output ownership changes only. Evidence:
+`metadata/hfb981_hfbdiag_syevdx_positive_rejection.json`.
 
 Latest accepted large-D1S direct-run promotion guard: HFB-970 removes a
 validation/performance trap in `tools/gogny_truth_set.py`. Direct one-off runs

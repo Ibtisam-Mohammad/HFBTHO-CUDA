@@ -3656,6 +3656,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("^HFBTHO_HFB912_HFBDIAG_SYEVJ_(BATCHED|MAX_ND)$", policy)
         self.assertIn("validation-opt-in", policy)
 
+    def test_hfb981_hfbdiag_syevdx_positive_is_default_off_probe(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE")}
+        self.assertEqual(statuses, {"validation-opt-in"})
+        self.assertIn("getenv(\"HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE\")", hfbdiag)
+        self.assertIn("hfb981_hfbdiag_syevdx_positive_cached = false", hfbdiag)
+        self.assertIn("cusolverDnDsyevdx", hfbdiag)
+        self.assertIn("CUSOLVER_EIG_RANGE_I", hfbdiag)
+        self.assertIn("k_extract_vu_and_store_qp_metadata_block_positive_subset", hfbdiag)
+        self.assertIn("meig != nd", hfbdiag)
+
     def test_qp_alambda_zero_temp_reduction_reuses_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_qp_alambda_zero_temp_reduction(", 1)[1].split(

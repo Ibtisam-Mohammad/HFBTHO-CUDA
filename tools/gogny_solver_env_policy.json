@@ -71,6 +71,11 @@
       "note": "Default-off same-size HFBdiag syevjBatched validation probe; not publication-promoted unless strict-row and observable evidence is reviewed."
     },
     {
+      "pattern": "^HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE$",
+      "status": "validation-opt-in",
+      "note": "Default-off HFBdiag positive-quasiparticle Dsyevdx range probe for metadata-only GPU paths; must preserve strict rows before any promotion."
+    },
+    {
       "pattern": "^HFBTHO_HFB972_GOGNY_PHASE_PIPELINE$",
       "status": "validation-opt-in",
       "note": "Explicit override for the HFB-972 Gogny phase pipeline; source-default is limited to the guarded large-D1S promoted field envelope."

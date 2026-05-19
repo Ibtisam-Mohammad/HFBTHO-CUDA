@@ -1,0 +1,73 @@
+{
+  "id": "HFB-981",
+  "title": "Reject positive-half Dsyevdx HFBdiag shortcut",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "75a41a038abd2ae69b31f4ba3274d6db1d044256",
+  "classification": "rejected-hfbdiag-eigensolver-probe",
+  "switch": "HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE",
+  "source_status": "retained-default-off-validation-opt-in",
+  "physics_status": "not promotable; changes strict row trajectory in the small no-Coulomb guard",
+  "hypothesis": "The metadata-only HFBdiag GPU path consumes only positive quasiparticle eigenvectors and eigenvalues. cuSolver Dsyevdx with index range nd+1:2*nd might reduce HFBdiag work while preserving the consumed positive eigenspace.",
+  "implementation_summary": [
+    "Added a default-off HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE switch.",
+    "Routed queue-all metadata HFBdiag solves through cusolverDnDsyevdx with CUSOLVER_EIG_RANGE_I only when explicitly enabled.",
+    "Added positive-subset extraction kernels that read subset eigenvectors from columns 1:nd and eigenvalues from 1:nd, avoiding reinterpretation as full-spectrum columns nd+1:2*nd.",
+    "Kept the existing Dsyevd path as the default and all source-default behavior unchanged."
+  ],
+  "validation": {
+    "targeted_policy_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_every_solver_env_call_has_policy_label tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb981_hfbdiag_syevdx_positive_is_default_off_probe",
+      "status": "passed",
+      "tests": 2
+    },
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "passed",
+      "wall_sec": 3.68,
+      "maxrss_kb": 199552
+    }
+  },
+  "evidence": [
+    {
+      "case": "cr50_d1s_n08_nocoul",
+      "output_root": "audit_runs/hfb981_cr50_syevdx_positive_guard_clean/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "reference_root": "audit_runs/hfb972_cr50_phase_pipeline_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "command_env": "HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE=1",
+      "solver_status": "ended_without_errors",
+      "rows": "64/62 near_threshold_tail",
+      "rows_reason": "near_threshold_tail:first_mismatch=44,row_delta=2,tail_si=2e-08,final_payload_diff=0",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.0e-06,
+      "elapsed_sec": 11.1,
+      "run_wall_sec": 13.22,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_timing_profile",
+      "output_root": "audit_runs/hfb981_cr50_syevdx_positive_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "command_env": "HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE=1 HFBTHO_HFB314_TIMING_PROFILE=1",
+      "solver_status": "ended_without_errors",
+      "rows": "64/62 near_threshold_tail",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "hfb314_hfbdiag_driver_wall_sec": 8.032,
+      "hfb314_hfbdiag_total_wall_sec": 6.576568,
+      "hfb314_hfbdiag_host_submit_sec": 6.480590,
+      "hfb314_iter_total_wall_sec": 10.976
+    }
+  ],
+  "decision": {
+    "result": "Rejected for promotion and rejected as the next large-run target.",
+    "reason": "The clean Cr50 guard is not strict-row equivalent even though the final energy is unchanged. This indicates that changing the HFBdiag eigensolver/range perturbs the near-threshold fixed-point trajectory enough to violate publication-grade reproducibility.",
+    "large_run_decision": "No Sn120 timing run was performed because the small guard already failed the strict row gate."
+  },
+  "next_recommended_work": [
+    "Do not use Dsyevdx positive-half HFBdiag as a source-default speed path.",
+    "HFBdiag performance work must preserve the Dsyevd trajectory: submit scheduling, stream dependency cleanup, workspace/cache reuse, or exact-output ownership changes are acceptable targets.",
+    "If a future publication mode accepts physics-equivalent row-tail drift, this probe can be re-evaluated separately, but it must not support strict HFB-108 promotion."
+  ]
+}
