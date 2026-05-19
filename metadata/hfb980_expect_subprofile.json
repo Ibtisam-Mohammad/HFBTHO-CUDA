@@ -1,0 +1,115 @@
+{
+  "id": "HFB-980",
+  "title": "Classify fused expectation packet cost after HFB-972",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "e568d2d942aff056372ac479eef72af4f5e1a03e",
+  "classification": "accepted-audit-telemetry-localization",
+  "switch": "HFBTHO_HFB980_EXPECT_SUBPROFILE",
+  "source_status": "retained-default-off-audit-telemetry",
+  "physics_status": "no physics path change when unset; opt-in uses CUDA event timing only around existing fused no-Coulomb expectation/deferred-normalization kernels",
+  "hypothesis": "The apparent large-D1S finite-range expectation wait might be owned by one of the fused expectation/deferred-normalization kernels, especially the finite-range trace tail.",
+  "implementation_summary": [
+    "Added default-off CUDA event subprofiling inside gpu_expect_fused_nocoul_reductions_with_deferred_norm.",
+    "Timed basic, local-EDF, ro-scalar, multipole, finalize, deferred-density tail, trace-tail memset, and finite-range trace-tail stages separately.",
+    "Registered the switch as audit-telemetry in tools/gogny_solver_env_policy.json and added a static policy test.",
+    "Did not change reduction formulas, finite-range trace formulas, density-normalization semantics, host packet layout, HFBdiag, Broyden, or source defaults."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "passed",
+      "wall_sec": 5.26,
+      "maxrss_kb": 199680
+    },
+    "targeted_policy_tests": {
+      "command": "env PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_every_solver_env_call_has_policy_label tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb980_expect_subprofile_is_audit_telemetry_only",
+      "status": "passed",
+      "tests": 2
+    }
+  },
+  "evidence": [
+    {
+      "case": "cr50_d1s_n08_nocoul",
+      "output_root": "audit_runs/hfb980_cr50_expect_subprofile_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "reference_root": "audit_runs/hfb972_cr50_phase_pipeline_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "rows": "62/62 exact",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "elapsed_sec": 10.7,
+      "run_wall_sec": 10.06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.791,
+      "d2h_mib": 0.805,
+      "gpu_profile_time_sec": 0.004202,
+      "top_hfb980_profile": [
+        "hfb980_expect_local_edf:0.000836s/32x",
+        "hfb980_expect_multipole:0.000825s/32x",
+        "hfb980_expect_ro_scalar:0.000654s/32x",
+        "hfb980_expect_trace_tail:0.000530s/32x"
+      ],
+      "expect_packet_transfer": "D2H expect.full_deferred_norm_finite_range_packet 32x/0.012 MiB/0.001444 s"
+    },
+    {
+      "case": "sn120_d1s_n20_nocoul",
+      "output_root": "audit_runs/hfb980_sn120_expect_subprofile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+      "reference_root": "audit_runs/hfb972_sn120_phase_pipeline_default_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+      "rows": "94/94 exact",
+      "energy": -1385.166933,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.765308e-10,
+      "elapsed_sec": 160.2,
+      "run_wall_sec": 149.47,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.267,
+      "transfer_time_sec": 0.363589,
+      "gpu_profile_time_sec": 0.026842,
+      "hfb980_profile_sums": {
+        "hfb980_expect_basic": {
+          "count": 94,
+          "seconds": 0.000994848
+        },
+        "hfb980_expect_local_edf": {
+          "count": 94,
+          "seconds": 0.003490848
+        },
+        "hfb980_expect_ro_scalar": {
+          "count": 94,
+          "seconds": 0.001906496
+        },
+        "hfb980_expect_multipole": {
+          "count": 94,
+          "seconds": 0.002535008
+        },
+        "hfb980_expect_finalize": {
+          "count": 94,
+          "seconds": 0.00101472
+        },
+        "hfb980_expect_deferred_tail": {
+          "count": 94,
+          "seconds": 0.000792224
+        },
+        "hfb980_expect_trace_memset": {
+          "count": 94,
+          "seconds": 0.001527712
+        },
+        "hfb980_expect_trace_tail": {
+          "count": 94,
+          "seconds": 0.01457984
+        }
+      },
+      "expect_packet_transfer": "D2H expect.full_deferred_norm_finite_range_packet 94x/0.035 MiB/0.005830 s"
+    }
+  ],
+  "conclusion": {
+    "finding": "The fused no-Coulomb final-observable/deferred-normalization arithmetic is not the large-D1S runtime blocker. On Sn120 the timed fused stages sum to only 0.026842 s across 94 calls, and the expectation packet D2H is 0.005830 s.",
+    "interpretation": "The older multi-second expectation bucket was a dependency/synchronization proxy from broader timing context, not a finite-range trace-tail arithmetic cost.",
+    "decision": "Keep HFBTHO_HFB980_EXPECT_SUBPROFILE as default-off audit telemetry. Do not promote it as performance behavior and do not pursue more expectation-packet micro-fusion as the next speed path."
+  },
+  "next_recommended_work": [
+    "Prioritize accepted-path finite-range phase2 arithmetic/data-layout work or Dsyevd-preserving HFBdiag orchestration.",
+    "Do not repeat finite-range trace-pair caching, expectation core fusion, or deferred-density one-block probes unless new evidence contradicts HFB-976 and HFB-980.",
+    "If expectation timing appears large again, first check whether the measurement includes upstream default-stream dependency wait before changing expectation kernels."
+  ]
+}

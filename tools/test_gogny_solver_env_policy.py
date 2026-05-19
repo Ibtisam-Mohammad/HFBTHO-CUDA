@@ -5539,6 +5539,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaGraphLaunch(hfb979_phase_graph_exec, 0)", kernels)
         self.assertIn("free_hfb979_gogny_phase_graph();", kernels)
 
+    def test_hfb980_expect_subprofile_is_audit_telemetry_only(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB980_EXPECT_SUBPROFILE")}
+        self.assertEqual(statuses, {"audit-telemetry"})
+        self.assertIn("getenv(\"HFBTHO_HFB980_EXPECT_SUBPROFILE\")", reductions)
+        self.assertIn("hfb980_expect_subprofile_begin_c", reductions)
+        self.assertIn("hfb980_expect_trace_tail", reductions)
+        self.assertIn("gpu_expect_fused_nocoul_reductions_with_deferred_norm", reductions)
+
 
 if __name__ == "__main__":
     unittest.main()

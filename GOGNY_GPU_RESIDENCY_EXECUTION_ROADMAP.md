@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 03:20 UTC
+Last updated: 2026-05-19 03:25 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -78,6 +78,18 @@ graph is slightly slower than the no-graph control (`elapsed 161.0 s`, wall
 `150.14 s` versus `160.4 s`, wall `149.06 s`). Do not source-default graph
 replay; the HFB-314 enqueue/device-path gap is not a normal-run launch-overhead
 win. Evidence: `metadata/hfb979_phase_graph_replay_probe.json`.
+
+Latest large-D1S expectation-cost classification: HFB-980 adds default-off
+CUDA-event telemetry inside the fused no-Coulomb expectation/deferred-density
+packet. Cr50 remains exact at `62/62`, and Sn120 remains exact at `94/94` with
+unchanged `H2D/D2H=0.018/0.267 MiB`. The Sn120 subprofile sums to only
+`0.026842 s` across all 94 fused expectation calls, with the finite-range trace
+tail itself only `0.014580 s` and packet D2H only `0.005830 s`. This rejects
+expectation-packet arithmetic as the remaining large-D1S speed blocker; older
+multi-second expectation buckets were synchronization/dependency proxies. Keep
+`HFBTHO_HFB980_EXPECT_SUBPROFILE` as audit telemetry only. The next speed work
+should target phase2 finite-range arithmetic/data layout or Dsyevd-preserving
+HFBdiag orchestration. Evidence: `metadata/hfb980_expect_subprofile.json`.
 
 Latest accepted large-D1S direct-run promotion guard: HFB-970 removes a
 validation/performance trap in `tools/gogny_truth_set.py`. Direct one-off runs

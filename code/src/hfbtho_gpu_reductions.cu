@@ -21,6 +21,9 @@ static bool density_norm_sums_deferred_valid = false;
 static int hfb941_densit_profile_env_initialized = 0;
 static int hfb941_densit_profile_env_enabled = 0;
 static int hfb941_density_norm_deferred_profile_call = 0;
+static int hfb980_expect_subprofile_env_initialized = 0;
+static int hfb980_expect_subprofile_env_enabled = 0;
+static int hfb980_expect_subprofile_call = 0;
 static double* d_density_mirror_sums_cached = nullptr;
 static size_t d_density_mirror_sums_count_cached = 0;
 static double* h_density_mirror_packet_cached = nullptr;
@@ -110,6 +113,45 @@ static void hfb941_densit_profile_end_c(const char* label, int call, int nghl, i
     if (cudaEventElapsedTime(&millis, ev_start, ev_stop) == cudaSuccess) {
         fprintf(stdout, "[GPU_PROFILE] %s call=%d nghl=%d blocks=%d seconds=%13.6e\n",
                 label, call, nghl, blocks, (double)millis * 1.0e-3);
+        fflush(stdout);
+    }
+    cudaEventDestroy(ev_start);
+    cudaEventDestroy(ev_stop);
+}
+
+static int hfb980_expect_subprofile_enabled_c() {
+    if (!hfb980_expect_subprofile_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB980_EXPECT_SUBPROFILE");
+        hfb980_expect_subprofile_env_enabled =
+            (env != nullptr && env[0] != '\0' &&
+             !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+               env[0] == 'n' || env[0] == 'N'));
+        hfb980_expect_subprofile_env_initialized = 1;
+    }
+    return hfb980_expect_subprofile_env_enabled;
+}
+
+static int hfb980_expect_subprofile_begin_c(cudaEvent_t* ev_start, cudaEvent_t* ev_stop) {
+    if (!hfb980_expect_subprofile_enabled_c()) return 0;
+    if (cudaEventCreate(ev_start) != cudaSuccess) return 0;
+    if (cudaEventCreate(ev_stop) != cudaSuccess) {
+        cudaEventDestroy(*ev_start);
+        return 0;
+    }
+    cudaEventRecord(*ev_start, 0);
+    return 1;
+}
+
+static void hfb980_expect_subprofile_end_c(const char* label, int call, int nghl,
+                                           int blocks, int trace_tail_mode,
+                                           cudaEvent_t ev_start, cudaEvent_t ev_stop) {
+    cudaEventRecord(ev_stop, 0);
+    cudaEventSynchronize(ev_stop);
+    float millis = 0.0f;
+    if (cudaEventElapsedTime(&millis, ev_start, ev_stop) == cudaSuccess) {
+        fprintf(stdout,
+                "[GPU_PROFILE] %s call=%d nghl=%d blocks=%d trace_tail_mode=%d seconds=%13.6e\n",
+                label, call, nghl, blocks, trace_tail_mode, (double)millis * 1.0e-3);
         fflush(stdout);
     }
     cudaEventDestroy(ev_start);
@@ -6078,6 +6120,25 @@ extern "C" {
             density_norm_sums_deferred_valid = false;
             return;
         }
+        const int hfb980_profile_call = hfb980_expect_subprofile_enabled_c()
+            ? ++hfb980_expect_subprofile_call : 0;
+        cudaEvent_t hfb980_profile_start = nullptr;
+        cudaEvent_t hfb980_profile_stop = nullptr;
+        int hfb980_profile_active = 0;
+#define HFB980_EXPECT_PROFILE_BEGIN() \
+        do { \
+            hfb980_profile_active = hfb980_expect_subprofile_begin_c(&hfb980_profile_start, \
+                                                                     &hfb980_profile_stop); \
+        } while (0)
+#define HFB980_EXPECT_PROFILE_END(label) \
+        do { \
+            if (hfb980_profile_active) { \
+                hfb980_expect_subprofile_end_c(label, hfb980_profile_call, nghl, blocks, \
+                                               trace_tail_mode, hfb980_profile_start, \
+                                               hfb980_profile_stop); \
+                hfb980_profile_active = 0; \
+            } \
+        } while (0)
 
         const size_t scalar_bytes = (size_t)19 * sizeof(double);
         if (!h_expect_local_scalars_cache_valid ||
@@ -6101,10 +6162,12 @@ extern "C" {
             h_expect_q_units_cache_valid = true;
         }
 
+        HFB980_EXPECT_PROFILE_BEGIN();
         k_expect_basic_reductions<<<blocks, threads, basic_count * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM,
             d_out + basic_offset);
         cudaError_t launch_err = cudaGetLastError();
+        HFB980_EXPECT_PROFILE_END("hfb980_expect_basic");
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul basic launch failed: %s\n",
                     cudaGetErrorString(launch_err));
@@ -6114,10 +6177,12 @@ extern "C" {
             return;
         }
 
+        HFB980_EXPECT_PROFILE_BEGIN();
         k_expect_local_edf_reductions<<<blocks, threads, local_count * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz,
             d_srfi, d_sfir, d_wdcor, d_scalars, d_out + local_offset);
         launch_err = cudaGetLastError();
+        HFB980_EXPECT_PROFILE_END("hfb980_expect_local_edf");
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul local EDF launch failed: %s\n",
                     cudaGetErrorString(launch_err));
@@ -6127,10 +6192,12 @@ extern "C" {
             return;
         }
 
+        HFB980_EXPECT_PROFILE_BEGIN();
         k_expect_ro_scalar_reductions<<<blocks, threads, ro_count * threads * sizeof(double)>>>(
             nghl, d_ro, d_wdcor, d_ext0, d_ext1, cdrho0, cdrho1, sigma,
             d_out + ro_offset);
         launch_err = cudaGetLastError();
+        HFB980_EXPECT_PROFILE_END("hfb980_expect_ro_scalar");
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul ro-scalar launch failed: %s\n",
                     cudaGetErrorString(launch_err));
@@ -6140,10 +6207,12 @@ extern "C" {
             return;
         }
 
+        HFB980_EXPECT_PROFILE_BEGIN();
         k_expect_multipole_reductions<<<blocks, threads, (size_t)multipole_count * threads * sizeof(double)>>>(
             nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, d_q_units,
             d_out + multipole_offset);
         launch_err = cudaGetLastError();
+        HFB980_EXPECT_PROFILE_END("hfb980_expect_multipole");
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul multipole launch failed: %s\n",
                     cudaGetErrorString(launch_err));
@@ -6156,9 +6225,11 @@ extern "C" {
         int finalize_threads = 128;
         int finalize_blocks = (reduction_count + finalize_threads - 1) / finalize_threads;
         if (finalize_blocks < 1) finalize_blocks = 1;
+        HFB980_EXPECT_PROFILE_BEGIN();
         k_finalize_expect_scalar_reductions<<<finalize_blocks, finalize_threads>>>(
             reduction_count, blocks, d_out, d_out);
         launch_err = cudaGetLastError();
+        HFB980_EXPECT_PROFILE_END("hfb980_expect_finalize");
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul finalize launch failed: %s\n",
                     cudaGetErrorString(launch_err));
@@ -6169,11 +6240,13 @@ extern "C" {
         }
 
         double* d_packet = d_out + packet_offset;
+        HFB980_EXPECT_PROFILE_BEGIN();
         k_append_deferred_norm_tail<<<1, 4>>>(density_norm_sums_deferred_blocks,
                                               d_density_sums_cached,
                                               reduction_count,
                                               d_packet);
         launch_err = cudaGetLastError();
+        HFB980_EXPECT_PROFILE_END("hfb980_expect_deferred_tail");
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul deferred tail launch failed: %s\n",
                     cudaGetErrorString(launch_err));
@@ -6185,7 +6258,9 @@ extern "C" {
 
         if (append_trace) {
             double* d_trace_tail = d_packet + reduction_count + 4;
+            HFB980_EXPECT_PROFILE_BEGIN();
             cudaError_t memset_err = cudaMemset(d_trace_tail, 0, (size_t)trace_count * sizeof(double));
+            HFB980_EXPECT_PROFILE_END("hfb980_expect_trace_memset");
             if (memset_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul deferred trace tail memset failed: %s\n",
                         cudaGetErrorString(memset_err));
@@ -6194,6 +6269,7 @@ extern "C" {
                 density_norm_sums_deferred_valid = false;
                 return;
             }
+            HFB980_EXPECT_PROFILE_BEGIN();
             if (trace_tail_mode == 1) {
                 k_gogny_finite_range_trace_packet<<<nb, 128, 6 * 128 * sizeof(double)>>>(
                     nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
@@ -6205,6 +6281,7 @@ extern "C" {
                     d_coul_d_dir, d_rk, d_ak, d_trace_tail);
             }
             launch_err = cudaGetLastError();
+            HFB980_EXPECT_PROFILE_END("hfb980_expect_trace_tail");
             if (launch_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul deferred trace tail launch failed: %s\n",
                         cudaGetErrorString(launch_err));
@@ -6238,6 +6315,8 @@ extern "C" {
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
+#undef HFB980_EXPECT_PROFILE_BEGIN
+#undef HFB980_EXPECT_PROFILE_END
     }
 
     void gpu_expect_pairing_reductions(int nghl, double* d_ro, double* d_aka, double* d_wdcor, int reg_active,

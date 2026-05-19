@@ -86,6 +86,11 @@
       "note": "Default-off CUDA graph replay probe for the accepted HFB-972 large-D1S phase pipeline; intended to reduce launch overhead while preserving the captured kernel sequence and z-pair order."
     },
     {
+      "pattern": "^HFBTHO_HFB980_EXPECT_SUBPROFILE$",
+      "status": "audit-telemetry",
+      "note": "Default-off CUDA event subprofile for the fused no-Coulomb expectation/deferred-normalization packet; intended to localize finite-range expectation wait without changing production behavior when unset."
+    },
+    {
       "pattern": "^HFBTHO_HFB950_ALAMBDA_STRIDED_ONEBLOCK$",
       "status": "validation-opt-in",
       "note": "Default-off large-kl zero-temperature QP ALambda one-block striding probe; must preserve strict rows before any promotion."
