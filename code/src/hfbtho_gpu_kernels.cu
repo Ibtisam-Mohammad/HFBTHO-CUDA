@@ -2360,6 +2360,10 @@ __device__ double dev_vr_value(double* d_VrGogny, int n_g_all, int ig, int ir, l
     return d_VrGogny[idx];
 }
 
+__device__ double dev_vr_value_cached_term(double* d_VrGogny, int n_g_all, int ig, int ir) {
+    return d_VrGogny[(long long)ig + (long long)n_g_all * (long long)ir];
+}
+
 __device__ int hfb961_pack_zbase_flags(int zbase, int flags) {
     return (zbase << 3) | (flags & 7);
 }
@@ -3475,12 +3479,12 @@ __global__ void k_phase2_gamma_termcache_lanepack(
             int jr_abdc = d_term_jr_abdc[term];
             int ir_acbd = d_term_ir_acbd[term];
             int jr_acbd = d_term_jr_acbd[term];
-            double V_abcd = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abcd, max_vr_idx);
-            double U_abcd = dev_vr_value(d_VrGogny, n_g_all, ig, jr_abcd, max_vr_idx);
-            double V_abdc = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abdc, max_vr_idx);
-            double U_abdc = dev_vr_value(d_VrGogny, n_g_all, ig, jr_abdc, max_vr_idx);
-            double V_acbd = dev_vr_value(d_VrGogny, n_g_all, ig, ir_acbd, max_vr_idx);
-            double U_acbd = dev_vr_value(d_VrGogny, n_g_all, ig, jr_acbd, max_vr_idx);
+            double V_abcd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_abcd);
+            double U_abcd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, jr_abcd);
+            double V_abdc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_abdc);
+            double U_abdc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, jr_abdc);
+            double V_acbd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_acbd);
+            double U_acbd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, jr_acbd);
             double Vdir;
             double Udir;
             double Vdel;
@@ -3517,15 +3521,15 @@ __global__ void k_phase2_gamma_termcache_lanepack(
             double Vexc;
             double Vdel;
             if (sa_eq_sb) {
-                Vexc = -dev_vr_value(d_VrGogny, n_g_all, ig,
-                                      d_term_jr_abdc[term], max_vr_idx);
-                Vdel = dev_vr_value(d_VrGogny, n_g_all, ig,
-                                     d_term_ir_acbd[term], max_vr_idx);
+                Vexc = -dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                  d_term_jr_abdc[term]);
+                Vdel = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                 d_term_ir_acbd[term]);
             } else {
-                Vexc = dev_vr_value(d_VrGogny, n_g_all, ig,
-                                    d_term_ir_abdc[term], max_vr_idx);
-                Vdel = -dev_vr_value(d_VrGogny, n_g_all, ig,
-                                      d_term_jr_acbd[term], max_vr_idx);
+                Vexc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                d_term_ir_abdc[term]);
+                Vdel = -dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                  d_term_jr_acbd[term]);
             }
             gamma_n_exc_inc = Vexc * (HMW * zrho_ne + H * zrho_pe);
             gamma_p_exc_inc = Vexc * (HMW * zrho_pe + H * zrho_ne);

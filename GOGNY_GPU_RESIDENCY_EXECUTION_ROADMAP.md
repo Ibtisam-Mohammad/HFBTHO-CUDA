@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 00:15 UTC
+Last updated: 2026-05-19 00:42 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,33 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S phase2 speedup: HFB-966 narrows the accepted
+term-cache radial-integral fast lookup to the promoted lane-pack kernel. The
+cached term builder already constructs valid `VrGogny` radial indices using
+the same `dev_rindex` topology as HFB-959/HFB-961, so the lane-pack consumer
+can avoid repeating the generic `ir/idx/max_vr_idx` guard on every radial
+integral load. Generic, deterministic, scalar fallback, Coulomb, and
+diagnostic paths still use the guarded lookup. This is not a new physics path:
+active-pair traversal, cached term order, radial-index construction, atomic
+order, force constants, density sources, pairing sources, HFBdiag, Broyden,
+and final observables are unchanged.
+
+Validation: ptxas improves the promoted lane-pack kernel from `94` to `92`
+registers/thread with `0` stack and `0` spills; scalar term-cache fallback is
+left at the HFB-965 guarded-lookup class (`96` registers/thread, no spills).
+Cr50 lane-pack guard remains exact at `62/62`, final-observable diff `0`, and
+phase2 improves from HFB-965 `0.698506 s/61x` to `0.618240 s/61x`. Cr50
+scalar fallback remains exact at `62/62` and is not routed through the fast
+lookup. Sn120 promoted source-default validation remains exact at `94/94`,
+`energy_diff=0`, final-observable diff `2.369234e-10`, sustained GPU, peak
+memory `7096 MiB`, and unchanged `H2D/D2H=0.293/0.658 MiB`. Versus HFB-965,
+elapsed improves from `178.8 s` to `169.2 s`, `gamdel_gogny` from
+`100.522 s/93x` to `90.997 s/93x`, `hfb318_gogny_device_path` from
+`75.994510 s/93x` to `66.926231 s/93x`, and
+`hfb318_gogny_phase2_gamma_device` from `63.785344 s/93x` to
+`54.694928 s/93x`. Evidence:
+`metadata/hfb966_termcache_lanepack_fast_vr.json`.
 
 Latest accepted large-D1S phase2 speedup: HFB-965 removes unused direct-density
 loads from kind-2 terms in the HFB-959/HFB-962 term-cache phase2 kernels.

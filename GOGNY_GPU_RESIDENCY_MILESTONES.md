@@ -10,6 +10,23 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted large-D1S finite-range phase2 speedup: HFB-966 uses a fast
+cached radial-integral lookup only in the promoted D1S no-Coulomb term-cache
+lane-pack kernel. The cached term producer still builds the same radial
+indices and the scalar/generic paths keep the guarded lookup; formulas,
+cached-term order, atomic order, density sources, HFBdiag, Broyden, and final
+observables are unchanged. ptxas improves the lane-pack kernel from `94` to
+`92` registers/thread with no stack or spills. Cr50 lane-pack guard remains
+exact at `62/62` and improves phase2 from HFB-965 `0.698506 s/61x` to
+`0.618240 s/61x`; scalar fallback also remains exact and is not fast-routed.
+Sn120 source-default validation remains exact at `94/94`, `energy_diff=0`,
+final-observable diff `2.369234e-10`, sustained GPU, peak memory `7096 MiB`,
+and unchanged `H2D/D2H=0.293/0.658 MiB`. Versus HFB-965, elapsed improves
+from `178.8 s` to `169.2 s`, `gamdel_gogny` from `100.522 s/93x` to
+`90.997 s/93x`, and `hfb318_gogny_phase2_gamma_device` from
+`63.785344 s/93x` to `54.694928 s/93x`. Evidence:
+`metadata/hfb966_termcache_lanepack_fast_vr.json`.
+
 Latest accepted large-D1S finite-range phase2 speedup: HFB-965 defers
 `zrho_nd/zrho_pd` loads in the term-cache phase2 kernels until the `kind == 1`
 branch. This preserves formulas, cached-term order, and atomic order; kind-2
