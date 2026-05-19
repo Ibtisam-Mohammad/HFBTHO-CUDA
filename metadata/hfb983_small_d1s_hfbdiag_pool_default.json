@@ -1,0 +1,211 @@
+{
+  "id": "HFB-983",
+  "title": "Promote small-D1S HFBdiag persistent submit pool in strict metadata-batch envelopes",
+  "date_utc": "2026-05-19T03:58:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "status": "accepted-small-d1s-performance",
+  "physics_contract": {
+    "scope": "Small zero-temperature even-even D1S metadata-batch HFBdiag paths for no-Coulomb icou=0 and Coulomb-Gaussian icou=-4.",
+    "change": "Fortran solver passes a scoped small-D1S context bit into the CUDA HFBdiag layer; the existing HFB-937 persistent per-lane submit pool is enabled by default only when that context is active.",
+    "unchanged": [
+      "HFB matrix values and layout",
+      "cuSolver eigensolver choice: cusolverDnDsyevd",
+      "QP scalar metadata formulas",
+      "finite-range Gogny density and field ownership",
+      "Broyden vectors and residual arithmetic",
+      "row/termination policy"
+    ],
+    "overrides": [
+      "Explicit HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT still has highest priority.",
+      "HFB-944 large-D1S promoted default is unchanged.",
+      "HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE=1 restores legacy host submission for same-source controls."
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Split HFB-937 env parsing into explicit, large-default, and small-D1S context decisions; add HFB-983 context setter, opt-out, and one-shot marker."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Expose gpu_hfbdiag_set_small_d1s_pool_context to Fortran."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Set the HFB-983 context only for small D1S zero-temperature no-Coulomb and icou=-4 metadata-batch runs with no blocking, constraints, WEL/restart, projection, fit, collective inertia, or fission fragments."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Register HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE as production-or-runner-mode."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Assert HFB-983 context plumbing, opt-out policy, marker, and preserved HFB-937/HFB-944 precedence."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src gpu -j2",
+      "status": "pass",
+      "wall_sec": 63.28,
+      "maxrss_kb": 689484
+    },
+    "tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb937_hfbdiag_thread_pool_submit_is_validation_opt_in -q",
+        "status": "pass",
+        "tests": 1
+      },
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "pass",
+        "tests": 251
+      },
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      }
+    ]
+  },
+  "runs": {
+    "cr50_d1s_n08_nocoul_default": {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb983_cr50_nocoul_pool_default",
+      "reference_root": "audit_runs/hfb897_hfb885_txn_cpu_29_31/cpu-gogny",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 10.6,
+      "wall": "0:13.67",
+      "maxrss_kb": 369024,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.187790e-08,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "marker": "[HFB983_SMALL_D1S_HFBDIAG_POOL]",
+      "profile_sec": {
+        "hfb314_iter_total_wall": 9.022,
+        "hfb314_hfbdiag_driver_wall": 6.434,
+        "hfb314_hfbdiag_total_wall": 5.122917,
+        "hfb314_hfbdiag_host_submit": 4.616572,
+        "hfb314_hfbdiag_info_copy": 0.468672,
+        "hfb314_gamdel_gogny_total_wall": 1.958
+      }
+    },
+    "cr50_d1s_n08_nocoul_optout": {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb983_cr50_nocoul_pool_optout",
+      "env": [
+        "HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE=1"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 11.4,
+      "wall": "0:14.26",
+      "maxrss_kb": 369364,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "profile_sec": {
+        "hfb314_iter_total_wall": 9.830,
+        "hfb314_hfbdiag_driver_wall": 7.266,
+        "hfb314_hfbdiag_total_wall": 6.021069,
+        "hfb314_hfbdiag_host_submit": 5.927980,
+        "hfb314_hfbdiag_info_copy": 0.055178,
+        "hfb314_gamdel_gogny_total_wall": 1.939
+      }
+    },
+    "cr50_d1s_n08_icou_m4_default": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb983_cr50_icoum4_pool_default",
+      "reference_root": "audit_runs/hfb780_icoum4_cpu_20260517/cpu-gogny",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 8.9,
+      "wall": "0:11.82",
+      "maxrss_kb": 377020,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "45/45",
+      "row_status": "1",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "marker": "[HFB983_SMALL_D1S_HFBDIAG_POOL]",
+      "profile_sec": {
+        "hfb314_iter_total_wall": 7.361,
+        "hfb314_hfbdiag_driver_wall": 5.265,
+        "hfb314_hfbdiag_total_wall": 4.161761,
+        "hfb314_hfbdiag_host_submit": 3.754328,
+        "hfb314_hfbdiag_info_copy": 0.370799,
+        "hfb314_gamdel_gogny_total_wall": 1.649
+      }
+    },
+    "cr50_d1s_n08_icou_m4_optout": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb983_cr50_icoum4_pool_optout",
+      "env": [
+        "HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE=1"
+      ],
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 10.2,
+      "wall": "0:13.11",
+      "maxrss_kb": 376068,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "row_status": "1",
+      "h2d_mib": 1.010,
+      "d2h_mib": 1.046,
+      "profile_sec": {
+        "hfb314_iter_total_wall": 8.615,
+        "hfb314_hfbdiag_driver_wall": 6.519,
+        "hfb314_hfbdiag_total_wall": 5.402224,
+        "hfb314_hfbdiag_host_submit": 5.316591,
+        "hfb314_hfbdiag_info_copy": 0.049959,
+        "hfb314_gamdel_gogny_total_wall": 1.638
+      }
+    },
+    "cr50_d1s_n08_temp_t15_guard": {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb983_cr50_temp_pool_guard",
+      "reference_root": "audit_runs/hfb782_temp_t15_cpu_20260517/cpu-gogny",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 5.2,
+      "wall": "0:08.16",
+      "maxrss_kb": 361452,
+      "energy": -538.912328,
+      "rows_vs_available_reference": "31/115",
+      "reference_note": "Existing CPU reference is not a publication comparator for this current thermal path; this run is a scope/leak guard.",
+      "h2d_mib": 0.017,
+      "d2h_mib": 0.046,
+      "hfb983_marker_present": false
+    }
+  },
+  "speedup_vs_optout": {
+    "cr50_nocoul": {
+      "elapsed_sec_delta": -0.8,
+      "elapsed_speedup": 1.075,
+      "hfbdiag_host_submit_sec_delta": -1.311408,
+      "iter_total_wall_sec_delta": -0.808
+    },
+    "cr50_icou_m4": {
+      "elapsed_sec_delta": -1.3,
+      "elapsed_speedup": 1.146,
+      "hfbdiag_host_submit_sec_delta": -1.562263,
+      "iter_total_wall_sec_delta": -1.254
+    }
+  },
+  "decision": "Accept HFB-983 as a narrow source-default HFBdiag scheduling speedup for small D1S no-Coulomb and icou=-4 metadata-batch paths. It is not a full-residency repair: the density/local-field CPU boundary remains the dominant physics-ownership blocker for broader publication promotion."
+}

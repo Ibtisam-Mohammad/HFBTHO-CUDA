@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 03:29 UTC
+Last updated: 2026-05-19 03:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,29 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted small-D1S HFBdiag scheduling speedup: HFB-983 promotes the
+existing persistent HFBdiag submit pool only inside the strict small
+zero-temperature D1S metadata-batch contexts that already had clean evidence:
+no-Coulomb `icou=0` and Coulomb-Gaussian `icou=-4`. The solver now sends a
+case-context bit into the CUDA HFBdiag layer; the explicit
+`HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT` override still wins, the HFB-944
+large-D1S promoted default is unchanged, and
+`HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE=1` restores legacy host
+submission for same-source controls. This changes host submission scheduling
+only: HFB matrices, cuSolver `Dsyevd`, QP metadata, Gogny fields, Broyden, and
+finite-range arithmetic are unchanged.
+
+Validation: Cr50 D1S no-Coulomb remains solver-clean and strict-row clean at
+`62/62`, `energy_diff=0`, sustained GPU, `H2D/D2H=0.790/0.805 MiB`; versus the
+same-source opt-out, profiled elapsed improves `11.4 -> 10.6 s`, iteration wall
+`9.830 -> 9.022 s`, and `hfb314_hfbdiag_host_submit` `5.927980 -> 4.616572 s`.
+Cr50 D1S `icou=-4` remains `45/45`, `energy_diff=0`, sustained GPU,
+`H2D/D2H=1.010/1.046 MiB`; versus opt-out, elapsed improves `10.2 -> 8.9 s`,
+iteration wall `8.615 -> 7.361 s`, and HFBdiag host-submit
+`5.316591 -> 3.754328 s`. A Cr50 D1S `T=1.5` guard remains solver-clean and
+emits no HFB-983 marker, confirming the default does not leak into the thermal
+path. Evidence: `metadata/hfb983_small_d1s_hfbdiag_pool_default.json`.
 
 Latest accepted large-D1S phase orchestration speedup: HFB-972 makes the
 large-D1S promoted no-Coulomb term-cache lane-pack path pipeline phase1 and

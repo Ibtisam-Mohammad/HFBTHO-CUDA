@@ -915,6 +915,11 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_brin, d_eigenvectors, d_eigenvalues, h_info
         End Subroutine gpu_hfbdiag_eigensolver
 
+        Subroutine gpu_hfbdiag_set_small_d1s_pool_context(enabled) Bind(C, Name="gpu_hfbdiag_set_small_d1s_pool_context")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: enabled
+        End Subroutine gpu_hfbdiag_set_small_d1s_pool_context
+
         Subroutine gpu_extract_vu_from_eigensystem(nb, d_id, h_id, d_eigenvectors, d_Vqp, d_Uqp) Bind(C, Name="gpu_extract_vu_from_eigensystem")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nb

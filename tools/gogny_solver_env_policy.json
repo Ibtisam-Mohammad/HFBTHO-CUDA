@@ -811,6 +811,11 @@
       "note": "Opt-out for the HFB-944 large-D1S promoted HFBdiag persistent submit-pool source default; restores legacy host submission for fallback timing and same-source controls."
     },
     {
+      "pattern": "^HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for the HFB-983 small zero-temperature D1S no-Coulomb/icou=-4 metadata-batch HFBdiag persistent submit-pool source default; restores legacy host submission for same-source timing controls."
+    },
+    {
       "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE|BETA_CHOLESKY))$",
       "status": "validation-opt-in",
       "note": "READ/WEL localization and debug-bridge probes; beta Cholesky is a diagnostic override because default GPU Broyden uses CPU-matching DSYTRF/DSYTRI."

@@ -3314,7 +3314,7 @@ Contains
 		                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
 		                       thermal_device_alambda_active, &
                            large_d1s_nocoul_source_default, large_hfbdiag_enabled_local, large_device_qp_enabled_local, &
-                           small_icoum4_direct_rkak_metadata, &
+                           small_icoum4_direct_rkak_metadata, hfb983_small_d1s_hfbdiag_pool_context, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
 	                   gogny_qp_producer_trace_active, &
@@ -4496,6 +4496,18 @@ Contains
                'selected-column shadow validates per-block debug path only'
        End If
     End If
+    hfb983_small_d1s_hfbdiag_pool_context = large_metadata_batch_enabled .And. &
+         use_device_hfb_build .And. (icanon == 0) .And. (n00 <= 12) .And. finite_range .And. &
+         (Trim(skyrme) == 'D1S') .And. &
+         (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
+          ((icou == -4) .And. coulomb_gaussian)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (debug_solver < 2)
+    Call gpu_hfbdiag_set_small_d1s_pool_context(Merge(1_C_Int, 0_C_Int, &
+         hfb983_small_d1s_hfbdiag_pool_context))
     large_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0) .And. &
          (n00 > 12) .And. large_hfbdiag_enabled_local .And. large_device_qp_enabled_local .And. &
          densit_gpu_large_is_enabled() .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &

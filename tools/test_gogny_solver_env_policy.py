@@ -5457,6 +5457,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb937_hfbdiag_thread_pool_submit_is_validation_opt_in(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         policy_statuses = {
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT")
@@ -5465,17 +5467,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE")
         }
+        small_disable_policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE")
+        }
 
         self.assertIn("validation-opt-in", policy_statuses)
         self.assertIn("production-or-runner-mode", disable_policy_statuses)
-        self.assertIn("hfb937_hfbdiag_thread_pool_submit_cached = false", hfbdiag)
+        self.assertIn("production-or-runner-mode", small_disable_policy_statuses)
+        self.assertIn("hfb937_hfbdiag_thread_pool_submit_explicit_value = false", hfbdiag)
         self.assertIn("explicit_env = getenv(\"HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT\")", hfbdiag)
         self.assertIn("explicit_env != nullptr && explicit_env[0] != '\\0'", hfbdiag)
         self.assertIn("hfbdiag_env_truthy(explicit_env)", hfbdiag)
         self.assertIn("getenv(\"HFBTHO_GOGNY_LARGE_GPU_FIELD\")", hfbdiag)
         self.assertIn("getenv(\"HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED\")", hfbdiag)
         self.assertIn("getenv(\"HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE\")", hfbdiag)
+        self.assertIn("getenv(\"HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE\")", hfbdiag)
         self.assertIn("!hfbdiag_env_truthy(disable_env)", hfbdiag)
+        self.assertIn("hfb983_small_d1s_hfbdiag_pool_context", hfbdiag)
+        self.assertIn("[HFB983_SMALL_D1S_HFBDIAG_POOL]", hfbdiag)
+        self.assertIn("gpu_hfbdiag_set_small_d1s_pool_context", bridge)
+        self.assertIn("hfb983_small_d1s_hfbdiag_pool_context = large_metadata_batch_enabled", solver)
+        self.assertIn("((icou == -4) .And. coulomb_gaussian)", solver)
+        self.assertIn("Call gpu_hfbdiag_set_small_d1s_pool_context", solver)
         self.assertIn("hfb937_hfbdiag_pool_worker_loop", hfbdiag)
         self.assertIn("hfb937_hfbdiag_pool_submit_and_wait", hfbdiag)
         self.assertIn("pthread_cond_wait", hfbdiag)

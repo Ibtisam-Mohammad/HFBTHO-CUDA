@@ -10,6 +10,19 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted small-D1S HFBdiag scheduling speedup: HFB-983 source-enables
+the persistent HFBdiag submit pool for strict small zero-temperature D1S
+metadata-batch runs in the no-Coulomb and `icou=-4` envelopes, while preserving
+explicit HFB-937 override precedence and adding
+`HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE=1` as a same-source opt-out. The
+change is scheduling-only: cuSolver `Dsyevd`, HFB matrices, QP metadata,
+finite-range fields, Broyden state, and density ownership are unchanged. Cr50
+D1S no-Coulomb remains `62/62` and improves HFBdiag host-submit
+`5.927980 -> 4.616572 s` versus opt-out. Cr50 D1S `icou=-4` remains `45/45`
+and improves HFBdiag host-submit `5.316591 -> 3.754328 s` versus opt-out.
+Thermal Cr50 D1S T=1.5 emits no HFB-983 marker. Evidence:
+`metadata/hfb983_small_d1s_hfbdiag_pool_default.json`.
+
 Latest accepted large-D1S phase orchestration speedup: HFB-972 promotes an
 ordered phase1/phase2 pipeline inside the already-promoted large even-even D1S
 no-Coulomb term-cache lane-pack envelope. The implementation adds a second

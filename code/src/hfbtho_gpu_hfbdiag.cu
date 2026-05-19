@@ -112,7 +112,12 @@ static int hfb912_hfbdiag_syevj_max_nd_cached = 999999;
 static bool hfb936_hfbdiag_threaded_submit_env_initialized = false;
 static bool hfb936_hfbdiag_threaded_submit_cached = false;
 static bool hfb937_hfbdiag_thread_pool_submit_env_initialized = false;
-static bool hfb937_hfbdiag_thread_pool_submit_cached = false;
+static bool hfb937_hfbdiag_thread_pool_submit_explicit_seen = false;
+static bool hfb937_hfbdiag_thread_pool_submit_explicit_value = false;
+static bool hfb937_hfbdiag_thread_pool_submit_large_default = false;
+static bool hfb937_hfbdiag_thread_pool_submit_small_d1s_disable = false;
+static bool hfb983_small_d1s_hfbdiag_pool_reported = false;
+static int hfb983_small_d1s_hfbdiag_pool_context = 0;
 static bool hfb981_hfbdiag_syevdx_positive_env_initialized = false;
 static bool hfb981_hfbdiag_syevdx_positive_cached = false;
 static syevjInfo_t hfb912_syevj_params_cached = nullptr;
@@ -441,19 +446,34 @@ static bool hfb937_hfbdiag_thread_pool_submit_enabled() {
     if (!hfb937_hfbdiag_thread_pool_submit_env_initialized) {
         const char* explicit_env = getenv("HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT");
         if (explicit_env != nullptr && explicit_env[0] != '\0') {
-            hfb937_hfbdiag_thread_pool_submit_cached = hfbdiag_env_truthy(explicit_env);
+            hfb937_hfbdiag_thread_pool_submit_explicit_seen = true;
+            hfb937_hfbdiag_thread_pool_submit_explicit_value = hfbdiag_env_truthy(explicit_env);
         } else {
             const char* large_field_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD");
             const char* large_promoted_env = getenv("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED");
             const char* disable_env = getenv("HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE");
-            hfb937_hfbdiag_thread_pool_submit_cached =
+            const char* small_d1s_disable_env = getenv("HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE");
+            hfb937_hfbdiag_thread_pool_submit_large_default =
                 hfbdiag_env_truthy(large_field_env) &&
                 hfbdiag_env_truthy(large_promoted_env) &&
                 !hfbdiag_env_truthy(disable_env);
+            hfb937_hfbdiag_thread_pool_submit_small_d1s_disable =
+                hfbdiag_env_truthy(small_d1s_disable_env);
         }
         hfb937_hfbdiag_thread_pool_submit_env_initialized = true;
     }
-    return hfb937_hfbdiag_thread_pool_submit_cached;
+    if (hfb937_hfbdiag_thread_pool_submit_explicit_seen) {
+        return hfb937_hfbdiag_thread_pool_submit_explicit_value;
+    }
+    if (hfb983_small_d1s_hfbdiag_pool_context &&
+        !hfb937_hfbdiag_thread_pool_submit_small_d1s_disable) {
+        if (!hfb983_small_d1s_hfbdiag_pool_reported) {
+            printf("[HFB983_SMALL_D1S_HFBDIAG_POOL] source=small_d1s_context\n");
+            hfb983_small_d1s_hfbdiag_pool_reported = true;
+        }
+        return true;
+    }
+    return hfb937_hfbdiag_thread_pool_submit_large_default;
 }
 
 static bool hfb981_hfbdiag_syevdx_positive_enabled() {
@@ -2490,6 +2510,10 @@ __global__ void k_compute_block_overlaps(
 }
 
 extern "C" {
+
+void gpu_hfbdiag_set_small_d1s_pool_context(int enabled) {
+    hfb983_small_d1s_hfbdiag_pool_context = (enabled != 0) ? 1 : 0;
+}
 
 void gpu_build_hfb_block_from_brin(
     int nd,
