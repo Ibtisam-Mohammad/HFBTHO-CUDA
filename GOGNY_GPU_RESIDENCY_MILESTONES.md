@@ -10,6 +10,23 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted large-D1S HFBdiag/QP scalar residency cleanup: HFB-969 extends
+the accepted HFB-963 large-`kl` strided one-block policy to the fused
+zero-temperature static+ALambda scalar wrappers. This is a wrapper-topology
+change only: finite-range Gogny contractions, density/pairing sources, HFBdiag
+matrices, Broyden state, ALambda formula, and final observables are unchanged.
+Cr50 no-Coulomb smoke remains solver-clean at `62` rows with sustained GPU and
+`H2D/D2H=0.790/0.805 MiB`. Sn120 promoted-env validation is exact against
+HFB-968 at `94/94` normalized rows, `energy_diff=0`, final-observable diff
+`8.524239e-10`, sustained GPU, peak memory `7084 MiB`, and elapsed `169.5 s`.
+The accepted improvement is D2H cleanup from HFB-968 `0.383 MiB` to
+`0.267 MiB`: separate
+`hfbdiag.qp_static_zero_temp_reduction_packet` and
+`hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet` calls are replaced by
+`hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet`
+(`804x/0.025 MiB`). This is residency cleanup, not a dominant wall-time
+speedup. Evidence: `metadata/hfb969_large_static_alambda_strided_fusion.json`.
+
 Latest accepted large-D1S term-cache residency cleanup: HFB-968 moves the
 phase2 term-cache offset prefix sum from CPU host arrays to CUDA C device scan
 kernels. It preserves the accepted HFB-959/HFB-962/HFB-966 term counts,

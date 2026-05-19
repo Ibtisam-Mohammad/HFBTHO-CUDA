@@ -1,0 +1,112 @@
+{
+  "id": "HFB-969",
+  "title": "Promote large-D1S fused static/ALambda wrappers to strided one-block mode",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "817d912901da9ed7e98bf5816cd3ba73454e7803",
+  "status": "accepted_residency_cleanup",
+  "physics_contract": {
+    "changed": [
+      "The zero-temperature fused QP static/ALambda wrapper guards now permit kl > 1024 by reusing the HFB-963 large-D1S strided one-block policy.",
+      "The large promoted D1S no-Coulomb scalar path can copy one fused no-alnorm packet instead of a separate static packet plus a separate ALambda solve packet."
+    ],
+    "unchanged": [
+      "Gogny finite-range direct, exchange, and pairing formulas",
+      "density and pairing-tensor sources",
+      "HFB matrix construction and cuSolver eigensolver",
+      "Broyden state and finite-range field ownership",
+      "ALambda Newton formula and convergence tests",
+      "final observables"
+    ],
+    "fallback": "HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE=1 disables the shared large strided one-block policy and restores the previous large-wrapper fallback topology."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Allow gpu_qp_static_zero_temp_alambda_solve_oneblock, gpu_qp_static_ztemp_alambda_noalnorm, and gpu_qp_static_ztemp_alambda_sum_al_noemin to use one 1024-thread strided block for large kl when the HFB-963 large-D1S envelope is enabled."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Update the static policy test so all fused static/ALambda wrappers are expected to share the HFB-963 large strided guard."
+    }
+  ],
+  "validation": {
+    "static_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "247 tests passed in 2.939 s"
+    },
+    "build": {
+      "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+      "wall_seconds": 4.97,
+      "maxrss_kib": 199680
+    },
+    "cr50_smoke": {
+      "command": "python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb969_cr50_static_alambda_strided_probe --timeout-sec 300 --sample-interval 1.0",
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 11.6,
+      "energy": -542.724908,
+      "rows": "62/no-reference",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.790,
+      "transfer_d2h_mib": 0.805,
+      "note": "Small D1S no-Coulomb remains on the compact HFB-823 scalar packet path; this run is a smoke guard, not the large-kl target."
+    },
+    "sn120_promoted_env": {
+      "command": "python3 tools/gogny_truth_set.py run --case sn120_d1s_n20_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb969_sn120_static_alambda_strided_promoted_env --timeout-sec 1200 --sample-interval 1.0 --env HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 --env HFBTHO_GOGNY_LARGE_GPU_FIELD=1 --env HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1 --env HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 --env HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 --env HFBTHO_HFBDIAG_BATCH_STREAMS=8",
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 169.5,
+      "energy": -1385.166933,
+      "manual_reference": "audit_runs/hfb968_sn120_termcache_device_scan_profile/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+      "manual_reference_energy_diff": 0.0,
+      "manual_reference_row_status": "exact_rows=94",
+      "manual_reference_normalized_rows_exact": true,
+      "manual_reference_final_observable_diff": 8.52423909236677e-10,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_percent": 86.1,
+      "gpu_max_memory_mib": 7084,
+      "transfer_h2d_mib": 0.018,
+      "transfer_d2h_mib": 0.267,
+      "transfer_time_seconds": 10.679840
+    }
+  },
+  "sn120_transfer_delta_vs_hfb968": {
+    "hfb968_total_h2d_mib": 0.018,
+    "hfb968_total_d2h_mib": 0.383,
+    "hfb969_total_h2d_mib": 0.018,
+    "hfb969_total_d2h_mib": 0.267,
+    "removed_packets": [
+      {
+        "label": "hfbdiag.qp_static_zero_temp_reduction_packet",
+        "hfb968_count": 804,
+        "hfb968_mib": 0.129,
+        "hfb968_seconds": 0.060792
+      },
+      {
+        "label": "hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet",
+        "hfb968_count": 804,
+        "hfb968_mib": 0.012,
+        "hfb968_seconds": 0.119759
+      }
+    ],
+    "new_packet": {
+      "label": "hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet",
+      "count": 804,
+      "mib": 0.025,
+      "seconds": 0.134269
+    },
+    "net_d2h_reduction_mib": 0.116,
+    "elapsed_change_seconds": -0.4,
+    "interpretation": "Accepted as transfer/residency cleanup. Elapsed and HFBdiag profile changes are noise-level because the dominant buckets remain Gogny phase2 and HFBdiag host submit."
+  },
+  "negative_control": {
+    "run_dir": "audit_runs/hfb969_sn120_static_alambda_strided_probe/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+    "result": "The same source without the promoted large-field environment did not exercise the HFB-963 guard and fell back to ALambda reduction packets. It is not comparable to HFB-968 and is retained only as a mode-policy caution.",
+    "elapsed_seconds": 343.7,
+    "top_packet": "hfbdiag.qp_alambda_zero_temp_reduction_packet 2126x/0.227 MiB"
+  },
+  "next_steps": [
+    "The remaining large-D1S D2H top packet is hfbdiag.large_final_packet_bulk at 2x/0.203 MiB; it is a final publication boundary, not a hot-loop packet.",
+    "The dominant wall-time buckets are still Gogny phase2 and HFBdiag host submit. Further speedup needs structural finite-range phase2 work or HFBdiag submit/device orchestration, not scalar packet shaving.",
+    "Do not rerun large static/ALambda one-block promotion without the promoted field flags; otherwise the evidence measures the wrong mode."
+  ]
+}

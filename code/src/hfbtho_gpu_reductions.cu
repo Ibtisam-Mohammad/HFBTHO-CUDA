@@ -6785,10 +6785,13 @@ extern "C" {
         out_vals[4] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        const int threads = qp_oneblock_threads_for_kl(kl);
+        int threads = qp_oneblock_threads_for_kl(kl);
+        const bool use_strided_oneblock =
+            (threads <= 0 && kl > 1024 && hfb963_large_alambda_strided_oneblock_enabled());
+        if (use_strided_oneblock) threads = 1024;
         if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
-        if (blocks != 1) return;
+        if (blocks != 1 && !use_strided_oneblock) return;
 
         const size_t count = 5;
         if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
@@ -6830,10 +6833,13 @@ extern "C" {
         out_vals[3] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        const int threads = qp_oneblock_threads_for_kl(kl);
+        int threads = qp_oneblock_threads_for_kl(kl);
+        const bool use_strided_oneblock =
+            (threads <= 0 && kl > 1024 && hfb963_large_alambda_strided_oneblock_enabled());
+        if (use_strided_oneblock) threads = 1024;
         if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
-        if (blocks != 1) return;
+        if (blocks != 1 && !use_strided_oneblock) return;
 
         const size_t count = 4;
         if (!gpu_qp_cpu_order_reduction_buffers(count)) return;
@@ -6874,10 +6880,13 @@ extern "C" {
         out_vals[2] = 2.0;
         if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
 
-        const int threads = qp_oneblock_threads_for_kl(kl);
+        int threads = qp_oneblock_threads_for_kl(kl);
+        const bool use_strided_oneblock =
+            (threads <= 0 && kl > 1024 && hfb963_large_alambda_strided_oneblock_enabled());
+        if (use_strided_oneblock) threads = 1024;
         if (threads <= 0) return;
         const int blocks = (kl + threads - 1) / threads;
-        if (blocks != 1) return;
+        if (blocks != 1 && !use_strided_oneblock) return;
 
         const size_t count = 3;
         const size_t copy_count = 2;

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 00:42 UTC
+Last updated: 2026-05-19 01:05 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,30 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S HFBdiag/QP scalar residency cleanup: HFB-969 extends
+the HFB-963 large-`kl` strided one-block policy to the fused zero-temperature
+static+ALambda wrappers. The fused kernels already compute the same QP static
+metadata and ALambda Newton solve; the change is wrapper-level only, allowing
+large promoted D1S no-Coulomb runs to copy one `hfb820` no-alnorm packet rather
+than a separate static reduction packet plus a separate ALambda solve packet.
+The fallback remains the shared
+`HFBTHO_HFB963_LARGE_ALAMBDA_STRIDED_ONEBLOCK_DISABLE=1` control.
+
+Validation: Cr50 D1S no-Coulomb smoke remains solver-clean at `62` rows,
+`energy=-542.724908`, sustained GPU, and `H2D/D2H=0.790/0.805 MiB`. Sn120
+with the promoted large-field environment remains exact against HFB-968 at
+`94/94` normalized rows, `energy_diff=0`, final-observable diff
+`8.524239e-10`, sustained GPU, peak memory `7084 MiB`, and elapsed
+`169.5 s` versus HFB-968 `169.9 s` noise-level. The useful residency result is
+transfer cleanup: `D2H` drops from `0.383` to `0.267 MiB`; the old
+`hfbdiag.qp_static_zero_temp_reduction_packet` (`804x/0.129 MiB`) and
+`hfbdiag.qp_alambda_zero_temp_solve_oneblock_packet` (`804x/0.012 MiB`) are
+replaced by `hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet`
+(`804x/0.025 MiB`). A non-promoted-env Sn120 probe is explicitly not
+comparable: it did not enable the HFB-963 guard and fell back to ALambda
+reduction packets. Evidence:
+`metadata/hfb969_large_static_alambda_strided_fusion.json`.
 
 Latest accepted large-D1S term-cache residency cleanup: HFB-968 moves the
 HFB-959/HFB-962/HFB-966 phase2 term-cache offset construction from CPU to a
