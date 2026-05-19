@@ -1,0 +1,2 @@
+baseline	candidate	baseline_rows	candidate_rows	common_rows	matching_prefix_rows	first_iteration_mismatch_row	first_mix_mismatch_row	first_value_mismatch_row	first_value_mismatch_column	first_value_mismatch_abs	max_abs_diff	max_abs_diff_column	max_abs_diff_row	baseline_tail	candidate_tail
+hfb980	hfb982	94	94	94	94						0.0			86B,87B,88B,89B,90B,91B,92B,92N	86B,87B,88B,89B,90B,91B,92B,92N

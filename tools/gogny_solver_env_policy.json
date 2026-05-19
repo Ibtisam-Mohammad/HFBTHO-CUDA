@@ -191,6 +191,11 @@
       "note": "Opt-out for the HFB-962 large-D1S no-Coulomb phase2 term-cache lane-pack source default; restores HFB-961 packed scalar term-cache traversal for fallback timing comparisons."
     },
     {
+      "pattern": "^HFBTHO_HFB982_PHASE2_TERMCACHE_U24$",
+      "status": "validation-opt-in",
+      "note": "Default-off exact 24-bit compact metadata probe for the promoted no-Coulomb Gogny phase2 term-cache lane-pack path; falls closed to the int cache on overflow or allocation failure."
+    },
+    {
       "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",
       "status": "rejected-no-go",
       "note": "HFB-311 naive Coulomb-Gaussian expect takeover removed hot-loop density D2H but produced wrong physics; never campaign-emit."

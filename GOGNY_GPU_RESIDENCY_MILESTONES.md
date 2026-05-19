@@ -29,6 +29,15 @@ phase2 event sums are larger because they now run on separate streams; the
 critical-path device event and solver wall time are the accepted speed metrics.
 Evidence: `metadata/hfb972_large_phase_pipeline_default.json`.
 
+Latest rejected large-D1S phase2 metadata-compression probe: HFB-982 adds a
+default-off exact U24 term-cache path for the no-Coulomb lane-pack kernel.
+Cr50 and Sn120 remain row/final clean against accepted baselines, and Sn120
+term-cache metadata drops to `1781.993 MiB` (`593.906 MiB` saved). The path is
+not performance-promotable: Sn120 phase2 worsens `58.431213 -> 76.674240 s`
+and profiled elapsed worsens `163.0 -> 179.9 s`. Keep
+`HFBTHO_HFB982_PHASE2_TERMCACHE_U24` default-off for memory-pressure
+diagnostics only. Evidence: `metadata/hfb982_termcache_u24_rejection.json`.
+
 Latest accepted large-D1S direct-run promotion guard: HFB-970 makes direct
 `gpu-large-device-expect*` truth-set runs use the same promoted large-D1S
 field/final-expect/mirror-none/stream8 environment as the stable-core planner

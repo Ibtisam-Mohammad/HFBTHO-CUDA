@@ -2381,6 +2381,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_phase2_gamma_termcache_lanepack<<<", launch)
         self.assertIn("blockIdx.x * (blockDim.x / 2) + (lane >> 1)", kernels)
 
+    def test_gogny_phase2_termcache_u24_probe_is_default_off(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split("static int hfb982_phase2_termcache_u24_enabled()", 1)[1].split(
+            "static int hfb972_gogny_phase_pipeline_enabled", 1
+        )[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB982_PHASE2_TERMCACHE_U24")}
+        self.assertEqual(statuses, {"validation-opt-in"})
+        self.assertIn("HFBTHO_HFB982_PHASE2_TERMCACHE_U24", helper)
+        self.assertIn("hfb982_phase2_termcache_u24_env_enabled = (env != NULL", helper)
+        self.assertIn("request_phase2_termcache_u24", launch)
+        self.assertIn("hfb982_phase2_termcache_u24_enabled()", launch)
+        self.assertIn("hfb962_phase2_termcache_lanepack_enabled() ||", launch)
+        self.assertIn("ensure_gogny_phase2_term_cache", launch)
+        self.assertIn("request_phase2_termcache_u24", launch)
+        self.assertIn("use_phase2_termcache_u24", launch)
+        self.assertIn("k_phase2_gamma_termcache_lanepack_u24<<<", launch)
+        self.assertIn("hfb982_store_u24", kernels)
+        self.assertIn("status=fallback reason=overflow", kernels)
+
     def test_compact_gogny_skips_empty_z_pairs_without_trace_shadow(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(

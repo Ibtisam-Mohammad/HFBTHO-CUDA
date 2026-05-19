@@ -1,0 +1,51 @@
+{
+  "baseline": "hfb972",
+  "pairs": [
+    {
+      "baseline": "hfb972",
+      "baseline_rows": 62,
+      "baseline_tail": "54B,55B,56B,57B,58B,59B,60B,60N",
+      "candidate": "hfb982",
+      "candidate_rows": 62,
+      "candidate_tail": "54B,55B,56B,57B,58B,59B,60B,60N",
+      "common_rows": 62,
+      "first_iteration_mismatch_row": null,
+      "first_mix_mismatch_row": null,
+      "first_value_mismatch_abs": null,
+      "first_value_mismatch_column": null,
+      "first_value_mismatch_row": null,
+      "matching_prefix_rows": 62,
+      "max_abs_diff": 0.0,
+      "max_abs_diff_column": null,
+      "max_abs_diff_row": null
+    }
+  ],
+  "runs": [
+    {
+      "converged_after": 60,
+      "converged_si": 0.0,
+      "final_etot": -542.724908,
+      "final_iteration": 60,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.27,
+      "label": "hfb972",
+      "path": "audit_runs/hfb972_cr50_phase_pipeline_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul/thoout.dat",
+      "rows": 62
+    },
+    {
+      "converged_after": 60,
+      "converged_si": 0.0,
+      "final_etot": -542.724908,
+      "final_iteration": 60,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.27,
+      "label": "hfb982",
+      "path": "audit_runs/hfb982_cr50_termcache_u24_smoke/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul/thoout.dat",
+      "rows": 62
+    }
+  ],
+  "schema_version": 1,
+  "tolerance": 1e-09
+}

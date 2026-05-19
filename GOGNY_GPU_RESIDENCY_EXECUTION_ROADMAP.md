@@ -101,6 +101,21 @@ therefore stay `Dsyevd`-trajectory-preserving: scheduling, stream dependency,
 workspace/cache, or exact-output ownership changes only. Evidence:
 `metadata/hfb981_hfbdiag_syevdx_positive_rejection.json`.
 
+Rejected large-D1S phase2 metadata compression probe: HFB-982 adds a
+default-off exact U24 term-cache metadata path for the promoted no-Coulomb
+lane-pack kernel. Cr50 validates exact rows/final observables and Sn120 remains
+exact versus HFB-980 (`94/94`, row max diff `0`, final-observable max diff
+`3.545e-10`). The cache really compacts resident metadata: Sn120 reports
+`max_value=12137795`, `compact_mib=1781.993`, and `saved_mib=593.906`. It is
+not a speed path: Sn120 phase2 worsens from HFB-972 `58.431213 s` to
+`76.674240 s`, device path worsens from `58.547121 s` to `76.786168 s`, and
+profiled elapsed worsens from `163.0 s` to `179.9 s`. Keep
+`HFBTHO_HFB982_PHASE2_TERMCACHE_U24` default-off for memory-pressure
+diagnostics only; do not source-default it. The next compact-metadata attempt
+must use aligned/vectorized packing or pair-local delta/base coding, not split
+low/high scalar byte loads. Evidence:
+`metadata/hfb982_termcache_u24_rejection.json`.
+
 Latest accepted large-D1S direct-run promotion guard: HFB-970 removes a
 validation/performance trap in `tools/gogny_truth_set.py`. Direct one-off runs
 using `--mode gpu-large-device-expect-audit` now receive the same promoted
