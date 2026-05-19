@@ -10,6 +10,19 @@ evidence.
 
 Last updated: 2026-05-19
 
+Latest accepted small-D1S `icou=2` density-normalization residency cleanup:
+HFB-986 defers density-normalization scalar publication for the promoted
+zero-temperature D1S `icou=2` chain by replacing
+`densit.normalize_sums_device_norm_packet` with the already-required
+`expect.basic_deferred_norm_packet`. Cr50, Ca48, and Ni56 remain strict-row
+exact against repaired CPU references at `26/26`, `34/34`, and `29/29`. The
+combined normalization/basic wait changes from HFB985
+`0.348281 -> 0.337280 s`, `0.425418 -> 0.408563 s`, and
+`0.377608 -> 0.367842 s` respectively; bytes are unchanged because the same
+four scalars are appended to the expect packet. A no-Coulomb guard remains
+exact at `62/62`. Evidence:
+`metadata/hfb986_icou2_deferred_density_norm.json`.
+
 Latest accepted small-D1S `icou=2` HFBdiag scheduling speedup: HFB-985
 source-enables the persistent HFBdiag submit pool for the already-promoted
 zero-temperature D1S `icou=2` metadata-batch chain, guarded by runtime topology

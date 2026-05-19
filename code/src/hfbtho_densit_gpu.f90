@@ -6,19 +6,21 @@
 !------------------------------------------------------------------------------
 Module HFBTHO_Densit_GPU
   Use, Intrinsic :: IEEE_ARITHMETIC
-  Use UNEDF, Only : CpV0, finite_range, coulomb_gaussian, Ctau, CrDr, Cnrho, Cjdr, CJ
+  Use UNEDF, Only : CpV0, finite_range, coulomb_gaussian, Ctau, CrDr, Cnrho, Cjdr, CJ, use_TMR_pairing
   Use HFBTHO_utilities
   Use HFBTHO_GPU
+  Use HFBTHO_multipole_moments, Only : numberCons
   Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                      bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                      Main_State, &
                      switch_on_temperature, wel_file_read_attempted, nkblo_INI, n00, icou, skyrme, &
                      DO_FITT, kindhfb, collective_inertia, fission_fragments, &
+                     pairing_regularization, iLST, PNP_is_on, AMP_is_on, &
                      RVqpN, RVqpP, RUqpN, RUqpP, KpwiP, KpwiN, &
                      KqpN, KqpP, REqpN, REqpP, fn_T, fp_T, ala, &
                      tz, &
                      DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info, bz, bp
-  Use HFBTHO_Gauss, Only : ngh, ngl, nghl, wh, wl, wdcori
+  Use HFBTHO_Gauss, Only : ngh, ngl, nghl, wh, wl, wdcori, nleg
   Use HFBTHO_GPU_State
   Implicit None
 
@@ -182,9 +184,11 @@ Contains
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: local_ro_dj_density_active
     Logical :: density_norm_deferred_active, d1s_small_nocoul_deferred_norm_active
+    Logical :: d1s_icou2_deferred_norm_active
     Logical :: d1s_large_nocoul_deferred_norm_active
     Logical :: hfb890_small_nocoul_immediate_norm_active
     Logical :: d1s_small_coulgauss_deferred_norm_active, d1s_thermal_deferred_norm_active
+    Logical :: projection_like_runtime
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
@@ -217,9 +221,11 @@ Contains
     density_mirror_fused_with_sums = .False.
     density_norm_deferred_active = .False.
     d1s_small_nocoul_deferred_norm_active = .False.
+    d1s_icou2_deferred_norm_active = .False.
     d1s_large_nocoul_deferred_norm_active = .False.
     hfb890_small_nocoul_immediate_norm_active = .False.
     local_ro_dj_density_active = .False.
+    projection_like_runtime = .False.
     deferred_norm_status = 0_C_Int
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
     trace_env_value = ''
@@ -849,6 +855,7 @@ Contains
        End If
 
        host_mirror_mode = get_densit_host_mirror_mode()
+       projection_like_runtime = (iLST /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
        hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
             (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
        hfb755_force_family_full_density_bulk_default = &
@@ -895,6 +902,22 @@ Contains
             (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
             switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0))
+       d1s_icou2_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+            (.Not. coulomb_gaussian) .And. (icou == 2) .And. (n00 <= 12) .And. &
+            hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+            hfb288_icou2_field_takeover_is_enabled() .And. &
+            hfb289_icou2_coulomb_cache_is_enabled() .And. &
+            hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
+            hfb291_icou2_device_coulomb_is_enabled() .And. &
+            hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+            hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+            hfb300_icou2_final_expect_is_enabled() .And. (nleg >= 0) .And. &
+            (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+            (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. &
+            (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+            (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+            (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled())
        d1s_large_nocoul_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
             (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 > 12) .And. &
             densit_gpu_large_is_enabled() .And. (.Not. switch_on_temperature) .And. &
@@ -917,7 +940,7 @@ Contains
        density_norm_deferred_active = (host_mirror_mode == densit_host_mirror_none) .And. &
             (hfb755_force_family_full_density_bulk_default .Or. d1s_small_nocoul_deferred_norm_active .Or. &
             d1s_small_coulgauss_deferred_norm_active .Or. d1s_thermal_deferred_norm_active .Or. &
-            d1s_large_nocoul_deferred_norm_active) .And. &
+            d1s_icou2_deferred_norm_active .Or. d1s_large_nocoul_deferred_norm_active) .And. &
             (.Not. gogny_densit_point_trace) .And. &
             (.Not. hfb101_densit_input_trace) .And. (.Not. gogny_qp_trajectory_trace)
        

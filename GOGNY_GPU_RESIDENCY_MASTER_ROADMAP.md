@@ -51,6 +51,16 @@ Current publication-ready default GPU cases:
 
 Latest engineering increment:
 
+HFB-986 removes the standalone density-normalization scalar publication from
+the promoted small-D1S `icou=2` path by deferring those four scalars into the
+already-required expectation packet. Cr50, Ca48, and Ni56 `icou=2` remain exact
+against repaired CPU references at `26/26`, `34/34`, and `29/29`, and the
+no-Coulomb guard remains exact at `62/62`. This is accepted branch-limited
+residency cleanup with modest synchronization savings, not broader HFB-108
+promotion. Evidence: `metadata/hfb986_icou2_deferred_density_norm.json`.
+
+Previous engineering increment:
+
 HFB-907 reduces deterministic setup work without changing the Gogny/HFB
 equations. The hfbdiag matrix builder now writes only the lower triangle used
 by cuSolver, and the deterministic finite-range phase-1 path skips the
@@ -62,7 +72,7 @@ energy-clean. This is not a speedup claim: small-case timing remains about
 the dominant hard target. HFB-905 explicitly rejects CUDA graph replay around
 cuSolver because capture failed and poisoned fallback execution.
 
-Previous engineering increment:
+Earlier engineering increment:
 
 HFB-703 removes the HFB-702 tiny final-canonical tail copies for the promoted
 large zero-temperature even-even D1S no-Coulomb envelope. The same generic

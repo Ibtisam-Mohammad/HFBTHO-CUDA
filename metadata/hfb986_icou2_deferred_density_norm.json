@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-986",
+  "title": "Defer small-D1S icou=2 density-normalization scalar publication",
+  "updated_utc": "2026-05-19T04:30:19Z",
+  "classification": "Accepted branch-limited residency cleanup for the promoted small-D1S icou=2 path; not an HFB-108 all-Gogny publication promotion.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "Adds d1s_icou2_deferred_norm_active and includes it in density_norm_deferred_active only when host_mirror_mode is densit_host_mirror_none and the full promoted icou=2 owner chain is active."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Extends the deferred-density-normalization policy regression to require the icou=2 owner gates, nleg guard, and force_cpu_densit exclusion."
+    }
+  ],
+  "physics_guard": {
+    "force": "D1S",
+    "basis": "small n00 <= 12",
+    "coulomb_branch": "icou=2 Coulomb substitution, non-Gaussian",
+    "temperature": "zero temperature only",
+    "excluded_modes": [
+      "WEL/read restart",
+      "blocking",
+      "constraints",
+      "projection-like runtime",
+      "fit mode",
+      "collective inertia",
+      "fission fragments",
+      "pairing regularization",
+      "TMR pairing",
+      "CPU densit/reference mode"
+    ],
+    "required_owners": [
+      "hfb286_icou2_expect_scalar_takeover",
+      "hfb288_icou2_field_takeover",
+      "hfb289_icou2_coulomb_cache",
+      "hfb290_icou2_zero_hartree_cache",
+      "hfb291_icou2_device_coulomb",
+      "hfb294_icou2_gpu_vc_takeover",
+      "hfb298_icou2_bootstrap_device_coulomb",
+      "hfb300_icou2_final_expect"
+    ],
+    "additional_runtime_requirements": [
+      "host_mirror_mode == densit_host_mirror_none",
+      "nleg >= 0",
+      "numberCons == 0",
+      "kindhfb >= 0"
+    ]
+  },
+  "expected_effect": {
+    "removed_packet": "densit.normalize_sums_device_norm_packet",
+    "replacement_packet": "expect.basic_deferred_norm_packet",
+    "interpretation": "This defers host publication of density-normalization scalars into the already-required GPU expectation synchronization. It removes a standalone per-iteration CPU boundary but does not reduce total D2H bytes because the same four normalization scalars are appended to the expect packet."
+  },
+  "verification": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src gpu -j2",
+      "status": "passed",
+      "build_wall_sec": 62.05,
+      "max_rss_kb": 688424
+    },
+    "unit_tests": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy -q",
+        "status": "passed",
+        "tests": 251
+      },
+      {
+        "command": "python3 -m unittest discover -s tools -p test_gogny_env_switch_registry.py -q",
+        "status": "passed",
+        "tests": 6
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "error_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb986_cr50_icoup2_deferred_norm audit_runs/hfb986_ca48_ni56_icoup2_deferred_norm audit_runs/hfb986_ni56_icoup2_deferred_norm audit_runs/hfb986_nocoul_guard -S",
+      "status": "no_matches"
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb984_cr50_icoup2_cpu_repair/cpu-gogny",
+      "run_dir": "audit_runs/hfb986_cr50_icoup2_deferred_norm/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "wall_clock": "0:06.52",
+      "energy": -441.141157,
+      "energy_diff": 0.0,
+      "final_observable_diff": 6.843948e-11,
+      "rows": "26/26",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.043,
+      "old_norm_packet": "HFB985 densit.normalize_sums_device_norm_packet 26x/0.001 MiB/0.240883 s",
+      "old_basic_packet": "HFB985 expect.basic_reductions 26x/0.002 MiB/0.107398 s",
+      "new_deferred_packet": "expect.basic_deferred_norm_packet 26x/0.003 MiB/0.337280 s",
+      "combined_wait_change_sec": -0.011001
+    },
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb984_ca48_icoup2_cpu_repair/cpu-gogny",
+      "run_dir": "audit_runs/hfb986_ca48_ni56_icoup2_deferred_norm/gpu-audit/ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.9,
+      "wall_clock": "0:10.61 shared Ca48+Ni56 command",
+      "energy": -423.767233,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.524292e-12,
+      "rows": "34/34",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.034,
+      "old_norm_packet": "HFB985 densit.normalize_sums_device_norm_packet 34x/0.001 MiB/0.314467 s",
+      "old_basic_packet": "HFB985 expect.basic_reductions 34x/0.003 MiB/0.110951 s",
+      "new_deferred_packet": "expect.basic_deferred_norm_packet 34x/0.004 MiB/0.408563 s",
+      "combined_wait_change_sec": -0.016855
+    },
+    {
+      "case": "ni56_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb985_ni56_icoup2_cpu/cpu-gogny",
+      "run_dir": "audit_runs/hfb986_ni56_icoup2_deferred_norm/gpu-audit/ni56_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.3,
+      "wall_clock": "0:04.96",
+      "energy": -491.049645,
+      "energy_diff": 0.0,
+      "final_observable_diff": 2.273737e-12,
+      "rows": "29/29",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.031,
+      "old_norm_packet": "HFB985 densit.normalize_sums_device_norm_packet 29x/0.001 MiB/0.268148 s",
+      "old_basic_packet": "HFB985 expect.basic_reductions 29x/0.002 MiB/0.109460 s",
+      "new_deferred_packet": "expect.basic_deferred_norm_packet 29x/0.003 MiB/0.367842 s",
+      "combined_wait_change_sec": -0.009766
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb985_nocoul_guard/gpu-audit",
+      "run_dir": "audit_runs/hfb986_nocoul_guard/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.6,
+      "wall_clock": "0:11.14",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "rows": "62/62",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "purpose": "Regression guard proving the icou=2 deferred-normalization predicate does not perturb the accepted no-Coulomb path."
+    }
+  ],
+  "conclusion": "The HFB-986 patch removes the standalone density-normalization scalar D2H from all validated promoted small-D1S icou=2 cases while preserving exact CPU agreement. The elapsed effect is intentionally classified as modest because the replacement expect packet still synchronizes the preceding GPU work. The next higher-value icou=2 target is finite-range/expect packet fusion or reducing the remaining ALambda oneblock packet count, not adding more nucleus-specific branches."
+}

@@ -42,6 +42,27 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest accepted small-D1S `icou=2` density-normalization residency cleanup:
+HFB-986 extends the existing deferred density-normalization publication method
+to the already-promoted zero-temperature D1S `icou=2` chain. The guard is
+physics/path based, not nucleus based: D1S, `n00 <= 12`, `icou=2`,
+non-Gaussian Coulomb substitution, no temperature/WEL/blocking/constraints/
+projection-like runtime/fit/collective/fission, `nleg >= 0`, `numberCons=0`,
+`force_cpu_densit=F`, and all HFB286/HFB288/HFB289/HFB290/HFB291/HFB294/HFB298/
+HFB300 owners active. The change removes the standalone
+`densit.normalize_sums_device_norm_packet` and publishes those four scalars
+inside `expect.basic_deferred_norm_packet`.
+
+Validation: Cr50, Ca48, and Ni56 `icou=2` remain exact against repaired CPU
+references at `26/26`, `34/34`, and `29/29`, with energies unchanged and
+sustained GPU sampling. The old HFB985 normalization/basic waits are replaced
+by a single deferred expect packet: Cr50 `0.240883+0.107398 -> 0.337280 s`,
+Ca48 `0.314467+0.110951 -> 0.408563 s`, and Ni56
+`0.268148+0.109460 -> 0.367842 s`. H2D/D2H byte totals stay effectively
+unchanged because the same four scalars still have to be published. A Cr50
+no-Coulomb guard remains exact at `62/62` with `H2D/D2H=0.790/0.805 MiB`.
+Evidence: `metadata/hfb986_icou2_deferred_density_norm.json`.
+
 Latest accepted small-D1S `icou=2` HFBdiag scheduling speedup: HFB-985 extends
 the existing persistent HFBdiag submit pool to the already-promoted
 zero-temperature D1S `icou=2` metadata-batch chain, but only when the runtime
