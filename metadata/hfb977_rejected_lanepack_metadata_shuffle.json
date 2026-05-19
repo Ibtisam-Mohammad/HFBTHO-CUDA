@@ -1,0 +1,61 @@
+{
+  "id": "HFB-977",
+  "title": "Reject D1S lane-pack term-metadata shuffle broadcast",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "a689842ac58509b891fae1d3299d1bfa6f56838b",
+  "classification": "rejected-performance-probe",
+  "hypothesis": "The large-D1S no-Coulomb phase2 lane-pack kernel reads identical term metadata in the two D1S Gaussian lanes. Broadcasting zbase and radial indices from the even lane to the odd lane with CUDA shuffle intrinsics might reduce metadata traffic without changing finite-range algebra, term order, or output destinations.",
+  "source_status": "reverted",
+  "physics_status": "strict-row clean but performance rejected",
+  "baseline": {
+    "name": "HFB-972 source-default Sn120 large-D1S phase-pipeline profile",
+    "output_root": "audit_runs/hfb972_sn120_phase_pipeline_default_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+    "rows": "94/94 exact",
+    "energy": -1385.166933,
+    "hfb314_iter_total_wall_sec": 140.997,
+    "hfb314_gamdel_gogny_total_wall_sec": 82.573,
+    "hfb318_gogny_device_path_sec": 58.547121,
+    "hfb318_gogny_phase2_gamma_device_sec": 58.431213,
+    "hfb314_hfbdiag_host_submit_sec": 46.030074,
+    "hfb314_expect_driver_wall_sec": 10.477,
+    "h2d_mib": 0.018,
+    "d2h_mib": 0.267
+  },
+  "evidence": [
+    {
+      "case": "cr50_d1s_n08_nocoul",
+      "output_root": "audit_runs/hfb977_cr50_lanepack_shfl_metadata/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul",
+      "rows_vs_hfb973_cr50": "62/62 exact",
+      "energy_diff": 0.0,
+      "run_wall_sec": 11.81,
+      "hfb314_iter_total_wall_sec": 10.069,
+      "hfb318_gogny_phase2_gamma_device_sec": 0.930875,
+      "hfb314_hfbdiag_host_submit_sec": 5.870708,
+      "hfb314_expect_driver_wall_sec": 0.453,
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    },
+    {
+      "case": "sn120_d1s_n20_nocoul",
+      "output_root": "audit_runs/hfb977_sn120_lanepack_shfl_metadata_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul",
+      "rows_vs_hfb972_sn120": "94/94 exact",
+      "energy_diff": 0.0,
+      "run_wall_sec": 168.46,
+      "hfb314_iter_total_wall_sec": 160.851,
+      "hfb314_gamdel_gogny_total_wall_sec": 101.913,
+      "hfb318_gogny_device_path_sec": 76.176573,
+      "hfb318_gogny_phase2_gamma_device_sec": 76.064483,
+      "hfb314_hfbdiag_host_submit_sec": 46.464596,
+      "hfb314_expect_driver_wall_sec": 10.508,
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.267
+    }
+  ],
+  "decision": "Rejected. The Cr50 guard stayed exact and effectively neutral, but the representative Sn120 large-D1S profile regressed phase2 from 58.431213 s to 76.064483 s and total iteration wall from 140.997 s to 160.851 s. The shuffle/broadcast overhead and altered scheduling outweigh the saved duplicate metadata loads.",
+  "next_recommended_work": [
+    "Do not repeat pair-lane shuffle/broadcast metadata sharing in the current lane-pack kernel.",
+    "The stronger remaining phase2 hypothesis is a separate z-pair transposed term-cache layout that changes memory coalescing across active pairs, not intra-pair shuffle sharing.",
+    "Keep HFBdiag Dsyevd-preserving orchestration as the second major hotspot after phase2."
+  ]
+}
