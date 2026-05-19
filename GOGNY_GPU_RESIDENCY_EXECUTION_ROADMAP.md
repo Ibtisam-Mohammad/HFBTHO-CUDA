@@ -42,6 +42,22 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 
+Latest small-D1S no-Coulomb blocker localization: HFB-991 compares the accepted
+strict default against the HFB885 full resident compact-field path with fresh
+build evidence and HFB355 xmix decision traces. HFB885 still gives the large
+transfer win (`H2D/D2H=0.058/0.072-0.083 MiB` versus default
+`0.790/0.805-0.816 MiB`) and preserves final energy, but it remains
+strict-row rejected at `64/62` versus default `62/62`. The first control-policy
+split is now localized: both paths track the same xmix decisions through
+iteration 33, then at iteration 34 the default path has
+`si=3.3435874513543240e-08` and resets `xmix` to `0.20`, while HFB885 has
+`si=2.4385990116115863e-08` and increases `xmix` to `0.242`. This confirms the
+blocker is a near-floor fixed-point/xmix trajectory split caused by full
+resident field authority, not gross finite-range physics. Do not promote HFB885
+under strict-row policy, and do not spend the next cycle on another local-field
+formula rewrite unless it explicitly targets bitwise CPU-transaction equivalence.
+Evidence: `metadata/hfb991_small_nocoul_hfb885_xmix_split.json`.
+
 Latest accepted small-D1S `icou=2` ALambda scalar-packet cleanup: HFB-988
 extends the existing no-emin ALambda packet path to the fully promoted
 `icou=2` device-Coulomb chain. The one-block ALambda Newton solve is unchanged;

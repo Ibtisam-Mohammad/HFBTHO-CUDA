@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-991",
+  "title": "Localize HFB885 small-D1S no-Coulomb strict-row split to near-floor xmix control",
+  "date_utc": "2026-05-19T06:25:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "classification": "blocker-localization-not-promotion",
+  "build_freshness": {
+    "command": "/usr/bin/time -v make -C code/src gpu -B",
+    "status": "passed",
+    "wall": "1:32.10",
+    "max_rss_kb": 693876,
+    "note": "Tracked executable was rebuilt for these runs; it must be restored before commit."
+  },
+  "runs": {
+    "default_fixed_point_input_1_35": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe code/src/hfbtho_gpu --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --output-root audit_runs/hfb991_default_fixed_txn_0135 --timeout-sec 300 --sample-interval 0.5 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=35 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=35",
+      "output_root": "audit_runs/hfb991_default_fixed_txn_0135",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.5,
+      "wall": "0:13.00",
+      "max_rss_kb": 368568,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.816
+    },
+    "hfb885_fixed_point_input_1_35": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe code/src/hfbtho_gpu --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --output-root audit_runs/hfb991_hfb885_fixed_txn_0135 --timeout-sec 300 --sample-interval 0.5 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=1 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=35 --env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=1 --env HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=35",
+      "output_root": "audit_runs/hfb991_hfb885_fixed_txn_0135",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.5,
+      "wall": "0:13.37",
+      "max_rss_kb": 368144,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.083
+    },
+    "default_hfb355_xmix_30_36": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe code/src/hfbtho_gpu --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --output-root audit_runs/hfb991_default_hfb355_3036 --timeout-sec 300 --sample-interval 0.5 --env HFBTHO_HFB355_DECISION_TRACE=1 --env HFBTHO_HFB355_DECISION_TRACE_START=30 --env HFBTHO_HFB355_DECISION_TRACE_END=36",
+      "output_root": "audit_runs/hfb991_default_hfb355_3036",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.5,
+      "wall": "0:11.18",
+      "max_rss_kb": 368448,
+      "energy": -542.724908,
+      "rows": "62/62",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    },
+    "hfb885_hfb355_xmix_30_36": {
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe code/src/hfbtho_gpu --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --output-root audit_runs/hfb991_hfb885_hfb355_3036 --timeout-sec 300 --sample-interval 0.5 --env HFBTHO_HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD=1 --env HFBTHO_HFB355_DECISION_TRACE=1 --env HFBTHO_HFB355_DECISION_TRACE_START=30 --env HFBTHO_HFB355_DECISION_TRACE_END=36",
+      "output_root": "audit_runs/hfb991_hfb885_hfb355_3036",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.7,
+      "wall": "0:12.34",
+      "max_rss_kb": 368424,
+      "energy": -542.724908,
+      "rows": "64/62",
+      "h2d_mib": 0.058,
+      "d2h_mib": 0.072
+    }
+  },
+  "trace_findings": {
+    "fixed_point_input_window": {
+      "first_numeric_difference_gt_1e_minus_13": {
+        "iteration": 3,
+        "interpretation": "The all-device HFB885 path diverges from the default CPU-field-authoritative path at roundoff scale early, but the main descent trajectory remains physically identical."
+      },
+      "main_descent": "Iterations 1-33 have the same inner counts and xmix decisions; si differences remain small relative to the residual scale until the near-floor tail.",
+      "first_visible_control_policy_split": {
+        "iteration": 34,
+        "default": {
+          "si": "3.3435874513543240e-08",
+          "decision": "reset",
+          "xmix_after": 0.20
+        },
+        "hfb885": {
+          "si": "2.4385990116115863e-08",
+          "decision": "increase",
+          "xmix_after": 0.242
+        }
+      },
+      "next_iteration_confirmation": {
+        "iteration": 35,
+        "default": {
+          "si": "2.7394762014409935e-08",
+          "decision": "increase",
+          "xmix_after": 0.22
+        },
+        "hfb885": {
+          "si": "3.2967108154480229e-08",
+          "decision": "reset",
+          "xmix_after": 0.20
+        }
+      }
+    },
+    "performance_residency_tradeoff": {
+      "default_transfers": "H2D/D2H about 0.790/0.805 MiB, strict rows 62/62.",
+      "hfb885_transfers": "H2D/D2H about 0.058/0.072-0.083 MiB, final energy unchanged, but strict rows 64/62.",
+      "interpretation": "HFB885 removes the dominant density/local-field transfer boundary, but the accumulated near-floor residual differences change the original host xmix branch decisions. This is the first publication blocker for full small-D1S no-Coulomb residency."
+    }
+  },
+  "error_scan": {
+    "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER Error|SIGSEGV|GPU_ERROR|GPU_WARN|illegal memory|STOP:\" audit_runs/hfb991_default_fixed_txn_0135 audit_runs/hfb991_hfb885_fixed_txn_0135 audit_runs/hfb991_default_hfb355_3036 audit_runs/hfb991_hfb885_hfb355_3036 -S",
+    "status": "no_matches"
+  },
+  "physics_assessment": {
+    "not_supported": [
+      "Promoting HFB885 as source default under strict-row publication policy.",
+      "Repeating local D1S no-Coulomb field formula rewrites as the next main task.",
+      "Treating HFB885 transfer reduction as publication-grade residency without an explicit row-tail policy change."
+    ],
+    "supported": [
+      "The accepted default remains row-clean and publication-safe because it keeps CPU-field authority until the residual tail.",
+      "The full-resident HFB885 path is physically converged in final energy for this case, but changes near-floor fixed-point control.",
+      "The next source-level repair must either reproduce the CPU-field-authoritative residual trajectory exactly or explicitly change project policy for near-threshold-tail row equivalence."
+    ]
+  },
+  "next_hypotheses": [
+    {
+      "hypothesis": "A bitwise-equivalent device implementation of the CPU local-field transaction may remove the iteration-34 xmix split while preserving the transfer win.",
+      "difficulty": "high",
+      "risk": "Prior same-input field parity and no-FMA probes indicate this is not a simple formula or compiler-FMA issue."
+    },
+    {
+      "hypothesis": "A controlled publication policy accepting near-threshold-tail row equivalence could allow HFB885-like residency after repeatability and broader-nucleus gates.",
+      "difficulty": "medium",
+      "risk": "This is a governance/physics-validation choice, not a pure porting fix."
+    },
+    {
+      "hypothesis": "The strict-row route can only keep the current CPU-authoritative field boundary until the accepted iteration-31 residual tail, so further speed work should move to other exact-preserving bottlenecks unless strict-row policy changes.",
+      "difficulty": "low",
+      "risk": "This does not achieve full small-D1S no-Coulomb residency."
+    }
+  ]
+}
