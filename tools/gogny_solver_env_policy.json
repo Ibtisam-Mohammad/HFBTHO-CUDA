@@ -81,6 +81,11 @@
       "note": "Opt-out for topology-gated small-D1S icou=2 HFBdiag persistent submit pool default."
     },
     {
+      "pattern": "^HFBTHO_HFB990_HFBDIAG_DEFER_INFO_DISABLE$",
+      "status": "production-or-runner-mode",
+      "note": "Opt-out for HFB-990 pooled metadata-batch HFBdiag deferred cuSolver devInfo summary; restores immediate per-block info D2H checking."
+    },
+    {
       "pattern": "^HFBTHO_HFB972_GOGNY_PHASE_PIPELINE$",
       "status": "validation-opt-in",
       "note": "Explicit override for the HFB-972 Gogny phase pipeline; source-default is limited to the guarded large-D1S promoted field envelope."

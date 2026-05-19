@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-990",
+  "title": "Defer pooled HFBdiag cuSolver devInfo status readback",
+  "updated_utc": "2026-05-19T05:35:00Z",
+  "classification": "Accepted small synchronization cleanup for guarded pooled metadata-batch HFBdiag paths; not a full-residency solution.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Adds a guarded HFB-990 path that summarizes cuSolver devInfo on the device, copies only a three-integer status packet asynchronously on the default stream, and checks/prints any nonzero status later instead of synchronizing every pooled HFBdiag batch on the host."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Registers HFBTHO_HFB990_HFBDIAG_DEFER_INFO_DISABLE as the production/runner opt-out for restoring immediate per-block info D2H checking."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Adds static policy coverage for the HFB-990 guard, event-timing exclusion, pooled-context restriction, pinned status packet, deferred event check, and finalizer cleanup."
+    }
+  ],
+  "physics_contract": {
+    "unchanged": [
+      "HFB matrix construction",
+      "cuSolver eigensolver selection",
+      "QP metadata formulas",
+      "density normalization",
+      "Gogny finite-range fields",
+      "Coulomb handling",
+      "Broyden/fixed-point update",
+      "row policy and final observable comparison"
+    ],
+    "active_context": "Only when the already guarded HFB-983 small-D1S no-Coulomb or HFB-985 icou=2 pooled metadata-batch context is active, event-timing instrumentation is off, and HFBTHO_HFB990_HFBDIAG_DEFER_INFO_DISABLE is not set.",
+    "failure_semantics": "A nonzero cuSolver devInfo is still summarized and reported, but reporting is deferred to the next status check or HFBdiag finalization. Normal successful physics paths observe no h_info payload change."
+  },
+  "verification": {
+    "incremental_build_after_final_source_edit": {
+      "command": "/usr/bin/time -v make -C code/src all USE_GPU=1",
+      "status": "passed",
+      "wall_sec": 4.35,
+      "max_rss_kb": 199552,
+      "executable_sha256": "250a97f612b9c00dc3fb0870887463654bd07620a4da31792c1a6c0713de57d2"
+    },
+    "full_clean_gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "passed",
+      "wall_sec": 90.47,
+      "max_rss_kb": 693436,
+      "post_build_executable_sha256": "50f7a84ddb0bc82649c76e580bc548a2480817e2891916e5d35e784b15290db3"
+    },
+    "targeted_policy_tests": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb990_hfbdiag_deferred_info_is_guarded_status_only tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfbdiag_queue_all_uses_lane_events_before_info_copy -q",
+      "status": "passed",
+      "tests": 2
+    },
+    "error_scan": {
+      "command": "rg -n \"CUDA Error|fatal|NaN|CUSOLVER|SIGSEGV|STOP|GPU_ERROR|GPU_WARN\" audit_runs/hfb990_cr50_nocoul_defer_default_profile_final audit_runs/hfb990_cr50_nocoul_defer_disabled_profile_final -S",
+      "status": "no_matches"
+    }
+  },
+  "runs": [
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "profile": true,
+      "variant": "HFB-990 default active",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --output-root audit_runs/hfb990_cr50_nocoul_defer_default_profile_final --timeout-sec 300 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb990_cr50_nocoul_defer_default_profile_final/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.2,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.187790e-08,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "hfbdiag_info_copy_sec": 0.058475,
+      "hfbdiag_total_wall_sec": 4.578272,
+      "hfbdiag_driver_wall_sec": 6.065,
+      "iter_total_wall_sec": 8.640,
+      "markers": [
+        "[HFB990_HFBDIAG_DEFER_INFO] source=pooled_metadata_batch status=deferred",
+        "[HFB983_SMALL_D1S_HFBDIAG_POOL] source=small_d1s_context"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "profile": true,
+      "variant": "HFB-990 disabled control",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb884_nocoul_current_cpu_ref/cpu-gogny --output-root audit_runs/hfb990_cr50_nocoul_defer_disabled_profile_final --timeout-sec 300 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB990_HFBDIAG_DEFER_INFO_DISABLE=1",
+      "run_dir": "audit_runs/hfb990_cr50_nocoul_defer_disabled_profile_final/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.6,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 3.187790e-08,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805,
+      "hfbdiag_info_copy_sec": 0.448430,
+      "hfbdiag_total_wall_sec": 5.018753,
+      "hfbdiag_driver_wall_sec": 6.368,
+      "iter_total_wall_sec": 8.987,
+      "markers": [
+        "[HFB983_SMALL_D1S_HFBDIAG_POOL] source=small_d1s_context"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "profile": false,
+      "variant": "HFB-990 default active",
+      "run_dir": "audit_runs/hfb990_cr50_nocoul_defer_default_noprofile/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.1,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "mode": "gpu-audit",
+      "profile": false,
+      "variant": "HFB-990 disabled control",
+      "run_dir": "audit_runs/hfb990_cr50_nocoul_defer_disabled_noprofile/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.1,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "62/62",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.790,
+      "d2h_mib": 0.805
+    }
+  ],
+  "performance_assessment": {
+    "profiled_effect": "On the final profiled A/B, HFBdiag info_copy/sync_copy drops from 0.448430 s to 0.058475 s over 891 metadata batches; HFBdiag total wall drops from 5.018753 s to 4.578272 s; solver elapsed drops from 10.6 s to 10.2 s.",
+    "no_profile_effect": "The no-profile one-run A/B is neutral at 10.1 s vs 10.1 s, so this is classified as a small synchronization cleanup rather than a headline speedup.",
+    "remaining_blocker": "Dominant residency/performance boundary is unchanged: D2H densit.ro_with_norm_sums 30x/0.733 MiB and H2D state.field_arrays_d1s_compact_no_pair_vnvp_spin_device 30x/0.732 MiB."
+  },
+  "next_target": "The next real full-residency target remains the density/local-field nonlinear transaction for small D1S no-Coulomb and icou=-4 paths. HFB-990 only trims a safe HFBdiag status synchronization boundary."
+}

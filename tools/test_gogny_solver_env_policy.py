@@ -5528,6 +5528,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("valid_hfb_blocks > 1", hfbdiag)
         self.assertIn("cusolverDnDsyevd(", hfbdiag)
 
+    def test_hfb990_hfbdiag_deferred_info_is_guarded_status_only(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB990_HFBDIAG_DEFER_INFO_DISABLE")
+        }
+
+        self.assertIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("static bool hfb990_hfbdiag_defer_info_enabled(bool event_timing_enabled)", hfbdiag)
+        self.assertIn("if (event_timing_enabled) return false;", hfbdiag)
+        self.assertIn("getenv(\"HFBTHO_HFB990_HFBDIAG_DEFER_INFO_DISABLE\")", hfbdiag)
+        self.assertIn("hfb983_small_d1s_hfbdiag_pool_context || hfb985_icou2_hfbdiag_pool_context", hfbdiag)
+        self.assertIn("__global__ void k_hfbdiag_info_summary", hfbdiag)
+        self.assertIn("cudaHostAlloc((void**)&h_hfb990_deferred_info_status_host", hfbdiag)
+        self.assertIn("cudaMemcpyAsync(h_hfb990_deferred_info_status_host", hfbdiag)
+        self.assertIn("cudaEventRecord(h_hfb990_deferred_info_status_event, 0)", hfbdiag)
+        self.assertIn("hfb990_check_deferred_info_status(true)", hfbdiag)
+        self.assertIn("release_hfb990_deferred_info_status();", hfbdiag)
+        self.assertIn("CUSOLVER Error: HFB990 deferred hfbdiag metadata batch reported", hfbdiag)
+
     def test_hfb764_hfb106_force_family_density_ro_dj_mirror_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

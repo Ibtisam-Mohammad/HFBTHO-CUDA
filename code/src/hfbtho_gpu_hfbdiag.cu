@@ -121,6 +121,13 @@ static int hfb983_small_d1s_hfbdiag_pool_context = 0;
 static bool hfb985_icou2_hfbdiag_pool_disable = false;
 static bool hfb985_icou2_hfbdiag_pool_reported = false;
 static int hfb985_icou2_hfbdiag_pool_context = 0;
+static bool hfb990_hfbdiag_defer_info_env_initialized = false;
+static bool hfb990_hfbdiag_defer_info_disable = false;
+static bool hfb990_hfbdiag_defer_info_reported = false;
+static int* d_hfb990_deferred_info_status_cached = nullptr;
+static int* h_hfb990_deferred_info_status_host = nullptr;
+static cudaEvent_t h_hfb990_deferred_info_status_event = nullptr;
+static bool hfb990_deferred_info_status_pending = false;
 static bool hfb981_hfbdiag_syevdx_positive_env_initialized = false;
 static bool hfb981_hfbdiag_syevdx_positive_cached = false;
 static syevjInfo_t hfb912_syevj_params_cached = nullptr;
@@ -491,6 +498,23 @@ static bool hfb985_icou2_hfbdiag_pool_enabled_for_batch(int valid_hfb_blocks) {
         printf("[HFB985_ICOUP2_HFBDIAG_POOL] source=icou2_topology valid_hfb_blocks=%d min_blocks=%d\n",
                valid_hfb_blocks, min_blocks);
         hfb985_icou2_hfbdiag_pool_reported = true;
+    }
+    return true;
+}
+
+static bool hfb990_hfbdiag_defer_info_enabled(bool event_timing_enabled) {
+    if (event_timing_enabled) return false;
+    if (!hfb990_hfbdiag_defer_info_env_initialized) {
+        const char* disable_env = getenv("HFBTHO_HFB990_HFBDIAG_DEFER_INFO_DISABLE");
+        hfb990_hfbdiag_defer_info_disable = hfbdiag_env_truthy(disable_env);
+        hfb990_hfbdiag_defer_info_env_initialized = true;
+    }
+    if (hfb990_hfbdiag_defer_info_disable) return false;
+    if (!(hfb983_small_d1s_hfbdiag_pool_context || hfb985_icou2_hfbdiag_pool_context)) return false;
+    if (!hfb990_hfbdiag_defer_info_reported) {
+        printf("[HFB990_HFBDIAG_DEFER_INFO] source=pooled_metadata_batch status=deferred\n");
+        fflush(stdout);
+        hfb990_hfbdiag_defer_info_reported = true;
     }
     return true;
 }
@@ -1138,6 +1162,26 @@ __global__ void k_scatter_group_info(
     if (idx >= batch_count) return;
     int ib = d_group_block_index[idx];
     if (ib >= 0) d_info_batch[ib] = d_group_info[idx];
+}
+
+__global__ void k_hfbdiag_info_summary(int nb, const int* d_info_batch, int* d_status) {
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+
+    int first_ib = 0;
+    int first_code = 0;
+    int max_abs = 0;
+    for (int ib = 0; ib < nb; ++ib) {
+        int code = d_info_batch[ib];
+        int abs_code = (code < 0) ? -code : code;
+        if (abs_code > max_abs) max_abs = abs_code;
+        if (code != 0 && first_ib == 0) {
+            first_ib = ib + 1;
+            first_code = code;
+        }
+    }
+    d_status[0] = first_ib;
+    d_status[1] = first_code;
+    d_status[2] = max_abs;
 }
 
 static dim3 hfbdiag_fill_threads() {
@@ -2530,6 +2574,8 @@ __global__ void k_compute_block_overlaps(
 
 extern "C" {
 
+static void release_hfb990_deferred_info_status();
+
 void gpu_hfbdiag_set_small_d1s_pool_context(int enabled) {
     hfb983_small_d1s_hfbdiag_pool_context = (enabled != 0) ? 1 : 0;
 }
@@ -2555,6 +2601,7 @@ void gpu_build_hfb_block_from_brin(
 }
 
 void gpu_hfbdiag_scratch_finalize() {
+    release_hfb990_deferred_info_status();
     release_hfbdiag_queue_timing_event_cache();
     release_hfbdiag_lane_done_event_cache();
     if (h_hfbdiag_default_ready_event_cached != nullptr) {
@@ -3294,6 +3341,107 @@ static void set_host_infos(int nb, int* h_info, int value) {
     }
 }
 
+static bool ensure_hfb990_deferred_info_status() {
+    cudaError_t err = cudaSuccess;
+    if (d_hfb990_deferred_info_status_cached == nullptr) {
+        err = cudaMalloc((void**)&d_hfb990_deferred_info_status_cached, 3 * sizeof(int));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: HFB990 deferred hfbdiag status device allocation failed: %s\n",
+                    cudaGetErrorString(err));
+            d_hfb990_deferred_info_status_cached = nullptr;
+            return false;
+        }
+    }
+    if (h_hfb990_deferred_info_status_host == nullptr) {
+        err = cudaHostAlloc((void**)&h_hfb990_deferred_info_status_host, 3 * sizeof(int),
+                            cudaHostAllocDefault);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: HFB990 deferred hfbdiag status pinned allocation failed: %s\n",
+                    cudaGetErrorString(err));
+            h_hfb990_deferred_info_status_host = nullptr;
+            return false;
+        }
+        h_hfb990_deferred_info_status_host[0] = 0;
+        h_hfb990_deferred_info_status_host[1] = 0;
+        h_hfb990_deferred_info_status_host[2] = 0;
+    }
+    if (h_hfb990_deferred_info_status_event == nullptr) {
+        err = cudaEventCreateWithFlags(&h_hfb990_deferred_info_status_event,
+                                       cudaEventDisableTiming);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: HFB990 deferred hfbdiag status event creation failed: %s\n",
+                    cudaGetErrorString(err));
+            h_hfb990_deferred_info_status_event = nullptr;
+            return false;
+        }
+    }
+    return true;
+}
+
+static void hfb990_check_deferred_info_status(bool synchronize) {
+    if (!hfb990_deferred_info_status_pending) return;
+    if (h_hfb990_deferred_info_status_event == nullptr ||
+        h_hfb990_deferred_info_status_host == nullptr) {
+        hfb990_deferred_info_status_pending = false;
+        return;
+    }
+
+    cudaError_t err = synchronize
+        ? cudaEventSynchronize(h_hfb990_deferred_info_status_event)
+        : cudaEventQuery(h_hfb990_deferred_info_status_event);
+    if (err == cudaErrorNotReady) return;
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: HFB990 deferred hfbdiag status query failed: %s\n",
+                cudaGetErrorString(err));
+        hfb990_deferred_info_status_pending = false;
+        return;
+    }
+
+    int first_ib = h_hfb990_deferred_info_status_host[0];
+    int first_code = h_hfb990_deferred_info_status_host[1];
+    int max_abs = h_hfb990_deferred_info_status_host[2];
+    if (first_ib != 0 || first_code != 0 || max_abs != 0) {
+        fprintf(stderr,
+                "CUSOLVER Error: HFB990 deferred hfbdiag metadata batch reported first_ib=%d code=%d max_abs_info=%d\n",
+                first_ib, first_code, max_abs);
+    }
+    hfb990_deferred_info_status_pending = false;
+}
+
+static bool hfb990_enqueue_deferred_info_status(int nb) {
+    if (hfb990_deferred_info_status_pending) {
+        hfb990_check_deferred_info_status(true);
+    }
+    if (!ensure_hfb990_deferred_info_status()) return false;
+
+    k_hfbdiag_info_summary<<<1, 1, 0, 0>>>(nb, d_hfbdiag_info_batch_cached,
+                                           d_hfb990_deferred_info_status_cached);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaMemcpyAsync(h_hfb990_deferred_info_status_host,
+                               d_hfb990_deferred_info_status_cached,
+                               3 * sizeof(int), cudaMemcpyDeviceToHost, 0));
+    CHECK_CUDA(cudaEventRecord(h_hfb990_deferred_info_status_event, 0));
+    hfb990_deferred_info_status_pending = true;
+    return true;
+}
+
+static void release_hfb990_deferred_info_status() {
+    hfb990_check_deferred_info_status(true);
+    if (h_hfb990_deferred_info_status_event != nullptr) {
+        CHECK_CUDA(cudaEventDestroy(h_hfb990_deferred_info_status_event));
+        h_hfb990_deferred_info_status_event = nullptr;
+    }
+    if (d_hfb990_deferred_info_status_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfb990_deferred_info_status_cached));
+        d_hfb990_deferred_info_status_cached = nullptr;
+    }
+    if (h_hfb990_deferred_info_status_host != nullptr) {
+        CHECK_CUDA(cudaFreeHost(h_hfb990_deferred_info_status_host));
+        h_hfb990_deferred_info_status_host = nullptr;
+    }
+    hfb990_deferred_info_status_pending = false;
+}
+
 static bool hfb912_try_syevj_grouped_batch(
     int nb,
     const int* h_id,
@@ -3585,6 +3733,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     }
 
     if (nb <= 0) return;
+    hfb990_check_deferred_info_status(false);
     set_host_infos(nb, h_info, 0);
 
     int max_nhfb = 0;
@@ -3736,6 +3885,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
         const bool queue_all_blocks = hfbdiag_batch_queue_all_enabled();
         if (queue_all_blocks) {
+            const bool hfb990_defer_info =
+                hfb990_hfbdiag_defer_info_enabled(event_timing_enabled);
             if (!ensure_hfbdiag_info_batch((size_t)nb)) {
                 set_host_infos(nb, h_info, -2);
                 return;
@@ -4053,7 +4204,12 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     if (lane_max_nhfb[lane] <= 0) continue;
                     CHECK_CUDA(cudaStreamWaitEvent(0, h_hfbdiag_lane_done_events_cached[lane], 0));
                 }
-                CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
+                if (hfb990_defer_info && hfb990_enqueue_deferred_info_status(nb)) {
+                    /* Status checking is deferred onto the default stream; no
+                       host synchronization is required here. */
+                } else {
+                    CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
+                }
             } else {
                 for (int lane = 0; lane < lane_count; ++lane) {
                     CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
