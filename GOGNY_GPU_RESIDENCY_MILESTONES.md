@@ -8,7 +8,22 @@ This file is retained as the previous concise tracker. New state changes should
 be summarized in the execution roadmap and backed by `metadata/hfbNNN_*.json`
 evidence.
 
-Last updated: 2026-05-18
+Last updated: 2026-05-19
+
+Latest accepted large-D1S finite-range phase2 speedup: HFB-965 defers
+`zrho_nd/zrho_pd` loads in the term-cache phase2 kernels until the `kind == 1`
+branch. This preserves formulas, cached-term order, and atomic order; kind-2
+terms never used those direct-density components. ptxas keeps the promoted
+lane-pack kernel at `94` registers/thread with no stack or spills. Cr50
+lane-pack and scalar fallback guards both remain exact at `62/62`, but small
+cases are not speed-promoted. Sn120 source-default validation remains exact at
+`94/94`, `energy_diff=0`, final-observable diff `1.120952e-10`, sustained GPU,
+peak memory `7098 MiB`, and unchanged `H2D/D2H=0.293/0.658 MiB`. Versus
+HFB-963, elapsed improves from `181.4 s` to `178.8 s`, `gamdel_gogny` from
+`103.230 s/93x` to `100.522 s/93x`, and
+`hfb318_gogny_phase2_gamma_device` from `66.327727 s/93x` to
+`63.785344 s/93x`. Evidence:
+`metadata/hfb965_termcache_kind2_load_defer.json`.
 
 Latest accepted large-D1S ALambda residency cleanup: HFB-963 promotes the
 HFB-950 large-`kl` zero-temperature ALambda strided one-block solve by source

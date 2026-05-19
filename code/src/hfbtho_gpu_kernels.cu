@@ -3266,16 +3266,16 @@ __global__ void k_phase2_gamma_termcache(
     for (int term = term_begin; term < term_end; ++term) {
         int packed_zbase = d_term_zbase[term];
         long long zrho_idx = (long long)ig + (long long)hfb961_unpack_zbase(packed_zbase);
-        double zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
-        double zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
+        int flags = hfb961_unpack_flags(packed_zbase);
+        int kind = flags & 3;
+        int sa_eq_sb = (flags & 4) != 0;
+        double zrho_nd = 0.0;
+        double zrho_pd = 0.0;
         double zrho_ne = d_work_zrho[zrho_idx + 2 * chunk];
         double zrho_pe = d_work_zrho[zrho_idx + 3 * chunk];
         double zkap_n = d_work_zrho[zrho_idx + 4 * chunk];
         double zkap_p = d_work_zrho[zrho_idx + 5 * chunk];
 
-        int flags = hfb961_unpack_flags(packed_zbase);
-        int kind = flags & 3;
-        int sa_eq_sb = (flags & 4) != 0;
         double gamma_n_inc = 0.0;
         double gamma_p_inc = 0.0;
         double gamma_n_exc_inc = 0.0;
@@ -3284,6 +3284,8 @@ __global__ void k_phase2_gamma_termcache(
         double delta_p_inc = 0.0;
 
         if (kind == 1) {
+            zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
+            zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
             int ir_abcd = d_term_ir_abcd[term];
             int jr_abcd = d_term_jr_abcd[term];
             int ir_abdc = d_term_ir_abdc[term];
@@ -3447,16 +3449,16 @@ __global__ void k_phase2_gamma_termcache_lanepack(
     for (int term = term_begin; term < term_end; ++term) {
         int packed_zbase = d_term_zbase[term];
         long long zrho_idx = (long long)ig + (long long)hfb961_unpack_zbase(packed_zbase);
-        double zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
-        double zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
+        int flags = hfb961_unpack_flags(packed_zbase);
+        int kind = flags & 3;
+        int sa_eq_sb = (flags & 4) != 0;
+        double zrho_nd = 0.0;
+        double zrho_pd = 0.0;
         double zrho_ne = d_work_zrho[zrho_idx + 2 * chunk];
         double zrho_pe = d_work_zrho[zrho_idx + 3 * chunk];
         double zkap_n = d_work_zrho[zrho_idx + 4 * chunk];
         double zkap_p = d_work_zrho[zrho_idx + 5 * chunk];
 
-        int flags = hfb961_unpack_flags(packed_zbase);
-        int kind = flags & 3;
-        int sa_eq_sb = (flags & 4) != 0;
         double gamma_n_inc = 0.0;
         double gamma_p_inc = 0.0;
         double gamma_n_exc_inc = 0.0;
@@ -3465,6 +3467,8 @@ __global__ void k_phase2_gamma_termcache_lanepack(
         double delta_p_inc = 0.0;
 
         if (kind == 1) {
+            zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
+            zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
             int ir_abcd = d_term_ir_abcd[term];
             int jr_abcd = d_term_jr_abcd[term];
             int ir_abdc = d_term_ir_abdc[term];

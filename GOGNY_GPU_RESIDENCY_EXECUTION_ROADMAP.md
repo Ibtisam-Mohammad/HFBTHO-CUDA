@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-18 23:58 UTC
+Last updated: 2026-05-19 00:15 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -41,6 +41,28 @@ default for the guarded D1S `icou=-4` path. Cr50 now defaults to
 `1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
 HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
+
+Latest accepted large-D1S phase2 speedup: HFB-965 removes unused direct-density
+loads from kind-2 terms in the HFB-959/HFB-962 term-cache phase2 kernels.
+This is an algebraic load-elimination only: kind-2 terms use exchange density
+and pairing tensor components but not `zrho_nd/zrho_pd`, so the direct-density
+loads are now deferred until the `kind == 1` branch. Active-pair traversal,
+cached term order, radial-index lookup, atomic order, force constants, density
+sources, HFBdiag, Broyden, and final observables are unchanged.
+
+Validation: ptxas keeps the active lane-pack kernel at `94` registers/thread
+with `0` stack and `0` spills. Cr50 lane-pack opt-in remains exact at `62/62`
+with final-observable diff `0`, but is not a small-case speed claim
+(`phase2 0.695389 -> 0.698506 s`). Cr50 scalar term-cache fallback also
+remains exact at `62/62`. Sn120 promoted source-default validation remains
+exact at `94/94`, `energy_diff=0`, final-observable diff `1.120952e-10`,
+sustained GPU, peak memory `7098 MiB`, and unchanged `H2D/D2H=0.293/0.658 MiB`.
+Versus HFB-963, elapsed improves from `181.4 s` to `178.8 s`,
+`gamdel_gogny` from `103.230 s/93x` to `100.522 s/93x`,
+`hfb318_gogny_device_path` from `78.565090 s/93x` to `75.994510 s/93x`, and
+`hfb318_gogny_phase2_gamma_device` from `66.327727 s/93x` to
+`63.785344 s/93x`. Evidence:
+`metadata/hfb965_termcache_kind2_load_defer.json`.
 
 Latest accepted large-D1S ALambda residency cleanup: HFB-963 promotes the
 HFB-950 large-`kl` zero-temperature ALambda strided one-block solve by source
