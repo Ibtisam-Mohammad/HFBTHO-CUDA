@@ -81,6 +81,11 @@
       "note": "Opt-out for the HFB-972 large-D1S promoted phase pipeline; restores serial phase1/phase2 z-pair scheduling for same-source controls."
     },
     {
+      "pattern": "^HFBTHO_HFB979_GOGNY_PHASE_GRAPH$",
+      "status": "validation-opt-in",
+      "note": "Default-off CUDA graph replay probe for the accepted HFB-972 large-D1S phase pipeline; intended to reduce launch overhead while preserving the captured kernel sequence and z-pair order."
+    },
+    {
       "pattern": "^HFBTHO_HFB950_ALAMBDA_STRIDED_ONEBLOCK$",
       "status": "validation-opt-in",
       "note": "Default-off large-kl zero-temperature QP ALambda one-block striding probe; must preserve strict rows before any promotion."

@@ -5528,6 +5528,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int)", solver)
         self.assertIn("Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt)", solver)
 
+    def test_hfb979_gogny_phase_graph_is_validation_only_and_profile_safe(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB979_GOGNY_PHASE_GRAPH")}
+        self.assertEqual(statuses, {"validation-opt-in"})
+        self.assertIn("getenv(\"HFBTHO_HFB979_GOGNY_PHASE_GRAPH\")", kernels)
+        self.assertIn("hfb979_gogny_phase_graph_enabled() && !phase_timing_ready", kernels)
+        self.assertIn("cudaStreamBeginCapture(hfb972_phase1_stream, cudaStreamCaptureModeGlobal)", kernels)
+        self.assertIn("cudaGraphLaunch(hfb979_phase_graph_exec, 0)", kernels)
+        self.assertIn("free_hfb979_gogny_phase_graph();", kernels)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,120 @@
+{
+  "id": "HFB-979",
+  "title": "Classify HFB-972 Gogny phase-pipeline CUDA graph replay as non-promotable",
+  "date_utc": "2026-05-19",
+  "branch": "experimental-symphony-orchestration",
+  "classification": "retained-validation-opt-in-not-promoted",
+  "switch": "HFBTHO_HFB979_GOGNY_PHASE_GRAPH",
+  "hypothesis": "The accepted HFB-972 large-D1S no-Coulomb phase pipeline launches hundreds of z-pair phase1/phase2 operations per iteration. CUDA graph capture/replay might reduce host launch overhead while preserving the same phase1 kernels, phase2 lane-pack kernels, z-pair order, buffer reuse dependencies, and finite-range arithmetic.",
+  "source_scope": [
+    "code/src/hfbtho_gpu_kernels.cu",
+    "tools/gogny_solver_env_policy.json",
+    "tools/test_gogny_solver_env_policy.py"
+  ],
+  "physics_contract": {
+    "finite_range_formulas_changed": false,
+    "phase1_kernel_changed": false,
+    "phase2_kernel_changed": false,
+    "phase2_atomic_order_changed": false,
+    "z_pair_order_changed": false,
+    "hfbdiag_changed": false,
+    "broyden_changed": false,
+    "default_behavior_changed": false,
+    "profile_safety": "The graph probe is disabled when HFBTHO_HFB314_TIMING_PROFILE per-pair timing is active, so accepted HFB-314/HFB-972 stage profiles remain on the explicit stream/event path."
+  },
+  "implementation_summary": [
+    "Added a default-off HFBTHO_HFB979_GOGNY_PHASE_GRAPH path inside the HFB-972 phase-pipeline envelope.",
+    "The first eligible call captures the existing two-stream HFB-972 schedule and instantiates a CUDA graph; later calls replay the cached graph only if dimensions and device pointer keys match.",
+    "The graph cache is released with the HFB-972 scratch pipeline and is not source-default or campaign-emitted."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_WALL=%e MAXRSS=%M' make -C code/src USE_GPU=1 hfbtho_gpu",
+      "status": "pass",
+      "wall_seconds": 4.84,
+      "maxrss_kib": 206208
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 248
+      },
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      }
+    ],
+    "cr50_graph_guard": {
+      "command": "python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb979_cr50_phase_graph_guard_v2 --reference-root audit_runs/hfb972_cr50_phase_pipeline_guard/gpu-large-device-expect-audit/cr50_d1s_n08_nocoul --timeout-sec 300 --sample-interval 1.0 --env HFBTHO_HFB329_PHASE2_COMPACT=1 --env HFBTHO_HFB959_PHASE2_TERM_CACHE=1 --env HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK=1 --env HFBTHO_HFB972_GOGNY_PHASE_PIPELINE=1 --env HFBTHO_HFB979_GOGNY_PHASE_GRAPH=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "62/62",
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "final_observable_diff": 0.0,
+      "elapsed_seconds": 10.8,
+      "wall_seconds": 12.40,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.791,
+      "d2h_mib": 0.805,
+      "graph_markers": [
+        "[HFB979_PHASE_GRAPH_BUILD] iter=1 pairs=81 active_pairs=80",
+        "[HFB979_PHASE_GRAPH_REPLAY] iter=2 pairs=81",
+        "[HFB979_PHASE_GRAPH_REPLAY] iter=3 pairs=81",
+        "[HFB979_PHASE_GRAPH_REPLAY] iter=4 pairs=81"
+      ]
+    },
+    "sn120_graph_candidate": {
+      "command": "python3 tools/gogny_truth_set.py run --case sn120_d1s_n20_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb979_sn120_phase_graph_profile --reference-root audit_runs/hfb972_sn120_phase_pipeline_default_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul --timeout-sec 1200 --sample-interval 1.0 --env HFBTHO_HFB979_GOGNY_PHASE_GRAPH=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166933,
+      "energy_diff": 0.0,
+      "final_observable_diff": 1.243279e-09,
+      "elapsed_seconds": 161.0,
+      "wall_seconds": 150.14,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 86.6,
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.267,
+      "transfer_time_seconds": 10.813051,
+      "graph_markers": [
+        "[HFB979_PHASE_GRAPH_BUILD] iter=1 pairs=441 active_pairs=441 seconds=6.832869e-01",
+        "[HFB979_PHASE_GRAPH_REPLAY] iter=2 pairs=441 seconds=8.614091e-01",
+        "[HFB979_PHASE_GRAPH_REPLAY] iter=3 pairs=441 seconds=8.642193e-01",
+        "[HFB979_PHASE_GRAPH_REPLAY] iter=4 pairs=441 seconds=8.760672e-01"
+      ]
+    },
+    "sn120_same_source_no_graph_control": {
+      "command": "python3 tools/gogny_truth_set.py run --case sn120_d1s_n20_nocoul --mode gpu-large-device-expect-audit --output-root audit_runs/hfb979_sn120_phase_pipeline_control --reference-root audit_runs/hfb972_sn120_phase_pipeline_default_profile/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul --timeout-sec 1200 --sample-interval 1.0",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166933,
+      "energy_diff": 0.0,
+      "final_observable_diff": 6.339178e-10,
+      "elapsed_seconds": 160.4,
+      "wall_seconds": 149.06,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 88.2,
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.018,
+      "d2h_mib": 0.267,
+      "transfer_time_seconds": 10.755852
+    }
+  },
+  "decision": {
+    "strict_physics": "pass",
+    "performance": "reject",
+    "promote_default": false,
+    "reason": "CUDA graph replay preserves strict rows and final observables, but the representative Sn120 large-D1S run is slightly slower than the same-source no-graph control. The apparent HFB-314 kernel-enqueue/device-path gap is therefore not a promotable launch-overhead win under normal no-profile execution."
+  },
+  "next_recommended_work": [
+    "Do not source-default HFBTHO_HFB979_GOGNY_PHASE_GRAPH.",
+    "Do not spend more time on phase-pipeline launch replay until a profiler shows host launch is again the limiting owner outside HFB-314 timing instrumentation.",
+    "Move the next performance effort to the true remaining owners: phase2 device arithmetic/data movement, Dsyevd-preserving HFBdiag orchestration, or finite-range expectation trace/reduction work."
+  ]
+}

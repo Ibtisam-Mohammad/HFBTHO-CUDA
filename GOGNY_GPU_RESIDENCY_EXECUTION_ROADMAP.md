@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-19 02:10 UTC
+Last updated: 2026-05-19 03:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -65,6 +65,19 @@ sums increase under overlap because they are no longer exclusive critical-path
 components; use `hfb318_gogny_device_path`, `hfb314_gamdel_gogny_total_wall`,
 and total iteration wall for speed acceptance. Evidence:
 `metadata/hfb972_large_phase_pipeline_default.json`.
+
+Latest rejected large-D1S phase-orchestration probe: HFB-979 adds a
+default-off CUDA graph replay path for the accepted HFB-972 two-stream phase
+pipeline. The graph captures the same phase1 kernels, phase2 lane-pack kernels,
+z-pair order, buffer reuse dependencies, and finite-range arithmetic; it is
+disabled when HFB-314 per-pair timing is active so timing-profile evidence
+keeps the explicit stream/event schedule. Cr50 graph opt-in is exact at
+`62/62`, and Sn120 graph opt-in is exact at `94/94` with unchanged
+`H2D/D2H=0.018/0.267 MiB`. Performance rejects promotion: same-source Sn120
+graph is slightly slower than the no-graph control (`elapsed 161.0 s`, wall
+`150.14 s` versus `160.4 s`, wall `149.06 s`). Do not source-default graph
+replay; the HFB-314 enqueue/device-path gap is not a normal-run launch-overhead
+win. Evidence: `metadata/hfb979_phase_graph_replay_probe.json`.
 
 Latest accepted large-D1S direct-run promotion guard: HFB-970 removes a
 validation/performance trap in `tools/gogny_truth_set.py`. Direct one-off runs
