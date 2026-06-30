@@ -28092,6 +28092,11 @@ Contains
                                  complete_densit_gpu_deferred_norm_from_sums
     Use Iso_C_Binding, Only : C_Int
 #endif
+    ! densit_gpu_deferred_norm_pending()/complete_densit_gpu_deferred_norm_from_sums are
+    ! referenced in unguarded code, so import them in the USE_GPU=0 build too
+    ! (HFBTHO_Densit_GPU.mod is always built now).
+    Use HFBTHO_Densit_GPU, Only : densit_gpu_deferred_norm_pending, &
+                                  complete_densit_gpu_deferred_norm_from_sums
     Use HFBTHO_utilities, Only : expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
                                  expect_shadow_report_local_edf, expect_shadow_report_coulomb, &
                                  expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
@@ -28256,13 +28261,13 @@ Contains
     Character(Len=32) :: hfb106_env_value
     Character(Len=48) :: hfb106_final_rkak_label
     Character(Len=48) :: hfb106_final_rkak_source
-#ifdef USE_GPU
+    ! Declared unconditionally so the (runtime-gated, never-taken in CPU builds)
+    ! GPU expect/deferred-packet unpacking code still compiles under USE_GPU=0.
     Logical, Save :: densit_gpu_runtime_disabled = .False.
     Logical, Save :: hfb293_icou2_vc_shadow_done = .False.
     Real(C_Double) :: expect_basic_deferred_packet(14)
     Real(C_Double) :: expect_fused_deferred_packet(37 + 2*(lambdaMax+1))
     Integer(C_Int) :: density_norm_deferred_status
-#endif
 
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
@@ -29352,6 +29357,12 @@ Contains
                densit_gpu_deferred_norm_pending() .And. expect_local_pairing_zero .And. &
                (.Not. expect_local_edf_zero) .And. (.Not. expect_ro_scalar_skip) .And. &
                (lambdaMax >= 0) .And. (lambdaMax <= 8)
+#ifndef USE_GPU
+          ! CPU-only build: no real GPU expect kernels are linked (only no-op stubs),
+          ! so never enter the device expect-fusion dispatch -- use the host expect path.
+          expect_fused_deferred_active = .False.
+          expect_fused_reductions_active = .False.
+#endif
           trace_tail_mode = 0_C_Int
           trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)
           trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)

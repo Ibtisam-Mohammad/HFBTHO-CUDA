@@ -531,6 +531,17 @@ Contains
     End If
 
 #if(USE_GPU==1)
+    ! Auto-route <Jx^2> to the validated device reduction when rk/ak are device-resident
+    ! (large-D1S residency): the host rk/ak arrays are stale there, so the host path would
+    ! read zeros (gives <Jx^2>=0). Validated identical to the host result on small D1S;
+    ! fixes the Sn120 N20 jx2_rho/jx2_kappa=0 regression. Non-resident (CPU/Skyrme) cases
+    ! are unaffected because gpu_state_rkak_is_ready() is .False. there.
+    If(gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+         C_Associated(Main_State%d_ak)) Then
+       j_device_rkak = .True.
+       j_from_rkak = .True.
+    End If
+
     If(switch_on_temperature .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &

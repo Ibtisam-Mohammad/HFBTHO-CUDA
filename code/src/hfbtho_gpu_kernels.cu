@@ -4268,7 +4268,12 @@ static int hfb959_large_phase2_term_cache_enabled() {
         int field_requested = (field_env != NULL && field_env[0] != '\0' && field_env[0] != '0');
         int promoted_requested = (promoted_env != NULL && promoted_env[0] != '\0' && promoted_env[0] != '0');
         int disabled = (disable_env != NULL && disable_env[0] != '\0' && disable_env[0] != '0');
-        hfb959_large_phase2_term_cache_env_enabled = field_requested && promoted_requested && !disabled;
+        (void)field_requested; (void)promoted_requested;
+        /* Default ON for the large no-Coulomb D1S path (the dispatch already guards
+           nzx>12 && icou==0 && n_coul==0; ensure_gogny_phase2_term_cache falls back to
+           the plain kernel if it cannot build). Measured 2.2x speedup on Sn120 N20 with
+           bit-identical energy/parity on RTX 3060 (sm_86). Opt-out via _DISABLE. */
+        hfb959_large_phase2_term_cache_env_enabled = !disabled;
         hfb959_large_phase2_term_cache_env_initialized = 1;
     }
     return hfb959_large_phase2_term_cache_env_enabled;
@@ -4291,7 +4296,11 @@ static int hfb962_large_phase2_termcache_lanepack_enabled() {
         int field_requested = (field_env != NULL && field_env[0] != '\0' && field_env[0] != '0');
         int promoted_requested = (promoted_env != NULL && promoted_env[0] != '\0' && promoted_env[0] != '0');
         int disabled = (disable_env != NULL && disable_env[0] != '\0' && disable_env[0] != '0');
-        hfb962_large_phase2_termcache_lanepack_env_enabled = field_requested && promoted_requested && !disabled;
+        (void)field_requested; (void)promoted_requested;
+        /* Default ON for the large no-Coulomb D1S path (paired with hfb959 term cache;
+           dispatch guards nzx>12 && icou==0). 2.2x speedup on Sn120 N20, parity-clean,
+           RTX 3060. Opt-out via _DISABLE. */
+        hfb962_large_phase2_termcache_lanepack_env_enabled = !disabled;
         hfb962_large_phase2_termcache_lanepack_env_initialized = 1;
     }
     return hfb962_large_phase2_termcache_lanepack_env_enabled;
@@ -4360,7 +4369,11 @@ static int hfb943_large_phase2_compact_enabled() {
         int field_requested = (field_env != NULL && field_env[0] != '\0' && field_env[0] != '0');
         int promoted_requested = (promoted_env != NULL && promoted_env[0] != '\0' && promoted_env[0] != '0');
         int disabled = (disable_env != NULL && disable_env[0] != '\0' && disable_env[0] != '0');
-        hfb943_large_phase2_compact_env_enabled = field_requested && promoted_requested && !disabled;
+        (void)field_requested; (void)promoted_requested;
+        /* Default ON for large no-Coulomb D1S (prerequisite for the term-cache+lane-pack
+           path; dispatch guards nzx>12 && icou==0 && n_coul==0). Part of the 2.2x Sn120
+           speedup on RTX 3060, parity-clean. Opt-out via _DISABLE. */
+        hfb943_large_phase2_compact_env_enabled = !disabled;
         hfb943_large_phase2_compact_env_initialized = 1;
     }
     return hfb943_large_phase2_compact_env_enabled;

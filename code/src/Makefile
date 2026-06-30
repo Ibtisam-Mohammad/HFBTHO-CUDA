@@ -29,7 +29,12 @@ else
 endif
 
 NVC = nvcc
-CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC -Xcompiler -pthread
+# GPU compute capability. 86 = RTX 3060 (Ampere, this machine). Build native SASS
+# for the target plus matching PTX for forward-compat JIT. Override for other cards,
+# e.g. `make gpu GPU_ARCH=70` (V100) or a list via CUDA_GENCODE=...
+GPU_ARCH ?= 86
+CUDA_GENCODE ?= -gencode arch=compute_$(GPU_ARCH),code=sm_$(GPU_ARCH) -gencode arch=compute_$(GPU_ARCH),code=compute_$(GPU_ARCH)
+CUDA_FLAGS = -O3 -c $(CUDA_GENCODE) -Xcompiler -fPIC -Xcompiler -pthread
 
 # Object files
 HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o hfbtho_gpu_field.o hfbtho_gpu_pack_skyrme.o hfbtho_gpu_reductions.o hfbtho_gpu_broyden_bridge.o hfbtho_gpu_hfbdiag.o
@@ -38,6 +43,7 @@ HFBTHO_GPU_BRIDGE_OBJ         = hfbtho_gpu_bridge.o
 HFBTHO_GPU_STATE_OBJ          = hfbtho_gpu_state.o
 HFBTHO_DENSIT_TESTING_OBJ     = hfbtho_densit_testing.o
 HFBTHO_DENSIT_GPU_OBJ         = hfbtho_densit_gpu.o
+HFBTHO_GPU_CPU_STUB_OBJ       = hfbtho_gpu_cpu_stub.o
 
 HFBTHO_VERSION_OBJ            = hfbtho_version.o
 HFBTHO_UTILITIES_OBJ          = hfbtho_utilities.o
@@ -107,23 +113,13 @@ HFBTHO_UNEDF_DEPS = $(HFBTHO_UTILITIES_OBJ)
 HFBTHO_VARIABLES_DEPS = $(HFBTHO_UNEDF_OBJ) $(HFBTHO_VERSION_OBJ)
 HFBTHO_MATH_DEPS = $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ)
 HFBTHO_GAUSS_DEPS = $(HFBTHO_MATH_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ)
-ifeq ($(USE_GPU), 1)
-  HFBTHO_CANONICAL_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ)
-else
-  HFBTHO_CANONICAL_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ)
-endif
+# GPU bridge/state .mod are Used (unguarded) by these modules in BOTH builds now,
+# so they are always dependencies regardless of USE_GPU.
+HFBTHO_CANONICAL_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ)
 HFBTHO_STORAGE_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_UNEDF_OBJ) $(HFBTHO_VARIABLES_OBJ)
-ifeq ($(USE_GPU), 1)
-  HFBTHO_GOGNY_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UNEDF_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ)
-else
-  HFBTHO_GOGNY_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UNEDF_OBJ) $(HFBTHO_UTILITIES_OBJ)
-endif
+HFBTHO_GOGNY_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UNEDF_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ)
 HFBTHO_LOCALIZATION_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ)
-ifeq ($(USE_GPU), 1)
-  HFBTHO_MULTIPOLE_MOMENTS_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_MATH_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ)
-else
-  HFBTHO_MULTIPOLE_MOMENTS_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_MATH_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ)
-endif
+HFBTHO_MULTIPOLE_MOMENTS_DEPS = $(HFBTHO_GAUSS_OBJ) $(HFBTHO_MATH_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ)
 HFBTHO_LIPKIN_DEPS = $(HFBTHO_CANONICAL_OBJ) $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UNEDF_OBJ) $(HFBTHO_UTILITIES_OBJ)
 HFBTHO_LARGE_SCALE_DEPS = $(HFBTHO_LIPKIN_OBJ) $(HFBTHO_MULTIPOLE_MOMENTS_OBJ) $(HFBTHO_GAUSS_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UTILITIES_OBJ)
 ifeq ($(READ_FUNCTIONAL), 1)
@@ -159,9 +155,18 @@ HFBTHO_DENSIT_TESTING_DEPS = $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_UTILITIES_OBJ) $(
 HFBTHO_DENSIT_GPU_DEPS = $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_GAUSS_OBJ)
 HFBTHO_GPU_STATE_DEPS = $(HFBTHO_GPU_BRIDGE_OBJ)
 
+# bridge/state/densit_gpu modules are required in BOTH builds (their .mod are Used,
+# now unguarded, by solver/gogny/canonical/multipole). For USE_GPU=1 the real CUDA
+# objects define the gpu_* symbols; for USE_GPU=0 a no-op C stub (hfbtho_gpu_cpu_stub.c)
+# satisfies the linker -- those symbols are never executed since all gpu_* call sites
+# are #if(USE_GPU)-stripped.
+HFBTHO_ALL_DEPS    += $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ) $(HFBTHO_DENSIT_GPU_OBJ)
+HFBTHO_SOLVER_DEPS += $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ) $(HFBTHO_DENSIT_GPU_OBJ)
 ifeq ($(USE_GPU), 1)
-  HFBTHO_ALL_DEPS += $(HFBTHO_GPU_KERNELS_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ) $(HFBTHO_GPU_SOLVER_OBJ) $(HFBTHO_DENSIT_TESTING_OBJ) $(HFBTHO_DENSIT_GPU_OBJ)
-  HFBTHO_SOLVER_DEPS += $(HFBTHO_DENSIT_TESTING_OBJ) $(HFBTHO_DENSIT_GPU_OBJ)
+  HFBTHO_ALL_DEPS    += $(HFBTHO_GPU_KERNELS_OBJ) $(HFBTHO_GPU_SOLVER_OBJ) $(HFBTHO_DENSIT_TESTING_OBJ)
+  HFBTHO_SOLVER_DEPS += $(HFBTHO_DENSIT_TESTING_OBJ)
+else
+  HFBTHO_ALL_DEPS    += $(HFBTHO_GPU_CPU_STUB_OBJ)
 endif
 
 # ============================== RULES ===============================
@@ -220,6 +225,15 @@ ifeq ($(VERBOSE),1)
 else
 	@echo "Compiling  \"$@\"..."
 	@$(FORTRAN_MPI) -c $< $(FFLAGS) $(FORMAT_F90) $(OPTIONS)
+endif
+
+# CPU-build stub: no-op extern-C definitions of the GPU bridge symbols (USE_GPU=0 only)
+hfbtho_gpu_cpu_stub.o: hfbtho_gpu_cpu_stub.c
+ifeq ($(VERBOSE),1)
+	cc -c -O2 -fPIC $< -o $@
+else
+	@echo "Compiling  \"$@\"..."
+	@cc -c -O2 -fPIC $< -o $@
 endif
 
 # HFBTHO: executable
