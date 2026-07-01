@@ -58,3 +58,29 @@ Deferred (deep, low ROI vs GPU-speed goal). GPU path + golden unaffected.
 - Phase 3.1 DONE: pipeline (HFB972) determinism-validated (3x Sn120 identical, parity 2.435e-2),
   promoted default. Rebuilt+validated: small 9.4s exact, Pb208 1.5e-10, Sn120 332s->155.6s (2.13x).
   Kept debug-only HFBTHO_DEBUG_GOGNY_SUMS block in gamdel_gogny (env-gated, for future CPU-bug localization).
+- Phase 3.2 in progress: benchmarking hfbdiag batch/queue variants on large.
+- Phase 4e ASSESSED (tractable): opt-in HFBTHO_GOGNY_GPU_CONSTRAINED=1 exists (gogny.f90:489-497).
+  Physics: Gogny finite-range field is constraint-independent; constraint enters via s.p. Lagrange
+  term (field()) + brout tail (gpu_append_constraints_to_brout, already on device). PLAN: test on
+  Dy152 (golden 009) vs golden; if energy matches -> promote allow_gpu_constrained default + validate.
+
+## Phase 4e OUTCOME (constraints on GPU) — deferred
+Added opt-in HFBTHO_GOGNY_GPU_CONSTRAINED to lift the numberCons>0 gate. Dy152 with opt-in ON
+CRASHES: "CUDA Error at hfbtho_gpu_kernels.cu:317 - illegal memory access" (~1s). => the resident
+GPU Gogny field path needs device-array setup for the constrained/deformed case; a gate-lift alone
+is insufficient. Default (opt-in OFF) unchanged: Dy152 exact (-1816.287881). REVERTED the opt-in
+(kept tree clean). Future: fix the device allocation at kernels.cu:317 for numberCons>0, validate vs golden 009.
+
+## ENV NOTE — GPU contention observed
+A parallel process from another session (/tmp/.../9712d4d8-.../scratchpad/p32.sh -> hfbtho_gpu at
+93% GPU) was contending, inflating wall times (e.g. Sn120 580s vs the true uncontended 156s).
+Energies/parity are unaffected (correctness validated). Real timings are from uncontended runs.
+Not killed (may be the operator's parallel work). Further perf MEASUREMENT is unreliable while it runs.
+
+## FINAL STATE (this session)
+- Phase 1 COMPLETE: sm_86 build, <Jx^2> fix, 2.12x large-case speedup (lane-pack+pipeline).
+  16-case golden regression: 11 EXACT (0 regressions), Sn120 156s, Pb208 1.4e-10, Dy152 exact.
+- Phase 2 localized (CPU finite-range contraction bug) + debug tool; DEFERRED (deep).
+- Phase 3 speed DONE; variants assessed (hfbdiag already tuned).
+- Phase 4 plan written; 4e attempted (crashes, deferred); other axes oracle-blocked or multi-day.
+- Commits on branch phase1-rtx3060-sm86-gogny-speedup: d47680a, 625e201, aafcbc9, 2819a26 (+final binary).
