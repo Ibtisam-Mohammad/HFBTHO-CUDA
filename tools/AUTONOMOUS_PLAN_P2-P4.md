@@ -107,3 +107,22 @@ now dumps CPU_* and GPU_* field sums for A/B. Once CPU correct -> unblocks Phase
 
 ## NET: GPU speed goal delivered (large D1S 2.13x, all D1S golden cases correct). Coverage expansion (Phase 4)
 ## blocked by the CPU-oracle (Phase 2 deep bug) + constrained-basis CUDA OOB. Both precisely localized for pickup.
+
+## PHASE 2 REFINED LOCALIZATION (session 3 — deeper)
+- VERIFIED: phase2 field-contraction mixing formulas are IDENTICAL CPU vs GPU (the correct kernel):
+  gamma_n_dir/exc, delta_n_dir use the same W/B/H/M combos (WBMH,WB,WH,MHWB,MH,MB,WHBM; HMW=H-W).
+  CPU gogny.f90:1392-1420  ==  GPU k_phase2_gamma kernels.cu:2985-3093. So phase2 math is NOT the bug.
+- THEREFORE (GPU produces correct field from zrho/zkap via these same formulas): the CPU error is upstream
+  in PHASE1 z-contraction (gogny.f90:1257-1262):
+     Zrho_n_dir += VzGogny(iz_abcd)*rho_n ; Zrho_n_exc += VzGogny(iz_abdc)*rho_n ; Zkap_n_dir += VzGogny(iz_acbd)*kap_n
+  Direct/exchange/pairing use DIFFERENT z-indices (iz_abcd/iz_abdc/iz_acbd via zindex()), matching the
+  per-channel fingerprint (dir 0.67x, exc 0.28x, delta 11.6x). Suspects: (a) iz_* index mapping for
+  exc/pairing, (b) the rho_n/kap_n z-density inputs, (c) phase2 VrGogny index/spin mapping (ir/jr_abcd),
+  (d) GOGNY_SYMMETRIES==1 symmetry-completion factor. Plus a SEPARATE uninitialized read (nondeterminism;
+  -finit-local-zero makes it deterministic-but-still-wrong).
+- FIX PATH (needs physics validation, do NOT guess): compare CPU phase1 (1184-1262) + rho_n/kap_n build
+  vs GPU k_phase1_zrho term-by-term; OR add Sum(Zrho_n_dir/exc)+Sum(Zkap_n) CPU dump vs a GPU d_work_zrho
+  dump (layout: zrho_nd=[+0*chunk], pd=[+1], ne=[+2], pe=[+3], zkap_n=[+4], zkap_p=[+5]) at iter-1.
+  Or run HFBTHO_GOGNY_GPU_SHADOW=1 (existing CPU-vs-GPU field shadow reporter, gogny.f90:1857) to A/B.
+- STATUS: localization is the safe deliverable; code-fix deferred to a validated session. GPU speed goal
+  (2.12x, all D1S golden cases correct) remains delivered + committed.
