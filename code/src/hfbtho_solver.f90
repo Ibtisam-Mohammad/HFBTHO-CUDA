@@ -28800,6 +28800,18 @@ Contains
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb885_small_nocoul_full_device_density_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb769_force_family_mirror_none_active
+#ifndef USE_GPU
+    ! CPU-only build: the GPU expect kernels are no-op stubs, so the device expect
+    ! outputs (expect_basic_gpu/expect_local_edf_gpu/expect_pairing_gpu/...) are zero
+    ! and the device densit host-mirror dispatch (28952) would select a partial mode.
+    ! The finite-range (.Or.) terms above still flip this .True. because they do not
+    ! test USE_GPU, which routes the CPU binary into the device expect branch (29302)
+    ! and reads zero kinetic/volume/surface/spin-orbit energies. Force the host expect
+    ! + full-density path so those local energies are actually computed on the CPU.
+    gpu_expect_takeover_active = .False.
+    large_gogny_expect_takeover_active = .False.
+    small_gogny_expect_takeover_active = .False.
+#endif
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
     large_gogny_expect_takeover_active = large_gogny_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
