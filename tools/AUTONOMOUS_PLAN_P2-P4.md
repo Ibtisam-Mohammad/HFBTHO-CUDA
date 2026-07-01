@@ -84,3 +84,26 @@ Not killed (may be the operator's parallel work). Further perf MEASUREMENT is un
 - Phase 3 speed DONE; variants assessed (hfbdiag already tuned).
 - Phase 4 plan written; 4e attempted (crashes, deferred); other axes oracle-blocked or multi-day.
 - Commits on branch phase1-rtx3060-sm86-gogny-speedup: d47680a, 625e201, aafcbc9, 2819a26 (+final binary).
+
+## OVERNIGHT RESULTS SUMMARY (autonomous)
+- Phase 3.1 DONE+committed (53c176a): pipeline (HFB972) default -> Sn120 332s->155.6s (2.13x). Small/Pb208 unaffected.
+- Phase 3.2 DONE: hfbdiag queue variants SLOWER (queue_all 291s, queue_balance 500s) -> default optimal, no change.
+- Phase 3.3-3.6: low-value, skipped (small is launch-bound; audit-fault is debug-only; 2.1e-5 parity negligible).
+- Phase 4e ATTEMPTED: constrained-GPU opt-in (HFBTHO_GOGNY_GPU_CONSTRAINED=1) CRASHES on deformed Dy152
+  (CUDA illegal memory access; sticky error surfaces at kernels.cu:317 D2H -> real OOB is in a prior kernel
+  on the deformed basis). Default-off (safe). Dy152 correct on CPU (25s, matches golden). Needs compute-sanitizer
+  to localize the deformed-basis OOB. DEFERRED.
+- Phase 4a/4b(-5,-1,-2,-3)/4d: BLOCKED - no golden reference AND CPU oracle broken (Phase 2) => cannot validate. Deferred.
+- Phase 4f/4g (projection speedup / blocking): hard, low GPU-speed value, not attempted.
+
+## PHASE 2 PRECISE LOCALIZATION (for morning fix)
+CPU gamdel_gogny #else finite-range field is wrong from ITER 1 (same initial density as GPU):
+  GAMMA_DIR CPU/GPU = -14732.6 / -21901.4 (0.67x);  GAMMA_EXC = 388.9 / 1378.7 (0.28x);  DELTA_DIR = -1016.1 / -87.2 (11.6x).
+Different factors per channel => structural mis-distribution across direct/exchange/pairing in the CPU contraction
+loop (hfbtho_gogny.f90 ~1157-1690, the #else after `goto 9999`), NOT a global scale. GPU field is validated-correct.
+FIX PATH: diff the CPU contraction loop vs the initial commit (find the port regression), or vs the k_phase2_gamma
+CUDA logic; check Wg/Bg/Hg/Mg mixing coeff usage and rk-vs-ak density in each channel. Instrument: HFBTHO_DEBUG_GOGNY_SUMS
+now dumps CPU_* and GPU_* field sums for A/B. Once CPU correct -> unblocks Phase 4a/4b/4d validation.
+
+## NET: GPU speed goal delivered (large D1S 2.13x, all D1S golden cases correct). Coverage expansion (Phase 4)
+## blocked by the CPU-oracle (Phase 2 deep bug) + constrained-basis CUDA OOB. Both precisely localized for pickup.

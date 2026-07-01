@@ -1872,6 +1872,19 @@ Contains
 
 9999 Continue
 
+    ! Debug-only (HFBTHO_DEBUG_GOGNY_SUMS): CPU-path Gogny field sums, for localizing the
+    ! deferred CPU finite-range bug vs the validated device field (GPU_* dump above). Only
+    ! fires on the host/CPU path (device-authoritative path already dumped GPU_* sums).
+    If(debug_gogny_sums .And. (.Not. gogny_fields_device_authoritative)) Then
+       Write(*,'(A,ES22.14)') "CPU_GAMMA_DIR =", Sum(gamma_g_dir)
+       Write(*,'(A,ES22.14)') "CPU_GAMMA_EXC =", Sum(gamma_g_exc)
+       Write(*,'(A,ES22.14)') "CPU_DELTA_DIR =", Sum(delta_g_dir)
+       Write(*,'(A,ES22.14)') "CPU_COUL_DIR  =", Sum(coulf_g_dir)
+       Write(*,'(A,ES22.14)') "CPU_COUL_EXC  =", Sum(coulf_g_exc)
+       Write(*,'(A,ES22.14)') "CPU_COUL_D_DIR=", Sum(coulf_d_dir)
+       Call Flush(6)
+    End If
+
   End Subroutine gamdel_gogny
   !======================================================================
   !> HFB-101 debug-only trace for finite-range device accumulation over the
