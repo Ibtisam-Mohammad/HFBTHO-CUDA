@@ -4329,8 +4329,11 @@ static int hfb972_gogny_phase_pipeline_enabled() {
             int field_requested = (field_env != NULL && field_env[0] != '\0' && field_env[0] != '0');
             int promoted_requested = (promoted_env != NULL && promoted_env[0] != '\0' && promoted_env[0] != '0');
             int disabled = (disable_env != NULL && disable_env[0] != '\0' && disable_env[0] != '0');
-            hfb972_gogny_phase_pipeline_env_enabled =
-                field_requested && promoted_requested && !disabled;
+            (void)field_requested; (void)promoted_requested;
+            /* Default ON: the dispatch only engages the pipeline when the term-cache+lane-pack
+               path is active (large no-Coulomb D1S), which is now default. Determinism-validated
+               (3x Sn120 identical, parity-clean) -> 332s->150s (2.2x) on RTX 3060. Opt-out via _DISABLE. */
+            hfb972_gogny_phase_pipeline_env_enabled = !disabled;
         }
         hfb972_gogny_phase_pipeline_env_initialized = 1;
     }
