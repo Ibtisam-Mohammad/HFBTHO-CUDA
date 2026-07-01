@@ -1011,6 +1011,23 @@ Contains
                  Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
                  Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_launch', Int(gpu_stage_ierr, ipr))
               End If
+              If(debug_gogny_sums) Then
+                 ! Debug-only (HFBTHO_DEBUG_GOGNY_SUMS): pull the device Gogny fields to host and
+                 ! print sums matching the CPU labels, to localize the CPU-path finite-range bug.
+                 Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir,1),C_Int),Int(Size(gamma_g_dir,2),C_Int),d_gamma_g_dir,gamma_g_dir)
+                 Call gpu_get_matrix_d2h(Int(Size(gamma_g_exc,1),C_Int),Int(Size(gamma_g_exc,2),C_Int),d_gamma_g_exc,gamma_g_exc)
+                 Call gpu_get_matrix_d2h(Int(Size(delta_g_dir,1),C_Int),Int(Size(delta_g_dir,2),C_Int),d_delta_g_dir,delta_g_dir)
+                 Call gpu_get_matrix_d2h(Int(Size(coulf_g_dir,1),C_Int),Int(Size(coulf_g_dir,2),C_Int),d_coulf_g_dir,coulf_g_dir)
+                 Call gpu_get_matrix_d2h(Int(Size(coulf_g_exc,1),C_Int),Int(Size(coulf_g_exc,2),C_Int),d_coulf_g_exc,coulf_g_exc)
+                 Call gpu_get_matrix_d2h(Int(Size(coulf_d_dir,1),C_Int),Int(Size(coulf_d_dir,2),C_Int),d_coulf_d_dir,coulf_d_dir)
+                 Write(*,'(A,ES22.14)') "GPU_GAMMA_DIR =", Sum(gamma_g_dir)
+                 Write(*,'(A,ES22.14)') "GPU_GAMMA_EXC =", Sum(gamma_g_exc)
+                 Write(*,'(A,ES22.14)') "GPU_DELTA_DIR =", Sum(delta_g_dir)
+                 Write(*,'(A,ES22.14)') "GPU_COUL_DIR  =", Sum(coulf_g_dir)
+                 Write(*,'(A,ES22.14)') "GPU_COUL_EXC  =", Sum(coulf_g_exc)
+                 Write(*,'(A,ES22.14)') "GPU_COUL_D_DIR=", Sum(coulf_d_dir)
+                 Call Flush(6)
+              End If
             End Block
          End Block
        End Block

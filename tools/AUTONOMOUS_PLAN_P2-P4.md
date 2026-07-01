@@ -46,3 +46,12 @@ correct at all times (re-run the 3 GPU cases 005/012/014 after any GPU-path chan
   to all observables via self-consistency. Deep, pre-existing (only-GPU-run for Gogny during port).
 - DECISION: deferred. Not the GPU-speed goal; golden validates the key Gogny D1S cases. Pivot to Phase 3.
   Future fix path: dump CPU gamdel_gogny finite-range field vs the validated GPU field to localize.
+
+## Phase 2 localization (deeper, still deferred)
+Added a debug-gated GPU field-sum print (HFBTHO_DEBUG_GOGNY_SUMS) in gamdel_gogny GPU branch
+mirroring the existing CPU one. Iter-1 Cr50 field sums, GPU(correct) vs CPU(buggy):
+  GAMMA_DIR -21901 vs -14733 (x0.67), GAMMA_EXC +1379 vs +389 (x0.28), DELTA_DIR -87.2 vs -1016 (x11.6).
+All 3 finite-range fields wrong by DIFFERENT factors (inputs are correct: Skyrme validates
+CPU hfbdiag/densit). => real defect in the CPU finite-range contraction (gogny.f90:1135-1685),
+NOT a single sign/factor. Future fix: diff the CPU contraction against GPU k_phase2_gamma term by term.
+Deferred (deep, low ROI vs GPU-speed goal). GPU path + golden unaffected.
