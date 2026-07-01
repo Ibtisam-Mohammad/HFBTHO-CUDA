@@ -167,3 +167,19 @@ outputs (tau) or the local field/EDF integration is the zero source; force that 
 #ifndef USE_GPU. Debug tools HFBTHO_DEBUG_GOGNY_SUMS / HFBTHO_GOGNY_GPU_SHADOW in place.
 STATUS: CPU-parity ~90% (density + finite-range + pairing correct; local energy = last gated piece).
 GPU speed goal remains fully delivered (2.12x) + validated.
+
+## PHASE 2 — RESOLVED (commit cd8d983). Cr50 CPU = -542.724908 (golden, EXACT).
+The zero local energy was the SAME root-cause class as the density freeze. gpu_expect_takeover_active
+was .True. in the USE_GPU=0 build because the finite-range .Or. terms (small/large_gogny_expect_
+takeover_active) do NOT test USE_GPU, and the clearing narrowing `.And. (.Not. densit_gpu_runtime_
+disabled)` is itself #ifdef USE_GPU-only. With the flag true the CPU binary (a) took the device-expect
+branch (solver:29302) reading zero-valued expect_basic_gpu/expect_local_edf_gpu, and (b) chose a
+partial densit host-mirror mode (solver:28952) that skips tau/dj -> kinetic (from tau) + spin-orbit
+(from dj) = 0. FIX: #ifndef USE_GPU force gpu_expect_takeover_active / large_gogny_ / small_gogny_
+= .False. (solver ~28803). RESULT: kinetic 481.323414+429.640259=910.963672 (was 0), FR direct
+-2787.080053, exchange -143.505594, pairing -12.433015, etot -542.724908 = golden EXACT. GPU build
+unaffected (fix compiled out for USE_GPU=1). CPU/GPU parity harness now correct for D1S even-even GS.
+NOTE: verify in ISOLATED build dirs -- 3 concurrent sessions share code/src and a parallel session's
+`make USE_GPU=0 -O0 -finit-real=snan` clobbers .o/.mod, which corrupted a shared-dir GPU relink
+(gamdel_gogny SIGSEGV) that is NOT reproducible in an isolated build. Lesson reaffirmed: one build tree
+per agent.
