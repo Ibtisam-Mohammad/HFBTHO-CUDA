@@ -126,3 +126,24 @@ now dumps CPU_* and GPU_* field sums for A/B. Once CPU correct -> unblocks Phase
   Or run HFBTHO_GOGNY_GPU_SHADOW=1 (existing CPU-vs-GPU field shadow reporter, gogny.f90:1857) to A/B.
 - STATUS: localization is the safe deliverable; code-fix deferred to a validated session. GPU speed goal
   (2.12x, all D1S golden cases correct) remains delivered + committed.
+
+## PHASE 2 — DEEP DIAGNOSIS COMPLETE + PARTIAL FIX (session: paired)
+Root-caused the deferred CPU-Gogny bug via shadow + input A/B (NOT the field contraction):
+1. Shadow (HFBTHO_GOGNY_GPU_SHADOW=1): CPU field code == GPU field to ~1e-11 for the SAME density
+   => the Gogny field contraction (phase1+phase2) is CORRECT. Matrix elements VzGogny/VrGogny identical.
+2. Input A/B (IN_RK_SUM/IN_AK_SUM dump): CPU build's rk/ak were FROZEN at 2125/2125 (rk==ak, identical!)
+   across all iters, vs GPU 1686/1631 evolving. => the density was never built.
+3. Root cause: in the CPU (USE_GPU=0) build, GPU-path decision flags stay .True. for finite_range
+   (they don't check USE_GPU), so cpu_rkak_reference_needed=.False. -> the host rk/ak builder is skipped.
+   The GPU device rk/ak path that "owns" it is #if(USE_GPU)-compiled-out => density frozen. Skyrme is
+   unaffected (finite_range=.False. gates the flags off), which is why Skyrme CPU was always correct.
+FIX (partial, committed): force takeover_enabled / use_device_hfb_build / rkak_device_build_enabled_local
+   = .False. under #ifndef USE_GPU in hfbdiag (hfbtho_solver.f90). RESULT: density UNFROZEN (rk/ak now
+   1686/1631 = correct at iter-1). GPU build verified intact (small/Pb208/Sn120 unchanged). Skyrme still exact.
+REMAINING: Cr50 CPU energy still wrong (-2943) => the SAME class of GPU-flag-active-in-CPU-build affects
+   densit / field / expect / broyden (several are solver source-default, not just utilities helpers).
+   COMPLETION PATH: systematically force the GPU decision flags off in the CPU build across those 4 routines
+   (densit_gpu / large_gogny_gpu_field / gpu_expect_takeover / gogny_gpu_broyden + source-defaults), one at a
+   time, re-running Cr50 CPU vs golden -542.724908 after each. Debug tools in place: HFBTHO_DEBUG_GOGNY_SUMS
+   (IN_RK/AK/VZ/VR + CPU_/GPU_ field sums) and HFBTHO_GOGNY_GPU_SHADOW. This is bounded but multi-step;
+   deferred here to avoid unbounded partial edits. GPU speed goal remains fully delivered + validated.

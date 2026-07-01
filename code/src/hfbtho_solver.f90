@@ -3600,6 +3600,13 @@ Contains
     shadow_all_blocks = 0
     shadow_all_worst_ib = 0
     takeover_enabled = rkak_gpu_takeover_is_enabled()
+#ifndef USE_GPU
+    ! CPU-only build: no GPU rk/ak takeover exists. Leaving takeover_enabled .True. makes
+    ! cpu_rkak_reference_needed .False. for finite_range, so the CPU host rk/ak builder is
+    ! skipped and the density stays frozen (rk==ak at the initial guess) -> wrong Gogny result.
+    ! Force it off so the host rk/ak reference build runs (correct; matches the Skyrme path).
+    takeover_enabled = .False.
+#endif
     takeover_blocks = 0
     use_device_hfb_build = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
@@ -4153,6 +4160,13 @@ Contains
     ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
     ! localization. Keep them fully CPU-owned in production GPU-audit fallback.
     If(negative_coulomb_cpu_owned) use_device_hfb_build = .False.
+#ifndef USE_GPU
+    ! CPU-only build (USE_GPU=0): the GPU device-hfbdiag / device rk-ak paths are compiled out.
+    ! For finite_range these flags otherwise stay .True., routing rk/ak construction into the absent
+    ! device path and leaving the density frozen (rk==ak at the initial guess) -> wrong Gogny result.
+    ! Force the host/CPU path (correct; this is exactly the path Skyrme already uses and validates).
+    use_device_hfb_build = .False.
+#endif
     If(use_device_hfb_build .And. blocking_hfbdiag_gpu_optin .And. wel_file_read_attempted .And. &
          (.Not. block_hfbdiag_wel_device_unsafe)) Then
        use_device_hfb_build = .False.
@@ -4441,6 +4455,10 @@ Contains
 	    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. (icanon == 0) .And. &
 	         debug_solver < 2 .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
 	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)
+#ifndef USE_GPU
+    ! CPU-only build: no device rk/ak builder exists; force the CPU rk/ak construction (see above).
+    rkak_device_build_enabled_local = .False.
+#endif
     thermal_rkak_device_build_enabled_local = switch_on_temperature .And. thermal_rkak_device_build_is_enabled() .And. &
          rkak_device_build_enabled_local .And. (.Not. wel_file_read_attempted) .And. (.Not. projection_like_runtime)
     thermal_rkak_cpu_arith_enabled_local = thermal_rkak_device_build_enabled_local .And. thermal_rkak_cpu_arith_is_enabled()

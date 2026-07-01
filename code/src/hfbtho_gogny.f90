@@ -847,6 +847,15 @@ Contains
 
     ! GPU Offload
     ! Write(*,*) "[GPU_DEBUG] n_g=", n_g, " n_g_all=", n_g_all, " icou=", icou
+    ! Debug-only (HFBTHO_DEBUG_GOGNY_SUMS): dump gamdel_gogny INPUT sums to A/B the CPU-build vs
+    ! GPU-build density/matrix-element inputs at a fixed iteration (field code is proven correct).
+    If(debug_gogny_sums) Then
+       Write(*,'(A,ES22.14)') "IN_RK_SUM =", Sum(rk)
+       Write(*,'(A,ES22.14)') "IN_AK_SUM =", Sum(ak)
+       Write(*,'(A,ES22.14)') "IN_VZ_SUM =", Sum(VzGogny)
+       Write(*,'(A,ES22.14)') "IN_VR_SUM =", Sum(VrGogny)
+       Call Flush(6)
+    End If
     needs_host_zrho_work = (.Not. use_gpu_gogny_path) .Or. gogny_gpu_shadow .Or. read_wel_upstream_trace_active .Or. &
          (.Not. C_Associated(Main_State%d_rk))
     If(needs_host_zrho_work) Then
