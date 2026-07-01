@@ -147,3 +147,23 @@ REMAINING: Cr50 CPU energy still wrong (-2943) => the SAME class of GPU-flag-act
    time, re-running Cr50 CPU vs golden -542.724908 after each. Debug tools in place: HFBTHO_DEBUG_GOGNY_SUMS
    (IN_RK/AK/VZ/VR + CPU_/GPU_ field sums) and HFBTHO_GOGNY_GPU_SHADOW. This is bounded but multi-step;
    deferred here to avoid unbounded partial edits. GPU speed goal remains fully delivered + validated.
+
+## PHASE 2 — DENSITY FIXED; LAST PIECE ISOLATED (local energy)
+After the 3-flag density fix (commit ae58867), Cr50 CPU now CONVERGES (60 steps) with rk/ak evolving
+correctly (1686/1631 -> ... matching GPU), and the component breakdown shows:
+  finite range direct  = -2787.080053  (EXACT vs golden)
+  finite range exchange= -143.505594   (EXACT)
+  finite range total   = -2930.585647  (EXACT)
+  pairing energy       = -12.433015    (EXACT)
+  kinetic / volume / surface / spin-orbit = 0.000000  (WRONG -> should be kinetic ~911)
+=> etot = -2943 (or overflow *****, nondeterministic) = correct FR+pairing but ZERO local energy.
+So the finite-range Gogny path is now CPU-correct; the REMAINING bug is the LOCAL (Skyrme-like) energy
+terms being zero in the CPU finite_range build. densit() IS called (solver:29201, #else), so the last
+layer is: the local densities (tau / local fields vn,vp) or the local-EDF energy integration (Do ihli
+loop ~solver:29593 -> ekt/evol/eso) is skipped/zeroed for the finite_range CPU case (same GPU-gating
+pattern; likely field()/local-EDF routed to a compiled-out device path, or densit not populating tau).
+NEXT (bounded): dump ro/tau sums + vn/vp sums (CPU vs shadow-GPU) at expect entry to pin whether densit
+outputs (tau) or the local field/EDF integration is the zero source; force that CPU path on under
+#ifndef USE_GPU. Debug tools HFBTHO_DEBUG_GOGNY_SUMS / HFBTHO_GOGNY_GPU_SHADOW in place.
+STATUS: CPU-parity ~90% (density + finite-range + pairing correct; local energy = last gated piece).
+GPU speed goal remains fully delivered (2.12x) + validated.
