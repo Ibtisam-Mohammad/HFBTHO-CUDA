@@ -55,3 +55,6 @@ All 3 finite-range fields wrong by DIFFERENT factors (inputs are correct: Skyrme
 CPU hfbdiag/densit). => real defect in the CPU finite-range contraction (gogny.f90:1135-1685),
 NOT a single sign/factor. Future fix: diff the CPU contraction against GPU k_phase2_gamma term by term.
 Deferred (deep, low ROI vs GPU-speed goal). GPU path + golden unaffected.
+- Phase 3.1 DONE: pipeline (HFB972) determinism-validated (3x Sn120 identical, parity 2.435e-2),
+  promoted default. Rebuilt+validated: small 9.4s exact, Pb208 1.5e-10, Sn120 332s->155.6s (2.13x).
+  Kept debug-only HFBTHO_DEBUG_GOGNY_SUMS block in gamdel_gogny (env-gated, for future CPU-bug localization).

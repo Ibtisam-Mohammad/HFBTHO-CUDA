@@ -367,6 +367,7 @@ Contains
     Logical :: block_gamdel_producer_trace_active
     Logical :: needs_host_zrho_work
     Logical :: debug_gogny_sums
+    Logical :: allow_gpu_constrained
     Logical :: gpu_stage_trace_enabled
           Logical :: hfb345_trace_active
           Logical :: hfb353_trace_active
@@ -481,7 +482,19 @@ Contains
        End Select
     End If
     If(wel_file_read_attempted) use_gpu_gogny_path = .False.
-    If(numberCons > 0) use_gpu_gogny_path = .False.
+    ! Phase 4e (opt-in, default OFF): allow the resident GPU Gogny FIELD for constrained runs.
+    ! The constraint enters via the s.p. Hamiltonian/Lagrange + brout tail, not the two-body
+    ! finite-range field, so the field itself is constraint-independent. Validate vs golden
+    ! before promoting. Env HFBTHO_GOGNY_GPU_CONSTRAINED=1.
+    allow_gpu_constrained = .False.
+    env_value = ''; env_length = 0; env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_CONSTRAINED', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y'); allow_gpu_constrained = .True.
+       End Select
+    End If
+    If(numberCons > 0 .And. .Not. allow_gpu_constrained) use_gpu_gogny_path = .False.
     env_value = ''
     env_length = 0
     env_status = 0
