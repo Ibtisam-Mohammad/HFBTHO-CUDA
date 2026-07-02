@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-07-01T22:35:00Z",
+  "case": "dy152_d1s_n14_q20_data",
+  "objective": "Probe whether constrained D1S hfbdiag can run on the device after the accepted zero-temperature fT cleanup without reintroducing a full host QP boundary.",
+  "decision": "reject_promotion_keep_default_off_diagnostic",
+  "summary": "The HFB992 constrained hfbdiag/QP bridge is physics-clean and proves that the constrained Dy152 hfbdiag can be guarded onto the GPU. It is not a useful transfer target yet: the removed hfbdiag.RVqp/RUqp H2D traffic is replaced by an almost identical D2H bridge to keep host QP arrays current for the still-host-owned constraint/Lagrange path.",
+  "implementation": {
+    "solver_source": "code/src/hfbtho_solver.f90",
+    "utilities_source": "code/src/hfbtho_utilities.f90",
+    "policy_source": "tools/gogny_solver_env_policy.json",
+    "env": "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE",
+    "env_status": "validation-opt-in",
+    "default": "off",
+    "guard": [
+      "finite_range",
+      "numberCons > 0",
+      "skyrme == D1S",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "icanon == 0",
+      "debug_solver < 2",
+      "not switch_on_temperature",
+      "not WEL/restart",
+      "not blocking",
+      "not projection",
+      "not pairing regularization",
+      "not TMR pairing",
+      "not fitting",
+      "not collective inertia",
+      "not fission fragments",
+      "kindhfb >= 0",
+      "not force_cpu_densit",
+      "no shadow/golden QP modes",
+      "gogny_fields_device_authoritative",
+      "d_brin associated and ready",
+      "resident d_rk/d_ak associated",
+      "rkak device build enabled"
+    ],
+    "bridge_contract": [
+      "When the guard is active, constrained hfbdiag is allowed through the device hfbdiag gate even for the large Dy152 basis.",
+      "QPVEC metadata sync is re-enabled only when use_device_hfb_build is true; an earlier broader reassertion made CPU hfbdiag publish stale host QP data and failed.",
+      "After device hfbdiag metadata is ready, RVqp, RUqp, and Eqp are copied device-to-host under hfb992.constrained_qp_bridge.* audit labels for host getLagrange consumers.",
+      "The constrained Broyden brin mirror remains full-size and unchanged."
+    ]
+  },
+  "builds": {
+    "gpu": {
+      "build_root": "/tmp/hfbtho_hfb992_gpu_build4/src",
+      "command": "make -C /tmp/hfbtho_hfb992_gpu_build4/src gpu -j1",
+      "path": "/tmp/hfbtho_hfb992_gpu_build4/src/hfbtho_gpu",
+      "sha256": "faf0bfe9579dc39bde7aeb7de589c373ccfae4ba276528f62f9983345b74fbe3",
+      "wall_sec": 86.32,
+      "maxrss_kib": 703432
+    },
+    "cpu": {
+      "build_root": "/tmp/hfbtho_hfb992_cpu_build/src",
+      "command": "make -C /tmp/hfbtho_hfb992_cpu_build/src all -j1",
+      "path": "/tmp/hfbtho_hfb992_cpu_build/src/hfbtho_cpu",
+      "sha256": "1939b5314a09074169aaf0470e169ff3695dfa94bae3de407b4e7bff2d4ee4ac",
+      "wall_sec": 51.43,
+      "maxrss_kib": 534372
+    }
+  },
+  "source_checks": {
+    "focused_unittest": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb992_constrained_hfbdiag_qp_bridge_is_default_off_and_guarded tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_every_solver_env_call_has_policy_label tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_thermal_rkak_full_qp_sync_reuses_structure_metadata",
+      "status": "passed"
+    },
+    "json_policy_check": {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+      "status": "passed"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed_before_metadata_handoff_edits"
+    }
+  },
+  "validation": {
+    "default_off_control": {
+      "command": "HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb992_gpu_build4/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb992_defaultoff_probe_20260701 --timeout-sec 240 --no-optout",
+      "run_root": "/tmp/hfbtho_hfb992_defaultoff_probe_20260701",
+      "status": "ended_without_errors",
+      "energy": -1816.287881,
+      "final_observable_diff_vs_golden": 0.000003000001,
+      "transfer_h2d_mib": 23.127060,
+      "transfer_d2h_mib": 10.534760,
+      "transfer_total_mib": 33.661820,
+      "top_transfer_labels": [
+        "D2H:gamdel.constrained_brin_after_broyden:10.250305MiB/38x",
+        "H2D:hfbdiag.RVqp:10.218620MiB/78x",
+        "H2D:hfbdiag.RUqp:10.218620MiB/78x"
+      ],
+      "hfb992_labels": "absent",
+      "hfbdiag_qp_h2d_counts": {
+        "hfbdiag.RVqp": 78,
+        "hfbdiag.RUqp": 78
+      }
+    },
+    "hfb992_opt_in": {
+      "command": "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb992_gpu_build4/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb992_constrained_probe6_20260701 --timeout-sec 240 --no-optout",
+      "run_root": "/tmp/hfbtho_hfb992_constrained_probe6_20260701",
+      "status": "ended_without_errors",
+      "energy": -1816.287881,
+      "final_observable_diff_vs_golden": 0.000003000001,
+      "transfer_h2d_mib": 2.927170,
+      "transfer_d2h_mib": 30.758682,
+      "transfer_total_mib": 33.685852,
+      "top_transfer_labels": [
+        "D2H:gamdel.constrained_brin_after_broyden:10.250305MiB/38x",
+        "D2H:hfb992.constrained_qp_bridge.RVqp:9.955750MiB/76x",
+        "D2H:hfb992.constrained_qp_bridge.RUqp:9.955750MiB/76x",
+        "D2H:hfb992.constrained_qp_bridge.REqp:0.292236MiB/76x"
+      ],
+      "remaining_hfbdiag_qp_h2d_counts": {
+        "hfbdiag.RVqp": 2,
+        "hfbdiag.RUqp": 2
+      },
+      "hfb992_bridge_counts": {
+        "hfb992.constrained_qp_bridge.RVqp": 76,
+        "hfb992.constrained_qp_bridge.RUqp": 76,
+        "hfb992.constrained_qp_bridge.REqp": 76,
+        "HFB992_CONSTRAINED_QP_BRIDGE_trace": 76
+      },
+      "gate_trace": "first three iterations show active=T, use_device=T, qp_sync=T after the corrected guard"
+    },
+    "tail_compare": {
+      "command": "python3 tools/compare_thoout_observables.py --run golden=/tmp/hfbtho_hfb992_constrained_probe6_20260701/golden/thoout.dat --run hfb992=/tmp/hfbtho_hfb992_constrained_probe6_20260701/default_gpu_field/thoout.dat",
+      "status": "passed",
+      "overall_max_abs_diff": 0.000003000001
+    }
+  },
+  "transfer_delta_vs_default_off": {
+    "h2d_mib": "23.127060 -> 2.927170",
+    "d2h_mib": "10.534760 -> 30.758682",
+    "total_mib": "33.661820 -> 33.685852",
+    "hfbdiag_rvqp_h2d_count": "78 -> 2",
+    "hfbdiag_ruqp_h2d_count": "78 -> 2",
+    "replacement_labels": [
+      "D2H:hfb992.constrained_qp_bridge.RVqp:76x",
+      "D2H:hfb992.constrained_qp_bridge.RUqp:76x",
+      "D2H:hfb992.constrained_qp_bridge.REqp:76x"
+    ],
+    "interpretation": "The bridge moves ownership in the wrong direction for performance: host getLagrange still needs full QP arrays, so the removed H2D traffic returns as D2H traffic of nearly the same size."
+  },
+  "issue_resolution": {
+    "failed_intermediate_probe": {
+      "run_root": "/tmp/hfbtho_hfb992_constrained_probe5_20260701",
+      "failure": "iter_fail=420 exceeds iter_fail_max=400",
+      "symptom": "HFB992 bridge was active with use_device_hfb_build=F and qp_sync=T, suppressing the CPU hfbdiag QP publish while hfbdiag was still CPU-owned.",
+      "resolution": [
+        "Allow the guarded constrained bridge through the large hfbdiag device gate.",
+        "Reassert qpvec sync only when constrained_d1s_hfbdiag_qp_bridge and use_device_hfb_build are both true."
+      ],
+      "resolved_by": "probe6 ended without errors with active=T, use_device=T, qp_sync=T"
+    }
+  },
+  "rejection_reason": [
+    "Physics is clean, but total audited transfer is flat to slightly worse.",
+    "D2H traffic rises by about 20.224 MiB while H2D traffic falls by about 20.200 MiB.",
+    "The remaining mandatory host consumer is the constrained Lagrange/constraint side, so a full QP D2H bridge is not a promotion candidate."
+  ],
+  "remaining_boundary": {
+    "largest_required_label": "D2H:gamdel.constrained_brin_after_broyden:10.250305MiB/38x",
+    "largest_default_off_h2d_labels": [
+      "H2D:hfbdiag.RVqp:10.218620MiB/78x",
+      "H2D:hfbdiag.RUqp:10.218620MiB/78x"
+    ],
+    "next_target": "Move or compact the host-owned constrained Lagrange/constraint consumer so device hfbdiag does not require full RVqp/RUqp D2H. A compact scalar/tail bridge or device-side constrained getLagrange path is the next real target."
+  },
+  "publication_status": "not_promoted",
+  "publication_reason": "Default-off diagnostic only; useful for mapping ownership, not for claiming constrained D1S transfer or speed progress."
+}

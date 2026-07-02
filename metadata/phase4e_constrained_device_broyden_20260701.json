@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "case": "dy152_d1s_n14_q20_data",
+  "objective": "Reduce constrained D1S GPU-field transfer traffic after Phase 4e by moving the constrained Broyden update to the device while preserving the CPU hfbdiag host-brin contract.",
+  "decision": "accept_guarded_transfer_reduction_not_publication_promotion",
+  "code_change": {
+    "file": "code/src/hfbtho_solver.f90",
+    "summary": [
+      "Plain constrained D1S device-field runs append constraint lanes to resident d_brout even when the local Skyrme pack used the CPU fallback.",
+      "A guarded constrained_device_broyden_active path bypasses the CPU brout fallback-mix D2H when d_brout is authoritative.",
+      "The path seeds d_brin once from host brin if needed, runs gpu_broyden_update, then copies updated brin back to host for the still-CPU hfbdiag loop."
+    ],
+    "guard": [
+      "finite_range",
+      "numberCons > 0",
+      "skyrme == D1S",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "gogny_gpu_broyden_is_enabled",
+      "gogny_fields_device_authoritative",
+      "d_brout associated",
+      "not temperature",
+      "not WEL/restart",
+      "not blocking",
+      "not projection",
+      "not pairing regularization",
+      "not TMR pairing",
+      "not fitting",
+      "not collective inertia",
+      "not fission fragments",
+      "kindhfb >= 0",
+      "not force_cpu_densit"
+    ]
+  },
+  "rejected_probe": {
+    "output_root": "/tmp/hfbtho_constrained_traffic_validation_20260701",
+    "failure": "A first version ran device Broyden but did not mirror d_brin back before the next CPU hfbdiag iteration.",
+    "energy": -2608.973454,
+    "reference_energy": -1816.287879,
+    "rows": "12/45",
+    "transfer_h2d_mib": 24.959,
+    "transfer_d2h_mib": 0.273,
+    "resolution": "Host brin D2H was moved into the live device-Broyden branch before the branch exits."
+  },
+  "validation": {
+    "gpu_build": {
+      "build_root": "/tmp/hfbtho_constrained_traffic_gpu_build/src",
+      "command": "make -C /tmp/hfbtho_constrained_traffic_gpu_build/src hfbtho_gpu USE_GPU=1 -j1",
+      "wall_sec": 58.57,
+      "maxrss_kb": 693960,
+      "executable_sha256": "01553e9d0f3ed1661bc699874e699e9eda9488d37530f542441081a83db8ff5f"
+    },
+    "candidate_repeat": {
+      "output_root": "/tmp/hfbtho_constrained_traffic_repeat_20260701",
+      "repeat_count": 2,
+      "mode": "gpu-large-device-expect-audit",
+      "status": ["ended_without_errors", "ended_without_errors"],
+      "elapsed_sec_values": [21.9, 22.0],
+      "elapsed_sec_median": 21.95,
+      "energy_values": [-1816.287881, -1816.287881],
+      "energy_diff_vs_golden_values": [-1.99999999495e-06, -1.99999999495e-06],
+      "final_observable_diff_vs_golden": 3.000001e-06,
+      "rows_values": [40, 40],
+      "reference_rows": 45,
+      "rows_status": "rows_mismatch:current=40,reference=45",
+      "transfer_h2d_mib_values": [82.566, 82.566],
+      "transfer_d2h_mib_values": [10.532, 10.532],
+      "transfer_total_mib_median": 93.098,
+      "top_transfer_labels": [
+        "H2D:expect_fr.rk:40.1MiB/39x",
+        "H2D:expect_fr.ak:40.1MiB/39x",
+        "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x"
+      ]
+    },
+    "optout_regression": {
+      "output_root": "/tmp/hfbtho_constrained_traffic_optout_20260701",
+      "env": {"HFBTHO_GOGNY_GPU_CONSTRAINED": "0"},
+      "status": "ended_without_errors",
+      "elapsed_sec": 27.2,
+      "energy": -1816.287881,
+      "energy_diff_vs_golden": -1.99999999495e-06,
+      "rows": 40,
+      "reference_rows": 45,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    }
+  },
+  "previous_phase4e_baseline": {
+    "metadata": "metadata/phase4e_dy152_constrained_gpu_field_repeat2.json",
+    "candidate_transfer_h2d_mib": 94.704,
+    "candidate_transfer_d2h_mib": 12.139,
+    "candidate_transfer_total_mib": 106.843,
+    "top_transfer_labels": [
+      "H2D:expect_fr.rk:46.3MiB/45x",
+      "H2D:expect_fr.ak:46.3MiB/45x",
+      "D2H:gamdel.brout_cpu_fallback_mix:11.9MiB/44x"
+    ]
+  },
+  "transfer_delta_vs_phase4e": {
+    "h2d_mib": -12.138,
+    "d2h_mib": -1.607,
+    "total_mib": -13.745,
+    "removed_top_label": "D2H:gamdel.brout_cpu_fallback_mix",
+    "new_required_label": "D2H:gamdel.constrained_brin_after_broyden"
+  },
+  "interpretation": [
+    "This is accepted as constrained D1S transfer progress, not as a publication-speed promotion.",
+    "The CPU hfbdiag loop still requires a host brin mirror, so the brout D2H is replaced by a smaller/cleaner brin D2H rather than eliminated outright.",
+    "Repeated expect_fr.rk and expect_fr.ak H2D remain the dominant constrained transfers because constrained hfbdiag still dirties host-owned rk/ak each iteration."
+  ],
+  "next_targets": [
+    "Port the constrained hfbdiag/rk-ak producer or a constrained-specific resident expectation owner to remove expect_fr.rk/ak traffic.",
+    "Revisit constrained Broyden only after the host hfbdiag dependency is gone; do not drop gamdel.constrained_brin_after_broyden while CPU hfbdiag owns brin."
+  ]
+}

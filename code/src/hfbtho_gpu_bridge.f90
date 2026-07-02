@@ -221,7 +221,70 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_vector_segment_d2h
 
-        Subroutine gpu_get_vector_points_d2h(npts, h_indices0, d_data, h_data) Bind(C, Name="gpu_get_vector_points_d2h")
+	        Subroutine gpu_constrained_lagrange_correlation_one(nd, kd, h_field, h_eval, h_kpwi, &
+	             d_Vqp, d_Uqp, result, status) Bind(C, Name="gpu_constrained_lagrange_correlation_one")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nd, kd
+	            Real(C_Double), Intent(In) :: h_field(*), h_eval(*)
+	            Integer(C_Int), Intent(In) :: h_kpwi(*)
+	            Type(C_Ptr), Value :: d_Vqp, d_Uqp
+	            Real(C_Double), Intent(Out) :: result
+	            Integer(C_Int), Intent(Out) :: status
+	        End Subroutine gpu_constrained_lagrange_correlation_one
+
+	        Subroutine gpu_constrained_lagrange_correlation_one_device_metadata(nd, kd, qp_start, h_field, &
+	             d_Kqp, d_eval, d_Kpwi, d_Vqp, d_Uqp, result, status) &
+	             Bind(C, Name="gpu_constrained_lagrange_correlation_one_device_metadata")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nd, kd, qp_start
+	            Real(C_Double), Intent(In) :: h_field(*)
+	            Type(C_Ptr), Value :: d_Kqp, d_eval, d_Kpwi, d_Vqp, d_Uqp
+	            Real(C_Double), Intent(Out) :: result
+	            Integer(C_Int), Intent(Out) :: status
+	        End Subroutine gpu_constrained_lagrange_correlation_one_device_metadata
+
+	        Subroutine gpu_constrained_lagrange_field_cache_reset() &
+	             Bind(C, Name="gpu_constrained_lagrange_field_cache_reset")
+	            Use Iso_C_Binding
+	        End Subroutine gpu_constrained_lagrange_field_cache_reset
+
+	        Subroutine gpu_constrained_lagrange_correlation_one_cached_field_metadata(nd, kd, qp_start, &
+	             field_slot, h_field, d_Kqp, d_eval, d_Kpwi, d_Vqp, d_Uqp, result, status) &
+	             Bind(C, Name="gpu_constrained_lagrange_correlation_one_cached_field_metadata")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nd, kd, qp_start, field_slot
+	            Real(C_Double), Intent(In) :: h_field(*)
+	            Type(C_Ptr), Value :: d_Kqp, d_eval, d_Kpwi, d_Vqp, d_Uqp
+	            Real(C_Double), Intent(Out) :: result
+	            Integer(C_Int), Intent(Out) :: status
+	        End Subroutine gpu_constrained_lagrange_correlation_one_cached_field_metadata
+
+	        Subroutine gpu_constrained_lagrange_result_batch_reset(nslots, status) &
+	             Bind(C, Name="gpu_constrained_lagrange_result_batch_reset")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nslots
+	            Integer(C_Int), Intent(Out) :: status
+	        End Subroutine gpu_constrained_lagrange_result_batch_reset
+
+	        Subroutine gpu_lagrange_cached_field_batch_result(nd, kd, qp_start, &
+	             field_slot, result_slot, h_field, d_Kqp, d_eval, d_Kpwi, d_Vqp, d_Uqp, status) &
+	             Bind(C, Name="gpu_constrained_lagrange_correlation_one_cached_field_metadata_batch_result")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nd, kd, qp_start, field_slot, result_slot
+	            Real(C_Double), Intent(In) :: h_field(*)
+	            Type(C_Ptr), Value :: d_Kqp, d_eval, d_Kpwi, d_Vqp, d_Uqp
+	            Integer(C_Int), Intent(Out) :: status
+	        End Subroutine gpu_lagrange_cached_field_batch_result
+
+	        Subroutine gpu_constrained_lagrange_result_batch_d2h(nslots, h_results, status) &
+	             Bind(C, Name="gpu_constrained_lagrange_result_batch_d2h")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nslots
+	            Real(C_Double), Intent(Out) :: h_results(*)
+	            Integer(C_Int), Intent(Out) :: status
+	        End Subroutine gpu_constrained_lagrange_result_batch_d2h
+
+	        Subroutine gpu_get_vector_points_d2h(npts, h_indices0, d_data, h_data) Bind(C, Name="gpu_get_vector_points_d2h")
             Use Iso_C_Binding
             Integer(C_Int), Value :: npts
             Integer(C_Int), Intent(In) :: h_indices0(*)
@@ -289,6 +352,21 @@ Module HFBTHO_GPU
             Integer(C_Int), Value :: rows, cols
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_matrix
+
+        Subroutine gpu_apply_constrained_central_field_correction(nghl, d_correction, d_vn, d_vp) &
+             Bind(C, Name="gpu_apply_constrained_central_field_correction")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_correction, d_vn, d_vp
+        End Subroutine gpu_apply_constrained_central_field_correction
+
+        Subroutine gpu_apply_constrained_quadrupole_field_correction(nghl, mult_lag2, d_fh, d_fl, d_vn, d_vp) &
+             Bind(C, Name="gpu_apply_constrained_quadrupole_field_correction")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Real(C_Double), Value :: mult_lag2
+            Type(C_Ptr), Value :: d_fh, d_fl, d_vn, d_vp
+        End Subroutine gpu_apply_constrained_quadrupole_field_correction
 
         Subroutine gpu_seed_mesh_arrays_from_gauss(ngh, ngl, bz, bp, h_xh, h_wh, h_xl, h_wl, &
              d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1) Bind(C, Name="gpu_seed_mesh_arrays_from_gauss")
@@ -634,6 +712,18 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_launch_gogny_finite_range_traces
 
+        Subroutine gpu_launch_gogny_finite_range_jx_traces(nb, nbx, ndx, nt, ld_rk, nnz, d_id, &
+             d_gamma_dir, d_gamma_exc, d_delta_dir, d_rk, d_ak, h_jx_row0, h_jx_col0, h_jx_val, &
+             h_id, h_ia, out_vals, info) Bind(C, Name="gpu_launch_gogny_finite_range_jx_traces")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nb, nbx, ndx, nt, ld_rk, nnz
+             Type(C_Ptr), Value :: d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_rk, d_ak
+             Integer(C_Int), Intent(In) :: h_jx_row0(*), h_jx_col0(*), h_id(*), h_ia(*)
+             Real(C_Double), Intent(In) :: h_jx_val(*)
+             Real(C_Double), Intent(Out) :: out_vals(*)
+             Integer(C_Int), Intent(Out) :: info
+        End Subroutine gpu_launch_gogny_finite_range_jx_traces
+
         Subroutine gpu_launch_gogny_coulomb_gaussian_traces(nb, nbx, ndx, do_dir, do_exc, d_id, &
              d_coul_g_dir, d_coul_g_exc, d_coul_d_dir, d_rk, d_ak, out_vals) &
              Bind(C, Name="gpu_launch_gogny_coulomb_gaussian_traces")
@@ -721,6 +811,18 @@ Module HFBTHO_GPU
              Real(C_Double), Value :: tz_n, tz_p
              Real(C_Double), Intent(Out) :: mirror_out(*)
         End Subroutine gpu_sum_normalize_pack_density_mirror
+
+        Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic(nghl, mirror_cols, d_ro, d_tau, d_dro, &
+             d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, d_wdcor, &
+             tz_n, tz_p, hb0n, hb0p, facECM, mirror_out) &
+             Bind(C, Name="gpu_sum_normalize_pack_density_mirror_with_kinetic")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, mirror_cols
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, d_wdcor
+             Real(C_Double), Value :: tz_n, tz_p, hb0n, hb0p, facECM
+             Real(C_Double), Intent(Out) :: mirror_out(*)
+        End Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic
 
         Subroutine gpu_max_abs_matrix(n, d_values, max_abs_out) Bind(C, Name="gpu_max_abs_matrix")
              Use Iso_C_Binding

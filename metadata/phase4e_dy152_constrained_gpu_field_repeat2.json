@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "case": "dy152_d1s_n14_q20_data",
+  "objective": "Repeat timing and publication-gate evidence for the Phase-4e source-default constrained D1S finite-range GPU field.",
+  "decision": "hold",
+  "summary": {
+    "physics_gate": "pass",
+    "residency_ceiling_gate": "pass",
+    "telemetry_gate": "pass",
+    "publication_gate": "reject",
+    "publication_reject_reasons": [
+      "validated-default-gpu-field is intentionally not a publication-promotable support tier",
+      "single-baseline promotion gate speedup is 0.996",
+      "strict iteration rows differ only in the convergence tail"
+    ]
+  },
+  "source_summaries": {
+    "default_gpu_field": [
+      "/tmp/hfbtho_dy152_constrained_default_repeat2/repeat_01/suite_summary.tsv",
+      "/tmp/hfbtho_dy152_constrained_default_repeat2/repeat_02/suite_summary.tsv"
+    ],
+    "constrained_optout_fallback": [
+      "/tmp/hfbtho_dy152_constrained_optout_repeat2/repeat_01/suite_summary.tsv",
+      "/tmp/hfbtho_dy152_constrained_optout_repeat2/repeat_02/suite_summary.tsv"
+    ]
+  },
+  "candidate_default_gpu_field": {
+    "elapsed_sec_values": [26.4, 26.2],
+    "elapsed_sec_median": 26.3,
+    "energy_values": [-1816.287880, -1816.287880],
+    "energy_diff_vs_golden_values": [-1.00000011116e-06, -1.00000011116e-06],
+    "final_observable_diff_vs_golden": 2.000001e-06,
+    "rows": 46,
+    "rows_physics_diff_status_vs_golden": "1",
+    "rows_physics_diff_reason_vs_golden": "rows_mismatch:current=46,reference=45",
+    "gpu_active10_pct_values": [58.3, 41.7],
+    "gpu_shape_values": ["bursty", "bursty"],
+    "transfer_h2d_mib": 94.704,
+    "transfer_d2h_mib": 12.139,
+    "transfer_total_mib": 106.843,
+    "top_transfer_labels": [
+      "H2D:expect_fr.rk:46.3MiB/45x",
+      "H2D:expect_fr.ak:46.3MiB/45x",
+      "D2H:gamdel.brout_cpu_fallback_mix:11.9MiB/44x"
+    ]
+  },
+  "baseline_constrained_optout_fallback": {
+    "elapsed_sec_values": [26.2, 27.9],
+    "elapsed_sec_median": 27.05,
+    "energy_values": [-1816.287881, -1816.287881],
+    "energy_diff_vs_golden_values": [-1.99999999495e-06, -1.99999999495e-06],
+    "final_observable_diff_vs_golden": 3.000001e-06,
+    "rows": 40,
+    "rows_physics_diff_status_vs_golden": "1",
+    "rows_physics_diff_reason_vs_golden": "rows_mismatch:current=40,reference=45",
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0,
+    "transfer_total_mib": 0.0
+  },
+  "direct_default_vs_optout": {
+    "energy_diff_abs": 9.99999883788e-07,
+    "final_observable_diff": 1.000000e-06,
+    "component_energy_diff": 1.000000e-06,
+    "direct_rows_status": "near_threshold_tail",
+    "matching_prefix_rows": 38,
+    "default_converged_after": 44,
+    "optout_converged_after": 38
+  },
+  "timing": {
+    "median_speedup_default_vs_optout": 1.0285171102661597,
+    "single_baseline_gate_speedup": 0.996,
+    "interpretation": "Timing is too marginal and noisy for a publication speed claim. The next constrained-specific speed target is removing the repeated expect_fr rk/ak H2D packets and brout fallback-mix D2H traffic."
+  },
+  "promotion_gate_tsv": "metadata/phase4e_dy152_constrained_gpu_field_repeat2_gate.tsv"
+}

@@ -119,7 +119,8 @@ Module HFBTHO_multipole_moments
 
   Public moments_setUnits,moments_computeValue,moments_valueMesh,moments_computeField, &
          moments_expectation,J_computeValue,thermal_packet_device_j_reset, &
-         thermal_packet_device_j_capture
+         thermal_packet_device_j_capture, constrained_device_jx_packet_reset, &
+         constrained_device_jx_packet_capture
 
   Private calc_lx_tot
 
@@ -142,6 +143,8 @@ Module HFBTHO_multipole_moments
   Logical, Dimension(2), Save :: thermal_packet_device_j_ready = .False.
   Real(pr), Dimension(2), Save :: thermal_packet_device_j_rho = zero
   Real(pr), Dimension(2), Save :: thermal_packet_device_j_kappa = zero
+  Logical, Save :: constrained_device_jx_packet_ready = .False.
+  Real(pr), Dimension(4), Save :: constrained_device_jx_packet_values = zero
 
 Contains
   !=======================================================================
@@ -361,6 +364,22 @@ Contains
     thermal_packet_device_j_kappa = zero
   End Subroutine thermal_packet_device_j_reset
   !=====================================================
+  !> Reset one-shot constrained-D1S Jx values from a fused finite-range/Jx packet.
+  !=====================================================
+  Subroutine constrained_device_jx_packet_reset()
+    constrained_device_jx_packet_ready = .False.
+    constrained_device_jx_packet_values = zero
+  End Subroutine constrained_device_jx_packet_reset
+  !=====================================================
+  !> Capture one-shot constrained-D1S Jx values from a fused finite-range/Jx packet.
+  !=====================================================
+  Subroutine constrained_device_jx_packet_capture(j_values)
+    Real(pr), Intent(In) :: j_values(4)
+
+    constrained_device_jx_packet_values = j_values
+    constrained_device_jx_packet_ready = .True.
+  End Subroutine constrained_device_jx_packet_capture
+  !=====================================================
   !> Capture \f$\langle J_x^2\rangle\f$ from the resident thermal final packet.
   !=====================================================
   Subroutine thermal_packet_device_j_capture(it, d_packet, paired)
@@ -531,13 +550,24 @@ Contains
     End If
 
 #if(USE_GPU==1)
+    If(constrained_device_jx_packet_ready) Then
+       jxsq_rhoN = constrained_device_jx_packet_values(1)
+       jxsq_rhoP = constrained_device_jx_packet_values(2)
+       jxsq_kappaN = constrained_device_jx_packet_values(3)
+       jxsq_kappaP = constrained_device_jx_packet_values(4)
+       constrained_device_jx_packet_ready = .False.
+       Return
+    End If
+
     ! Auto-route <Jx^2> to the validated device reduction when rk/ak are device-resident
     ! (large-D1S residency): the host rk/ak arrays are stale there, so the host path would
     ! read zeros (gives <Jx^2>=0). Validated identical to the host result on small D1S;
     ! fixes the Sn120 N20 jx2_rho/jx2_kappa=0 regression. Non-resident (CPU/Skyrme) cases
     ! are unaffected because gpu_state_rkak_is_ready() is .False. there.
     If(gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
-         C_Associated(Main_State%d_ak)) Then
+         C_Associated(Main_State%d_ak) .And. &
+         (.Not. (finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. (numberCons > 0)))) Then
        j_device_rkak = .True.
        j_from_rkak = .True.
     End If

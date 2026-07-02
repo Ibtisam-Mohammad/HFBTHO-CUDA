@@ -1,0 +1,212 @@
+{
+  "id": "phase4f_constrained_finite_range_jx_csr_20260702",
+  "date_utc": "2026-07-02",
+  "target": "HFB1016 constrained D1S finite-range/Jx CSR reduction",
+  "candidate": "HFB1016 constrained D1S finite-range/Jx CSR reduction",
+  "status": "accepted-validation-opt-in",
+  "decision": "accept-default-off-csr-jx-reduction-on-hfb1015",
+  "summary": "HFB1016 layers on the accepted HFB1015 constrained stack and keeps the HFB1007 finite-range/Jx packet semantics, but replaces the dense full-list Jx scan with a CSR row-pointer and basis-map cache. The path is default-off and falls back to the old packet reduction if the CSR metadata proof is not satisfied.",
+  "source_contract": {
+    "environment_switch": "HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR",
+    "default": "off",
+    "policy_status": "validation-opt-in",
+    "requires": [
+      "HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE",
+      "HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR",
+      "HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP",
+      "HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET",
+      "sorted Jx sparse rows",
+      "basis block/local mapping for every row"
+    ],
+    "packet_label": "gogny.trace_finite_range_jx_packet",
+    "success_info": 1016,
+    "new_markers": [
+      "HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR"
+    ],
+    "kept_markers": [
+      "HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET"
+    ],
+    "fallback": "If HFB1016 is off, CSR metadata is not ordered/mapped, or the caller is the generic/thermal Jx API, the existing HFB1007 dense packet reduction remains authoritative.",
+    "guard_notes": [
+      "The solver only accepts info=1016 as success when the HFB1007 finite-range/Jx packet is already active.",
+      "The HFB1016 marker is emitted only when the CSR kernel path actually produced the packet.",
+      "The old compact16 Jx metadata packet is untouched for default-off and non-CSR callers."
+    ]
+  },
+  "implementation": {
+    "source_files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_gpu_reductions.cu",
+      "tools/check_constrained_gogny_gpu.py",
+      "tools/gogny_solver_env_policy.json"
+    ],
+    "device_cache": [
+      "d_jx_row_ptr_cached",
+      "d_jx_basis_block_cached",
+      "d_jx_basis_local_cached"
+    ],
+    "metadata_builder": "gpu_jx_fill_csr_metadata_int",
+    "kernel": "k_jx_from_rkak_reduce_all_csr",
+    "layout_switch": "jx_cache_csr_layout",
+    "ready_flag": "jx_cache_csr_ready",
+    "basis_lookup": "row -> block/local mapping replaces repeated block metadata scans",
+    "sparse_trace": "row_ptr bounds plus the original row array preserve sparse-row identity while scanning only the active row",
+    "fallback": "The old k_jx_from_rkak_reduce_all path remains in place for default-off, generic, thermal, and failed-CSR-metadata cases."
+  },
+  "validation": {
+    "scratch_gpu_build": {
+      "command": "rm -rf /tmp/hfbtho_hfb1016_gpu_build_20260702_b && rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1016_gpu_build_20260702_b/ && make -C /tmp/hfbtho_hfb1016_gpu_build_20260702_b/code/src hfbtho_gpu USE_GPU=1 -j4",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1016_gpu_build_20260702_b/code/src/hfbtho_gpu",
+      "warnings": "pre-existing nvcc unused-variable warnings for field_requested/promoted_requested"
+    },
+    "scratch_cpu_build": {
+      "command": "rm -rf /tmp/hfbtho_hfb1016_cpu_build_20260702_b && rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1016_cpu_build_20260702_b/ && make -C /tmp/hfbtho_hfb1016_cpu_build_20260702_b/code/src hfbtho_cpu USE_GPU=0 -j2",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1016_cpu_build_20260702_b/code/src/hfbtho_cpu"
+    },
+    "runtime_checker": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1016_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1016_constrained_finite_range_jx_csr_runtime_20260702_b --timeout-sec 300 --no-optout --hfb1016-constrained-finite-range-jx-csr-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1016_constrained_finite_range_jx_csr_runtime_20260702_b",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "threshold": 0.000005,
+      "audit_ok": {
+        "hfb1009_initial_bootstrap_markers": 2,
+        "finite_jx_markers": 39,
+        "hfb1014_repair_markers": 76,
+        "hfb998_device_owner_markers": 2,
+        "device_constrained_local_field_markers": 76,
+        "hfb1015_quadrupole_markers": 76,
+        "device_corrections": 38,
+        "hfb1016_csr_markers": 39
+      }
+    },
+    "same_binary_hfb1015_control": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1016_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1016_same_binary_hfb1015_control_20260702_b --timeout-sec 300 --no-optout --hfb1015-constrained-quadrupole-correction-device-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1016_same_binary_hfb1015_control_20260702_b",
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 0.000002,
+      "threshold": 0.000005,
+      "audit_ok": {
+        "finite_jx_markers": 45,
+        "hfb1015_quadrupole_markers": 88,
+        "device_corrections": 44
+      }
+    },
+    "same_binary_compare": {
+      "result": "pass",
+      "overall_max_abs_diff_vs_hfb1015": 0.000001,
+      "threshold": 0.000005
+    },
+    "focused_static_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression.GognyDefaultPathRegressionTests.test_constrained_d1s_finite_range_jx_csr_replaces_dense_jx_scan tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb1016_constrained_finite_range_jx_csr_is_guarded",
+      "result": "pass",
+      "tests": 2
+    }
+  },
+  "runtime_observation": {
+    "run_output": "/tmp/hfbtho_hfb1016_constrained_finite_range_jx_csr_runtime_20260702_b/hfb1016_constrained_finite_range_jx_csr_stack/thoout.dat",
+    "run_log": "/tmp/hfbtho_hfb1016_constrained_finite_range_jx_csr_runtime_20260702_b/hfb1016_constrained_finite_range_jx_csr_stack/run.log",
+    "field_runtime": true,
+    "final_energy": -1816.287881,
+    "overall_max_abs_diff_vs_golden": 0.000003,
+    "overall_max_abs_diff_vs_hfb1015": 0.000001,
+    "marker_counts": {
+      "HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET": 39,
+      "HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR": 39,
+      "HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE": 76,
+      "HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR": 76,
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 2
+    },
+    "audit_labels": {
+      "gogny.trace_finite_range_jx_packet": {
+        "direction": "D2H",
+        "count": 39,
+        "bytes": 4368,
+        "seconds": 0.208906
+      },
+      "densit.ro_dj_kinetic_bulk_with_norm_sums": {
+        "direction": "D2H",
+        "count": 38,
+        "bytes": 1947424,
+        "seconds": 0.491903
+      },
+      "field.constrained_quadrupole_correction_device": {
+        "direction": "D2D",
+        "count": 38,
+        "bytes": 0,
+        "seconds": 0.0
+      },
+      "multipole.jx_cache.packet": {
+        "direction": "H2D",
+        "count": 1,
+        "bytes": 122704,
+        "seconds": 0.000066
+      },
+      "multipole.jx_cache.compact16_packet": {
+        "direction": "H2D",
+        "count": 0,
+        "bytes": 0
+      },
+      "hfb1002.lagrange.cnsmat_batch": {
+        "direction": "D2H",
+        "count": 38,
+        "bytes": 14592,
+        "seconds": 0.003337
+      },
+      "gamdel.brout_no_mixing": {
+        "direction": "D2H",
+        "count": 1,
+        "bytes": 282848,
+        "seconds": 0.001
+      }
+    },
+    "interpretation": "The dominant finite-range/Jx packet time was kernel-side reduction work hidden by the synchronized D2H packet. CSR row scans removed the repeated full-list sparse search while preserving the golden trajectory."
+  },
+  "same_binary_delta_vs_hfb1015": {
+    "source": "same HFB1016 GPU binary with HFB1015 env-only control",
+    "final_energy": "-1816.287880 -> -1816.287881",
+    "overall_max_abs_diff_vs_hfb1015": 0.000001,
+    "gogny_trace_finite_range_jx_packet": {
+      "count": "45 -> 39",
+      "bytes": "5040 -> 4368",
+      "seconds": "47.660432 -> 0.208906"
+    },
+    "densit_ro_dj_kinetic_bulk_with_norm_sums": {
+      "count": "44 -> 38",
+      "bytes": "2254912 -> 1947424",
+      "seconds": "0.562101 -> 0.491903"
+    },
+    "field_constrained_quadrupole_correction_device": {
+      "count": "44 -> 38",
+      "bytes": "0 -> 0",
+      "seconds": "0.001000 -> 0.000000"
+    },
+    "jx_cache_metadata": {
+      "hfb1015_label": "multipole.jx_cache.compact16_packet",
+      "hfb1015_bytes": 66696,
+      "hfb1016_label": "multipole.jx_cache.packet",
+      "hfb1016_bytes": 122704
+    },
+    "gamdel_brout_no_mixing": {
+      "count": "1 -> 1",
+      "bytes": "282848 -> 282848",
+      "seconds": "0.000000 -> 0.001000"
+    },
+    "hfb1002_lagrange_cnsmat_batch": {
+      "count": "44 -> 38",
+      "bytes": "16896 -> 14592",
+      "seconds": "0.003525 -> 0.003337"
+    }
+  },
+  "rejected_shortcut": {
+    "candidate": "reuse final finite-range/Jx packet across tail consumers",
+    "decision": "rejected-without-source-change",
+    "reason": "The three final iteration packets serve distinct consumers: the normal mixed iteration, the no-Broyden storage iteration, and resu() after an explicit final hfbdiag(it,1) with fresh RV/RU/K_struct uploads and RKAK rebuild. Reusing across those boundaries would cross an owner boundary without proof."
+  },
+  "next_target": "Profile the remaining density packet and final reporting/no-mixing boundaries; keep finite-range/Jx tail reuse rejected unless a final-reporting owner proof is added."
+}

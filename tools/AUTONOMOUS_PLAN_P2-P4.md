@@ -1,7 +1,6 @@
 # HFBTHO GPU-Port — Developer Handoff
 
-> This is the onboarding / handoff document for the HFBTHO GPU-port effort. It supersedes the
-> earlier append-only planning notes that used to live in this file. It tells you the goal and
+> This is the onboarding / handoff document for the HFBTHO GPU-port effort. It tells you the goal and
 > strategy, how to build/run/validate, every change we made and why, where the tools/memory/oracle
 > live, the traps we hit, and what remains.
 >
@@ -43,12 +42,25 @@ and diff the results.
 - The GPU binary builds for sm_86 and is **correct** on the golden regression set: **11 EXACT,
   1 CLOSE (Sn120, a benign 2.1e-5 — see §7), 2 TIMEOUT (CPU projection cases), 2 WRONG** (runs
   000015/000016 — pre-existing Skyrme/UNEDF **CPU-fallback** physics defects, *not* GPU-parity
-  bugs). Only the D1S even-even unconstrained cases actually run on the GPU (~75–85% SM); every
-  other mode falls back to CPU paths *inside* the GPU binary.
+  bugs). The D1S even-even unconstrained cases are GPU-resident (~75–85% SM), and the plain
+  constrained D1S finite-range field is now source-default GPU-resident for Dy152 run_000009.
+  Other axes still fall back to CPU paths *inside* the GPU binary.
 - **Cr50 N08 D1S icou=0:** CPU = GPU = golden = **-542.724908** (exact, both builds).
 - **Sn120 N20 D1S icou=0:** CPU = GPU = **-1385.166933**, bit-identical (kinetic components
   1416.363431 / 888.527484 / 2304.890915 match). This differs from the golden *reference file* by
   2.1e-5 — a **benign floating-point re-association**, present in both builds, not a regression.
+- **Dy152 N14 D1S constrained icou=0:** default GPU-field + constrained device-Broyden +
+  constrained `rk/ak` device-publish path converges to **-1816.287881** and matches the CPU
+  fallback/golden observables within `3e-6`. The old `gamdel.brout_cpu_fallback_mix` D2H top
+  label is removed, and repeated plus final `expect_fr.rk/ak` uploads are eliminated by rebuilding
+  resident `d_rk/d_ak` after active and final-canonical `hfbdiag`. The remaining audited traffic is
+  the CPU-`hfbdiag` `brin` mirror plus `hfbdiag.RVqp/RUqp` uploads used to rebuild resident
+  `d_rk/d_ak`. A default-off HFB992 constrained hfbdiag/QP bridge is solver-clean, but is not
+  promoted: it moves most constrained `hfbdiag.RVqp/RUqp` traffic from H2D to nearly identical
+  full-QP D2H bridge labels because host `getLagrange()` still consumes those QP arrays. A second
+  default-off HFB993 slice compacts the repeated post-Broyden constrained `brin` mirror under
+  HFB992 (`33.686 -> 23.438` MiB total transfer), but it still depends on the full-QP D2H bridge
+  and is not a publication promotion.
 - **Large-case speedup ~2.1×** (Sn120 N20 D1S: ≈332 s → ≈156 s) via a lane-pack + phase-pipeline
   path that is now default-on and parity-clean (up to ~2.2× / ≈149 s via a manual large-field env).
 - The **CPU oracle** (previously silently broken for finite-range Gogny) is **repaired and
@@ -127,13 +139,14 @@ HFBTHO self-consistently solves the HFB equations by iteration (SCF):
 
 ### Where the GPU is actually resident
 
-Only the **D1S even-even unconstrained ground-state** path is genuinely GPU-resident today
+The **D1S even-even unconstrained ground-state** path is genuinely GPU-resident today
 (rk/ak stay on the device; the Gogny field and the hfbdiag batch run on the GPU, ~75–85% SM). In
-the golden set that is runs **000005 (Cr50), 000012 (Pb208 icou=-4), 000014 (Sn120)**. Every other
-axis — constraints, blocking (odd-A/odd-odd), projection (PNP/AMP), non-D1S Gogny forces
-(D1/D1p/D1N), most Coulomb variants, restart/WEL — falls back to CPU paths *inside the GPU binary*
-and is correct by virtue of that fallback. (E.g. run_000009 Dy152 is D1S icou=0 but **constrained**,
-so it runs on the CPU fallback, not the GPU — see §7 and §12.)
+the golden set that is runs **000005 (Cr50), 000012 (Pb208 icou=-4), 000014 (Sn120)**. The plain
+constrained **Dy152 run_000009** now also uses the GPU finite-range Gogny field by default while
+constraint/Lagrange brout-tail ownership stays on the host. Blocking (odd-A/odd-odd), projection
+(PNP/AMP), non-D1S Gogny forces (D1/D1p/D1N), most Coulomb variants, restart/WEL, and collective
+inertia/fission-fragment workflows still fall back to CPU paths *inside the GPU binary* and are
+correct by virtue of that fallback.
 
 ### The one key insight
 
@@ -500,7 +513,7 @@ The debug/pipeline switches below are defined in **code** (`hfbtho_gogny.f90` /
 | `HFBTHO_HFB944_LARGE_HFBDIAG_POOL_DISABLE` | disable (risky) | Fallback large hfbdiag pool (§4.7) |
 | `HFBTHO_HFB983_SMALL_D1S_HFBDIAG_POOL_DISABLE` | disable (risky) | Fallback small-D1S hfbdiag pool |
 | `HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE` | disable (risky) | Fallback icou=2 hfbdiag pool |
-| `HFBTHO_GOGNY_GPU_CONSTRAINED` | opt-in (**unsafe**) | Force the GPU constrained path — **crashes (CUDA OOB) on deformed basis** (§12) |
+| `HFBTHO_GOGNY_GPU_CONSTRAINED` | guarded override | Plain D1S constrained field is source-default GPU-resident; `0` restores fallback, `1` force-enables manual probes outside the guarded envelope |
 | `HFBTHO_HFB106_D1*_DEVICE_FIELD` | opt-in | Force-agnostic device field for D1/D1p/D1N (partly wired) |
 
 ```bash
@@ -595,43 +608,125 @@ number** (line numbers drift):
 
 | Axis | Gate predicate (`hfbtho_gogny.f90`) | Line | Status |
 |---|---|---|---|
-| **4e Constraints/PES/fission** (highest value) | `If(numberCons > 0 .And. .Not. allow_gpu_constrained)` | **497** (opt-in env read 489–495) | **BLOCKED: CUDA OOB on deformed basis** |
+| **4e Constraints/PES/fission** (highest value) | `If(numberCons > 0 .And. .Not. allow_gpu_constrained)` | **497** (env read 489–495) | Plain D1S constrained field validated/default for Dy152; collective/fission still unpromoted |
 | 4c Restart/WEL/READ | `If(wel_file_read_attempted)` | 484 (opt-ins 548/553/567) | Low priority; weak oracle |
 | 4a Non-D1S forces (D1/D1p/D1N) | `If(Trim(skyrme) /= 'D1S' .And. ...)` | 674–677 (per-force requests 605/616/627) | Oracle-blocked (no golden) |
 | 4g Blocking (odd-A/odd-odd) | `If(Any(nkblo_INI /= 0) .And. ...)` | 680–681 | Hardest; last |
 | 4b Coulomb variants (icou∈{-1,-2,-3}) | `If((icou==-3 .Or. icou==-2 .Or. icou==-1) .And. ...)` | 692 | Oracle-blocked |
 | 4d Finite temperature | (in `hfbtho_solver.f90`) | — | Oracle-blocked (no D1S-temp golden) |
-| 4f Projection PNP/AMP + THO | timeouts on runs 000004/000007/000011 | — | Medium; no oracle blocker; angle-parallel |
+| 4f Projection PNP/AMP + THO | timeouts on runs 000004/000007/000011 | — | Opt-in OpenMP projection build accepted for PNP/AMP validation; THO remains row-mismatch boundary |
 
-**The 4e blocker in detail.** Opt-in `HFBTHO_GOGNY_GPU_CONSTRAINED=1` (read at
-`hfbtho_gogny.f90:489-495`) lifts the `numberCons>0` gate and forces the GPU constrained path,
-which **crashes** on the Dy152 constrained run (~1 s in) with
-`CUDA Error at hfbtho_gpu_kernels.cu:317 - illegal memory access`. Line 317 is the D2H
-`cudaMemcpy` inside `gpu_get_matrix_d2h` — the *symptom*; the out-of-bounds almost certainly
-originates in a **prior deformed-basis kernel** (device allocation for the constrained/deformed
-basis is incomplete). **Default (opt-in OFF) is safe:** run_000009 Dy152 runs the CPU fallback and
-is EXACT — CPU `-1816.287881` vs golden `-1816.287879` (ΔE = 2e-6, ~25 s). Related device setup:
+**The 4e constrained field in detail.** The previous opt-in crash was fixed by allowing
+`gpu_copy_gogny_constants()` to run for constrained cases and by seeding device `brout` from the
+host before the GPU Gogny pack in the constrained hybrid path. Plain D1S constrained runs now pass
+through the GPU finite-range field by default when the workflow is zero-temperature, no-Coulomb,
+non-blocked, non-restart, non-projection, and not collective/fission. `HFBTHO_GOGNY_GPU_CONSTRAINED=0`
+restores the conservative fallback; `=1` remains a manual force path for probes outside the guarded
+envelope. Dy152 run_000009 validates the default path: GPU field `-1816.287880`, CPU fallback
+`-1816.287881`, golden `-1816.287879`, observable max diff `3e-6`. Repeat gate evidence
+(`metadata/phase4e_dy152_constrained_gpu_field_repeat2_gate.tsv`) is physics/residency/telemetry
+clean but rejects publication promotion: `validated-default-gpu-field` is intentionally
+unpromotable, the single-baseline gate speedup is `0.996`, and the direct row comparison is a
+near-threshold convergence tail. A follow-up constrained device-Broyden slice
+(`metadata/phase4e_constrained_device_broyden_20260701.json`) removes the repeated
+`D2H:gamdel.brout_cpu_fallback_mix` label by appending constraint lanes to resident `d_brout`,
+seeding `d_brin` once, running Broyden on device, and mirroring updated `brin` back for CPU
+`hfbdiag`; repeat transfer drops from `106.843` to `93.098` MiB, with physics still clean at
+`-1816.287881`. A second constrained `rk/ak` device-publish slice
+(`metadata/phase4e_constrained_rkak_publish_20260701.json`) keeps CPU `hfbdiag` and the host
+`rk/ak` reference intact, then publishes resident `d_rk/d_ak` from post-`hfbdiag` QP vectors before
+`expect()`. This reduces repeated `expect_fr.rk/ak` counts from `39 -> 1` each and drops repeat
+transfer from `93.098` to `35.413` MiB; disabling `HFBTHO_RKAK_DEVICE_BUILD=0` restores the old
+`82.566` MiB H2D profile, and `HFBTHO_GOGNY_GPU_CONSTRAINED=0` still produces zero GPU transfers.
+A final-canonical constrained publish slice
+(`metadata/phase4e_constrained_final_rkak_publish_20260701.json`) extends the same guarded
+post-`hfbdiag` QP-to-`d_rk/d_ak` producer to `hfbdiag(it,1)`: CPU canonical host results still run,
+but the final resident `rk/ak` owner is refreshed before the last finite-range `expect()` trace.
+This removes the remaining final `expect_fr.rk/ak` upload (`1 -> 0` each), adds two final QP
+publishes (`hfbdiag.RVqp/RUqp` `76 -> 78` each), and drops repeat transfer from `35.413` to
+`33.959` MiB with unchanged Dy152 physics. A smaller zero-temperature hfbdiag fT cleanup
+(`metadata/phase4e_constrained_zero_temp_ft_skip_20260701.json`) then teaches the full-QP
+`gpu_state_sync_qp_host_to_device` publish the same `sync_temperature` policy already used by the
+metadata path: nonzero-temperature callers still upload fT, thermal `RVU_fT` staging is untouched,
+and zero-temperature hfbdiag zeroes resident fT once instead of uploading it every publish. This
+removes `H2D:hfbdiag.fT` (`78 -> 0`) and drops repeat transfer from `33.959` to `33.659` MiB with
+unchanged Dy152 physics. A direct constrained hfbdiag promotion attempt was rejected: the full-QP
+column route was physics-clean but produced `D2H:hfbdiag.qp_vu_eval` at `175.719` MiB/15864x, while
+the metadata-only route hit `iter_fail=441` and NaN energy. Keep that boundary as a real design
+target, not a local label cleanup. A narrower default-off HFB992 bridge
+(`metadata/phase4e_constrained_hfbdiag_qp_bridge_20260701.json`) then proved the guarded device
+hfbdiag route can be solver-clean for Dy152, but rejected promotion for the same ownership reason:
+`H2D:hfbdiag.RVqp/RUqp` falls from `78 -> 2` each, while `D2H:hfb992.constrained_qp_bridge.RVqp`,
+`RUqp`, and `REqp` appear `76x`; total transfer is flat/slightly worse (`33.662 -> 33.686` MiB).
+The fixed probe also records an intermediate issue where QPVEC sync was reasserted before
+`use_device_hfb_build` was true, causing `iter_fail=420`; the corrected guard requires both before
+host QP publication is suppressed. The next default-off HFB993 slice
+(`metadata/phase4e_constrained_brin_tail_sync_20260701.json`) uses that HFB992 device-hfbdiag
+ownership to compact the constrained post-Broyden `brin` mirror: `D2H:gamdel.constrained_brin_after_broyden`
+(`10.250` MiB/38x) is replaced by `D2H:gamdel.constrained_brin_tail_after_broyden`
+(`0.002` MiB/38x), with the existing final no-mixing `gamdel.brout_no_mixing_fallback` restoring
+the host body before final CPU canonical reporting. Combined HFB992+HFB993 transfer is
+`23.438` MiB with unchanged Dy152 physics. This is real transfer progress for the opt-in pair, but
+still not a promotion because `D2H:hfb992.constrained_qp_bridge.RVqp/RUqp` remains the dominant
+host-consumer bridge (`9.956` MiB/76x each).
+The follow-up HFB994 compact Lagrange bridge
+(`metadata/phase4e_constrained_lagrange_qp_bridge_20260701.json`) validates the one-constraint,
+zero-temperature `getLagrange` correlation-matrix reduction on the device. Its CUDA result matched
+the CPU `cnsorg` to roundoff in the debug shadow, and the corrected HFB992+HFB993+HFB994 probe is
+golden-clean (`overall_max_abs_diff=3e-6`). However, the attempted transfer-saving takeover that
+suppressed `hfb992.constrained_qp_bridge.RVqp/RUqp` failed with an ALambda trajectory error, and a
+forced-recovery debug run still diverged late even though compact `cnsorg` matched CPU. The accepted
+code therefore keeps the HFB992 full RV/RU host mirror and treats HFB994 as default-off math
+validation only; corrected transfer rises to `33.847` MiB because `hfb994.lagrange.field/eval/kpwi`
+uploads are additional traffic while the full-QP D2H bridge remains mandatory. Do not retry this as
+a local skip: the first earlier host RV/RU consumer is `expect(.False.) -> densit()`, where `densit`
+packs `ompan/ompank` directly from host `RVqp*/RUqp*` before `getLagrange`. Move or compact that
+density consumer before trying to leave hfbdiag QP amplitudes device-owned.
+Related device setup:
 `hfbtho_gpu_broyden_bridge.cu` (`gpu_append_constraints_to_brout`), and the constraint Lagrange +
 brout tail in `hfbtho_solver.f90` (~19931–19954). Physics note: the finite-range Gogny field is
 constraint-independent; the constraint enters via the s.p. Hamiltonian + brout tail.
 
 ### Recommended next step (priority order)
 
-1. **Fix the 4e constrained CUDA OOB (IMMEDIATE, highest value).** Run **compute-sanitizer** on a
-   Dy152 constrained run (`HFBTHO_GOGNY_GPU_CONSTRAINED=1`) to localize the overrunning
-   deformed-basis kernel; audit the device allocations vs the constrained basis size; complete
-   device setup for `numberCons>0`. Validate against golden **run_000009**. Now feasible because
-   the CPU oracle is repaired (Phase 2). Effort high but **bounded** (the OOB is localized).
-2. **Validate the repaired CPU oracle beyond D1S even-even GS** (§1 caveat). Before trusting CPU
-   numbers for 4a/4b/4c/4d, confirm the CPU fallback is correct on Cr50 D1/D1p/D1N, Cr50 icou=-5,
-   etc. The memory note (`hfbtho-phase0-results.md`) explicitly flags that the broader CPU-fallback
-   physics is **not** independently validated. Quick, unblocks the oracle-blocked axes.
-3. **Batch 4f projection PNP/AMP** (gauge/rotation angles are embarrassingly parallel) to clear the
-   000004/000007/000011 timeouts. Medium-high; no oracle blocker.
-4. **Promote HFB979 CUDA-graph capture** for the per-iteration hfbdiag sequence once its
-   determinism is validated against the §4.7 multi-stream fault. Already wired as an env opt-in
-   (`HFBTHO_HFB979_GOGNY_PHASE_GRAPH=1`), ~6% on top of lane-pack.
-5. **Attempt 4a/4b/4c/4d GPU residency** once their oracles exist (step 2).
+1. **CPU-oracle quick validation complete, but not an independent golden.** Current-source
+   `cpu-gogny` parity is clean across Cr50 D1/D1p/D1N and Cr50 D1S icou=-5 for both the CPU binary
+   and GPU binary run in CPU mode; default GPU icou=-5 also matches that CPU value. Evidence:
+   `metadata/phase4_oracle_quick_cpu_gpu_cpu_mode_20260701.json`. The historical catalog roots
+   (`hfb8`, `hfb9`, `hfb10`, `hfb14`) are absent in this checkout, so 4a/4b/4c/4d can use this as a
+   current-source consistency check but still need independent publication-quality references.
+   Use `--mode cpu-gogny` for CPU oracle generation; `gpu-audit` plus `HFBTHO_GOGNY_GPU=0` is a
+   dangerous partial override and produced a bad icou=-5 hybrid in the probe.
+2. **Next constrained D1S target: CPU hfbdiag boundary, not repeated `expect_fr`.** The
+   constrained `rk/ak` device-publish slices removed both repeated and final `expect_fr.rk/ak`
+   uploads, and the zero-temperature fT cleanup removed the unused `hfbdiag.fT` H2D label, but
+   they intentionally do not move constrained `hfbdiag` itself to the GPU. In the source-default
+   path, top traffic remains `D2H:gamdel.constrained_brin_after_broyden` plus
+   `H2D:hfbdiag.RVqp/RUqp`; one initial `gamdel_fallback` seed remains. In the HFB992+HFB993
+   opt-in pair, the repeated `brin` mirror is gone and the dominant traffic becomes the full-QP
+   `D2H:hfb992.constrained_qp_bridge.RVqp/RUqp` bridge. HFB994 proved the compact one-constraint
+   Lagrange math is correct, but also proved that skipping the hfbdiag RV/RU host mirror is too
+   early. Source inspection names the first earlier consumer as `expect(.False.) -> densit()`, where
+   `densit` still packs `ompan/ompank` from host `RVqp*/RUqp*`. The next real constrained target is
+   moving or compacting that density consumer, not another getLagrange-only label. Do not claim
+   constrained speedup yet: this is residency/traffic cleanup, with runtime essentially unchanged.
+3. **4f projection PNP/AMP batching complete as an opt-in build path.** `make USE_OPENMP=1`
+   now compiles only `hfbtho_projections.o` with OpenMP and links `libgomp`; default
+   `USE_OPENMP=0` remains serial. The projection module removes stale local `THREADPRIVATE`
+   lookup arrays, fixes private Coulomb scratch arrays, and flattens the gauge-energy loop over
+   `(iphin, iphip)`. Evidence: `metadata/phase4f_projection_openmp_validation_20260701.json`.
+   Results with `OMP_NUM_THREADS=4`, `OPENBLAS_NUM_THREADS=1`, `--mode cpu-gogny`: Cr50 N08 PNP
+   is row-exact and improves from 320.6s serial to 141.7s; Cr50 N12 PNP is row-exact at 410.1s
+   with projection subtime speedup ~3.68x versus run_000007; Cr50 AMP is row-exact at 737.9s
+   with projection subtime speedup ~4.18x versus run_000004. This is **not** a default promotion
+   and does not clear the old 300s cutoff for AMP/N12; it clears the current 900s manifest guard.
+   Ni90 THO is solver-clean with exact final energy at 304.8s but row-mismatched against run_000011,
+   so THO remains a separate current-code boundary.
+4. **Do not promote HFB979 CUDA-graph capture.** `metadata/hfb979_phase_graph_replay_probe.json`
+   already classifies it as physics-clean but performance-rejected; keep
+   `HFBTHO_HFB979_GOGNY_PHASE_GRAPH=1` as a validation opt-in only.
+5. **Attempt 4a/4b/4c/4d GPU residency** once independent oracles exist (step 1) and, for
+   constrained speed claims, once the hfbdiag/rk-ak owner boundary above is addressed.
 6. **Defer 4g blocking** (hardest physics, lowest speed impact on this card) to last.
 
 See `tools/PHASE4_IMPLEMENTATION_PLAN.md` for the longer-form Phase-4 notes.

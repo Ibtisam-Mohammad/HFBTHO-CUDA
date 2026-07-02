@@ -1,0 +1,87 @@
+{
+  "id": "phase4f_constrained_broyden_device_gamma_rejection_20260701",
+  "date_utc": "2026-07-01",
+  "candidate": "HFB1008 constrained D1S Broyden device-gamma context",
+  "decision": "rejected-no-source-change-retained",
+  "source_change_retained": false,
+  "reason": "The existing HFB691 Broyden device-gamma path successfully removes the tiny beta/work D2H packet on the constrained HFB1007 stack, but the same-binary control shows a fixed-point/iteration and net D2H regression. The probe changes HFB1007 result-batch markers from 42 to 44 and total D2H from 2.382 MiB to 2.473 MiB, so the extra density and finite-range packet publications outweigh the removed beta/work packet.",
+  "prototype": {
+    "environment_switch": "HFBTHO_HFB1008_CONSTRAINED_BROYDEN_DEVICE_GAMMA",
+    "implementation": [
+      "Added a default-off utility env switch.",
+      "Layered constrained_broyden_device_gamma_active on constrained_brin_tail_sync_active plus the HFB1007 stack.",
+      "Fed the existing gpu_broyden_device_gamma_context around gpu_broyden_update.",
+      "Added checker support requiring HFB1008 markers and forbidding broyden.beta_work_dot_packet."
+    ],
+    "cleanup": "Prototype source, checker, policy, and focused tests were removed after the rejection audit."
+  },
+  "validation": {
+    "focused_tests_before_cleanup": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_validation_hygiene",
+      "result": "pass",
+      "tests": 304
+    },
+    "gpu_scratch_build_before_cleanup": {
+      "path": "/tmp/hfbtho_hfb1008_gpu_build_20260701/code/src/hfbtho_gpu",
+      "command": "rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1008_gpu_build_20260701/ && make -C /tmp/hfbtho_hfb1008_gpu_build_20260701/code/src all USE_GPU=1 -j2",
+      "result": "pass"
+    },
+    "hfb1008_runtime_probe_before_cleanup": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1008_gpu_build_20260701/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1008_constrained_broyden_device_gamma_20260701 --timeout-sec 300 --no-optout --hfb1008-constrained-broyden-device-gamma-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1008_constrained_broyden_device_gamma_20260701",
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 0.000002,
+      "threshold": 0.000005
+    },
+    "same_binary_hfb1007_control": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1008_gpu_build_20260701/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1008_baseline_hfb1007_same_binary_20260701 --timeout-sec 300 --no-optout --hfb1007-constrained-finite-range-jx-packet-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1008_baseline_hfb1007_same_binary_20260701",
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 0.000001,
+      "threshold": 0.000005
+    },
+    "hfb1008_vs_hfb1007_observables": {
+      "command": "python3 tools/compare_thoout_observables.py --run hfb1007=/tmp/hfbtho_hfb1008_baseline_hfb1007_same_binary_20260701/hfb1007_constrained_finite_range_jx_packet_stack/thoout.dat --run hfb1008=/tmp/hfbtho_hfb1008_constrained_broyden_device_gamma_20260701/hfb1008_constrained_broyden_device_gamma_stack/thoout.dat",
+      "result": "pass",
+      "overall_max_abs_diff_vs_hfb1007": 0.000001
+    }
+  },
+  "same_binary_comparison": {
+    "hfb1007_result_batch_markers": 42,
+    "hfb1008_result_batch_markers": 44,
+    "hfb1007_finite_jx_markers": 43,
+    "hfb1008_finite_jx_markers": 45,
+    "hfb1007_density_kinetic_markers": 42,
+    "hfb1008_density_kinetic_markers": 44,
+    "total_h2d_mib": "3.060 -> 3.060",
+    "total_d2h_mib": "2.382 -> 2.473",
+    "net_d2h_bytes_delta": 95936,
+    "broyden_beta_work_dot_packet": {
+      "count": "41 -> 0",
+      "bytes": "10416 -> 0"
+    },
+    "densit_ro_dj_kinetic_bulk_with_norm_sums": {
+      "count": "42 -> 44",
+      "bytes": "2152416 -> 2254912"
+    },
+    "gogny_trace_finite_range_jx_packet": {
+      "count": "43 -> 45",
+      "bytes": "4816 -> 5040"
+    },
+    "hfb1002_lagrange_cnsmat_batch": {
+      "count": "42 -> 44",
+      "bytes": "16128 -> 16896"
+    },
+    "broyden_si_mix_packet_deferred": {
+      "count": "42 -> 44",
+      "bytes": "1008 -> 1056"
+    },
+    "gamdel_constrained_brin_tail_after_broyden": {
+      "count": "42 -> 44",
+      "bytes": "2688 -> 2816"
+    }
+  },
+  "next_decision": "Do not reintroduce constrained Broyden device-gamma as a standalone HFB1008 target. A future attempt must first show iteration-count neutrality or a larger fused Broyden/density ownership win that offsets the extra constrained iterations."
+}

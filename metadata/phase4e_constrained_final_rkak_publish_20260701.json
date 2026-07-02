@@ -1,0 +1,168 @@
+{
+  "created_at_utc": "2026-07-01T18:48:00Z",
+  "case": "dy152_d1s_n14_q20_data",
+  "mode": "gpu-large-device-expect-audit",
+  "decision": "accept_guarded_final_canonical_rkak_publish_transfer_reduction_not_publication_promotion",
+  "summary": "A constrained D1S final-canonical hfbdiag(it,1) now republishes QP-derived rk/ak to the resident device buffers under the same zero-temperature constrained no-Coulomb safety envelope. This removes the last final expect_fr.rk/ak host upload while keeping CPU canonical host results authoritative.",
+  "implementation": {
+    "source": "code/src/hfbtho_solver.f90",
+    "guard": "constrained_d1s_final_rkak_device_publish",
+    "important_predicates": [
+      "finite_range",
+      "numberCons > 0",
+      "Trim(skyrme) == 'D1S'",
+      "icou == 0",
+      ".Not. coulomb_gaussian",
+      "gogny_fields_device_authoritative",
+      "C_Associated(Main_State%d_rk)",
+      "C_Associated(Main_State%d_ak)",
+      "icanon /= 0",
+      ".Not. switch_on_temperature",
+      ".Not. wel_file_read_attempted",
+      ".Not. Any(nkblo_INI /= 0)",
+      ".Not. projection_like_runtime",
+      ".Not. canonical_wavefunctions",
+      ".Not. pairing_regularization",
+      "use_TMR_pairing == 0",
+      ".Not. DO_FITT",
+      ".Not. collective_inertia",
+      ".Not. fission_fragments",
+      "kindhfb >= 0",
+      ".Not. force_cpu_densit_is_enabled()",
+      ".Not. shadow_all_enabled",
+      ".Not. rkak_golden_mode_is_enabled()",
+      ".Not. metadata_shadow_enabled"
+    ],
+    "ownership_contract": [
+      "CPU hfbdiag final canonical path still runs and still builds host rk/ak because cpu_rkak_reference_needed remains true for icanon /= 0.",
+      "The new guard only reuses the existing post-hfbdiag QP host-to-device sync and gpu_build_rkak_device_column producer to refresh Main_State%d_rk/d_ak.",
+      "The final expect finite-range trace consumes resident rk/ak when gpu_state_rkak_is_ready(), avoiding the fallback expect_fr.rk/ak sync."
+    ]
+  },
+  "builds": {
+    "gpu": {
+      "path": "/tmp/hfbtho_constrained_finalrkak_gpu_build/src/hfbtho_gpu",
+      "sha256": "e0be4b86fa4af536e1350729452e0451ed780d049631c0336798a47ef49101a6",
+      "wall_sec": 69.59,
+      "maxrss_kib": 697432
+    },
+    "cpu": {
+      "path": "/tmp/hfbtho_constrained_finalrkak_cpu_build/src/hfbtho_cpu",
+      "sha256": "c21ea3fe6799286ac20ddb3ac1b15985b6c3a9489d145b93ab7a342145335ba2",
+      "wall_sec": 48.63,
+      "maxrss_kib": 537052
+    }
+  },
+  "previous_phase4e_rkak_publish_baseline": {
+    "metadata": "metadata/phase4e_constrained_rkak_publish_20260701.json",
+    "candidate_transfer_h2d_mib": 24.945,
+    "candidate_transfer_d2h_mib": 10.532,
+    "candidate_transfer_total_mib": 35.477,
+    "expect_fr_counts": {
+      "expect_fr.rk": 1,
+      "expect_fr.ak": 1
+    },
+    "hfbdiag_qp_counts": {
+      "hfbdiag.RVqp": 76,
+      "hfbdiag.RUqp": 76
+    }
+  },
+  "validation": {
+    "candidate_single": {
+      "run_dir": "/tmp/hfbtho_constrained_finalrkak_probe_20260701/gpu-large-device-expect-audit/dy152_d1s_n14_q20_data",
+      "solver_status": "ended_without_errors",
+      "current_energy": -1816.287881,
+      "reference_energy": -1816.287879,
+      "energy_diff_vs_golden": -0.00000199999999495,
+      "final_observable_diff_vs_golden": 0.000003000001,
+      "rows": "40/45",
+      "transfer_h2d_mib": 23.427,
+      "transfer_d2h_mib": 10.532,
+      "transfer_total_mib": 33.959,
+      "top_transfer_labels": [
+        "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x",
+        "H2D:hfbdiag.RVqp:10.2MiB/78x",
+        "H2D:hfbdiag.RUqp:10.2MiB/78x"
+      ],
+      "expect_fr_counts": {
+        "expect_fr.rk": 0,
+        "expect_fr.ak": 0
+      },
+      "hfbdiag_qp_counts": {
+        "hfbdiag.RVqp": 78,
+        "hfbdiag.RUqp": 78
+      }
+    },
+    "candidate_repeat": {
+      "run_root": "/tmp/hfbtho_constrained_finalrkak_repeat_20260701",
+      "repeat_count": 2,
+      "status": [
+        "ended_without_errors",
+        "ended_without_errors"
+      ],
+      "energy_diff_vs_golden_values": [
+        -0.00000199999999495,
+        -0.00000199999999495
+      ],
+      "final_observable_diff_vs_golden": 0.000003000001,
+      "rows_values": [
+        40,
+        40
+      ],
+      "transfer_h2d_mib_values": [
+        23.427,
+        23.427
+      ],
+      "transfer_d2h_mib_values": [
+        10.532,
+        10.532
+      ],
+      "expect_fr_counts": {
+        "expect_fr.rk": 0,
+        "expect_fr.ak": 0
+      }
+    },
+    "optout_regression": {
+      "run_dir": "/tmp/hfbtho_constrained_finalrkak_optout_20260701/gpu-large-device-expect-audit/dy152_d1s_n14_q20_data",
+      "env": {
+        "HFBTHO_GOGNY_GPU_CONSTRAINED": "0"
+      },
+      "solver_status": "ended_without_errors",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "device_build_disabled_control": {
+      "run_dir": "/tmp/hfbtho_constrained_finalrkak_rkakoff_20260701/gpu-large-device-expect-audit/dy152_d1s_n14_q20_data",
+      "env": {
+        "HFBTHO_RKAK_DEVICE_BUILD": "0"
+      },
+      "solver_status": "ended_without_errors",
+      "transfer_h2d_mib": 82.629,
+      "transfer_d2h_mib": 10.532,
+      "top_transfer_labels": [
+        "H2D:expect_fr.rk:40.1MiB/39x",
+        "H2D:expect_fr.ak:40.1MiB/39x",
+        "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x"
+      ]
+    }
+  },
+  "transfer_delta_vs_previous_rkak_publish": {
+    "candidate_h2d_mib": "24.945 -> 23.427",
+    "candidate_total_mib": "35.477 -> 33.959",
+    "recurring_expect_fr_rk_count": "1 -> 0",
+    "recurring_expect_fr_ak_count": "1 -> 0",
+    "hfbdiag_rvqp_count": "76 -> 78",
+    "hfbdiag_ruqp_count": "76 -> 78",
+    "interpretation": "The final expect_fr.rk/ak pair is removed. Two final canonical QP publishes are added, so the net H2D reduction is about 1.5 MiB."
+  },
+  "remaining_boundary": {
+    "largest_transfer": "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x",
+    "largest_h2d": [
+      "H2D:hfbdiag.RVqp:10.2MiB/78x",
+      "H2D:hfbdiag.RUqp:10.2MiB/78x"
+    ],
+    "next_target": "The constrained D1S hfbdiag/brin contract remains CPU-owned after Broyden. Removing the 10.3 MiB D2H boundary requires device-owned hfbdiag input from resident brin, not another host rk/ak publisher."
+  },
+  "publication_status": "not_promoted",
+  "publication_reason": "This is an internal residency reduction for a validated but unpromoted constrained D1S field path. The broad campaign still records dy152 rows as 40/45 against the extracted reference tail."
+}

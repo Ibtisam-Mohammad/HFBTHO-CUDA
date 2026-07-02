@@ -1,0 +1,161 @@
+{
+  "id": "phase4f_constrained_local_field_owner_repair_20260702",
+  "date_utc": "2026-07-02",
+  "target": "HFB1014 constrained D1S local-field owner repair",
+  "candidate": "HFB1014 constrained D1S local-field owner repair",
+  "status": "accepted-validation-opt-in",
+  "decision": "accept-default-off-repaired-hfb998-owner-without-unsafe-override",
+  "summary": "HFB1014 repairs the previously rejected HFB998 constrained local-field owner by layering it on the accepted HFB1009 no-tau constrained stack, applying the proven HFB1013 central-field correction on device, and preserving the device-produced local pack as the authoritative Broyden input. HFB998 remains fail-closed unless this repaired owner switch is enabled or the explicit unsafe override is set.",
+  "source_contract": {
+    "environment_switch": "HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR",
+    "default": "off",
+    "policy_status": "validation-opt-in",
+    "requires": [
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE",
+      "HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP",
+      "HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET",
+      "HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET",
+      "HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR",
+      "HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH",
+      "HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP",
+      "HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK",
+      "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP",
+      "HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE",
+      "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE",
+      "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC",
+      "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE",
+      "densit_host_mirror_d1s_local_no_tau",
+      "D1S no-Coulomb finite-range constrained case with numberCons=1 and multLambda(1)>=1",
+      "resident density buffers and persistent vn/vp field buffers",
+      "HFBdiag GPU bridge, QP vector device sync, and RK/AK device build"
+    ],
+    "forbidden": [
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK",
+      "HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW",
+      "HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW",
+      "HFBTHO_GOGNY_FIELD_SHADOW"
+    ],
+    "authoritative_paths": [
+      "device_constrained_local_field",
+      "constrained_central_correction_device_field_owner",
+      "device-local field pack in gamdel",
+      "Main_State%d_brout remains authoritative while gogny_large_gpu_field_runtime_is_active()"
+    ],
+    "guard_notes": [
+      "The repaired path is separate from the unsafe HFB998 full-mirror path.",
+      "The repaired field gate requires the accepted HFB1009 no-tau local-density stack and excludes temperature, WEL, blocking, projections, pairing-regularization, TMR-pairing, DO_FITT, fission, collective, neck, and kindhfb<0 cases.",
+      "The repaired pack gate requires the runtime field source label to be device_constrained_local_field.",
+      "HFB1012 and HFB1013 stay pure diagnostics; the repaired owner does not run generic field-shadow telemetry."
+    ]
+  },
+  "issue_resolution": {
+    "pre_fix_failure": {
+      "output_root": "/tmp/hfbtho_hfb1014_constrained_local_field_owner_repair_runtime_20260702_a",
+      "result": "failed-physics-validation",
+      "energy": 15815.764028,
+      "overall_max_abs_diff_vs_golden": 44030.0,
+      "max_abs_correction_observed": 432375912.5887288,
+      "symptom": "The repaired field owner and pack both activated, but the constrained central correction grew from O(10) to O(1e8) and the final energy diverged from the golden constrained trajectory."
+    },
+    "diagnostic_probe": {
+      "output_root": "/tmp/hfbtho_hfb1013_multi_iter_shadow_probe_20260702_a",
+      "result": "field-correction-roundoff-through-iterations-2-8",
+      "max_d_vn_after_correction": 5.684341886080802e-14,
+      "max_d_vp_after_correction": 5.684341886080802e-14,
+      "max_d_vsn_after_correction": 3.552713678800501e-15,
+      "max_d_vsp_after_correction": 3.552713678800501e-15,
+      "interpretation": "The HFB1013 shadow proved the field correction was numerically correct; the bad HFB1014 trajectory had to be an owner or pack handoff issue after local fields were produced."
+    },
+    "root_cause": "gamdel_gogny still seeded Main_State%d_brout from stale host brout for numberCons>0. That host-to-device seed overwrote the repaired device-local pack before the Gogny terms were accumulated.",
+    "fix": "Import gogny_large_gpu_field_runtime_is_active in hfbtho_gogny.f90 and skip the stale host brout seed whenever the repaired GPU local-field runtime is active, leaving the device-local pack authoritative.",
+    "guard": "The static tests now require the brout seed guard to contain (.Not. gogny_large_gpu_field_runtime_is_active())."
+  },
+  "validation": {
+    "scratch_gpu_build": {
+      "command": "make -C /tmp/hfbtho_hfb1014_gpu_build_20260702_b/code/src hfbtho_gpu USE_GPU=1 -j4",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1014_gpu_build_20260702_b/code/src/hfbtho_gpu"
+    },
+    "scratch_cpu_build": {
+      "command": "make -C /tmp/hfbtho_hfb1014_cpu_build_20260702_b/code/src hfbtho_cpu USE_GPU=0 -j4",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1014_cpu_build_20260702_b/code/src/hfbtho_cpu"
+    },
+    "focused_static_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb998_constrained_local_field_device_is_default_off_and_guarded tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb1014_constrained_local_field_owner_repair_is_guarded_owner_path tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb1013_constrained_central_field_correction_shadow_is_pure_audit_path",
+      "result": "pass",
+      "tests": 3
+    },
+    "runtime_checker": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1014_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1014_constrained_local_field_owner_repair_runtime_20260702_b --timeout-sec 300 --no-optout --hfb1014-constrained-local-field-owner-repair-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1014_constrained_local_field_owner_repair_runtime_20260702_b",
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 0.000002,
+      "threshold": 0.000005,
+      "audit_ok": {
+        "hfb1009_initial_bootstrap_markers": 2,
+        "finite_jx_markers": 45,
+        "hfb1014_repair_markers": 88,
+        "hfb998_device_owner_markers": 2,
+        "device_constrained_local_field_markers": 88,
+        "unsafe_override_markers": 0,
+        "hfb1012_shadow_markers": 0,
+        "hfb1013_shadow_markers": 0,
+        "generic_field_shadow_markers": 0
+      }
+    }
+  },
+  "runtime_observation": {
+    "run_output": "/tmp/hfbtho_hfb1014_constrained_local_field_owner_repair_runtime_20260702_b/hfb1014_constrained_local_field_owner_repair_stack/thoout.dat",
+    "run_log": "/tmp/hfbtho_hfb1014_constrained_local_field_owner_repair_runtime_20260702_b/hfb1014_constrained_local_field_owner_repair_stack/run.log",
+    "field_runtime": true,
+    "final_energy": -1816.28788,
+    "correction_count_in_thoout": 44,
+    "correction_first": 57.82040584301723,
+    "correction_min": 11.785493420810216,
+    "correction_max": 57.82040584301723,
+    "correction_last": 13.360874929234525,
+    "marker_counts_without_checker_env": {
+      "HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR": 89,
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 3,
+      "device_constrained_local_field": 88,
+      "HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW": 0,
+      "HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW": 0,
+      "GOGNY_FIELD_SHADOW": 0
+    },
+    "transfer_totals": {
+      "h2d_bytes": 1610688,
+      "d2h_bytes": 2604576
+    },
+    "dominant_remaining_labels": {
+      "densit.ro_dj_kinetic_bulk_with_norm_sums": {
+        "direction": "D2H",
+        "count": 44,
+        "bytes": 2254912
+      },
+      "gamdel.brout_no_mixing": {
+        "direction": "D2H",
+        "count": 1,
+        "bytes": 282848
+      },
+      "field.constrained_central_correction_shadow": {
+        "direction": "H2D",
+        "count": 44,
+        "bytes": 563200
+      },
+      "gogny.trace_finite_range_jx_packet": {
+        "direction": "D2H",
+        "count": 45,
+        "bytes": 5040
+      },
+      "hfb1002.lagrange.cnsmat_batch": {
+        "direction": "D2H",
+        "count": 44,
+        "bytes": 16896
+      }
+    },
+    "interpretation": "After the brout owner fix, the constrained local-field owner follows the golden trajectory with bounded correction values and no shadow-only diagnostics. The remaining high-impact residency work is now outside the repaired local-field owner itself."
+  },
+  "next_target": "Profile the post-HFB1014 constrained stack and select the next transfer owner from the remaining density, finite-range trace, central-correction, or final brout/no-mixing boundaries; do not promote the old HFB998 unsafe full-mirror path."
+}

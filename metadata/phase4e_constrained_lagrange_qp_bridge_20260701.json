@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-07-01T20:39:13Z",
+  "case": "dy152_d1s_n14_q20_data",
+  "objective": "Move the zero-temperature one-constraint getLagrange correlation-matrix consumer onto the device without perturbing the constrained D1S solver trajectory.",
+  "decision": "accept_default_off_math_validation_reject_transfer_takeover",
+  "summary": "HFB994 adds a guarded CUDA reduction for the one-constraint zero-temperature Lagrange correlation matrix and validates it in the Dy152 constrained D1S probe. The attempted transfer-saving takeover that suppressed the HFB992 RV/RU host mirror was rejected: the compact Lagrange value matched the CPU value to roundoff, but earlier host-side consumers still depend on the RV/RU mirror before getLagrange. Source inspection after validation names the first such consumer as expect(.False.) -> densit(), where densit packs ompan/ompank directly from host RVqp*/RUqp*. The corrected implementation keeps the HFB992 full RV/RU mirror and uses HFB994 only as a default-off compact getLagrange validation path.",
+  "implementation": {
+    "solver_source": "code/src/hfbtho_solver.f90",
+    "utilities_source": "code/src/hfbtho_utilities.f90",
+    "bridge_source": "code/src/hfbtho_gpu_bridge.f90",
+    "kernel_source": "code/src/hfbtho_gpu_kernels.cu",
+    "policy_source": "tools/gogny_solver_env_policy.json",
+    "env": "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE",
+    "env_status": "validation-opt-in",
+    "default": "off",
+    "requires": [
+      "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE=1",
+      "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC=1",
+      "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE=1"
+    ],
+    "guard": [
+      "finite_range",
+      "numberCons == 1",
+      "multLambda(1) >= 1",
+      "skyrme == D1S",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "not switch_on_temperature",
+      "not neck_constraints",
+      "not WEL/restart",
+      "not blocking",
+      "not projection",
+      "not pairing regularization",
+      "not TMR pairing",
+      "not fitting",
+      "not collective inertia",
+      "not fission fragments",
+      "kindhfb >= 0",
+      "not force_cpu_densit",
+      "no rkak shadow/golden modes",
+      "no metadata or qpvec shadows",
+      "gogny_fields_device_authoritative",
+      "d_brin associated and ready",
+      "resident d_rk/d_ak associated",
+      "resident d_RVqp/d_RUqp associated for neutrons and protons",
+      "gpu_state_qp_is_ready for both isospins",
+      "gpu_state_qp_scalar_metadata_is_ready for both isospins"
+    ],
+    "ownership_contract": [
+      "HFB994 may skip the CPU OpenMP getLagrange block only after resident QP vectors and scalar metadata are ready for both isospins.",
+      "If the compact CUDA helper fails after starting, cnsmat is cleared and the original CPU getLagrange block runs.",
+      "HFB994 does not suppress HFB992 RV/RU D2H copies in hfbdiag; a source comment and policy test pin this because expect(.False.) calls CPU densit(), which reads host RVqp*/RUqp* before getLagrange.",
+      "The hfb994.lagrange_recovery.* labels are only a fallback safety net. They were absent in the corrected validation run."
+    ],
+    "cuda_helper": {
+      "entry_point": "gpu_constrained_lagrange_correlation_one",
+      "kernel": "k_constrained_lagrange_correlation_one",
+      "formula": "sum over qp pairs of (V^T F U - U^T F V)^2 / (E_k + E_l) for one zero-temperature constraint",
+      "audit_labels": [
+        "H2D:hfb994.lagrange.field",
+        "H2D:hfb994.lagrange.eval",
+        "H2D:hfb994.lagrange.kpwi",
+        "D2H:hfb994.lagrange.cnsmat"
+      ]
+    }
+  },
+  "builds": {
+    "gpu": {
+      "build_root": "/tmp/hfbtho_hfb994_shadow_gpu_build/src",
+      "command": "make -C /tmp/hfbtho_hfb994_shadow_gpu_build/src gpu",
+      "path": "/tmp/hfbtho_hfb994_shadow_gpu_build/src/hfbtho_gpu",
+      "sha256": "7e327ab3cf03d3b9c86eb855e7612838ff4b298895d74caf04238ccb1307b85d",
+      "wall_sec": 85.80,
+      "maxrss_kib": 706156,
+      "warnings": [
+        "pre-existing CUDA warning #550-D for field_requested/promoted_requested unused variables"
+      ]
+    },
+    "cpu": {
+      "build_root": "/tmp/hfbtho_hfb994_shadow_cpu_build/src",
+      "command": "make -C /tmp/hfbtho_hfb994_shadow_cpu_build/src cpu",
+      "path": "/tmp/hfbtho_hfb994_shadow_cpu_build/src/hfbtho_cpu",
+      "sha256": "4b1466cdb0f065f985bddf2f5d4319ddc6ec2f127ecca50668489c7784d1b214",
+      "wall_sec": 48.70,
+      "maxrss_kib": 536248
+    }
+  },
+  "source_checks": {
+    "json_policy_check": {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+      "status": "passed"
+    },
+    "focused_unittest": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb992_constrained_hfbdiag_qp_bridge_is_default_off_and_guarded tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb993_constrained_brin_tail_sync_is_default_off_and_guarded tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_hfb994_constrained_lagrange_qp_bridge_is_default_off_and_guarded tools.test_gogny_solver_env_policy.GognySolverEnvPolicyTests.test_every_solver_env_call_has_policy_label",
+      "status": "passed"
+    },
+    "full_env_policy_unittest": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+      "status": "passed",
+      "tests": 255
+    },
+    "diff_check": {
+      "command": "git diff --check -- code/src/hfbtho_utilities.f90 code/src/hfbtho_gpu_bridge.f90 code/src/hfbtho_gpu_kernels.cu code/src/hfbtho_solver.f90 tools/gogny_solver_env_policy.json tools/test_gogny_solver_env_policy.py",
+      "status": "passed"
+    }
+  },
+  "validation": {
+    "corrected_hfb992_hfb993_hfb994": {
+      "command": "HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE=1 HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC=1 HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE=1 python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb994_shadow_gpu_build/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb994_shadow_probe_20260701 --timeout-sec 300 --no-optout",
+      "run_root": "/tmp/hfbtho_hfb994_shadow_probe_20260701",
+      "status": "passed",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "transfer_h2d_mib": 13.321274,
+      "transfer_d2h_mib": 20.524612,
+      "transfer_total_mib": 33.846629,
+      "selected_labels": [
+        "D2H:hfb992.constrained_qp_bridge.RVqp:9.955750MiB/76x",
+        "D2H:hfb992.constrained_qp_bridge.RUqp:9.955750MiB/76x",
+        "D2H:hfb992.constrained_qp_bridge.REqp:0.292236MiB/76x",
+        "H2D:hfb994.lagrange.field:9.955750MiB/1824x",
+        "H2D:hfb994.lagrange.eval:0.292236MiB/1824x",
+        "H2D:hfb994.lagrange.kpwi:0.146118MiB/1824x",
+        "D2H:hfb994.lagrange.cnsmat:0.013916MiB/1824x"
+      ],
+      "absent_labels": [
+        "hfb994.lagrange_recovery",
+        "HFB994_DEBUG",
+        "ALambda",
+        "STOP"
+      ],
+      "trace": [
+        "HFB992_CONSTRAINED_QP_BRIDGE shows compact_lagrange=T while still copying RVqp/RUqp/REqp.",
+        "The corrected run is solver-clean and golden-clean, but total transfer is about 10.409 MiB higher than HFB992+HFB993 because compact field/eval/kpwi uploads are additional traffic."
+      ]
+    },
+    "rejected_transfer_suppression_probe": {
+      "command": "HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE=1 HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC=1 HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE=1 python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb994_gpu_build/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb994_probe_20260701 --timeout-sec 300 --no-optout",
+      "run_root": "/tmp/hfbtho_hfb994_probe_20260701",
+      "status": "failed",
+      "failure": "ALambda failure by iteration 18",
+      "transfer_evidence": [
+        "hfb992.constrained_qp_bridge.RVqp count=0",
+        "hfb992.constrained_qp_bridge.RUqp count=0",
+        "hfb992.constrained_qp_bridge.REqp count=35",
+        "hfb994.lagrange.field/eval/kpwi/cnsmat count=816 each",
+        "no hfb994.lagrange_recovery labels"
+      ],
+      "resolution": "Do not suppress HFB992 RV/RU D2H in hfbdiag under HFB994."
+    },
+    "debug_shadow_evidence": {
+      "run_root": "/tmp/hfbtho_hfb994_debug_probe_20260701",
+      "status": "failed_late_with_forced_cpu_fallback",
+      "finding": "The compact CUDA cnsorg matched the CPU cnsorg to roundoff every printed iteration, but recovery inside getLagrange still failed late when hfbdiag had skipped the host RV/RU mirror.",
+      "examples": [
+        "iter=2 compact=6.5889979419153033E-01 cpu=6.5889979419152989E-01",
+        "iter=3 compact=1.6356401694101750E+00 cpu=1.6356401694101756E+00"
+      ],
+      "inference": "The rejected takeover failed because CPU densit() reads host RV/RU during expect(.False.) before getLagrange recovery, not because the compact Lagrange math is wrong."
+    }
+  },
+  "transfer_delta_vs_hfb992_hfb993": {
+    "baseline_hfb992_hfb993_total_mib": 23.437866,
+    "corrected_hfb994_total_mib": 33.846629,
+    "delta_mib": 10.408763,
+    "interpretation": "HFB994 validates the compact getLagrange reduction, but it adds field/eval/kpwi transfers while the full HFB992 RV/RU mirror remains mandatory. This is intentionally not a transfer promotion candidate."
+  },
+  "issue_resolution": {
+    "problem": "Suppressing the HFB992 RV/RU D2H mirror made host QP ownership stale before expect(.False.) -> densit(), which runs before getLagrange.",
+    "fix": [
+      "Removed the HFB994 skip wrapper around hfb992.constrained_qp_bridge.RVqp/RUqp.",
+      "Removed temporary HFB994 debug prints and forced CPU fallback.",
+      "Added a policy test that asserts HFB994 does not suppress the HFB992 host mirror.",
+      "Kept compact getLagrange execution guarded and default-off."
+    ],
+    "follow_up_target": "Move constrained densit/expect to resident device QP or compact that density consumer, then retry full-QP D2H removal."
+  },
+  "remaining_boundary": {
+    "dominant_labels": [
+      "D2H:hfb992.constrained_qp_bridge.RVqp:9.955750MiB/76x",
+      "D2H:hfb992.constrained_qp_bridge.RUqp:9.955750MiB/76x"
+    ],
+    "next_target": "Target constrained expect/densit ownership first: densit currently packs ompan/ompank from host RVqp*/RUqp* after hfbdiag and before getLagrange. Only after that consumer is resident or compacted should hfbdiag leave QP amplitudes device-owned."
+  },
+  "publication_status": "not_promoted",
+  "publication_reason": "Default-off validation only. Physics and compact math are clean, but audited transfer increases versus HFB992+HFB993 and the unsafe transfer-saving takeover was rejected."
+}

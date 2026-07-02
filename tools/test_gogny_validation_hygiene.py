@@ -12,9 +12,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import check_constrained_gogny_gpu
 import gogny_truth_set
 
 
+ROOT = Path(__file__).resolve().parents[1]
+HFB1002_HFB998_FAIL_CLOSED_EVIDENCE = (
+    ROOT / "metadata" / "phase4f_hfb1002_checker_hfb998_fail_closed_guard_20260701.json"
+)
 ENDED = " HFBTHO_SOLVER ended without errors\n"
 ENERGY = " tEnergy: ehfb -542.724908\n"
 MINIMAL_THOOUT = (
@@ -76,6 +81,191 @@ class ValidationHygieneTests(unittest.TestCase):
         if thoout_text:
             (root / "thoout.dat").write_text(thoout_text, encoding="utf-8")
         return root / "hfbtho.out"
+
+    def test_constrained_hfb1002_checker_env_is_explicit_and_keeps_skip_j_off(self) -> None:
+        with HFB1002_HFB998_FAIL_CLOSED_EVIDENCE.open() as handle:
+            evidence = json.load(handle)
+
+        env = check_constrained_gogny_gpu.accepted_hfb1002_env()
+
+        for key in check_constrained_gogny_gpu.ACCEPTED_HFB1002_STACK_KEYS:
+            with self.subTest(key=key):
+                self.assertEqual(env[key], "1")
+        self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
+        self.assertEqual(env["HFBTHO_EXPECT_SKIP_ITER_J"], "0")
+        self.assertEqual(env["HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE"], "1")
+        self.assertNotIn("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK", env)
+        self.assertNotIn("HFBTHO_HFB1003_CONSTRAINED_NOEMIN_ALAMBDA_PACKET", env)
+        self.assertEqual(evidence["status"], "accepted-checker-guardrail")
+        self.assertEqual(evidence["evidence"]["counts"]["HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE"], 0)
+        self.assertEqual(evidence["evidence"]["counts"]["device_constrained_local_field"], 0)
+
+    def test_constrained_hfb1005_checker_env_layers_on_accepted_stack(self) -> None:
+        env = check_constrained_gogny_gpu.hfb1005_constrained_local_density_mirror_env()
+
+        for key in check_constrained_gogny_gpu.ACCEPTED_HFB1002_STACK_KEYS:
+            with self.subTest(key=key):
+                self.assertEqual(env[key], "1")
+        self.assertEqual(env["HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR"], "1")
+        self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
+        self.assertEqual(env["HFBTHO_EXPECT_SKIP_ITER_J"], "0")
+        self.assertEqual(env["HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE"], "1")
+        self.assertNotIn("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK", env)
+
+    def test_constrained_hfb1006_checker_env_layers_on_hfb1005_stack(self) -> None:
+        env = check_constrained_gogny_gpu.hfb1006_constrained_density_kinetic_packet_env()
+
+        for key in check_constrained_gogny_gpu.ACCEPTED_HFB1002_STACK_KEYS:
+            with self.subTest(key=key):
+                self.assertEqual(env[key], "1")
+        self.assertEqual(env["HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR"], "1")
+        self.assertEqual(env["HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET"], "1")
+        self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
+        self.assertEqual(env["HFBTHO_EXPECT_SKIP_ITER_J"], "0")
+        self.assertEqual(env["HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE"], "1")
+        self.assertNotIn("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK", env)
+
+    def test_constrained_hfb1007_checker_env_layers_on_hfb1006_stack(self) -> None:
+        env = check_constrained_gogny_gpu.hfb1007_constrained_finite_range_jx_packet_env()
+
+        for key in check_constrained_gogny_gpu.ACCEPTED_HFB1002_STACK_KEYS:
+            with self.subTest(key=key):
+                self.assertEqual(env[key], "1")
+        self.assertEqual(env["HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR"], "1")
+        self.assertEqual(env["HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET"], "1")
+        self.assertEqual(env["HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET"], "1")
+        self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
+        self.assertEqual(env["HFBTHO_EXPECT_SKIP_ITER_J"], "0")
+        self.assertEqual(env["HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE"], "1")
+        self.assertNotIn("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK", env)
+
+    def test_constrained_hfb1002_checker_audit_validator_requires_batch_and_rejects_fallbacks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            good_log = "\n".join(
+                (
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH] ite=2 slots=48",
+                    "[GPU_AUDIT] D2H hfb1002.lagrange.cnsmat_batch 384 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H densit.full_bulk_with_norm_sums 281632 bytes 0.001000 s",
+                )
+            )
+            (run_dir / "run.log").write_text(good_log + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                check_constrained_gogny_gpu.validate_hfb1002_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log + "\n[GPU_AUDIT] D2H hfb1000.lagrange.cnsmat 8 bytes 0.000001 s\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "forbidden fallback audit label"):
+                check_constrained_gogny_gpu.validate_hfb1002_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log + "[HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE] source=device_constrained_local_field\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "forbidden rejected-path marker"):
+                check_constrained_gogny_gpu.validate_hfb1002_audit(run_dir)
+
+    def test_constrained_hfb1005_checker_audit_validator_requires_compact_density(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            good_log = "\n".join(
+                (
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH] ite=2 slots=48",
+                    "[HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR] iter=2 source=cpu_field_authoritative_ro_dj_compact_density",
+                    "[GPU_AUDIT] D2H hfb1002.lagrange.cnsmat_batch 384 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H densit.ro_dj_bulk_with_norm_sums 51208 bytes 0.001000 s",
+                )
+            )
+            (run_dir / "run.log").write_text(good_log + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                check_constrained_gogny_gpu.validate_hfb1005_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log.replace("densit.ro_dj_bulk_with_norm_sums", "densit.full_bulk_with_norm_sums") + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "missing required compact density audit label"):
+                check_constrained_gogny_gpu.validate_hfb1005_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log + "\n[GPU_AUDIT] D2H densit.full_bulk_with_norm_sums 281632 bytes 0.001000 s\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "forbidden fallback audit label"):
+                check_constrained_gogny_gpu.validate_hfb1005_audit(run_dir)
+
+    def test_constrained_hfb1006_checker_audit_validator_requires_fused_kinetic_packet(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            good_log = "\n".join(
+                (
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH] ite=2 slots=48",
+                    "[HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR] iter=2 source=cpu_field_authoritative_ro_dj_compact_density",
+                    "[HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET] iter=2 source=ro_dj_density_packet_kinetic_tail",
+                    "[GPU_AUDIT] D2H hfb1002.lagrange.cnsmat_batch 384 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H densit.ro_dj_kinetic_bulk_with_norm_sums 51224 bytes 0.001000 s",
+                )
+            )
+            (run_dir / "run.log").write_text(good_log + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                check_constrained_gogny_gpu.validate_hfb1006_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log.replace("densit.ro_dj_kinetic_bulk_with_norm_sums", "densit.ro_dj_bulk_with_norm_sums")
+                + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "missing required audit label"):
+                check_constrained_gogny_gpu.validate_hfb1006_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log + "\n[GPU_AUDIT] D2H expect.basic_reductions 80 bytes 0.001000 s\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "forbidden fallback audit label"):
+                check_constrained_gogny_gpu.validate_hfb1006_audit(run_dir)
+
+    def test_constrained_hfb1007_checker_audit_validator_requires_finite_range_jx_packet(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            good_log = "\n".join(
+                (
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP] iter=2",
+                    "[HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH] ite=2 slots=48",
+                    "[HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR] iter=2 source=cpu_field_authoritative_ro_dj_compact_density",
+                    "[HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET] iter=2 source=ro_dj_density_packet_kinetic_tail",
+                    "[HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET] iter=2 source=finite_range_trace_plus_jx_packet",
+                    "[GPU_AUDIT] D2H hfb1002.lagrange.cnsmat_batch 384 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H densit.ro_dj_kinetic_bulk_with_norm_sums 51224 bytes 0.001000 s",
+                    "[GPU_AUDIT] D2H gogny.trace_finite_range_jx_packet 112 bytes 0.001000 s",
+                )
+            )
+            (run_dir / "run.log").write_text(good_log + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                check_constrained_gogny_gpu.validate_hfb1007_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log.replace("gogny.trace_finite_range_jx_packet", "gogny.trace_finite_range_packet") + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "missing required audit label"):
+                check_constrained_gogny_gpu.validate_hfb1007_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log + "\n[GPU_AUDIT] D2H multipole.jx_from_rkak 64 bytes 0.001000 s\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "forbidden fallback audit label"):
+                check_constrained_gogny_gpu.validate_hfb1007_audit(run_dir)
 
     def test_iteration_row_normalization_ignores_timing_column(self) -> None:
         slow = "  29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 | -12.176 -14.870"

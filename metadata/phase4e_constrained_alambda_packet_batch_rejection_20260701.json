@@ -1,0 +1,23 @@
+{
+  "id": "phase4e_constrained_alambda_packet_batch_rejection_20260701",
+  "date_utc": "2026-07-01",
+  "candidate": "HFB1004 constrained D1S HFB820 ALambda scalar packet batching",
+  "decision": "rejected-design-blocked-no-source-change",
+  "source_change_retained": false,
+  "reason": "The remaining HFB820 packet count is attractive but not a pure transfer-copy batching target. Each 4-double hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet immediately feeds the host zero-temperature ALambda/norm loop, updating sumnz, emin, al, and the loop convergence state. Deferring the D2H would require moving that control loop or an equivalent convergence decision onto the device, not just batching scalar result copies.",
+  "source_evidence": {
+    "cuda_wrapper": "gpu_qp_static_ztemp_alambda_noalnorm launches k_qp_static_zero_temp_alambda_solve_oneblock and immediately copies four doubles under hfb820.qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet.",
+    "fortran_consumer": "hfbtho_solver.f90 calls gpu_qp_static_ztemp_alambda_noalnorm_metadata, then immediately uses gpu_sum_pn, gpu_emin, al, zero_temp_static_alambda_fused_ready, sumnz(it), emin, eqpmin(it), and norm_to_improve-dependent loop state.",
+    "rejected_neighbor": "metadata/phase4e_constrained_noemin_alambda_rejection_20260701.json proves a nearby scalar-packet reduction can be physics-clean but still worsen the constrained trajectory."
+  },
+  "validated_frontier": {
+    "hfb1002_baseline_log": "/tmp/hfbtho_hfb1002_result_batch_probe2_20260701/default_gpu_field/run.log",
+    "hfb820_packets": {
+      "count": 661,
+      "bytes": 21152
+    },
+    "hfb1002_iteration_steps": 38,
+    "energy": -1816.287881
+  },
+  "next_decision": "Do not introduce HFB1004 as a scalar-copy batch. Revisit this area only as a true device-side ALambda/norm-loop owner with trajectory-preserving validation against the HFB1002 38-step constrained baseline."
+}

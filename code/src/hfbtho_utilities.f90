@@ -549,6 +549,48 @@ Module HFBTHO_utilities
   Logical, Save :: hfb934_force_family_stagnant_norm_shortcut_enabled = .True.
   Logical, Save :: hfb935_d1s_stagnant_norm_shortcut_initialized = .False.
   Logical, Save :: hfb935_d1s_stagnant_norm_shortcut_enabled = .False.
+  Logical, Save :: hfb992_constrained_hfbdiag_qp_bridge_initialized = .False.
+  Logical, Save :: hfb992_constrained_hfbdiag_qp_bridge_enabled = .False.
+  Logical, Save :: hfb993_constrained_brin_tail_sync_initialized = .False.
+  Logical, Save :: hfb993_constrained_brin_tail_sync_enabled = .False.
+  Logical, Save :: hfb994_constrained_lagrange_qp_bridge_initialized = .False.
+  Logical, Save :: hfb994_constrained_lagrange_qp_bridge_enabled = .False.
+  Logical, Save :: hfb995_constrained_densit_gpu_bridge_initialized = .False.
+  Logical, Save :: hfb995_constrained_densit_gpu_bridge_enabled = .False.
+  Logical, Save :: hfb996_constrained_qp_mirror_skip_initialized = .False.
+  Logical, Save :: hfb996_constrained_qp_mirror_skip_enabled = .False.
+  Logical, Save :: hfb997_constrained_full_density_mirror_bulk_initialized = .False.
+  Logical, Save :: hfb997_constrained_full_density_mirror_bulk_enabled = .False.
+  Logical, Save :: hfb998_constrained_local_field_device_initialized = .False.
+  Logical, Save :: hfb998_constrained_local_field_device_enabled = .False.
+  Logical, Save :: hfb998_constrained_local_field_device_unsafe_ok_initialized = .False.
+  Logical, Save :: hfb998_constrained_local_field_device_unsafe_ok_enabled = .False.
+  Logical, Save :: hfb999_constrained_lagrange_device_metadata_initialized = .False.
+  Logical, Save :: hfb999_constrained_lagrange_device_metadata_enabled = .False.
+  Logical, Save :: hfb1000_constrained_lagrange_field_cache_initialized = .False.
+  Logical, Save :: hfb1000_constrained_lagrange_field_cache_enabled = .False.
+  Logical, Save :: hfb1001_constrained_qp_eval_mirror_skip_initialized = .False.
+  Logical, Save :: hfb1001_constrained_qp_eval_mirror_skip_enabled = .False.
+  Logical, Save :: hfb1002_constrained_lagrange_result_batch_initialized = .False.
+  Logical, Save :: hfb1002_constrained_lagrange_result_batch_enabled = .False.
+  Logical, Save :: hfb1005_constrained_local_density_mirror_initialized = .False.
+  Logical, Save :: hfb1005_constrained_local_density_mirror_enabled = .False.
+  Logical, Save :: hfb1006_constrained_density_kinetic_packet_initialized = .False.
+  Logical, Save :: hfb1006_constrained_density_kinetic_packet_enabled = .False.
+  Logical, Save :: hfb1007_constrained_finite_range_jx_packet_initialized = .False.
+  Logical, Save :: hfb1007_constrained_finite_range_jx_packet_enabled = .False.
+  Logical, Save :: hfb1009_constrained_initial_rkak_bootstrap_initialized = .False.
+  Logical, Save :: hfb1009_constrained_initial_rkak_bootstrap_enabled = .False.
+  Logical, Save :: hfb1012_constrained_local_field_shadow_initialized = .False.
+  Logical, Save :: hfb1012_constrained_local_field_shadow_enabled = .False.
+  Logical, Save :: hfb1013_constrained_central_field_correction_shadow_initialized = .False.
+  Logical, Save :: hfb1013_constrained_central_field_correction_shadow_enabled = .False.
+  Logical, Save :: hfb1014_constrained_local_field_owner_repair_initialized = .False.
+  Logical, Save :: hfb1014_constrained_local_field_owner_repair_enabled = .False.
+  Logical, Save :: hfb1015_constrained_quadrupole_correction_device_initialized = .False.
+  Logical, Save :: hfb1015_constrained_quadrupole_correction_device_enabled = .False.
+  Logical, Save :: hfb1016_constrained_finite_range_jx_csr_initialized = .False.
+  Logical, Save :: hfb1016_constrained_finite_range_jx_csr_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .True.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -5712,6 +5754,398 @@ Contains
     Call init_hfb748_force_family_device_scalar_norm()
     hfb748_force_family_device_scalar_norm_is_enabled = hfb748_force_family_device_scalar_norm_enabled
   End Function hfb748_force_family_device_scalar_norm_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S device hfbdiag/QP bridge probe
+  !=======================================================================
+  Subroutine init_hfb992_constrained_hfbdiag_qp_bridge()
+    If(hfb992_constrained_hfbdiag_qp_bridge_initialized) Return
+
+    hfb992_constrained_hfbdiag_qp_bridge_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE', &
+         hfb992_constrained_hfbdiag_qp_bridge_enabled)
+    hfb992_constrained_hfbdiag_qp_bridge_initialized = .True.
+  End Subroutine init_hfb992_constrained_hfbdiag_qp_bridge
+  !=======================================================================
+  !> True only for guarded constrained-D1S resident hfbdiag bridge probes
+  !=======================================================================
+  Logical Function hfb992_constrained_hfbdiag_qp_bridge_is_enabled()
+    Call init_hfb992_constrained_hfbdiag_qp_bridge()
+    hfb992_constrained_hfbdiag_qp_bridge_is_enabled = hfb992_constrained_hfbdiag_qp_bridge_enabled
+  End Function hfb992_constrained_hfbdiag_qp_bridge_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S compact brin tail sync probe
+  !=======================================================================
+  Subroutine init_hfb993_constrained_brin_tail_sync()
+    If(hfb993_constrained_brin_tail_sync_initialized) Return
+
+    hfb993_constrained_brin_tail_sync_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC', &
+         hfb993_constrained_brin_tail_sync_enabled)
+    hfb993_constrained_brin_tail_sync_initialized = .True.
+  End Subroutine init_hfb993_constrained_brin_tail_sync
+  !=======================================================================
+  !> True only for guarded constrained-D1S compact brin mirror probes
+  !=======================================================================
+  Logical Function hfb993_constrained_brin_tail_sync_is_enabled()
+    Call init_hfb993_constrained_brin_tail_sync()
+    hfb993_constrained_brin_tail_sync_is_enabled = hfb993_constrained_brin_tail_sync_enabled
+  End Function hfb993_constrained_brin_tail_sync_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S Lagrange/QP bridge probe
+  !=======================================================================
+  Subroutine init_hfb994_constrained_lagrange_qp_bridge()
+    If(hfb994_constrained_lagrange_qp_bridge_initialized) Return
+
+    hfb994_constrained_lagrange_qp_bridge_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE', &
+         hfb994_constrained_lagrange_qp_bridge_enabled)
+    hfb994_constrained_lagrange_qp_bridge_initialized = .True.
+  End Subroutine init_hfb994_constrained_lagrange_qp_bridge
+  !=======================================================================
+  !> True only for guarded constrained-D1S Lagrange/QP bridge probes
+  !=======================================================================
+  Logical Function hfb994_constrained_lagrange_qp_bridge_is_enabled()
+    Call init_hfb994_constrained_lagrange_qp_bridge()
+    hfb994_constrained_lagrange_qp_bridge_is_enabled = hfb994_constrained_lagrange_qp_bridge_enabled
+  End Function hfb994_constrained_lagrange_qp_bridge_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S density GPU bridge probe
+  !=======================================================================
+  Subroutine init_hfb995_constrained_densit_gpu_bridge()
+    If(hfb995_constrained_densit_gpu_bridge_initialized) Return
+
+    hfb995_constrained_densit_gpu_bridge_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE', &
+         hfb995_constrained_densit_gpu_bridge_enabled)
+    hfb995_constrained_densit_gpu_bridge_initialized = .True.
+  End Subroutine init_hfb995_constrained_densit_gpu_bridge
+  !=======================================================================
+  !> True only for guarded constrained-D1S expect/densit GPU bridge probes
+  !=======================================================================
+  Logical Function hfb995_constrained_densit_gpu_bridge_is_enabled()
+    Call init_hfb995_constrained_densit_gpu_bridge()
+    hfb995_constrained_densit_gpu_bridge_is_enabled = hfb995_constrained_densit_gpu_bridge_enabled
+  End Function hfb995_constrained_densit_gpu_bridge_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S QP mirror skip probe
+  !=======================================================================
+  Subroutine init_hfb996_constrained_qp_mirror_skip()
+    If(hfb996_constrained_qp_mirror_skip_initialized) Return
+
+    hfb996_constrained_qp_mirror_skip_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP', &
+         hfb996_constrained_qp_mirror_skip_enabled)
+    hfb996_constrained_qp_mirror_skip_initialized = .True.
+  End Subroutine init_hfb996_constrained_qp_mirror_skip
+  !=======================================================================
+  !> True only for guarded constrained-D1S HFB992 RV/RU mirror skips
+  !=======================================================================
+  Logical Function hfb996_constrained_qp_mirror_skip_is_enabled()
+    Call init_hfb996_constrained_qp_mirror_skip()
+    hfb996_constrained_qp_mirror_skip_is_enabled = hfb996_constrained_qp_mirror_skip_enabled
+  End Function hfb996_constrained_qp_mirror_skip_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S full-density mirror bulk probe
+  !=======================================================================
+  Subroutine init_hfb997_constrained_full_density_mirror_bulk()
+    If(hfb997_constrained_full_density_mirror_bulk_initialized) Return
+
+    hfb997_constrained_full_density_mirror_bulk_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK', &
+         hfb997_constrained_full_density_mirror_bulk_enabled)
+    hfb997_constrained_full_density_mirror_bulk_initialized = .True.
+  End Subroutine init_hfb997_constrained_full_density_mirror_bulk
+  !=======================================================================
+  !> True only for guarded constrained-D1S full-density mirror bulk probes
+  !=======================================================================
+  Logical Function hfb997_constrained_full_density_mirror_bulk_is_enabled()
+    Call init_hfb997_constrained_full_density_mirror_bulk()
+    hfb997_constrained_full_density_mirror_bulk_is_enabled = hfb997_constrained_full_density_mirror_bulk_enabled
+  End Function hfb997_constrained_full_density_mirror_bulk_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S local-field device owner probe
+  !=======================================================================
+  Subroutine init_hfb998_constrained_local_field_device()
+    If(hfb998_constrained_local_field_device_initialized) Return
+
+    hfb998_constrained_local_field_device_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE', &
+         hfb998_constrained_local_field_device_enabled)
+    hfb998_constrained_local_field_device_initialized = .True.
+  End Subroutine init_hfb998_constrained_local_field_device
+  !=======================================================================
+  !> True only for guarded constrained-D1S local-field device owner probes
+  !=======================================================================
+  Logical Function hfb998_constrained_local_field_device_is_enabled()
+    Call init_hfb998_constrained_local_field_device()
+    hfb998_constrained_local_field_device_is_enabled = hfb998_constrained_local_field_device_enabled
+  End Function hfb998_constrained_local_field_device_is_enabled
+  !=======================================================================
+  !> Initialize unsafe override for rejected HFB998 field/pack parity probes
+  !=======================================================================
+  Subroutine init_hfb998_constrained_local_field_device_unsafe_ok()
+    If(hfb998_constrained_local_field_device_unsafe_ok_initialized) Return
+
+    hfb998_constrained_local_field_device_unsafe_ok_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK', &
+         hfb998_constrained_local_field_device_unsafe_ok_enabled)
+    hfb998_constrained_local_field_device_unsafe_ok_initialized = .True.
+  End Subroutine init_hfb998_constrained_local_field_device_unsafe_ok
+  !=======================================================================
+  !> True only for explicitly unsafe HFB998 field/pack parity probes
+  !=======================================================================
+  Logical Function hfb998_constrained_local_field_device_unsafe_ok_is_enabled()
+    Call init_hfb998_constrained_local_field_device_unsafe_ok()
+    hfb998_constrained_local_field_device_unsafe_ok_is_enabled = &
+         hfb998_constrained_local_field_device_unsafe_ok_enabled
+  End Function hfb998_constrained_local_field_device_unsafe_ok_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S Lagrange device metadata probe
+  !=======================================================================
+  Subroutine init_hfb999_constrained_lagrange_device_metadata()
+    If(hfb999_constrained_lagrange_device_metadata_initialized) Return
+
+    hfb999_constrained_lagrange_device_metadata_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA', &
+         hfb999_constrained_lagrange_device_metadata_enabled)
+    hfb999_constrained_lagrange_device_metadata_initialized = .True.
+  End Subroutine init_hfb999_constrained_lagrange_device_metadata
+  !=======================================================================
+  !> True only for guarded constrained-D1S Lagrange metadata residency probes
+  !=======================================================================
+  Logical Function hfb999_constrained_lagrange_device_metadata_is_enabled()
+    Call init_hfb999_constrained_lagrange_device_metadata()
+    hfb999_constrained_lagrange_device_metadata_is_enabled = &
+         hfb999_constrained_lagrange_device_metadata_enabled
+  End Function hfb999_constrained_lagrange_device_metadata_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S Lagrange field-cache probe
+  !=======================================================================
+  Subroutine init_hfb1000_constrained_lagrange_field_cache()
+    If(hfb1000_constrained_lagrange_field_cache_initialized) Return
+
+    hfb1000_constrained_lagrange_field_cache_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE', &
+         hfb1000_constrained_lagrange_field_cache_enabled)
+    hfb1000_constrained_lagrange_field_cache_initialized = .True.
+  End Subroutine init_hfb1000_constrained_lagrange_field_cache
+  !=======================================================================
+  !> True only for guarded constrained-D1S Lagrange field-cache probes
+  !=======================================================================
+  Logical Function hfb1000_constrained_lagrange_field_cache_is_enabled()
+    Call init_hfb1000_constrained_lagrange_field_cache()
+    hfb1000_constrained_lagrange_field_cache_is_enabled = &
+         hfb1000_constrained_lagrange_field_cache_enabled
+  End Function hfb1000_constrained_lagrange_field_cache_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S QP eval mirror skip probe
+  !=======================================================================
+  Subroutine init_hfb1001_constrained_qp_eval_mirror_skip()
+    If(hfb1001_constrained_qp_eval_mirror_skip_initialized) Return
+
+    hfb1001_constrained_qp_eval_mirror_skip_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP', &
+         hfb1001_constrained_qp_eval_mirror_skip_enabled)
+    hfb1001_constrained_qp_eval_mirror_skip_initialized = .True.
+  End Subroutine init_hfb1001_constrained_qp_eval_mirror_skip
+  !=======================================================================
+  !> True only for guarded constrained-D1S QP eval mirror skip probes
+  !=======================================================================
+  Logical Function hfb1001_constrained_qp_eval_mirror_skip_is_enabled()
+    Call init_hfb1001_constrained_qp_eval_mirror_skip()
+    hfb1001_constrained_qp_eval_mirror_skip_is_enabled = &
+         hfb1001_constrained_qp_eval_mirror_skip_enabled
+  End Function hfb1001_constrained_qp_eval_mirror_skip_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S Lagrange result batch probe
+  !=======================================================================
+  Subroutine init_hfb1002_constrained_lagrange_result_batch()
+    If(hfb1002_constrained_lagrange_result_batch_initialized) Return
+
+    hfb1002_constrained_lagrange_result_batch_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH', &
+         hfb1002_constrained_lagrange_result_batch_enabled)
+    hfb1002_constrained_lagrange_result_batch_initialized = .True.
+  End Subroutine init_hfb1002_constrained_lagrange_result_batch
+  !=======================================================================
+  !> True only for guarded constrained-D1S Lagrange result batch probes
+  !=======================================================================
+  Logical Function hfb1002_constrained_lagrange_result_batch_is_enabled()
+    Call init_hfb1002_constrained_lagrange_result_batch()
+    hfb1002_constrained_lagrange_result_batch_is_enabled = &
+         hfb1002_constrained_lagrange_result_batch_enabled
+  End Function hfb1002_constrained_lagrange_result_batch_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S compact local-density mirror probe
+  !=======================================================================
+  Subroutine init_hfb1005_constrained_local_density_mirror()
+    If(hfb1005_constrained_local_density_mirror_initialized) Return
+
+    hfb1005_constrained_local_density_mirror_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR', &
+         hfb1005_constrained_local_density_mirror_enabled)
+    hfb1005_constrained_local_density_mirror_initialized = .True.
+  End Subroutine init_hfb1005_constrained_local_density_mirror
+  !=======================================================================
+  !> True only for guarded constrained-D1S compact local-density mirror probes
+  !=======================================================================
+  Logical Function hfb1005_constrained_local_density_mirror_is_enabled()
+    Call init_hfb1005_constrained_local_density_mirror()
+    hfb1005_constrained_local_density_mirror_is_enabled = &
+         hfb1005_constrained_local_density_mirror_enabled
+  End Function hfb1005_constrained_local_density_mirror_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S compact density+kinetic packet probe
+  !=======================================================================
+  Subroutine init_hfb1006_constrained_density_kinetic_packet()
+    If(hfb1006_constrained_density_kinetic_packet_initialized) Return
+
+    hfb1006_constrained_density_kinetic_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET', &
+         hfb1006_constrained_density_kinetic_packet_enabled)
+    hfb1006_constrained_density_kinetic_packet_initialized = .True.
+  End Subroutine init_hfb1006_constrained_density_kinetic_packet
+  !=======================================================================
+  !> True only for guarded constrained-D1S compact density+kinetic packet probes
+  !=======================================================================
+  Logical Function hfb1006_constrained_density_kinetic_packet_is_enabled()
+    Call init_hfb1006_constrained_density_kinetic_packet()
+    hfb1006_constrained_density_kinetic_packet_is_enabled = &
+         hfb1006_constrained_density_kinetic_packet_enabled
+  End Function hfb1006_constrained_density_kinetic_packet_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S finite-range+Jx packet probe
+  !=======================================================================
+  Subroutine init_hfb1007_constrained_finite_range_jx_packet()
+    If(hfb1007_constrained_finite_range_jx_packet_initialized) Return
+
+    hfb1007_constrained_finite_range_jx_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET', &
+         hfb1007_constrained_finite_range_jx_packet_enabled)
+    hfb1007_constrained_finite_range_jx_packet_initialized = .True.
+  End Subroutine init_hfb1007_constrained_finite_range_jx_packet
+  !=======================================================================
+  !> True only for guarded constrained-D1S finite-range+Jx packet probes
+  !=======================================================================
+  Logical Function hfb1007_constrained_finite_range_jx_packet_is_enabled()
+    Call init_hfb1007_constrained_finite_range_jx_packet()
+    hfb1007_constrained_finite_range_jx_packet_is_enabled = &
+         hfb1007_constrained_finite_range_jx_packet_enabled
+  End Function hfb1007_constrained_finite_range_jx_packet_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained-D1S first-iteration rk/ak bootstrap
+  !=======================================================================
+  Subroutine init_hfb1009_constrained_initial_rkak_bootstrap()
+    If(hfb1009_constrained_initial_rkak_bootstrap_initialized) Return
+
+    hfb1009_constrained_initial_rkak_bootstrap_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP', &
+         hfb1009_constrained_initial_rkak_bootstrap_enabled)
+    hfb1009_constrained_initial_rkak_bootstrap_initialized = .True.
+  End Subroutine init_hfb1009_constrained_initial_rkak_bootstrap
+  !=======================================================================
+  !> True only for guarded constrained-D1S initial rk/ak bootstrap probes
+  !=======================================================================
+  Logical Function hfb1009_constrained_initial_rkak_bootstrap_is_enabled()
+    Call init_hfb1009_constrained_initial_rkak_bootstrap()
+    hfb1009_constrained_initial_rkak_bootstrap_is_enabled = &
+         hfb1009_constrained_initial_rkak_bootstrap_enabled
+  End Function hfb1009_constrained_initial_rkak_bootstrap_is_enabled
+  !=======================================================================
+  !> Initialize default-off pure constrained-D1S local-field shadow
+  !=======================================================================
+  Subroutine init_hfb1012_constrained_local_field_shadow()
+    If(hfb1012_constrained_local_field_shadow_initialized) Return
+
+    hfb1012_constrained_local_field_shadow_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW', &
+         hfb1012_constrained_local_field_shadow_enabled)
+    hfb1012_constrained_local_field_shadow_initialized = .True.
+  End Subroutine init_hfb1012_constrained_local_field_shadow
+  !=======================================================================
+  !> True only for non-mutating constrained-D1S local-field shadow probes
+  !=======================================================================
+  Logical Function hfb1012_constrained_local_field_shadow_is_enabled()
+    Call init_hfb1012_constrained_local_field_shadow()
+    hfb1012_constrained_local_field_shadow_is_enabled = &
+         hfb1012_constrained_local_field_shadow_enabled
+  End Function hfb1012_constrained_local_field_shadow_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained central-field correction shadow
+  !=======================================================================
+  Subroutine init_hfb1013_constrained_central_field_correction_shadow()
+    If(hfb1013_constrained_central_field_correction_shadow_initialized) Return
+
+    hfb1013_constrained_central_field_correction_shadow_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW', &
+         hfb1013_constrained_central_field_correction_shadow_enabled)
+    hfb1013_constrained_central_field_correction_shadow_initialized = .True.
+  End Subroutine init_hfb1013_constrained_central_field_correction_shadow
+  !=======================================================================
+  !> True only for non-mutating constrained central-field correction shadows
+  !=======================================================================
+  Logical Function hfb1013_constrained_central_field_correction_shadow_is_enabled()
+    Call init_hfb1013_constrained_central_field_correction_shadow()
+    hfb1013_constrained_central_field_correction_shadow_is_enabled = &
+         hfb1013_constrained_central_field_correction_shadow_enabled
+  End Function hfb1013_constrained_central_field_correction_shadow_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained local-field owner repair qualifier
+  !=======================================================================
+  Subroutine init_hfb1014_constrained_local_field_owner_repair()
+    If(hfb1014_constrained_local_field_owner_repair_initialized) Return
+
+    hfb1014_constrained_local_field_owner_repair_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR', &
+         hfb1014_constrained_local_field_owner_repair_enabled)
+    hfb1014_constrained_local_field_owner_repair_initialized = .True.
+  End Subroutine init_hfb1014_constrained_local_field_owner_repair
+  !=======================================================================
+  !> True only for repaired constrained-D1S local-field owner probes
+  !=======================================================================
+  Logical Function hfb1014_constrained_local_field_owner_repair_is_enabled()
+    Call init_hfb1014_constrained_local_field_owner_repair()
+    hfb1014_constrained_local_field_owner_repair_is_enabled = &
+         hfb1014_constrained_local_field_owner_repair_enabled
+  End Function hfb1014_constrained_local_field_owner_repair_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained quadrupole correction device path
+  !=======================================================================
+  Subroutine init_hfb1015_constrained_quadrupole_correction_device()
+    If(hfb1015_constrained_quadrupole_correction_device_initialized) Return
+
+    hfb1015_constrained_quadrupole_correction_device_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE', &
+         hfb1015_constrained_quadrupole_correction_device_enabled)
+    hfb1015_constrained_quadrupole_correction_device_initialized = .True.
+  End Subroutine init_hfb1015_constrained_quadrupole_correction_device
+  !=======================================================================
+  !> True only for repaired constrained-D1S quadrupole correction probes
+  !=======================================================================
+  Logical Function hfb1015_constrained_quadrupole_correction_device_is_enabled()
+    Call init_hfb1015_constrained_quadrupole_correction_device()
+    hfb1015_constrained_quadrupole_correction_device_is_enabled = &
+         hfb1015_constrained_quadrupole_correction_device_enabled
+  End Function hfb1015_constrained_quadrupole_correction_device_is_enabled
+  !=======================================================================
+  !> Initialize default-off constrained finite-range/Jx CSR reduction path
+  !=======================================================================
+  Subroutine init_hfb1016_constrained_finite_range_jx_csr()
+    If(hfb1016_constrained_finite_range_jx_csr_initialized) Return
+
+    hfb1016_constrained_finite_range_jx_csr_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR', &
+         hfb1016_constrained_finite_range_jx_csr_enabled)
+    hfb1016_constrained_finite_range_jx_csr_initialized = .True.
+  End Subroutine init_hfb1016_constrained_finite_range_jx_csr
+  !=======================================================================
+  !> True only for guarded constrained-D1S finite-range/Jx CSR probes
+  !=======================================================================
+  Logical Function hfb1016_constrained_finite_range_jx_csr_is_enabled()
+    Call init_hfb1016_constrained_finite_range_jx_csr()
+    hfb1016_constrained_finite_range_jx_csr_is_enabled = &
+         hfb1016_constrained_finite_range_jx_csr_enabled
+  End Function hfb1016_constrained_finite_range_jx_csr_is_enabled
   !=======================================================================
   !> Initialize default-off force-family full-density mirror bulk diagnostic
   !=======================================================================

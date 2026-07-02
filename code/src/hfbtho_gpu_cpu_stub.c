@@ -7,6 +7,8 @@
 int gpu_allocate_integers(void){ return 0; }
 int gpu_allocate_matrices(void){ return 0; }
 int gpu_allocate_pinned_double(void){ return 0; }
+int gpu_apply_constrained_central_field_correction(void){ return 0; }
+int gpu_apply_constrained_quadrupole_field_correction(void){ return 0; }
 int gpu_append_constraints_to_brout(void){ return 0; }
 int gpu_broyden_device_gamma_context(void){ return 0; }
 int gpu_broyden_feedback_snapshot_d2h(void){ return 0; }
@@ -86,6 +88,7 @@ int gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(void){ return 0; }
 int gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(void){ return 0; }
 int gpu_launch_gogny_coulomb_gaussian_traces(void){ return 0; }
 int gpu_launch_gogny_finite_coulomb_traces(void){ return 0; }
+int gpu_launch_gogny_finite_range_jx_traces(void){ return 0; }
 int gpu_launch_gogny_finite_range_traces(void){ return 0; }
 int gpu_launch_gogny_kernel(void){ return 0; }
 int gpu_launch_pack_skyrme(void){ return 0; }
@@ -147,6 +150,7 @@ int gpu_sum_and_normalize_density_pair(void){ return 0; }
 int gpu_sum_and_normalize_density_pair_deferred(void){ return 0; }
 int gpu_sum_density_columns(void){ return 0; }
 int gpu_sum_normalize_pack_density_mirror(void){ return 0; }
+int gpu_sum_normalize_pack_density_mirror_with_kinetic(void){ return 0; }
 int gpu_trace_pack_skyrme_input(void){ return 0; }
 int gpu_trace_rkak_contrib(void){ return 0; }
 int gpu_unpack_d1s_compact_fields(void){ return 0; }

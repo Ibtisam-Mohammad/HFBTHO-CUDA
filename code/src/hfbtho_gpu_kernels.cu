@@ -83,10 +83,29 @@ static int* d_qp_structure_pair_packet = NULL;
 static int* h_qp_structure_pair_packet = NULL;
 static int h_qp_structure_pair_packet_pinned = 0;
 static int qp_structure_pair_capacity = 0;
-static void free_seed_geometry_cache();
-static void free_qp_structure_pair_cache();
-static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx);
-static bool ensure_qp_structure_pair_cache(int n);
+    static double* d_lagrange_field_one_cached = NULL;
+    static double* d_lagrange_eval_one_cached = NULL;
+    static int* d_lagrange_kpwi_one_cached = NULL;
+    static double* d_lagrange_result_one_cached = NULL;
+    static double* d_lagrange_result_batch_cached = NULL;
+    static int lagrange_field_one_capacity = 0;
+    static int lagrange_eval_one_capacity = 0;
+    static int lagrange_result_batch_capacity = 0;
+    static const int lagrange_field_cache_max_slots = 1024;
+    static double* d_lagrange_field_cache_slots[1024] = {NULL};
+    static int lagrange_field_cache_capacity[1024] = {0};
+    static int lagrange_field_cache_nd[1024] = {0};
+    static int lagrange_field_cache_valid[1024] = {0};
+    static void free_seed_geometry_cache();
+    static void free_qp_structure_pair_cache();
+    static void free_lagrange_one_cache();
+    static void free_lagrange_field_cache_slots();
+    static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx);
+    static bool ensure_qp_structure_pair_cache(int n);
+    static bool ensure_lagrange_one_cache(int nd, int kd);
+    static bool ensure_lagrange_result_cache();
+    static bool ensure_lagrange_result_batch_cache(int nslots);
+    static double* ensure_lagrange_field_cache_slot(int slot, int nd, const double* h_field);
 static bool upload_seed_geometry_x_values(int ngh, int ngl, const double* h_xh, const double* h_xl);
 static bool upload_seed_geometry_w_values(int ngh, int ngl, const double* h_wh, const double* h_wl);
 void gpu_hfbdiag_scratch_finalize();
@@ -131,6 +150,8 @@ void gpu_solver_finalize() {
     }
     free_seed_geometry_cache();
     free_qp_structure_pair_cache();
+    free_lagrange_one_cache();
+    free_lagrange_field_cache_slots();
 }
 
 // ----------------------------------------------------------------------
@@ -235,6 +256,166 @@ static void free_qp_structure_pair_cache() {
     qp_structure_pair_capacity = 0;
 }
 
+static void free_lagrange_one_cache() {
+    if (d_lagrange_field_one_cached != NULL) {
+        cudaFree(d_lagrange_field_one_cached);
+        d_lagrange_field_one_cached = NULL;
+    }
+    if (d_lagrange_eval_one_cached != NULL) {
+        cudaFree(d_lagrange_eval_one_cached);
+        d_lagrange_eval_one_cached = NULL;
+    }
+    if (d_lagrange_kpwi_one_cached != NULL) {
+        cudaFree(d_lagrange_kpwi_one_cached);
+        d_lagrange_kpwi_one_cached = NULL;
+    }
+    if (d_lagrange_result_one_cached != NULL) {
+        cudaFree(d_lagrange_result_one_cached);
+        d_lagrange_result_one_cached = NULL;
+    }
+    if (d_lagrange_result_batch_cached != NULL) {
+        cudaFree(d_lagrange_result_batch_cached);
+        d_lagrange_result_batch_cached = NULL;
+    }
+    lagrange_field_one_capacity = 0;
+    lagrange_eval_one_capacity = 0;
+    lagrange_result_batch_capacity = 0;
+}
+
+static void free_lagrange_field_cache_slots() {
+    for (int slot = 0; slot < lagrange_field_cache_max_slots; ++slot) {
+        if (d_lagrange_field_cache_slots[slot] != NULL) {
+            cudaFree(d_lagrange_field_cache_slots[slot]);
+            d_lagrange_field_cache_slots[slot] = NULL;
+        }
+        lagrange_field_cache_capacity[slot] = 0;
+        lagrange_field_cache_nd[slot] = 0;
+        lagrange_field_cache_valid[slot] = 0;
+    }
+}
+
+void gpu_constrained_lagrange_field_cache_reset() {
+    free_lagrange_field_cache_slots();
+}
+
+static bool ensure_lagrange_result_cache() {
+    if (d_lagrange_result_one_cached == NULL) {
+        cudaError_t err = cudaMalloc((void**)&d_lagrange_result_one_cached, sizeof(double));
+        if (err != cudaSuccess) {
+            printf("[GPU_ALLOC_ERROR] lagrange_one result err=%s\n", cudaGetErrorString(err));
+            return false;
+        }
+    }
+    return d_lagrange_result_one_cached != NULL;
+}
+
+static bool ensure_lagrange_result_batch_cache(int nslots) {
+    if (nslots <= 0) return false;
+    if (lagrange_result_batch_capacity < nslots) {
+        if (d_lagrange_result_batch_cached != NULL) cudaFree(d_lagrange_result_batch_cached);
+        d_lagrange_result_batch_cached = NULL;
+        lagrange_result_batch_capacity = 0;
+
+        cudaError_t err = cudaMalloc((void**)&d_lagrange_result_batch_cached,
+                                     (size_t)nslots * sizeof(double));
+        if (err != cudaSuccess) {
+            printf("[GPU_ALLOC_ERROR] lagrange result batch nslots=%d bytes=%zu err=%s\n",
+                   nslots, (size_t)nslots * sizeof(double), cudaGetErrorString(err));
+            return false;
+        }
+        lagrange_result_batch_capacity = nslots;
+    }
+    return d_lagrange_result_batch_cached != NULL;
+}
+
+static double* ensure_lagrange_field_cache_slot(int slot, int nd, const double* h_field) {
+    if (slot < 0 || slot >= lagrange_field_cache_max_slots || nd <= 0 || h_field == NULL) return NULL;
+    int field_needed = nd * nd;
+    if (field_needed <= 0) return NULL;
+
+    if (lagrange_field_cache_capacity[slot] < field_needed) {
+        if (d_lagrange_field_cache_slots[slot] != NULL) cudaFree(d_lagrange_field_cache_slots[slot]);
+        d_lagrange_field_cache_slots[slot] = NULL;
+        lagrange_field_cache_capacity[slot] = 0;
+        lagrange_field_cache_nd[slot] = 0;
+        lagrange_field_cache_valid[slot] = 0;
+        cudaError_t err = cudaMalloc((void**)&d_lagrange_field_cache_slots[slot],
+                                     (size_t)field_needed * sizeof(double));
+        if (err != cudaSuccess) {
+            printf("[GPU_ALLOC_ERROR] lagrange field cache slot=%d nd=%d bytes=%zu err=%s\n",
+                   slot, nd, (size_t)field_needed * sizeof(double), cudaGetErrorString(err));
+            return NULL;
+        }
+        lagrange_field_cache_capacity[slot] = field_needed;
+    }
+
+    if (!lagrange_field_cache_valid[slot] || lagrange_field_cache_nd[slot] != nd) {
+        cudaError_t err = gpu_kernel_audited_memcpy(
+            d_lagrange_field_cache_slots[slot], h_field, (size_t)field_needed * sizeof(double),
+            cudaMemcpyHostToDevice, "H2D", "hfb1000.lagrange.field_cache_seed");
+        if (err != cudaSuccess) {
+            printf("[GPU_LAGRANGE_ERROR] HFB1000 field cache seed failed slot=%d nd=%d err=%s\n",
+                   slot, nd, cudaGetErrorString(err));
+            lagrange_field_cache_valid[slot] = 0;
+            return NULL;
+        }
+        lagrange_field_cache_nd[slot] = nd;
+        lagrange_field_cache_valid[slot] = 1;
+    }
+
+    return d_lagrange_field_cache_slots[slot];
+}
+
+static bool ensure_lagrange_one_cache(int nd, int kd) {
+    if (nd <= 0 || kd <= 0) return false;
+    int field_needed = nd * nd;
+    if (field_needed <= 0) return false;
+
+    if (lagrange_field_one_capacity < field_needed) {
+        if (d_lagrange_field_one_cached != NULL) cudaFree(d_lagrange_field_one_cached);
+        d_lagrange_field_one_cached = NULL;
+        cudaError_t err = cudaMalloc((void**)&d_lagrange_field_one_cached,
+                                     (size_t)field_needed * sizeof(double));
+        if (err != cudaSuccess) {
+            printf("[GPU_ALLOC_ERROR] lagrange_one field nd=%d bytes=%zu err=%s\n",
+                   nd, (size_t)field_needed * sizeof(double), cudaGetErrorString(err));
+            lagrange_field_one_capacity = 0;
+            return false;
+        }
+        lagrange_field_one_capacity = field_needed;
+    }
+
+    if (lagrange_eval_one_capacity < kd) {
+        if (d_lagrange_eval_one_cached != NULL) cudaFree(d_lagrange_eval_one_cached);
+        if (d_lagrange_kpwi_one_cached != NULL) cudaFree(d_lagrange_kpwi_one_cached);
+        d_lagrange_eval_one_cached = NULL;
+        d_lagrange_kpwi_one_cached = NULL;
+
+        cudaError_t err_eval = cudaMalloc((void**)&d_lagrange_eval_one_cached,
+                                          (size_t)kd * sizeof(double));
+        cudaError_t err_kpwi = cudaMalloc((void**)&d_lagrange_kpwi_one_cached,
+                                          (size_t)kd * sizeof(int));
+        if (err_eval != cudaSuccess || err_kpwi != cudaSuccess) {
+            printf("[GPU_ALLOC_ERROR] lagrange_one eval/kpwi kd=%d eval_err=%s kpwi_err=%s\n",
+                   kd, cudaGetErrorString(err_eval), cudaGetErrorString(err_kpwi));
+            if (d_lagrange_eval_one_cached != NULL) cudaFree(d_lagrange_eval_one_cached);
+            if (d_lagrange_kpwi_one_cached != NULL) cudaFree(d_lagrange_kpwi_one_cached);
+            d_lagrange_eval_one_cached = NULL;
+            d_lagrange_kpwi_one_cached = NULL;
+            lagrange_eval_one_capacity = 0;
+            return false;
+        }
+        lagrange_eval_one_capacity = kd;
+    }
+
+    if (!ensure_lagrange_result_cache()) return false;
+
+    return d_lagrange_field_one_cached != NULL &&
+           d_lagrange_eval_one_cached != NULL &&
+           d_lagrange_kpwi_one_cached != NULL &&
+           d_lagrange_result_one_cached != NULL;
+}
+
 static bool ensure_qp_structure_pair_cache(int n) {
     if (n <= 0) return false;
     if (qp_structure_pair_capacity >= n &&
@@ -315,6 +496,321 @@ int gpu_copy_qp_structure_pair_h2d(
 void gpu_get_matrix_d2h(int rows, int cols, double* d_ptr, double* h_ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr, size, cudaMemcpyDeviceToHost));
+}
+
+__global__ void k_constrained_lagrange_correlation_one(
+        int nd, int kd, const double* d_field, const double* d_eval,
+        const int* d_kpwi, const double* d_Vqp, const double* d_Uqp,
+        double* d_result) {
+    int pair = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = kd * kd;
+    if (pair >= total) return;
+
+    int k = pair % kd;
+    int l = pair / kd;
+    int base_k = d_kpwi[k];
+    int base_l = d_kpwi[l];
+    double f12 = 0.0;
+
+    for (int a = 0; a < nd; ++a) {
+        double vk = d_Vqp[base_k + a];
+        double uk = d_Uqp[base_k + a];
+        for (int b = 0; b < nd; ++b) {
+            double field_ab = d_field[a + b * nd];
+            f12 += vk * field_ab * d_Uqp[base_l + b]
+                 - uk * field_ab * d_Vqp[base_l + b];
+        }
+    }
+
+    double denom = d_eval[k] + d_eval[l];
+    if (fabs(denom) > 1.0e-14) {
+        atomicAdd(d_result, f12 * f12 / denom);
+    }
+}
+
+__global__ void k_constrained_lagrange_correlation_one_device_metadata(
+        int nd, int kd, int qp_start, const double* d_field,
+        const int* d_kqp, const double* d_eval_all, const int* d_kpwi,
+        const double* d_Vqp, const double* d_Uqp, double* d_result) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = kd * kd;
+    if (idx >= total) return;
+    int k = idx / kd;
+    int l = idx - k * kd;
+    int struct_k = qp_start + k;
+    int struct_l = qp_start + l;
+    int base_k = d_kpwi[struct_k];
+    int base_l = d_kpwi[struct_l];
+    int eval_k = d_kqp[struct_k] - 1;
+    int eval_l = d_kqp[struct_l] - 1;
+    if (eval_k < 0 || eval_l < 0) return;
+
+    double f12 = 0.0;
+    for (int a = 0; a < nd; ++a) {
+        double vk = d_Vqp[base_k + a];
+        double uk = d_Uqp[base_k + a];
+        for (int b = 0; b < nd; ++b) {
+            double field_ab = d_field[a + b * nd];
+            f12 += vk * field_ab * d_Uqp[base_l + b]
+                 - uk * field_ab * d_Vqp[base_l + b];
+        }
+    }
+
+    double denom = d_eval_all[eval_k] + d_eval_all[eval_l];
+    if (fabs(denom) > 1.0e-14) {
+        atomicAdd(d_result, f12 * f12 / denom);
+    }
+}
+
+void gpu_constrained_lagrange_correlation_one(
+        int nd, int kd, const double* h_field, const double* h_eval,
+        const int* h_kpwi, double* d_Vqp, double* d_Uqp,
+        double* result, int* status) {
+    if (status != NULL) *status = 0;
+    if (result != NULL) *result = 0.0;
+    if (nd <= 0 || kd <= 0 || h_field == NULL || h_eval == NULL ||
+        h_kpwi == NULL || d_Vqp == NULL || d_Uqp == NULL ||
+        result == NULL || status == NULL) {
+        printf("[GPU_LAGRANGE_ERROR] invalid one-constraint inputs nd=%d kd=%d field=%p eval=%p kpwi=%p V=%p U=%p result=%p status=%p\n",
+               nd, kd, (const void*)h_field, (const void*)h_eval, (const void*)h_kpwi,
+               (void*)d_Vqp, (void*)d_Uqp, (void*)result, (void*)status);
+        return;
+    }
+    if (!ensure_lagrange_one_cache(nd, kd)) return;
+
+    size_t field_bytes = (size_t)nd * (size_t)nd * sizeof(double);
+    size_t eval_bytes = (size_t)kd * sizeof(double);
+    size_t kpwi_bytes = (size_t)kd * sizeof(int);
+    cudaError_t err = gpu_kernel_audited_memcpy(
+        d_lagrange_field_one_cached, h_field, field_bytes,
+        cudaMemcpyHostToDevice, "H2D", "hfb994.lagrange.field");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] field upload failed nd=%d err=%s\n",
+               nd, cudaGetErrorString(err));
+        return;
+    }
+    err = gpu_kernel_audited_memcpy(
+        d_lagrange_eval_one_cached, h_eval, eval_bytes,
+        cudaMemcpyHostToDevice, "H2D", "hfb994.lagrange.eval");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] eval upload failed kd=%d err=%s\n",
+               kd, cudaGetErrorString(err));
+        return;
+    }
+    err = gpu_kernel_audited_memcpy(
+        d_lagrange_kpwi_one_cached, h_kpwi, kpwi_bytes,
+        cudaMemcpyHostToDevice, "H2D", "hfb994.lagrange.kpwi");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] kpwi upload failed kd=%d err=%s\n",
+               kd, cudaGetErrorString(err));
+        return;
+    }
+
+    CHECK_CUDA(cudaMemset(d_lagrange_result_one_cached, 0, sizeof(double)));
+    int total = kd * kd;
+    int threads = 128;
+    int blocks = (total + threads - 1) / threads;
+    k_constrained_lagrange_correlation_one<<<blocks, threads>>>(
+        nd, kd, d_lagrange_field_one_cached, d_lagrange_eval_one_cached,
+        d_lagrange_kpwi_one_cached, d_Vqp, d_Uqp, d_lagrange_result_one_cached);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] kernel launch failed nd=%d kd=%d err=%s\n",
+               nd, kd, cudaGetErrorString(err));
+        return;
+    }
+
+    err = gpu_kernel_audited_memcpy(
+        result, d_lagrange_result_one_cached, sizeof(double),
+        cudaMemcpyDeviceToHost, "D2H", "hfb994.lagrange.cnsmat");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] result download failed err=%s\n", cudaGetErrorString(err));
+        return;
+    }
+    *status = 1;
+}
+
+void gpu_constrained_lagrange_correlation_one_device_metadata(
+        int nd, int kd, int qp_start, const double* h_field,
+        const int* d_Kqp, const double* d_eval, const int* d_Kpwi,
+        double* d_Vqp, double* d_Uqp, double* result, int* status) {
+    if (status != NULL) *status = 0;
+    if (result != NULL) *result = 0.0;
+    if (nd <= 0 || kd <= 0 || qp_start < 0 || h_field == NULL ||
+        d_Kqp == NULL || d_eval == NULL || d_Kpwi == NULL ||
+        d_Vqp == NULL || d_Uqp == NULL || result == NULL || status == NULL) {
+        printf("[GPU_LAGRANGE_ERROR] invalid HFB999 metadata inputs nd=%d kd=%d qp_start=%d field=%p Kqp=%p eval=%p Kpwi=%p V=%p U=%p result=%p status=%p\n",
+               nd, kd, qp_start, (const void*)h_field, (const void*)d_Kqp,
+               (const void*)d_eval, (const void*)d_Kpwi, (void*)d_Vqp,
+               (void*)d_Uqp, (void*)result, (void*)status);
+        return;
+    }
+    if (!ensure_lagrange_one_cache(nd, kd)) return;
+
+    size_t field_bytes = (size_t)nd * (size_t)nd * sizeof(double);
+    cudaError_t err = gpu_kernel_audited_memcpy(
+        d_lagrange_field_one_cached, h_field, field_bytes,
+        cudaMemcpyHostToDevice, "H2D", "hfb999.lagrange.field");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB999 field upload failed nd=%d err=%s\n",
+               nd, cudaGetErrorString(err));
+        return;
+    }
+
+    CHECK_CUDA(cudaMemset(d_lagrange_result_one_cached, 0, sizeof(double)));
+    int total = kd * kd;
+    int threads = 128;
+    int blocks = (total + threads - 1) / threads;
+    k_constrained_lagrange_correlation_one_device_metadata<<<blocks, threads>>>(
+        nd, kd, qp_start, d_lagrange_field_one_cached, d_Kqp, d_eval, d_Kpwi,
+        d_Vqp, d_Uqp, d_lagrange_result_one_cached);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB999 kernel launch failed nd=%d kd=%d qp_start=%d err=%s\n",
+               nd, kd, qp_start, cudaGetErrorString(err));
+        return;
+    }
+
+    err = gpu_kernel_audited_memcpy(
+        result, d_lagrange_result_one_cached, sizeof(double),
+        cudaMemcpyDeviceToHost, "D2H", "hfb999.lagrange.cnsmat");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB999 result download failed err=%s\n", cudaGetErrorString(err));
+        return;
+    }
+    *status = 1;
+}
+
+void gpu_constrained_lagrange_correlation_one_cached_field_metadata(
+        int nd, int kd, int qp_start, int field_slot, const double* h_field,
+        const int* d_Kqp, const double* d_eval, const int* d_Kpwi,
+        double* d_Vqp, double* d_Uqp, double* result, int* status) {
+    if (status != NULL) *status = 0;
+    if (result != NULL) *result = 0.0;
+    if (nd <= 0 || kd <= 0 || qp_start < 0 || field_slot < 0 || h_field == NULL ||
+        d_Kqp == NULL || d_eval == NULL || d_Kpwi == NULL ||
+        d_Vqp == NULL || d_Uqp == NULL || result == NULL || status == NULL) {
+        printf("[GPU_LAGRANGE_ERROR] invalid HFB1000 cached-field inputs nd=%d kd=%d qp_start=%d field_slot=%d field=%p Kqp=%p eval=%p Kpwi=%p V=%p U=%p result=%p status=%p\n",
+               nd, kd, qp_start, field_slot, (const void*)h_field, (const void*)d_Kqp,
+               (const void*)d_eval, (const void*)d_Kpwi, (void*)d_Vqp, (void*)d_Uqp,
+               (void*)result, (void*)status);
+        return;
+    }
+
+    double* d_field_cached = ensure_lagrange_field_cache_slot(field_slot, nd, h_field);
+    if (d_field_cached == NULL) return;
+    if (!ensure_lagrange_result_cache()) return;
+
+    CHECK_CUDA(cudaMemset(d_lagrange_result_one_cached, 0, sizeof(double)));
+    int total = kd * kd;
+    int threads = 128;
+    int blocks = (total + threads - 1) / threads;
+    k_constrained_lagrange_correlation_one_device_metadata<<<blocks, threads>>>(
+        nd, kd, qp_start, d_field_cached, d_Kqp, d_eval, d_Kpwi,
+        d_Vqp, d_Uqp, d_lagrange_result_one_cached);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB1000 kernel launch failed nd=%d kd=%d qp_start=%d field_slot=%d err=%s\n",
+               nd, kd, qp_start, field_slot, cudaGetErrorString(err));
+        return;
+    }
+
+    err = gpu_kernel_audited_memcpy(
+        result, d_lagrange_result_one_cached, sizeof(double),
+        cudaMemcpyDeviceToHost, "D2H", "hfb1000.lagrange.cnsmat");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB1000 result download failed err=%s\n", cudaGetErrorString(err));
+        return;
+    }
+    *status = 1;
+}
+
+void gpu_constrained_lagrange_result_batch_reset(int nslots, int* status) {
+    if (status != NULL) *status = 0;
+    if (nslots <= 0 || status == NULL) {
+        printf("[GPU_LAGRANGE_ERROR] invalid HFB1002 result batch reset nslots=%d status=%p\n",
+               nslots, (void*)status);
+        return;
+    }
+    if (!ensure_lagrange_result_batch_cache(nslots)) return;
+    cudaError_t err = cudaMemset(d_lagrange_result_batch_cached, 0,
+                                 (size_t)nslots * sizeof(double));
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB1002 result batch reset failed nslots=%d err=%s\n",
+               nslots, cudaGetErrorString(err));
+        return;
+    }
+    *status = 1;
+}
+
+void gpu_constrained_lagrange_correlation_one_cached_field_metadata_batch_result(
+        int nd, int kd, int qp_start, int field_slot, int result_slot,
+        const double* h_field, const int* d_Kqp, const double* d_eval,
+        const int* d_Kpwi, double* d_Vqp, double* d_Uqp, int* status) {
+    if (status != NULL) *status = 0;
+    if (nd <= 0 || kd <= 0 || qp_start < 0 || field_slot < 0 || result_slot < 0 ||
+        h_field == NULL || d_Kqp == NULL || d_eval == NULL || d_Kpwi == NULL ||
+        d_Vqp == NULL || d_Uqp == NULL || status == NULL) {
+        printf("[GPU_LAGRANGE_ERROR] invalid HFB1002 batched-result inputs nd=%d kd=%d qp_start=%d field_slot=%d result_slot=%d field=%p Kqp=%p eval=%p Kpwi=%p V=%p U=%p status=%p\n",
+               nd, kd, qp_start, field_slot, result_slot, (const void*)h_field,
+               (const void*)d_Kqp, (const void*)d_eval, (const void*)d_Kpwi,
+               (void*)d_Vqp, (void*)d_Uqp, (void*)status);
+        return;
+    }
+    if (result_slot >= lagrange_result_batch_capacity ||
+        d_lagrange_result_batch_cached == NULL) {
+        printf("[GPU_LAGRANGE_ERROR] HFB1002 result slot unavailable result_slot=%d capacity=%d\n",
+               result_slot, lagrange_result_batch_capacity);
+        return;
+    }
+
+    double* d_field_cached = ensure_lagrange_field_cache_slot(field_slot, nd, h_field);
+    if (d_field_cached == NULL) return;
+
+    double* d_result_slot = d_lagrange_result_batch_cached + result_slot;
+    cudaError_t err = cudaMemset(d_result_slot, 0, sizeof(double));
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB1002 result slot reset failed slot=%d err=%s\n",
+               result_slot, cudaGetErrorString(err));
+        return;
+    }
+
+    int total = kd * kd;
+    int threads = 128;
+    int blocks = (total + threads - 1) / threads;
+    k_constrained_lagrange_correlation_one_device_metadata<<<blocks, threads>>>(
+        nd, kd, qp_start, d_field_cached, d_Kqp, d_eval, d_Kpwi,
+        d_Vqp, d_Uqp, d_result_slot);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB1002 kernel launch failed nd=%d kd=%d qp_start=%d field_slot=%d result_slot=%d err=%s\n",
+               nd, kd, qp_start, field_slot, result_slot, cudaGetErrorString(err));
+        return;
+    }
+    *status = 1;
+}
+
+void gpu_constrained_lagrange_result_batch_d2h(int nslots, double* h_results, int* status) {
+    if (status != NULL) *status = 0;
+    if (nslots <= 0 || h_results == NULL || status == NULL ||
+        d_lagrange_result_batch_cached == NULL ||
+        lagrange_result_batch_capacity < nslots) {
+        printf("[GPU_LAGRANGE_ERROR] invalid HFB1002 result batch D2H nslots=%d h_results=%p status=%p capacity=%d cache=%p\n",
+               nslots, (void*)h_results, (void*)status,
+               lagrange_result_batch_capacity, (void*)d_lagrange_result_batch_cached);
+        return;
+    }
+
+    cudaError_t err = gpu_kernel_audited_memcpy(
+        h_results, d_lagrange_result_batch_cached,
+        (size_t)nslots * sizeof(double),
+        cudaMemcpyDeviceToHost, "D2H", "hfb1002.lagrange.cnsmat_batch");
+    if (err != cudaSuccess) {
+        printf("[GPU_LAGRANGE_ERROR] HFB1002 result batch D2H failed nslots=%d err=%s\n",
+               nslots, cudaGetErrorString(err));
+        return;
+    }
+    *status = 1;
 }
 
 __global__ void k_pack_density_ro_dj_bulk(int nghl, const double* d_ro, const double* d_dj, double* d_packet) {
@@ -1580,6 +2076,50 @@ void gpu_copy_matrix_offset_d2d(int count, double* d_src, int src_offset, double
 void gpu_zero_matrix(int rows, int cols, double* d_ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
     CHECK_CUDA(cudaMemset(d_ptr, 0, size));
+}
+
+__global__ void k_apply_constrained_central_field_correction(
+    int nghl, const double* d_correction, double* d_vn, double* d_vp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+    double correction = d_correction[idx];
+    d_vn[idx] = __dadd_rn(d_vn[idx], correction);
+    d_vp[idx] = __dadd_rn(d_vp[idx], correction);
+}
+
+void gpu_apply_constrained_central_field_correction(
+    int nghl, double* d_correction, double* d_vn, double* d_vp
+) {
+    if (nghl <= 0 || d_correction == NULL || d_vn == NULL || d_vp == NULL) return;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_apply_constrained_central_field_correction<<<blocks, threads>>>(nghl, d_correction, d_vn, d_vp);
+    CHECK_CUDA(cudaGetLastError());
+}
+
+__global__ void k_apply_constrained_quadrupole_field_correction(
+    int nghl, double mult_lag2, const double* d_fh, const double* d_fl,
+    double* d_vn, double* d_vp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+    double z = d_fh[idx];
+    double rho = d_fl[idx];
+    double q2 = __dmul_rn(0.01, __dadd_rn(__dmul_rn(2.0, __dmul_rn(z, z)), -__dmul_rn(rho, rho)));
+    double correction = __dmul_rn(-mult_lag2, q2);
+    d_vn[idx] = __dadd_rn(d_vn[idx], correction);
+    d_vp[idx] = __dadd_rn(d_vp[idx], correction);
+}
+
+void gpu_apply_constrained_quadrupole_field_correction(
+    int nghl, double mult_lag2, double* d_fh, double* d_fl, double* d_vn, double* d_vp
+) {
+    if (nghl <= 0 || d_fh == NULL || d_fl == NULL || d_vn == NULL || d_vp == NULL) return;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_apply_constrained_quadrupole_field_correction<<<blocks, threads>>>(nghl, mult_lag2, d_fh, d_fl, d_vn, d_vp);
+    CHECK_CUDA(cudaGetLastError());
 }
 
 __global__ void k_seed_mesh_arrays_from_gauss(int ngh, int ngl, double bz, double bp,

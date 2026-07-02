@@ -1,0 +1,147 @@
+{
+  "created_at_utc": "2026-07-01T19:15:00Z",
+  "case": "dy152_d1s_n14_q20_data",
+  "mode": "gpu-large-device-expect-audit",
+  "decision": "accept_zero_temperature_hfbdiag_ft_skip_transfer_reduction_not_publication_promotion",
+  "summary": "Zero-temperature constrained D1S full-QP hfbdiag publishes no longer upload f_T. The device fT vector is zeroed once when sync_temperature is false, and the kernels already ignore fT when switch_temp=0. This removes the recurring hfbdiag.fT H2D label without moving constrained hfbdiag itself.",
+  "implementation": {
+    "state_source": "code/src/hfbtho_gpu_state.f90",
+    "solver_source": "code/src/hfbtho_solver.f90",
+    "api_change": "gpu_state_sync_qp_host_to_device(..., sync_temperature)",
+    "ownership_contract": [
+      "sync_temperature defaults true, preserving existing non-zero-temperature and fallback callers.",
+      "When sync_temperature is false on a non-thermal full-QP publish, d_fT is zeroed once and then left resident.",
+      "thermal_rkak publishes still use the packed RVU_fT path and keep temperature payloads intact.",
+      "The hfbdiag full-QP path now passes sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr), matching the existing metadata-only hfbdiag policy."
+    ]
+  },
+  "builds": {
+    "gpu": {
+      "path": "/tmp/hfbtho_zeroft_gpu_build/src/hfbtho_gpu",
+      "sha256": "5df687298cfa2a9fc4917661fcf2e41acf8712c4be8b6c45a3049fbc5bfa1e27",
+      "wall_sec": 58.41,
+      "maxrss_kib": 698176
+    },
+    "cpu": {
+      "path": "/tmp/hfbtho_zeroft_cpu_build/src/hfbtho_cpu",
+      "sha256": "3c3c50db0c0557f7b2c16b86873b8775cfd07879dd1ba87487e202b36efb8cea",
+      "wall_sec": 39.92,
+      "maxrss_kib": 536112
+    }
+  },
+  "previous_phase4e_final_rkak_publish_baseline": {
+    "metadata": "metadata/phase4e_constrained_final_rkak_publish_20260701.json",
+    "candidate_transfer_h2d_mib": 23.427,
+    "candidate_transfer_d2h_mib": 10.532,
+    "candidate_transfer_total_mib": 33.959,
+    "hfbdiag_ft_label": "H2D:hfbdiag.fT:0.300MiB/78x",
+    "hfbdiag_qp_counts": {
+      "hfbdiag.RVqp": 78,
+      "hfbdiag.RUqp": 78,
+      "hfbdiag.fT": 78
+    }
+  },
+  "validation": {
+    "candidate_single": {
+      "run_dir": "/tmp/hfbtho_constrained_zeroft_probe_20260701/gpu-large-device-expect-audit/dy152_d1s_n14_q20_data",
+      "solver_status": "ended_without_errors",
+      "current_energy": -1816.287881,
+      "reference_energy": -1816.287879,
+      "energy_diff_vs_golden": -0.00000199999999495,
+      "final_observable_diff_vs_golden": 0.000003000001,
+      "rows": "40/45",
+      "transfer_h2d_mib": 23.127,
+      "transfer_d2h_mib": 10.532,
+      "transfer_total_mib": 33.659,
+      "top_transfer_labels": [
+        "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x",
+        "H2D:hfbdiag.RVqp:10.2MiB/78x",
+        "H2D:hfbdiag.RUqp:10.2MiB/78x"
+      ],
+      "transfer_summary_absent_labels": [
+        "H2D:hfbdiag.fT",
+        "H2D:expect_fr.rk",
+        "H2D:expect_fr.ak"
+      ],
+      "hfbdiag_qp_counts": {
+        "hfbdiag.RVqp": 78,
+        "hfbdiag.RUqp": 78,
+        "hfbdiag.fT": 0
+      }
+    },
+    "candidate_repeat": {
+      "run_root": "/tmp/hfbtho_constrained_zeroft_repeat_20260701",
+      "repeat_count": 2,
+      "status": [
+        "ended_without_errors",
+        "ended_without_errors"
+      ],
+      "energy_diff_vs_golden_values": [
+        -0.00000199999999495,
+        -0.00000199999999495
+      ],
+      "final_observable_diff_vs_golden": 0.000003000001,
+      "rows_values": [
+        40,
+        40
+      ],
+      "transfer_h2d_mib_values": [
+        23.127,
+        23.127
+      ],
+      "transfer_d2h_mib_values": [
+        10.532,
+        10.532
+      ],
+      "top_transfer_labels": [
+        "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x",
+        "H2D:hfbdiag.RVqp:10.2MiB/78x",
+        "H2D:hfbdiag.RUqp:10.2MiB/78x"
+      ],
+      "hfbdiag_qp_counts": {
+        "hfbdiag.RVqp": 78,
+        "hfbdiag.RUqp": 78,
+        "hfbdiag.fT": 0
+      }
+    }
+  },
+  "transfer_delta_vs_final_rkak_publish": {
+    "candidate_h2d_mib": "23.427 -> 23.127",
+    "candidate_total_mib": "33.959 -> 33.659",
+    "hfbdiag_ft_count": "78 -> 0",
+    "hfbdiag_ft_mib": "0.300 -> 0.000",
+    "hfbdiag_rvqp_count": "78 -> 78",
+    "hfbdiag_ruqp_count": "78 -> 78",
+    "interpretation": "The only accepted residency change is skipping the unused zero-temperature fT host upload. Physics, rows, and dominant transfer labels remain unchanged."
+  },
+  "rejected_hfbdiag_boundary_probe": {
+    "status": "not_accepted",
+    "full_qp_column_attempt": {
+      "solver_status": "ended_without_errors",
+      "physics_status": "clean",
+      "transfer_h2d_mib": 2.935,
+      "transfer_d2h_mib": 186.252,
+      "blocking_label": "D2H:hfbdiag.qp_vu_eval:175.719MiB/15864x",
+      "rejection_reason": "It traded repeated hfbdiag QP H2D for a much larger per-column V/U/eval D2H boundary."
+    },
+    "metadata_only_attempt": {
+      "solver_status": "error_marker",
+      "energy": "NaN",
+      "transfer_h2d_mib": 2.332,
+      "transfer_d2h_mib": 10.904,
+      "error": "iter_fail=441 exceeds iter_fail_max=400",
+      "rejection_reason": "The metadata-only constrained hfbdiag path is not physics-safe yet."
+    },
+    "interpretation": "Constrained hfbdiag/brin residency remains the next real boundary, but it needs scalar and trajectory handling tightened before any default promotion."
+  },
+  "remaining_boundary": {
+    "largest_transfer": "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x",
+    "largest_h2d": [
+      "H2D:hfbdiag.RVqp:10.2MiB/78x",
+      "H2D:hfbdiag.RUqp:10.2MiB/78x"
+    ],
+    "next_target": "A device-owned constrained hfbdiag input/brin contract. Do not attempt another local fT or expect_fr label cleanup as a speed claim."
+  },
+  "publication_status": "not_promoted",
+  "publication_reason": "This is an internal transfer reduction for a validated but unpromoted constrained D1S field path. The broad campaign still records dy152 rows as 40/45 against the extracted reference tail."
+}

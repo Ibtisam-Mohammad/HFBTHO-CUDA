@@ -1,0 +1,111 @@
+{
+  "id": "phase4f_constrained_hfbdiag_pool_rejection_20260702",
+  "date_utc": "2026-07-02",
+  "target": "HFB1017 constrained D1S HFBdiag persistent submit pool wrapper",
+  "candidate": "HFB1017 constrained D1S HFBdiag persistent submit pool wrapper",
+  "status": "rejected-no-source-change-retained",
+  "decision": "reject-constrained-hfbdiag-pool-wrapper-on-hfb1016",
+  "source_change_retained": false,
+  "summary": "An env-only probe stacked the existing HFB937 persistent HFBdiag submit pool on top of the accepted HFB1016 constrained D1S stack. The probe preserved final observables within tolerance and reduced per-HFBdiag-call host-submit latency, but it changed the constrained fixed-point row history and added six extra expect/field packets. This is not acceptable promotion evidence for a constrained wrapper.",
+  "probe": {
+    "existing_env": "HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1",
+    "new_env_added": null,
+    "command": "HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1 PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1016_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1017_hfbdiag_pool_probe_20260702_a --timeout-sec 300 --no-optout --hfb1016-constrained-finite-range-jx-csr-stack",
+    "output_root": "/tmp/hfbtho_hfb1017_hfbdiag_pool_probe_20260702_a",
+    "run_log": "/tmp/hfbtho_hfb1017_hfbdiag_pool_probe_20260702_a/hfb1016_constrained_finite_range_jx_csr_stack/run.log",
+    "run_output": "/tmp/hfbtho_hfb1017_hfbdiag_pool_probe_20260702_a/hfb1016_constrained_finite_range_jx_csr_stack/thoout.dat"
+  },
+  "validation": {
+    "runtime_checker": {
+      "result": "pass",
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 0.000002,
+      "threshold": 0.000005,
+      "audit_ok": {
+        "hfb1009_initial_bootstrap_markers": 2,
+        "finite_jx_markers": 45,
+        "hfb1014_repair_markers": 88,
+        "hfb998_device_owner_markers": 2,
+        "device_constrained_local_field_markers": 88,
+        "hfb1015_quadrupole_markers": 88,
+        "device_corrections": 44,
+        "hfb1016_csr_markers": 45
+      }
+    },
+    "observable_compare_vs_hfb1016": {
+      "command": "PYTHONPATH=tools python3 tools/compare_thoout_observables.py --run hfb1016=/tmp/hfbtho_hfb1016_constrained_finite_range_jx_csr_runtime_20260702_b/hfb1016_constrained_finite_range_jx_csr_stack/thoout.dat --run hfb937_pool=/tmp/hfbtho_hfb1017_hfbdiag_pool_probe_20260702_a/hfb1016_constrained_finite_range_jx_csr_stack/thoout.dat",
+      "result": "pass",
+      "overall_max_abs_diff_vs_hfb1016": 0.000001,
+      "threshold": 0.000005
+    },
+    "iteration_rows_compare_vs_hfb1016": {
+      "command": "PYTHONPATH=tools python3 tools/compare_hfbtho_iteration_rows.py --run hfb1016=/tmp/hfbtho_hfb1016_constrained_finite_range_jx_csr_runtime_20260702_b/hfb1016_constrained_finite_range_jx_csr_stack/thoout.dat --run hfb937_pool=/tmp/hfbtho_hfb1017_hfbdiag_pool_probe_20260702_a/hfb1016_constrained_finite_range_jx_csr_stack/thoout.dat",
+      "result": "trajectory-changed",
+      "hfb1016": {
+        "rows": 40,
+        "converged_after": 38,
+        "final_iteration": 38,
+        "final_mix": "N"
+      },
+      "hfb937_pool": {
+        "rows": 46,
+        "converged_after": 44,
+        "final_iteration": 44,
+        "final_mix": "N"
+      },
+      "matching_prefix_rows": 37,
+      "first_iteration_mismatch_row": 39,
+      "first_mix_mismatch_row": 39,
+      "max_abs_diff": 0.01999999999999999,
+      "max_abs_diff_column": "xmix",
+      "max_abs_diff_row": 38
+    }
+  },
+  "same_binary_delta_vs_hfb1016": {
+    "source": "same HFB1016 GPU binary with only HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT=1 added externally",
+    "hfb1016": {
+      "hfb314_iter_total_wall": {
+        "count": 39,
+        "seconds": 26.127
+      },
+      "hfb314_hfbdiag_driver_wall": {
+        "count": 39,
+        "seconds": 19.58
+      },
+      "hfb314_hfbdiag_host_submit": {
+        "count": 661,
+        "seconds": 19.23192,
+        "avg_seconds": 0.029095
+      },
+      "finite_jx_markers": 39,
+      "density_packets": 38,
+      "quadrupole_device_corrections": 38
+    },
+    "hfb937_pool": {
+      "hfb314_iter_total_wall": {
+        "count": 45,
+        "seconds": 25.071
+      },
+      "hfb314_hfbdiag_driver_wall": {
+        "count": 45,
+        "seconds": 18.35
+      },
+      "hfb314_hfbdiag_host_submit": {
+        "count": 913,
+        "seconds": 17.86818,
+        "avg_seconds": 0.019571
+      },
+      "finite_jx_markers": 45,
+      "density_packets": 44,
+      "quadrupole_device_corrections": 44
+    },
+    "interpretation": "The pool improves average HFBdiag host-submit latency but changes convergence from 38 to 44 final iterations and adds six extra constrained expect/field packets. The small wall-time gain is not a row-preserving residency result."
+  },
+  "reason": "The constrained HFB1016 stack is row-sensitive. A HFBdiag host-submit scheduler change must not be promoted merely because final observables remain within tolerance when it changes iteration count, packet counts, and the late fixed-point mix row history.",
+  "guardrail": [
+    "Do not add a HFB1017 constrained HFBdiag pool wrapper on this evidence.",
+    "Keep HFBTHO_HFB937_HFBDIAG_THREAD_POOL_SUBMIT as an explicit validation opt-in, not part of the accepted HFB1016 checker stack.",
+    "Future HFBdiag work needs a row-preserving constrained proof or a deliberately broader policy decision."
+  ],
+  "next_target": "Return to row-preserving constrained residency work: hfbdiag owner proof with strict-row controls, final reporting/no-mixing packet cleanup, or local field/expect ownership that does not alter fixed-point scheduling."
+}

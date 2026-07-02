@@ -1,0 +1,48 @@
+{
+  "id": "phase4e_constrained_skip_iter_j_rejection_20260701",
+  "date_utc": "2026-07-01",
+  "candidate": "Constrained D1S EXPECT_SKIP_ITER_J on top of the HFB1002 result-batch stack",
+  "decision": "rejected-no-constrained-default",
+  "existing_switch": "HFBTHO_EXPECT_SKIP_ITER_J",
+  "source_change_retained": false,
+  "reason": "The candidate is physics-clean and removes almost all recurring multipole.jx_from_rkak D2H traffic, but it changes the constrained fixed-point trajectory from 38 to 44 steps. That increases the dominant density, Lagrange, and HFB820 scalar traffic and raises total measured iteration timing.",
+  "prototype": {
+    "implementation_tested": [
+      "Enabled the pre-existing HFBTHO_EXPECT_SKIP_ITER_J switch on top of the accepted HFB992-HFB1002 constrained-D1S validation stack.",
+      "No source change was required for the probe.",
+      "No source change was retained after the no-go audit."
+    ]
+  },
+  "validation": {
+    "runtime_probe": {
+      "command": "HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE=1 HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC=1 HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE=1 HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE=1 HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP=1 HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK=1 HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE=1 HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA=1 HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE=1 HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP=1 HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH=1 HFBTHO_EXPECT_SKIP_ITER_J=1 python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1002_result_batch_gpu_build/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1002_skip_iter_j_probe_20260701 --timeout-sec 300 --no-optout",
+      "result": "pass",
+      "energy": -1816.287880,
+      "overall_max_abs_diff_vs_golden": 2.0e-6,
+      "threshold": 5.0e-6
+    }
+  },
+  "audit_delta_vs_hfb1002": {
+    "baseline_log": "/tmp/hfbtho_hfb1002_result_batch_probe2_20260701/default_gpu_field/run.log",
+    "candidate_log": "/tmp/hfbtho_hfb1002_skip_iter_j_probe_20260701/default_gpu_field/run.log",
+    "iteration_steps": "38 -> 44",
+    "total_cpu_time_minutes": "0.484 -> 0.596",
+    "gogny_timing_rows": "39 -> 45",
+    "gogny_timing_total_sec": "29.017 -> 35.731",
+    "multipole_jx_from_rkak": {
+      "count": "39 -> 1",
+      "bytes": "2496 -> 64"
+    },
+    "hfb1002_lagrange_cnsmat_batch_markers": "38 -> 44",
+    "hfb1001_qp_eval_mirror_skip_markers": "76 -> 88",
+    "hfb820_qp_static_alambda_zero_temp_solve_oneblock_noalnorm_packet": {
+      "count": "661 -> 913",
+      "bytes": "21152 -> 29216"
+    },
+    "densit_full_bulk_with_norm_sums": {
+      "count": "38 -> 44",
+      "bytes": "10702016 -> 12391808"
+    }
+  },
+  "next_decision": "Do not source-default HFBTHO_EXPECT_SKIP_ITER_J for the constrained D1S stack, and do not bake it into tools/check_constrained_gogny_gpu.py, unless a future design preserves the HFB1002 38-step trajectory while removing the recurring J synchronization."
+}

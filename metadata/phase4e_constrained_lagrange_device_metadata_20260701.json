@@ -1,0 +1,99 @@
+{
+  "target": "HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA",
+  "date_utc": "2026-07-01",
+  "classification": "validation-opt-in",
+  "summary": "Default-off constrained-D1S Lagrange metadata residency probe. The accepted path reuses resident device Kpwi/Kqp/REqp metadata in the HFB994 one-constraint Lagrange helper, leaving the per-block field upload and scalar cnsmat download unchanged.",
+  "hfb998_resolution": {
+    "target": "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE",
+    "classification": "fail-closed unless HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK is explicitly set",
+    "reason": "The direct constrained local-field/pack device-owner path built but failed the constrained D1S parity probe.",
+    "rejected_unsafe_probe": {
+      "energy": 16233.07982,
+      "overall_max_abs_diff_vs_golden": 44380.0,
+      "failure_mode": "field_source=device_constrained_local_field with GPU pack produced nonphysical parity drift"
+    },
+    "fail_closed_validation": {
+      "env_set": "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE=1",
+      "unsafe_override_set": false,
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 2.0e-6,
+      "threshold": 5.0e-6,
+      "hfb998_marker_count": 0,
+      "device_constrained_local_field_count": 0
+    }
+  },
+  "builds": {
+    "cpu_shadow": {
+      "path": "/tmp/hfbtho_hfb999_metadata_cpu_build",
+      "command": "make -C code/src -j2",
+      "result": "pass",
+      "wall_seconds": 42.96,
+      "max_rss_kb": 536832
+    },
+    "gpu_shadow": {
+      "path": "/tmp/hfbtho_hfb999_metadata_gpu_build",
+      "command": "make -C code/src -j2 gpu",
+      "result": "pass",
+      "wall_seconds": 70.43,
+      "max_rss_kb": 708176,
+      "notes": "Only the existing hfbtho_gpu_kernels.cu unused-variable warnings for field_requested/promoted_requested were emitted."
+    }
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "tests": 260,
+      "result": "pass"
+    },
+    "json_policy_parse": {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "result": "pass"
+    },
+    "diff_check": {
+      "command": "git diff --check -- code/src/Makefile code/src/hfbtho_utilities.f90 code/src/hfbtho_solver.f90 code/src/hfbtho_gpu_bridge.f90 code/src/hfbtho_gpu_kernels.cu tools/gogny_solver_env_policy.json tools/test_gogny_solver_env_policy.py",
+      "result": "pass"
+    }
+  },
+  "runtime_validation": {
+    "script": "tools/check_constrained_gogny_gpu.py",
+    "gpu_exe": "/tmp/hfbtho_hfb999_metadata_gpu_build/code/src/hfbtho_gpu",
+    "output_root": "/tmp/hfbtho_hfb999_metadata_probe_20260701",
+    "env": {
+      "HFBTHO_GPU_TRANSFER_AUDIT": "1",
+      "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE": "1",
+      "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC": "1",
+      "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE": "1",
+      "HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE": "1",
+      "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP": "1",
+      "HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK": "1",
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": "1",
+      "HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA": "1"
+    },
+    "unsafe_hfb998_override_set": false,
+    "result": "pass",
+    "energy": -1816.287881,
+    "overall_max_abs_diff_vs_golden": 3.0e-6,
+    "threshold": 5.0e-6
+  },
+  "residency_audit_counts": {
+    "HFB998_marker": 0,
+    "device_constrained_local_field": 0,
+    "hfb994_lagrange_field": 0,
+    "hfb994_lagrange_eval": 0,
+    "hfb994_lagrange_kpwi": 0,
+    "hfb994_lagrange_cnsmat": 0,
+    "hfb999_lagrange_field": 1824,
+    "hfb999_lagrange_eval": 0,
+    "hfb999_lagrange_kpwi": 0,
+    "hfb999_lagrange_cnsmat": 1824,
+    "densit_full_bulk_with_norm_sums": 38,
+    "hfb992_constrained_qp_bridge_REqp": 76,
+    "gamdel_constrained_brin_tail_after_broyden": 38,
+    "pack_fallback_yes": 40,
+    "pack_fallback_no": 0
+  },
+  "notes": [
+    "HFB999 is not a promotion. It removes repeated HFB994 eval/kpwi H2D labels in the validated opt-in stack, but the constrained path still uses the CPU local field loop and GPU pack fallback.",
+    "HFB998 remains a rejected local-field/pack device-owner path unless the explicit unsafe override is used for diagnostics."
+  ]
+}

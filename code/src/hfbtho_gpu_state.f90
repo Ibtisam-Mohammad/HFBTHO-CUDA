@@ -20,6 +20,8 @@ Module HFBTHO_GPU_State
        gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin, &
        gpu_build_d1s_no_pair_tur01_density_packet, &
        gpu_d1s_tur0_relation_stats_d2h, &
+       gpu_apply_constrained_central_field_correction, &
+       gpu_apply_constrained_quadrupole_field_correction, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
        gpu_seed_geometry_cache_last_copy_bytes_c => gpu_seed_geometry_cache_last_copy_bytes, &
@@ -48,6 +50,7 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_d1s_ro_dj_mirror_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_d1s_compact_field_bulk_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_constrained_central_field_correction_persist = C_NULL_PTR
 
   ! Persistent device pointers for packing inputs
   Type(C_PTR), Save, Public :: d_QHLA_persist = C_NULL_PTR
@@ -884,13 +887,14 @@ Contains
   !----------------------------------------------------------------------------
   ! Synchronize host qp amplitudes/indices into persistent device buffers
   !----------------------------------------------------------------------------
-  Subroutine gpu_state_sync_qp_host_to_device(it, h_RVqp, h_RUqp, h_Kpwi, h_Kqp, h_fT, source_label, reuse_structure)
+  Subroutine gpu_state_sync_qp_host_to_device(it, h_RVqp, h_RUqp, h_Kpwi, h_Kqp, h_fT, source_label, reuse_structure, sync_temperature)
     Integer(ipr), Intent(In) :: it
     Real(pr), Intent(In) :: h_RVqp(:), h_RUqp(:)
     Integer(ipr), Intent(In) :: h_Kpwi(:), h_Kqp(:)
     Real(pr), Intent(In) :: h_fT(:)
     Character(Len=*), Intent(In), Optional :: source_label
     Logical, Intent(In), Optional :: reuse_structure
+    Logical, Intent(In), Optional :: sync_temperature
 
     Integer(C_INT) :: c_nuv, c_nqp, c_stage
     Integer(ipr) :: n_uv, n_qp, n_stage
@@ -899,7 +903,7 @@ Contains
     Integer(C_INT) :: struct_pair_status, struct_d2d_status
     Type(C_PTR) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_Kpwi_other, d_Kqp_other
     Character(Len=64) :: label_base
-    Logical :: keep_structure, upload_structure, thermal_stage_sync, structure_reused
+    Logical :: keep_structure, upload_structure, upload_temperature, thermal_stage_sync, structure_reused
 
     If (it < 1 .Or. it > 2) Return
 
@@ -917,6 +921,8 @@ Contains
     keep_structure = .False.
     If (Present(reuse_structure)) keep_structure = reuse_structure
     upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))
+    upload_temperature = .True.
+    If (Present(sync_temperature)) upload_temperature = sync_temperature
     thermal_stage_sync = Trim(label_base) == 'thermal_rkak'
 
     If (it == 1) Then
@@ -954,6 +960,7 @@ Contains
       Call gpu_copy_matrix_h2d(c_stage, 1_C_INT, h_qp_thermal_stage, d_qp_thermal_stage_persist)
       Call gpu_transfer_audit_end(Trim(label_base)//'.RVU_fT', 'H2D', Int(n_stage, i8) * 8_i8, audit_t0)
       Call gpu_scatter_thermal_qp_stage(c_nuv, c_nqp, d_qp_thermal_stage_persist, d_RVqp, d_RUqp, d_fT)
+      qp_temperature_zeroed(it) = .False.
     Else
       Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RVqp, d_RVqp)
@@ -992,15 +999,18 @@ Contains
       End If
     End If
 
-    If (.Not. thermal_stage_sync) Then
+    If (.Not. thermal_stage_sync .And. upload_temperature) Then
       Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_copy_matrix_h2d(c_nqp, 1_C_INT, h_fT, d_fT)
       Call gpu_transfer_audit_end(Trim(label_base)//'.fT', 'H2D', Int(c_nqp, i8) * 8_i8, audit_t0)
+      qp_temperature_zeroed(it) = .False.
+    Else If (.Not. thermal_stage_sync .And. (.Not. qp_temperature_zeroed(it))) Then
+      Call gpu_zero_matrix(c_nqp, 1_C_INT, d_fT)
+      qp_temperature_zeroed(it) = .True.
     End If
 
     qp_ready(it) = .True.
     qp_structure_ready(it) = .True.
-    qp_temperature_zeroed(it) = .False.
     qp_scalar_metadata_ready(it) = .False.
   End Subroutine gpu_state_sync_qp_host_to_device
 
@@ -1721,6 +1731,53 @@ Contains
   End Subroutine gpu_state_build_d1s_no_pair_device_tur01_field
 
   !----------------------------------------------------------------------------
+  ! HFB1013: apply an audited one-column constrained central-field correction to
+  ! resident vn/vp.  The caller owns the physics gate; this helper only performs
+  ! the shadow-only device mutation before the fields are copied back for audit.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_apply_constrained_central_field_correction(h_correction)
+    Real(pr), Intent(In) :: h_correction(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+
+    If(Size(h_correction) <= 0) Return
+    c_nghl = Int(Size(h_correction), C_INT)
+    Call gpu_state_ensure_capacity(c_nghl)
+    If((.Not. C_Associated(d_vn_persist)) .Or. (.Not. C_Associated(d_vp_persist))) Return
+
+    If(.Not. C_Associated(d_constrained_central_field_correction_persist)) &
+       Call gpu_allocate_matrices(c_nghl, 1_C_INT, d_constrained_central_field_correction_persist)
+    If(.Not. C_Associated(d_constrained_central_field_correction_persist)) Return
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_correction, d_constrained_central_field_correction_persist)
+    Call gpu_apply_constrained_central_field_correction(c_nghl, &
+         d_constrained_central_field_correction_persist, d_vn_persist, d_vp_persist)
+    Call gpu_transfer_audit_end('field.constrained_central_correction_shadow', 'H2D', Int(c_nghl, i8) * 8_i8, audit_t0)
+  End Subroutine gpu_state_apply_constrained_central_field_correction
+
+  !----------------------------------------------------------------------------
+  ! HFB1015: apply the lambda=2 constrained central-field correction directly
+  ! from resident mesh coordinates, avoiding the full correction-vector upload.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_apply_constrained_quadrupole_field_correction(mult_lag2)
+    Real(pr), Intent(In) :: mult_lag2
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+
+    c_nghl = current_nghl
+    If(c_nghl <= 0) Return
+    If((.Not. mesh_ready) .Or. (.Not. C_Associated(d_fh_persist)) .Or. &
+         (.Not. C_Associated(d_fl_persist))) Return
+    If((.Not. C_Associated(d_vn_persist)) .Or. (.Not. C_Associated(d_vp_persist))) Return
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_apply_constrained_quadrupole_field_correction(c_nghl, Real(mult_lag2, C_DOUBLE), &
+         d_fh_persist, d_fl_persist, d_vn_persist, d_vp_persist)
+    Call gpu_transfer_audit_end('field.constrained_quadrupole_correction_device', 'D2D', 0_i8, audit_t0)
+  End Subroutine gpu_state_apply_constrained_quadrupole_field_correction
+
+  !----------------------------------------------------------------------------
   ! HFB-707: tiny stats readback for the accepted two-column D1S tUr packet
   ! versus the HFB-706 one-column tUr0 relation reconstruction.  This does not
   ! change production fields; it only classifies whether a future correction can
@@ -2135,6 +2192,7 @@ Contains
     Call gpu_free(d_d1s_ro_dj_mirror_persist)
     Call gpu_free(d_d1s_compact_field_bulk_persist)
     Call gpu_free(d_d1s_no_pair_field_bulk_persist)
+    Call gpu_free(d_constrained_central_field_correction_persist)
     
     Call gpu_free(d_vn_persist)
     Call gpu_free(d_vp_persist)
@@ -2196,6 +2254,7 @@ Contains
     d_d1s_ro_dj_mirror_persist = C_NULL_PTR
     d_d1s_compact_field_bulk_persist = C_NULL_PTR
     d_d1s_no_pair_field_bulk_persist = C_NULL_PTR
+    d_constrained_central_field_correction_persist = C_NULL_PTR
     d1s_no_pair_field_bulk_cols = 0_C_INT
     d_vn_persist = C_NULL_PTR
     d_vp_persist = C_NULL_PTR

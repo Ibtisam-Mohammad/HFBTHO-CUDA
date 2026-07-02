@@ -597,13 +597,12 @@
     },
     {
       "blockers": [
-        "fallback_expected:constraint path currently relies on fallback behavior",
-        "not_promoted_default:runtime-fallback-expected"
+        "not_promoted_default:validated-default-gpu-field"
       ],
-      "capability_class": "constrained",
+      "capability_class": "constrained-d1s-field",
       "case": "dy152_d1s_n14_q20_data",
-      "fallback_expected": true,
-      "fallback_reason": "constraint path currently relies on fallback behavior",
+      "fallback_expected": false,
+      "fallback_reason": "",
       "mode": "gpu-large-device-expect-audit",
       "promoted_support": false,
       "promotion_gate": "",
@@ -612,7 +611,7 @@
       "reference_exists": true,
       "reference_root": "data/outputs/reference_extracted/run_000009",
       "residency_evidence_ok": false,
-      "support_tier": "runtime-fallback-expected"
+      "support_tier": "validated-default-gpu-field"
     },
     {
       "blockers": [
@@ -802,12 +801,13 @@
   "summary": {
     "blocked_cases": 35,
     "blocker_counts": {
-      "fallback_expected": 31,
+      "fallback_expected": 30,
       "not_promoted_default": 35
     },
     "capability_class_counts": {
       "collective-or-fission": 2,
-      "constrained": 3,
+      "constrained": 2,
+      "constrained-d1s-field": 1,
       "coulomb-gaussian-icou-1-cpu-owned": 1,
       "coulomb-gaussian-icou-2-cpu-owned": 1,
       "coulomb-gaussian-icou-3-cpu-owned": 1,
@@ -830,8 +830,9 @@
       "preflight-blocked": 2,
       "promoted-default-gpu-with-branch-limits": 3,
       "promoted-default-gpu-with-large-branch-limits": 2,
-      "runtime-fallback-expected": 4,
-      "unpromoted-runtime-fallback": 25
+      "runtime-fallback-expected": 3,
+      "unpromoted-runtime-fallback": 25,
+      "validated-default-gpu-field": 1
     },
     "total_cases": 40
   }

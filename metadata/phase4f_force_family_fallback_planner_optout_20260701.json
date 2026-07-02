@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "phase4f_force_family_fallback_planner_optout_20260701",
+  "date_utc": "2026-07-01",
+  "status": "accepted-planner-guardrail",
+  "issue": {
+    "summary": "Stable-core campaign planning classified D1/D1p/D1N force-family cases as unpromoted runtime fallback, but emitted no env opt-out for the default-on HFB755 source-default chain.",
+    "impact": "A campaign run could label a non-D1S force-family case as CPU-owned fallback while the live binary entered the guarded HFB755 source-default GPU chain.",
+    "affected_cases": [
+      "cr50_d1_n08_nocoul",
+      "cr50_d1p_n08_nocoul",
+      "cr50_d1n_n08_nocoul"
+    ]
+  },
+  "fix": {
+    "planner_env": {
+      "HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT": "0"
+    },
+    "scope": "Only unpromoted-gogny-force-family fallback campaign plans receive the opt-out. Direct manual gpu-audit mode remains unchanged for explicit diagnostics.",
+    "support_matrix_note": "The unpromoted force-family capability now states that campaign fallback disables the HFB755 source-default chain pending force-specific validation."
+  },
+  "validation": {
+    "api_probe": {
+      "result": "pass",
+      "summary": "D1, D1p, and D1N stable-core plans are gpu-audit/unpromoted-runtime-fallback with HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT=0."
+    },
+    "cli_probe": {
+      "command": "PYTHONPATH=tools python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1_n08_nocoul --case cr50_d1p_n08_nocoul --case cr50_d1n_n08_nocoul --profile stable-core --output-root /tmp/hfbtho_force_family_fallback_plan_20260701 --dry-run",
+      "result": "pass",
+      "campaign_plan_extra_env": "HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT=0"
+    },
+    "focused_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles.GognyPlannerProfileTests.test_stable_core_force_family_fallback_disables_hfb755_source_default tools.test_gogny_planner_profiles.GognyPlannerProfileTests.test_candidate_profiles_preserve_force_family_fallback_optout tools.test_gogny_default_path_regression.GognyDefaultPathRegressionTests.test_unpromoted_force_family_plans_cannot_silently_enter_hfb755_default_chain",
+      "result": "pass",
+      "tests": 3
+    },
+    "py_compile": {
+      "command": "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_planner_profiles.py tools/test_gogny_default_path_regression.py",
+      "result": "pass"
+    },
+    "broad_static_suite": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_default_path_regression tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+      "result": "pass",
+      "tests": 332,
+      "skipped": 1
+    },
+    "housekeeping": {
+      "json_validation": "pass",
+      "git_diff_check": "pass"
+    }
+  },
+  "decision": "Keep non-D1S force-family broad campaign planning conservative until independent force-specific GPU validation promotes the HFB755 chain for those cases."
+}

@@ -148,6 +148,63 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertEqual(env["HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET"], "1")
         self.assertEqual(env["HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET"], "1")
 
+    def test_stable_core_force_family_fallback_disables_hfb755_source_default(self) -> None:
+        for case_name in ("cr50_d1_n08_nocoul", "cr50_d1p_n08_nocoul", "cr50_d1n_n08_nocoul"):
+            with self.subTest(case=case_name):
+                plan = gogny_truth_set.resolve_campaign_plan(
+                    self.cases[case_name],
+                    "stable-core",
+                    self.catalog,
+                )
+                env = dict(plan.extra_env)
+                self.assertEqual(plan.mode, "gpu-audit")
+                self.assertEqual(plan.capability_class, "unpromoted-gogny-force-family")
+                self.assertEqual(plan.support_tier, "unpromoted-runtime-fallback")
+                self.assertTrue(plan.fallback_expected)
+                self.assertEqual(env["HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT"], "0")
+                self.assertIn("HFB755 source-default chain disabled", plan.note)
+
+    def test_candidate_profiles_preserve_force_family_fallback_optout(self) -> None:
+        for profile in (
+            "fast-large-candidate",
+            "stream4-large-hfb-candidate",
+            "stream4-fast-large-candidate",
+        ):
+            with self.subTest(profile=profile):
+                plan = gogny_truth_set.resolve_campaign_plan(
+                    self.cases["cr50_d1_n08_nocoul"],
+                    profile,
+                    self.catalog,
+                )
+                env = dict(plan.extra_env)
+                self.assertEqual(plan.capability_class, "unpromoted-gogny-force-family")
+                self.assertTrue(plan.fallback_expected)
+                self.assertEqual(env["HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT"], "0")
+
+    def test_stable_core_uses_default_gpu_field_for_plain_constrained_d1s(self) -> None:
+        plan = gogny_truth_set.resolve_campaign_plan(
+            self.cases["dy152_d1s_n14_q20_data"],
+            "stable-core",
+            self.catalog,
+        )
+        self.assertEqual(plan.mode, "gpu-large-device-expect-audit")
+        self.assertEqual(plan.capability_class, "constrained-d1s-field")
+        self.assertEqual(plan.support_tier, "validated-default-gpu-field")
+        self.assertFalse(plan.fallback_expected)
+        self.assertEqual(tuple(plan.extra_env), ())
+        self.assertIn("constrained D1S finite-range GPU field", plan.note)
+
+    def test_collective_fission_constrained_d1s_stays_unpromoted(self) -> None:
+        plan = gogny_truth_set.resolve_campaign_plan(
+            self.cases["dy152_d1s_n14_q20_fragments"],
+            "stable-core",
+            self.catalog,
+        )
+        self.assertEqual(plan.mode, "gpu-audit")
+        self.assertEqual(plan.capability_class, "collective-or-fission")
+        self.assertEqual(plan.support_tier, "unpromoted-runtime-fallback")
+        self.assertTrue(plan.fallback_expected)
+
     def test_icou2_final_expect_profile_is_source_default_alias(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(
             self.cases["cr50_d1s_n08_icou_p2"],
@@ -212,6 +269,35 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
         self.assertIn("fallback to stable-core", plan.note)
         self.assertNotIn("HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT", env)
+
+    def test_cpu_gogny_mode_is_the_full_cpu_oracle_switch_bundle(self) -> None:
+        env = gogny_truth_set.case_mode_env(
+            "cpu-gogny",
+            self.cases["cr50_d1s_n08_icou_m5"],
+        )
+        self.assertEqual(env["HFBTHO_GOGNY_GPU"], "0")
+        self.assertEqual(env["HFBTHO_EXPECT_GPU_TAKEOVER"], "0")
+        self.assertEqual(env["HFBTHO_FORCE_CPU_DENSIT"], "1")
+        self.assertEqual(env["HFBTHO_BRPACK_GPU_LARGE"], "0")
+        self.assertEqual(env["HFBTHO_HFBDIAG_GPU"], "0")
+        self.assertEqual(env["HFBTHO_DENSIT_GPU_LARGE"], "0")
+        self.assertEqual(env["HFBTHO_HFBDIAG_GPU_LARGE"], "0")
+        self.assertEqual(env["HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP"], "0")
+        self.assertEqual(env["HFBTHO_RKAK_DEVICE_BUILD"], "0")
+        self.assertEqual(env["HFBTHO_GOGNY_GPU_BROYDEN"], "0")
+        self.assertEqual(env["HFBTHO_GOGNY_RESIDENCY_TRACE"], "1")
+
+    def test_gpu_audit_mode_is_not_a_cpu_oracle_alias(self) -> None:
+        env = gogny_truth_set.case_mode_env(
+            "gpu-audit",
+            self.cases["cr50_d1s_n08_icou_m5"],
+        )
+        self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
+        self.assertEqual(env["HFBTHO_RKAK_DEVICE_BUILD"], "1")
+        self.assertEqual(env["HFBTHO_GOGNY_GPU_BROYDEN"], "1")
+        self.assertNotIn("HFBTHO_GOGNY_GPU", env)
+        self.assertNotIn("HFBTHO_FORCE_CPU_DENSIT", env)
+        self.assertNotIn("HFBTHO_EXPECT_GPU_TAKEOVER", env)
 
     def test_explicit_reference_catalog_can_override_manifest_reference_root(self) -> None:
         case = self.cases["sn120_n20_gogny_data"]

@@ -13,14 +13,15 @@ Module HFBTHO_Densit_GPU
   Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                      bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                      Main_State, &
-                     switch_on_temperature, wel_file_read_attempted, nkblo_INI, n00, icou, skyrme, &
-                     DO_FITT, kindhfb, collective_inertia, fission_fragments, &
-                     pairing_regularization, iLST, PNP_is_on, AMP_is_on, &
+	                     switch_on_temperature, wel_file_read_attempted, nkblo_INI, n00, icou, skyrme, &
+	                     DO_FITT, kindhfb, collective_inertia, fission_fragments, &
+	                     pairing_regularization, iLST, PNP_is_on, AMP_is_on, &
                      RVqpN, RVqpP, RUqpN, RUqpP, KpwiP, KpwiN, &
                      KqpN, KqpP, REqpN, REqpP, fn_T, fp_T, ala, &
                      tz, &
-                     DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info, bz, bp
-  Use HFBTHO_Gauss, Only : ngh, ngl, nghl, wh, wl, wdcori, nleg
+	                     DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info, bz, bp, neck_constraints, &
+	                     hb0n, hb0p, facECM
+  Use HFBTHO_Gauss, Only : ngh, ngl, nghl, xh, wh, xl, wl, wdcori, nleg
   Use HFBTHO_GPU_State
   Implicit None
 
@@ -34,6 +35,8 @@ Module HFBTHO_Densit_GPU
   Real(pr), Allocatable, Target, Save :: d1s_ro_dj_bulk_mirror_fallback(:)
   Integer(ipr), Save :: d1s_density_mirror_host_nvalues = 0_ipr
   Logical, Save :: density_norm_sums_deferred_pending = .False.
+  Logical, Save :: compact_density_kinetic_packet_pending = .False.
+  Real(pr), Save :: compact_density_kinetic_packet_values(2) = 0.0_pr
   Logical, Save :: hfb890_small_nocoul_immediate_norm_reported = .False.
 
 Contains
@@ -106,6 +109,20 @@ Contains
   Logical Function densit_gpu_deferred_norm_pending()
     densit_gpu_deferred_norm_pending = density_norm_sums_deferred_pending
   End Function densit_gpu_deferred_norm_pending
+
+  Logical Function densit_gpu_compact_kinetic_pending()
+    densit_gpu_compact_kinetic_pending = compact_density_kinetic_packet_pending
+  End Function densit_gpu_compact_kinetic_pending
+
+  Subroutine consume_densit_gpu_compact_kinetic(kinetic_out, success)
+    Real(pr), Intent(Out) :: kinetic_out(2)
+    Logical, Intent(Out) :: success
+
+    success = compact_density_kinetic_packet_pending
+    kinetic_out = compact_density_kinetic_packet_values
+    compact_density_kinetic_packet_pending = .False.
+    If(.Not. success) kinetic_out = 0.0_pr
+  End Subroutine consume_densit_gpu_compact_kinetic
 
   Subroutine complete_densit_gpu_deferred_norm_from_sums(density_sums, success)
     Real(pr), Intent(In) :: density_sums(4)
@@ -180,9 +197,11 @@ Contains
     Logical :: force_family_ro_dj_mirror_active
     Logical :: d1s_ro_dj_bulk_mirror_active
     Logical :: full_density_mirror_bulk_active
+    Logical :: constrained_d1s_full_density_mirror_bulk_active
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: local_ro_dj_density_active
+    Logical :: constrained_density_kinetic_packet_active
     Logical :: density_norm_deferred_active, d1s_small_nocoul_deferred_norm_active
     Logical :: d1s_icou2_deferred_norm_active
     Logical :: d1s_large_nocoul_deferred_norm_active
@@ -217,12 +236,15 @@ Contains
 
     success = .False.
     density_norm_sums_deferred_pending = .False.
+    compact_density_kinetic_packet_pending = .False.
+    compact_density_kinetic_packet_values = 0.0_pr
     density_normalized_on_device = .False.
     density_mirror_fused_with_sums = .False.
     density_norm_deferred_active = .False.
     d1s_small_nocoul_deferred_norm_active = .False.
     d1s_icou2_deferred_norm_active = .False.
     d1s_large_nocoul_deferred_norm_active = .False.
+    constrained_d1s_full_density_mirror_bulk_active = .False.
     hfb890_small_nocoul_immediate_norm_active = .False.
     local_ro_dj_density_active = .False.
     projection_like_runtime = .False.
@@ -879,10 +901,35 @@ Contains
        d1s_ro_dj_bulk_mirror_active = (host_mirror_mode == densit_host_mirror_d1s_local_no_tau .Or. &
             force_family_ro_dj_mirror_active) .And. &
             hfb563_d1s_ro_dj_bulk_mirror_is_enabled()
+       constrained_density_kinetic_packet_active = d1s_ro_dj_bulk_mirror_active .And. &
+            (host_mirror_mode == densit_host_mirror_d1s_local_no_tau) .And. &
+            hfb1006_constrained_density_kinetic_packet_is_enabled() .And. &
+            hfb1005_constrained_local_density_mirror_is_enabled() .And. &
+            finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+            (.Not. coulomb_gaussian) .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+            (numberCons == 1) .And. (.Not. neck_constraints) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+            (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+            (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+            (.Not. gogny_densit_point_trace) .And. (.Not. hfb101_densit_input_trace) .And. &
+            (.Not. gogny_qp_trajectory_trace) .And. (nghl <= 4096)
+       constrained_d1s_full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
+            hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+            finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+            (.Not. coulomb_gaussian) .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+            (numberCons == 1) .And. (.Not. neck_constraints) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+            (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+            (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled())
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
             hfb754_force_family_packet_source_default_is_enabled() .Or. &
-            hfb755_force_family_full_density_bulk_default)
+            hfb755_force_family_full_density_bulk_default .Or. &
+            constrained_d1s_full_density_mirror_bulk_active)
        d1s_small_nocoul_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
             (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
             (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
@@ -950,11 +997,28 @@ Contains
        If(gogny_densit_point_trace) Then
           Call gpu_sum_density_columns(c_nghl, d_ro_persist, d_dro_persist, density_sums)
        Else If(d1s_ro_dj_bulk_mirror_active) Then
-          Call ensure_d1s_ro_dj_bulk_mirror_host_packet(4_ipr*nghl + 4_ipr)
-          Call gpu_sum_normalize_pack_density_mirror(c_nghl, 4_C_INT, d_ro_persist, d_tau_persist, &
-               d_dro_persist, d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, &
-               d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
-               Real(tz(1), C_Double), Real(tz(2), C_Double), d1s_ro_dj_bulk_mirror_host)
+          If(constrained_density_kinetic_packet_active) Then
+             If(.Not. gpu_state_mesh_is_ready()) Then
+                Call gpu_state_seed_mesh_arrays_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, wh, xl, wl)
+             End If
+             Call ensure_d1s_ro_dj_bulk_mirror_host_packet(4_ipr*nghl + 6_ipr)
+             Call gpu_sum_normalize_pack_density_mirror_with_kinetic(c_nghl, 4_C_INT, d_ro_persist, d_tau_persist, &
+                  d_dro_persist, d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, d_wdcor_persist, &
+                  Real(tz(1), C_Double), Real(tz(2), C_Double), Real(hb0n, C_Double), Real(hb0p, C_Double), &
+                  Real(facECM, C_Double), d1s_ro_dj_bulk_mirror_host)
+             compact_density_kinetic_packet_values = d1s_ro_dj_bulk_mirror_host(4*nghl+5:4*nghl+6)
+             compact_density_kinetic_packet_pending = .True.
+             Write(*,'(a,1x,a,i0,1x,a)') '[HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET]', &
+                  'iter=', iiter, 'source=ro_dj_density_packet_kinetic_tail'
+             Call Flush(6)
+          Else
+             Call ensure_d1s_ro_dj_bulk_mirror_host_packet(4_ipr*nghl + 4_ipr)
+             Call gpu_sum_normalize_pack_density_mirror(c_nghl, 4_C_INT, d_ro_persist, d_tau_persist, &
+                  d_dro_persist, d_dj_persist, d_aka_persist, d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, d_wdcori_persist, &
+                  Real(tz(1), C_Double), Real(tz(2), C_Double), d1s_ro_dj_bulk_mirror_host)
+          End If
           ro(:,1) = d1s_ro_dj_bulk_mirror_host(1:nghl)
           ro(:,2) = d1s_ro_dj_bulk_mirror_host(nghl+1:2*nghl)
           dj(:,1) = d1s_ro_dj_bulk_mirror_host(2*nghl+1:3*nghl)
@@ -1099,7 +1163,8 @@ Contains
        full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
             (hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
             hfb754_force_family_packet_source_default_is_enabled() .Or. &
-            hfb755_force_family_full_density_bulk_default)
+            hfb755_force_family_full_density_bulk_default .Or. &
+            constrained_d1s_full_density_mirror_bulk_active)
        If(host_mirror_mode /= densit_host_mirror_none .And. .Not. density_mirror_fused_with_sums) Then
           ! 6. Retrieve the host mirror needed by the active CPU path.
           If(d1s_ro_dj_bulk_mirror_active) Then

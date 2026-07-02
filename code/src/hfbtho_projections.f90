@@ -175,10 +175,8 @@ Module HFBTHO_projections
   Real(pr), Allocatable, Private, Save :: projected_NP(:,:,:),projected_NP_norm(:)
   ! Simplex basis
   Integer(ipr), Allocatable, Private, Save :: nz_sim(:),nr_sim(:),nl_sim(:)
-  !$OMP THREADPRIVATE(nz_sim, nr_sim, nl_sim)
   ! Rperp nad z in fm, with (ih,il) indices
   Real(pr), Allocatable, Private, Save :: xl_ihil(:),xh_ihil(:)
-  !$OMP THREADPRIVATE(xl_ihil, xh_ihil)
   ! Timing variables
   Integer(ipr), Private, Save :: tstart,tfinish,clock_rate
   Real(pr), Private, Save :: time_ibet(6),time_fragments(4)
@@ -820,7 +818,7 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(nt_pair,beta,rotation_matrix,iosc1_pair,iosc2_pair) &
+    !$OMP& SHARED(nt_pair,beta,bp,bz,rotation_matrix,iosc1_pair,iosc2_pair,nz_sim,nr_sim,nl_sim,iv) &
     !$OMP& PRIVATE(iosc_pair,iosc1,nza1,nra1,nla1,iosc2,nza2,nra2,nla2,rotel1,rotel3)
     Do iosc_pair=1,nt_pair
        iosc1=iosc1_pair(iosc_pair); nza1=nz_sim(iosc1); nra1=nr_sim(iosc1); nla1=nl_sim(iosc1)
@@ -919,7 +917,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
+       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,nt,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
        !$OMP&        InverseOverlapMatrix,detR,maxphi_eff,maxphi,all_overlaps,team_rank,beta_size,offset) &
        !$OMP& PRIVATE(iit,iphi,ifl,detA,aUmatrix,aVmatrix,AuxiliaryConjg,OverlapMatrixTmp,isimplex)
        Do iit_iphi=1,4*maxphi_eff
@@ -953,7 +951,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,maxphi_eff) &
+       !$OMP& SHARED(kdim,nt,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,maxphi_eff) &
        !$OMP& PRIVATE(it,iphi,AuxiliaryMatrix,AuxiliaryRotUMatrix,AuxiliaryDensity,AuxiliaryConjg)
        Do iit_iphi=1,2*maxphi_eff
           it=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -1027,7 +1025,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
+       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,nt,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
        !$OMP&        InverseOverlapMatrix,detR,phiabs,ephi,ephic,maxphi_eff,maxphi,all_overlaps,beta_size,team_rank,offset) &
        !$OMP& PRIVATE(iit,iphi,ifl,detA,OverlapMatrixTmp,aUmatrix,aVmatrix,AuxiliaryConjg,isimplex,prefac)
        Do iit_iphi=1,4*maxphi_eff
@@ -1071,7 +1069,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,ephi,ephic,maxphi_eff,maxphi) &
+       !$OMP& SHARED(kdim,nt,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,ephi,ephic,maxphi_eff,maxphi) &
        !$OMP& PRIVATE(it,iit_iphi,iphi,AuxiliaryMatrix,AuxiliaryRotUMatrix,AuxiliaryDensity,AuxiliaryConjg)
        Do iit_iphi=1,2*maxphi_eff
           it=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -1174,7 +1172,8 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(bpi2,bzi2,nghl,ihil_convert,iphicyl_convert,phicyl,rotated_density,rotated_kappa,rotated_kappac,&
+    !$OMP& SHARED(bpi2,bzi2,nghl,ihil_convert,iphicyl_convert,phicyl,xl_ihil,xh_ihil,nz,nr,nl_sim, &
+    !$OMP&       y_opt,qhla_opt,fi1z_opt,fi1r_opt,rotated_density,rotated_kappa,rotated_kappac,&
     !$OMP&       rotated_ro,rotated_tau,rotated_dj,rotated_dro,rotated_aka,rotated_akac,&
     !$OMP&       rotated_sroz,rotated_sror,rotated_srofi,rotated_jz,rotated_jr,rotated_jfi,rotated_dsroz,rotated_dsror,rotated_dsrofi,&
     !$OMP&       rotated_csroz,rotated_csror,rotated_csrofi,rotated_sfiz,rotated_sfir,rotated_srfi,rotated_szfi,rotated_szz,rotated_srz,&
@@ -1488,7 +1487,7 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(nghl,vc_pr) &
+    !$OMP& SHARED(nghl,vc,vc_pr) &
     !$OMP& PRIVATE(ihil2,ihil1)
     Do ihil2=1,nghl
        Do ihil1=1,nghl
@@ -1503,7 +1502,8 @@ Contains
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
     !$OMP& SHARED(maxphi_eff,nghl,facmul,vc_pr,rotated_ro,cou_rotated) &
-    !$OMP& PRIVATE(iphi,cou_rotated_tmp,istart,iend,iphicyl,rotated_ro_tmp)
+    !$OMP& PRIVATE(iphi,istart,iend,iphicyl) &
+    !$OMP& FIRSTPRIVATE(cou_rotated_tmp,rotated_ro_tmp)
     Do iphi=1,maxphi_eff
        cou_rotated_tmp=c_zero
        Do iphicyl=1,ngphi
@@ -1570,10 +1570,31 @@ Contains
     Call system_clock(tstart_ibet,clock_rate)
 
     twopii=one/(two*pi)
-    iphin_iphip=0
-    Do iphin=1,maxphi
-       Do iphip=1,maxphi
-          iphin_iphip=iphin_iphip+1
+    !$OMP  PARALLEL DO       &
+    !$OMP& DEFAULT(SHARED)    &
+    !$OMP& SCHEDULE(DYNAMIC) &
+    !$OMP& PRIVATE(iphin_iphip,iphin,iphip,ihil,iphicyl,ihil_iphicyl,lloc,z,zz,rrr,p2,whl, &
+    !$OMP&         ekinN,ekinP,ecodi,ecoex,EVOL_rho_tau,EVOL_rho_rho,ESURF_rho_drho,ESO_rho_nablaj,eptN,eptP, &
+    !$OMP&         ess0,essD,ecurr,esDs,ejNxs,ETENS,esT,xn1,rms1,xn2,rms2,delN,delP, &
+    !$OMP&         rn,rp,tnt,tpt,dn,dp,djn,djp,akn,akp,aknc,akpc,akn2,akp2,rprojn,rprojp,adn,adp, &
+    !$OMP&         srozn,srorn,srofin,srozp,srorp,srofip,jzn,jzp,jrn,jrp,jfin,jfip, &
+    !$OMP&         dsrozn,dsrorn,dsrofin,dsrozp,dsrorp,dsrofip,csrozn,csrozp,csrorn,csrorp,csrofin,csrofip, &
+    !$OMP&         sfizn,sfizp,sfirn,sfirp,szfin,szfip,srfin,srfip,szzn,szzp,srzn,srzp,srrn,srrp,szrn,szrp, &
+    !$OMP&         sfifin,sfifip,stauzn,stauzp,staurn,staurp,staufin,staufip,RHO_0,RHO_1,TAU_0,TAU_1, &
+    !$OMP&         DRHO_0,DRHO_1,DJ_0,DJ_1,RHOPROJ_0,RHOPROJ_1,S2_0,S2_1,J2_0,J2_1,SDS_0,SDS_1,JDS_0,JDS_1, &
+    !$OMP&         SFIZ_0,SFIZ_1,SFIR_0,SFIR_1,SZFI_0,SZFI_1,SRFI_0,SRFI_1,SZZ_0,SZZ_1,SRZ_0,SRZ_1, &
+    !$OMP&         SRR_0,SRR_1,SZR_0,SZR_1,SFIFI_0,SFIFI_1,TENS_0,TENS_1,ST_0,ST_1, &
+    !$OMP&         ekinN_phicyl,ekinP_phicyl,ecodi_phicyl,ecoex_phicyl,EVOL_rho_tau_phicyl,EVOL_rho_rho_phicyl, &
+    !$OMP&         ESURF_rho_drho_phicyl,ESO_rho_nablaj_phicyl,eptN_phicyl,eptP_phicyl,ess0_phicyl,essD_phicyl, &
+    !$OMP&         ecurr_phicyl,esDs_phicyl,ejNxs_phicyl,ETENS_phicyl,esT_phicyl,row1_phicyl,row2_phicyl, &
+    !$OMP&         delN_phicyl,delP_phicyl,ekinN_integral,ekinP_integral,ecodi_integral,ecoex_integral, &
+    !$OMP&         EVOL_rho_tau_integral,EVOL_rho_rho_integral,ESURF_rho_drho_integral,ESO_rho_nablaj_integral, &
+    !$OMP&         eptN_integral,eptP_integral,ess0_integral,essD_integral,ecurr_integral,esDs_integral, &
+    !$OMP&         ejNxs_integral,ETENS_integral,esT_integral,row1_integral,row2_integral,delN_integral,delP_integral, &
+    !$OMP&         rho_coupling,rho_exchange,ccou)
+    Do iphin_iphip=1,maxphi*maxphi
+       iphin = (iphin_iphip-1)/maxphi + 1
+       iphip = Mod(iphin_iphip-1,maxphi) + 1
           ekinN=c_zero; ekinP=c_zero; ecodi=c_zero; ecoex=c_zero; EVOL_rho_tau=c_zero; EVOL_rho_rho=c_zero
           ESURF_rho_drho=c_zero; ESO_rho_nablaj=c_zero; eptN=c_zero; eptP=c_zero
           ess0=c_zero; essD=c_zero; ecurr=c_zero; esDs=c_zero; ejNxs=c_zero; ETENS=c_zero; esT=c_zero
@@ -1905,8 +1926,8 @@ Contains
           all_energies(lloc+22) = delN/xn1
           all_energies(lloc+23) = delP/xn2
 
-       End Do ! iphip
-    End Do ! iphin
+    End Do ! iphin_iphip
+    !$OMP END PARALLEL DO
 
     ! Timing
     Call system_clock(tfinish_ibet,clock_rate)

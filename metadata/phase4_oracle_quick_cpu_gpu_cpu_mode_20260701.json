@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "id": "PHASE4-ORACLE-QUICK-20260701",
+  "date_utc": "2026-07-01T15:10:00Z",
+  "branch": "phase1-3060-final-ef5bc52b",
+  "objective": "Validate the repaired CPU Gogny fallback beyond the already promoted D1S even-even ground-state envelope before using it as an oracle for Phase-4a/4b/4c/4d work.",
+  "status": "accepted-current-source-self-consistency-not-independent-golden",
+  "source_summaries": {
+    "cpu_binary_cpu_gogny": "/tmp/hfbtho_cpu_oracle_quick_20260701/suite_summary.tsv",
+    "gpu_binary_cpu_gogny": "/tmp/hfbtho_gpu_cpu_mode_oracle_quick_20260701/suite_summary.tsv",
+    "gpu_binary_default_icoum5": "/tmp/hfbtho_gpu_icoum5_default_probe_20260701/suite_summary.tsv",
+    "manual_partial_override_hazard": "/tmp/hfbtho_gpu_fallback_oracle_quick_20260701/suite_summary.tsv"
+  },
+  "reference_catalog_roots_checked": [
+    "../audit_runs/hfb8_d1_cpu_20260430/cpu-gogny",
+    "../audit_runs/hfb9_d1p_cpu_20260430/cpu-gogny",
+    "../audit_runs/hfb10_d1n_cpu_20260430/cpu-gogny",
+    "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny"
+  ],
+  "reference_roots_available_in_checkout": false,
+  "current_cpu_vs_gpu_cpu_mode": {
+    "mode": "cpu-gogny",
+    "max_energy_diff_abs": 0.0,
+    "max_rows_diff_abs": 0,
+    "transfer_total_mib_values": [0.0, 0.0, 0.0, 0.0],
+    "cases": {
+      "cr50_d1_n08_nocoul": {
+        "functional": "D1",
+        "icou": 0,
+        "energy_cpu_binary": -366.444089,
+        "energy_gpu_binary_cpu_mode": -366.444089,
+        "energy_diff_abs": 0.0,
+        "rows_cpu_binary": 24,
+        "rows_gpu_binary_cpu_mode": 24
+      },
+      "cr50_d1p_n08_nocoul": {
+        "functional": "D1p",
+        "icou": 0,
+        "energy_cpu_binary": -358.522058,
+        "energy_gpu_binary_cpu_mode": -358.522058,
+        "energy_diff_abs": 0.0,
+        "rows_cpu_binary": 24,
+        "rows_gpu_binary_cpu_mode": 24
+      },
+      "cr50_d1n_n08_nocoul": {
+        "functional": "D1N",
+        "icou": 0,
+        "energy_cpu_binary": -342.612006,
+        "energy_gpu_binary_cpu_mode": -342.612006,
+        "energy_diff_abs": 0.0,
+        "rows_cpu_binary": 28,
+        "rows_gpu_binary_cpu_mode": 28
+      },
+      "cr50_d1s_n08_icou_m5": {
+        "functional": "D1S",
+        "icou": -5,
+        "energy_cpu_binary": -440.494273,
+        "energy_gpu_binary_cpu_mode": -440.494273,
+        "energy_diff_abs": 0.0,
+        "rows_cpu_binary": 29,
+        "rows_gpu_binary_cpu_mode": 29
+      }
+    }
+  },
+  "gpu_default_icoum5_probe": {
+    "case": "cr50_d1s_n08_icou_m5",
+    "mode": "gpu-audit",
+    "energy": -440.494273,
+    "energy_diff_abs_vs_cpu_gogny": 0.0,
+    "rows": 29,
+    "transfer_h2d_mib": 0.017,
+    "transfer_d2h_mib": 0.081,
+    "top_transfer_labels": [
+      "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+      "H2D:multipole.jx_cache.compact16_packet:0.0MiB/1x",
+      "D2H:expect.full_deferred_norm_finite_coulomb_packet:0.0MiB/28x"
+    ]
+  },
+  "manual_partial_override_hazard": {
+    "case": "cr50_d1s_n08_icou_m5",
+    "mode": "gpu-audit",
+    "manual_env_override": "HFBTHO_GOGNY_GPU=0",
+    "energy": 12294.309949,
+    "energy_diff_abs_vs_cpu_gogny": 12734.804222,
+    "rows": 41,
+    "transfer_h2d_mib": 1.647,
+    "transfer_d2h_mib": 0.080,
+    "top_transfer_labels": [
+      "H2D:gamdel.brin_cpu_mix:1.6MiB/40x",
+      "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+      "H2D:multipole.jx_cache.compact16_packet:0.0MiB/1x"
+    ],
+    "interpretation": "HFBTHO_GOGNY_GPU=0 alone is not a CPU oracle mode. In gpu-audit it leaves other resident-owner switches enabled, so the icou=-5 HFB842 field path can remain active while later Gogny/Broyden ownership is partially forced away from GPU residency.",
+    "safe_cpu_oracle_mode": "cpu-gogny"
+  },
+  "decision": {
+    "current_source_cpu_fallback_self_consistency": "pass",
+    "independent_historical_oracle": "missing",
+    "gpu_default_icoum5_vs_cpu_gogny": "pass",
+    "phase4_unblock_scope": "This validates the current repaired CPU fallback implementation across D1, D1p, D1N, and icou=-5 on a small Cr50 envelope. It does not replace the missing historical golden roots for publication-quality broad-axis promotion evidence.",
+    "next_action": "Use cpu-gogny, not partial launch-time HFBTHO_GOGNY_GPU=0 overrides, when generating CPU oracle references for non-D1S and Coulomb-variant axes."
+  }
+}

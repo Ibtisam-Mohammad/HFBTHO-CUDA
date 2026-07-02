@@ -2,6 +2,7 @@
   "support_tiers": {
     "promoted-default-gpu": "Default GPU behavior is considered supported for this capability class.",
     "promoted-default-gpu-with-branch-limits": "Default GPU behavior is supported, but not every optimized large-path feature applies.",
+    "validated-default-gpu-field": "The finite-range Gogny field is source-default GPU-resident for the validated capability envelope, but broader publication/timing gates are still conservative.",
     "stable-large-baseline": "Large even-even stable resident path is supported as the conservative large-case baseline.",
     "stable-large-with-experimental-fast-option": "Stable large baseline exists; faster large combined path is experimental and gated.",
     "branch-specific-gpu-audit-required": "Branch-local GPU audit evidence is required before any promotion; this tier is not default-promotable by the publication gate.",
@@ -14,10 +15,11 @@
     "large-even-even-stable": "Large even-even zero-temperature unconstrained no-restart no-blocking icou=0 case, but not eligible for the fast combined path.",
     "small-d1s-preflight-blocked": "Small even-even zero-temperature D1S no-Coulomb case blocked by current Cr50 row/tail drift and iterative density mirror traffic.",
     "small-or-medium-even-even": "Even-even zero-temperature Gogny case outside the large-core envelope.",
-    "unpromoted-gogny-force-family": "Non-D1S Gogny force-family case routed through conservative finite-range fallback pending force-specific GPU validation.",
+    "unpromoted-gogny-force-family": "Non-D1S Gogny force-family case routed through conservative finite-range fallback pending force-specific GPU validation; campaign fallback disables the guarded HFB755 source-default chain.",
     "coulomb-gaussian": "Even-even zero-temperature Coulomb-Gaussian Gogny case.",
     "coulomb-substitution": "Even-even zero-temperature positive Coulomb substitution or Slater Gogny case.",
     "coulomb-substitution-icou2-final-expect": "Branch-limited small even-even zero-temperature D1S icou=2 case using the HFB-300 final-expect device chain.",
+    "constrained-d1s-field": "Even-even zero-temperature D1S no-Coulomb constrained case whose finite-range Gogny field is GPU-resident while constraint tails remain host-owned.",
     "constrained": "Constraint or neck-enabled case.",
     "odd-blocking": "Blocking-driven odd-A or odd-odd case.",
     "finite-temperature": "Finite-temperature case.",
@@ -28,7 +30,7 @@
     "generic-gogny": "Any other Gogny combination not yet assigned to a more specific class."
   },
   "profiles": {
-    "stable-core": "Capability-based conservative campaign profile intended for broad regression/audit use; includes the branch-limited promoted small-D1S icou=2 final-expect device chain, promoted stream8 queue-balanced large-D1S device chain, and preflight-blocked small-D1S no-Coulomb resident-audit chain when eligible.",
+    "stable-core": "Capability-based conservative campaign profile intended for broad regression/audit use; includes the branch-limited promoted small-D1S icou=2 final-expect device chain, promoted stream8 queue-balanced large-D1S device chain, validated constrained-D1S field residency, and preflight-blocked small-D1S no-Coulomb resident-audit chain when eligible.",
     "fast-large-candidate": "Capability-based campaign profile that only enables the large fast combined path when the case falls inside the explicit fast-eligibility envelope.",
     "icou2-final-expect-candidate": "Capability-based campaign profile that explicitly replays the guarded HFB-300 positive-Coulomb icou=2 final-expect chain for eligible small even-even zero-temperature D1S cases; stable-core now uses the same chain under branch-limited support.",
     "stream4-large-hfb-candidate": "Capability-based campaign profile that follows stable-core planning but adds HFBTHO_HFBDIAG_BATCH_STREAMS=4 as an experimental large-HFB acceleration.",

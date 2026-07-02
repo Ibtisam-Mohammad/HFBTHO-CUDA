@@ -1,0 +1,158 @@
+{
+  "target": "phase4f_projection_pnp_amp_tho",
+  "date_utc": "2026-07-01",
+  "git_commit": "962961ae21980b26682ae11d3c065cc221692d3c",
+  "git_dirty": true,
+  "decision": "accept_opt_in_projection_openmp_build_not_default_promotion",
+  "build": {
+    "default_serial_make_target": "make -C /tmp/hfbtho_projection_serial_build/src hfbtho_cpu -j1",
+    "default_serial_status": "passed",
+    "default_serial_wall_sec": 51.85,
+    "openmp_make_target": "make -C /tmp/hfbtho_projection_openmp_build/src hfbtho_cpu USE_OPENMP=1 -j1",
+    "openmp_status": "passed_after_scoping_repairs",
+    "openmp_rebuild_wall_sec": 39.86,
+    "openmp_max_rss_kb": 537004,
+    "openmp_linked_runtime": "libgomp.so.1",
+    "scope": "Makefile USE_OPENMP=1 compiles hfbtho_projections.o with -fopenmp and links -fopenmp; default USE_OPENMP=0 remains serial."
+  },
+  "implementation": {
+    "makefile": [
+      "Added USE_OPENMP ?= 0.",
+      "Added -fopenmp link flags only when USE_OPENMP=1.",
+      "Scoped -fopenmp compilation to hfbtho_projections.o so dormant solver/Gogny OpenMP regions are not globally activated."
+    ],
+    "projection_module": [
+      "Flattened calculate_energies over (iphin, iphip) into a single iphin_iphip loop and parallelized it with dynamic OpenMP scheduling.",
+      "Removed stale THREADPRIVATE declarations for read-only projection lookup arrays nz_sim/nr_sim/nl_sim and xl_ihil/xh_ihil.",
+      "Made legacy projection OpenMP shared clauses explicit for read-only basis, mesh, and Coulomb arrays.",
+      "Changed the cou_rotated scratch arrays from PRIVATE to FIRSTPRIVATE so worker threads receive allocated scratch copies."
+    ],
+    "gogny_module": [
+      "Repaired a dormant OpenMP clause in CalculateVrGogny by removing threadprivate n_g_all/Vr_ig from SHARED and using COPYIN for n_g_all/mu_g_all. This is not exercised by the scoped projection build."
+    ]
+  },
+  "rejected_attempt": {
+    "description": "Initial scoped OpenMP projection binary before stale projection THREADPRIVATE/scratch repairs.",
+    "case": "cr50_n08_pnp",
+    "status": -11,
+    "elapsed_sec": 90.0,
+    "row_status": 0,
+    "energy": -430.567329,
+    "stderr_signature": "SIGSEGV in __hfbtho_projections_MOD_calculate_rotation_matrix._omp_fn.0",
+    "interpretation": "Compiling hfbtho_projections.f90 with OpenMP activated old dormant regions whose projection-local THREADPRIVATE lookup arrays were not copied/allocated on worker threads."
+  },
+  "validation": {
+    "environment": {
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "4",
+      "mode": "cpu-gogny",
+      "executable": "/tmp/hfbtho_projection_openmp_build/src/hfbtho_cpu"
+    },
+    "cases": {
+      "cr50_n08_pnp": {
+        "reference": "fresh serial current-source baseline /tmp/hfbtho_projection_serial_validation_20260701/cpu-gogny",
+        "serial_elapsed_sec": 320.6,
+        "openmp_elapsed_sec": 141.7,
+        "wall_speedup_vs_serial": 2.2625,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy": -430.567329,
+        "energy_diff": 0.0,
+        "rows": "36/36",
+        "rows_status": 0,
+        "projection_diff": "physics-identical; projections.out differs only in timing lines",
+        "serial_projection_times_sec": {
+          "rotation_matrix": 0.06,
+          "overlaps": 2.09,
+          "densities": 217.00,
+          "energies": 27.79
+        },
+        "openmp_projection_times_sec": {
+          "rotation_matrix": 0.02,
+          "overlaps": 0.41,
+          "densities": 59.02,
+          "energies": 8.88
+        },
+        "run_dir": "/tmp/hfbtho_projection_openmp_validation_20260701_fix1/cpu-gogny/cr50_n08_pnp"
+      },
+      "cr50_n12_pnp": {
+        "reference": "data/outputs/reference_extracted/run_000007",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 410.1,
+        "energy": -531.742158,
+        "reference_energy": -531.742158,
+        "energy_diff": 0.0,
+        "rows": "43/43",
+        "rows_status": 0,
+        "reference_projection_times_sec": {
+          "rotation_matrix": 1.44,
+          "overlaps": 18.78,
+          "densities": 1192.73,
+          "energies": 21.17
+        },
+        "openmp_projection_times_sec": {
+          "rotation_matrix": 0.56,
+          "overlaps": 7.67,
+          "densities": 318.86,
+          "energies": 7.96
+        },
+        "projection_subtime_speedup": 3.683,
+        "run_dir": "/tmp/hfbtho_projection_openmp_n12_validation_20260701/cpu-gogny/cr50_n12_pnp"
+      },
+      "cr50_amp": {
+        "reference": "data/outputs/reference_extracted/run_000004",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 737.9,
+        "energy": -531.370615,
+        "reference_energy": -531.370615,
+        "energy_diff": 0.0,
+        "rows": "32/32",
+        "rows_status": 0,
+        "reference_projection_times_sec": {
+          "rotation_matrix": 0.70,
+          "overlaps": 1.92,
+          "densities": 3034.81,
+          "energies": 0.81
+        },
+        "openmp_projection_times_sec": {
+          "rotation_matrix": 0.28,
+          "overlaps": 0.96,
+          "densities": 724.03,
+          "energies": 0.98
+        },
+        "projection_subtime_speedup": 4.183,
+        "run_dir": "/tmp/hfbtho_projection_openmp_amp_validation_20260701/cpu-gogny/cr50_amp"
+      },
+      "ni90_n20_tho": {
+        "reference": "data/outputs/reference_extracted/run_000011",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 304.8,
+        "energy": -782.273907,
+        "reference_energy": -782.273907,
+        "energy_diff": 0.0,
+        "rows": "103/103",
+        "rows_status": 1,
+        "rows_reason": "rows_mismatch:current=103,reference=103",
+        "interpretation": "THO is not accelerated by the projection OpenMP path and remains a current-code row-mismatch boundary despite exact final energy.",
+        "run_dir": "/tmp/hfbtho_projection_openmp_tho_validation_20260701/cpu-gogny/ni90_n20_tho"
+      }
+    }
+  },
+  "acceptance": {
+    "accepted": [
+      "USE_OPENMP=1 opt-in projection build compiles and links cleanly.",
+      "PNP N08, PNP N12, and AMP cases are solver-clean and row-exact against their selected references.",
+      "Projection density and gauge-energy kernels show multi-thread speedup on the validated cases."
+    ],
+    "not_accepted": [
+      "No default build behavior changed; USE_OPENMP defaults to 0.",
+      "This is not a GPU residency promotion and not publication default evidence.",
+      "THO remains row-mismatched against run_000011 and needs separate treatment.",
+      "AMP and N12 PNP clear the manifest 900s guard but do not clear the old 300s cutoff."
+    ],
+    "next_target": "constrained D1S hfbdiag/rk-ak ownership or independent oracle acquisition for non-D1S/Coulomb/temp/restart work"
+  }
+}

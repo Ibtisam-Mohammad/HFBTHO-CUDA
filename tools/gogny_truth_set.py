@@ -143,6 +143,9 @@ ICOUM4_COULGAUSS_RESIDENT_ENV = (
     ("HFBTHO_EXPECT_SKIP_ITER_J", "1"),
     ("HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET", "1"),
 )
+FORCE_FAMILY_FALLBACK_ENV = (
+    ("HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT", "0"),
+)
 SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV = (
     ("HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER", "1"),
     ("HFBTHO_HFB662_SMALL_NOCOUL_COMPACT_FIELD", "1"),
@@ -798,6 +801,22 @@ def is_small_d1s_preflight_boundary(metadata: dict[str, str]) -> bool:
     )
 
 
+def eligible_constrained_d1s_field_default(metadata: dict[str, str]) -> bool:
+    return (
+        normalized_force_family(metadata.get("functional", "")) == "D1S"
+        and is_even_even(metadata)
+        and is_zero_temperature(metadata)
+        and metadata.get("icou") == "0"
+        and has_constraints(metadata)
+        and not has_blocking(metadata)
+        and not has_restart(metadata)
+        and not is_projection_like(metadata)
+        and not is_collective_or_fission(metadata)
+        and not is_pairing_regularized(metadata)
+        and metadata_int(metadata, "use_tmr_pairing") == 0
+    )
+
+
 def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
     force_family = normalized_force_family(metadata.get("functional", ""))
     if force_family in GOGNY_FORCE_FAMILIES and force_family != "D1S":
@@ -817,6 +836,13 @@ def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
         return ("tho-or-projection", "unpromoted-runtime-fallback", True, "THO/projection-like path is not promoted")
     if is_collective_or_fission(metadata):
         return ("collective-or-fission", "unpromoted-runtime-fallback", True, "collective-inertia/fission path is not promoted")
+    if eligible_constrained_d1s_field_default(metadata):
+        return (
+            "constrained-d1s-field",
+            "validated-default-gpu-field",
+            False,
+            "",
+        )
     if has_constraints(metadata):
         return ("constrained", "runtime-fallback-expected", True, "constraint path currently relies on fallback behavior")
     if is_pairing_regularized(metadata):
@@ -907,6 +933,10 @@ def resolve_campaign_plan(
             reason = fallback_reason if fallback_reason else "selected broad GPU mode with capability-gated runtime fallback"
             fallback_mode = "gpu-audit"
             fallback_note = "CPU-owned physics path with audited GPU synchronization traffic"
+            fallback_extra_env: tuple[tuple[str, str], ...] = ()
+            if capability_class == "unpromoted-gogny-force-family":
+                fallback_note = "CPU-owned force-family path with HFB755 source-default chain disabled"
+                fallback_extra_env = append_env_unique(case.extra_env, FORCE_FAMILY_FALLBACK_ENV)
             if capability_class == "constrained":
                 fallback_mode = "gpu-large-device-expect-audit"
                 fallback_note = "single workflow path with expected capability fallback"
@@ -930,7 +960,7 @@ def resolve_campaign_plan(
                 case=case,
                 mode=fallback_mode,
                 reference_root=reference_root,
-                extra_env=(),
+                extra_env=fallback_extra_env,
                 compare_rows=compare_rows,
                 profile=profile,
                 note=fallback_note,
@@ -953,6 +983,21 @@ def resolve_campaign_plan(
                 support_tier=support_tier,
                 fallback_expected=False,
                 fallback_reason=fallback_reason,
+                planner_source="capability_resolver",
+            )
+        if eligible_constrained_d1s_field_default(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-large-device-expect-audit",
+                reference_root=reference_root,
+                extra_env=(),
+                compare_rows=compare_rows,
+                profile=profile,
+                note="validated source-default constrained D1S finite-range GPU field; constraint tail remains host-owned",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=False,
+                fallback_reason="",
                 planner_source="capability_resolver",
             )
         if eligible_icou2_final_expect_candidate(metadata):

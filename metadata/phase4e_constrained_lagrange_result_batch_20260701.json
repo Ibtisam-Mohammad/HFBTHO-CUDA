@@ -1,0 +1,111 @@
+{
+  "id": "phase4e_constrained_lagrange_result_batch_20260701",
+  "date_utc": "2026-07-01",
+  "target": "HFB1002 constrained D1S Lagrange scalar-result batching",
+  "status": "accepted-validation-opt-in",
+  "environment_switch": "HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH",
+  "implementation": [
+    "Added a default-off HFB1002 utility gate and solver policy row.",
+    "Added a CUDA result-batch cache for constrained Lagrange scalar cnsmat results.",
+    "Layered the batch path on the accepted HFB1000 field-cache path and resident HFB999 metadata path.",
+    "Compacted the batch to active kd > 0 blocks only, then publishes results back to cnsmat in the original block order.",
+    "Kept the HFB1000 per-block scalar D2H path as the fallback when HFB1002 is unset or initialization fails."
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "pass; 263 tests"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "result": "pass"
+      },
+      {
+        "command": "git diff --check -- code/src/hfbtho_solver.f90 code/src/hfbtho_utilities.f90 code/src/hfbtho_gpu_bridge.f90 code/src/hfbtho_gpu_kernels.cu tools/gogny_solver_env_policy.json tools/test_gogny_solver_env_policy.py",
+        "result": "pass"
+      }
+    ],
+    "builds": [
+      {
+        "command": "make -C /tmp/hfbtho_hfb1002_result_batch_cpu_build/code/src hfbtho_cpu -j2",
+        "result": "pass; HFB1002_CPU_BUILD wall=0:43.09 maxrss=535748"
+      },
+      {
+        "command": "make -C /tmp/hfbtho_hfb1002_result_batch_gpu_build/code/src hfbtho_gpu USE_GPU=1 -j2",
+        "result": "pass; HFB1002_GPU_BUILD wall=1:10.85 maxrss=709184"
+      }
+    ],
+    "runtime_probe": {
+      "command": "HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE=1 HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC=1 HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE=1 HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE=1 HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP=1 HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK=1 HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE=1 HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA=1 HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE=1 HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP=1 HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH=1 python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1002_result_batch_gpu_build/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1002_result_batch_probe2_20260701 --timeout-sec 300 --no-optout",
+      "result": "pass",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "threshold": 0.000005
+    },
+    "checker_runtime_probe": {
+      "command": "python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1002_result_batch_gpu_build/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1004_checker_stack_probe_20260701 --timeout-sec 300 --no-optout --accepted-hfb1002-stack",
+      "result": "pass",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "threshold": 0.000005,
+      "audit_validation": {
+        "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH": 38,
+        "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP": 76,
+        "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 0,
+        "device_constrained_local_field": 0
+      }
+    }
+  },
+  "transfer_audit": {
+    "run_log": "/tmp/hfbtho_hfb1002_result_batch_probe2_20260701/default_gpu_field/run.log",
+    "markers": {
+      "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP": 76,
+      "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH": 38,
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 0,
+      "device_constrained_local_field": 0
+    },
+    "labels": {
+      "hfb1002.lagrange.cnsmat_batch": {
+        "count": 38,
+        "bytes": 14592
+      },
+      "hfb1000.lagrange.cnsmat": {
+        "count": 0,
+        "bytes": 0
+      },
+      "hfb1000.lagrange.field_cache_seed": {
+        "count": 24,
+        "bytes": 137360
+      },
+      "hfb999.lagrange.cnsmat": {
+        "count": 0,
+        "bytes": 0
+      },
+      "hfb999.lagrange.field": {
+        "count": 0,
+        "bytes": 0
+      },
+      "hfb992.constrained_qp_bridge.REqp": {
+        "count": 0,
+        "bytes": 0
+      },
+      "densit.full_bulk_with_norm_sums": {
+        "count": 38,
+        "bytes": 10702016
+      },
+      "gamdel_fallback.rk": {
+        "count": 1,
+        "bytes": 1078656
+      },
+      "gamdel_fallback.ak": {
+        "count": 1,
+        "bytes": 1078656
+      }
+    }
+  },
+  "notes": [
+    "The target removes the repeated tiny per-block constrained-Lagrange scalar D2H copies from the HFB1000 path and replaces them with one audited batch D2H per getLagrange call.",
+    "HFB1002 is not promoted; it remains default-off validation-opt-in pending broader campaign evidence."
+  ]
+}

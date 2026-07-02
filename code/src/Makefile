@@ -12,7 +12,14 @@ FFLAGS = -O3 -cpp -fmax-errors=3 -ffree-line-length-none -fPIC
 
 
 # Additional flags
-OPTIONS += -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=0
+USE_OPENMP ?= 0
+OPENMP_LDFLAGS =
+ifeq ($(USE_OPENMP), 1)
+  OPENMP_LDFLAGS = -fopenmp
+  OPTIONS += -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=1
+else
+  OPTIONS += -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=0
+endif
 
 # Default to CPU if not specified
 USE_GPU ?= 0
@@ -80,6 +87,10 @@ HFBTHO_LIBRARY_OBJ            = hfbtho_library.o
 HFBTHO_MAIN_OBJ               = hfbtho_main.o
 HFBTHO_INTERFACE_OBJ          = hfbtho_interface.o
 
+ifeq ($(USE_OPENMP), 1)
+$(HFBTHO_PROJECTIONS_OBJ): FFLAGS += -fopenmp
+endif
+
 # Build HFBTHO
 all: $(HFBTHO_EXE) libhfbtho.so libhfbtho.a
 
@@ -88,10 +99,10 @@ all: $(HFBTHO_EXE) libhfbtho.so libhfbtho.a
 # HFBTHO: shared library
 libhfbtho.so: $(HFBTHO_ALL_DEPS)
 ifeq ($(VERBOSE),1)
-	$(FORTRAN_MPI) -shared $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -rdynamic -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS)
+	$(FORTRAN_MPI) -shared $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -rdynamic -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS) $(OPENMP_LDFLAGS)
 else
 	@echo "Linking \"$@\"..."
-	@$(FORTRAN_MPI) -shared $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -rdynamic -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS)
+	@$(FORTRAN_MPI) -shared $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -rdynamic -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS) $(OPENMP_LDFLAGS)
 endif
 
 # Cleaning
@@ -153,6 +164,7 @@ HFBTHO_ALL_DEPS = $(HFBTHO_LIBRARY_OBJ) $(HFBTHO_SOLVER_OBJ) $(HFBTHO_IO_OBJ) $(
 
 HFBTHO_DENSIT_TESTING_DEPS = $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_GAUSS_OBJ)
 HFBTHO_DENSIT_GPU_DEPS = $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ) $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_GAUSS_OBJ)
+HFBTHO_GPU_BRIDGE_DEPS = $(HFBTHO_UTILITIES_OBJ)
 HFBTHO_GPU_STATE_DEPS = $(HFBTHO_GPU_BRIDGE_OBJ)
 
 # bridge/state/densit_gpu modules are required in BOTH builds (their .mod are Used,
@@ -198,6 +210,7 @@ $(HFBTHO_MAIN_OBJ)               : hfbtho_main.f90 $(HFBTHO_MAIN_DEPS)
 $(HFBTHO_INTERFACE_OBJ)          : hfbtho_interface.f90 $(HFBTHO_INTERFACE_DEPS)
 $(HFBTHO_DENSIT_TESTING_OBJ)     : hfbtho_densit_testing.f90 $(HFBTHO_DENSIT_TESTING_DEPS)
 $(HFBTHO_DENSIT_GPU_OBJ)         : hfbtho_densit_gpu.f90 $(HFBTHO_DENSIT_GPU_DEPS)
+$(HFBTHO_GPU_BRIDGE_OBJ)         : hfbtho_gpu_bridge.f90 $(HFBTHO_GPU_BRIDGE_DEPS)
 $(HFBTHO_GPU_STATE_OBJ)          : hfbtho_gpu_state.f90 $(HFBTHO_GPU_STATE_DEPS)
 
 
@@ -239,10 +252,10 @@ endif
 # HFBTHO: executable
 $(HFBTHO_EXE): $(HFBTHO_ALL_DEPS) $(HFBTHO_MAIN_OBJ)
 ifeq ($(VERBOSE),1)
-	$(FORTRAN_MPI) $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS)
+	$(FORTRAN_MPI) $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS) $(OPENMP_LDFLAGS)
 else
 	@echo "Linking \"$@\"..."
-	@$(FORTRAN_MPI) $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS)
+	@$(FORTRAN_MPI) $(FFLAGS) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS) $(OPENMP_LDFLAGS)
 endif
 
 # HFBTHO: static library

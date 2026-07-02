@@ -1,0 +1,123 @@
+{
+  "id": "phase4f_constrained_local_density_mirror_20260701",
+  "date_utc": "2026-07-01",
+  "target": "HFB1005 constrained D1S compact local-density mirror",
+  "status": "accepted-validation-opt-in",
+  "decision": "keep-default-off-compact-density-mirror-for-constrained-d1s",
+  "summary": "HFB1005 layers on the accepted HFB992-HFB1002 constrained stack and replaces the HFB997 full 22-column density mirror with the D1S local no-tau ro/dj mirror while keeping the CPU constrained field and expect consumers authoritative.",
+  "source_contract": {
+    "env": "HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR",
+    "default": "off",
+    "requires": [
+      "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE",
+      "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC",
+      "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE",
+      "HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE",
+      "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP",
+      "HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK",
+      "HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH",
+      "HFB563_D1S_RO_DJ_BULK_MIRROR"
+    ],
+    "mirror_mode": "densit_host_mirror_d1s_local_no_tau",
+    "kept_authoritative": [
+      "CPU constrained local field",
+      "CPU coordinate-space expect loop for non-promoted constrained scalars",
+      "HFB998 constrained local-field device owner remains fail-closed without unsafe override"
+    ],
+    "guard_notes": [
+      "The path is limited to the existing zero-temperature one-constraint D1S no-Coulomb HFB995 envelope.",
+      "The no-tau mirror explicitly reuses resident GPU basic reductions for kinetic energy after the CPU coordinate loop."
+    ]
+  },
+  "validation": {
+    "scratch_build": {
+      "path": "/tmp/hfbtho_hfb1005_gpu_build_20260701/code/src/hfbtho_gpu",
+      "command": "rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1005_gpu_build_20260701/ && make -C /tmp/hfbtho_hfb1005_gpu_build_20260701/code/src all USE_GPU=1 -j2",
+      "result": "pass"
+    },
+    "runtime_checker": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1005_gpu_build_20260701/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1005_constrained_local_density_mirror_20260701 --timeout-sec 300 --no-optout --hfb1005-constrained-local-density-mirror-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1005_constrained_local_density_mirror_20260701",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "threshold": 0.000005
+    },
+    "optout_checker": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1005_gpu_build_20260701/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1005_constrained_local_density_mirror_optout_20260701 --timeout-sec 300 --hfb1005-constrained-local-density-mirror-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1005_constrained_local_density_mirror_optout_20260701",
+      "hfb1005_overall_max_abs_diff_vs_golden": 0.000002,
+      "optout_overall_max_abs_diff_vs_golden": 0.000003,
+      "hfb1005_overall_max_abs_diff_vs_optout": 0.000001,
+      "threshold": 0.000005,
+      "audit_summary": {
+        "HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR": 44,
+        "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH": 44,
+        "densit.ro_dj_bulk_with_norm_sums": 44,
+        "densit.full_bulk_with_norm_sums": 0
+      }
+    },
+    "static_tests": [
+      "PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_solver_env_policy tools.test_gogny_default_path_regression",
+      "PYTHONPYCACHEPREFIX=/tmp/hfbtho_hfb1005_pycache_20260701 PYTHONPATH=tools python3 -m py_compile tools/check_constrained_gogny_gpu.py tools/test_gogny_validation_hygiene.py tools/test_gogny_solver_env_policy.py tools/test_gogny_default_path_regression.py",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+      "git diff --check"
+    ]
+  },
+  "audit": {
+    "run_log": "/tmp/hfbtho_hfb1005_constrained_local_density_mirror_20260701/hfb1005_constrained_local_density_mirror_stack/run.log",
+    "markers": {
+      "HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR": 38,
+      "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH": 38,
+      "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP": 76,
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 0,
+      "device_constrained_local_field": 0
+    },
+    "labels": {
+      "hfb1002.lagrange.cnsmat_batch": {
+        "count": 38,
+        "bytes": 14592
+      },
+      "hfb1000.lagrange.cnsmat": {
+        "count": 0,
+        "bytes": 0
+      },
+      "hfb992.constrained_qp_bridge.REqp": {
+        "count": 0,
+        "bytes": 0
+      },
+      "densit.full_bulk_with_norm_sums": {
+        "count": 0,
+        "bytes": 0
+      },
+      "densit.ro_dj_bulk_with_norm_sums": {
+        "count": 38,
+        "bytes": 1946816
+      },
+      "densit.ro_dj_bulk": {
+        "count": 0,
+        "bytes": 0
+      },
+      "expect.basic_reductions": {
+        "count": 38,
+        "bytes": 3040
+      }
+    }
+  },
+  "delta_vs_hfb1002_density_boundary_probe": {
+    "source": "metadata/phase4f_constrained_density_boundary_audit_20260701.json accepted_hfb1002_audit",
+    "hfb1002_result_batch_markers": "38 -> 38",
+    "hfb998_rejected_path_markers": "0 -> 0",
+    "densit_full_bulk_with_norm_sums": {
+      "count": "38 -> 0",
+      "bytes": "10702016 -> 0"
+    },
+    "densit_ro_dj_bulk_with_norm_sums": {
+      "count": "0 -> 38",
+      "bytes": "0 -> 1946816"
+    },
+    "density_mirror_d2h_byte_reduction_fraction": 0.8180888535
+  },
+  "next_target": "Repeat/opt-out validation and then attack the remaining constrained D1S host work: expect.basic_reductions, multipole Jx packets, and the CPU field/pack boundary without enabling the rejected HFB998 unsafe device-field owner."
+}

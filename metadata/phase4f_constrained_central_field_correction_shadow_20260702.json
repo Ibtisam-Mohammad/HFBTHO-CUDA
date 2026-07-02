@@ -1,0 +1,80 @@
+{
+  "id": "phase4f_constrained_central_field_correction_shadow_20260702",
+  "date_utc": "2026-07-02",
+  "target": "HFB1013 constrained D1S central-field correction shadow",
+  "candidate": "HFB1013 constrained D1S central-field correction shadow",
+  "status": "accepted-diagnostic-default-off",
+  "decision": "keep-default-off-pure-shadow-diagnostic-before-hfb998-field-owner-repair",
+  "summary": "HFB1013 layers a default-off constrained central-field correction shadow on HFB1012. It computes the exact CPU constraint correction, uploads one correction column, applies it to resident device vn/vp for comparison, and keeps CPU field arrays authoritative.",
+  "source_contract": {
+    "environment_switch": "HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW",
+    "default": "off",
+    "policy_status": "audit-telemetry",
+    "requires": [
+      "HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW",
+      "HFBTHO_GOGNY_FIELD_SHADOW",
+      "HFBTHO_GOGNY_FIELD_ITER",
+      "HFBTHO_GOGNY_FIELD_ITER_END",
+      "HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP",
+      "HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET",
+      "HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET",
+      "HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR"
+    ],
+    "forbidden": [
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK",
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE",
+      "device_constrained_local_field"
+    ],
+    "kept_authoritative": [
+      "CPU constrained field arrays",
+      "gogny_large_gpu_field_runtime_active remains false for HFB1013",
+      "HFB998 device_constrained_local_field remains absent",
+      "the correction is applied only to device fields copied back for shadow comparison"
+    ]
+  },
+  "validation": {
+    "scratch_gpu_build": {
+      "command": "rm -rf /tmp/hfbtho_hfb1013_gpu_build_20260702_a && rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1013_gpu_build_20260702_a/ && make -C /tmp/hfbtho_hfb1013_gpu_build_20260702_a/code/src hfbtho_gpu USE_GPU=1 -j1",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1013_gpu_build_20260702_a/code/src/hfbtho_gpu"
+    },
+    "scratch_cpu_build": {
+      "command": "rm -rf /tmp/hfbtho_hfb1013_cpu_build_20260702_a && rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1013_cpu_build_20260702_a/ && make -C /tmp/hfbtho_hfb1013_cpu_build_20260702_a/code/src hfbtho_cpu USE_GPU=0 -j1",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1013_cpu_build_20260702_a/code/src/hfbtho_cpu"
+    },
+    "runtime_checker": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1013_gpu_build_20260702_a/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1013_constrained_central_field_shadow_runtime_20260702_a --timeout-sec 300 --no-optout --hfb1013-constrained-central-field-correction-shadow-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1013_constrained_central_field_shadow_runtime_20260702_a",
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 0.000002,
+      "threshold": 0.000005,
+      "audit_ok": {
+        "hfb1009_initial_bootstrap_markers": 2,
+        "finite_jx_markers": 44,
+        "hfb1012_shadow_markers": 4,
+        "hfb1013_correction_markers": 4,
+        "field_reports": 22,
+        "hfb998_rejected_markers": 0,
+        "device_constrained_local_field_markers": 0
+      }
+    }
+  },
+  "shadow_observation": {
+    "run_output": "/tmp/hfbtho_hfb1013_constrained_central_field_shadow_runtime_20260702_a/hfb1013_constrained_central_field_correction_shadow_stack/thoout.dat",
+    "iteration": 2,
+    "requested": true,
+    "active": true,
+    "numberCons": 1,
+    "lambda1": 2,
+    "field_runtime": false,
+    "max_abs_correction": 57.820405843017447,
+    "max_d_vn_after_correction": 0.000000000000028421709430404007,
+    "max_d_vp_after_correction": 0.000000000000028421709430404007,
+    "max_d_vsn_after_correction": 0.0000000000000035527136788005009,
+    "max_d_vsp_after_correction": 0.0000000000000035527136788005009,
+    "interpretation": "The constrained central-field correction exactly explains the HFB1012 vn/vp gap. The next HFB998 repair can move this correction into the constrained local-field owner, then re-test field takeover without the unsafe override."
+  },
+  "next_target": "Promote the proven constrained central correction from shadow-only HFB1013 into a guarded HFB998 local-field owner repair, then validate CPU-loop removal separately from this diagnostic."
+}

@@ -3166,7 +3166,7 @@ Contains
   !> density matrix and pairing tensor in configuration space.
   !=======================================================================
   Subroutine hfbdiag(it,icanon)
-    Use UNEDF, Only : finite_range, coulomb_gaussian, CpV0
+    Use UNEDF, Only : finite_range, coulomb_gaussian, CpV0, use_TMR_pairing
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
     Use HFBTHO_multipole_moments, Only : numberCons, thermal_packet_device_j_reset, &
@@ -3262,12 +3262,21 @@ Contains
 	                                           hfb750_force_family_canonical_norm_qp_bulk_is_enabled, &
 	                                           hfb751_force_family_zero_pairing_alambda_pair_bulk_is_enabled, &
 	                                           hfb752_force_family_static_alambda_pair_bulk_is_enabled, &
-	                                           hfb772_force_family_zero_pairing_norm_shortcut_is_enabled, &
-	                                           hfb934_force_family_stagnant_norm_shortcut_is_enabled, &
-	                                           hfb935_d1s_stagnant_norm_shortcut_is_enabled, &
-	                                           hfb754_force_family_packet_source_default_is_enabled, &
-	                                           hfb755_force_family_builtin_source_default_is_enabled, &
-	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
+                                           hfb772_force_family_zero_pairing_norm_shortcut_is_enabled, &
+                                           hfb934_force_family_stagnant_norm_shortcut_is_enabled, &
+                                           hfb935_d1s_stagnant_norm_shortcut_is_enabled, &
+                                           hfb992_constrained_hfbdiag_qp_bridge_is_enabled, &
+                                           hfb993_constrained_brin_tail_sync_is_enabled, &
+	                                           hfb994_constrained_lagrange_qp_bridge_is_enabled, &
+	                                           hfb995_constrained_densit_gpu_bridge_is_enabled, &
+	                                           hfb996_constrained_qp_mirror_skip_is_enabled, &
+			                                           hfb999_constrained_lagrange_device_metadata_is_enabled, &
+			                                           hfb1000_constrained_lagrange_field_cache_is_enabled, &
+			                                           hfb1001_constrained_qp_eval_mirror_skip_is_enabled, &
+			                                           hfb1009_constrained_initial_rkak_bootstrap_is_enabled, &
+			                                           hfb754_force_family_packet_source_default_is_enabled, &
+                                           hfb755_force_family_builtin_source_default_is_enabled, &
+                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
@@ -3292,7 +3301,7 @@ Contains
                        keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2,wel_file_read_attempted, &
 	                       switch_on_temperature,temper,skyrme,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
 	                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on,icou,canonical_wavefunctions, &
-	                       DO_FITT,collective_inertia,fission_fragments
+	                       DO_FITT,collective_inertia,fission_fragments,pairing_regularization,neck_constraints
 #if(USE_OPENMP==1)
     Use omp_lib
 #endif
@@ -3311,7 +3320,11 @@ Contains
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
 	                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
-		                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
+			                           constrained_d1s_rkak_device_publish, constrained_d1s_final_rkak_device_publish, &
+			                           constrained_d1s_initial_rkak_bootstrap, &
+			                           constrained_d1s_hfbdiag_qp_bridge, constrained_d1s_lagrange_qp_bridge, &
+		                           constrained_d1s_qp_mirror_skip_bridge, constrained_d1s_qp_eval_mirror_skip_bridge, &
+			                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
 		                       thermal_device_alambda_active, &
                            large_d1s_nocoul_source_default, large_hfbdiag_enabled_local, large_device_qp_enabled_local, &
                            small_icoum4_direct_rkak_metadata, hfb983_small_d1s_hfbdiag_pool_context, &
@@ -3442,10 +3455,10 @@ Contains
 			                    thermal_final_min_src_offset, thermal_final_min_dst_offset, &
 			                    thermal_final_min_entry_size, thermal_final_full_entry_size, &
 			                    thermal_final_min_meta_offset, final_qp_vu_eval_bulk_size, &
-			                    final_qp_vu_eval_bulk_diag_offset, final_qp_vu_eval_bulk_block_offset, &
-			                    final_qp_vu_eval_bulk_entry_size, final_qp_vu_eval_bulk_idx, hfb513_qp_elems, &
-			                    hfb745_force_family_scalar_host_packet_bulk_count, &
-			                    hfb756_force_family_final_rkak_blocks
+				                    final_qp_vu_eval_bulk_diag_offset, final_qp_vu_eval_bulk_block_offset, &
+				                    final_qp_vu_eval_bulk_entry_size, final_qp_vu_eval_bulk_idx, hfb513_qp_elems, &
+				                    hfb745_force_family_scalar_host_packet_bulk_count, &
+				                    hfb756_force_family_final_rkak_blocks
 	    Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
 	    Integer(ipr), Save :: small_final_packet_compact_bulk_capacity = 0
 	    Integer(ipr), Save :: small_final_packet_bulk_host_capacity = 0
@@ -3665,12 +3678,12 @@ Contains
     qpvec_column_shadow_eval = zero
 	    block_gpu_takeover_enabled = .False.
 	    block_gpu_compare_enabled = .False.
-	    gpu_scalar_metadata_enabled = .False.
-	    thermal_device_alambda_active = .False.
-	    zero_temp_static_alambda_fused_allowed = .False.
-	    zero_temp_static_alambda_fused_ready = .False.
-	    zero_temp_static_alambda_noemin_allowed = .False.
-	    hfb752_force_family_static_alambda_pair_bulk_pass = .False.
+		    gpu_scalar_metadata_enabled = .False.
+		    thermal_device_alambda_active = .False.
+		    zero_temp_static_alambda_fused_allowed = .False.
+		    zero_temp_static_alambda_fused_ready = .False.
+		    zero_temp_static_alambda_noemin_allowed = .False.
+		    hfb752_force_family_static_alambda_pair_bulk_pass = .False.
 	    zero_temp_static_alambda_fused_status = 2_ipr
 	    zero_temp_static_alambda_fused_al_start = zero
 	    hfb752_e_ntz = zero
@@ -3695,6 +3708,13 @@ Contains
 	    large_device_qp_cpu_reference = .False.
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
+	    constrained_d1s_rkak_device_publish = .False.
+	    constrained_d1s_final_rkak_device_publish = .False.
+	    constrained_d1s_initial_rkak_bootstrap = .False.
+	    constrained_d1s_hfbdiag_qp_bridge = .False.
+    constrained_d1s_lagrange_qp_bridge = .False.
+    constrained_d1s_qp_mirror_skip_bridge = .False.
+    constrained_d1s_qp_eval_mirror_skip_bridge = .False.
     hfb509_icoum4_rkak_cpu_arith_local = .False.
     hfb513_qp_rkak_trace_active = .False.
     hfb513_qp_rkak_trace_active = hfb513_qp_rkak_trace_in_range(iiter) .And. &
@@ -4148,10 +4168,51 @@ Contains
            block_hfbdiag_wel_no_takeover_selected_scalar_alambda = .True.
            block_hfbdiag_wel_selected_scalar_alambda_refine = .True.
         End If
-			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
-    If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. large_hfbdiag_enabled_local) .And. debug_solver < 2 .And. &
+				    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
+    constrained_d1s_hfbdiag_qp_bridge = hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         finite_range .And. (numberCons > 0) .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (icanon == 0) .And. &
+         debug_solver < 2 .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
+         (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
+         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brin) .And. &
+         gpu_state_brin_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+         C_Associated(Main_State%d_ak) .And. rkak_device_build_is_enabled()
+    constrained_d1s_lagrange_qp_bridge = constrained_d1s_hfbdiag_qp_bridge .And. &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. (numberCons == 1) .And. &
+         (.Not. neck_constraints)
+    constrained_d1s_qp_mirror_skip_bridge = constrained_d1s_lagrange_qp_bridge .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled()
+	    constrained_d1s_qp_eval_mirror_skip_bridge = constrained_d1s_qp_mirror_skip_bridge .And. &
+	         hfb1001_constrained_qp_eval_mirror_skip_is_enabled() .And. &
+	         hfb1000_constrained_lagrange_field_cache_is_enabled() .And. &
+	         hfb999_constrained_lagrange_device_metadata_is_enabled()
+	    If(hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. gogny_residency_trace_enabled_local .And. &
+         (iiter <= 3)) Then
+       Write(*,'(a,4(a,i0,1x),12(a,l1,1x))') '[HFB992_CONSTRAINED_HFBDIAG_GATE]', &
+            'iter=', iiter, 'it=', it, 'icanon=', icanon, 'numberCons=', numberCons, &
+            'active=', constrained_d1s_hfbdiag_qp_bridge, &
+            'finite_range=', finite_range, 'd1s=', Trim(skyrme) == 'D1S', &
+            'icou0=', icou == 0, 'fields=', gogny_fields_device_authoritative, &
+            'brin_assoc=', C_Associated(Main_State%d_brin), 'brin_ready=', gpu_state_brin_is_ready(), &
+            'rk_assoc=', C_Associated(Main_State%d_rk), 'ak_assoc=', C_Associated(Main_State%d_ak), &
+            'rkak_env=', rkak_device_build_is_enabled(), 'pairing_reg=', pairing_regularization, &
+            'force_cpu_densit=', force_cpu_densit_is_enabled()
+       Call Flush(6)
+    End If
+    If(hfbdiag_gpu_is_enabled() .And. &
+         ((n00 <= 12) .Or. large_hfbdiag_enabled_local .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
+         debug_solver < 2 .And. &
          ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_gpu_active) .And. &
-         ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
+         ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
+         ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
          (.Not. projection_like_runtime) .And. &
          ((.Not. Any(nkblo_INI /= 0)) .Or. block_hfbdiag_device_scope)) use_device_hfb_build = .True.
     ! Non-D1S built-in Gogny forces stay CPU-authoritative until their HFB
@@ -4438,7 +4499,8 @@ Contains
        block_gpu_takeover_enabled = .False.
        block_gpu_compare_enabled = .False.
     End If
-    If(use_device_hfb_build .And. n00 > 12 .And. large_hfbdiag_enabled_local .And. (.Not. large_device_qp_enabled_local)) Then
+    If(use_device_hfb_build .And. n00 > 12 .And. large_hfbdiag_enabled_local .And. &
+         (.Not. large_device_qp_enabled_local) .And. (.Not. constrained_d1s_hfbdiag_qp_bridge)) Then
        ! Large-basis opt-in only covers GPU HFB block diagonalization for now.
        ! Keep qp vectors and rk/ak CPU-owned until the device-owned path is validated.
        takeover_enabled = .False.
@@ -4446,18 +4508,71 @@ Contains
        block_gpu_takeover_enabled = .False.
        block_gpu_compare_enabled = .False.
     End If
+    If(constrained_d1s_hfbdiag_qp_bridge .And. use_device_hfb_build) Then
+       qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
+       takeover_enabled = .False.
+       block_gpu_takeover_enabled = .False.
+       block_gpu_compare_enabled = .False.
+    End If
+    If(hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. gogny_residency_trace_enabled_local .And. &
+         (iiter <= 3)) Then
+       Write(*,'(a,3(a,i0,1x),9(a,l1,1x))') '[HFB992_CONSTRAINED_HFBDIAG_SYNC_GATE]', &
+            'iter=', iiter, 'it=', it, 'n00=', n00, &
+            'active=', constrained_d1s_hfbdiag_qp_bridge, 'use_device=', use_device_hfb_build, &
+            'qp_sync=', qpvec_device_sync_enabled, 'qp_sync_env=', qpvec_device_sync_is_enabled(), &
+            'large_hfbdiag=', large_hfbdiag_enabled_local, 'large_device_qp=', large_device_qp_enabled_local, &
+            'takeover=', takeover_enabled, 'force_cpu_densit=', force_cpu_densit_is_enabled(), &
+            'projection=', projection_like_runtime
+       Call Flush(6)
+    End If
 	    If(use_device_hfb_build .And. n00 > 12 .And. large_hfbdiag_enabled_local .And. large_device_qp_enabled_local) Then
        ! The large-basis metadata-only path leaves host qp amplitudes invalid
        ! for CPU densit(). It is only allowed to skip the CPU rk/ak reference
        ! when the large-basis GPU density path owns densit() as well.
        large_device_qp_cpu_reference = (.Not. densit_gpu_large_is_enabled()) .Or. projection_like_runtime
 	    End If
-	    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. (icanon == 0) .And. &
-	         debug_solver < 2 .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
-	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)
+    constrained_d1s_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range .And. &
+         (numberCons > 0) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+         (icanon == 0) .And. debug_solver < 2 .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled)
+	    constrained_d1s_final_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range .And. &
+	         (numberCons > 0) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+	         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+	         (icanon /= 0) .And. debug_solver < 2 .And. (.Not. switch_on_temperature) .And. &
+	         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+	         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+	         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+	         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+	         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+	         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled)
+	    constrained_d1s_initial_rkak_bootstrap = hfb1009_constrained_initial_rkak_bootstrap_is_enabled() .And. &
+	         rkak_device_build_is_enabled() .And. finite_range .And. (numberCons > 0) .And. &
+	         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+	         (.Not. gogny_fields_device_authoritative) .And. C_Associated(Main_State%d_rk) .And. &
+	         C_Associated(Main_State%d_ak) .And. (icanon == 0) .And. debug_solver < 2 .And. &
+	         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+	         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+	         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+	         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+	         (.Not. force_cpu_densit_is_enabled()) .And. (.Not. shadow_all_enabled) .And. &
+	         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. &
+	         (.Not. qpvec_shadow_is_enabled())
+		    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. &
+	         ((icanon == 0) .Or. constrained_d1s_final_rkak_device_publish) .And. &
+		         debug_solver < 2 .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
+		         ((numberCons == 0) .Or. constrained_d1s_rkak_device_publish .Or. &
+	         constrained_d1s_final_rkak_device_publish .Or. constrained_d1s_initial_rkak_bootstrap) .And. &
+	         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)
 #ifndef USE_GPU
     ! CPU-only build: no device rk/ak builder exists; force the CPU rk/ak construction (see above).
     rkak_device_build_enabled_local = .False.
+    constrained_d1s_final_rkak_device_publish = .False.
+    constrained_d1s_initial_rkak_bootstrap = .False.
 #endif
     thermal_rkak_device_build_enabled_local = switch_on_temperature .And. thermal_rkak_device_build_is_enabled() .And. &
          rkak_device_build_enabled_local .And. (.Not. wel_file_read_attempted) .And. (.Not. projection_like_runtime)
@@ -4488,15 +4603,16 @@ Contains
        ! rk/ak builder plus scalar metadata keeps this Coulomb-Gaussian path resident.
        takeover_enabled = .False.
     End If
-    hfb509_icoum4_rkak_cpu_arith_local = small_icoum4_direct_rkak_metadata .And. &
-         hfb509_icoum4_rkak_cpu_arith_is_enabled()
-	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. &
-	         (takeover_enabled .Or. large_device_qp_device_rkak_enabled .Or. small_icoum4_direct_rkak_metadata) .And. finite_range .And. &
-	         (icanon == 0) .And. &
-	         (numberCons == 0) .And. &
-	         (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
-	         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
-	         (.Not. large_device_qp_cpu_reference) .And. (.Not. blocking_hfbdiag_gpu_optin)
+	    hfb509_icoum4_rkak_cpu_arith_local = small_icoum4_direct_rkak_metadata .And. &
+	         hfb509_icoum4_rkak_cpu_arith_is_enabled()
+		    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. &
+		         (takeover_enabled .Or. large_device_qp_device_rkak_enabled .Or. small_icoum4_direct_rkak_metadata .Or. &
+		         constrained_d1s_hfbdiag_qp_bridge) .And. finite_range .And. &
+		         (icanon == 0) .And. &
+		         ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
+		         (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
+		         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
+		         (.Not. large_device_qp_cpu_reference) .And. (.Not. blocking_hfbdiag_gpu_optin)
 	    thermal_device_alambda_active = switch_on_temperature .And. thermal_device_alambda_is_enabled() .And. &
 	         thermal_device_ft_is_enabled() .And. thermal_hfbdiag_gpu_active .And. &
 	         use_device_hfb_build .And. qpvec_device_sync_enabled .And. thermal_rkak_device_build_enabled_local .And. &
@@ -5429,16 +5545,20 @@ Contains
              ! metadata and should not force full QP-column D2H.
              cpu_rkak_reference_needed = .False.
           End If
-          If(block_hfbdiag_wel_no_takeover_metadata .And. qpvec_device_sync_enabled .And. &
-               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature)) Then
+	          If(block_hfbdiag_wel_no_takeover_metadata .And. qpvec_device_sync_enabled .And. &
+	               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature)) Then
              ! HFB-101: explicit no-takeover bridge slice.  Resident density,
              ! rk/ak, ALambda scalar metadata, and row-energy gates are already
              ! active, so this path replaces the full host allhfb/RVqp/RUqp
              ! reference fill with resident metadata and a later selected-column
              ! handoff for the blocked block only.
+	             cpu_rkak_reference_needed = .False.
+	          End If
+          If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. &
+               (icanon == 0) .And. (.Not. switch_on_temperature)) Then
              cpu_rkak_reference_needed = .False.
           End If
-          thermal_metadata_only_block = thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_enabled_local .And. &
+	          thermal_metadata_only_block = thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_enabled_local .And. &
                qpvec_device_sync_enabled .And. (icanon == 0) .And. (iparenti(it) == 0) .And. &
                (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_target_matches(iiter, it, ib)) .And. &
                (.Not. metadata_shadow_block)
@@ -5935,8 +6055,8 @@ Contains
 	                  hfb759_force_family_active_scalar_metadata_pass .Or. &
 	                  ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
-                  (numberCons == 0) .And. &
-                  (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
+		                  ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
+	                  (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
 		                  ((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit) .And. &
 		                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
 		                  ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))))
@@ -7120,7 +7240,7 @@ Contains
           If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. large_hfbdiag_enabled_local) .And. nhfb > 0 .And. &
                (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
                (.Not. projection_like_runtime) .And. &
-               (numberCons == 0) .And. &
+				               ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
                (.Not. Any(nkblo_INI /= 0)) .And. (.Not. qpvec_column_shadow_enabled)) Then
              If(hfbdiag_trace_enabled_local) Then
                 Call system_clock(trace_diag_start, trace_count_rate)
@@ -7627,11 +7747,15 @@ Contains
                (iparenti(it) == 0) .And. (inner(it) >= 1)) Then
              cpu_rkak_reference_needed = .False.
           End If
-          If(block_hfbdiag_wel_no_takeover_metadata .And. qpvec_device_sync_enabled .And. &
-               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature)) Then
+	          If(block_hfbdiag_wel_no_takeover_metadata .And. qpvec_device_sync_enabled .And. &
+	               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature)) Then
+	             cpu_rkak_reference_needed = .False.
+	          End If
+          If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. &
+               (icanon == 0) .And. (.Not. switch_on_temperature)) Then
              cpu_rkak_reference_needed = .False.
           End If
-          thermal_metadata_only_block = thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_enabled_local .And. &
+	          thermal_metadata_only_block = thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_enabled_local .And. &
                qpvec_device_sync_enabled .And. (icanon == 0) .And. (iparenti(it) == 0) .And. &
                (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_target_matches(iiter, it, ib)) .And. &
                (.Not. metadata_shadow_block)
@@ -7944,7 +8068,7 @@ Contains
 				          qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
 		               ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
 		               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
-		               (numberCons == 0) .And. &
+				               ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
 		               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
 		               ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
 		               ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))))
@@ -9731,7 +9855,7 @@ Contains
 	                  small_final_icoum4_final_packet_default_chain .Or. &
 	                  small_final_icoum5_tiny_full_packet_chain) .And. &
 	                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-	                  (n00 <= 12) .And. (.Not. wel_file_read_attempted) .And. &
+		                  (n00 <= 12) .And. (.Not. wel_file_read_attempted) .And. &
 	                  (((icou == 0) .And. (.Not. coulomb_gaussian)) .Or. &
 	                  ((icou == -4) .And. coulomb_gaussian) .Or. &
 	                  ((icou == -5) .And. coulomb_gaussian .And. &
@@ -9750,7 +9874,7 @@ Contains
 	                  hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
 	                  hfb300_icou2_final_expect_is_enabled() .And. &
 	                  (.Not. force_cpu_densit_is_enabled()))) .And. &
-	                  (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
+		                  (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
 	                  (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
 	                  (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments)
 	             If(kindhfb >= 0 .And. zero_temp_static_alambda_noemin_allowed) Then
@@ -10888,11 +11012,16 @@ Contains
           Call Flush(6)
        End If
 
-    End Do ! While(norm_to_improve)
+	    End Do ! While(norm_to_improve)
 
 #if defined(USE_GPU)
-    If (use_device_hfb_build .And. icanon == 0 .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
+	    If ((use_device_hfb_build .Or. constrained_d1s_rkak_device_publish .Or. &
+	         constrained_d1s_final_rkak_device_publish .Or. constrained_d1s_initial_rkak_bootstrap) .And. &
+	         ((icanon == 0) .Or. constrained_d1s_final_rkak_device_publish) .And. &
+	         ((numberCons == 0) .Or. constrained_d1s_rkak_device_publish .Or. &
+	         constrained_d1s_final_rkak_device_publish .Or. constrained_d1s_initial_rkak_bootstrap) .And. &
+	         (.Not. projection_like_runtime) .And. &
+	         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
        thermal_device_ft_active = switch_on_temperature .And. thermal_device_ft_is_enabled() .And. thermal_hfbdiag_gpu_active .And. &
             thermal_rkak_device_build_enabled_local .And. qpvec_device_sync_enabled .And. (kl > 0) .And. &
             C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
@@ -10901,26 +11030,84 @@ Contains
 	               reuse_structure=finite_range, &
 		               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
 		               preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-		               hfb759_force_family_active_scalar_metadata_pass) .And. &
-		               gpu_state_qp_scalar_metadata_is_ready(it)), active_count=kl)
+			               hfb759_force_family_active_scalar_metadata_pass) .And. &
+			               gpu_state_qp_scalar_metadata_is_ready(it)), active_count=kl)
        Else
-          Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag')
+          Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', &
+               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))
        End If
-       If (it == 1) Then
+	       If (it == 1) Then
           d_RVqp_shadow = d_RVqpN_persist
           d_RUqp_shadow = d_RUqpN_persist
           d_Kpwi_shadow = d_KpwiN_persist
           d_Kqp_shadow = d_KqpN_persist
           d_fT_shadow = d_fn_T_persist
-       Else
-          d_RVqp_shadow = d_RVqpP_persist
-          d_RUqp_shadow = d_RUqpP_persist
-          d_Kpwi_shadow = d_KpwiP_persist
-          d_Kqp_shadow = d_KqpP_persist
-          d_fT_shadow = d_fp_T_persist
+	       Else
+	          d_RVqp_shadow = d_RVqpP_persist
+	          d_RUqp_shadow = d_RUqpP_persist
+	          d_Kpwi_shadow = d_KpwiP_persist
+	          d_Kqp_shadow = d_KqpP_persist
+	          d_fT_shadow = d_fp_T_persist
+	       End If
+
+       If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. (kl > 0) .And. &
+            C_Associated(d_RVqp_shadow) .And. C_Associated(d_RUqp_shadow) .And. &
+            C_Associated(d_qp_eval_active) .And. gpu_state_qp_is_ready(it) .And. &
+            gpu_state_qp_scalar_metadata_is_ready(it)) Then
+          If(constrained_d1s_qp_mirror_skip_bridge) Then
+             ! HFB996 skips the large constrained RV/RU host mirror only after
+             ! HFB994 owns getLagrange and HFB995 owns densit's QP consumer.
+             If(gogny_residency_trace_enabled_local) Then
+                Write(*,'(a,4(a,i0,1x),4(a,l1,1x))') '[HFB996_CONSTRAINED_QP_MIRROR_SKIP]', &
+                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+                     'compact_lagrange=', constrained_d1s_lagrange_qp_bridge, &
+                     'densit_bridge=', hfb995_constrained_densit_gpu_bridge_is_enabled(), &
+                     'qp_ready=', gpu_state_qp_is_ready(it), &
+                     'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it)
+                Call Flush(6)
+             End If
+          Else
+             ! HFB994 validates getLagrange's compact device reduction, but earlier
+             ! host consumers still require the HFB992 RV/RU mirror.
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int), 1_C_Int, d_RVqp_shadow, VqpPo)
+             Call gpu_transfer_audit_end('hfb992.constrained_qp_bridge.RVqp', 'D2H', &
+                  Int(Size(VqpPo), i8) * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int), 1_C_Int, d_RUqp_shadow, UqpPo)
+             Call gpu_transfer_audit_end('hfb992.constrained_qp_bridge.RUqp', 'D2H', &
+                  Int(Size(UqpPo), i8) * 8_i8, audit_t0)
+          End If
+	          If(constrained_d1s_qp_eval_mirror_skip_bridge) Then
+	             If(gogny_residency_trace_enabled_local) Then
+	                Write(*,'(a,4(a,i0,1x),4(a,l1,1x))') '[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP]', &
+	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+	                     'qp_ready=', gpu_state_qp_is_ready(it), &
+	                     'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+	                     'lagrange_metadata=', hfb999_constrained_lagrange_device_metadata_is_enabled(), &
+	                     'field_cache=', hfb1000_constrained_lagrange_field_cache_is_enabled()
+	                Call Flush(6)
+	             End If
+	          Else
+	             Call gpu_transfer_audit_begin(audit_t0)
+	             Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)
+	             Call gpu_transfer_audit_end('hfb992.constrained_qp_bridge.REqp', 'D2H', &
+	                  Int(kl, i8) * 8_i8, audit_t0)
+	          End If
+	          Call gpu_state_mark_qp_device_published(it, .True.)
+          If(gogny_residency_trace_enabled_local) Then
+             Write(*,'(a,4(a,i0,1x),7(a,l1,1x))') '[HFB992_CONSTRAINED_QP_BRIDGE]', &
+                  'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+                  'device_hfbdiag=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+                  'qp_ready=', gpu_state_qp_is_ready(it), &
+                  'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                  'brin_ready=', gpu_state_brin_is_ready(), 'fields_ready=', gogny_fields_device_authoritative, &
+                  'compact_lagrange=', constrained_d1s_lagrange_qp_bridge
+             Call Flush(6)
+          End If
        End If
 
-       If (thermal_device_ft_active) Then
+	       If (thermal_device_ft_active) Then
           Call gpu_compute_thermal_ft_from_metadata(Int(kl, C_Int), Real(al_ref_hfb, C_Double), Real(thermal_device_ft_lambda, C_Double), &
                Real(temper, C_Double), d_qp_pn_active, d_qp_eval_active, d_fT_shadow)
           thermal_device_ft_trace_active = thermal_device_ft_trace_is_enabled() .And. (kl > 0)
@@ -11086,13 +11273,19 @@ Contains
 	                Call Flush(6)
 	             End If
 	          End If
-	          If (gogny_residency_trace_enabled_local) Then
-	             Write(*,'(a,1x,3(a,i0,1x),a,l1)') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, &
-                  'blocks=', device_build_blocks, ' cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local
-	             Call Flush(6)
-	          End If
-	          End If
-	    End If
+		          If (gogny_residency_trace_enabled_local) Then
+		             Write(*,'(a,1x,3(a,i0,1x),a,l1)') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, &
+	                  'blocks=', device_build_blocks, ' cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local
+		             Call Flush(6)
+		          End If
+		          If(constrained_d1s_initial_rkak_bootstrap) Then
+		             Write(*,'(a,1x,3(a,i0,1x),a)') '[HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP]', &
+		                  'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks, &
+		                  'source=cpu_hfbdiag_qp_to_resident_rkak'
+		             Call Flush(6)
+		          End If
+		          End If
+		    End If
 #endif
 
 #if defined(USE_GPU)
@@ -12365,14 +12558,17 @@ Contains
     Use HFBTHO_io, Only : inout
     Use HFBTHO_Lipkin, Only : ssln
     Use HFBTHO_canonical, Only : vk,ek,dk,vkmax,numax,ddc,canonical_on_grid
+    Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO, Only : ierror_flag,write_hel,fragment_properties,odd_noBlock,blocking_never_done,blocking_mode, &
                        itmin,itmax,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP,Print_Screen,do_print, &
-                       tit,alast,nb,id,ia,nbx,ka,kd,uk,ala,hb0n,hb0p,tb,pwi,del,nt,canonical_wavefunctions
+                       tit,alast,nb,id,ia,nbx,ka,kd,uk,ala,hb0n,hb0p,tb,pwi,del,nt,canonical_wavefunctions, &
+                       brin,Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready
 
     Character(Len=256), Intent(In), Optional :: filename_binary !< - Name of the binary file
 
     ! Local variables
-    Integer(ipr) :: it,iw,ib,im,m,nd,k,k0,k1,k2,j,n,imax,nhfb,iexit
+    Integer(ipr) :: it,iw,ib,im,m,nd,k,k0,k1,k2,j,n,imax,nhfb,iexit,audit_t0
     Real(pr) :: sum,eqpe,pn,ela,enb,ek0,vk0,ekk,delb,ovmax,s,uuvv,dk0,skk,summ(4),vvs,vvc,enjacek
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
@@ -12395,6 +12591,17 @@ Contains
        Call inout(2,iexit,filename_binary)
        If(ierror_flag /= 0) Return
     End If
+
+#if(USE_GPU==1)
+    If(hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. (numberCons > 0) .And. &
+         C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
+       Call gpu_transfer_audit_end('resu.constrained_brin_before_final_hfbdiag', &
+            'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
+    End If
+#endif
 
     ! Get the SOLUTION for fields in binary (blocking cands, QP energies, etc.)
     Do it=itmin,itmax
@@ -15512,6 +15719,7 @@ Contains
   !> contribution to the \f$ \rho\Delta\rho \f$ and \f$ \rho\nabla J\f$ terms.
   !=======================================================================
   Subroutine field()
+    Use Iso_C_Binding, Only : C_Associated
     Use UNEDF, Only: calculate_U_parameters,TDDFT_compatibility,Urhorho,Urhotau,UrhoDrho,Unablarho, &
                      UJnablarho,UrhonablaJ,UJJ,UJabJba,UFnonstdr,Vexternal,Ctau,CpV0,CpV1,CExPar,use_TMR_pairing, &
                      Crho,Cdrho,sigma,Crdr,Crdj,CJ,Cnrho,Cjdr,finite_range,coulomb_gaussian
@@ -15526,7 +15734,7 @@ Contains
                        MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature, &
                        wel_file_read_attempted,nkblo_INI,n00,iiter,keyblo,bloblo,blo123d,skyrme, &
                        NB, ID, ia, allibro, ns, QHLA_opt, nhhdim, DO_FITT, iLST, PNP_is_on, AMP_is_on, &
-                       collective_inertia, fission_fragments, kindhfb
+                       collective_inertia, fission_fragments, kindhfb, neck_constraints
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
                                  set_gogny_small_nocoul_compact_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_in_range, &
@@ -15558,8 +15766,9 @@ Contains
                                  hfb919_small_nocoul_device_tur01_packet_is_enabled, &
                                  hfb886_small_nocoul_field_parity_in_range, &
                                  force_cpu_densit_is_enabled, &
-                                 get_densit_host_mirror_mode, densit_host_mirror_none, &
+                                 get_densit_host_mirror_mode, densit_host_mirror_none, densit_host_mirror_full, &
                                  densit_host_mirror_force_family_ro_dj, &
+                                 densit_host_mirror_d1s_local_no_tau, &
                                  densit_host_mirror_d1s_local_ro_only_spin_device, &
                                  hfb659_d1s_ro_only_spin_device_is_enabled, &
                                  hfb825_icoum4_late_spin_device_unpack_active, &
@@ -15569,13 +15778,38 @@ Contains
                                  hfb676_small_nocoul_rho_power_field_is_enabled, &
                                  hfb705_small_nocoul_rho_power_pretail_is_enabled, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
-                                 thermal_hfbdiag_gpu_is_enabled, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+                                 thermal_hfbdiag_gpu_is_enabled, hfbdiag_gpu_is_enabled, &
+                                 qpvec_device_sync_is_enabled, rkak_device_build_is_enabled, &
+                                 densit_gpu_large_is_enabled, &
+                                 hfb992_constrained_hfbdiag_qp_bridge_is_enabled, &
+                                 hfb993_constrained_brin_tail_sync_is_enabled, &
+                                 hfb994_constrained_lagrange_qp_bridge_is_enabled, &
+                                 hfb995_constrained_densit_gpu_bridge_is_enabled, &
+                                 hfb996_constrained_qp_mirror_skip_is_enabled, &
+                                 hfb997_constrained_full_density_mirror_bulk_is_enabled, &
+	                                 hfb998_constrained_local_field_device_is_enabled, &
+	                                 hfb998_constrained_local_field_device_unsafe_ok_is_enabled, &
+	                                 hfb1001_constrained_qp_eval_mirror_skip_is_enabled, &
+	                                 hfb1002_constrained_lagrange_result_batch_is_enabled, &
+	                                 hfb1005_constrained_local_density_mirror_is_enabled, &
+	                                 hfb1006_constrained_density_kinetic_packet_is_enabled, &
+	                                 hfb1007_constrained_finite_range_jx_packet_is_enabled, &
+	                                 hfb1009_constrained_initial_rkak_bootstrap_is_enabled, &
+	                                 hfb1012_constrained_local_field_shadow_is_enabled, &
+	                                 hfb1013_constrained_central_field_correction_shadow_is_enabled, &
+	                                 hfb1014_constrained_local_field_owner_repair_is_enabled, &
+	                                 hfb1015_constrained_quadrupole_correction_device_is_enabled, &
+	                                 i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+    Use HFBTHO_GPU_State, Only : gpu_state_density_buffers_ready, &
+                                 gpu_state_mesh_is_ready, &
+                                 gpu_state_apply_constrained_central_field_correction, &
+                                 gpu_state_apply_constrained_quadrupole_field_correction, d_vn_persist
     Integer(ipr) :: it,ita,ihli,lambda,icons,iw
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_field_state_target_idx, block_trace_lane
     Integer(ipr) :: block_trace_i, block_trace_ja, block_trace_nsa, block_trace_nsb, block_trace_nsab, block_trace_iw
     Integer(ipr) :: block_trace_rhorho_max_ihli
-    Real(pr) :: rsa0,z,rrr,rear_pair
+    Real(pr) :: rsa0,z,rrr,rear_pair, constrained_central_field_correction_max_abs
     Real(pr) :: RHO_0,RHO_1,TAU_0,TAU_1,DRHO_0,DRHO_1,DJ_0,DJ_1
     Real(pr) :: SZFI_0,SFIZ_0,SRFI_0,SFIR_0,SZFI_1,SFIZ_1,SRFI_1,SFIR_1
     Real(pr) :: SNABLAR_0,SNABLAZ_0,SNABLAR_1,SNABLAZ_1
@@ -15602,7 +15836,14 @@ Contains
     Real(pr),Dimension(2) :: tUr,tUt,tUNr,tUNz,tUDr,tUDj,tUFIZ,tUZFI,tUFIR,tURFI
     Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
     Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
-    Logical :: large_gogny_gpu_field_active, block_wel_device_field_active, do_large_gogny_field_shadow
+    Logical :: large_gogny_gpu_field_active, constrained_d1s_local_field_device_active
+    Logical :: constrained_d1s_local_field_device_unsafe_active
+    Logical :: constrained_d1s_local_field_device_repaired_active
+    Logical :: constrained_d1s_local_field_shadow_active
+    Logical :: constrained_d1s_central_field_correction_shadow_active
+    Logical :: constrained_d1s_central_field_correction_apply_active
+    Logical :: constrained_d1s_quadrupole_correction_device_active
+    Logical :: block_wel_device_field_active, do_large_gogny_field_shadow
     Logical :: field_shadow_density_sync_active
     Logical :: thermal_gogny_gpu_field_active
     Logical :: hfb287_icou2_field_shadow_active, hfb288_icou2_field_takeover_active
@@ -15633,16 +15874,21 @@ Contains
     Logical :: hfb671_field_tur_capture_default_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
+    Logical :: hfb1012_constrained_local_field_shadow_requested
+    Logical :: hfb1013_constrained_central_field_correction_shadow_requested
     Logical, Save :: hfb662_small_nocoul_compact_field_reported = .False.
     Logical, Save :: hfb885_small_nocoul_full_device_field_reported = .False.
     Logical, Save :: hfb919_small_nocoul_device_tur01_packet_reported = .False.
+    Logical, Save :: hfb998_constrained_local_field_device_reported = .False.
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
+    Real(pr), Allocatable :: constrained_central_field_correction(:)
     Real(pr), Allocatable :: trace_ro_save(:,:), trace_tau_save(:,:), trace_dro_save(:,:), trace_dj_save(:,:)
     Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
     Real(pr), Allocatable :: trace_szfi_save(:,:), trace_sfiz_save(:,:), trace_srfi_save(:,:), trace_sfir_save(:,:)
     Character(Len=32) :: env_value, block_trace_vn_label, block_trace_rhorho_label, block_trace_point_label
     Character(Len=32) :: block_trace_density_label
     Integer(ipr) :: env_length, env_status
+    Integer(ipr) :: hfb1012_env_length, hfb1012_env_status, hfb1013_env_length, hfb1013_env_status
     Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax, audit_t0
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
@@ -15681,11 +15927,24 @@ Contains
     If(iiter <= 1) hfb662_small_nocoul_compact_field_reported = .False.
     If(iiter <= 1) hfb885_small_nocoul_full_device_field_reported = .False.
     If(iiter <= 1) hfb919_small_nocoul_device_tur01_packet_reported = .False.
+    If(iiter <= 1) hfb998_constrained_local_field_device_reported = .False.
     hfb659_field_tur_capture_active = .False.
     hfb671_field_tur_capture_default_active = .False.
     hfb659_field_tur_ready = .False.
     hfb931_field_tur_ready = .False.
     thermal_gogny_gpu_field_active = .False.
+    constrained_d1s_local_field_device_active = .False.
+    constrained_d1s_local_field_device_unsafe_active = .False.
+    constrained_d1s_local_field_device_repaired_active = .False.
+    constrained_d1s_local_field_shadow_active = .False.
+    constrained_d1s_central_field_correction_shadow_active = .False.
+    constrained_d1s_central_field_correction_apply_active = .False.
+    hfb1012_constrained_local_field_shadow_requested = .False.
+    hfb1013_constrained_central_field_correction_shadow_requested = .False.
+    hfb1012_env_length = 0
+    hfb1012_env_status = 0
+    hfb1013_env_length = 0
+    hfb1013_env_status = 0
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
     block_trace_idx = 1
@@ -15857,6 +16116,155 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    constrained_d1s_local_field_device_unsafe_active = hfb998_constrained_local_field_device_is_enabled() .And. &
+         hfb998_constrained_local_field_device_unsafe_ok_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
+         rkak_device_build_is_enabled() .And. finite_range .And. &
+         gpu_state_density_buffers_ready() .And. C_Associated(d_vn_persist) .And. &
+         (n00 > 12) .And. densit_gpu_large_is_enabled() .And. (numberCons == 1) .And. &
+         (.Not. neck_constraints) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_full) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    constrained_d1s_local_field_device_repaired_active = &
+         hfb998_constrained_local_field_device_is_enabled() .And. &
+         hfb1014_constrained_local_field_owner_repair_is_enabled() .And. &
+         (.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled()) .And. &
+         hfb1009_constrained_initial_rkak_bootstrap_is_enabled() .And. &
+         hfb1007_constrained_finite_range_jx_packet_is_enabled() .And. &
+         hfb1006_constrained_density_kinetic_packet_is_enabled() .And. &
+         hfb1005_constrained_local_density_mirror_is_enabled() .And. &
+         hfb1002_constrained_lagrange_result_batch_is_enabled() .And. &
+         hfb1001_constrained_qp_eval_mirror_skip_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
+         rkak_device_build_is_enabled() .And. finite_range .And. &
+         gpu_state_density_buffers_ready() .And. C_Associated(d_vn_persist) .And. &
+         (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. (multLambda(1) >= 1) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    constrained_d1s_local_field_device_active = constrained_d1s_local_field_device_unsafe_active .Or. &
+         constrained_d1s_local_field_device_repaired_active
+    hfb1012_constrained_local_field_shadow_requested = hfb1012_constrained_local_field_shadow_is_enabled()
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW', &
+         env_value, Length=env_length, Status=env_status)
+    hfb1012_env_length = env_length
+    hfb1012_env_status = env_status
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb1012_constrained_local_field_shadow_requested = .False.
+       Case Default
+          hfb1012_constrained_local_field_shadow_requested = .True.
+       End Select
+    End If
+    hfb1013_constrained_central_field_correction_shadow_requested = &
+         hfb1013_constrained_central_field_correction_shadow_is_enabled()
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW', &
+         env_value, Length=env_length, Status=env_status)
+    hfb1013_env_length = env_length
+    hfb1013_env_status = env_status
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          hfb1013_constrained_central_field_correction_shadow_requested = .False.
+       Case Default
+          hfb1013_constrained_central_field_correction_shadow_requested = .True.
+       End Select
+    End If
+    constrained_d1s_local_field_shadow_active = hfb1012_constrained_local_field_shadow_requested .And. &
+         gogny_large_gpu_field_shadow_in_range(iiter) .And. &
+         (.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled()) .And. &
+         hfb1009_constrained_initial_rkak_bootstrap_is_enabled() .And. &
+         hfb1007_constrained_finite_range_jx_packet_is_enabled() .And. &
+         hfb1006_constrained_density_kinetic_packet_is_enabled() .And. &
+         hfb1005_constrained_local_density_mirror_is_enabled() .And. &
+         hfb1002_constrained_lagrange_result_batch_is_enabled() .And. &
+         hfb1001_constrained_qp_eval_mirror_skip_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
+         rkak_device_build_is_enabled() .And. finite_range .And. &
+         (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (.Not. neck_constraints) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    constrained_d1s_central_field_correction_shadow_active = &
+         hfb1013_constrained_central_field_correction_shadow_requested .And. &
+         constrained_d1s_local_field_shadow_active .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. (multLambda(1) >= 1)
+    constrained_d1s_central_field_correction_apply_active = &
+         constrained_d1s_central_field_correction_shadow_active .Or. &
+         constrained_d1s_local_field_device_repaired_active
+    constrained_d1s_quadrupole_correction_device_active = &
+         constrained_d1s_local_field_device_repaired_active .And. &
+         hfb1015_constrained_quadrupole_correction_device_is_enabled() .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. (multLambda(1) == 2) .And. &
+         gpu_state_mesh_is_ready()
+    If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,10(a,l1,1x),4(a,i0,1x))') &
+               '[HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW_GATE]', 'iter=', iiter, &
+               'requested=', hfb1012_constrained_local_field_shadow_requested, &
+               'active=', constrained_d1s_local_field_shadow_active, &
+               'h1009=', hfb1009_constrained_initial_rkak_bootstrap_is_enabled(), &
+               'h1007=', hfb1007_constrained_finite_range_jx_packet_is_enabled(), &
+               'h1006=', hfb1006_constrained_density_kinetic_packet_is_enabled(), &
+               'h1005=', hfb1005_constrained_local_density_mirror_is_enabled(), &
+               'h1002=', hfb1002_constrained_lagrange_result_batch_is_enabled(), &
+               'h1001=', hfb1001_constrained_qp_eval_mirror_skip_is_enabled(), &
+               'unsafe=', hfb998_constrained_local_field_device_unsafe_ok_is_enabled(), &
+               'finite=', finite_range, 'env_status=', hfb1012_env_status, 'env_len=', hfb1012_env_length, &
+               'n00=', n00, 'icou=', icou
+          Write(iw,'(a,1x,a,i0,1x,4(a,l1,1x),3(a,i0,1x),a)') &
+               '[HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW_GATE]', 'iter=', iiter, &
+               'requested=', hfb1013_constrained_central_field_correction_shadow_requested, &
+               'active=', constrained_d1s_central_field_correction_shadow_active, &
+               'h1012=', constrained_d1s_local_field_shadow_active, &
+               'neck=', neck_constraints, 'numberCons=', numberCons, 'lambda1=', multLambda(1), &
+               'env_status=', hfb1013_env_status, &
+               'source=cpu_constraint_correction_shadow_only'
+          Flush(iw)
+       End Do
+    End If
     hfb670_small_nocoul_residual_tail_now = hfb670_small_nocoul_residual_tail_active(iiter)
     hfb471_small_nocoul_field_takeover_active = &
          (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_now) .And. &
@@ -15931,6 +16339,8 @@ Contains
          block_field_state_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. block_wel_device_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. thermal_gogny_gpu_field_active
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. constrained_d1s_local_field_device_active
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. constrained_d1s_local_field_shadow_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb471_small_nocoul_field_takeover_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb885_small_nocoul_full_device_field_active
     block_wel_field_parity_trace = block_wel_device_field_active .And. &
@@ -16077,8 +16487,10 @@ Contains
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
          hfb287_icou2_field_shadow_active .Or. hfb768_force_family_field_shadow_active .Or. &
          hfb886_small_nocoul_field_parity_active
+    do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. constrained_d1s_local_field_shadow_active
     field_shadow_density_sync_active = do_large_gogny_field_shadow .And. &
-         (.Not. hfb768_force_family_field_shadow_active)
+         (.Not. hfb768_force_family_field_shadow_active) .And. &
+         (.Not. constrained_d1s_local_field_shadow_active)
     If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active .Or. hfb287_icou2_field_shadow_active .Or. &
@@ -16259,12 +16671,82 @@ Contains
 	                  gogny_last_field_source_label = 'device_icoum5_compact_no_pair_field'
 	             If(hfb581_d1s_tail_mirror_none_field_active) &
 	                  gogny_last_field_source_label = 'device_tail_compact_no_pair_field'
+	          Else If(constrained_d1s_local_field_device_active) Then
+	             gogny_last_field_source_label = 'device_constrained_local_field'
 	          Else If(hfb291_icou2_device_coulomb_active) Then
 	             gogny_last_field_source_label = 'device_coulomb_zero_hartree_field'
 	          Else If(hfb290_icou2_zero_hartree_cache_active .Or. hfb289_icou2_coulomb_cache_active) Then
 	             gogny_last_field_source_label = 'device_coulomb_cached_field'
 	          Else If(hfb287_icou2_field_shadow_active .Or. hfb288_icou2_field_takeover_active) Then
 	             gogny_last_field_source_label = 'device_coulomb_field'
+	          End If
+
+	          If(constrained_d1s_central_field_correction_apply_active) Then
+	             constrained_central_field_correction_max_abs = zero
+	             If(constrained_d1s_quadrupole_correction_device_active) Then
+	                Do ihli=1,nghl
+	                   z=fh(ihli)
+	                   rrr=fl(ihli)**2
+	                   constrained_central_field_correction_max_abs = &
+	                        Max(constrained_central_field_correction_max_abs, &
+	                        Abs(-multLag(2) * (two*z*z - rrr) / 100.0_pr))
+	                End Do
+	                Call gpu_state_apply_constrained_quadrupole_field_correction(multLag(2))
+	             Else
+	                If(Allocated(constrained_central_field_correction)) Deallocate(constrained_central_field_correction)
+	                Allocate(constrained_central_field_correction(nghl))
+	                constrained_central_field_correction = zero
+	                Do ihli=1,nghl
+	                   z=fh(ihli)
+	                   rrr=fl(ihli)**2
+	                   Call moments_valueMesh(z, rrr, Qval)
+	                   Do icons=1,numberCons
+	                      lambda=multLambda(icons)
+	                      If(lambda >= 1) Then
+	                         constrained_central_field_correction(ihli) = &
+	                              constrained_central_field_correction(ihli) - multLag(lambda) * Qval(lambda)
+	                      End If
+	                      If(lambda == 0) Then
+	                         constrained_central_field_correction(ihli) = &
+	                              constrained_central_field_correction(ihli) - &
+	                              neckLag * Exp(-((z-Z_NECK*bz)/AN_VAL)**2)
+	                      End If
+	                   End Do
+	                End Do
+	                constrained_central_field_correction_max_abs = Maxval(Abs(constrained_central_field_correction))
+	                Call gpu_state_apply_constrained_central_field_correction(constrained_central_field_correction)
+	             End If
+	             If(constrained_d1s_central_field_correction_shadow_active) Then
+	                Do iw=lout,lfile
+	                   Write(iw,'(a,1x,a,i0,1x,a,es24.16,1x,a,l1,1x,a)') &
+	                        '[HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW]', 'iter=', iiter, &
+	                        'max_abs_correction=', constrained_central_field_correction_max_abs, &
+	                        'field_runtime=', .False., &
+	                        'source=cpu_constraint_central_correction_applied_to_shadow_device_fields'
+	                   Flush(iw)
+	                End Do
+	             End If
+	             If(constrained_d1s_local_field_device_repaired_active) Then
+	                Do iw=lout,lfile
+	                   Write(iw,'(a,1x,a,i0,1x,a,es24.16,1x,a,l1,1x,a)') &
+	                        '[HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR]', 'iter=', iiter, &
+	                        'max_abs_correction=', constrained_central_field_correction_max_abs, &
+	                        'field_runtime=', .True., &
+	                        'source=constrained_central_correction_device_field_owner'
+	                   Flush(iw)
+	                End Do
+	             End If
+	             If(constrained_d1s_quadrupole_correction_device_active) Then
+	                Do iw=lout,lfile
+	                   Write(iw,'(a,1x,a,i0,1x,a,es24.16,1x,a,l1,1x,a)') &
+	                        '[HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE]', 'iter=', iiter, &
+	                        'max_abs_correction=', constrained_central_field_correction_max_abs, &
+	                        'field_runtime=', .True., &
+	                        'source=device_quadrupole_correction_no_vector_upload'
+	                   Flush(iw)
+	                End Do
+	             End If
+	             If(Allocated(constrained_central_field_correction)) Deallocate(constrained_central_field_correction)
 	          End If
 
 	          If(block_field_state_trace_active .And. block_wel_device_field_active) Then
@@ -16448,11 +16930,22 @@ Contains
                 Write(iw,'(a,1x,a,i0,1x,a)') '[HFB885_SMALL_NOCOUL_FULL_DEVICE_FIELD]', &
                      'iter=', iiter, 'source=resident_density_compact_field_cpu_boundary_removed'
                 Flush(iw)
-             End Do
-             hfb885_small_nocoul_full_device_field_reported = .True.
-          End If
-          If(hfb919_small_nocoul_device_tur01_packet_active .And. &
-               (.Not. hfb919_small_nocoul_device_tur01_packet_reported)) Then
+	             End Do
+	             hfb885_small_nocoul_full_device_field_reported = .True.
+	          End If
+	          If(constrained_d1s_local_field_device_active .And. &
+	               (.Not. hfb998_constrained_local_field_device_reported)) Then
+	             Do iw=lout,lfile
+	                Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a)') '[HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE]', &
+	                     'iter=', iiter, 'density_mirror_full=', &
+	                     get_densit_host_mirror_mode() == densit_host_mirror_full, &
+	                     'source=constrained_d1s_local_field_device_cpu_loop_skipped'
+	                Flush(iw)
+	             End Do
+	             hfb998_constrained_local_field_device_reported = .True.
+	          End If
+	          If(hfb919_small_nocoul_device_tur01_packet_active .And. &
+	               (.Not. hfb919_small_nocoul_device_tur01_packet_reported)) Then
              Do iw=lout,lfile
                 Write(iw,'(a,1x,a,i0,1x,a)') '[HFB919_SMALL_NOCOUL_DEVICE_TUR01_PACKET]', &
                      'iter=', iiter, 'source=resident_density_device_tur01_packet_validated_unpack'
@@ -17048,6 +17541,21 @@ Contains
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIZp', vSFIZp, gpu_field_shadow(:,20))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSRFIp', vSRFIp, gpu_field_shadow(:,21))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIRp', vSFIRp, gpu_field_shadow(:,22))
+       If(constrained_d1s_local_field_shadow_active) Then
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,6(a,es24.16,1x),a,l1,1x,a)') &
+                  '[HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW]', 'iter=', iiter, &
+                  'max_d_vn=', Maxval(Abs(vn - gpu_field_shadow(:, 1))), &
+                  'max_d_vp=', Maxval(Abs(vp - gpu_field_shadow(:, 2))), &
+                  'max_d_vsn=', Maxval(Abs(vsn - gpu_field_shadow(:,11))), &
+                  'max_d_vsp=', Maxval(Abs(vsp - gpu_field_shadow(:,12))), &
+                  'max_d_vhbn=', Maxval(Abs(vhbn - gpu_field_shadow(:,13))), &
+                  'max_d_vhbp=', Maxval(Abs(vhbp - gpu_field_shadow(:,14))), &
+                  'field_runtime=', .False., &
+                  'source=constrained_d1s_device_field_shadow_cpu_field_authoritative'
+             Flush(iw)
+          End Do
+       End If
        If(hfb886_small_nocoul_field_parity_active) Then
           Block
              Integer(ipr) :: hfb886_idx_vn, hfb886_idx_vp, hfb886_idx_vsn
@@ -17213,7 +17721,7 @@ Contains
           vSRFIp = gpu_field_shadow(:,21)
           vSFIRp = gpu_field_shadow(:,22)
        End If
-       If(.Not. block_wel_field_parity_trace) Then
+       If(.Not. (block_wel_field_parity_trace .Or. constrained_d1s_local_field_shadow_active)) Then
           vn = gpu_field_shadow(:, 1)
           vp = gpu_field_shadow(:, 2)
           dvn = gpu_field_shadow(:, 3)
@@ -17364,11 +17872,31 @@ Contains
                                  hfb710_small_nocoul_tail_broyden_device_gamma_is_enabled, &
                                  hfb710_small_nocoul_tail_broyden_device_gamma_start_iter, &
                                  hfb858_icoum4_tail_broyden_device_gamma_is_enabled, &
-                                 hfb858_icoum4_tail_broyden_device_gamma_start_iter, &
-                                 hfb862_icoum4_pretail_broyden_device_gamma_is_enabled, &
-                                 hfb755_force_family_builtin_source_default_is_enabled, &
-                                 force_cpu_densit_is_enabled, &
-                                 get_densit_host_mirror_mode, &
+	                                 hfb858_icoum4_tail_broyden_device_gamma_start_iter, &
+	                                 hfb862_icoum4_pretail_broyden_device_gamma_is_enabled, &
+	                                 hfb755_force_family_builtin_source_default_is_enabled, &
+	                                 force_cpu_densit_is_enabled, &
+	                                 hfb992_constrained_hfbdiag_qp_bridge_is_enabled, &
+	                                 hfb993_constrained_brin_tail_sync_is_enabled, &
+	                                 hfb994_constrained_lagrange_qp_bridge_is_enabled, &
+	                                 hfb995_constrained_densit_gpu_bridge_is_enabled, &
+	                                 hfb996_constrained_qp_mirror_skip_is_enabled, &
+	                                 hfb997_constrained_full_density_mirror_bulk_is_enabled, &
+		                                 hfb998_constrained_local_field_device_is_enabled, &
+		                                 hfb998_constrained_local_field_device_unsafe_ok_is_enabled, &
+		                                 hfb1001_constrained_qp_eval_mirror_skip_is_enabled, &
+		                                 hfb1002_constrained_lagrange_result_batch_is_enabled, &
+		                                 hfb1005_constrained_local_density_mirror_is_enabled, &
+		                                 hfb1006_constrained_density_kinetic_packet_is_enabled, &
+		                                 hfb1007_constrained_finite_range_jx_packet_is_enabled, &
+		                                 hfb1009_constrained_initial_rkak_bootstrap_is_enabled, &
+		                                 hfb1014_constrained_local_field_owner_repair_is_enabled, &
+		                                 rkak_device_build_is_enabled, qpvec_device_sync_is_enabled, &
+	                                 rkak_shadow_all_is_enabled, rkak_golden_mode_is_enabled, &
+	                                 metadata_rkak_shadow_is_enabled, qpvec_shadow_is_enabled, &
+		                                 get_densit_host_mirror_mode, densit_host_mirror_full, &
+		                                 densit_host_mirror_d1s_local_no_tau, &
+	                                 densit_gpu_large_is_enabled, &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled, &
                                  hfb288_icou2_field_takeover_is_enabled, &
                                  hfb289_icou2_coulomb_cache_is_enabled, &
@@ -17378,8 +17906,9 @@ Contains
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb300_icou2_final_expect_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
-                                 gpu_state_d1s_tur0_relation_stats, d_ro_persist, d_dj_persist, &
-                                 d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist
+	                                 gpu_state_d1s_tur0_relation_stats, d_ro_persist, d_dj_persist, &
+	                                 d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
+	                                 gpu_state_density_buffers_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,ro,dj,wct_gogny,lambdaMax, &
@@ -17444,6 +17973,8 @@ Contains
     Character(Len=48) :: gogny_field_source_label
     Integer(ipr) :: gogny_boundary_mirror_mode
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
+    Logical :: constrained_device_broyden_active
+    Logical :: constrained_brin_tail_sync_active
     Logical :: do_gogny_broyden_shadow
     Logical :: report_gogny_broyden_shadow
     Logical :: read_wel_broyden_trace_active
@@ -17453,6 +17984,9 @@ Contains
     Logical :: read_wel_feedback_trace_active
     Logical :: projection_like_runtime
     Logical :: gamdel_large_d1s_nocoul_source_default, gamdel_large_hfbdiag_enabled_local
+    Logical :: constrained_local_field_device_pack_active
+    Logical :: constrained_local_field_device_pack_unsafe_active
+    Logical :: constrained_local_field_device_pack_repaired_active
     Logical :: thermal_gogny_device_residency_active
     Logical :: large_nocoul_broyden_device_gamma_active
     Logical :: icou2_broyden_device_gamma_active
@@ -17554,6 +18088,8 @@ Contains
     hfb770_force_family_final_rkak_reuse_enabled_gamdel = .True.
     hfb771_force_family_final_brin_d2d_enabled = .True.
     allow_gogny_gpu_broyden = .False.
+    constrained_device_broyden_active = .False.
+    constrained_brin_tail_sync_active = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
     report_gogny_broyden_shadow = .False.
@@ -17562,6 +18098,9 @@ Contains
     read_wel_full_device_loop_active = .False.
     read_wel_upstream_trace_active = .False.
     read_wel_feedback_trace_active = .False.
+    constrained_local_field_device_pack_active = .False.
+    constrained_local_field_device_pack_unsafe_active = .False.
+    constrained_local_field_device_pack_repaired_active = .False.
     thermal_broyden_device_gamma_active = .False.
     large_nocoul_broyden_device_gamma_active = .False.
     icou2_broyden_device_gamma_active = .False.
@@ -18226,6 +18765,58 @@ Contains
           brpack_gpu_large_enabled = .True.
        End Select
     End If
+    constrained_local_field_device_pack_unsafe_active = hfb998_constrained_local_field_device_is_enabled() .And. &
+         hfb998_constrained_local_field_device_unsafe_ok_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
+         rkak_device_build_is_enabled() .And. brpack_gpu_large_enabled .And. &
+         finite_range .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_full) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         gogny_large_gpu_field_runtime_is_active() .And. gpu_state_density_buffers_ready() .And. &
+         C_Associated(d_vn_persist) .And. (Trim(gogny_last_field_source_label) == 'device_constrained_local_field')
+    constrained_local_field_device_pack_repaired_active = &
+         hfb998_constrained_local_field_device_is_enabled() .And. &
+         hfb1014_constrained_local_field_owner_repair_is_enabled() .And. &
+         (.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled()) .And. &
+         hfb1009_constrained_initial_rkak_bootstrap_is_enabled() .And. &
+         hfb1007_constrained_finite_range_jx_packet_is_enabled() .And. &
+         hfb1006_constrained_density_kinetic_packet_is_enabled() .And. &
+         hfb1005_constrained_local_density_mirror_is_enabled() .And. &
+         hfb1002_constrained_lagrange_result_batch_is_enabled() .And. &
+         hfb1001_constrained_qp_eval_mirror_skip_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
+         rkak_device_build_is_enabled() .And. brpack_gpu_large_enabled .And. &
+         finite_range .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         gogny_large_gpu_field_runtime_is_active() .And. gpu_state_density_buffers_ready() .And. &
+         C_Associated(d_vn_persist) .And. (Trim(gogny_last_field_source_label) == 'device_constrained_local_field')
+    constrained_local_field_device_pack_active = constrained_local_field_device_pack_unsafe_active .Or. &
+         constrained_local_field_device_pack_repaired_active
 
     !----------------------------------------------
     ! START BLOCKS
@@ -18341,20 +18932,22 @@ Contains
        pack_trace_target_idx = 1_C_Int
        If(block_broyden_pair_point_trace_requested) &
             pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
-       allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
-            ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
-            ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_residual_broyden_requested) .And. &
-            (numberCons == 0) .And. ((.Not. Any(nkblo_INI /= 0)) .Or. block_residual_broyden_requested) .And. &
-            (.Not. projection_like_runtime)
+	       allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
+	            ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
+	            ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_residual_broyden_requested) .And. &
+	            (numberCons == 0) .And. ((.Not. Any(nkblo_INI /= 0)) .Or. block_residual_broyden_requested) .And. &
+	            (.Not. projection_like_runtime)
+	       allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .Or. constrained_local_field_device_pack_active
 
-       If (((n00 > 12) .Or. finite_range) .And. (.Not. allow_gpu_skyrme_pack)) Then
-          used_cpu_pack_fallback = .True.
-          goto 7779
-       End If
-       If ((switch_on_temperature .And. (.Not. thermal_gogny_device_residency_active)) .Or. &
-            (wel_file_read_attempted .And. (.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) .Or. &
-            (numberCons > 0) .Or. (Any(nkblo_INI /= 0) .And. (.Not. block_residual_broyden_requested)) .Or. &
-            projection_like_runtime) Then
+	       If (((n00 > 12) .Or. finite_range) .And. (.Not. allow_gpu_skyrme_pack)) Then
+	          used_cpu_pack_fallback = .True.
+	          goto 7779
+	       End If
+	       If ((switch_on_temperature .And. (.Not. thermal_gogny_device_residency_active)) .Or. &
+	            (wel_file_read_attempted .And. (.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) .Or. &
+	            ((numberCons > 0) .And. (.Not. constrained_local_field_device_pack_active)) .Or. &
+	            (Any(nkblo_INI /= 0) .And. (.Not. block_residual_broyden_requested)) .Or. &
+	            projection_like_runtime) Then
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
@@ -19935,7 +20528,8 @@ Contains
        Type(C_Ptr) :: d_const_ptr
        Real(pr), Target :: host_constraints(lambdaMax + 2)
        
-       If(numberCons > 0 .And. (.Not. used_cpu_pack_fallback) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+       If(numberCons > 0 .And. gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
             (.Not. Any(nkblo_INI /= 0))) Then
           c_offset = Int(nhhdim4, C_Int)
           If (neck_constraints) Then
@@ -20177,6 +20771,26 @@ Contains
     !----------------------------------------------
     ! BROYDEN/LINEAR MIXING
     !----------------------------------------------
+#if(USE_GPU==1)
+    constrained_device_broyden_active = finite_range .And. (numberCons > 0) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         gogny_gpu_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
+         C_Associated(Main_State%d_brout) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled())
+    constrained_brin_tail_sync_active = constrained_device_broyden_active .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
+         rkak_device_build_is_enabled() .And. (debug_solver < 2) .And. &
+         C_Associated(Main_State%d_brin) .And. C_Associated(Main_State%d_rk) .And. &
+         C_Associated(Main_State%d_ak) .And. (.Not. rkak_shadow_all_is_enabled()) .And. &
+         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_rkak_shadow_is_enabled()) .And. &
+         (.Not. qpvec_shadow_is_enabled())
+#endif
     If(debug_solver >= 1) Call get_CPU_time('broyden',0)
     If(DoMixing) Then
 #if(USE_GPU==1)
@@ -20184,9 +20798,10 @@ Contains
        ! No need to copy brout from CPU since Phase 4 populates it entirely on the device.
        ! We DO NOT copy `brin` back from CPU either; it's maintained fully on the GPU by the kernel!
 
-       If(((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. gamdel_large_hfbdiag_enabled_local))) .Or. &
+       If((.Not. constrained_device_broyden_active) .And. &
+            (((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. gamdel_large_hfbdiag_enabled_local))) .Or. &
             (switch_on_temperature .And. (.Not. thermal_gogny_device_residency_active)) .Or. &
-            wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
+            wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0))) Then
           If(neck_constraints) Then
              read_wel_broyden_size = nhhdim4+lambdaMax+2
           Else
@@ -20557,14 +21172,32 @@ Contains
           goto 7780
        End If
 
-       allow_gogny_gpu_broyden = finite_range .And. gogny_gpu_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
+       allow_gogny_gpu_broyden = constrained_device_broyden_active .Or. &
+            (finite_range .And. gogny_gpu_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
             (.Not. used_cpu_pack_fallback) .And. hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. gamdel_large_hfbdiag_enabled_local) .And. &
             ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
             (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
-            gpu_state_brin_is_ready()
+            gpu_state_brin_is_ready())
 
        If(finite_range .And. allow_gogny_gpu_broyden) Then
+          If(constrained_device_broyden_active) Then
+             Block
+                Use Iso_C_Binding
+                Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_copy_matrix_h2d
+
+                If(.Not. C_Associated(Main_State%d_brin)) Then
+                   Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+                End If
+                If(.Not. gpu_state_brin_is_ready()) Then
+                   Call gpu_transfer_audit_begin(audit_t0)
+                   Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+                   Call gpu_transfer_audit_end('gamdel.constrained_brin_seed', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
+                   brin_h2d_after_cpu_mix = .True.
+                   Call gpu_state_mark_brin_ready()
+                End If
+             End Block
+          End If
           If(hfb661_d1s_pre_broyden_sync_is_enabled() .And. hfb659_field_tur_ready) Then
              Block
                 Use HFBTHO_GPU, Only : gpu_default_stream_synchronize
@@ -20730,6 +21363,40 @@ Contains
           End If
           If(Allocated(broyden_shadow_vout)) Deallocate(broyden_shadow_vout)
           If(Allocated(broyden_shadow_vin)) Deallocate(broyden_shadow_vin)
+	          If(constrained_device_broyden_active) Then
+             If(constrained_brin_tail_sync_active) Then
+                Block
+                   Use Iso_C_Binding
+                   Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+
+                   Integer(C_Int) :: c_offset, c_n_const
+                   Real(pr) :: host_constraints(lambdaMax + 2)
+
+                   c_offset = Int(nhhdim4, C_Int)
+                   If(neck_constraints) Then
+                      c_n_const = Int(lambdaMax + 2, C_Int)
+                   Else
+                      c_n_const = Int(lambdaMax, C_Int)
+                   End If
+
+                   Call gpu_transfer_audit_begin(audit_t0)
+                   Call gpu_get_vector_segment_d2h(c_offset, c_n_const, Main_State%d_brin, host_constraints)
+                   Call gpu_transfer_audit_end('gamdel.constrained_brin_tail_after_broyden', &
+                        'D2H', Int(c_n_const, i8) * 8_i8, audit_t0)
+
+                   brin(nhhdim4+1:nhhdim4+lambdaMax) = host_constraints(1:lambdaMax)
+                   If(neck_constraints) Then
+                      brin(nhhdim4+lambdaMax+1) = host_constraints(lambdaMax+1)
+                      brin(nhhdim4+lambdaMax+2) = host_constraints(lambdaMax+2)
+                   End If
+                End Block
+             Else
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
+                Call gpu_transfer_audit_end('gamdel.constrained_brin_after_broyden', &
+                     'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
+             End If
+	          End If
           Call gpu_state_mark_brin_ready()
           If(hfb526_broyden_seed_update_trace_in_range(iiter)) Then
              If(neck_constraints) Then
@@ -28107,7 +28774,8 @@ Contains
                      coulomb_gaussian,CExPar,n_g,n_g_all,W_g,B_g,H_g,M_g
 #ifdef USE_GPU
     Use HFBTHO_Densit_GPU, Only: compute_densit_gpu, densit_gpu_deferred_norm_pending, &
-                                 complete_densit_gpu_deferred_norm_from_sums
+                                 complete_densit_gpu_deferred_norm_from_sums, &
+                                 densit_gpu_compact_kinetic_pending, consume_densit_gpu_compact_kinetic
     Use Iso_C_Binding, Only : C_Int
 #endif
     ! densit_gpu_deferred_norm_pending()/complete_densit_gpu_deferred_norm_from_sums are
@@ -28115,6 +28783,8 @@ Contains
     ! (HFBTHO_Densit_GPU.mod is always built now).
     Use HFBTHO_Densit_GPU, Only : densit_gpu_deferred_norm_pending, &
                                   complete_densit_gpu_deferred_norm_from_sums
+    Use HFBTHO_GPU_State, Only : gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
+                                 gpu_state_qp_buffers_ready, gpu_state_brin_is_ready, gpu_state_rkak_is_ready
     Use HFBTHO_utilities, Only : expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
                                  expect_shadow_report_local_edf, expect_shadow_report_coulomb, &
                                  expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
@@ -28157,6 +28827,7 @@ Contains
 	                                 hfb582_d1s_final_mirror_none_is_enabled, &
                                  hfb653_d1s_spin_orbit_device_unpack_is_enabled, &
                                  hfb659_d1s_ro_only_spin_device_is_enabled, &
+                                 hfb563_d1s_ro_dj_bulk_mirror_is_enabled, &
                                  hfb885_small_nocoul_full_device_field_in_range, &
                                  hfb827_icoum4_pretail_ro_only_spin_device_active, &
 	                                 hfb865_icoum4_exact_ro_only_spin_device_active, &
@@ -28171,11 +28842,27 @@ Contains
 	                                 hfb744_force_family_scalar_host_packet_is_enabled, &
 	                                 hfb745_force_family_scalar_host_packet_bulk_is_enabled, &
 	                                 hfb746_force_family_scalar_pair_bulk_is_enabled, &
-	                                 hfb747_force_family_final_packet_is_enabled, &
-	                                 hfb755_force_family_builtin_source_default_is_enabled
+                                 hfb747_force_family_final_packet_is_enabled, &
+		                                 hfb755_force_family_builtin_source_default_is_enabled, &
+                                 hfbdiag_gpu_is_enabled, qpvec_device_sync_is_enabled, rkak_device_build_is_enabled, &
+	                                 hfb992_constrained_hfbdiag_qp_bridge_is_enabled, &
+	                                 hfb993_constrained_brin_tail_sync_is_enabled, &
+	                                 hfb994_constrained_lagrange_qp_bridge_is_enabled, &
+	                                 hfb995_constrained_densit_gpu_bridge_is_enabled, &
+	                                 hfb996_constrained_qp_mirror_skip_is_enabled, &
+	                                 hfb997_constrained_full_density_mirror_bulk_is_enabled, &
+	                                 hfb1002_constrained_lagrange_result_batch_is_enabled, &
+	                                 hfb1005_constrained_local_density_mirror_is_enabled, &
+	                                 hfb1006_constrained_density_kinetic_packet_is_enabled, &
+	                                 hfb1007_constrained_finite_range_jx_packet_is_enabled, &
+	                                 hfb1016_constrained_finite_range_jx_csr_is_enabled
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
-    Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
+    Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons, &
+                                         constrained_device_jx_packet_reset, constrained_device_jx_packet_capture, &
+                                         ensure_jx_tot_c_cache, jx_tot_c_cache_ready, jx_tot_cache_nnz, &
+                                         jx_tot_cache_row0_c, jx_tot_cache_col0_c, jx_tot_cache_val_c, &
+                                         jx_tot_cache_id_c, jx_tot_cache_ia_c
     Use HFBTHO_collective, Only : calculate_collective_mass,print_collective,E0_ATD,E0_GCM
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj,expectpj
     Use HFBTHO_Lipkin, Only : densitln,tracesln,etr,ala2,Geff
@@ -28193,7 +28880,7 @@ Contains
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,eresl,debug_solver,fission_fragments, &
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
                        vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on,Parity, &
-                       chargee2
+                       neck_constraints, chargee2
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
@@ -28221,6 +28908,7 @@ Contains
     Real(pr) :: cdelrho1,cdelrho2,cdelkap1,cdelkap2
     Real(pr) :: expect_basic_gpu(10)
     Real(pr) :: density_norm_deferred_sums(4)
+    Real(pr) :: compact_density_kinetic_gpu(2)
     Real(pr) :: expect_pairing_gpu(4)
     Real(pr) :: expect_local_edf_gpu(8), expect_local_edf_cpu(8), local_edf_scalars(19)
     Real(pr) :: expect_coulomb_gpu(3), expect_coulomb_cpu(3)
@@ -28274,6 +28962,11 @@ Contains
     Logical :: hfb769_force_family_mirror_none_active
     Logical :: hfb770_force_family_final_rkak_reuse_enabled
     Logical :: hfb770_force_family_final_rkak_reuse_active
+    Logical :: constrained_d1s_densit_gpu_bridge_active
+    Logical :: constrained_d1s_local_density_mirror_active
+    Logical :: constrained_finite_range_jx_packet_active
+    Logical :: constrained_finite_range_jx_csr_active
+    Logical :: compact_density_kinetic_success
     Logical :: density_norm_deferred_success, expect_fused_deferred_active, expect_fused_reductions_active
     Logical :: expect_multipole_gpu_ready
     Character(Len=32) :: hfb106_env_value
@@ -28348,6 +29041,7 @@ Contains
          hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
          hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
          hfb300_icou2_final_expect_is_enabled()) average_J = .False.
+    Call constrained_device_jx_packet_reset()
     expect_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12) .And. (.Not. lpr)
 
     !------------------------------------------------
@@ -28382,9 +29076,58 @@ Contains
          (.Not. force_cpu_densit_is_enabled())
     block_wel_device_expect_active = block_wel_device_densit_active .And. &
          block_hfbdiag_wel_device_expect_is_enabled()
+    constrained_d1s_densit_gpu_bridge_active = hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
+         rkak_device_build_is_enabled() .And. basis == 1 .And. (.Not. lpr) .And. &
+         finite_range .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. DO_FITT) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. gogny_fields_device_authoritative .And. &
+         C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready() .And. &
+         C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+         gpu_state_rkak_is_ready() .And. gpu_state_qp_buffers_ready() .And. &
+         gpu_state_qp_is_ready(1) .And. gpu_state_qp_is_ready(2) .And. &
+         gpu_state_qp_scalar_metadata_is_ready(1) .And. gpu_state_qp_scalar_metadata_is_ready(2)
+    constrained_d1s_local_density_mirror_active = constrained_d1s_densit_gpu_bridge_active .And. &
+         hfb1005_constrained_local_density_mirror_is_enabled() .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb1002_constrained_lagrange_result_batch_is_enabled() .And. &
+         hfb563_d1s_ro_dj_bulk_mirror_is_enabled() .And. &
+         (Abs(Ctau(0)) <= 1.0e-12_pr) .And. (Abs(Ctau(1)) <= 1.0e-12_pr) .And. &
+         (Abs(CrDr(0)) <= 1.0e-12_pr) .And. (Abs(CrDr(1)) <= 1.0e-12_pr) .And. &
+         (Abs(CJ(0)) <= 1.0e-12_pr) .And. (Abs(CJ(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Cnrho(0)) <= 1.0e-12_pr) .And. (Abs(Cnrho(1)) <= 1.0e-12_pr) .And. &
+         (Abs(Cjdr(0)) <= 1.0e-12_pr) .And. (Abs(Cjdr(1)) <= 1.0e-12_pr)
+    constrained_finite_range_jx_packet_active = hfb1007_constrained_finite_range_jx_packet_is_enabled() .And. &
+         hfb1006_constrained_density_kinetic_packet_is_enabled() .And. &
+         hfb1005_constrained_local_density_mirror_is_enabled() .And. &
+         hfb1002_constrained_lagrange_result_batch_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0) .And. average_J .And. &
+         (.Not. expect_trace_enabled) .And. gogny_fields_device_authoritative .And. &
+         C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. gpu_state_rkak_is_ready()
+    constrained_finite_range_jx_csr_active = constrained_finite_range_jx_packet_active .And. &
+         hfb1016_constrained_finite_range_jx_csr_is_enabled()
     densit_gpu_success = .False.
     density_norm_deferred_success = .False.
     density_norm_deferred_sums = zero
+    compact_density_kinetic_success = .False.
+    compact_density_kinetic_gpu = zero
 #ifdef USE_GPU
     density_norm_deferred_status = 0_C_Int
 #endif
@@ -28706,7 +29449,8 @@ Contains
                                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
     coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active
-    d1s_nocoul_no_tau_kinetic_active = d1s_nocoul_local_density_mirror_active
+    d1s_nocoul_no_tau_kinetic_active = d1s_nocoul_local_density_mirror_active .Or. &
+                                 constrained_d1s_local_density_mirror_active
     force_family_ro_dj_density_active = hfb106_force_family_device_field_requested_expect .And. &
                                  hfb755_force_family_chain_source_default .And. &
                                  basis == 1 .And. (n00 <= 12) .And. finite_range .And. &
@@ -28811,6 +29555,8 @@ Contains
     gpu_expect_takeover_active = .False.
     large_gogny_expect_takeover_active = .False.
     small_gogny_expect_takeover_active = .False.
+    constrained_d1s_densit_gpu_bridge_active = .False.
+    constrained_d1s_local_density_mirror_active = .False.
 #endif
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
@@ -28818,6 +29564,10 @@ Contains
     hfb885_small_nocoul_full_device_density_active = hfb885_small_nocoul_full_device_density_active .And. &
                                  (.Not. densit_gpu_runtime_disabled)
     hfb769_force_family_mirror_none_active = hfb769_force_family_mirror_none_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
+    constrained_d1s_densit_gpu_bridge_active = constrained_d1s_densit_gpu_bridge_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
+    constrained_d1s_local_density_mirror_active = constrained_d1s_local_density_mirror_active .And. &
                                  (.Not. densit_gpu_runtime_disabled)
 #endif
     hfb770_force_family_final_rkak_reuse_active = hfb770_force_family_final_rkak_reuse_enabled .And. &
@@ -28961,6 +29711,16 @@ Contains
        Call set_densit_host_mirror_mode(densit_host_mirror_none)
     Else If(force_family_ro_dj_density_active) Then
        Call set_densit_host_mirror_mode(densit_host_mirror_force_family_ro_dj)
+    Else If(constrained_d1s_local_density_mirror_active) Then
+       ! HFB-1005 keeps constrained CPU field/expect consumers authoritative
+       ! while replacing the HFB-997 full density mirror with the accepted
+       ! D1S local no-tau ro/dj mirror contract.
+       Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
+    Else If(constrained_d1s_densit_gpu_bridge_active) Then
+       ! HFB-995 only moves the constrained QP-consuming density construction
+       ! onto resident device QP vectors; CPU expect scalars still receive the
+       ! historical full density mirror in this validation slice.
+       Call set_densit_host_mirror_mode(densit_host_mirror_full)
     Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
@@ -28990,6 +29750,17 @@ Contains
        Do iw=lout,lfile
           Write(iw,'(a,1x,a,i0,1x,a)') '[HFB885_SMALL_NOCOUL_MIRROR_NONE]', &
                'iter=', iiter, 'source=resident_density_compact_field_probe'
+          Flush(iw)
+       End Do
+    End If
+    If(constrained_d1s_local_density_mirror_active .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau)) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR]', &
+            'iter=', iiter, 'source=cpu_field_authoritative_ro_dj_compact_density'
+       Call Flush(6)
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,a)') '[HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR]', &
+               'iter=', iiter, 'source=cpu_field_authoritative_ro_dj_compact_density'
           Flush(iw)
        End Do
     End If
@@ -29041,9 +29812,9 @@ Contains
 #ifdef USE_GPU
     If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. &
        ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_densit_gpu_active) .And. &
-       (((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
-         (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .Or. block_wel_device_densit_active) .And. &
+       ((((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
+         (((numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
+         constrained_d1s_densit_gpu_bridge_active)) .Or. block_wel_device_densit_active) .And. &
          (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. &
          (.Not. non_d1s_builtin_force_cpu_boundary) .And. &
          (.Not. (finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1))) .And. (.Not. densit_gpu_runtime_disabled)) Then
@@ -29732,17 +30503,27 @@ Contains
     If((.Not. gpu_expect_takeover_active) .And. &
          (coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &
          (force_family_ro_dj_density_active .And. densit_gpu_success))) Then
-       Block
-          Use Iso_C_Binding, Only : C_Int, C_Double
-          Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist
-          Use HFBTHO_GPU, Only : gpu_expect_basic_reductions
+       If(densit_gpu_compact_kinetic_pending()) Then
+          Call consume_densit_gpu_compact_kinetic(compact_density_kinetic_gpu, compact_density_kinetic_success)
+       Else
+          compact_density_kinetic_success = .False.
+       End If
+       If(compact_density_kinetic_success) Then
+          EKIN_N = compact_density_kinetic_gpu(1)
+          EKIN_P = compact_density_kinetic_gpu(2)
+       Else
+          Block
+             Use Iso_C_Binding, Only : C_Int, C_Double
+             Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_wdcor_persist, d_fh_persist, d_fl_persist
+             Use HFBTHO_GPU, Only : gpu_expect_basic_reductions
 
-          Call gpu_expect_basic_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_wdcor_persist, &
-               d_fh_persist, d_fl_persist, Real(hb0n, C_Double), Real(hb0p, C_Double), &
-               Real(facECM, C_Double), expect_basic_gpu)
-       End Block
-       EKIN_N = expect_basic_gpu(9)
-       EKIN_P = expect_basic_gpu(10)
+             Call gpu_expect_basic_reductions(Int(nghl, C_Int), d_ro_persist, d_tau_persist, d_wdcor_persist, &
+                  d_fh_persist, d_fl_persist, Real(hb0n, C_Double), Real(hb0p, C_Double), &
+                  Real(facECM, C_Double), expect_basic_gpu)
+          End Block
+          EKIN_N = expect_basic_gpu(9)
+          EKIN_P = expect_basic_gpu(10)
+       End If
     End If
     If((.Not. gpu_expect_takeover_active) .And. &
          (hfb659_ro_only_spin_device_active .Or. force_family_ro_dj_density_active) .And. densit_gpu_success) Then
@@ -29834,17 +30615,48 @@ Contains
           Block
              Use Iso_C_Binding
              Use HFBTHO_GPU_State
-             Use HFBTHO_GPU, Only: gpu_launch_gogny_finite_range_traces
+             Use HFBTHO_GPU, Only: gpu_launch_gogny_finite_range_traces, &
+                                   gpu_launch_gogny_finite_range_jx_traces
 
              Real(C_Double) :: fr_trace_vals(6)
+             Real(C_Double) :: fr_jx_trace_vals(10)
+             Integer(C_Int) :: fr_jx_packet_info
+             Logical :: fr_jx_packet_success
 
              If(.Not. gpu_state_rkak_is_ready()) Then
                 Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_fr')
              End If
 
-             Call gpu_launch_gogny_finite_range_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, Main_State%d_rk, Main_State%d_ak, &
-                  fr_trace_vals)
+             fr_jx_packet_success = .False.
+             fr_jx_trace_vals = 0.0_C_DOUBLE
+             fr_jx_packet_info = 0_C_Int
+             If(constrained_finite_range_jx_packet_active) Then
+                Call ensure_jx_tot_c_cache()
+                If(jx_tot_c_cache_ready) Then
+                   Call gpu_launch_gogny_finite_range_jx_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                        Int(Size(rk, 1), C_Int), Int(Size(rk, 1), C_Int), Int(jx_tot_cache_nnz, C_Int), &
+                        Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, Main_State%d_rk, Main_State%d_ak, &
+                        jx_tot_cache_row0_c, jx_tot_cache_col0_c, jx_tot_cache_val_c, &
+                        jx_tot_cache_id_c, jx_tot_cache_ia_c, fr_jx_trace_vals, fr_jx_packet_info)
+                   fr_jx_packet_success = (fr_jx_packet_info == 0_C_Int .Or. fr_jx_packet_info == 1016_C_Int)
+                End If
+             End If
+
+             If(fr_jx_packet_success) Then
+                fr_trace_vals = fr_jx_trace_vals(1:6)
+                Call constrained_device_jx_packet_capture(Real(fr_jx_trace_vals(7:10), pr))
+                Write(*,'(a,1x,a,i0,1x,a)') '[HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET]', &
+                     'iter=', iiter, 'source=finite_range_trace_plus_jx_packet'
+                If(constrained_finite_range_jx_csr_active .And. fr_jx_packet_info == 1016_C_Int) Then
+                   Write(*,'(a,1x,a,i0,1x,a)') '[HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR]', &
+                        'iter=', iiter, 'source=finite_range_trace_plus_jx_csr'
+                End If
+                Call Flush(6)
+             Else
+                Call gpu_launch_gogny_finite_range_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                     Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, Main_State%d_rk, Main_State%d_ak, &
+                     fr_trace_vals)
+             End If
              e_gamma_fr_dir = Real(fr_trace_vals(1), pr) * 0.5_pr
              e_gamma_fr_exc = Real(fr_trace_vals(2), pr) * 0.5_pr
              delrho1 = Real(fr_trace_vals(3), pr)
@@ -30649,9 +31461,43 @@ Contains
   Subroutine getLagrange(ite)
     Use HFBTHO_multipole_moments, Only : moments_computeField,numberCons,multLambda,multRequested,qmoment,multLag
     Use HFBTHO_fission_fragments, Only : neck_computeField
+    Use, Intrinsic :: ISO_C_BINDING
+#if(USE_GPU==1)
+    Use UNEDF, Only : finite_range, coulomb_gaussian, use_TMR_pairing
+    Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
+	    Use HFBTHO_GPU, Only : gpu_constrained_lagrange_correlation_one, &
+		                            gpu_constrained_lagrange_correlation_one_device_metadata, &
+			                            gpu_constrained_lagrange_correlation_one_cached_field_metadata, &
+			                            gpu_constrained_lagrange_field_cache_reset, &
+			                            gpu_constrained_lagrange_result_batch_reset, &
+			                            gpu_lagrange_cached_field_batch_result, &
+			                            gpu_constrained_lagrange_result_batch_d2h, gpu_get_matrix_d2h
+    Use HFBTHO_GPU_State, Only : gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
+	                                 gpu_state_brin_is_ready, gpu_state_density_buffers_ready, &
+	                                 d_vn_persist, d_RVqpN_persist, d_RVqpP_persist, &
+	                                 d_RUqpN_persist, d_RUqpP_persist, &
+	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, &
+	                                 d_qp_evalN_persist, d_qp_evalP_persist
+    Use HFBTHO_PNP, Only : iproj
+    Use HFBTHO_utilities, Only : hfbdiag_gpu_is_enabled, qpvec_device_sync_is_enabled, &
+	                                 rkak_device_build_is_enabled, hfb992_constrained_hfbdiag_qp_bridge_is_enabled, &
+	                                 hfb993_constrained_brin_tail_sync_is_enabled, hfb994_constrained_lagrange_qp_bridge_is_enabled, &
+	                                 hfb995_constrained_densit_gpu_bridge_is_enabled, &
+	                                 hfb996_constrained_qp_mirror_skip_is_enabled, &
+	                                 hfb997_constrained_full_density_mirror_bulk_is_enabled, &
+			                                 hfb999_constrained_lagrange_device_metadata_is_enabled, &
+			                                 hfb1000_constrained_lagrange_field_cache_is_enabled, &
+			                                 hfb1002_constrained_lagrange_result_batch_is_enabled, &
+			                                 gogny_residency_trace_is_enabled, force_cpu_densit_is_enabled, &
+			                                 rkak_shadow_all_is_enabled, rkak_golden_mode_is_enabled, &
+	                                 metadata_rkak_shadow_is_enabled, qpvec_shadow_is_enabled, i8, &
+	                                 gpu_transfer_audit_begin, gpu_transfer_audit_end
+#endif
     Use HFBTHO, Only : debug_solver,lambdaMax,neckRequested,neckValue,brin,brout,nhhdim4,nb,id,ia,nbx,kd,ka, &
                        switch_on_temperature,KqpN,REqpN,KpwiN,RVqpN,RUqpN,fn_T,KqpP,REqpP,KpwiP,RVqpP,RUqpP,fp_T, &
-                       xmix,neckLag,nbroyden,temper
+                       xmix,neckLag,nbroyden,temper,skyrme,icou,wel_file_read_attempted,nkblo_INI,PNP_is_on, &
+                       AMP_is_on,pairing_regularization,DO_FITT,collective_inertia,fission_fragments,kindhfb, &
+	                       iLST,neck_constraints,Main_State,mini
 
     Integer(ipr), Intent(In) :: ite !< - Current iteration number
 
@@ -30660,7 +31506,15 @@ Contains
     Integer(ipr) :: ib,nd,nd2,nhfb,i0,m,n1,n2,k,kk,kkk,ll
     Integer(ipr) :: i_uvN,i_uvP,incx,incy
     Integer(ipr), allocatable :: ipivot(:),iftN(:),iftP(:)
+		    Integer(C_Int) :: lagrange_status
+		    Integer(C_Int) :: lagrange_batch_status
+		    Integer(ipr) :: lagrange_audit_t0
+		    Integer(ipr) :: lagrange_result_slots
+		    Integer(ipr) :: lagrange_result_slot
+		    Integer(C_Int), Allocatable :: kpwi_block(:)
     Real(pr) :: minu,hla,t_term,temp_k,temp_l,result,brakev,epsilo
+	    Real(pr) :: lagrange_block_result
+	    Real(C_Double), Allocatable :: lagrange_block_results(:)
     Real(pr), Allocatable :: multMatElems(:),gaussian_neck(:)
     Real(pr), allocatable :: EqpN(:),EqpP(:)
     Real(pr), allocatable :: vecold(:),qmultt(:),veclam(:),vector_constraints(:)
@@ -30669,11 +31523,27 @@ Contains
     Real(pr), allocatable :: fn11pl(:,:,:),fp11pl(:,:,:)
     Real(pr), allocatable :: doubln(:,:),doublp(:,:),dsum_n(:,:),dsum_p(:,:)
     Real(pr), allocatable :: workcn(:),dblmul(:,:),Umatr(:,:),Vmatr(:,:)
+	    Logical :: constrained_lagrange_qp_bridge_requested, constrained_lagrange_qp_bridge_active, &
+	               constrained_lagrange_qp_bridge_started, constrained_lagrange_device_metadata_active, &
+	               constrained_lagrange_field_cache_active, constrained_lagrange_result_batch_active, &
+	               projection_like_runtime
 
     If(debug_solver == 1) Call get_CPU_time('getLagrange',0)
 
     minu=-one
     epsilo=1.E-14_pr
+	    lagrange_status = 0_C_INT
+		    lagrange_batch_status = 0_C_INT
+		    lagrange_result_slots = 0
+		    lagrange_result_slot = 0
+		    lagrange_block_result = zero
+    constrained_lagrange_qp_bridge_requested = .False.
+    constrained_lagrange_qp_bridge_active = .False.
+    constrained_lagrange_qp_bridge_started = .False.
+	    constrained_lagrange_device_metadata_active = .False.
+	    constrained_lagrange_field_cache_active = .False.
+	    constrained_lagrange_result_batch_active = .False.
+	    projection_like_runtime = .False.
 
     ! initializing the multipole moment template array
     Allocate(qmultt(0:lambdaMax));qmultt=zero
@@ -30709,6 +31579,47 @@ Contains
        veclam(icons)=vecold(icons)
     End Do
 
+#if(USE_GPU==1)
+    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    constrained_lagrange_qp_bridge_requested = &
+         hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+	         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
+	         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. rkak_device_build_is_enabled() .And. &
+	         gpu_state_density_buffers_ready() .And. C_Associated(d_vn_persist) .And. &
+	         finite_range .And. (numberCons == 1) .And. (multLambda(1) >= 1) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. neck_constraints) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+         (.Not. rkak_shadow_all_is_enabled()) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
+         (.Not. metadata_rkak_shadow_is_enabled()) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
+         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brin) .And. &
+         gpu_state_brin_is_ready() .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
+    constrained_lagrange_qp_bridge_active = constrained_lagrange_qp_bridge_requested .And. &
+         C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
+         C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist) .And. &
+         gpu_state_qp_is_ready(1) .And. gpu_state_qp_is_ready(2) .And. &
+         gpu_state_qp_scalar_metadata_is_ready(1) .And. gpu_state_qp_scalar_metadata_is_ready(2)
+    constrained_lagrange_device_metadata_active = constrained_lagrange_qp_bridge_active .And. &
+         hfb999_constrained_lagrange_device_metadata_is_enabled() .And. &
+         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
+         hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         C_Associated(d_KpwiN_persist) .And. C_Associated(d_KpwiP_persist) .And. &
+         C_Associated(d_KqpN_persist) .And. C_Associated(d_KqpP_persist) .And. &
+         C_Associated(d_qp_evalN_persist) .And. C_Associated(d_qp_evalP_persist)
+	    constrained_lagrange_field_cache_active = constrained_lagrange_device_metadata_active .And. &
+	         hfb1000_constrained_lagrange_field_cache_is_enabled()
+	    constrained_lagrange_result_batch_active = constrained_lagrange_field_cache_active .And. &
+	         hfb1002_constrained_lagrange_result_batch_is_enabled()
+	    If(constrained_lagrange_field_cache_active .And. (ite == mini)) Then
+	       Call gpu_constrained_lagrange_field_cache_reset()
+	    End If
+#endif
+
     ! proceeding to determine the matrix of the constraint operators in the q.p. basis
     ! loop over the K blocks
     Allocate(cnsmat(numberCons,numberCons,0:2*nb-1));cnsmat=zero
@@ -30716,6 +31627,187 @@ Contains
     i_uvN=0 ! new index referring to all q.p. vectors
     i_uvP=0 ! new index referring to all q.p. vectors
 
+#if(USE_GPU==1)
+	    If(constrained_lagrange_qp_bridge_active) Then
+		       constrained_lagrange_qp_bridge_started = .True.
+		       If(constrained_lagrange_result_batch_active) Then
+		          lagrange_result_slots = 0
+		          Do bb=0,2*NB-1
+		             it = bb/NB + 1
+		             ib = Mod(bb,NB)+1
+		             If(kd(ib,it) > 0) lagrange_result_slots = lagrange_result_slots + 1
+		          End Do
+		          If(lagrange_result_slots > 0) Then
+		             Allocate(lagrange_block_results(0:lagrange_result_slots-1)); lagrange_block_results = 0.0_C_Double
+		             Call gpu_constrained_lagrange_result_batch_reset(Int(lagrange_result_slots, C_Int), &
+		                  lagrange_batch_status)
+		             If(lagrange_batch_status /= 1_C_INT) Then
+		                Deallocate(lagrange_block_results)
+		                constrained_lagrange_result_batch_active = .False.
+		             End If
+		          Else
+		             constrained_lagrange_result_batch_active = .False.
+		          End If
+		       End If
+		       lagrange_result_slot = 0
+		       Do bb=0,2*NB-1
+	          it = bb/NB + 1
+	          ib = Mod(bb,NB)+1
+          nd=id(ib); nd2=nd*nd; m=ib+(it-1)*nbx
+
+          If(kd(ib,it) > 0) Then
+             lambda = multLambda(1)
+             Allocate(multMatElems(1:nd2)); multMatElems=zero
+             Call moments_computeField(lambda,ib,multMatElems)
+             Allocate(dblmul(nd,nd)); dblmul=zero
+             j=0
+             Do n1=1,nd
+                Do n2=1,n1
+                   j=j+1; hla=multMatElems(j)
+                   dblmul(n1,n2)=hla; dblmul(n2,n1)=hla
+                End Do
+             End Do
+             Deallocate(multMatElems)
+
+		             If(constrained_lagrange_result_batch_active) Then
+		                If(it == 1) Then
+			                   Call gpu_lagrange_cached_field_batch_result( &
+			                        Int(nd, C_Int), Int(kd(ib,it), C_Int), Int(ka(ib,it), C_Int), &
+			                        Int(ib - 1, C_Int), Int(lagrange_result_slot, C_Int), dblmul, &
+			                        d_KqpN_persist, d_qp_evalN_persist, d_KpwiN_persist, &
+			                        d_RVqpN_persist, d_RUqpN_persist, lagrange_status)
+			                Else
+			                   Call gpu_lagrange_cached_field_batch_result( &
+			                        Int(nd, C_Int), Int(kd(ib,it), C_Int), Int(ka(ib,it), C_Int), &
+			                        Int(ib - 1, C_Int), Int(lagrange_result_slot, C_Int), dblmul, &
+			                        d_KqpP_persist, d_qp_evalP_persist, d_KpwiP_persist, &
+			                        d_RVqpP_persist, d_RUqpP_persist, lagrange_status)
+		                End If
+		             Else If(constrained_lagrange_field_cache_active) Then
+		                If(it == 1) Then
+		                   Call gpu_constrained_lagrange_correlation_one_cached_field_metadata( &
+		                        Int(nd, C_Int), Int(kd(ib,it), C_Int), Int(ka(ib,it), C_Int), &
+	                        Int(ib - 1, C_Int), dblmul, d_KqpN_persist, d_qp_evalN_persist, &
+	                        d_KpwiN_persist, d_RVqpN_persist, d_RUqpN_persist, &
+	                        lagrange_block_result, lagrange_status)
+	                Else
+	                   Call gpu_constrained_lagrange_correlation_one_cached_field_metadata( &
+	                        Int(nd, C_Int), Int(kd(ib,it), C_Int), Int(ka(ib,it), C_Int), &
+	                        Int(ib - 1, C_Int), dblmul, d_KqpP_persist, d_qp_evalP_persist, &
+	                        d_KpwiP_persist, d_RVqpP_persist, d_RUqpP_persist, &
+	                        lagrange_block_result, lagrange_status)
+	                End If
+	             Else If(constrained_lagrange_device_metadata_active) Then
+	                If(it == 1) Then
+	                   Call gpu_constrained_lagrange_correlation_one_device_metadata( &
+	                        Int(nd, C_Int), Int(kd(ib,it), C_Int), Int(ka(ib,it), C_Int), &
+	                        dblmul, d_KqpN_persist, d_qp_evalN_persist, d_KpwiN_persist, &
+	                        d_RVqpN_persist, d_RUqpN_persist, lagrange_block_result, lagrange_status)
+	                Else
+	                   Call gpu_constrained_lagrange_correlation_one_device_metadata( &
+	                        Int(nd, C_Int), Int(kd(ib,it), C_Int), Int(ka(ib,it), C_Int), &
+	                        dblmul, d_KqpP_persist, d_qp_evalP_persist, d_KpwiP_persist, &
+	                        d_RVqpP_persist, d_RUqpP_persist, lagrange_block_result, lagrange_status)
+	                End If
+	             Else
+	                Allocate(kpwi_block(kd(ib,it)))
+	                If(it == 1) Then
+	                   Allocate(EqpN(kd(ib,it))); EqpN=zero
+	                   Do k=1,kd(ib,it)
+	                      kk=KqpN(ka(ib,it)+k)
+	                      EqpN(k)=REqpN(kk)
+	                      kpwi_block(k)=Int(KpwiN(ka(ib,it)+k), C_Int)
+	                   End Do
+	                   Call gpu_constrained_lagrange_correlation_one(Int(nd, C_Int), Int(kd(ib,it), C_Int), &
+	                        dblmul, EqpN, kpwi_block, d_RVqpN_persist, d_RUqpN_persist, &
+	                        lagrange_block_result, lagrange_status)
+	                   Deallocate(EqpN)
+	                Else
+	                   Allocate(EqpP(kd(ib,it))); EqpP=zero
+	                   Do k=1,kd(ib,it)
+	                      kk=KqpP(ka(ib,it)+k)
+	                      EqpP(k)=REqpP(kk)
+	                      kpwi_block(k)=Int(KpwiP(ka(ib,it)+k), C_Int)
+	                   End Do
+	                   Call gpu_constrained_lagrange_correlation_one(Int(nd, C_Int), Int(kd(ib,it), C_Int), &
+	                        dblmul, EqpP, kpwi_block, d_RVqpP_persist, d_RUqpP_persist, &
+	                        lagrange_block_result, lagrange_status)
+	                   Deallocate(EqpP)
+	                End If
+	                Deallocate(kpwi_block)
+	             End If
+	             Deallocate(dblmul)
+
+		             If(lagrange_status == 1_C_INT) Then
+		                If(constrained_lagrange_result_batch_active) Then
+		                   lagrange_result_slot = lagrange_result_slot + 1
+		                Else
+		                     cnsmat(1,1,bb)=cnsmat(1,1,bb)+lagrange_block_result
+		                End If
+		             Else
+	                constrained_lagrange_qp_bridge_active = .False.
+	                Exit
+	             End If
+	          End If
+	       End Do
+	       If(Allocated(lagrange_block_results)) Then
+	          If(constrained_lagrange_qp_bridge_active .And. constrained_lagrange_result_batch_active) Then
+	             Call gpu_constrained_lagrange_result_batch_d2h(Int(lagrange_result_slots, C_Int), &
+	                  lagrange_block_results, lagrange_batch_status)
+		             If(lagrange_batch_status == 1_C_INT) Then
+		                lagrange_result_slot = 0
+		                Do bb=0,2*NB-1
+		                   it = bb/NB + 1
+		                   ib = Mod(bb,NB)+1
+		                   If(kd(ib,it) > 0) Then
+		                      cnsmat(1,1,bb) = cnsmat(1,1,bb) + &
+		                           Real(lagrange_block_results(lagrange_result_slot), pr)
+		                      lagrange_result_slot = lagrange_result_slot + 1
+		                   End If
+		                End Do
+	                If(gogny_residency_trace_is_enabled()) Then
+	                   Write(*,'(a,2(a,i0,1x),a,l1)') '[HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH]', &
+	                        'ite=', ite, 'slots=', lagrange_result_slots, &
+	                        'field_cache=', constrained_lagrange_field_cache_active
+	                   Call Flush(6)
+	                End If
+	             Else
+	                constrained_lagrange_qp_bridge_active = .False.
+	                cnsmat = zero
+	             End If
+	          End If
+	          Deallocate(lagrange_block_results)
+	       End If
+	    End If
+
+    If(constrained_lagrange_qp_bridge_requested .And. (.Not. constrained_lagrange_qp_bridge_active)) Then
+       If(C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
+            gpu_state_qp_is_ready(1)) Then
+          Call gpu_transfer_audit_begin(lagrange_audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(RVqpN), C_Int), 1_C_Int, d_RVqpN_persist, RVqpN)
+          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RVqpN', 'D2H', &
+               Int(Size(RVqpN), i8) * 8_i8, lagrange_audit_t0)
+          Call gpu_transfer_audit_begin(lagrange_audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(RUqpN), C_Int), 1_C_Int, d_RUqpN_persist, RUqpN)
+          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RUqpN', 'D2H', &
+               Int(Size(RUqpN), i8) * 8_i8, lagrange_audit_t0)
+       End If
+       If(C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist) .And. &
+            gpu_state_qp_is_ready(2)) Then
+          Call gpu_transfer_audit_begin(lagrange_audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(RVqpP), C_Int), 1_C_Int, d_RVqpP_persist, RVqpP)
+          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RVqpP', 'D2H', &
+               Int(Size(RVqpP), i8) * 8_i8, lagrange_audit_t0)
+          Call gpu_transfer_audit_begin(lagrange_audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(RUqpP), C_Int), 1_C_Int, d_RUqpP_persist, RUqpP)
+          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RUqpP', 'D2H', &
+               Int(Size(RUqpP), i8) * 8_i8, lagrange_audit_t0)
+       End If
+       If(constrained_lagrange_qp_bridge_started) cnsmat = zero
+    End If
+#endif
+
+    If(.Not. constrained_lagrange_qp_bridge_active) Then
     !$OMP Parallel Do &
     !$OMP& Default(None) &
     !$OMP& SCHEDULE(Dynamic) &
@@ -31079,6 +32171,7 @@ Contains
 
     End Do ! end of loop over blocks ib
     !$OMP End Parallel Do
+    End If
 
     ! computing the inverse of the correlation matrix
     Allocate(cnsorg(numberCons,numberCons));cnsorg=zero

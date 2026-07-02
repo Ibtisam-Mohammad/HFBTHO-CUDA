@@ -321,6 +321,7 @@ Contains
          block_hfbdiag_wel_device_residual_broyden_is_enabled, &
          hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
          gogny_small_nocoul_compact_field_runtime_is_active, &
+         gogny_large_gpu_field_runtime_is_active, &
          hfb755_force_family_builtin_source_default_is_enabled, force_cpu_densit_is_enabled
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
@@ -368,6 +369,7 @@ Contains
     Logical :: needs_host_zrho_work
     Logical :: debug_gogny_sums
     Logical :: allow_gpu_constrained
+    Logical :: constrained_gpu_default_ok
     Logical :: gpu_stage_trace_enabled
           Logical :: hfb345_trace_active
           Logical :: hfb353_trace_active
@@ -482,15 +484,24 @@ Contains
        End Select
     End If
     If(wel_file_read_attempted) use_gpu_gogny_path = .False.
-    ! Phase 4e (opt-in, default OFF): allow the resident GPU Gogny FIELD for constrained runs.
-    ! The constraint enters via the s.p. Hamiltonian/Lagrange + brout tail, not the two-body
-    ! finite-range field, so the field itself is constraint-independent. Validate vs golden
-    ! before promoting. Env HFBTHO_GOGNY_GPU_CONSTRAINED=1.
-    allow_gpu_constrained = .False.
+    ! Phase 4e: plain D1S constrained runs now use the resident GPU Gogny
+    ! FIELD by default. The constraint enters through the s.p. Hamiltonian /
+    ! Lagrange terms and the brout tail, not the finite-range two-body field.
+    ! Keep collective/fission, temperature, projection, blocking, restart, and
+    ! non-D1S force-family workflows on their existing conservative boundaries.
+    constrained_gpu_default_ok = Trim(skyrme) == 'D1S' .And. icou == 0 .And. &
+         (.Not. read_wel_case) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. &
+         (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (debug_solver < 2)
+    allow_gpu_constrained = constrained_gpu_default_ok
     env_value = ''; env_length = 0; env_status = 0
     Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_CONSTRAINED', env_value, Length=env_length, Status=env_status)
     If(env_status == 0 .And. env_length > 0) Then
        Select Case(env_value(1:1))
+       Case('0','f','F','n','N'); allow_gpu_constrained = .False.
        Case('1','t','T','y','Y'); allow_gpu_constrained = .True.
        End Select
     End If
@@ -1058,17 +1069,17 @@ Contains
        ! --- GPU PRODUCTION COPY-BACK ---
           
           ! [PHASE 4] Production brout already contains Skyrme/Kinetic terms
-          ! on the GPU; do not copy host brout on the normal path.
-          ! Shadow mode can force this branch after a CPU-owned local/Skyrme
-          ! pack. Seed the device vector from host brout before comparing the
-          ! packed Gogny update, otherwise brout_after_gogny can diagnose stale
-          ! base data instead of the finite-range kernel.
-          If(gogny_gpu_shadow .Or. read_wel_device_field_enabled) Then
+          ! on the GPU; do not copy host brout on the normal path. Constrained
+          ! CPU-owned paths still seed d_brout from host brout before adding the
+          ! GPU Gogny increment. Repaired constrained local-field owners must keep
+          ! their device-local pack authoritative here.
+          If(gogny_gpu_shadow .Or. read_wel_device_field_enabled .Or. numberCons > 0) Then
              If(.Not. C_Associated(Main_State%d_brout)) Then
                 Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
              End If
              If(gogny_gpu_shadow .Or. ((.Not. read_wel_full_device_loop_active) .And. &
-                  (.Not. block_residual_broyden_field_requested))) Then
+                  (.Not. block_residual_broyden_field_requested) .And. &
+                  (.Not. gogny_large_gpu_field_runtime_is_active()))) Then
                 Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
              End If
           End If
@@ -3968,8 +3979,9 @@ Contains
     ! Debug block removed
     ! Calculate VrGogny matrix elements (clean loop)
      !$OMP PARALLEL &
-     !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,n_g_all,VrGogny,Vr_ig) &
-     !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig)
+     !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,VrGogny) &
+     !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig) &
+     !$OMP& COPYIN(n_g_all,mu_g_all)
      !$OMP DO SCHEDULE(DYNAMIC)
      Do ii = 0,ilauf-1
         nra = nr_flag(1,ii)
@@ -6181,7 +6193,6 @@ Contains
     Use UNEDF, Only : n_g, n_g_all, mu_g_all, W_g, B_g, H_g, M_g, V_g_coul, n_g_coul, set_all_gaussians
     Use Iso_C_Binding
     Use HFBTHO_GPU
-    Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_utilities, Only : block_hfbdiag_wel_device_unsafe_is_enabled, &
          block_hfbdiag_wel_device_proton_hfbqp_is_enabled, block_hfbdiag_wel_device_residual_broyden_is_enabled
     Use HFBTHO_GPU_State, Only : d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, d_y_opt_persist
@@ -6192,9 +6203,6 @@ Contains
 
     Logical :: block_residual_broyden_constant_reseed
     Logical :: constants_resident
-
-    If(numberCons > 0) Return
-
     block_residual_broyden_constant_reseed = wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &

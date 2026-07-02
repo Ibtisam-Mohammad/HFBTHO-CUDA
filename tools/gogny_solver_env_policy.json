@@ -26,6 +26,11 @@
       "note": "Common Gogny residency telemetry."
     },
     {
+      "pattern": "^HFBTHO_GOGNY_GPU_CONSTRAINED$",
+      "status": "promoted-guarded-d1s-limited",
+      "note": "Opt-out/override for the source-default constrained D1S finite-range GPU-field envelope. Env=0 restores the conservative constrained fallback; env=1 remains a manual force path for probes outside that envelope."
+    },
+    {
       "pattern": "^HFBTHO_HFB314_TIMING_PROFILE$",
       "status": "audit-telemetry",
       "note": "HFB-314 default-off per-stage timing profile telemetry for Gogny residency localization."
@@ -74,6 +79,111 @@
       "pattern": "^HFBTHO_HFB981_HFBDIAG_SYEVDX_POSITIVE$",
       "status": "validation-opt-in",
       "note": "Default-off HFBdiag positive-quasiparticle Dsyevdx range probe for metadata-only GPU paths; must preserve strict rows before any promotion."
+    },
+    {
+      "pattern": "^HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S resident hfbdiag/QP bridge probe; physics-clean but not promoted by itself because host getLagrange still forces a full QP bridge."
+    },
+    {
+      "pattern": "^HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S compact post-Broyden brin tail sync layered on HFB992; restores full host brin once before final CPU canonical hfbdiag."
+    },
+    {
+      "pattern": "^HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S zero-temperature one-constraint Lagrange/QP bridge layered on HFB992/HFB993; keeps RV/RU resident and mirrors only compact per-block constraint data."
+    },
+    {
+      "pattern": "^HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S expect/densit GPU bridge layered on HFB992/HFB993/HFB994; routes the first host QP consumer through resident QP while retaining the full density mirror."
+    },
+    {
+      "pattern": "^HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S HFB992 RV/RU mirror skip layered on HFB994/HFB995; keeps the compact REqp scalar mirror while resident QP consumers stay on device."
+    },
+    {
+      "pattern": "^HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S full-density mirror bulk packet layered on HFB995; preserves the CPU field/expect host mirror while replacing per-array D2H with one normalized density packet."
+    },
+    {
+      "pattern": "^HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S local-field device owner request layered on HFB992-HFB997. The actual field/pack takeover is fail-closed unless the separate HFB998 unsafe parity override is also set, because the direct device-owner path failed the constrained D1S parity probe."
+    },
+    {
+      "pattern": "^HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK$",
+      "status": "unsafe-probe",
+      "note": "Explicit unsafe override for rejected HFB998 constrained-D1S local-field/pack parity diagnostics. Central campaigns must not emit it and it must not be used as promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S Lagrange metadata residency probe layered on HFB995-HFB997; reuses resident Kpwi/Kqp/REqp device metadata in the HFB994 one-constraint Lagrange helper while leaving field upload and scalar result download unchanged."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S Lagrange field-cache probe layered on HFB999; seeds each block multipole-field matrix once per iteration stage and reuses it with resident Kpwi/Kqp/REqp metadata."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S QP eval host-mirror skip layered on HFB996 and HFB999-HFB1000; keeps resident eval metadata device-authoritative during iterative constrained hfbdiag while preserving final canonical host publication."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S Lagrange result batch layered on HFB1000; accumulates per-block scalar results in a device vector and performs one audited batch D2H per getLagrange call while preserving the same field-cache and resident-metadata math."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S compact local-density mirror layered on the HFB992-HFB1002 stack; keeps CPU constrained field/expect consumers authoritative while replacing the HFB997 full density mirror with the D1S local no-tau ro/dj mirror contract."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S density+kinetic packet layered on HFB1005; appends EKIN_N/EKIN_P to the compact ro/dj normalized density mirror so the separate expect.basic_reductions D2H packet is not needed."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S finite-range+Jx packet layered on HFB1006; fuses the recurring gogny.trace_finite_range_packet and multipole.jx_from_rkak D2H publications while preserving per-expect J_computeValue semantics."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S initial rk/ak bootstrap layered on HFB1007; publishes first-iteration resident rk/ak from CPU-produced QP vectors before the first device Gogny field call while leaving HFB992's device-HFBdiag bridge gate unchanged."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW$",
+      "status": "audit-telemetry",
+      "note": "Default-off constrained-D1S pure local-field shadow layered on the HFB1009 stack and generic HFBTHO_GOGNY_FIELD_SHADOW iteration gate; launches the device local-field kernel for comparison while keeping CPU field arrays authoritative."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW$",
+      "status": "audit-telemetry",
+      "note": "Default-off constrained-D1S central-field correction shadow layered on HFB1012; uploads the exact CPU constraint central-field correction vector, applies it to resident device vn/vp for comparison, and keeps CPU field arrays authoritative."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S local-field owner repair qualifier layered on the HFB1009 no-tau stack and HFB998 owner request; applies the proven central constraint correction to resident device vn/vp and allows field/pack ownership without the rejected HFB998 unsafe override."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S quadrupole central-correction device path layered on HFB1014; for the validated numberCons=1, lambda=2 case, applies the constraint correction from resident mesh coordinates instead of uploading a full correction vector."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR$",
+      "status": "validation-opt-in",
+      "note": "Default-off constrained-D1S finite-range/Jx CSR reduction layered on HFB1015; adds a row-pointer and basis-map cache for the HFB1007 Jx packet so the device reduction scans only the active sparse row instead of the full Jx list."
     },
     {
       "pattern": "^HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE$",

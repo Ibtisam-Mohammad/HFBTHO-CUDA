@@ -1,0 +1,105 @@
+{
+  "id": "phase4f_constrained_density_boundary_audit_20260701",
+  "date_utc": "2026-07-01",
+  "scope": "Constrained D1S density/hfbdiag boundary after the accepted HFB1002 stack and rejected HFB1003/HFB1004 probes.",
+  "decision": "hold-full-density-mirror-until-density-consumer-moves",
+  "accepted_frontier": {
+    "target": "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH",
+    "status": "accepted-validation-opt-in",
+    "energy": -1816.287881,
+    "overall_max_abs_diff_vs_golden": 0.000003,
+    "threshold": 0.000005
+  },
+  "boundary": {
+    "first_host_qp_consumer": "expect(.False.) -> densit()",
+    "current_density_mirror_contract": "HFB995/HFB997 keeps densit_host_mirror_full for constrained D1S because CPU field/expect consumers remain authoritative.",
+    "blocked_shortcut": "Do not convert the constrained HFB995 branch to densit_host_mirror_none or a compact D1S local mirror until a true device-side density consumer or proven compact constrained field owner exists."
+  },
+  "source_evidence": {
+    "hfb995_branch": "hfbtho_solver.f90 keeps constrained_d1s_densit_gpu_bridge_active out of gpu_expect_takeover_active and sets densit_host_mirror_full.",
+    "densit_host_qp_pack": [
+      "hfbtho_solver.f90 densit() packs ompan(J)=RVqpN(I)",
+      "hfbtho_solver.f90 densit() packs ompank(J)=RUqpN(I)",
+      "hfbtho_solver.f90 densit() packs ompan(J)=RVqpP(I)",
+      "hfbtho_solver.f90 densit() packs ompank(J)=RUqpP(I)"
+    ],
+    "hfb997_full_mirror_packet": "hfbtho_densit_gpu.f90 uses densit.full_bulk_with_norm_sums with 22 density columns plus four normalization scalars when constrained_d1s_full_density_mirror_bulk_active is enabled.",
+    "rejected_local_field_owner": "metadata/phase4e_constrained_lagrange_device_metadata_20260701.json records the HFB998 unsafe probe failure with energy 16233.07982 and overall_max_abs_diff_vs_golden 44380.0."
+  },
+  "accepted_hfb1002_audit": {
+    "run_log": "/tmp/hfbtho_hfb1002_result_batch_probe2_20260701/default_gpu_field/run.log",
+    "markers": {
+      "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP": 76,
+      "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH": 38,
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 0,
+      "device_constrained_local_field": 0
+    },
+    "labels": {
+      "hfb1002.lagrange.cnsmat_batch": {
+        "count": 38,
+        "bytes": 14592
+      },
+      "hfb1000.lagrange.cnsmat": {
+        "count": 0,
+        "bytes": 0
+      },
+      "hfb992.constrained_qp_bridge.REqp": {
+        "count": 0,
+        "bytes": 0
+      },
+      "densit.full_bulk_with_norm_sums": {
+        "count": 38,
+        "bytes": 10702016
+      }
+    }
+  },
+  "latest_runtime_probe": {
+    "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1002_result_batch_gpu_build/code/src/hfbtho_gpu --output-root /tmp/hfbtho_phase4f_density_boundary_checker_20260701 --timeout-sec 300 --no-optout --accepted-hfb1002-stack",
+    "result": "pass",
+    "output_root": "/tmp/hfbtho_phase4f_density_boundary_checker_20260701",
+    "energy": -1816.28788,
+    "overall_max_abs_diff_vs_golden": 0.000002,
+    "threshold": 0.000005,
+    "markers": {
+      "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP": 86,
+      "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH": 43,
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 0,
+      "device_constrained_local_field": 0
+    },
+    "labels": {
+      "hfb1002.lagrange.cnsmat_batch": {
+        "count": 43,
+        "bytes": 16512
+      },
+      "hfb1000.lagrange.cnsmat": {
+        "count": 0,
+        "bytes": 0
+      },
+      "hfb992.constrained_qp_bridge.REqp": {
+        "count": 0,
+        "bytes": 0
+      },
+      "densit.full_bulk_with_norm_sums": {
+        "count": 43,
+        "bytes": 12110176
+      }
+    }
+  },
+  "rejected_neighbors": {
+    "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": {
+      "classification": "fail-closed-without-unsafe-override",
+      "marker_count": 0,
+      "device_constrained_local_field_count": 0,
+      "reason": "The direct constrained local-field/pack device-owner path failed parity and must not be used as promotion evidence."
+    },
+    "HFB1003_CONSTRAINED_NOEMIN_ALAMBDA_PACKET": {
+      "decision": "rejected-no-go",
+      "reason": "Physics-clean but worsened the constrained trajectory from 38 to 45 HFB1002-like steps."
+    },
+    "HFB1004_CONSTRAINED_ALAMBDA_PACKET_BATCH": {
+      "decision": "rejected-design-blocked-no-source-change",
+      "reason": "The scalar packet feeds a host ALambda/norm control loop; batching copies is not equivalent to moving that loop."
+    }
+  },
+  "next_target": "Implement and validate a true device-side density consumer or constrained compact density/field owner before trying to remove the full RV/RU host bridge or full density mirror."
+}

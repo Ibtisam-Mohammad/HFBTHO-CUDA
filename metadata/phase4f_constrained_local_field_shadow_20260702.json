@@ -1,0 +1,85 @@
+{
+  "id": "phase4f_constrained_local_field_shadow_20260702",
+  "date_utc": "2026-07-02",
+  "target": "HFB1012 constrained D1S pure local-field shadow",
+  "candidate": "HFB1012 constrained D1S pure local-field shadow",
+  "status": "accepted-diagnostic-default-off",
+  "decision": "keep-default-off-pure-shadow-diagnostic-no-field-owner-promotion",
+  "summary": "HFB1012 layers a default-off constrained D1S local-field shadow on the accepted HFB1009 stack and the generic field-shadow iteration gate. It launches the device local-field path for diagnostics, reports GPU-vs-CPU field differences, and keeps the CPU constrained field arrays authoritative by skipping host field replacement.",
+  "source_contract": {
+    "environment_switch": "HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW",
+    "default": "off",
+    "policy_status": "audit-telemetry",
+    "requires": [
+      "HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP",
+      "HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET",
+      "HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET",
+      "HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR",
+      "HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH",
+      "HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP",
+      "HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK",
+      "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP",
+      "HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE",
+      "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE",
+      "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC",
+      "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE",
+      "HFBTHO_GOGNY_FIELD_SHADOW",
+      "HFBTHO_GOGNY_FIELD_ITER",
+      "HFBTHO_GOGNY_FIELD_ITER_END"
+    ],
+    "forbidden": [
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK",
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE",
+      "device_constrained_local_field"
+    ],
+    "kept_authoritative": [
+      "CPU constrained field arrays",
+      "gogny_large_gpu_field_runtime_active remains false for HFB1012",
+      "HFB998 device_constrained_local_field remains absent",
+      "field_shadow_density_sync_active excludes constrained_d1s_local_field_shadow_active"
+    ]
+  },
+  "validation": {
+    "scratch_gpu_build": {
+      "command": "rm -rf /tmp/hfbtho_hfb1012_gpu_build_20260702_e && rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1012_gpu_build_20260702_e/ && make -C /tmp/hfbtho_hfb1012_gpu_build_20260702_e/code/src hfbtho_gpu USE_GPU=1 -j1",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1012_gpu_build_20260702_e/code/src/hfbtho_gpu"
+    },
+    "scratch_cpu_build": {
+      "command": "rm -rf /tmp/hfbtho_hfb1012_cpu_build_20260702_b && rsync -a --exclude .git --exclude __pycache__ /mnt/i/ai/porting/HFBTHO/hfbtho-gogny-residency-clean/ /tmp/hfbtho_hfb1012_cpu_build_20260702_b/ && make -C /tmp/hfbtho_hfb1012_cpu_build_20260702_b/code/src hfbtho_cpu USE_GPU=0 -j1",
+      "result": "pass",
+      "executable": "/tmp/hfbtho_hfb1012_cpu_build_20260702_b/code/src/hfbtho_cpu"
+    },
+    "runtime_checker": {
+      "command": "PYTHONPATH=tools python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb1012_gpu_build_20260702_e/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb1012_constrained_local_field_shadow_runtime_20260702_h --timeout-sec 300 --no-optout --hfb1012-constrained-local-field-shadow-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb1012_constrained_local_field_shadow_runtime_20260702_h",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "threshold": 0.000005,
+      "audit_ok": {
+        "hfb1009_initial_bootstrap_markers": 2,
+        "finite_jx_markers": 39,
+        "hfb1012_shadow_markers": 4,
+        "field_reports": 22,
+        "hfb998_rejected_markers": 0,
+        "device_constrained_local_field_markers": 0
+      }
+    }
+  },
+  "shadow_observation": {
+    "run_output": "/tmp/hfbtho_hfb1012_constrained_local_field_shadow_runtime_20260702_h/hfb1012_constrained_local_field_shadow_stack/thoout.dat",
+    "iteration": 2,
+    "requested": true,
+    "active": true,
+    "field_runtime": false,
+    "max_d_vn": 57.820405843017696,
+    "max_d_vp": 57.820405843017696,
+    "max_d_vsn": 0.0000000000000035527136788005009,
+    "max_d_vsp": 0.0000000000000035527136788005009,
+    "max_d_vhbn": 0.0,
+    "max_d_vhbp": 0.0,
+    "interpretation": "The device and CPU spin-orbit and pairing-local field components match at roundoff, while the central vn/vp constrained-field gap remains large. The next repair should isolate the constrained central pUr/Lagrange contribution before any HFB998 field takeover."
+  },
+  "next_target": "Use HFB1012 evidence to repair the constrained local-field owner by adding or validating the constrained central pUr/Lagrange contribution on the device path before enabling any HFB998 takeover."
+}

@@ -1,0 +1,85 @@
+{
+  "target": "HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE",
+  "date_utc": "2026-07-01",
+  "classification": "validation-opt-in",
+  "summary": "Default-off constrained-D1S Lagrange field-cache probe layered on HFB999. The accepted path seeds each active block multipole-field matrix once per getLagrange iteration stage and reuses it with resident Kpwi/Kqp/REqp metadata.",
+  "builds": {
+    "cpu_shadow": {
+      "path": "/tmp/hfbtho_hfb1000_field_cache_cpu_build",
+      "command": "make -C code/src -j2",
+      "result": "pass",
+      "wall_seconds": 39.54,
+      "max_rss_kb": 536572
+    },
+    "gpu_shadow": {
+      "path": "/tmp/hfbtho_hfb1000_field_cache_gpu_build",
+      "command": "make -C code/src -j2 gpu",
+      "result": "pass",
+      "wall_seconds": 67.57,
+      "max_rss_kb": 709716,
+      "notes": "Only the existing hfbtho_gpu_kernels.cu unused-variable warnings for field_requested/promoted_requested were emitted."
+    }
+  },
+  "static_validation": {
+    "policy_unittest": {
+      "command": "python3 -m unittest tools.test_gogny_solver_env_policy",
+      "tests": 261,
+      "result": "pass"
+    },
+    "json_policy_parse": {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "result": "pass"
+    },
+    "diff_check": {
+      "command": "git diff --check -- code/src/hfbtho_utilities.f90 code/src/hfbtho_solver.f90 code/src/hfbtho_gpu_bridge.f90 code/src/hfbtho_gpu_kernels.cu tools/gogny_solver_env_policy.json tools/test_gogny_solver_env_policy.py",
+      "result": "pass"
+    }
+  },
+  "runtime_validation": {
+    "script": "tools/check_constrained_gogny_gpu.py",
+    "gpu_exe": "/tmp/hfbtho_hfb1000_field_cache_gpu_build/code/src/hfbtho_gpu",
+    "output_root": "/tmp/hfbtho_hfb1000_field_cache_probe_20260701",
+    "env": {
+      "HFBTHO_GPU_TRANSFER_AUDIT": "1",
+      "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE": "1",
+      "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC": "1",
+      "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE": "1",
+      "HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE": "1",
+      "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP": "1",
+      "HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK": "1",
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": "1",
+      "HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA": "1",
+      "HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE": "1"
+    },
+    "unsafe_hfb998_override_set": false,
+    "result": "pass",
+    "energy": -1816.287881,
+    "overall_max_abs_diff_vs_golden": 3.0e-6,
+    "threshold": 5.0e-6
+  },
+  "residency_audit_counts": {
+    "HFB998_marker": 0,
+    "device_constrained_local_field": 0,
+    "hfb999_lagrange_field": 0,
+    "hfb999_lagrange_cnsmat": 0,
+    "hfb1000_lagrange_field_cache_seed": 24,
+    "hfb1000_lagrange_cnsmat": 1824,
+    "hfb1000_lagrange_eval": 0,
+    "hfb1000_lagrange_kpwi": 0,
+    "densit_full_bulk_with_norm_sums": 38,
+    "hfb992_constrained_qp_bridge_REqp": 76,
+    "gamdel_constrained_brin_tail_after_broyden": 38,
+    "pack_fallback_yes": 40,
+    "pack_fallback_no": 0
+  },
+  "transfer_delta": {
+    "hfb999_lagrange_field_baseline_mib": 9.95575,
+    "hfb1000_lagrange_field_cache_seed_mib": 0.130997,
+    "field_h2d_reduction_mib": 9.824753,
+    "field_h2d_reduction_percent": 98.68
+  },
+  "notes": [
+    "HFB1000 is not a promotion. It reduces transfer within the default-off constrained stack, but the constrained path still preserves the CPU local field loop and GPU pack fallback because HFB998 field/pack ownership is rejected.",
+    "The cache is reset at the first iteration of each iter() stage and keyed by oscillator block index because moments_computeField(lambda, ib, ...) is independent of neutron/proton branch in this one-constraint path."
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "case": "dy152_d1s_n14_q20_data",
+  "objective": "Reduce the remaining constrained D1S expect_fr.rk/ak transfer traffic by publishing device rk/ak from the post-hfbdiag QP vectors while preserving the CPU hfbdiag host contract.",
+  "decision": "accept_guarded_rkak_publish_transfer_reduction_not_publication_promotion",
+  "code_change": {
+    "file": "code/src/hfbtho_solver.f90",
+    "summary": [
+      "A guarded constrained_d1s_rkak_device_publish path reuses the existing rk/ak device builder for plain constrained D1S runs.",
+      "The constrained HFB diagonalization itself remains CPU-owned and the host rk/ak reference is still built.",
+      "After CPU hfbdiag fills the QP vectors, the path uploads RVqp/RUqp/K/fT and builds resident d_rk/d_ak before expect() consumes finite-range traces."
+    ],
+    "guard": [
+      "HFBTHO_RKAK_DEVICE_BUILD enabled",
+      "finite_range",
+      "numberCons > 0",
+      "skyrme == D1S",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "gogny_fields_device_authoritative",
+      "d_rk and d_ak associated",
+      "icanon == 0",
+      "debug_solver < 2",
+      "not temperature",
+      "not WEL/restart",
+      "not blocking",
+      "not projection",
+      "not pairing regularization",
+      "not TMR pairing",
+      "not fitting",
+      "not collective inertia",
+      "not fission fragments",
+      "kindhfb >= 0",
+      "not force_cpu_densit",
+      "not rkak shadow/golden/metadata shadow"
+    ]
+  },
+  "validation": {
+    "gpu_build": {
+      "build_root": "/tmp/hfbtho_constrained_rkak_gpu_build/src",
+      "command": "make -C /tmp/hfbtho_constrained_rkak_gpu_build/src hfbtho_gpu USE_GPU=1 -j1",
+      "wall_sec": 65.72,
+      "maxrss_kb": 694428,
+      "executable_sha256": "70a0363a83064577217f06f6fc4dc3265a1e798a1cfd53be784dd46178ff6064"
+    },
+    "cpu_build": {
+      "build_root": "/tmp/hfbtho_constrained_rkak_cpu_build/src",
+      "command": "make -C /tmp/hfbtho_constrained_rkak_cpu_build/src hfbtho_cpu USE_GPU=0 -j1",
+      "wall_sec": 41.74,
+      "maxrss_kb": 536392,
+      "executable_sha256": "4d8f090c2969423ac3f494315f71df9bede96e4976da67167ed331d0443cc068"
+    },
+    "candidate_repeat": {
+      "output_root": "/tmp/hfbtho_constrained_rkak_publish_repeat_20260701",
+      "repeat_count": 2,
+      "mode": "gpu-large-device-expect-audit",
+      "status": ["ended_without_errors", "ended_without_errors"],
+      "elapsed_sec_values": [22.4, 22.8],
+      "elapsed_sec_median": 22.6,
+      "energy_values": [-1816.287881, -1816.287881],
+      "energy_diff_vs_golden_values": [-1.99999999495e-06, -1.99999999495e-06],
+      "final_observable_diff_vs_golden": 3.000001e-06,
+      "rows_values": [40, 40],
+      "reference_rows": 45,
+      "rows_status": "rows_mismatch:current=40,reference=45",
+      "transfer_h2d_mib_values": [24.881, 24.881],
+      "transfer_d2h_mib_values": [10.532, 10.532],
+      "transfer_total_mib_median": 35.413,
+      "top_transfer_labels": [
+        "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x",
+        "H2D:hfbdiag.RVqp:10.0MiB/76x",
+        "H2D:hfbdiag.RUqp:10.0MiB/76x"
+      ],
+      "recurring_expect_fr_counts": {
+        "expect_fr.rk": 1,
+        "expect_fr.ak": 1
+      },
+      "new_publish_labels": [
+        "H2D:hfbdiag.RVqp:10.0MiB/76x",
+        "H2D:hfbdiag.RUqp:10.0MiB/76x",
+        "H2D:qp.K_struct_pair:0.3MiB/76x",
+        "H2D:hfbdiag.fT:0.3MiB/76x"
+      ],
+      "initial_rkak_seed_labels": [
+        "H2D:gamdel_fallback.rk:1.0MiB/1x",
+        "H2D:gamdel_fallback.ak:1.0MiB/1x",
+        "H2D:expect_fr.rk:1.0MiB/1x",
+        "H2D:expect_fr.ak:1.0MiB/1x"
+      ]
+    },
+    "optout_regression": {
+      "output_root": "/tmp/hfbtho_constrained_rkak_publish_optout_20260701",
+      "env": {"HFBTHO_GOGNY_GPU_CONSTRAINED": "0"},
+      "status": "ended_without_errors",
+      "elapsed_sec": 27.2,
+      "energy": -1816.287881,
+      "energy_diff_vs_golden": -1.99999999495e-06,
+      "rows": 40,
+      "reference_rows": 45,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "device_build_disabled_control": {
+      "output_root": "/tmp/hfbtho_constrained_rkak_publish_buildoff_20260701",
+      "env": {"HFBTHO_RKAK_DEVICE_BUILD": "0"},
+      "status": "ended_without_errors",
+      "elapsed_sec": 23.1,
+      "energy": -1816.287881,
+      "energy_diff_vs_golden": -1.99999999495e-06,
+      "rows": 40,
+      "reference_rows": 45,
+      "transfer_h2d_mib": 82.566,
+      "transfer_d2h_mib": 10.532,
+      "top_transfer_labels": [
+        "H2D:expect_fr.rk:40.1MiB/39x",
+        "H2D:expect_fr.ak:40.1MiB/39x",
+        "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x"
+      ]
+    }
+  },
+  "previous_phase4e_broyden_baseline": {
+    "metadata": "metadata/phase4e_constrained_device_broyden_20260701.json",
+    "candidate_transfer_h2d_mib": 82.566,
+    "candidate_transfer_d2h_mib": 10.532,
+    "candidate_transfer_total_mib": 93.098,
+    "top_transfer_labels": [
+      "H2D:expect_fr.rk:40.1MiB/39x",
+      "H2D:expect_fr.ak:40.1MiB/39x",
+      "D2H:gamdel.constrained_brin_after_broyden:10.3MiB/38x"
+    ]
+  },
+  "previous_phase4e_field_baseline": {
+    "metadata": "metadata/phase4e_dy152_constrained_gpu_field_repeat2.json",
+    "candidate_transfer_h2d_mib": 94.704,
+    "candidate_transfer_d2h_mib": 12.139,
+    "candidate_transfer_total_mib": 106.843
+  },
+  "transfer_delta_vs_constrained_device_broyden": {
+    "h2d_mib": -57.685,
+    "d2h_mib": 0.0,
+    "total_mib": -57.685,
+    "recurring_expect_fr_rk_count": "39 -> 1",
+    "recurring_expect_fr_ak_count": "39 -> 1",
+    "new_top_labels": [
+      "H2D:hfbdiag.RVqp",
+      "H2D:hfbdiag.RUqp"
+    ]
+  },
+  "transfer_delta_vs_phase4e_field": {
+    "h2d_mib": -69.823,
+    "d2h_mib": -1.607,
+    "total_mib": -71.43
+  },
+  "interpretation": [
+    "This is accepted as constrained D1S transfer progress, not as a publication-speed promotion.",
+    "The path replaces repeated full rk/ak matrix uploads with smaller QP-vector uploads and a device-side rk/ak rebuild.",
+    "The CPU hfbdiag and CPU brin contract remain in force; gamdel.constrained_brin_after_broyden is still required.",
+    "One initial gamdel_fallback rk/ak upload and one initial expect_fr rk/ak upload remain before the constrained device publisher has a current authoritative input.",
+    "Runtime is essentially unchanged in this audit slice, so the evidence supports residency/traffic cleanup only."
+  ],
+  "next_targets": [
+    "Reduce or eliminate the constrained CPU hfbdiag brin mirror only after a device-owned hfbdiag input contract exists.",
+    "Investigate whether the initial gamdel_fallback and expect_fr rk/ak seed uploads can be coalesced without perturbing the first constrained iteration.",
+    "Consider a compact constrained QP-to-rkak publisher if the RVqp/RUqp uploads become the next dominant transfer cost."
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "phase4f_constrained_final_no_mixing_brin_d2d_rejection_20260702",
+  "date_utc": "2026-07-02",
+  "candidate": "HFB1010 constrained D1S final no-mixing brout-to-brin D2D",
+  "decision": "rejected-design-blocked-no-source-change-retained",
+  "source_change_retained": false,
+  "reason": "The final constrained no-mixing D2H is not an isolated copy. In the HFB1009 constrained D1S stack, replacing gamdel.brout_no_mixing_fallback with a device-to-device brout-to-brin copy would leave gpu_state_brin_is_ready true. resu() would then satisfy the constrained final hfbdiag pre-sync gate and copy the full brin mirror to host under resu.constrained_brin_before_final_hfbdiag before hfbdiag(it,1). That only moves the D2H boundary to a later label unless the final constrained canonical hfbdiag/reporting path also owns device brin.",
+  "source_evidence": {
+    "gamdel_no_mixing_fallback": "hfbtho_solver.f90 no-mixing final branch copies Main_State%d_brout to host brout with label gamdel.brout_no_mixing_fallback, then assigns brin=brout and marks device brin dirty when constrained D1S is outside validated final-canonical D2D envelopes.",
+    "validated_d2d_envelope": "device_no_mixing_final_canonical_device_brin requires numberCons == 0 and a previously validated final canonical/reporting chain, so the constrained path is intentionally excluded.",
+    "resu_final_sync": "resu() copies Main_State%d_brin to host brin with label resu.constrained_brin_before_final_hfbdiag when HFB993 and HFB992 are enabled, numberCons > 0, d_brin is associated, and gpu_state_brin_is_ready before hfbdiag(it,1).",
+    "hfbdiag_final_gap": "The constrained D1S hfbdiag QP bridge is scoped to icanon == 0, while large_final_canonical_qp_columns and small_final_canonical_qp_columns are constrained by numberCons == 0. The final constrained canonical hfbdiag/reporting owner therefore does not exist yet."
+  },
+  "current_hfb1009_audit": {
+    "metadata": "metadata/phase4f_constrained_initial_rkak_bootstrap_20260702.json",
+    "runtime_log": "/tmp/hfbtho_hfb1009_initial_rkak_bootstrap_runtime_20260702_c/hfb1009_constrained_initial_rkak_bootstrap_stack/run.log",
+    "energy": -1816.287881,
+    "overall_max_abs_diff_vs_golden": 0.000003,
+    "labels": {
+      "gamdel.brout_no_mixing_fallback": {
+        "count": 1,
+        "bytes": 282784
+      },
+      "resu.constrained_brin_before_final_hfbdiag": {
+        "count": 0,
+        "bytes": 0
+      },
+      "densit.ro_dj_kinetic_bulk_with_norm_sums": {
+        "count": 38,
+        "bytes": 1947424
+      }
+    },
+    "interpretation": "The absent resu.constrained_brin_before_final_hfbdiag label is a consequence of the fallback marking brin host-owned/dirty. A standalone final D2D handoff would be expected to re-enable that later full-brin sync."
+  },
+  "forbidden_standalone_target": {
+    "environment_switch": "HFBTHO_HFB1010_CONSTRAINED_FINAL_NO_MIXING_BRIN_D2D",
+    "status": "do-not-add-as-standalone",
+    "required_precondition": "A validated final constrained canonical hfbdiag/reporting device-brin owner that prevents both gamdel.brout_no_mixing_fallback and resu.constrained_brin_before_final_hfbdiag full-mirror D2H without changing rows, energy, final observables, or iteration count."
+  },
+  "next_decision": "Do not spend the next porting target on a standalone constrained final no-mixing D2D label move. Continue with either a true final constrained canonical device-brin owner or the larger constrained density/field owner boundary that dominates current D2H traffic."
+}

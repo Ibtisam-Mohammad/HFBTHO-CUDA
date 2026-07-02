@@ -1,0 +1,54 @@
+{
+  "id": "phase4f_constrained_ro_only_spin_device_rejection_20260702",
+  "date_utc": "2026-07-02",
+  "candidate": "HFB1011 constrained D1S ro-only spin-device density mirror",
+  "decision": "rejected-design-blocked-no-source-change-retained",
+  "source_change_retained": false,
+  "reason": "The constrained D1S density/field boundary cannot be reduced from the accepted ro/dj local no-tau mirror to the ro-only spin-device mirror without a constrained field owner. The CPU constrained local-field loop still consumes dj through the rho-nabla-J spin-orbit terms, while the existing HFB659 ro-only spin-device field capture gate is explicitly limited to numberCons == 0. The only constrained local-field device owner, HFB998, remains fail-closed behind the unsafe override and requires the full density mirror. A standalone HFB1011 density packet would therefore either starve the CPU field loop of dj or silently depend on a rejected unsafe field path.",
+  "source_evidence": {
+    "constrained_density_dispatch": "hfbtho_solver.f90 constrained_d1s_local_density_mirror_active sets densit_host_mirror_d1s_local_no_tau and intentionally keeps CPU constrained field/expect consumers authoritative.",
+    "ro_only_spin_field_gate": "hfbtho_solver.f90 hfb659_field_tur_capture_active requires numberCons == 0, densit_host_mirror_d1s_local_ro_only_spin_device, and the small no-Coulomb D1S envelope; it is not a constrained-field owner.",
+    "cpu_field_loop": "hfbtho_solver.f90 field() forms DJ_0 and DJ_1 from dj(:,1:2), then uses UrhonablaJ contributions in tUr and tUDj before constrained Lagrange terms are applied.",
+    "ro_only_packet_shape": "hfbtho_densit_gpu.f90 d1s_ro_only_spin_device_active copies only ro(:,1:2) plus density sums from a 2_C_INT density packet and does not unpack dj.",
+    "hfb998_device_field_owner": "hfbtho_solver.f90 constrained_d1s_local_field_device_active requires hfb998_constrained_local_field_device_unsafe_ok_is_enabled(), HFB997/HFB996/HFB995/HFB994/HFB993/HFB992, numberCons == 1, and get_densit_host_mirror_mode() == densit_host_mirror_full."
+  },
+  "current_hfb1009_audit": {
+    "metadata": "metadata/phase4f_constrained_initial_rkak_bootstrap_20260702.json",
+    "runtime_log": "/tmp/hfbtho_hfb1009_initial_rkak_bootstrap_runtime_20260702_c/hfb1009_constrained_initial_rkak_bootstrap_stack/run.log",
+    "energy": -1816.287881,
+    "overall_max_abs_diff_vs_golden": 0.000003,
+    "labels": {
+      "densit.ro_dj_kinetic_bulk_with_norm_sums": {
+        "count": 38,
+        "bytes": 1947424
+      },
+      "densit.ro_dj_bulk_with_norm_sums": {
+        "count": 0,
+        "bytes": 0
+      },
+      "densit.full_bulk_with_norm_sums": {
+        "count": 0,
+        "bytes": 0
+      },
+      "expect.basic_reductions": {
+        "count": 0,
+        "bytes": 0
+      },
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": {
+        "count": 0,
+        "bytes": 0
+      },
+      "device_constrained_local_field": {
+        "count": 0,
+        "bytes": 0
+      }
+    },
+    "interpretation": "The remaining repeated density D2H is the true constrained density/field owner boundary. It should not be attacked by removing dj until field() has an accepted constrained device owner or a pure diagnostic shadow that proves the device fields without replacing host fields."
+  },
+  "forbidden_standalone_target": {
+    "environment_switch": "HFBTHO_HFB1011_CONSTRAINED_RO_ONLY_SPIN_DEVICE",
+    "status": "do-not-add-as-standalone",
+    "required_precondition": "A validated constrained local-field owner, or a non-mutating pure field-shadow diagnostic that proves GPU constrained field arrays against the CPU loop while leaving host fields and gogny_last_field_source_label authoritative."
+  },
+  "next_decision": "Do not add a constrained ro-only spin-device density mirror as the next target. Continue with a true constrained local-field owner repair or a pure field-shadow diagnostic that compares HFB998-style GPU fields without enabling rejected HFB998/HFB1008 ownership."
+}

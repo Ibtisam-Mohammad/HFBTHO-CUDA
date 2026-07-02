@@ -708,7 +708,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         gamdel_thermal_body = solver.split("thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature", 1)[1].split(
             "icou2_broyden_device_gamma_active", 1
         )[0]
-        gamdel_broyden_body = solver.split("allow_gogny_gpu_broyden = finite_range .And. gogny_gpu_broyden_is_enabled()", 1)[1].split(
+        gamdel_broyden_body = solver.split("allow_gogny_gpu_broyden = constrained_device_broyden_active .Or. &", 1)[1].split(
             "If(finite_range .And. allow_gogny_gpu_broyden) Then", 1
         )[0]
         gamdel_device_gamma_body = solver.split(
@@ -1168,7 +1168,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If(field_shadow_density_sync_active) Then", solver)
         self.assertIn("Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_ro_persist, ro)", solver)
         self.assertIn("Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_dj_persist, dj)", solver)
-        self.assertIn("If(.Not. block_wel_field_parity_trace) Then", solver)
+        self.assertIn(
+            "If(.Not. (block_wel_field_parity_trace .Or. constrained_d1s_local_field_shadow_active)) Then",
+            solver,
+        )
         self.assertIn("vn = gpu_field_shadow(:, 1)", solver)
         self.assertIn("ro = trace_ro_save", solver)
 
@@ -1502,7 +1505,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("takeover_enabled = .False.", hfbdiag)
         self.assertIn("If(small_icoum4_direct_rkak_metadata .And. (.Not. takeover_enabled)) Then", hfbdiag)
         self.assertIn("cpu_rkak_reference_needed = .False.", hfbdiag)
-        self.assertIn("small_icoum4_direct_rkak_metadata) .And. finite_range", hfbdiag)
+        self.assertIn("small_icoum4_direct_rkak_metadata .Or. &", hfbdiag)
+        self.assertIn("constrained_d1s_hfbdiag_qp_bridge) .And. finite_range", hfbdiag)
 
     def test_hfb879_hfb336_compound_fails_closed_with_cpu_tail_boundary(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2257,16 +2261,1422 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "End Subroutine gpu_state_sync_qp_host_to_device", 1
         )[0]
         self.assertIn("Logical, Intent(In), Optional :: reuse_structure", sync_body)
+        self.assertIn("Logical, Intent(In), Optional :: sync_temperature", sync_body)
         self.assertIn("If (Present(reuse_structure)) keep_structure = reuse_structure", sync_body)
+        self.assertIn("upload_temperature = .True.", sync_body)
+        self.assertIn("If (Present(sync_temperature)) upload_temperature = sync_temperature", sync_body)
         self.assertIn("upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))", sync_body)
         self.assertIn("If (upload_structure) Then", sync_body)
         self.assertIn("thermal_stage_sync = Trim(label_base) == 'thermal_rkak'", sync_body)
         self.assertIn("h_qp_thermal_stage(1:n_uv) = h_RVqp", sync_body)
         self.assertIn("Trim(label_base)//'.RVU_fT'", sync_body)
         self.assertIn("Call gpu_scatter_thermal_qp_stage", sync_body)
+        self.assertIn("If (.Not. thermal_stage_sync .And. upload_temperature) Then", sync_body)
+        self.assertIn("Call gpu_transfer_audit_end(Trim(label_base)//'.fT'", sync_body)
+        self.assertIn("Else If (.Not. thermal_stage_sync .And. (.Not. qp_temperature_zeroed(it))) Then", sync_body)
+        self.assertIn("Call gpu_zero_matrix(c_nqp, 1_C_INT, d_fT)", sync_body)
         self.assertIn("__global__ void k_scatter_thermal_qp_stage", kernels)
         self.assertIn("Subroutine gpu_scatter_thermal_qp_stage", bridge)
         self.assertIn("'thermal_rkak', reuse_structure=.True.", solver)
+
+        hfbdiag_sync = solver.split("thermal_device_ft_active = switch_on_temperature", 1)[1].split(
+            "If (it == 1) Then", 1
+        )[0]
+        self.assertIn(
+            "sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active))",
+            hfbdiag_sync,
+        )
+        self.assertIn(
+            "Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', &",
+            hfbdiag_sync,
+        )
+        self.assertIn("sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))", hfbdiag_sync)
+
+    def test_hfb992_constrained_hfbdiag_qp_bridge_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb992_constrained_hfbdiag_qp_bridge_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE'",
+            utilities,
+        )
+
+        hfbdiag_gate = solver.split(
+            "constrained_d1s_hfbdiag_qp_bridge = hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &",
+            1,
+        )[1].split("If(hfbdiag_gpu_is_enabled()", 1)[0]
+        for guard in (
+            "finite_range",
+            "(numberCons > 0)",
+            "(Trim(skyrme) == 'D1S')",
+            "(icou == 0)",
+            "(.Not. coulomb_gaussian)",
+            "(icanon == 0)",
+            "(.Not. switch_on_temperature)",
+            "(.Not. wel_file_read_attempted)",
+            "(.Not. Any(nkblo_INI /= 0))",
+            "(.Not. projection_like_runtime)",
+            "(.Not. pairing_regularization)",
+            "(use_TMR_pairing == 0)",
+            "(.Not. force_cpu_densit_is_enabled())",
+            "gogny_fields_device_authoritative",
+            "C_Associated(Main_State%d_brin)",
+            "gpu_state_brin_is_ready()",
+            "C_Associated(Main_State%d_rk)",
+            "C_Associated(Main_State%d_ak)",
+            "rkak_device_build_is_enabled()",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, hfbdiag_gate)
+
+        self.assertIn(
+            "((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And.",
+            solver,
+        )
+        self.assertIn(
+            "((n00 <= 12) .Or. large_hfbdiag_enabled_local .Or. constrained_d1s_hfbdiag_qp_bridge)",
+            solver,
+        )
+        self.assertIn(
+            "small_icoum4_direct_rkak_metadata .Or. &\n\t\t         constrained_d1s_hfbdiag_qp_bridge",
+            solver,
+        )
+        self.assertIn(
+            "(.Not. large_device_qp_enabled_local) .And. (.Not. constrained_d1s_hfbdiag_qp_bridge)",
+            solver,
+        )
+        self.assertIn("If(constrained_d1s_hfbdiag_qp_bridge .And. use_device_hfb_build) Then", solver)
+        self.assertIn("qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()", solver)
+        self.assertIn("[HFB992_CONSTRAINED_HFBDIAG_SYNC_GATE]", solver)
+        self.assertIn(
+            "((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &\n\t                  (.Not. qpvec_shadow_enabled)",
+            solver,
+        )
+        self.assertGreaterEqual(
+            solver.count("((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And."),
+            2,
+        )
+        self.assertIn("[HFB992_CONSTRAINED_HFBDIAG_GATE]", solver)
+
+        bridge_body = solver.split(
+            "If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. (kl > 0)",
+            1,
+        )[1].split("If (thermal_device_ft_active)", 1)[0]
+        self.assertIn("gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int)", bridge_body)
+        self.assertIn("gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int)", bridge_body)
+        self.assertIn("gpu_get_matrix_d2h(Int(kl, C_Int)", bridge_body)
+        self.assertIn("'hfb992.constrained_qp_bridge.RVqp'", bridge_body)
+        self.assertIn("'hfb992.constrained_qp_bridge.RUqp'", bridge_body)
+        self.assertIn("'hfb992.constrained_qp_bridge.REqp'", bridge_body)
+        self.assertIn("Call gpu_state_mark_qp_device_published(it, .True.)", bridge_body)
+        self.assertNotIn("gpu_copy_matrix_h2d", bridge_body)
+
+        self.assertIn("'gamdel.constrained_brin_after_broyden'", solver)
+        self.assertIn("gpu_get_matrix_d2h(Int(Size(brin), C_Int)", solver)
+
+    def test_hfb993_constrained_brin_tail_sync_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb993_constrained_brin_tail_sync_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC'",
+            utilities,
+        )
+
+        tail_guard = solver.split(
+            "constrained_brin_tail_sync_active = constrained_device_broyden_active .And. &",
+            1,
+        )[1].split("#endif", 1)[0]
+        for guard in (
+            "hfb993_constrained_brin_tail_sync_is_enabled()",
+            "hfb992_constrained_hfbdiag_qp_bridge_is_enabled()",
+            "hfbdiag_gpu_is_enabled()",
+            "qpvec_device_sync_is_enabled()",
+            "rkak_device_build_is_enabled()",
+            "(debug_solver < 2)",
+            "C_Associated(Main_State%d_brin)",
+            "C_Associated(Main_State%d_rk)",
+            "C_Associated(Main_State%d_ak)",
+            "(.Not. rkak_shadow_all_is_enabled())",
+            "(.Not. rkak_golden_mode_is_enabled())",
+            "(.Not. metadata_rkak_shadow_is_enabled())",
+            "(.Not. qpvec_shadow_is_enabled())",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, tail_guard)
+
+        gamdel_brin_body = solver.rsplit("If(constrained_device_broyden_active) Then", 1)[1].split(
+            "Call gpu_state_mark_brin_ready()", 1
+        )[0]
+        self.assertIn("If(constrained_brin_tail_sync_active) Then", gamdel_brin_body)
+        self.assertIn("gpu_get_vector_segment_d2h(c_offset, c_n_const, Main_State%d_brin", gamdel_brin_body)
+        self.assertIn("'gamdel.constrained_brin_tail_after_broyden'", gamdel_brin_body)
+        self.assertIn("brin(nhhdim4+1:nhhdim4+lambdaMax) = host_constraints(1:lambdaMax)", gamdel_brin_body)
+        self.assertIn("'gamdel.constrained_brin_after_broyden'", gamdel_brin_body)
+        self.assertIn("gpu_get_matrix_d2h(Int(Size(brin), C_Int)", gamdel_brin_body)
+
+        resu_restore = solver.split(
+            "If(hfb993_constrained_brin_tail_sync_is_enabled() .And. &",
+            1,
+        )[1].split("! Get the SOLUTION", 1)[0]
+        self.assertIn("hfb992_constrained_hfbdiag_qp_bridge_is_enabled()", resu_restore)
+        self.assertIn("(numberCons > 0)", resu_restore)
+        self.assertIn("C_Associated(Main_State%d_brin)", resu_restore)
+        self.assertIn("gpu_state_brin_is_ready()", resu_restore)
+        self.assertIn("'resu.constrained_brin_before_final_hfbdiag'", resu_restore)
+        self.assertIn("gpu_get_matrix_d2h(Int(Size(brin), C_Int)", resu_restore)
+
+    def test_hfb994_constrained_lagrange_qp_bridge_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb994_constrained_lagrange_qp_bridge_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE'",
+            utilities,
+        )
+
+        hfbdiag_gate = solver.split(
+            "constrained_d1s_lagrange_qp_bridge = constrained_d1s_hfbdiag_qp_bridge .And. &",
+            1,
+        )[1].split("If(hfb992_constrained_hfbdiag_qp_bridge_is_enabled()", 1)[0]
+        for guard in (
+            "hfb994_constrained_lagrange_qp_bridge_is_enabled()",
+            "hfb993_constrained_brin_tail_sync_is_enabled()",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, hfbdiag_gate)
+
+        hfbdiag_bridge = solver.split(
+            "If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. (kl > 0)",
+            1,
+        )[1].split("If (thermal_device_ft_active)", 1)[0]
+        self.assertNotIn("If(.Not. constrained_d1s_lagrange_qp_bridge) Then", hfbdiag_bridge)
+        self.assertIn("host consumers still require the HFB992 RV/RU mirror", hfbdiag_bridge)
+        self.assertIn("'hfb992.constrained_qp_bridge.RVqp'", hfbdiag_bridge)
+        self.assertIn("'hfb992.constrained_qp_bridge.RUqp'", hfbdiag_bridge)
+        self.assertIn("'hfb992.constrained_qp_bridge.REqp'", hfbdiag_bridge)
+        self.assertIn("'compact_lagrange=', constrained_d1s_lagrange_qp_bridge", hfbdiag_bridge)
+
+        lagrange_guard = solver.split("constrained_lagrange_qp_bridge_requested = &", 1)[1].split(
+            "! proceeding to determine", 1
+        )[0]
+        for guard in (
+            "hfb994_constrained_lagrange_qp_bridge_is_enabled()",
+            "hfb992_constrained_hfbdiag_qp_bridge_is_enabled()",
+            "hfb993_constrained_brin_tail_sync_is_enabled()",
+            "hfbdiag_gpu_is_enabled()",
+            "qpvec_device_sync_is_enabled()",
+            "rkak_device_build_is_enabled()",
+            "gpu_state_density_buffers_ready()",
+            "C_Associated(d_vn_persist)",
+            "finite_range",
+            "(numberCons == 1)",
+            "(multLambda(1) >= 1)",
+            "(Trim(skyrme) == 'D1S')",
+            "(icou == 0)",
+            "(.Not. switch_on_temperature)",
+            "(.Not. neck_constraints)",
+            "(.Not. Any(nkblo_INI /= 0))",
+            "(.Not. projection_like_runtime)",
+            "(.Not. pairing_regularization)",
+            "(use_TMR_pairing == 0)",
+            "(.Not. force_cpu_densit_is_enabled())",
+            "(.Not. rkak_shadow_all_is_enabled())",
+            "(.Not. rkak_golden_mode_is_enabled())",
+            "(.Not. metadata_rkak_shadow_is_enabled())",
+            "(.Not. qpvec_shadow_is_enabled())",
+            "gogny_fields_device_authoritative",
+            "gpu_state_brin_is_ready()",
+            "gpu_state_qp_is_ready(1)",
+            "gpu_state_qp_is_ready(2)",
+            "gpu_state_qp_scalar_metadata_is_ready(1)",
+            "gpu_state_qp_scalar_metadata_is_ready(2)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, lagrange_guard)
+
+        compact_body = solver.split("If(constrained_lagrange_qp_bridge_active) Then", 1)[1].split(
+            "If(constrained_lagrange_qp_bridge_requested .And. (.Not. constrained_lagrange_qp_bridge_active)) Then",
+            1,
+        )[0]
+        self.assertIn("Call moments_computeField(lambda,ib,multMatElems)", compact_body)
+        self.assertIn("Call gpu_constrained_lagrange_correlation_one", compact_body)
+        self.assertIn("cnsmat(1,1,bb)=cnsmat(1,1,bb)+lagrange_block_result", compact_body)
+        self.assertIn("If(.Not. constrained_lagrange_qp_bridge_active) Then", solver)
+        self.assertIn("'hfb994.lagrange_recovery.RVqpN'", solver)
+        self.assertIn("'hfb994.lagrange_recovery.RUqpP'", solver)
+
+        self.assertIn("Subroutine gpu_constrained_lagrange_correlation_one", bridge)
+        self.assertIn("void gpu_constrained_lagrange_correlation_one", kernels)
+        self.assertIn("k_constrained_lagrange_correlation_one<<<blocks, threads>>>", kernels)
+        self.assertIn('"hfb994.lagrange.field"', kernels)
+        self.assertIn('"hfb994.lagrange.eval"', kernels)
+        self.assertIn('"hfb994.lagrange.kpwi"', kernels)
+        self.assertIn('"hfb994.lagrange.cnsmat"', kernels)
+
+    def test_hfb995_constrained_densit_gpu_bridge_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb995_constrained_densit_gpu_bridge_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE'",
+            utilities,
+        )
+
+        densit_guard = solver.split(
+            "constrained_d1s_densit_gpu_bridge_active = hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &",
+            1,
+        )[1].split("densit_gpu_success = .False.", 1)[0]
+        for guard in (
+            "hfb994_constrained_lagrange_qp_bridge_is_enabled()",
+            "hfb993_constrained_brin_tail_sync_is_enabled()",
+            "hfb992_constrained_hfbdiag_qp_bridge_is_enabled()",
+            "hfbdiag_gpu_is_enabled()",
+            "qpvec_device_sync_is_enabled()",
+            "rkak_device_build_is_enabled()",
+            "basis == 1",
+            "(.Not. lpr)",
+            "finite_range",
+            "(n00 > 12)",
+            "densit_gpu_large_is_enabled()",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+            "(Trim(skyrme) == 'D1S')",
+            "(icou == 0)",
+            "(.Not. coulomb_gaussian)",
+            "(.Not. switch_on_temperature)",
+            "(.Not. wel_file_read_attempted)",
+            "(.Not. Any(nkblo_INI /= 0))",
+            "(.Not. projection_like_runtime)",
+            "(.Not. pairing_regularization)",
+            "(use_TMR_pairing == 0)",
+            "(.Not. collective_inertia)",
+            "(.Not. fission_fragments)",
+            "(.Not. force_cpu_densit_is_enabled())",
+            "gogny_fields_device_authoritative",
+            "C_Associated(Main_State%d_brin)",
+            "gpu_state_brin_is_ready()",
+            "C_Associated(Main_State%d_rk)",
+            "C_Associated(Main_State%d_ak)",
+            "gpu_state_rkak_is_ready()",
+            "gpu_state_qp_buffers_ready()",
+            "gpu_state_qp_is_ready(1)",
+            "gpu_state_qp_is_ready(2)",
+            "gpu_state_qp_scalar_metadata_is_ready(1)",
+            "gpu_state_qp_scalar_metadata_is_ready(2)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, densit_guard)
+
+        self.assertIn("constrained_d1s_densit_gpu_bridge_active = .False.", solver)
+        self.assertIn(
+            "constrained_d1s_densit_gpu_bridge_active = constrained_d1s_densit_gpu_bridge_active .And. &",
+            solver,
+        )
+        self.assertNotIn(
+            "gpu_expect_takeover_active = gpu_expect_takeover_active .Or. constrained_d1s_densit_gpu_bridge_active",
+            solver,
+        )
+        mirror_body = solver.split("Else If(constrained_d1s_densit_gpu_bridge_active) Then", 1)[1].split(
+            "Else If(gpu_expect_takeover_active) Then", 1
+        )[0]
+        self.assertIn("HFB-995 only moves the constrained QP-consuming density construction", mirror_body)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_full)", mirror_body)
+        densit_dispatch = solver.split("! PRODUCTION MODE: GPU Densit Only", 1)[0].rsplit("#ifdef USE_GPU", 1)[1]
+        self.assertIn("constrained_d1s_densit_gpu_bridge_active)) .Or. block_wel_device_densit_active", densit_dispatch)
+        self.assertIn("Call compute_densit_gpu(densit_gpu_success)", solver)
+
+    def test_hfb996_constrained_qp_mirror_skip_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb996_constrained_qp_mirror_skip_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP'",
+            utilities,
+        )
+
+        mirror_skip_gate = "constrained_d1s_lagrange_qp_bridge" + solver.split(
+            "constrained_d1s_qp_mirror_skip_bridge = constrained_d1s_lagrange_qp_bridge .And. &",
+            1,
+        )[1].split("If(hfb992_constrained_hfbdiag_qp_bridge_is_enabled()", 1)[0]
+        for guard in (
+            "hfb996_constrained_qp_mirror_skip_is_enabled()",
+            "hfb995_constrained_densit_gpu_bridge_is_enabled()",
+            "constrained_d1s_lagrange_qp_bridge",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, mirror_skip_gate)
+
+        hfbdiag_bridge = solver.split(
+            "If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. (kl > 0)",
+            1,
+        )[1].split("If (thermal_device_ft_active)", 1)[0]
+        self.assertIn("If(constrained_d1s_qp_mirror_skip_bridge) Then", hfbdiag_bridge)
+        skip_branch = hfbdiag_bridge.split("If(constrained_d1s_qp_mirror_skip_bridge) Then", 1)[1].split(
+            "Else", 1
+        )[0]
+        self.assertIn("[HFB996_CONSTRAINED_QP_MIRROR_SKIP]", skip_branch)
+        self.assertIn("HFB994 owns getLagrange and HFB995 owns densit's QP consumer", skip_branch)
+        self.assertNotIn("gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int)", skip_branch)
+        self.assertNotIn("gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int)", skip_branch)
+        self.assertNotIn("'hfb992.constrained_qp_bridge.RVqp'", skip_branch)
+        self.assertNotIn("'hfb992.constrained_qp_bridge.RUqp'", skip_branch)
+
+        fallback_branch = hfbdiag_bridge.split("Else", 1)[1].split(
+            "Call gpu_transfer_audit_begin(audit_t0)\n          Call gpu_get_matrix_d2h(Int(kl, C_Int)",
+            1,
+        )[0]
+        self.assertIn("host consumers still require the HFB992 RV/RU mirror", fallback_branch)
+        self.assertIn("gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int)", fallback_branch)
+        self.assertIn("gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int)", fallback_branch)
+        self.assertIn("'hfb992.constrained_qp_bridge.RVqp'", fallback_branch)
+        self.assertIn("'hfb992.constrained_qp_bridge.RUqp'", fallback_branch)
+
+        reqp_tail = hfbdiag_bridge.split(
+            "Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)",
+            1,
+        )[1].split("Call gpu_state_mark_qp_device_published(it, .True.)", 1)[0]
+        self.assertIn("'hfb992.constrained_qp_bridge.REqp'", reqp_tail)
+
+    def test_hfb997_constrained_full_density_mirror_bulk_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb997_constrained_full_density_mirror_bulk_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK'",
+            utilities,
+        )
+        self.assertNotIn("HFB997_CONSTRAINED_EXPECT_MIRROR_NONE", solver)
+        self.assertNotIn("hfb997_constrained_expect_mirror_none", utilities)
+
+        constrained_bulk_gate = densit.split(
+            "constrained_d1s_full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &",
+            1,
+        )[1].split("full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &", 1)[0]
+        for guard in (
+            "hfb997_constrained_full_density_mirror_bulk_is_enabled()",
+            "finite_range",
+            "(Trim(skyrme) == 'D1S')",
+            "(icou == 0)",
+            "(.Not. coulomb_gaussian)",
+            "(n00 > 12)",
+            "densit_gpu_large_is_enabled()",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+            "(.Not. switch_on_temperature)",
+            "(.Not. wel_file_read_attempted)",
+            "(.Not. Any(nkblo_INI /= 0))",
+            "(.Not. projection_like_runtime)",
+            "(.Not. pairing_regularization)",
+            "(use_TMR_pairing == 0)",
+            "(.Not. DO_FITT)",
+            "(.Not. collective_inertia)",
+            "(.Not. fission_fragments)",
+            "(kindhfb >= 0)",
+            "(.Not. force_cpu_densit_is_enabled())",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, constrained_bulk_gate)
+
+        self.assertIn("constrained_d1s_full_density_mirror_bulk_active = .False.", densit)
+        self.assertGreaterEqual(densit.count("constrained_d1s_full_density_mirror_bulk_active)"), 2)
+        self.assertIn("Call ensure_d1s_ro_dj_bulk_mirror_host_packet(22_ipr*nghl + 4_ipr)", densit)
+        self.assertIn("Call unpack_full_density_mirror_host_packet(nghl, d1s_ro_dj_bulk_mirror_host, density_sums)", densit)
+        self.assertIn("density_mirror_fused_with_sums = .True.", densit)
+        self.assertIn('"densit.full_bulk_with_norm_sums"', reductions)
+
+        hfb995_branch = solver.split("Else If(constrained_d1s_densit_gpu_bridge_active) Then", 1)[1].split(
+            "Else If(gpu_expect_takeover_active) Then", 1
+        )[0]
+        self.assertIn("HFB-995 only moves the constrained QP-consuming density construction", hfb995_branch)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_full)", hfb995_branch)
+
+    def test_hfb998_constrained_local_field_device_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE")
+        }
+        unsafe_policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertEqual(unsafe_policy_statuses, {"unsafe-probe"})
+        self.assertIn("hfb998_constrained_local_field_device_enabled = .False.", utilities)
+        self.assertIn("hfb998_constrained_local_field_device_unsafe_ok_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE'",
+            utilities,
+        )
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK'",
+            utilities,
+        )
+        self.assertIn("constrained_d1s_local_field_device_active = .False.", solver)
+
+        unsafe_field_gate = solver.split(
+            "constrained_d1s_local_field_device_unsafe_active = hfb998_constrained_local_field_device_is_enabled() .And. &",
+            1,
+        )[1].split("constrained_d1s_local_field_device_repaired_active =", 1)[0]
+        for guard in (
+            "hfb998_constrained_local_field_device_unsafe_ok_is_enabled()",
+            "hfb997_constrained_full_density_mirror_bulk_is_enabled()",
+            "hfb996_constrained_qp_mirror_skip_is_enabled()",
+            "hfb995_constrained_densit_gpu_bridge_is_enabled()",
+            "hfb994_constrained_lagrange_qp_bridge_is_enabled()",
+            "hfb993_constrained_brin_tail_sync_is_enabled()",
+            "hfb992_constrained_hfbdiag_qp_bridge_is_enabled()",
+            "hfbdiag_gpu_is_enabled()",
+            "qpvec_device_sync_is_enabled()",
+            "rkak_device_build_is_enabled()",
+            "finite_range",
+            "(n00 > 12)",
+            "densit_gpu_large_is_enabled()",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+            "(Trim(skyrme) == 'D1S')",
+            "(icou == 0)",
+            "(.Not. coulomb_gaussian)",
+            "get_densit_host_mirror_mode() == densit_host_mirror_full",
+            "(.Not. force_cpu_densit_is_enabled())",
+            "(.Not. switch_on_temperature)",
+            "(.Not. wel_file_read_attempted)",
+            "(.Not. Any(nkblo_INI /= 0))",
+            "(.Not. pairing_regularization)",
+            "(use_TMR_pairing == 0)",
+            "(.Not. DO_FITT)",
+            "(iLST == 0)",
+            "(iproj == 0)",
+            "(PNP_is_on <= 0)",
+            "(AMP_is_on <= 0)",
+            "(.Not. collective_inertia)",
+            "(.Not. fission_fragments)",
+            "(kindhfb >= 0)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, unsafe_field_gate)
+        self.assertNotIn("densit_host_mirror_none", unsafe_field_gate)
+
+        repaired_field_gate = solver.split(
+            "constrained_d1s_local_field_device_repaired_active = &",
+            1,
+        )[1].split(
+            "constrained_d1s_local_field_device_active = constrained_d1s_local_field_device_unsafe_active .Or. &",
+            1,
+        )[0]
+        for guard in (
+            "hfb1014_constrained_local_field_owner_repair_is_enabled()",
+            "(.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled())",
+            "hfb1009_constrained_initial_rkak_bootstrap_is_enabled()",
+            "hfb1007_constrained_finite_range_jx_packet_is_enabled()",
+            "hfb1006_constrained_density_kinetic_packet_is_enabled()",
+            "hfb1005_constrained_local_density_mirror_is_enabled()",
+            "hfb1002_constrained_lagrange_result_batch_is_enabled()",
+            "hfb1001_constrained_qp_eval_mirror_skip_is_enabled()",
+            "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+            "(multLambda(1) >= 1)",
+        ):
+            with self.subTest(repaired_guard=guard):
+                self.assertIn(guard, repaired_field_gate)
+        self.assertIn(
+            "constrained_d1s_local_field_device_active = constrained_d1s_local_field_device_unsafe_active .Or. &",
+            solver,
+        )
+
+        self.assertIn(
+            "large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. constrained_d1s_local_field_device_active",
+            solver,
+        )
+        self.assertIn("gogny_last_field_source_label = 'device_constrained_local_field'", solver)
+        self.assertIn("[HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE]", solver)
+
+        unsafe_pack_gate = solver.split(
+            "constrained_local_field_device_pack_unsafe_active = hfb998_constrained_local_field_device_is_enabled() .And. &",
+            1,
+        )[1].split("constrained_local_field_device_pack_repaired_active =", 1)[0]
+        for guard in (
+            "hfb998_constrained_local_field_device_unsafe_ok_is_enabled()",
+            "hfb997_constrained_full_density_mirror_bulk_is_enabled()",
+            "hfb996_constrained_qp_mirror_skip_is_enabled()",
+            "hfb995_constrained_densit_gpu_bridge_is_enabled()",
+            "hfb994_constrained_lagrange_qp_bridge_is_enabled()",
+            "hfb993_constrained_brin_tail_sync_is_enabled()",
+            "hfb992_constrained_hfbdiag_qp_bridge_is_enabled()",
+            "brpack_gpu_large_enabled",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+            "get_densit_host_mirror_mode() == densit_host_mirror_full",
+            "gogny_large_gpu_field_runtime_is_active()",
+            "gpu_state_density_buffers_ready()",
+            "C_Associated(d_vn_persist)",
+            "Trim(gogny_last_field_source_label) == 'device_constrained_local_field'",
+        ):
+            with self.subTest(pack_guard=guard):
+                self.assertIn(guard, unsafe_pack_gate)
+        self.assertNotIn("densit_host_mirror_none", unsafe_pack_gate)
+
+        repaired_pack_gate = solver.split(
+            "constrained_local_field_device_pack_repaired_active = &",
+            1,
+        )[1].split(
+            "constrained_local_field_device_pack_active = constrained_local_field_device_pack_unsafe_active .Or. &",
+            1,
+        )[0]
+        for guard in (
+            "hfb1014_constrained_local_field_owner_repair_is_enabled()",
+            "(.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled())",
+            "hfb1009_constrained_initial_rkak_bootstrap_is_enabled()",
+            "hfb1007_constrained_finite_range_jx_packet_is_enabled()",
+            "hfb1006_constrained_density_kinetic_packet_is_enabled()",
+            "hfb1005_constrained_local_density_mirror_is_enabled()",
+            "hfb1002_constrained_lagrange_result_batch_is_enabled()",
+            "hfb1001_constrained_qp_eval_mirror_skip_is_enabled()",
+            "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau",
+            "gogny_large_gpu_field_runtime_is_active()",
+            "Trim(gogny_last_field_source_label) == 'device_constrained_local_field'",
+        ):
+            with self.subTest(repaired_pack_guard=guard):
+                self.assertIn(guard, repaired_pack_gate)
+        self.assertIn(
+            "constrained_local_field_device_pack_active = constrained_local_field_device_pack_unsafe_active .Or. &",
+            solver,
+        )
+        self.assertIn("allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .Or. constrained_local_field_device_pack_active", solver)
+        self.assertIn("((numberCons > 0) .And. (.Not. constrained_local_field_device_pack_active))", solver)
+
+    def test_constrained_density_boundary_stays_full_mirror_until_qp_consumer_moves(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+
+        hfb995_branch = solver.split("Else If(constrained_d1s_densit_gpu_bridge_active) Then", 1)[1].split(
+            "Else If(gpu_expect_takeover_active) Then", 1
+        )[0]
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_full)", hfb995_branch)
+        self.assertNotIn("densit_host_mirror_none", hfb995_branch)
+        self.assertNotIn(
+            "gpu_expect_takeover_active = gpu_expect_takeover_active .Or. constrained_d1s_densit_gpu_bridge_active",
+            solver,
+        )
+
+        self.assertIn("ompan(J)=RVqpN(I)", solver)
+        self.assertIn("ompank(J)=RUqpN(I)", solver)
+        self.assertIn("ompan(J)=RVqpP(I)", solver)
+        self.assertIn("ompank(J)=RUqpP(I)", solver)
+        self.assertIn("constrained_d1s_full_density_mirror_bulk_active", densit)
+        self.assertIn("Call ensure_d1s_ro_dj_bulk_mirror_host_packet(22_ipr*nghl + 4_ipr)", densit)
+        self.assertIn("Call unpack_full_density_mirror_host_packet(nghl, d1s_ro_dj_bulk_mirror_host, density_sums)", densit)
+
+    def test_hfb999_constrained_lagrange_device_metadata_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb999_constrained_lagrange_device_metadata_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA'",
+            utilities,
+        )
+        self.assertIn("constrained_lagrange_device_metadata_active = .False.", solver)
+
+        metadata_gate = solver.split(
+            "constrained_lagrange_device_metadata_active = constrained_lagrange_qp_bridge_active .And. &",
+            1,
+        )[1].split("#endif", 1)[0]
+        for guard in (
+            "hfb999_constrained_lagrange_device_metadata_is_enabled()",
+            "hfb997_constrained_full_density_mirror_bulk_is_enabled()",
+            "hfb996_constrained_qp_mirror_skip_is_enabled()",
+            "hfb995_constrained_densit_gpu_bridge_is_enabled()",
+            "C_Associated(d_KpwiN_persist)",
+            "C_Associated(d_KpwiP_persist)",
+            "C_Associated(d_KqpN_persist)",
+            "C_Associated(d_KqpP_persist)",
+            "C_Associated(d_qp_evalN_persist)",
+            "C_Associated(d_qp_evalP_persist)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, metadata_gate)
+
+        self.assertIn("gpu_constrained_lagrange_correlation_one_device_metadata", solver)
+        self.assertIn("d_KqpN_persist, d_qp_evalN_persist, d_KpwiN_persist", solver)
+        self.assertIn("d_KqpP_persist, d_qp_evalP_persist, d_KpwiP_persist", solver)
+        self.assertIn("Subroutine gpu_constrained_lagrange_correlation_one_device_metadata", bridge)
+        self.assertIn("k_constrained_lagrange_correlation_one_device_metadata<<<blocks, threads>>>", kernels)
+        self.assertIn('"hfb999.lagrange.field"', kernels)
+        self.assertIn('"hfb999.lagrange.cnsmat"', kernels)
+        self.assertNotIn('"hfb999.lagrange.eval"', kernels)
+        self.assertNotIn('"hfb999.lagrange.kpwi"', kernels)
+
+    def test_hfb1000_constrained_lagrange_field_cache_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1000_constrained_lagrange_field_cache_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE'",
+            utilities,
+        )
+        self.assertIn("constrained_lagrange_field_cache_active = .False.", solver)
+
+        field_cache_gate = solver.split(
+            "constrained_lagrange_field_cache_active = constrained_lagrange_device_metadata_active .And. &",
+            1,
+        )[1].split("#endif", 1)[0]
+        self.assertIn("hfb1000_constrained_lagrange_field_cache_is_enabled()", field_cache_gate)
+        self.assertIn("If(constrained_lagrange_field_cache_active .And. (ite == mini)) Then", field_cache_gate)
+        self.assertIn("Call gpu_constrained_lagrange_field_cache_reset()", field_cache_gate)
+
+        self.assertIn("gpu_constrained_lagrange_correlation_one_cached_field_metadata", solver)
+        self.assertIn("Int(ib - 1, C_Int)", solver)
+        self.assertIn("d_KqpN_persist, d_qp_evalN_persist", solver)
+        self.assertIn("d_KqpP_persist, d_qp_evalP_persist", solver)
+        self.assertIn("Subroutine gpu_constrained_lagrange_field_cache_reset", bridge)
+        self.assertIn("Subroutine gpu_constrained_lagrange_correlation_one_cached_field_metadata", bridge)
+        self.assertIn("gpu_constrained_lagrange_field_cache_reset", kernels)
+        self.assertIn("ensure_lagrange_field_cache_slot(field_slot, nd, h_field)", kernels)
+        self.assertIn("k_constrained_lagrange_correlation_one_device_metadata<<<blocks, threads>>>", kernels)
+        self.assertIn('"hfb1000.lagrange.field_cache_seed"', kernels)
+        self.assertIn('"hfb1000.lagrange.cnsmat"', kernels)
+        self.assertNotIn('"hfb1000.lagrange.eval"', kernels)
+        self.assertNotIn('"hfb1000.lagrange.kpwi"', kernels)
+
+    def test_hfb1001_constrained_qp_eval_mirror_skip_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1001_constrained_qp_eval_mirror_skip_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP'",
+            utilities,
+        )
+        self.assertIn("constrained_d1s_qp_eval_mirror_skip_bridge = .False.", solver)
+
+        skip_gate = solver.split(
+            "constrained_d1s_qp_eval_mirror_skip_bridge = constrained_d1s_qp_mirror_skip_bridge .And. &",
+            1,
+        )[1].split("If(hfb992_constrained_hfbdiag_qp_bridge_is_enabled()", 1)[0]
+        for guard in (
+            "hfb1001_constrained_qp_eval_mirror_skip_is_enabled()",
+            "hfb1000_constrained_lagrange_field_cache_is_enabled()",
+            "hfb999_constrained_lagrange_device_metadata_is_enabled()",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, skip_gate)
+
+        skip_body = solver.split("If(constrained_d1s_qp_eval_mirror_skip_bridge) Then", 1)[1].split(
+            "Call gpu_state_mark_qp_device_published(it, .True.)",
+            1,
+        )[0]
+        self.assertIn("[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP]", skip_body)
+        self.assertIn("Else", skip_body)
+        self.assertIn("Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)", skip_body)
+        self.assertIn("'hfb992.constrained_qp_bridge.REqp'", skip_body)
+        self.assertLess(
+            skip_body.index("[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP]"),
+            skip_body.index("Else"),
+        )
+        self.assertLess(
+            skip_body.index("Else"),
+            skip_body.index("Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)"),
+        )
+
+    def test_hfb1002_constrained_lagrange_result_batch_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1002_constrained_lagrange_result_batch_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH'",
+            utilities,
+        )
+        self.assertIn("constrained_lagrange_result_batch_active = .False.", solver)
+
+        batch_gate = solver.split(
+            "constrained_lagrange_result_batch_active = constrained_lagrange_field_cache_active .And. &",
+            1,
+        )[1].split("If(constrained_lagrange_field_cache_active .And. (ite == mini)) Then", 1)[0]
+        self.assertIn("hfb1002_constrained_lagrange_result_batch_is_enabled()", batch_gate)
+
+        batch_body = solver.split("If(constrained_lagrange_result_batch_active) Then", 1)[1].split(
+            "Else If(constrained_lagrange_field_cache_active) Then",
+            1,
+        )[0]
+        self.assertIn("Call gpu_constrained_lagrange_result_batch_reset", batch_body)
+        self.assertIn("gpu_lagrange_cached_field_batch_result", batch_body)
+        self.assertIn("Int(lagrange_result_slot, C_Int)", batch_body)
+        self.assertIn("d_KqpN_persist, d_qp_evalN_persist, d_KpwiN_persist", batch_body)
+        self.assertIn("d_KqpP_persist, d_qp_evalP_persist, d_KpwiP_persist", batch_body)
+
+        result_publish = solver.split("Call gpu_constrained_lagrange_result_batch_d2h", 1)[1].split(
+            "End If",
+            1,
+        )[0]
+        self.assertIn("lagrange_block_results", result_publish)
+        self.assertIn("cnsmat(1,1,bb) = cnsmat(1,1,bb) +", result_publish)
+        self.assertIn("[HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH]", solver)
+
+        self.assertIn("Subroutine gpu_constrained_lagrange_result_batch_reset", bridge)
+        self.assertIn("Subroutine gpu_lagrange_cached_field_batch_result", bridge)
+        self.assertIn('Bind(C, Name="gpu_constrained_lagrange_correlation_one_cached_field_metadata_batch_result")', bridge)
+        self.assertIn("Subroutine gpu_constrained_lagrange_result_batch_d2h", bridge)
+        self.assertIn("ensure_lagrange_result_batch_cache", kernels)
+        self.assertIn("void gpu_constrained_lagrange_correlation_one_cached_field_metadata_batch_result", kernels)
+        self.assertIn("d_lagrange_result_batch_cached + result_slot", kernels)
+        self.assertIn('"hfb1002.lagrange.cnsmat_batch"', kernels)
+        self.assertIn('"hfb1000.lagrange.cnsmat"', kernels)
+
+    def test_hfb1005_constrained_local_density_mirror_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1005_constrained_local_density_mirror_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR'",
+            utilities,
+        )
+
+        mirror_gate = solver.split(
+            "constrained_d1s_local_density_mirror_active = constrained_d1s_densit_gpu_bridge_active .And. &",
+            1,
+        )[1].split("densit_gpu_success = .False.", 1)[0]
+        for guard in (
+            "hfb1005_constrained_local_density_mirror_is_enabled()",
+            "hfb996_constrained_qp_mirror_skip_is_enabled()",
+            "hfb997_constrained_full_density_mirror_bulk_is_enabled()",
+            "hfb1002_constrained_lagrange_result_batch_is_enabled()",
+            "hfb563_d1s_ro_dj_bulk_mirror_is_enabled()",
+            "Abs(Ctau(0)) <= 1.0e-12_pr",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, mirror_gate)
+
+        no_tau_gate = solver.split(
+            "d1s_nocoul_no_tau_kinetic_active = d1s_nocoul_local_density_mirror_active .Or. &",
+            1,
+        )[1].split("force_family_ro_dj_density_active =", 1)[0]
+        self.assertIn("constrained_d1s_local_density_mirror_active", no_tau_gate)
+
+        dispatch = solver.split("Else If(constrained_d1s_local_density_mirror_active) Then", 1)[1].split(
+            "Else If(constrained_d1s_densit_gpu_bridge_active) Then",
+            1,
+        )[0]
+        self.assertIn("densit_host_mirror_d1s_local_no_tau", dispatch)
+        self.assertIn("CPU field/expect consumers authoritative", dispatch)
+        self.assertIn("[HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR]", solver)
+        self.assertNotIn(
+            "gpu_expect_takeover_active = gpu_expect_takeover_active .Or. constrained_d1s_local_density_mirror_active",
+            solver,
+        )
+        self.assertIn('"densit.ro_dj_bulk_with_norm_sums"', reductions)
+        self.assertIn('"densit.full_bulk_with_norm_sums"', reductions)
+
+    def test_hfb1006_constrained_density_kinetic_packet_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1006_constrained_density_kinetic_packet_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET'",
+            utilities,
+        )
+
+        self.assertIn("__global__ void k_sum_normalize_pack_density_mirror_local_oneblock_exact_with_kinetic", reductions)
+        self.assertIn("void gpu_sum_normalize_pack_density_mirror_with_kinetic", reductions)
+        self.assertIn('"densit.ro_dj_kinetic_bulk_with_norm_sums"', reductions)
+        self.assertIn("Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic", bridge)
+        self.assertIn("int gpu_sum_normalize_pack_density_mirror_with_kinetic(void){ return 0; }", stub)
+
+        kinetic_gate = densit.split(
+            "constrained_density_kinetic_packet_active = d1s_ro_dj_bulk_mirror_active .And. &",
+            1,
+        )[1].split("constrained_d1s_full_density_mirror_bulk_active =", 1)[0]
+        for guard in (
+            "host_mirror_mode == densit_host_mirror_d1s_local_no_tau",
+            "hfb1006_constrained_density_kinetic_packet_is_enabled()",
+            "hfb1005_constrained_local_density_mirror_is_enabled()",
+            "numberCons == 1",
+            "nghl <= 4096",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, kinetic_gate)
+
+        self.assertIn("compact_density_kinetic_packet_pending", densit)
+        self.assertIn("densit_gpu_compact_kinetic_pending", densit)
+        self.assertIn("consume_densit_gpu_compact_kinetic", densit)
+        self.assertIn("Call gpu_state_seed_mesh_arrays_from_gauss", densit)
+        self.assertIn("Call ensure_d1s_ro_dj_bulk_mirror_host_packet(4_ipr*nghl + 6_ipr)", densit)
+        self.assertIn("Call gpu_sum_normalize_pack_density_mirror_with_kinetic", densit)
+        self.assertIn("d1s_ro_dj_bulk_mirror_host(4*nghl+5:4*nghl+6)", densit)
+        self.assertIn("[HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET]", densit)
+
+        self.assertIn("densit_gpu_compact_kinetic_pending", solver)
+        self.assertIn("consume_densit_gpu_compact_kinetic", solver)
+        self.assertIn("If(densit_gpu_compact_kinetic_pending()) Then", solver)
+        self.assertIn("EKIN_N = compact_density_kinetic_gpu(1)", solver)
+        self.assertIn("EKIN_P = compact_density_kinetic_gpu(2)", solver)
+        self.assertIn("Call gpu_expect_basic_reductions", solver)
+
+    def test_hfb1007_constrained_finite_range_jx_packet_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1007_constrained_finite_range_jx_packet_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET'",
+            utilities,
+        )
+
+        self.assertIn("void gpu_launch_gogny_finite_range_jx_traces", reductions)
+        self.assertIn("k_gogny_finite_range_trace_packet<<<", reductions)
+        self.assertIn("k_jx_from_rkak_reduce_all<<<", reductions)
+        self.assertIn('"gogny.trace_finite_range_jx_packet"', reductions)
+        self.assertIn("Subroutine gpu_launch_gogny_finite_range_jx_traces", bridge)
+        self.assertIn("int gpu_launch_gogny_finite_range_jx_traces(void){ return 0; }", stub)
+
+        self.assertIn("constrained_device_jx_packet_reset", multipole)
+        self.assertIn("constrained_device_jx_packet_capture", multipole)
+        self.assertIn("If(constrained_device_jx_packet_ready) Then", multipole)
+
+        gate = solver.split(
+            "constrained_finite_range_jx_packet_active = hfb1007_constrained_finite_range_jx_packet_is_enabled() .And. &",
+            1,
+        )[1].split("densit_gpu_success = .False.", 1)[0]
+        for guard in (
+            "hfb1005_constrained_local_density_mirror_is_enabled()",
+            "hfb1006_constrained_density_kinetic_packet_is_enabled()",
+            "hfb1002_constrained_lagrange_result_batch_is_enabled()",
+            "average_J",
+            "gogny_fields_device_authoritative",
+            "gpu_state_rkak_is_ready()",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, gate)
+
+        self.assertIn("Call constrained_device_jx_packet_reset()", solver)
+        self.assertIn("Call gpu_launch_gogny_finite_range_jx_traces", solver)
+        self.assertIn("Call constrained_device_jx_packet_capture", solver)
+        self.assertIn("[HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET]", solver)
+        self.assertIn("Call gpu_launch_gogny_finite_range_traces", solver)
+
+    def test_hfb1009_constrained_initial_rkak_bootstrap_is_default_off_and_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP")
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1009_constrained_initial_rkak_bootstrap_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP'",
+            utilities,
+        )
+        self.assertIn("hfb1009_constrained_initial_rkak_bootstrap_is_enabled", solver)
+
+        hfb992_gate = solver.split(
+            "constrained_d1s_hfbdiag_qp_bridge = hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &",
+            1,
+        )[1].split("constrained_d1s_lagrange_qp_bridge =", 1)[0]
+        self.assertIn("gogny_fields_device_authoritative", hfb992_gate)
+        self.assertNotIn("hfb1009_constrained_initial_rkak_bootstrap_is_enabled()", hfb992_gate)
+
+        bootstrap_gate = solver.split(
+            "constrained_d1s_initial_rkak_bootstrap = hfb1009_constrained_initial_rkak_bootstrap_is_enabled() .And. &",
+            1,
+        )[1].split("rkak_device_build_enabled_local =", 1)[0]
+        for guard in (
+            "rkak_device_build_is_enabled()",
+            "numberCons > 0",
+            "Trim(skyrme) == 'D1S'",
+            ".Not. gogny_fields_device_authoritative",
+            "C_Associated(Main_State%d_rk)",
+            "C_Associated(Main_State%d_ak)",
+            ".Not. qpvec_shadow_is_enabled()",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, bootstrap_gate)
+        self.assertNotIn("gpu_state_rkak_is_ready()", bootstrap_gate)
+
+        build_gate = solver.split(
+            "If ((use_device_hfb_build .Or. constrained_d1s_rkak_device_publish .Or. &",
+            1,
+        )[1].split("thermal_device_ft_active =", 1)[0]
+        self.assertIn("constrained_d1s_initial_rkak_bootstrap", build_gate)
+        self.assertIn("[HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP]", solver)
+        jx_auto_gate = multipole.split(
+            "If(gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &",
+            1,
+        )[1].split("If(switch_on_temperature .And. finite_range", 1)[0]
+        for guard in (
+            "Trim(skyrme) == 'D1S'",
+            ".Not. coulomb_gaussian",
+            "icou == 0",
+            "numberCons > 0",
+        ):
+            with self.subTest(jx_auto_guard=guard):
+                self.assertIn(guard, jx_auto_gate)
+        self.assertIn("--hfb1009-constrained-initial-rkak-bootstrap-stack", checker)
+        self.assertIn('"gamdel_fallback.rk"', checker)
+        self.assertIn('"gamdel_fallback.ak"', checker)
+
+    def test_hfb1012_constrained_local_field_shadow_is_pure_audit_path(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW")
+        }
+
+        self.assertEqual(policy_statuses, {"audit-telemetry"})
+        self.assertIn("hfb1012_constrained_local_field_shadow_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW'",
+            utilities,
+        )
+        self.assertIn("hfb1012_constrained_local_field_shadow_requested = .False.", solver)
+        self.assertIn(
+            "Call Get_Environment_Variable('HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW'",
+            solver,
+        )
+        self.assertIn(
+            "constrained_d1s_local_field_shadow_active = hfb1012_constrained_local_field_shadow_requested .And. &",
+            solver,
+        )
+        self.assertIn("constrained_d1s_local_field_shadow_active = .False.", solver)
+
+        shadow_gate = solver.split(
+            "constrained_d1s_local_field_shadow_active = hfb1012_constrained_local_field_shadow_requested .And. &",
+            1,
+        )[1].split("hfb670_small_nocoul_residual_tail_now", 1)[0]
+        for guard in (
+            "gogny_large_gpu_field_shadow_in_range(iiter)",
+            "(.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled())",
+            "hfb1009_constrained_initial_rkak_bootstrap_is_enabled()",
+            "hfb1007_constrained_finite_range_jx_packet_is_enabled()",
+            "hfb1006_constrained_density_kinetic_packet_is_enabled()",
+            "hfb1005_constrained_local_density_mirror_is_enabled()",
+            "hfb1002_constrained_lagrange_result_batch_is_enabled()",
+            "hfb1001_constrained_qp_eval_mirror_skip_is_enabled()",
+            "hfb997_constrained_full_density_mirror_bulk_is_enabled()",
+            "hfb992_constrained_hfbdiag_qp_bridge_is_enabled()",
+            "(n00 > 12)",
+            "densit_gpu_large_is_enabled()",
+            "(Trim(skyrme) == 'D1S')",
+            "(icou == 0)",
+            "(.Not. coulomb_gaussian)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, shadow_gate)
+        self.assertNotIn("device_constrained_local_field", shadow_gate)
+
+        self.assertIn(
+            "large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. constrained_d1s_local_field_shadow_active",
+            solver,
+        )
+        self.assertIn(
+            "do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. constrained_d1s_local_field_shadow_active",
+            solver,
+        )
+        self.assertIn(
+            "(.Not. constrained_d1s_local_field_shadow_active)",
+            solver,
+        )
+        self.assertIn(
+            "If(.Not. (block_wel_field_parity_trace .Or. constrained_d1s_local_field_shadow_active)) Then",
+            solver,
+        )
+        self.assertIn("[HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW]", solver)
+        self.assertIn("source=constrained_d1s_device_field_shadow_cpu_field_authoritative", solver)
+
+        self.assertIn("--hfb1012-constrained-local-field-shadow-stack", checker)
+        self.assertIn("HFB1012_ENV_KEY", checker)
+        self.assertIn('"HFBTHO_GOGNY_FIELD_SHADOW"', checker)
+        self.assertIn("validate_hfb1012_audit", checker)
+        self.assertIn("device_constrained_local_field", checker)
+
+    def test_hfb1013_constrained_central_field_correction_shadow_is_pure_audit_path(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW"
+            )
+        }
+
+        self.assertEqual(policy_statuses, {"audit-telemetry"})
+        self.assertIn(
+            "hfb1013_constrained_central_field_correction_shadow_enabled = .False.",
+            utilities,
+        )
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW'",
+            utilities,
+        )
+        self.assertIn(
+            "Call Get_Environment_Variable('HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW'",
+            solver,
+        )
+        self.assertIn(
+            "constrained_d1s_central_field_correction_shadow_active = &",
+            solver,
+        )
+        correction_gate = solver.split(
+            "constrained_d1s_central_field_correction_shadow_active = &",
+            1,
+        )[1].split("If(gogny_large_gpu_field_shadow_in_range(iiter)) Then", 1)[0]
+        for guard in (
+            "hfb1013_constrained_central_field_correction_shadow_requested",
+            "constrained_d1s_local_field_shadow_active",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+            "(multLambda(1) >= 1)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, correction_gate)
+
+        self.assertIn("Call moments_valueMesh(z, rrr, Qval)", solver)
+        self.assertIn("constrained_central_field_correction(ihli) - multLag(lambda) * Qval(lambda)", solver)
+        self.assertIn("Call gpu_state_apply_constrained_central_field_correction", solver)
+        self.assertIn("[HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW]", solver)
+        self.assertIn("'field_runtime=', .False.", solver)
+        self.assertIn("source=cpu_constraint_central_correction_applied_to_shadow_device_fields", solver)
+        self.assertIn(
+            "If(.Not. (block_wel_field_parity_trace .Or. constrained_d1s_local_field_shadow_active)) Then",
+            solver,
+        )
+
+        self.assertIn("gpu_apply_constrained_central_field_correction", bridge)
+        self.assertIn("gpu_state_apply_constrained_central_field_correction", gpu_state)
+        self.assertIn("field.constrained_central_correction_shadow", gpu_state)
+        self.assertIn("k_apply_constrained_central_field_correction", kernels)
+        self.assertIn("d_vn[idx] = __dadd_rn(d_vn[idx], correction)", kernels)
+        self.assertIn("d_vp[idx] = __dadd_rn(d_vp[idx], correction)", kernels)
+        self.assertIn("gpu_apply_constrained_central_field_correction", stub)
+
+        self.assertIn("--hfb1013-constrained-central-field-correction-shadow-stack", checker)
+        self.assertIn("HFB1013_ENV_KEY", checker)
+        self.assertIn("validate_hfb1013_audit", checker)
+        self.assertIn("central_max > 5.0e-8", checker)
+
+    def test_hfb1014_constrained_local_field_owner_repair_is_guarded_owner_path(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR"
+            )
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1014_constrained_local_field_owner_repair_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR'",
+            utilities,
+        )
+        self.assertIn("hfb1014_constrained_local_field_owner_repair_is_enabled", solver)
+        self.assertIn("constrained_d1s_local_field_device_repaired_active = &", solver)
+        self.assertIn("constrained_local_field_device_pack_repaired_active = &", solver)
+        self.assertIn("constrained_d1s_central_field_correction_apply_active = &", solver)
+        self.assertIn("constrained_d1s_local_field_device_repaired_active", solver)
+        self.assertIn("[HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR]", solver)
+        self.assertIn("'field_runtime=', .True.", solver)
+        self.assertIn("source=constrained_central_correction_device_field_owner", solver)
+        self.assertIn("gogny_large_gpu_field_runtime_is_active", gogny)
+        self.assertIn("(.Not. gogny_large_gpu_field_runtime_is_active())", gogny)
+
+        repaired_field_gate = solver.split(
+            "constrained_d1s_local_field_device_repaired_active = &",
+            1,
+        )[1].split(
+            "constrained_d1s_local_field_device_active = constrained_d1s_local_field_device_unsafe_active .Or. &",
+            1,
+        )[0]
+        for guard in (
+            "hfb998_constrained_local_field_device_is_enabled()",
+            "hfb1014_constrained_local_field_owner_repair_is_enabled()",
+            "(.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled())",
+            "hfb1009_constrained_initial_rkak_bootstrap_is_enabled()",
+            "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau",
+            "(numberCons == 1)",
+            "(multLambda(1) >= 1)",
+            "C_Associated(d_vn_persist)",
+        ):
+            with self.subTest(field_guard=guard):
+                self.assertIn(guard, repaired_field_gate)
+
+        repaired_pack_gate = solver.split(
+            "constrained_local_field_device_pack_repaired_active = &",
+            1,
+        )[1].split(
+            "constrained_local_field_device_pack_active = constrained_local_field_device_pack_unsafe_active .Or. &",
+            1,
+        )[0]
+        for guard in (
+            "hfb1014_constrained_local_field_owner_repair_is_enabled()",
+            "(.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled())",
+            "hfb1009_constrained_initial_rkak_bootstrap_is_enabled()",
+            "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau",
+            "gogny_large_gpu_field_runtime_is_active()",
+            "Trim(gogny_last_field_source_label) == 'device_constrained_local_field'",
+        ):
+            with self.subTest(pack_guard=guard):
+                self.assertIn(guard, repaired_pack_gate)
+
+        hfb1014_env = checker.split(
+            "def hfb1014_constrained_local_field_owner_repair_env() -> dict[str, str]:",
+            1,
+        )[1].split("\n\ndef ", 1)[0]
+        self.assertIn("env = hfb1009_constrained_initial_rkak_bootstrap_env()", hfb1014_env)
+        self.assertIn('env[HFB1014_ENV_KEY] = "1"', hfb1014_env)
+        self.assertNotIn("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK", hfb1014_env)
+        self.assertNotIn("HFBTHO_GOGNY_FIELD_SHADOW", hfb1014_env)
+        self.assertIn("--hfb1014-constrained-local-field-owner-repair-stack", checker)
+        self.assertIn("validate_hfb1014_audit", checker)
+        self.assertIn("allow_constrained_device_field=True", checker)
+
+    def test_hfb1015_constrained_quadrupole_correction_device_is_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE"
+            )
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn(
+            "hfb1015_constrained_quadrupole_correction_device_enabled = .False.",
+            utilities,
+        )
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE'",
+            utilities,
+        )
+        self.assertIn("hfb1015_constrained_quadrupole_correction_device_is_enabled", solver)
+        self.assertIn("constrained_d1s_quadrupole_correction_device_active = &", solver)
+        quadrupole_gate = solver.split(
+            "constrained_d1s_quadrupole_correction_device_active = &",
+            1,
+        )[1].split("If(gogny_large_gpu_field_shadow_in_range(iiter)) Then", 1)[0]
+        for guard in (
+            "constrained_d1s_local_field_device_repaired_active",
+            "hfb1015_constrained_quadrupole_correction_device_is_enabled()",
+            "(numberCons == 1)",
+            "(.Not. neck_constraints)",
+            "(multLambda(1) == 2)",
+            "gpu_state_mesh_is_ready()",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, quadrupole_gate)
+
+        self.assertIn("gpu_state_apply_constrained_quadrupole_field_correction(multLag(2))", solver)
+        self.assertIn("[HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE]", solver)
+        self.assertIn("source=device_quadrupole_correction_no_vector_upload", solver)
+        self.assertIn("Abs(-multLag(2) * (two*z*z - rrr) / 100.0_pr)", solver)
+        self.assertIn("gpu_apply_constrained_quadrupole_field_correction", gpu_bridge)
+        self.assertIn("gpu_state_apply_constrained_quadrupole_field_correction", gpu_state)
+        self.assertIn("field.constrained_quadrupole_correction_device", gpu_state)
+        self.assertIn("k_apply_constrained_quadrupole_field_correction", kernels)
+        self.assertIn("double q2 = __dmul_rn(0.01", kernels)
+        self.assertIn("double correction = __dmul_rn(-mult_lag2, q2);", kernels)
+        self.assertIn("gpu_apply_constrained_quadrupole_field_correction", stub)
+
+        hfb1015_env = checker.split(
+            "def hfb1015_constrained_quadrupole_correction_device_env() -> dict[str, str]:",
+            1,
+        )[1].split("\n\ndef ", 1)[0]
+        self.assertIn("env = hfb1014_constrained_local_field_owner_repair_env()", hfb1015_env)
+        self.assertIn('env[HFB1015_ENV_KEY] = "1"', hfb1015_env)
+        self.assertNotIn("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK", hfb1015_env)
+        self.assertNotIn("HFBTHO_GOGNY_FIELD_SHADOW", hfb1015_env)
+        self.assertIn("--hfb1015-constrained-quadrupole-correction-device-stack", checker)
+        self.assertIn("validate_hfb1015_audit", checker)
+        self.assertIn('count_audit_label(run_log, "field.constrained_central_correction_shadow")', checker)
+        self.assertIn("field.constrained_quadrupole_correction_device", checker)
+
+    def test_hfb1016_constrained_finite_range_jx_csr_is_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR"
+            )
+        }
+
+        self.assertEqual(policy_statuses, {"validation-opt-in"})
+        self.assertIn("hfb1016_constrained_finite_range_jx_csr_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR'",
+            utilities,
+        )
+        self.assertIn("hfb1016_constrained_finite_range_jx_csr_is_enabled", solver)
+        self.assertIn(
+            "constrained_finite_range_jx_csr_active = constrained_finite_range_jx_packet_active .And. &",
+            solver,
+        )
+        self.assertIn("hfb1016_constrained_finite_range_jx_csr_is_enabled()", solver)
+        self.assertIn(
+            "fr_jx_packet_success = (fr_jx_packet_info == 0_C_Int .Or. fr_jx_packet_info == 1016_C_Int)",
+            solver,
+        )
+        self.assertIn(
+            "If(constrained_finite_range_jx_csr_active .And. fr_jx_packet_info == 1016_C_Int) Then",
+            solver,
+        )
+        self.assertIn("[HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR]", solver)
+
+        self.assertIn("hfb1016_constrained_finite_range_jx_csr_enabled_c", reductions)
+        self.assertIn('getenv("HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR")', reductions)
+        self.assertIn("d_jx_row_ptr_cached", reductions)
+        self.assertIn("d_jx_basis_block_cached", reductions)
+        self.assertIn("d_jx_basis_local_cached", reductions)
+        self.assertIn("jx_cache_csr_layout", reductions)
+        self.assertIn("jx_cache_csr_ready", reductions)
+        self.assertIn("gpu_jx_fill_csr_metadata_int", reductions)
+        self.assertIn("k_jx_from_rkak_reduce_all_csr", reductions)
+        self.assertIn("const bool build_csr = hfb1016_constrained_finite_range_jx_csr_enabled_c() != 0;", reductions)
+        self.assertIn("const bool use_csr = build_csr && jx_cache_csr_ready &&", reductions)
+        self.assertIn("if (use_csr) *info = 1016;", reductions)
+        self.assertIn("const bool build_csr = false;", reductions)
+
+        hfb1016_env = checker.split(
+            "def hfb1016_constrained_finite_range_jx_csr_env() -> dict[str, str]:",
+            1,
+        )[1].split("\n\ndef ", 1)[0]
+        self.assertIn("env = hfb1015_constrained_quadrupole_correction_device_env()", hfb1016_env)
+        self.assertIn('env[HFB1016_ENV_KEY] = "1"', hfb1016_env)
+        self.assertNotIn("HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK", hfb1016_env)
+        self.assertNotIn("HFBTHO_GOGNY_FIELD_SHADOW", hfb1016_env)
+        self.assertIn("--hfb1016-constrained-finite-range-jx-csr-stack", checker)
+        self.assertIn("validate_hfb1016_audit", checker)
+        self.assertIn(
+            "if hfb1016_markers != hfb1007_markers:",
+            checker,
+        )
 
     def test_rkak_full_column_build_avoids_per_block_device_sync(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
@@ -2303,7 +3713,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", helper)
         self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", helper)
         self.assertIn("HFBTHO_HFB943_LARGE_PHASE2_COMPACT_DISABLE", helper)
-        self.assertIn("field_requested && promoted_requested && !disabled", helper)
+        self.assertIn("(void)field_requested; (void)promoted_requested;", helper)
+        self.assertIn("hfb943_large_phase2_compact_env_enabled = !disabled", helper)
         self.assertIn("hfb943_large_phase2_compact_enabled() && icou == 0 && n_coul == 0 && nzx > 12", launch)
         self.assertIn("(hfb329_phase2_compact_enabled() || use_large_promoted_phase2_compact)", launch)
 
@@ -2323,7 +3734,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("ensure_gogny_phase1_compact_cache(nttx, n_rlx_cutoff, d_nrr, d_nll, d_noo)", launch)
         self.assertIn("k_phase1_zrho_compact<<<", launch)
 
-    def test_gogny_phase2_term_cache_probe_is_default_off(self) -> None:
+    def test_gogny_phase2_term_cache_probe_has_default_on_large_helper(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         helper = kernels.split("static int hfb959_phase2_term_cache_enabled()", 1)[1].split(
             "static int hfb959_large_phase2_term_cache_enabled", 1
@@ -2339,7 +3750,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", promoted_helper)
         self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", promoted_helper)
         self.assertIn("HFBTHO_HFB959_PHASE2_TERM_CACHE_DISABLE", promoted_helper)
-        self.assertIn("field_requested && promoted_requested && !disabled", promoted_helper)
+        self.assertIn("(void)field_requested; (void)promoted_requested;", promoted_helper)
+        self.assertIn("hfb959_large_phase2_term_cache_env_enabled = !disabled", promoted_helper)
         self.assertIn("hfb959_large_phase2_term_cache_enabled() && icou == 0 && n_coul == 0 && nzx > 12", launch)
         self.assertIn("(hfb959_phase2_term_cache_enabled() || use_large_promoted_phase2_term_cache)", launch)
         self.assertIn("icou == 0 && n_coul == 0 && n_g == n_g_all", launch)
@@ -2350,7 +3762,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb961_unpack_flags", kernels)
         self.assertNotIn("d_gogny_phase2_term_flags_cached", kernels)
 
-    def test_gogny_phase2_termcache_lanepack_probe_is_default_off(self) -> None:
+    def test_gogny_phase2_termcache_lanepack_probe_has_default_on_large_helper(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         helper = kernels.split("static int hfb962_phase2_termcache_lanepack_enabled()", 1)[1].split(
             "static int hfb962_large_phase2_termcache_lanepack_enabled", 1
@@ -2372,7 +3784,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", promoted_helper)
         self.assertIn("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", promoted_helper)
         self.assertIn("HFBTHO_HFB962_PHASE2_TERMCACHE_LANEPACK_DISABLE", promoted_helper)
-        self.assertIn("field_requested && promoted_requested && !disabled", promoted_helper)
+        self.assertIn("(void)field_requested; (void)promoted_requested;", promoted_helper)
+        self.assertIn("hfb962_large_phase2_termcache_lanepack_env_enabled = !disabled", promoted_helper)
         self.assertIn("use_large_promoted_phase2_termcache_lanepack", launch)
         self.assertIn("use_phase2_term_cache &&", launch)
         self.assertIn("hfb962_phase2_termcache_lanepack_enabled() ||", launch)
@@ -3147,9 +4560,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         finite_range_body = solver.split("! Finite range traces", 1)[1].split(
             "! Coulomb Gaussians traces", 1
         )[0]
-        finite_range_gpu_body = finite_range_body.split("If(gogny_fields_device_authoritative) Then", 1)[1].split(
-            "Else", 1
-        )[0]
+        finite_range_gpu_body = finite_range_body.split("If(gogny_fields_device_authoritative) Then", 1)[1]
         self.assertIn("const size_t count = 6;", fused_body)
         self.assertIn("gpu_trace_product_buffers(count)", fused_body)
         self.assertIn("k_gogny_finite_range_trace_packet<<<", fused_body)
@@ -5465,7 +6876,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("!event_timing_enabled", hfbdiag)
         self.assertIn("block_trace_ready == nullptr", hfbdiag)
         self.assertIn("CUDA_LIBS = -lcudart -lcublas -lcusolver -pthread", makefile)
-        self.assertIn("CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC -Xcompiler -pthread", makefile)
+        self.assertIn("CUDA_GENCODE ?= -gencode arch=compute_$(GPU_ARCH),code=sm_$(GPU_ARCH)", makefile)
+        self.assertIn("CUDA_FLAGS = -O3 -c $(CUDA_GENCODE) -Xcompiler -fPIC -Xcompiler -pthread", makefile)
 
     def test_hfb937_hfbdiag_thread_pool_submit_is_validation_opt_in(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")

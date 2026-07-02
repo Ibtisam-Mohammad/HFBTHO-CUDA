@@ -24,6 +24,8 @@ static int hfb941_density_norm_deferred_profile_call = 0;
 static int hfb980_expect_subprofile_env_initialized = 0;
 static int hfb980_expect_subprofile_env_enabled = 0;
 static int hfb980_expect_subprofile_call = 0;
+static int hfb1016_jx_csr_env_initialized = 0;
+static int hfb1016_jx_csr_env_enabled = 0;
 static double* d_density_mirror_sums_cached = nullptr;
 static size_t d_density_mirror_sums_count_cached = 0;
 static double* h_density_mirror_packet_cached = nullptr;
@@ -157,12 +159,27 @@ static void hfb980_expect_subprofile_end_c(const char* label, int call, int nghl
     cudaEventDestroy(ev_start);
     cudaEventDestroy(ev_stop);
 }
+
+static int hfb1016_constrained_finite_range_jx_csr_enabled_c() {
+    if (!hfb1016_jx_csr_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR");
+        hfb1016_jx_csr_env_enabled =
+            (env != nullptr && env[0] != '\0' &&
+             !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
+               env[0] == 'n' || env[0] == 'N'));
+        hfb1016_jx_csr_env_initialized = 1;
+    }
+    return hfb1016_jx_csr_env_enabled;
+}
 static size_t jx_packet_bytes_active = 0;
 static int* d_jx_row_cached = nullptr;
 static int* d_jx_col_cached = nullptr;
 static double* d_jx_val_cached = nullptr;
 static int* d_jx_id_cached = nullptr;
 static int* d_jx_ia_cached = nullptr;
+static int* d_jx_row_ptr_cached = nullptr;
+static int* d_jx_basis_block_cached = nullptr;
+static int* d_jx_basis_local_cached = nullptr;
 static double* d_jx_trace_cached = nullptr;
 static size_t d_jx_trace_count_cached = 0;
 static int jx_cache_nt = -1;
@@ -172,6 +189,8 @@ static int jx_cache_ld_rk = -1;
 static int jx_cache_nnz = -1;
 static unsigned long long jx_cache_signature = 0ULL;
 static bool jx_cache_ready = false;
+static bool jx_cache_csr_layout = false;
+static bool jx_cache_csr_ready = false;
 static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
@@ -815,11 +834,82 @@ static bool gpu_jx_compact_packet_buffer(size_t index_count, size_t val_count) {
     return true;
 }
 
+static void gpu_jx_bind_packet_views(int nt, int nnz, int nb, bool build_csr) {
+    int* base = reinterpret_cast<int*>(d_jx_packet_cached);
+    d_jx_row_cached = base;
+    d_jx_col_cached = d_jx_row_cached + nnz;
+    d_jx_id_cached = d_jx_row_cached + 2 * nnz;
+    d_jx_ia_cached = d_jx_row_cached + 2 * nnz + nb;
+    if (build_csr) {
+        d_jx_row_ptr_cached = d_jx_row_cached + 2 * nnz + 2 * nb;
+        d_jx_basis_block_cached = d_jx_row_ptr_cached + nt + 1;
+        d_jx_basis_local_cached = d_jx_basis_block_cached + nt;
+    } else {
+        d_jx_row_ptr_cached = nullptr;
+        d_jx_basis_block_cached = nullptr;
+        d_jx_basis_local_cached = nullptr;
+    }
+    d_jx_val_cached = reinterpret_cast<double*>(d_jx_packet_cached + jx_packet_val_offset_cached);
+}
+
+static bool gpu_jx_fill_csr_metadata_int(int nt, int nnz, int nb,
+                                         const int* h_jx_row0,
+                                         const int* h_jx_col0,
+                                         const int* h_id,
+                                         const int* h_ia,
+                                         int* h_row_ptr,
+                                         int* h_basis_block,
+                                         int* h_basis_local) {
+    if (nt <= 0 || nnz <= 0 || nb <= 0 || h_jx_row0 == nullptr ||
+        h_jx_col0 == nullptr || h_id == nullptr || h_ia == nullptr ||
+        h_row_ptr == nullptr || h_basis_block == nullptr || h_basis_local == nullptr) {
+        return false;
+    }
+
+    for (int row = 0; row <= nt; ++row) h_row_ptr[row] = 0;
+    for (int row = 0; row < nt; ++row) {
+        h_basis_block[row] = -1;
+        h_basis_local[row] = -1;
+    }
+
+    bool ok = true;
+    for (int ib = 0; ib < nb; ++ib) {
+        const int start = h_ia[ib];
+        const int nd = h_id[ib];
+        if (start < 0 || nd < 0 || start + nd > nt) {
+            ok = false;
+            continue;
+        }
+        for (int local = 0; local < nd; ++local) {
+            const int basis = start + local;
+            h_basis_block[basis] = ib;
+            h_basis_local[basis] = local;
+        }
+    }
+
+    int cursor = 0;
+    for (int row = 0; row < nt; ++row) {
+        h_row_ptr[row] = cursor;
+        while (cursor < nnz && h_jx_row0[cursor] == row) {
+            const int col = h_jx_col0[cursor];
+            if (col < 0 || col >= nt || h_basis_block[col] < 0) ok = false;
+            ++cursor;
+        }
+        if (cursor < nnz && h_jx_row0[cursor] < row) ok = false;
+    }
+    h_row_ptr[nt] = cursor;
+    if (cursor != nnz) ok = false;
+
+    return ok;
+}
+
 static bool gpu_jx_u16_metadata_fits(int nnz, int nb,
                                      const int* h_jx_row0,
                                      const int* h_jx_col0,
                                      const int* h_id,
-                                     const int* h_ia) {
+                                     const int* h_ia,
+                                     bool build_csr) {
+    if (build_csr) return false;
     if (nnz <= 0 || nb <= 0 || h_jx_row0 == nullptr || h_jx_col0 == nullptr ||
         h_id == nullptr || h_ia == nullptr) {
         return false;
@@ -1858,17 +1948,20 @@ __global__ void k_jx_expand_u16_packet(
     }
 }
 
-static bool gpu_jx_refresh_cache_packet(int nnz, int nb,
+static bool gpu_jx_refresh_cache_packet(int nt, int nnz, int nb,
                                         const int* h_jx_row0,
                                         const int* h_jx_col0,
                                         const double* h_jx_val,
                                         const int* h_id,
                                         const int* h_ia,
+                                        bool build_csr,
                                         bool compact16,
                                         int* info) {
-    const size_t index_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb;
+    const size_t csr_int_count = build_csr ? ((size_t)nt + 1u + 2u * (size_t)nt) : 0u;
+    const size_t index_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb + csr_int_count;
     cudaError_t err = cudaSuccess;
     double t0 = 0.0;
+    jx_cache_csr_ready = false;
 
     if (compact16 && gpu_jx_compact_packet_buffer(index_count, (size_t)nnz)) {
         unsigned short* h_index = reinterpret_cast<unsigned short*>(h_jx_compact_packet_cached);
@@ -1914,12 +2007,25 @@ static bool gpu_jx_refresh_cache_packet(int nnz, int nb,
     int* h_jx_col_packet = h_jx_int_packet + nnz;
     int* h_jx_id_packet = h_jx_int_packet + 2 * nnz;
     int* h_jx_ia_packet = h_jx_int_packet + 2 * nnz + nb;
+    int* h_jx_row_ptr_packet = nullptr;
+    int* h_jx_basis_block_packet = nullptr;
+    int* h_jx_basis_local_packet = nullptr;
+    if (build_csr) {
+        h_jx_row_ptr_packet = h_jx_int_packet + 2 * nnz + 2 * nb;
+        h_jx_basis_block_packet = h_jx_row_ptr_packet + nt + 1;
+        h_jx_basis_local_packet = h_jx_basis_block_packet + nt;
+    }
     double* h_jx_val_packet = reinterpret_cast<double*>(h_jx_packet_cached + jx_packet_val_offset_cached);
 
     memcpy(h_jx_int_packet, h_jx_row0, (size_t)nnz * sizeof(int));
     memcpy(h_jx_col_packet, h_jx_col0, (size_t)nnz * sizeof(int));
     memcpy(h_jx_id_packet, h_id, (size_t)nb * sizeof(int));
     memcpy(h_jx_ia_packet, h_ia, (size_t)nb * sizeof(int));
+    if (build_csr) {
+        jx_cache_csr_ready = gpu_jx_fill_csr_metadata_int(
+            nt, nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia,
+            h_jx_row_ptr_packet, h_jx_basis_block_packet, h_jx_basis_local_packet);
+    }
     memcpy(h_jx_val_packet, h_jx_val, (size_t)nnz * sizeof(double));
 
     t0 = gpu_audit_seconds_now_c();
@@ -1961,6 +2067,67 @@ __device__ double jx_aux_value(
                 nb, nbx, ld_rk, isospin, matrix_kind, d_id, d_ia,
                 d_rk, d_ak, d_jx_col[e], col0);
         }
+    }
+    return sum;
+}
+
+__device__ double jx_rkak_matrix_value_csr(
+    int nt,
+    int nbx,
+    int ld_rk,
+    int isospin,
+    int matrix_kind,
+    const int* d_id,
+    const int* d_basis_block,
+    const int* d_basis_local,
+    const double* d_rk,
+    const double* d_ak,
+    int row0,
+    int col0
+) {
+    if (row0 < 0 || row0 >= nt || col0 < 0 || col0 >= nt) return 0.0;
+    int block = d_basis_block[row0];
+    if (block < 0 || d_basis_block[col0] != block) return 0.0;
+
+    int local_row = d_basis_local[row0];
+    int local_col = d_basis_local[col0];
+    int nd = d_id[block];
+    if (local_row < 0 || local_row >= nd || local_col < 0 || local_col >= nd) return 0.0;
+
+    int matrix_offset = local_row + local_col * nd;
+    int field_col = block + (isospin - 1) * nbx;
+    long long offset = (long long)matrix_offset + (long long)field_col * (long long)ld_rk;
+    if (matrix_kind == 0) {
+        return 0.5 * d_rk[offset];
+    }
+    return -d_ak[offset];
+}
+
+__device__ double jx_aux_value_csr(
+    int nt,
+    int nbx,
+    int ld_rk,
+    int isospin,
+    int matrix_kind,
+    const int* d_jx_row_ptr,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_basis_block,
+    const int* d_basis_local,
+    const double* d_rk,
+    const double* d_ak,
+    int row0,
+    int col0
+) {
+    if (row0 < 0 || row0 >= nt) return 0.0;
+    double sum = 0.0;
+    const int begin = d_jx_row_ptr[row0];
+    const int end = d_jx_row_ptr[row0 + 1];
+    for (int e = begin; e < end; ++e) {
+        sum += d_jx_val[e] * jx_rkak_matrix_value_csr(
+            nt, nbx, ld_rk, isospin, matrix_kind, d_id,
+            d_basis_block, d_basis_local, d_rk, d_ak, d_jx_col[e], col0);
     }
     return sum;
 }
@@ -2162,6 +2329,82 @@ __global__ void k_jx_from_rkak_reduce_all(
                     d_id, d_ia, d_rk, d_ak, j, i);
                 local[2 * out_idx + 1] += aux_ij * aux_ji;
             }
+        }
+    }
+
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    for (int lane = 0; lane < 8; ++lane) {
+        sdata[lane * blockDim.x + tid] = local[lane];
+    }
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            for (int lane = 0; lane < 8; ++lane) {
+                sdata[lane * blockDim.x + tid] += sdata[lane * blockDim.x + tid + s];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int lane = 0; lane < 8; ++lane) {
+            atomicAdd(&d_traces[lane], sdata[lane * blockDim.x]);
+        }
+    }
+}
+
+__global__ void k_jx_from_rkak_reduce_all_csr(
+    int nt,
+    int nbx,
+    int ld_rk,
+    int nnz,
+    const int* d_jx_row,
+    const int* d_jx_row_ptr,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_basis_block,
+    const int* d_basis_local,
+    const double* d_rk,
+    const double* d_ak,
+    double* d_traces
+) {
+    long long total = (long long)nnz + (long long)nt * (long long)nt;
+    long long stride = (long long)blockDim.x * (long long)gridDim.x;
+    double local[8];
+    for (int lane = 0; lane < 8; ++lane) local[lane] = 0.0;
+
+    for (long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += stride) {
+        if (idx < nnz) continue;
+        for (int out_idx = 0; out_idx < 4; ++out_idx) {
+            int isospin = out_idx / 2 + 1;
+            int matrix_kind = out_idx % 2;
+            long long dense = idx - nnz;
+            int i = (int)(dense % nt);
+            int j = (int)(dense / nt);
+            double aux_ij = jx_aux_value_csr(
+                nt, nbx, ld_rk, isospin, matrix_kind, d_jx_row_ptr, d_jx_col, d_jx_val,
+                d_id, d_basis_block, d_basis_local, d_rk, d_ak, i, j);
+            double aux_ji = jx_aux_value_csr(
+                nt, nbx, ld_rk, isospin, matrix_kind, d_jx_row_ptr, d_jx_col, d_jx_val,
+                d_id, d_basis_block, d_basis_local, d_rk, d_ak, j, i);
+            local[2 * out_idx + 1] += aux_ij * aux_ji;
+        }
+    }
+
+    for (long long eidx = (long long)blockIdx.x * blockDim.x + threadIdx.x; eidx < nnz;
+         eidx += (long long)blockDim.x * (long long)gridDim.x) {
+        int e = (int)eidx;
+        int row = d_jx_row[e];
+        for (int out_idx = 0; out_idx < 4; ++out_idx) {
+            int isospin = out_idx / 2 + 1;
+            int matrix_kind = out_idx % 2;
+            double aux = jx_aux_value_csr(
+                nt, nbx, ld_rk, isospin, matrix_kind, d_jx_row_ptr, d_jx_col, d_jx_val,
+                d_id, d_basis_block, d_basis_local, d_rk, d_ak, d_jx_col[e], row);
+            local[2 * out_idx] += d_jx_val[e] * aux;
         }
     }
 
@@ -2656,6 +2899,156 @@ __global__ void k_sum_normalize_pack_density_mirror_local_oneblock_exact(
 
     if (tid < 4) {
         d_packet[(size_t)mirror_cols * (size_t)nghl + (size_t)tid] = sums[tid];
+    }
+}
+
+__global__ void k_sum_normalize_pack_density_mirror_local_oneblock_exact_with_kinetic(
+    int nghl,
+    int emulated_blocks,
+    double* d_ro,
+    double* d_tau,
+    double* d_dro,
+    double* d_dj,
+    double* d_aka,
+    double* d_nablar,
+    double* d_nablaz,
+    double* d_szfi,
+    double* d_sfiz,
+    double* d_srfi,
+    double* d_sfir,
+    const double* d_wdcori,
+    const double* d_wdcor,
+    double tz_n,
+    double tz_p,
+    double hb0n,
+    double hb0p,
+    double facECM,
+    double* d_packet
+) {
+    extern __shared__ double sdata[];
+    double* s_ro_n = sdata;
+    double* s_ro_p = &sdata[blockDim.x];
+    double* s_dro_n = &sdata[2 * blockDim.x];
+    double* s_dro_p = &sdata[3 * blockDim.x];
+    __shared__ double sums[4];
+    __shared__ double norm_factors[3];
+
+    const int tid = threadIdx.x;
+    if (tid < 4) sums[tid] = 0.0;
+    if (tid < 3) norm_factors[tid] = 0.0;
+    __syncthreads();
+
+    const int stride = blockDim.x * emulated_blocks;
+    for (int block = 0; block < emulated_blocks; ++block) {
+        const int idx = block * blockDim.x + tid;
+        double sum_ro_n = 0.0;
+        double sum_ro_p = 0.0;
+        double sum_dro_n = 0.0;
+        double sum_dro_p = 0.0;
+
+        for (int i = idx; i < nghl; i += stride) {
+            sum_ro_n += d_ro[i];
+            sum_ro_p += d_ro[i + nghl];
+            sum_dro_n += d_dro[i];
+            sum_dro_p += d_dro[i + nghl];
+        }
+
+        s_ro_n[tid] = sum_ro_n;
+        s_ro_p[tid] = sum_ro_p;
+        s_dro_n[tid] = sum_dro_n;
+        s_dro_p[tid] = sum_dro_p;
+        __syncthreads();
+
+        for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+            if (tid < offset) {
+                s_ro_n[tid] += s_ro_n[tid + offset];
+                s_ro_p[tid] += s_ro_p[tid + offset];
+                s_dro_n[tid] += s_dro_n[tid + offset];
+                s_dro_p[tid] += s_dro_p[tid + offset];
+            }
+            __syncthreads();
+        }
+
+        if (tid == 0) {
+            sums[0] += s_ro_n[0];
+            sums[1] += s_ro_p[0];
+            sums[2] += s_dro_n[0];
+            sums[3] += s_dro_p[0];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        const double s_n = 2.0 * sums[0];
+        const double s_p = 2.0 * sums[1];
+        const double sd_n = 4.0 * sums[2];
+        const double sd_p = 4.0 * sums[3];
+        const bool valid_n = isfinite(s_n) && isfinite(sd_n) && (fabs(s_n) > DBL_MIN);
+        const bool valid_p = isfinite(s_p) && isfinite(sd_p) && (fabs(s_p) > DBL_MIN);
+        norm_factors[0] = valid_n ? ((2.0 * tz_n) / s_n) : 0.0;
+        norm_factors[1] = valid_p ? ((2.0 * tz_p) / s_p) : 0.0;
+        norm_factors[2] = (valid_n && valid_p) ? 1.0 : 0.0;
+    }
+    __syncthreads();
+
+    const int total_density = 2 * nghl;
+    const bool valid_norm = (norm_factors[2] >= 0.5);
+    double ekin_n = 0.0;
+    double ekin_p = 0.0;
+    for (int global_idx = tid; global_idx < total_density; global_idx += blockDim.x) {
+        int local_idx = global_idx;
+        double piu = norm_factors[0];
+        if (global_idx >= nghl) {
+            local_idx = global_idx - nghl;
+            piu = norm_factors[1];
+        }
+
+        double tau_value = d_tau[global_idx];
+        if (valid_norm) {
+            double factor = d_wdcori[local_idx] * piu;
+            d_ro[global_idx] *= factor;
+            tau_value *= factor;
+            d_tau[global_idx] = tau_value;
+
+            double factor2 = 2.0 * factor;
+            d_dro[global_idx] *= factor2;
+            d_dj[global_idx] *= factor2;
+            d_aka[global_idx] *= (0.5 * factor);
+            d_szfi[global_idx] *= factor;
+            d_sfiz[global_idx] *= factor;
+            d_srfi[global_idx] *= factor;
+            d_sfir[global_idx] *= factor;
+            d_nablar[global_idx] *= factor2;
+            d_nablaz[global_idx] *= factor2;
+        }
+
+        d_packet[global_idx] = d_ro[global_idx];
+        d_packet[(size_t)total_density + (size_t)global_idx] = d_dj[global_idx];
+        if (global_idx < nghl) {
+            ekin_n += hb0n * tau_value * d_wdcor[local_idx] * facECM;
+        } else {
+            ekin_p += hb0p * tau_value * d_wdcor[local_idx] * facECM;
+        }
+    }
+
+    s_ro_n[tid] = ekin_n;
+    s_ro_p[tid] = ekin_p;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            s_ro_n[tid] += s_ro_n[tid + offset];
+            s_ro_p[tid] += s_ro_p[tid + offset];
+        }
+        __syncthreads();
+    }
+
+    if (tid < 4) {
+        d_packet[(size_t)4 * (size_t)nghl + (size_t)tid] = sums[tid];
+    }
+    if (tid == 0) {
+        d_packet[(size_t)4 * (size_t)nghl + 4] = s_ro_n[0];
+        d_packet[(size_t)4 * (size_t)nghl + 5] = s_ro_p[0];
     }
 }
 
@@ -4665,6 +5058,9 @@ extern "C" {
             d_jx_col_cached = nullptr;
             d_jx_id_cached = nullptr;
             d_jx_ia_cached = nullptr;
+            d_jx_row_ptr_cached = nullptr;
+            d_jx_basis_block_cached = nullptr;
+            d_jx_basis_local_cached = nullptr;
         }
         if (h_jx_packet_cached != nullptr) {
             gpu_jx_release_host_packet();
@@ -4694,6 +5090,8 @@ extern "C" {
         jx_cache_nnz = -1;
         jx_cache_signature = 0ULL;
         jx_cache_ready = false;
+        jx_cache_csr_layout = false;
+        jx_cache_csr_ready = false;
         last_bound_copy_bytes = 0;
     }
 
@@ -5012,6 +5410,124 @@ extern "C" {
         for (int i = 0; i < 6; ++i) out_vals[i] = h_trace_product_out_cached[i];
     }
 
+    void gpu_launch_gogny_finite_range_jx_traces(int nb, int nbx, int ndx, int nt, int ld_rk, int nnz,
+                                                 int* d_id, double* d_gamma_dir, double* d_gamma_exc,
+                                                 double* d_delta_dir, double* d_rk, double* d_ak,
+                                                 const int* h_jx_row0, const int* h_jx_col0,
+                                                 const double* h_jx_val, const int* h_id, const int* h_ia,
+                                                 double* out_vals, int* info) {
+        if (info != nullptr) *info = 0;
+        if (out_vals != nullptr) {
+            for (int i = 0; i < 10; ++i) out_vals[i] = 0.0;
+        }
+        if (info == nullptr || out_vals == nullptr || nb <= 0 || nbx < 0 || ndx <= 0 ||
+            nt <= 0 || ld_rk <= 0 || nnz <= 0 || d_id == nullptr ||
+            d_gamma_dir == nullptr || d_gamma_exc == nullptr || d_delta_dir == nullptr ||
+            d_rk == nullptr || d_ak == nullptr || h_jx_row0 == nullptr || h_jx_col0 == nullptr ||
+            h_jx_val == nullptr || h_id == nullptr || h_ia == nullptr) {
+            if (info != nullptr) *info = -1;
+            return;
+        }
+
+        const bool build_csr = hfb1016_constrained_finite_range_jx_csr_enabled_c() != 0;
+        const size_t combined_count = 14;
+        const size_t csr_int_count = build_csr ? ((size_t)nt + 1u + 2u * (size_t)nt) : 0u;
+        const size_t jx_int_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb + csr_int_count;
+        if (!gpu_trace_product_buffers(combined_count) ||
+            !gpu_jx_packet_buffer(jx_int_count, (size_t)nnz)) {
+            *info = -2;
+            return;
+        }
+        double* d_out = d_trace_product_out_cached;
+        double* d_jx_out = d_trace_product_out_cached + 6;
+        gpu_jx_bind_packet_views(nt, nnz, nb, build_csr);
+
+        unsigned long long cache_signature = gpu_jx_cache_signature(
+            nt, nb, nbx, ld_rk, nnz, h_jx_row0, h_jx_col0, h_jx_val, h_id, h_ia);
+        bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt || jx_cache_nb != nb ||
+            jx_cache_nbx != nbx || jx_cache_ld_rk != ld_rk || jx_cache_nnz != nnz ||
+            jx_cache_signature != cache_signature || jx_cache_csr_layout != build_csr;
+        const bool compact16_cache = gpu_jx_u16_metadata_fits(
+            nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia, build_csr);
+        if (refresh_cache) {
+            if (!gpu_jx_refresh_cache_packet(nt, nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
+                                             h_id, h_ia, build_csr, compact16_cache, info)) return;
+
+            jx_cache_nt = nt;
+            jx_cache_nb = nb;
+            jx_cache_nbx = nbx;
+            jx_cache_ld_rk = ld_rk;
+            jx_cache_nnz = nnz;
+            jx_cache_signature = cache_signature;
+            jx_cache_csr_layout = build_csr;
+            jx_cache_ready = true;
+        }
+
+        cudaError_t err = cudaMemset(d_out, 0, combined_count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: finite range/jx trace memset failed: %s\n", cudaGetErrorString(err));
+            *info = -3;
+            return;
+        }
+
+        const int trace_threads = 128;
+        k_gogny_finite_range_trace_packet<<<nb, trace_threads, 6 * trace_threads * sizeof(double)>>>(
+            nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
+            d_rk, d_ak, d_out);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: finite range/jx finite trace launch failed: %s\n", cudaGetErrorString(err));
+            *info = -4;
+            return;
+        }
+
+        const int jx_threads = 128;
+        int jx_blocks = (int)(((long long)nnz + (long long)nt * (long long)nt + jx_threads - 1) / jx_threads);
+        if (jx_blocks < 1) jx_blocks = 1;
+        if (jx_blocks > 256) jx_blocks = 256;
+        const size_t jx_shared_bytes = (size_t)8 * (size_t)jx_threads * sizeof(double);
+        const bool use_csr = build_csr && jx_cache_csr_ready &&
+            d_jx_row_ptr_cached != nullptr && d_jx_basis_block_cached != nullptr &&
+            d_jx_basis_local_cached != nullptr;
+        if (use_csr) {
+            k_jx_from_rkak_reduce_all_csr<<<jx_blocks, jx_threads, jx_shared_bytes>>>(
+                nt, nbx, ld_rk, nnz, d_jx_row_cached, d_jx_row_ptr_cached,
+                d_jx_col_cached, d_jx_val_cached, d_jx_id_cached, d_jx_basis_block_cached,
+                d_jx_basis_local_cached, d_rk, d_ak, d_jx_out);
+        } else {
+            k_jx_from_rkak_reduce_all<<<jx_blocks, jx_threads, jx_shared_bytes>>>(
+                nt, nb, nbx, ld_rk, nnz, d_jx_row_cached, d_jx_col_cached,
+                d_jx_val_cached, d_jx_id_cached, d_jx_ia_cached, d_rk, d_ak,
+                d_jx_out);
+        }
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: finite range/jx jx trace launch failed: %s\n", cudaGetErrorString(err));
+            *info = -5;
+            return;
+        }
+
+        double copy_start = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(h_trace_product_out_cached, d_out,
+                         combined_count * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_transfer_audit_print_c("D2H", "gogny.trace_finite_range_jx_packet",
+                                   combined_count * sizeof(double),
+                                   gpu_audit_seconds_now_c() - copy_start);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: finite range/jx trace result copy failed: %s\n", cudaGetErrorString(err));
+            *info = -6;
+            return;
+        }
+        if (use_csr) *info = 1016;
+
+        for (int i = 0; i < 6; ++i) out_vals[i] = h_trace_product_out_cached[i];
+        const double* traces = h_trace_product_out_cached + 6;
+        out_vals[6] = 2.0 * (traces[0] - traces[1]);
+        out_vals[7] = 2.0 * (traces[4] - traces[5]);
+        out_vals[8] = 2.0 * traces[3];
+        out_vals[9] = 2.0 * traces[7];
+    }
+
     void gpu_launch_gogny_coulomb_gaussian_traces(int nb, int nbx, int ndx, int do_dir, int do_exc,
                                                   int* d_id, double* d_coul_g_dir, double* d_coul_g_exc,
                                                   double* d_coul_d_dir, double* d_rk, double* d_ak,
@@ -5119,29 +5635,27 @@ extern "C" {
             return;
         }
 
+        const bool build_csr = false;
         const size_t jx_int_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb;
         if (!gpu_jx_packet_buffer(jx_int_count, (size_t)nnz) ||
             gpu_expect_device_buffer(&d_jx_trace_cached, &d_jx_trace_count_cached, 8, "jx traces") == nullptr) {
             *info = -2;
             return;
         }
-        d_jx_row_cached = reinterpret_cast<int*>(d_jx_packet_cached);
-        d_jx_col_cached = d_jx_row_cached + nnz;
-        d_jx_id_cached = d_jx_row_cached + 2 * nnz;
-        d_jx_ia_cached = d_jx_row_cached + 2 * nnz + nb;
-        d_jx_val_cached = reinterpret_cast<double*>(d_jx_packet_cached + jx_packet_val_offset_cached);
+        gpu_jx_bind_packet_views(nt, nnz, nb, build_csr);
 
         unsigned long long cache_signature = gpu_jx_cache_signature(
             nt, nb, nbx, ld_rk, nnz, h_jx_row0, h_jx_col0, h_jx_val, h_id, h_ia);
         double t0 = 0.0;
         bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt || jx_cache_nb != nb ||
             jx_cache_nbx != nbx || jx_cache_ld_rk != ld_rk || jx_cache_nnz != nnz ||
-            jx_cache_signature != cache_signature;
-        const bool compact16_cache = gpu_jx_u16_metadata_fits(nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia);
+            jx_cache_signature != cache_signature || jx_cache_csr_layout != build_csr;
+        const bool compact16_cache = gpu_jx_u16_metadata_fits(
+            nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia, build_csr);
         cudaError_t err = cudaSuccess;
         if (refresh_cache) {
-            if (!gpu_jx_refresh_cache_packet(nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
-                                             h_id, h_ia, compact16_cache, info)) return;
+            if (!gpu_jx_refresh_cache_packet(nt, nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
+                                             h_id, h_ia, build_csr, compact16_cache, info)) return;
 
             jx_cache_nt = nt;
             jx_cache_nb = nb;
@@ -5149,6 +5663,7 @@ extern "C" {
             jx_cache_ld_rk = ld_rk;
             jx_cache_nnz = nnz;
             jx_cache_signature = cache_signature;
+            jx_cache_csr_layout = build_csr;
             jx_cache_ready = true;
         }
 
@@ -5211,17 +5726,14 @@ extern "C" {
             return;
         }
 
+        const bool build_csr = false;
         const size_t jx_int_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb;
         if (!gpu_jx_packet_buffer(jx_int_count, (size_t)nnz) ||
             gpu_expect_device_buffer(&d_jx_trace_cached, &d_jx_trace_count_cached, 4, "jx thermal packet traces") == nullptr) {
             *info = -2;
             return;
         }
-        d_jx_row_cached = reinterpret_cast<int*>(d_jx_packet_cached);
-        d_jx_col_cached = d_jx_row_cached + nnz;
-        d_jx_id_cached = d_jx_row_cached + 2 * nnz;
-        d_jx_ia_cached = d_jx_row_cached + 2 * nnz + nb;
-        d_jx_val_cached = reinterpret_cast<double*>(d_jx_packet_cached + jx_packet_val_offset_cached);
+        gpu_jx_bind_packet_views(nt, nnz, nb, build_csr);
 
         const int packet_signature_mode = (paired != 0) ? 1 : 0;
         unsigned long long cache_signature = gpu_jx_cache_signature(
@@ -5229,12 +5741,13 @@ extern "C" {
         double t0 = 0.0;
         bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt || jx_cache_nb != nb ||
             jx_cache_nbx != packet_signature_mode || jx_cache_ld_rk != 0 || jx_cache_nnz != nnz ||
-            jx_cache_signature != cache_signature;
-        const bool compact16_cache = gpu_jx_u16_metadata_fits(nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia);
+            jx_cache_signature != cache_signature || jx_cache_csr_layout != build_csr;
+        const bool compact16_cache = gpu_jx_u16_metadata_fits(
+            nnz, nb, h_jx_row0, h_jx_col0, h_id, h_ia, build_csr);
         cudaError_t err = cudaSuccess;
         if (refresh_cache) {
-            if (!gpu_jx_refresh_cache_packet(nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
-                                             h_id, h_ia, compact16_cache, info)) return;
+            if (!gpu_jx_refresh_cache_packet(nt, nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
+                                             h_id, h_ia, build_csr, compact16_cache, info)) return;
 
             jx_cache_nt = nt;
             jx_cache_nb = nb;
@@ -5242,6 +5755,7 @@ extern "C" {
             jx_cache_ld_rk = 0;
             jx_cache_nnz = nnz;
             jx_cache_signature = cache_signature;
+            jx_cache_csr_layout = build_csr;
             jx_cache_ready = true;
         }
 
@@ -5675,6 +6189,77 @@ extern "C" {
         if (mirror_cols == 22) audit_label = "densit.full_bulk_with_norm_sums";
         gpu_transfer_audit_print_c("D2H",
                                    audit_label,
+                                   out_bytes, gpu_audit_seconds_now_c() - copy_start);
+    }
+
+    void gpu_sum_normalize_pack_density_mirror_with_kinetic(
+        int nghl, int mirror_cols,
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
+        double* d_srfi, double* d_sfir, double* d_wdcori, double* d_wdcor,
+        double tz_n, double tz_p, double hb0n, double hb0p, double facECM,
+        double* mirror_out) {
+        if (mirror_out == nullptr) return;
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
+        if (mirror_cols != 4 || nghl <= 0 || nghl > 4096) return;
+        if (d_ro == nullptr || d_tau == nullptr || d_dro == nullptr || d_dj == nullptr || d_aka == nullptr ||
+            d_nablar == nullptr || d_nablaz == nullptr || d_szfi == nullptr || d_sfiz == nullptr ||
+            d_srfi == nullptr || d_sfir == nullptr || d_wdcori == nullptr || d_wdcor == nullptr) return;
+
+        const size_t packet_count = (size_t)mirror_cols * (size_t)nghl + 6;
+        for (int i = 0; i < 6; ++i) {
+            mirror_out[(size_t)mirror_cols * (size_t)nghl + (size_t)i] = 0.0;
+        }
+
+        int threads = hfb807_density_mirror_local_threads();
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        if (d_density_mirror_sums_cached == nullptr || d_density_mirror_sums_count_cached < packet_count) {
+            if (d_density_mirror_sums_cached != nullptr) {
+                cudaFree(d_density_mirror_sums_cached);
+                d_density_mirror_sums_cached = nullptr;
+                d_density_mirror_sums_count_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_mirror_sums_cached,
+                                               packet_count * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror_with_kinetic packet allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+            d_density_mirror_sums_count_cached = packet_count;
+        }
+
+        k_sum_normalize_pack_density_mirror_local_oneblock_exact_with_kinetic<<<1, threads, 4 * threads * sizeof(double)>>>(
+            nghl, blocks, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz,
+            d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, d_wdcor, tz_n, tz_p,
+            hb0n, hb0p, facECM, d_density_mirror_sums_cached);
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror_with_kinetic launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+
+        const size_t out_bytes = packet_count * sizeof(double);
+        const bool direct_host_packet = gpu_host_pointer_is_pinned(mirror_out);
+        double* h_packet = direct_host_packet ? nullptr : gpu_density_mirror_host_packet(packet_count);
+        double* copy_target = (h_packet != nullptr) ? h_packet : mirror_out;
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaError_t copy_err = cudaMemcpy(copy_target, d_density_mirror_sums_cached,
+                                          out_bytes, cudaMemcpyDeviceToHost);
+        if (copy_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror_with_kinetic result copy failed: %s\n",
+                    cudaGetErrorString(copy_err));
+            return;
+        }
+        if (h_packet != nullptr) {
+            memcpy(mirror_out, h_packet, out_bytes);
+        }
+        gpu_transfer_audit_print_c("D2H", "densit.ro_dj_kinetic_bulk_with_norm_sums",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
     }
 

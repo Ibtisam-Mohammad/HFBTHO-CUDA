@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "id": "phase4f_hfb1002_checker_hfb998_fail_closed_guard_20260701",
+  "date_utc": "2026-07-01",
+  "status": "accepted-checker-guardrail",
+  "issue": {
+    "summary": "The accepted HFB1002 constrained-stack checker enables HFB998 as a dependency flag for later metadata gates, but HFB998 local-field ownership is a rejected path unless the separate unsafe override is explicitly set.",
+    "risk": "A future probe could accidentally activate HFB998 and still be mistaken for accepted HFB1002 evidence if the checker only validated HFB1001/HFB1002 markers and transfer labels."
+  },
+  "fix": {
+    "checker": "tools/check_constrained_gogny_gpu.py",
+    "accepted_env_keeps": {
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": "1"
+    },
+    "accepted_env_forbids": [
+      "HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE_UNSAFE_OK"
+    ],
+    "runtime_forbidden_markers": [
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE",
+      "device_constrained_local_field"
+    ]
+  },
+  "evidence": {
+    "existing_hfb1002_probe_log": "/tmp/hfbtho_hfb1002_result_batch_probe2_20260701/default_gpu_field/run.log",
+    "counts": {
+      "HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE": 0,
+      "device_constrained_local_field": 0,
+      "HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH": 38,
+      "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP": 76
+    }
+  },
+  "validation": {
+    "focused_tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene.ValidationHygieneTests.test_constrained_hfb1002_checker_env_is_explicit_and_keeps_skip_j_off tools.test_gogny_validation_hygiene.ValidationHygieneTests.test_constrained_hfb1002_checker_audit_validator_requires_batch_and_rejects_fallbacks",
+      "result": "pass",
+      "tests": 2
+    },
+    "default_path_regression": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression.GognyDefaultPathRegressionTests.test_constrained_d1s_lagrange_result_batch_replaces_scalar_d2h_without_promotion",
+      "result": "pass",
+      "tests": 1
+    },
+    "direct_existing_probe_validation": {
+      "command": "PYTHONPATH=tools python3 - <<'PY'\nfrom pathlib import Path\nimport check_constrained_gogny_gpu as c\nc.validate_hfb1002_audit(Path('/tmp/hfbtho_hfb1002_result_batch_probe2_20260701/default_gpu_field'))\nPY",
+      "result": "pass"
+    },
+    "broad_static_suite": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_default_path_regression tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+      "result": "pass",
+      "tests": 332,
+      "skipped": 1
+    }
+  },
+  "decision": "Keep HFB998 fail-closed in accepted HFB1002 stack evidence; treat any local-field owner activation as rejected-path leakage."
+}
