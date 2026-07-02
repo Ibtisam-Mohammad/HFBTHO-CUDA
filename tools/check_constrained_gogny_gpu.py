@@ -41,12 +41,29 @@ ACCEPTED_HFB1002_STACK_KEYS = (
     "HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP",
     "HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH",
 )
+HFB995_STACK_KEYS = ACCEPTED_HFB1002_STACK_KEYS[:4]
+HFB996_ENV_KEY = "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP"
+HFB995_REQUIRED_AUDIT_LABELS = (
+    "densit.ro",
+    "densit.tau",
+    "hfb994.lagrange.cnsmat",
+)
+HFB995_REQUIRED_FULL_QP_MIRROR_LABELS = (
+    "hfb992.constrained_qp_bridge.RVqp",
+    "hfb992.constrained_qp_bridge.RUqp",
+)
+HFB996_REQUIRED_AUDIT_LABELS = HFB995_REQUIRED_AUDIT_LABELS + (
+    "hfb992.constrained_qp_bridge.REqp",
+)
+HFB996_FORBIDDEN_AUDIT_LABELS = HFB995_REQUIRED_FULL_QP_MIRROR_LABELS
 HFB1002_REQUIRED_AUDIT_LABELS = (
     "hfb1002.lagrange.cnsmat_batch",
     "densit.full_bulk_with_norm_sums",
 )
 HFB1002_FORBIDDEN_AUDIT_LABELS = (
     "hfb1000.lagrange.cnsmat",
+    "hfb992.constrained_qp_bridge.RVqp",
+    "hfb992.constrained_qp_bridge.RUqp",
     "hfb992.constrained_qp_bridge.REqp",
 )
 HFB1002_FORBIDDEN_REJECTED_PATH_MARKERS = (
@@ -119,6 +136,16 @@ def parse_args() -> argparse.Namespace:
         help="Run the accepted default-off HFB992-HFB1002 constrained stack and validate its audit markers.",
     )
     parser.add_argument(
+        "--hfb995-constrained-densit-gpu-bridge-stack",
+        action="store_true",
+        help="Run the HFB995 constrained densit QP-consumer stack and validate that GPU densit still keeps the RV/RU mirror.",
+    )
+    parser.add_argument(
+        "--hfb996-constrained-qp-mirror-skip-stack",
+        action="store_true",
+        help="Run the HFB995+HFB996 constrained stack and validate that the RV/RU mirror is skipped.",
+    )
+    parser.add_argument(
         "--hfb1005-constrained-local-density-mirror-stack",
         action="store_true",
         help="Run the HFB1005 constrained compact local-density mirror stack and validate its audit markers.",
@@ -170,6 +197,19 @@ def accepted_hfb1002_env() -> dict[str, str]:
     env = {key: "1" for key in ACCEPTED_HFB1002_STACK_KEYS}
     env["HFBTHO_GPU_TRANSFER_AUDIT"] = "1"
     env["HFBTHO_EXPECT_SKIP_ITER_J"] = "0"
+    return env
+
+
+def hfb995_constrained_densit_gpu_bridge_env() -> dict[str, str]:
+    env = {key: "1" for key in HFB995_STACK_KEYS}
+    env["HFBTHO_GPU_TRANSFER_AUDIT"] = "1"
+    env["HFBTHO_EXPECT_SKIP_ITER_J"] = "0"
+    return env
+
+
+def hfb996_constrained_qp_mirror_skip_env() -> dict[str, str]:
+    env = hfb995_constrained_densit_gpu_bridge_env()
+    env[HFB996_ENV_KEY] = "1"
     return env
 
 
@@ -290,6 +330,64 @@ def count_audit_label(path: Path, label: str) -> int:
         if len(parts) >= 4 and parts[0] == "[GPU_AUDIT]" and parts[2] == label:
             count += 1
     return count
+
+
+def validate_hfb995_common_audit(run_dir: Path) -> int:
+    run_log = run_dir / "run.log"
+    if not run_log.exists():
+        raise RuntimeError(f"{run_dir.name}: missing run.log for HFB995 audit validation")
+
+    hfb995_markers = count_in_solver_log(run_dir, "HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE")
+    if hfb995_markers <= 0:
+        raise RuntimeError(f"{run_dir.name}: missing HFB995 constrained densit GPU bridge marker")
+    if count_in_solver_log(run_dir, "GPU_DENSIT_FALLBACK") > 0:
+        raise RuntimeError(f"{run_dir.name}: GPU density fallback occurred under HFB995")
+
+    for label in HFB995_REQUIRED_AUDIT_LABELS:
+        if count_audit_label(run_log, label) <= 0:
+            raise RuntimeError(f"{run_dir.name}: missing required audit label {label}")
+    if count_in_file_without_checker_env(run_log, "HFBTHO_EXPECT_SKIP_ITER_J") > 0:
+        raise RuntimeError(f"{run_dir.name}: rejected skip-J switch leaked into HFB995 stack")
+    return hfb995_markers
+
+
+def validate_hfb995_audit(run_dir: Path) -> None:
+    run_log = run_dir / "run.log"
+    hfb995_markers = validate_hfb995_common_audit(run_dir)
+    hfb996_markers = count_in_solver_log(run_dir, "HFB996_CONSTRAINED_QP_MIRROR_SKIP")
+    if hfb996_markers != 0:
+        raise RuntimeError(f"{run_dir.name}: HFB996 mirror-skip marker present in HFB995-only stack")
+    for label in HFB995_REQUIRED_FULL_QP_MIRROR_LABELS:
+        if count_audit_label(run_log, label) <= 0:
+            raise RuntimeError(f"{run_dir.name}: expected pre-HFB996 full-QP mirror label missing: {label}")
+
+    mirror_counts = {
+        label: count_audit_label(run_log, label)
+        for label in HFB995_REQUIRED_FULL_QP_MIRROR_LABELS
+    }
+    print(
+        f"{run_dir.name}: HFB995 audit ok "
+        f"densit_markers={hfb995_markers} full_qp_mirror_counts={mirror_counts}"
+    )
+
+
+def validate_hfb996_audit(run_dir: Path) -> None:
+    run_log = run_dir / "run.log"
+    hfb995_markers = validate_hfb995_common_audit(run_dir)
+    hfb996_markers = count_in_solver_log(run_dir, "HFB996_CONSTRAINED_QP_MIRROR_SKIP")
+    if hfb996_markers <= 0:
+        raise RuntimeError(f"{run_dir.name}: missing HFB996 mirror-skip trace marker")
+    for label in HFB996_REQUIRED_AUDIT_LABELS:
+        if count_audit_label(run_log, label) <= 0:
+            raise RuntimeError(f"{run_dir.name}: missing required audit label {label}")
+    for label in HFB996_FORBIDDEN_AUDIT_LABELS:
+        if count_audit_label(run_log, label) > 0:
+            raise RuntimeError(f"{run_dir.name}: forbidden full-QP mirror audit label still present: {label}")
+
+    print(
+        f"{run_dir.name}: HFB996 audit ok "
+        f"densit_markers={hfb995_markers} mirror_skip_markers={hfb996_markers}"
+    )
 
 
 def validate_hfb1002_audit(run_dir: Path) -> None:
@@ -661,6 +759,8 @@ def run_case(label: str, exe: Path, output_root: Path, env_delta: dict[str, str]
     profile_required_labels = {
         "default_gpu_field",
         "accepted_hfb1002_stack",
+        "hfb995_constrained_densit_gpu_bridge_stack",
+        "hfb996_constrained_qp_mirror_skip_stack",
         "hfb1005_constrained_local_density_mirror_stack",
         "hfb1006_constrained_density_kinetic_packet_stack",
         "hfb1007_constrained_finite_range_jx_packet_stack",
@@ -702,6 +802,8 @@ def main() -> int:
     args = parse_args()
     stack_flags = (
         args.accepted_hfb1002_stack,
+        args.hfb995_constrained_densit_gpu_bridge_stack,
+        args.hfb996_constrained_qp_mirror_skip_stack,
         args.hfb1005_constrained_local_density_mirror_stack,
         args.hfb1006_constrained_density_kinetic_packet_stack,
         args.hfb1007_constrained_finite_range_jx_packet_stack,
@@ -715,6 +817,8 @@ def main() -> int:
     if sum(1 for enabled in stack_flags if enabled) > 1:
         raise SystemExit(
             "choose only one stack flag: --accepted-hfb1002-stack, "
+            "--hfb995-constrained-densit-gpu-bridge-stack, or "
+            "--hfb996-constrained-qp-mirror-skip-stack, or "
             "--hfb1005-constrained-local-density-mirror-stack, or "
             "--hfb1006-constrained-density-kinetic-packet-stack, or "
             "--hfb1007-constrained-finite-range-jx-packet-stack, or "
@@ -758,6 +862,12 @@ def main() -> int:
     elif args.hfb1005_constrained_local_density_mirror_stack:
         stack_env = hfb1005_constrained_local_density_mirror_env()
         default_label = "hfb1005_constrained_local_density_mirror_stack"
+    elif args.hfb996_constrained_qp_mirror_skip_stack:
+        stack_env = hfb996_constrained_qp_mirror_skip_env()
+        default_label = "hfb996_constrained_qp_mirror_skip_stack"
+    elif args.hfb995_constrained_densit_gpu_bridge_stack:
+        stack_env = hfb995_constrained_densit_gpu_bridge_env()
+        default_label = "hfb995_constrained_densit_gpu_bridge_stack"
     elif args.accepted_hfb1002_stack:
         stack_env = accepted_hfb1002_env()
         default_label = "accepted_hfb1002_stack"
@@ -784,6 +894,10 @@ def main() -> int:
         validate_hfb1006_audit(default_run)
     elif args.hfb1005_constrained_local_density_mirror_stack:
         validate_hfb1005_audit(default_run)
+    elif args.hfb996_constrained_qp_mirror_skip_stack:
+        validate_hfb996_audit(default_run)
+    elif args.hfb995_constrained_densit_gpu_bridge_stack:
+        validate_hfb995_audit(default_run)
     elif args.accepted_hfb1002_stack:
         validate_hfb1002_audit(default_run)
     golden_dir = args.output_root / "golden"

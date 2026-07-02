@@ -45,6 +45,9 @@ CONSTRAINED_D1S_NOEMIN_ALAMBDA_REJECTION_EVIDENCE = (
 CONSTRAINED_D1S_DENSITY_BOUNDARY_AUDIT_EVIDENCE = (
     ROOT / "metadata" / "phase4f_constrained_density_boundary_audit_20260701.json"
 )
+CONSTRAINED_D1S_DENSIT_QP_BRIDGE_EVIDENCE = (
+    ROOT / "metadata" / "phase4e_constrained_densit_qp_bridge_20260702.json"
+)
 CONSTRAINED_D1S_LOCAL_DENSITY_MIRROR_EVIDENCE = (
     ROOT / "metadata" / "phase4f_constrained_local_density_mirror_20260701.json"
 )
@@ -676,6 +679,44 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
         self.assertEqual(latest_probe["labels"]["densit.full_bulk_with_norm_sums"]["count"], 43)
         self.assertEqual(evidence["rejected_neighbors"]["HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE"]["marker_count"], 0)
         self.assertIn("true device-side density consumer", evidence["next_target"])
+
+    def test_constrained_d1s_densit_qp_bridge_eliminates_full_qp_mirror(self) -> None:
+        with CONSTRAINED_D1S_DENSIT_QP_BRIDGE_EVIDENCE.open() as handle:
+            evidence = json.load(handle)
+
+        self.assertEqual(evidence["target"], "HFB995 constrained D1S densit QP-consumer bridge")
+        self.assertEqual(evidence["status"], "accepted-validation-opt-in")
+        self.assertEqual(evidence["decision"], "accept-hfb995-plus-hfb996-rvru-mirror-skip")
+        self.assertEqual(evidence["source_contract"]["default"], "off")
+        self.assertIn("HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE", evidence["source_contract"]["env"])
+        self.assertIn("HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP", evidence["source_contract"]["mirror_skip_env"])
+
+        hfb995 = evidence["validation"]["hfb995_only"]
+        hfb996 = evidence["validation"]["hfb995_hfb996"]
+        self.assertEqual(hfb995["result"], "pass")
+        self.assertEqual(hfb996["result"], "pass")
+        self.assertIn("--hfb995-constrained-densit-gpu-bridge-stack", hfb995["command"])
+        self.assertIn("--hfb996-constrained-qp-mirror-skip-stack", hfb996["command"])
+        self.assertLessEqual(hfb995["overall_max_abs_diff_vs_golden"], hfb995["threshold"])
+        self.assertLessEqual(hfb996["overall_max_abs_diff_vs_golden"], hfb996["threshold"])
+        self.assertLessEqual(hfb996["overall_max_abs_diff_vs_optout"], hfb996["threshold"])
+
+        before = evidence["transfer_audit"]["hfb995_only"]
+        after = evidence["transfer_audit"]["hfb995_hfb996"]
+        self.assertEqual(before["labels"]["hfb992.constrained_qp_bridge.RVqp"], {"count": 76, "bytes": 10439360})
+        self.assertEqual(before["labels"]["hfb992.constrained_qp_bridge.RUqp"], {"count": 76, "bytes": 10439360})
+        self.assertEqual(after["labels"]["hfb992.constrained_qp_bridge.RVqp"], {"count": 0, "bytes": 0})
+        self.assertEqual(after["labels"]["hfb992.constrained_qp_bridge.RUqp"], {"count": 0, "bytes": 0})
+        self.assertGreater(before["total_d2h_mib"], after["total_d2h_mib"])
+        self.assertGreaterEqual(evidence["transfer_audit"]["rv_ru_d2h_reduction_mib"], 19.9)
+        self.assertIn("runtime was unchanged within noise", evidence["wall_clock"]["interpretation"])
+
+        solver = (ROOT / "code" / "src" / "hfbtho_solver.f90").read_text()
+        checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text()
+        self.assertIn("[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]", solver)
+        self.assertIn("source=device_resident_qp_density", solver)
+        self.assertIn("--hfb995-constrained-densit-gpu-bridge-stack", checker)
+        self.assertIn("--hfb996-constrained-qp-mirror-skip-stack", checker)
 
     def test_constrained_d1s_local_density_mirror_replaces_full_bulk_mirror(self) -> None:
         with CONSTRAINED_D1S_LOCAL_DENSITY_MIRROR_EVIDENCE.open() as handle:

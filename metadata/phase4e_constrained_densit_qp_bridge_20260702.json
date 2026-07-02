@@ -1,0 +1,248 @@
+{
+  "id": "phase4e_constrained_densit_qp_bridge_20260702",
+  "date_utc": "2026-07-02",
+  "target": "HFB995 constrained D1S densit QP-consumer bridge",
+  "candidate": "HFB995 device-owned densit QP consumer plus HFB996 RV/RU full-QP mirror skip",
+  "status": "accepted-validation-opt-in",
+  "decision": "accept-hfb995-plus-hfb996-rvru-mirror-skip",
+  "summary": "HFB995 validates that constrained Dy152 densit consumes resident device QP amplitudes through compute_densit_gpu() instead of the host densit() ompan/ompank path. With HFB994 and HFB995 both enabled, HFB996 safely skips the hfb992.constrained_qp_bridge.RVqp/RUqp D2H mirror. Physics stays golden-clean versus the Dy152 reference and the constrained opt-out fallback; total constrained D2H drops by 19.911 MiB for the 38-iteration stack-only run. Timing repeats do not support a speedup claim: one repeat was unchanged within noise and another took more iterations, so this is accepted as residency/transfer cleanup only.",
+  "source_contract": {
+    "env": "HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE",
+    "mirror_skip_env": "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP",
+    "default": "off",
+    "policy_status": "validation-opt-in",
+    "requires": [
+      "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE",
+      "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC",
+      "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE",
+      "resident d_RVqp/d_RUqp for both isospins",
+      "resident scalar QP metadata for both isospins",
+      "gogny_fields_device_authoritative"
+    ],
+    "guard": [
+      "finite_range",
+      "D1S",
+      "icou == 0",
+      "not coulomb_gaussian",
+      "n00 > 12",
+      "numberCons == 1",
+      "not neck_constraints",
+      "not switch_on_temperature",
+      "not WEL/restart",
+      "not blocked",
+      "not projection-like",
+      "not pairing_regularization",
+      "use_TMR_pairing == 0",
+      "not DO_FITT",
+      "not collective_inertia",
+      "not fission_fragments",
+      "not force_cpu_densit"
+    ],
+    "cpu_oracle_safety": "constrained_d1s_densit_gpu_bridge_active is forced .False. under #ifndef USE_GPU; the CPU build uses the normal host density path.",
+    "success_marker": "HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE is emitted only after compute_densit_gpu() succeeds for the constrained branch.",
+    "density_mirror_contract": "HFB995 keeps densit_host_mirror_full for this isolated validation slice; HFB1005/HFB1006 own later compact-density mirror reductions.",
+    "remaining_qp_mirror": "HFB996 removes RVqp/RUqp only. REqp remains mirrored in the isolated HFB996 stack until HFB1001 is enabled."
+  },
+  "implementation": {
+    "source_files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/check_constrained_gogny_gpu.py",
+      "tools/test_gogny_solver_env_policy.py",
+      "tools/test_gogny_validation_hygiene.py",
+      "tools/test_gogny_default_path_regression.py",
+      "tools/AUTONOMOUS_PLAN_P2-P4.md"
+    ],
+    "checker_flags": [
+      "--hfb995-constrained-densit-gpu-bridge-stack",
+      "--hfb996-constrained-qp-mirror-skip-stack"
+    ],
+    "audit_guards": [
+      "HFB995-only requires densit.ro, densit.tau, hfb994.lagrange.cnsmat, and both hfb992 RV/RU labels.",
+      "HFB996 requires the HFB995 marker and HFB996 mirror-skip marker, then forbids hfb992 RV/RU labels.",
+      "The accepted HFB1002 stack validator now also forbids hfb992 RV/RU labels."
+    ]
+  },
+  "builds": {
+    "gpu": {
+      "command": "make -j4 USE_GPU=1 GPU_ARCH=86",
+      "build_root": "/tmp/hfbtho_hfb995_gpu_build_20260702_b/code/src",
+      "executable": "/tmp/hfbtho_hfb995_gpu_build_20260702_b/code/src/hfbtho_gpu",
+      "sha256": "2bf6cdc155fefdea1e3c11573dc85cbb6b22945f767e11026017b0e32f1e284b",
+      "warnings": "pre-existing nvcc warning #550-D for unused field_requested/promoted_requested locals"
+    },
+    "cpu": {
+      "command": "make USE_GPU=0",
+      "build_root": "/tmp/hfbtho_hfb995_cpu_build_20260702_b/code/src",
+      "executable": "/tmp/hfbtho_hfb995_cpu_build_20260702_b/code/src/hfbtho_cpu",
+      "sha256": "d0d0d174aebc1daaa6a64bf8a97b2069316c61eb74fd4ca3745a92be444d0d49"
+    }
+  },
+  "validation": {
+    "hfb995_only": {
+      "command": "PYTHONPATH=tools /usr/bin/time -p python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb995_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb995_runtime_20260702_b --timeout-sec 360 --no-optout --hfb995-constrained-densit-gpu-bridge-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb995_runtime_20260702_b",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "threshold": 0.000005,
+      "markers": {
+        "HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE": 38,
+        "HFB996_CONSTRAINED_QP_MIRROR_SKIP": 0,
+        "HFB959_PHASE2_TERM_CACHE_SETUP": 1
+      },
+      "wall_time_sec": 31.55,
+      "profile_iter_total_sum_sec": 29.944
+    },
+    "hfb995_hfb996": {
+      "command": "PYTHONPATH=tools /usr/bin/time -p python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb995_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb996_runtime_20260702_b --timeout-sec 360 --hfb996-constrained-qp-mirror-skip-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb996_runtime_20260702_b",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "overall_max_abs_diff_vs_optout": 0.00000005016,
+      "threshold": 0.000005,
+      "markers": {
+        "HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE": 38,
+        "HFB996_CONSTRAINED_QP_MIRROR_SKIP": 76,
+        "HFB959_PHASE2_TERM_CACHE_SETUP": 1
+      },
+      "wall_time_sec_including_optout": 59.75,
+      "profile_iter_total_sum_sec": 29.819
+    },
+    "hfb995_hfb996_stack_only_repeat": {
+      "command": "PYTHONPATH=tools /usr/bin/time -p python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb995_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb996_runtime_repeat_20260702_b --timeout-sec 360 --no-optout --hfb996-constrained-qp-mirror-skip-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb996_runtime_repeat_20260702_b",
+      "energy": -1816.287881,
+      "overall_max_abs_diff_vs_golden": 0.000003,
+      "threshold": 0.000005,
+      "wall_time_sec": 31.07,
+      "total_h2d_mib": 13.259438,
+      "total_d2h_mib": 10.816971
+    },
+    "hfb995_hfb996_stack_only_repeat2": {
+      "command": "PYTHONPATH=tools /usr/bin/time -p python3 tools/check_constrained_gogny_gpu.py --gpu-exe /tmp/hfbtho_hfb995_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb996_runtime_repeat2_20260702_b --timeout-sec 360 --no-optout --hfb996-constrained-qp-mirror-skip-stack",
+      "result": "pass",
+      "output_root": "/tmp/hfbtho_hfb996_runtime_repeat2_20260702_b",
+      "energy": -1816.28788,
+      "overall_max_abs_diff_vs_golden": 0.000002,
+      "threshold": 0.000005,
+      "markers": {
+        "HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE": 44,
+        "HFB996_CONSTRAINED_QP_MIRROR_SKIP": 88,
+        "HFB959_PHASE2_TERM_CACHE_SETUP": 1
+      },
+      "wall_time_sec": 40.6,
+      "profile_iter_total_sum_sec": 39.289,
+      "total_h2d_mib": 14.900612,
+      "total_d2h_mib": 12.486893
+    }
+  },
+  "transfer_audit": {
+    "hfb995_only": {
+      "run_log": "/tmp/hfbtho_hfb995_runtime_20260702_b/hfb995_constrained_densit_gpu_bridge_stack/run.log",
+      "total_h2d_mib": 13.259438,
+      "total_d2h_mib": 30.72847,
+      "labels": {
+        "hfb992.constrained_qp_bridge.RVqp": {
+          "count": 76,
+          "bytes": 10439360
+        },
+        "hfb992.constrained_qp_bridge.RUqp": {
+          "count": 76,
+          "bytes": 10439360
+        },
+        "hfb992.constrained_qp_bridge.REqp": {
+          "count": 76,
+          "bytes": 306432
+        },
+        "densit.ro": {
+          "count": 38,
+          "bytes": 972800
+        },
+        "densit.tau": {
+          "count": 38,
+          "bytes": 972800
+        },
+        "hfb994.lagrange.cnsmat": {
+          "count": 1824,
+          "bytes": 14592
+        }
+      }
+    },
+    "hfb995_hfb996": {
+      "run_log": "/tmp/hfbtho_hfb996_runtime_20260702_b/hfb996_constrained_qp_mirror_skip_stack/run.log",
+      "total_h2d_mib": 13.259438,
+      "total_d2h_mib": 10.816971,
+      "labels": {
+        "hfb992.constrained_qp_bridge.RVqp": {
+          "count": 0,
+          "bytes": 0
+        },
+        "hfb992.constrained_qp_bridge.RUqp": {
+          "count": 0,
+          "bytes": 0
+        },
+        "hfb992.constrained_qp_bridge.REqp": {
+          "count": 76,
+          "bytes": 306432
+        },
+        "densit.ro": {
+          "count": 38,
+          "bytes": 972800
+        },
+        "densit.tau": {
+          "count": 38,
+          "bytes": 972800
+        },
+        "hfb994.lagrange.cnsmat": {
+          "count": 1824,
+          "bytes": 14592
+        }
+      }
+    },
+    "rv_ru_d2h_reduction_mib": 19.911499,
+    "total_d2h_reduction_mib": 19.911499,
+    "h2d_delta_mib": 0.0
+  },
+  "wall_clock": {
+    "hfb995_only_time_sec": 31.55,
+    "hfb996_stack_only_repeat_time_sec": 31.07,
+    "hfb996_stack_only_repeat2_time_sec": 40.6,
+    "hfb995_only_profile_iter_total_sum_sec": 29.944,
+    "hfb996_profile_iter_total_sum_sec": 29.819,
+    "hfb996_repeat2_profile_iter_total_sum_sec": 39.289,
+    "hfb996_checker_wall_sec_including_optout": 59.75,
+    "interpretation": "runtime was unchanged within noise on the first repeat and slower on the second because the constrained tail took more iterations; no speedup is claimed despite the RV/RU D2H reduction"
+  },
+  "regression_matrix": {
+    "gpu_command": "PYTHONPATH=tools python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --case sn120_d1s_n20_nocoul --case pb208_d1s_n12_coul_gauss --mode gpu-default --exe /tmp/hfbtho_hfb995_gpu_build_20260702_b/code/src/hfbtho_gpu --output-root /tmp/hfbtho_hfb995_regression_gpu_20260702_b --timeout-sec 1200 --sample-interval 0.5",
+    "cpu_command": "PYTHONPATH=tools python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --exe /tmp/hfbtho_hfb995_cpu_build_20260702_b/code/src/hfbtho_cpu --output-root /tmp/hfbtho_hfb995_regression_cpu_20260702_b --timeout-sec 300 --sample-interval 0.5",
+    "cases": {
+      "cr50_gpu": {
+        "energy": -542.724908,
+        "status": "ended_without_errors"
+      },
+      "cr50_cpu": {
+        "energy": -542.724908,
+        "status": "ended_without_errors"
+      },
+      "sn120_gpu": {
+        "energy": -1385.166933,
+        "status": "ended_without_errors"
+      },
+      "pb208_gpu": {
+        "energy": -1648.70067,
+        "status": "ended_without_errors"
+      }
+    }
+  },
+  "acceptance_rationale": [
+    "HFB995 actually takes the GPU density path; the success marker is emitted after compute_densit_gpu() succeeds and the checker requires densit D2H audit labels from that path.",
+    "HFB996 removes the large hfb992 RV/RU D2H labels without introducing an equally large replacement label.",
+    "Dy152 observables remain within 5e-6 versus golden and versus the constrained opt-out fallback.",
+    "Unconstrained Cr50, Sn120, and Pb208 regressions remain at their expected energies.",
+    "The result remains default-off because runtime did not improve and later density/final-reporting boundaries still need separate validation."
+  ],
+  "next_target": "Continue from the remaining constrained density/field/final-reporting packets: compact or eliminate the density mirror and no-mixing/final boundaries without reintroducing stale host QP consumers."
+}

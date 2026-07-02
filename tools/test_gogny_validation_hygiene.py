@@ -100,6 +100,28 @@ class ValidationHygieneTests(unittest.TestCase):
         self.assertEqual(evidence["evidence"]["counts"]["HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE"], 0)
         self.assertEqual(evidence["evidence"]["counts"]["device_constrained_local_field"], 0)
 
+    def test_constrained_hfb995_checker_env_stops_before_qp_mirror_skip(self) -> None:
+        env = check_constrained_gogny_gpu.hfb995_constrained_densit_gpu_bridge_env()
+
+        for key in check_constrained_gogny_gpu.HFB995_STACK_KEYS:
+            with self.subTest(key=key):
+                self.assertEqual(env[key], "1")
+        self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
+        self.assertEqual(env["HFBTHO_EXPECT_SKIP_ITER_J"], "0")
+        self.assertNotIn("HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP", env)
+        self.assertNotIn("HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK", env)
+
+    def test_constrained_hfb996_checker_env_layers_only_qp_mirror_skip_on_hfb995(self) -> None:
+        env = check_constrained_gogny_gpu.hfb996_constrained_qp_mirror_skip_env()
+
+        for key in check_constrained_gogny_gpu.HFB995_STACK_KEYS:
+            with self.subTest(key=key):
+                self.assertEqual(env[key], "1")
+        self.assertEqual(env["HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP"], "1")
+        self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
+        self.assertEqual(env["HFBTHO_EXPECT_SKIP_ITER_J"], "0")
+        self.assertNotIn("HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK", env)
+
     def test_constrained_hfb1005_checker_env_layers_on_accepted_stack(self) -> None:
         env = check_constrained_gogny_gpu.hfb1005_constrained_local_density_mirror_env()
 
@@ -168,6 +190,62 @@ class ValidationHygieneTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(RuntimeError, "forbidden rejected-path marker"):
                 check_constrained_gogny_gpu.validate_hfb1002_audit(run_dir)
+
+    def test_constrained_hfb995_checker_audit_validator_requires_gpu_densit_with_full_qp_mirror(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            good_log = "\n".join(
+                (
+                    "[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE] iter=2 mirror_mode=1 source=device_resident_qp_density",
+                    "[GPU_AUDIT] D2H densit.ro 25600 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H densit.tau 25600 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H hfb994.lagrange.cnsmat 8 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H hfb992.constrained_qp_bridge.RVqp 137360 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H hfb992.constrained_qp_bridge.RUqp 137360 bytes 0.000001 s",
+                )
+            )
+            (run_dir / "run.log").write_text(good_log + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                check_constrained_gogny_gpu.validate_hfb995_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log.replace("hfb992.constrained_qp_bridge.RVqp", "hfb992.constrained_qp_bridge.REqp"),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "expected pre-HFB996 full-QP mirror label missing"):
+                check_constrained_gogny_gpu.validate_hfb995_audit(run_dir)
+
+            (run_dir / "run.log").write_text(good_log + "\n[GPU_DENSIT_FALLBACK] switching\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "GPU density fallback"):
+                check_constrained_gogny_gpu.validate_hfb995_audit(run_dir)
+
+    def test_constrained_hfb996_checker_audit_validator_requires_rv_ru_mirror_elimination(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            good_log = "\n".join(
+                (
+                    "[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE] iter=2 mirror_mode=1 source=device_resident_qp_density",
+                    "[HFB996_CONSTRAINED_QP_MIRROR_SKIP] iter=2 it=1",
+                    "[GPU_AUDIT] D2H densit.ro 25600 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H densit.tau 25600 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H hfb994.lagrange.cnsmat 8 bytes 0.000001 s",
+                    "[GPU_AUDIT] D2H hfb992.constrained_qp_bridge.REqp 4032 bytes 0.000001 s",
+                )
+            )
+            (run_dir / "run.log").write_text(good_log + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                check_constrained_gogny_gpu.validate_hfb996_audit(run_dir)
+
+            (run_dir / "run.log").write_text(
+                good_log + "\n[GPU_AUDIT] D2H hfb992.constrained_qp_bridge.RVqp 137360 bytes 0.000001 s\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "forbidden full-QP mirror audit label"):
+                check_constrained_gogny_gpu.validate_hfb996_audit(run_dir)
+
+            (run_dir / "run.log").write_text(good_log.replace("HFB996_CONSTRAINED_QP_MIRROR_SKIP", ""), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "missing HFB996 mirror-skip"):
+                check_constrained_gogny_gpu.validate_hfb996_audit(run_dir)
 
     def test_constrained_hfb1005_checker_audit_validator_requires_compact_density(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

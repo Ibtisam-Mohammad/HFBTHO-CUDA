@@ -29859,6 +29859,18 @@ Contains
              Call Flush(6)
           End If
        End If
+       If(densit_gpu_success .And. constrained_d1s_densit_gpu_bridge_active) Then
+          Write(*,'(a,1x,a,i0,1x,a,i0,1x,a)') '[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]', &
+               'iter=', iiter, 'mirror_mode=', get_densit_host_mirror_mode(), &
+               'source=device_resident_qp_density'
+          Call Flush(6)
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,a,i0,1x,a)') '[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]', &
+                  'iter=', iiter, 'mirror_mode=', get_densit_host_mirror_mode(), &
+                  'source=device_resident_qp_density'
+             Flush(iw)
+          End Do
+       End If
        If(densit_gpu_success) Then
           Block
              Use Iso_C_Binding, Only : C_Int

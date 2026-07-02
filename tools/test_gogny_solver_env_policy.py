@@ -2613,6 +2613,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         densit_dispatch = solver.split("! PRODUCTION MODE: GPU Densit Only", 1)[0].rsplit("#ifdef USE_GPU", 1)[1]
         self.assertIn("constrained_d1s_densit_gpu_bridge_active)) .Or. block_wel_device_densit_active", densit_dispatch)
         self.assertIn("Call compute_densit_gpu(densit_gpu_success)", solver)
+        self.assertIn("[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]", solver)
+        self.assertIn("source=device_resident_qp_density", solver)
 
     def test_hfb996_constrained_qp_mirror_skip_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2891,7 +2893,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .Or. constrained_local_field_device_pack_active", solver)
         self.assertIn("((numberCons > 0) .And. (.Not. constrained_local_field_device_pack_active))", solver)
 
-    def test_constrained_density_boundary_stays_full_mirror_until_qp_consumer_moves(self) -> None:
+    def test_constrained_density_boundary_keeps_full_density_mirror_after_qp_consumer_moves(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
 
@@ -2904,6 +2906,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "gpu_expect_takeover_active = gpu_expect_takeover_active .Or. constrained_d1s_densit_gpu_bridge_active",
             solver,
         )
+        self.assertIn("[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]", solver)
+        self.assertIn("source=device_resident_qp_density", solver)
+        self.assertIn("Call compute_densit_gpu(densit_gpu_success)", solver)
 
         self.assertIn("ompan(J)=RVqpN(I)", solver)
         self.assertIn("ompank(J)=RUqpN(I)", solver)

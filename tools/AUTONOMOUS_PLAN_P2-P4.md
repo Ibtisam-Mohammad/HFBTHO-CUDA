@@ -706,10 +706,14 @@ constraint-independent; the constraint enters via the s.p. Hamiltonian + brout t
    opt-in pair, the repeated `brin` mirror is gone and the dominant traffic becomes the full-QP
    `D2H:hfb992.constrained_qp_bridge.RVqp/RUqp` bridge. HFB994 proved the compact one-constraint
    Lagrange math is correct, but also proved that skipping the hfbdiag RV/RU host mirror is too
-   early. Source inspection names the first earlier consumer as `expect(.False.) -> densit()`, where
-   `densit` still packs `ompan/ompank` from host `RVqp*/RUqp*`. The next real constrained target is
-   moving or compacting that density consumer, not another getLagrange-only label. Do not claim
-   constrained speedup yet: this is residency/traffic cleanup, with runtime essentially unchanged.
+   early while `expect(.False.) -> densit()` could still take the CPU density path. HFB995 now
+   explicitly validates the constrained densit QP consumer through `compute_densit_gpu()` and emits
+   `HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE` only after that GPU density dispatch succeeds; HFB996 on
+   top of it removes both `hfb992.constrained_qp_bridge.RVqp/RUqp` labels while keeping Dy152
+   golden-clean. This is a real constrained transfer reduction, but wall time on the RTX 3060 was
+   unchanged within run noise. The next constrained target is no longer the full-QP RV/RU mirror;
+   it is the remaining density/field/final-reporting packets such as the full or compact density
+   mirrors and final no-mixing boundaries.
 3. **4f projection PNP/AMP batching complete as an opt-in build path.** `make USE_OPENMP=1`
    now compiles only `hfbtho_projections.o` with OpenMP and links `libgomp`; default
    `USE_OPENMP=0` remains serial. The projection module removes stale local `THREADPRIVATE`
