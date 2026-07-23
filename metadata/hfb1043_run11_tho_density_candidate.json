@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run11-hfb1043-tho-density-candidate-001",
+  "case": "run_000011",
+  "status": "rejected_and_removed",
+  "base_commit": "583725a",
+  "fresh_cpu_oracle": {
+    "evidence": "evidence/run011-cpu-ranking-001",
+    "elapsed_seconds": 575.4594158179971,
+    "pass1_elapsed_seconds": 276.5662244039995,
+    "pass2_elapsed_seconds": 298.89319141399756,
+    "archive_status": "pass"
+  },
+  "candidate": {
+    "owner": "CPU HFBdiag to GPU full density and checked HFB1030 Skyrme pack",
+    "scientific_envelope": "exact run-000011 SLY4 N20/N62/Z28 icou=0 HO-to-THO workflow",
+    "host_mirror": "complete normalized density packet",
+    "activation": "default-off validation environment",
+    "source_disposition": "removed"
+  },
+  "observations": [
+    {
+      "evidence": "evidence/run011-hfb1043-probe-003",
+      "result": "preliminary HO activation proved",
+      "details": "The checked CPU-QP root, GPU density publication, and HFB1030 field-pack publication committed without fallback. The first 16 printed scientific rows matched the fresh CPU oracle exactly."
+    },
+    {
+      "evidence": "evidence/run011-hfb1043-gpu-full-001",
+      "result": "full HO and THO ownership rejected",
+      "details": "The preliminary HO rows were print-identical, but the first transformed-basis row used incompatible resident state and produced zero residual with total energy -778.257622 instead of the CPU -782.456107."
+    },
+    {
+      "evidence": "evidence/run011-hfb1043-ho-probe-001",
+      "result": "CPU THO handoff rejected",
+      "details": "Returning ownership to CPU at the LST boundary restored the first THO row, but hidden fixed-point differences amplified immediately: row 48 total energy differed by 1e-6 and row 49 by 2.6e-5 in printed units."
+    },
+    {
+      "evidence": "evidence/run011-hfb1043-tail30-probe-001",
+      "result": "CPU stabilization tail rejected",
+      "details": "Sixteen CPU preliminary-HO iterations after the last GPU-owned iteration did not recover the CPU transformed-basis trajectory. Row 49 total energy still differed by 1.9e-5 and later rows diverged further."
+    }
+  ],
+  "rejection_reasons": [
+    "Run 000011 requires phase-by-phase CPU/GPU trajectory parity; print-identical HO rows are insufficient when their hidden state changes the following THO trajectory.",
+    "A long CPU stabilization tail did not erase the path-dependent wavefunction difference.",
+    "Restricting GPU ownership far enough to protect the THO trajectory cannot provide the required five-percent whole-run improvement."
+  ],
+  "next_valid_approach": [
+    "Treat the LST transformation and THO iteration as one ownership frontier rather than promoting an isolated preliminary-HO producer.",
+    "Make the basis-generation transition explicitly invalidate and rebuild every dependent device cache.",
+    "Preserve a deterministic state representation across the HO-to-THO boundary before retrying GPU density or HFBdiag ownership."
+  ]
+}

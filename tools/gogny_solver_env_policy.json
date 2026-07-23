@@ -460,6 +460,12 @@
       "note": "Removed and rejected HFB1040 dispatch. Both eight-point and 32-point tiled mesh reductions regressed the HFB1030 pack; the latter also exceeded the trajectory tolerance. The pattern remains registered only to reject archived or accidental activation."
     },
     {
+      "pattern": "^HFBTHO_HFB1043_THO_CPU_HFBDIAG_DENSIT_GPU$",
+      "status": "rejected-no-go",
+      "stage": "density",
+      "note": "Removed and rejected HFB1043 run-000011 preliminary-HO owner. Although its GPU density and field-pack rows were print-identical before the basis transition, hidden state differences amplified in the CPU THO phase, and a long CPU stabilization tail did not restore trajectory parity. The pattern remains registered only to reject archived or accidental activation."
+    },
+    {
       "pattern": "^HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS$",
       "status": "audit-telemetry",
       "note": "Default-off read-only census of the accepted int32 Gogny phase2 term cache; reports six deterministic per-active-pair radial-index maximum spans and fit diagnostics without selecting a compact consumer."

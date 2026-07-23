@@ -457,6 +457,12 @@
       "stage": "field_pack",
       "note": "Removed HFB1040 dispatch. The fixed eight-point variant preserved the trajectory but regressed pack time by 5.7 percent; the 32-point variant also regressed and changed iteration energy by 1.0e-6. The switch remains classified only so archived experiment specifications are rejected and cannot be campaign-emitted."
     },
+    "HFBTHO_HFB1043_THO_CPU_HFBDIAG_DENSIT_GPU": {
+      "status": "rejected-no-go",
+      "owner": "rejected_experiment",
+      "stage": "density",
+      "note": "Removed HFB1043 experiment. GPU density plus the checked Skyrme pack preserved every printed preliminary-HO row, but hidden fixed-point differences amplified immediately after the LST transformation. A 16-iteration CPU stabilization tail did not recover the CPU THO trajectory, and the bounded speedup could not meet the whole-run promotion threshold. The switch remains classified only so archived experiments are rejected and cannot be campaign-emitted."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",
