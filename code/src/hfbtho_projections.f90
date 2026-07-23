@@ -1148,6 +1148,7 @@ Contains
     Use Iso_C_Binding
     Use HFBTHO_GPU, Only : gpu_projection_density_siii_checked
     Use HFBTHO_utilities, Only : i8,hfb1044_projection_density_gpu_is_enabled, &
+                                 hfb1045_projection_density_gpu_is_enabled, &
                                  gpu_runtime_policy_allows_gpu, &
                                  gpu_runtime_policy_report_stage_fallback, &
                                  gpu_runtime_audit_stage_event
@@ -1180,6 +1181,7 @@ Contains
     Integer(C_Int) :: hfb1044_status
     Integer(i8) :: hfb1044_transfer_bytes
     Logical :: hfb1044_requested,hfb1044_envelope,hfb1044_must_stop
+    Logical :: hfb1045_requested,hfb1045_envelope
     Complex(C_Double_Complex), Allocatable, Target :: hfb1044_inputs(:,:,:,:)
     Complex(C_Double_Complex), Allocatable, Target :: hfb1044_outputs(:,:,:,:)
 #endif
@@ -1200,6 +1202,13 @@ Contains
          (Trim(skyrme) == 'SIII') .And. (icou == 0) .And. &
          (Abs(tz(1) - 26.0_pr) <= 1.0e-12_pr) .And. &
          (Abs(tz(2) - 24.0_pr) <= 1.0e-12_pr) .And. (.Not. use_j2terms)
+    hfb1045_requested = hfb1045_projection_density_gpu_is_enabled()
+    hfb1045_envelope = (n00 == 8) .And. (nt == 165) .And. &
+         (nghl == 3200) .And. (ngphi == 31) .And. (maxphi_eff == 8) .And. &
+         (PNP_is_on == 1) .And. (AMP_is_on == 0) .And. &
+         (Trim(skyrme) == 'SIII') .And. (icou == 2) .And. &
+         (Abs(tz(1) - 26.0_pr) <= 1.0e-12_pr) .And. &
+         (Abs(tz(2) - 24.0_pr) <= 1.0e-12_pr) .And. (.Not. use_j2terms)
     If(hfb1044_requested .And. (.Not. hfb1044_envelope)) Then
        Write(*,'(a,1x,9(a,i0,1x),2(a,es12.5,1x),a,a,1x,a,l1)') &
             '[HFB1044_PROJECTION_DENSITY_REJECT]', &
@@ -1215,7 +1224,23 @@ Contains
             phase_name='particle_number_projection')
        Error Stop 'HFB1044 projection density request outside exact run-000007 envelope'
     End If
-    If(hfb1044_requested .And. hfb1044_envelope .And. &
+    If(hfb1045_requested .And. (.Not. hfb1045_envelope)) Then
+       Write(*,'(a,1x,9(a,i0,1x),2(a,es12.5,1x),a,a,1x,a,l1)') &
+            '[HFB1045_PROJECTION_DENSITY_REJECT]', &
+            'n00=',n00,'nt=',nt,'nghl=',nghl,'ngphi=',ngphi, &
+            'maxphi_eff=',maxphi_eff,'PNP=',PNP_is_on,'AMP=',AMP_is_on, &
+            'icou=',icou,'use_j2terms_int=',Merge(1,0,use_j2terms), &
+            'N=',tz(1),'Z=',tz(2),'skyrme=',Trim(skyrme), &
+            'policy_gpu=',gpu_runtime_policy_allows_gpu()
+       Call Flush(6)
+       Call gpu_runtime_audit_stage_event('projection_density', -1_ipr, 'both', &
+            1_i8, 'no_valid_owner', 0_i8, 'rejected', .False., &
+            'hfb1045_outside_exact_run006_envelope', &
+            phase_name='particle_number_projection')
+       Error Stop 'HFB1045 projection density request outside exact run-000006 envelope'
+    End If
+    If(((hfb1044_requested .And. hfb1044_envelope) .Or. &
+         (hfb1045_requested .And. hfb1045_envelope)) .And. &
          gpu_runtime_policy_allows_gpu()) Then
        hfb1044_alloc_status = 0
        Allocate(hfb1044_inputs(nt,nt,12,maxphi_eff),Stat=hfb1044_alloc_status)
@@ -1290,9 +1315,9 @@ Contains
           End Do
           Call gpu_runtime_audit_stage_event('projection_density', -1_ipr, 'both', &
                1_i8, 'device', hfb1044_transfer_bytes, 'committed', .False., &
-               'hfb1044_checked_coordinate_density_owner', &
+               'hfb1044_hfb1045_checked_coordinate_density_owner', &
                phase_name='particle_number_projection')
-          Write(*,'(a,1x,4(a,i0,1x))') '[HFB1044_PROJECTION_DENSITY_GPU]', &
+          Write(*,'(a,1x,4(a,i0,1x))') '[HFB1044_1045_PROJECTION_DENSITY_GPU]', &
                'nt=',nt,'nghl=',nghl,'gauge_angles=',maxphi_eff, &
                'azimuthal_points=',ngphi
           Call Flush(6)

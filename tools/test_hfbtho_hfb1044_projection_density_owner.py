@@ -56,7 +56,7 @@ class HFB1044ProjectionDensityOwnerTests(unittest.TestCase):
             "hfb1044_status = gpu_projection_density_siii_checked",
             "hfb1044_gpu_committed = hfb1044_status == 1_C_Int",
             "rotated_ro(iphi,:,it_field) = hfb1044_outputs",
-            "'hfb1044_checked_coordinate_density_owner'",
+            "'hfb1044_hfb1045_checked_coordinate_density_owner'",
         )
         positions = [self.projections.index(token) for token in ordered_tokens]
         self.assertEqual(positions, sorted(positions))

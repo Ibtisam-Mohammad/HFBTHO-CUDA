@@ -442,6 +442,12 @@
       "note": "Default-off checked coordinate-density owner for the exact run-000007 SIII particle-number-projection envelope. It consumes the complete host transition-density matrices, preserves the oscillator-pair order per output, returns normalized non-tensor coordinate densities, and is not campaign-emitted or promotion evidence until the specialized projection tables and whole-run speed gate pass."
     },
     {
+      "pattern": "^HFBTHO_HFB1045_PROJECTION_DENSITY_GPU$",
+      "status": "validation-opt-in",
+      "stage": "projection_density",
+      "note": "Default-off checked coordinate-density owner for the exact run-000006 SIII particle-number-projection envelope with icou=2. It reuses the ordered HFB1044 kernel and leaves the downstream Coulomb and energy stages host-owned."
+    },
+    {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
       "status": "rejected-no-go",
       "stage": "hfbdiag",

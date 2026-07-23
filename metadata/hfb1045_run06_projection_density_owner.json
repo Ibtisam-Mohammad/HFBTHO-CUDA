@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run06-hfb1045-projection-density-owner-001",
+  "case": "run_000006",
+  "status": "accepted_validation_opt_in_incomplete_case_speed_gate",
+  "base_commit": "f68df07",
+  "owner": {
+    "stage": "particle-number projection coordinate densities",
+    "activation": "HFBTHO_HFB1045_PROJECTION_DENSITY_GPU=1",
+    "default_enabled": false,
+    "implementation": "reuse of the HFB1044 ordered CUDA projection-density kernel",
+    "downstream_coulomb_owner": "host",
+    "downstream_energy_owner": "host"
+  },
+  "scientific_envelope": {
+    "functional": "SIII",
+    "nucleus": {
+      "neutrons": 26,
+      "protons": 24
+    },
+    "number_of_shells": 8,
+    "basis_states": 165,
+    "axial_mesh_points": 3200,
+    "azimuthal_points": 31,
+    "gauge_angles_calculated": 8,
+    "particle_number_projection": 1,
+    "angular_momentum_projection": 0,
+    "icou": 2,
+    "j2_terms": false
+  },
+  "correctness": {
+    "fresh_cpu_oracle": {
+      "evidence": "evidence/run006-cpu-ranking-001",
+      "status": "pass",
+      "elapsed_seconds": 596.9882281320024,
+      "pass1_elapsed_seconds": 307.1036449759995,
+      "pass2_elapsed_seconds": 289.8845831560029
+    },
+    "full_gpu_oracle": {
+      "evidence": "evidence/run006-hfb1045-gpu-full-001",
+      "status": "pass",
+      "elapsed_seconds": 217.1721353939938,
+      "pass1_elapsed_seconds": 112.06591142199613,
+      "pass2_elapsed_seconds": 105.10622397199768
+    },
+    "fresh_cpu_gpu_trajectory": {
+      "pass1_hfbtho_rows": "36/36",
+      "pass1_thoout_rows": "36/36",
+      "pass2_hfbtho_rows": "4/4",
+      "pass2_thoout_rows": "4/4",
+      "energy_abs_diff": 0.0,
+      "projection_values_compared_per_pass": 109,
+      "projection_max_abs_diff": 0.0
+    },
+    "audited_probe": {
+      "evidence": "evidence/run006-hfb1045-probe-001",
+      "fallback_events": 0,
+      "projection_owner": "device",
+      "projection_packet_bytes": 513467372
+    }
+  },
+  "performance": {
+    "hardware": {
+      "gpu": "NVIDIA GeForce RTX 3060 12 GiB",
+      "cpu_visible_to_wsl": "8 cores / 16 logical CPUs"
+    },
+    "best_cpu_openmp": {
+      "build": "USE_GPU=0 USE_OPENMP=1",
+      "threads": 16,
+      "evidence": "evidence/run006-omp16-001",
+      "wall_seconds": 97.32,
+      "projection_density_seconds": 26.19
+    },
+    "clean_gpu_openmp": {
+      "build": "USE_GPU=1 USE_OPENMP=1",
+      "threads": 16,
+      "evidence": "evidence/run006-hfb1045-gpu-omp16-clean-001",
+      "wall_seconds": 80.66,
+      "projection_density_seconds": 7.98,
+      "max_host_rss_kib": 1662904
+    },
+    "whole_run_speedup_vs_best_cpu_openmp": 1.2065459955368212,
+    "projection_density_speedup_vs_best_cpu_openmp": 3.282706766917293,
+    "whole_run_improvement_percent": 17.118783395807642
+  },
+  "rejected_followup": {
+    "id": "HFB1046",
+    "evidence": "evidence/run006-hfb1045-hfb1046-gpu-omp16-probe-001",
+    "candidate": "exact-run-000006 exception for the existing CUDA HFBdiag owner",
+    "wall_seconds": 80.33,
+    "fresh_cpu_trajectory": "exact",
+    "archive_projection_max_abs_diff": 0.0,
+    "source_disposition": "removed",
+    "reason": "The isolated small-block eigensolver changed whole-run time by only 0.4 percent, below the five-percent optimization gate."
+  },
+  "promotion_decision": {
+    "correctness_gate": "pass",
+    "no_fallback_gate": "pass",
+    "individual_optimization_gate": "pass",
+    "case_1_5x_speed_gate": "fail",
+    "source_default": false,
+    "reason": "The projection owner is a valid optimization, but run 000006 remains below the release speed target until its approximately 66-second iterative density/field frontier is accelerated."
+  },
+  "next_frontier": [
+    "Add an exact run-000006 CPU-HFBdiag to GPU-density bridge with a full normalized host mirror.",
+    "Compose that density producer with the checked Skyrme field-pack and icou=2 Coulomb owners only after exact trajectory validation.",
+    "Do not retry the isolated HFB1046 HFBdiag exception."
+  ]
+}

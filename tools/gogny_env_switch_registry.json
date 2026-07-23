@@ -439,6 +439,12 @@
       "stage": "projection_density",
       "note": "Default-off checked coordinate-density owner restricted to the exact run-000007 SIII N12/N26/Z24, PNP=1, AMP=0, icou=0 envelope. It preserves each oscillator-pair summation order inside one GPU thread, restores the normalized non-tensor transition-density packet to the host, and leaves overlap, energy, and final projection reductions CPU-owned during validation."
     },
+    "HFBTHO_HFB1045_PROJECTION_DENSITY_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "projection_density",
+      "note": "Default-off reuse of the checked ordered coordinate-density owner for the exact run-000006 SIII N8/N26/Z24, PNP=1, AMP=0, icou=2 envelope. Coulomb Gaussian construction and projection energy evaluation remain host-owned during validation."
+    },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",
       "owner": "rejected_experiment",
