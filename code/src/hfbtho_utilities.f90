@@ -683,6 +683,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1031_constrained_terminal_finite_range_cpu_enabled = .False.
   Logical, Save :: hfb1033_constrained_exact_field_owner_initialized = .False.
   Logical, Save :: hfb1033_constrained_exact_field_owner_enabled = .False.
+  Logical, Save :: hfb1035_lipkin_nogami_densit_gpu_initialized = .False.
+  Logical, Save :: hfb1035_lipkin_nogami_densit_gpu_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -8064,6 +8066,32 @@ Contains
     hfb1029_icou2_coulomb_gpu_is_enabled = &
          hfbtho_gpu_build_enabled .And. hfb1029_icou2_coulomb_gpu_enabled
   End Function hfb1029_icou2_coulomb_gpu_is_enabled
+  !=======================================================================
+  !> Initialize default-off run-000016 Lipkin-Nogami GPU density
+  !=======================================================================
+  Subroutine init_hfb1035_lipkin_nogami_densit_gpu()
+    If(hfb1035_lipkin_nogami_densit_gpu_initialized) Return
+
+    hfb1035_lipkin_nogami_densit_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU', .False., &
+           hfb1035_lipkin_nogami_densit_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1035_lipkin_nogami_densit_gpu_initialized = .True.
+  End Subroutine init_hfb1035_lipkin_nogami_densit_gpu
+  !=======================================================================
+  !> True only for the guarded CPU-HFBdiag to LN GPU-density slice
+  !=======================================================================
+  Logical Function hfb1035_lipkin_nogami_densit_gpu_is_enabled()
+    Call init_hfb1035_lipkin_nogami_densit_gpu()
+    hfb1035_lipkin_nogami_densit_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. hfb1035_lipkin_nogami_densit_gpu_enabled
+  End Function hfb1035_lipkin_nogami_densit_gpu_is_enabled
   !=======================================================================
   !> Initialize the default-off checked Skyrme field-pack owner
   !=======================================================================

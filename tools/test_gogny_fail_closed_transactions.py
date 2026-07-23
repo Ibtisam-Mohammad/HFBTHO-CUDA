@@ -224,10 +224,10 @@ class FailClosedGpuPublicationTests(unittest.TestCase):
         for name in ("hfbtho_solver.f90", "hfbtho_gogny.f90"):
             calls.extend(fortran_calls(read_source(name), "gpu_state_sync_rkak_host_to_device"))
         # Eight established publications, the validation-only constrained WEL
-        # restart rehydration, and HFB1033's exact-stage run-000009 bootstrap.
-        # Keep this inventory exact so a new host publication cannot bypass
-        # the checked endpoint unnoticed.
-        self.assertEqual(len(calls), 10)
+        # restart rehydration, HFB1033's exact-stage run-000009 bootstrap, and
+        # HFB1030's run-000016 LN pack publication. Keep this inventory exact
+        # so a new host publication cannot bypass the checked endpoint.
+        self.assertEqual(len(calls), 11)
         for publication in calls:
             with self.subTest(call=publication.splitlines()[0].strip()):
                 self.assertRegex(publication, r"(?i)\bsuccess\s*=")
@@ -247,6 +247,16 @@ class FailClosedGpuPublicationTests(unittest.TestCase):
         self.assertIn(
             "producing_stage=hfb1033_rkak_host_stage",
             exact_field_publications[0],
+        )
+        ln_pack_publications = [
+            publication
+            for publication in calls
+            if "'hfb1030.ln_pack_rkak'" in publication
+        ]
+        self.assertEqual(len(ln_pack_publications), 1)
+        self.assertIn(
+            "producing_stage=gpu_rkak_stage_iteration",
+            ln_pack_publications[0],
         )
 
         gogny = read_source("hfbtho_gogny.f90")

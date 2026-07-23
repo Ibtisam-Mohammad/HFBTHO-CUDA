@@ -2719,7 +2719,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_full)", mirror_body)
         densit_dispatch = solver.split("! PRODUCTION MODE: GPU Densit Only", 1)[0].rsplit("#ifdef USE_GPU", 1)[1]
         self.assertIn("constrained_d1s_densit_gpu_bridge_active .Or. &", densit_dispatch)
-        self.assertIn("hfb1026_constrained_cpu_hfbdiag_densit_gpu_active)) .Or. &", densit_dispatch)
+        self.assertIn("hfb1026_constrained_cpu_hfbdiag_densit_gpu_active .Or. &", densit_dispatch)
+        self.assertIn("hfb1035_lipkin_nogami_densit_gpu_active)) .Or. &", densit_dispatch)
         self.assertIn("block_wel_device_densit_active", densit_dispatch)
         self.assertIn("Call compute_densit_gpu(densit_gpu_success", solver)
         self.assertIn("attempt_generation=density_attempt_generation", solver)

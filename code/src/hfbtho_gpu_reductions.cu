@@ -1856,7 +1856,8 @@ extern "C" int gpu_hfb1029_icou2_coulomb_checked(
 ) {
     if (cache_rebuilt != nullptr) *cache_rebuilt = 0;
     if (nghl <= 0 || nleg <= 0 || (parity_flag != 0 && parity_flag != 1) ||
-        (source_mode != 1027 && source_mode != 1028) || !std::isfinite(chargee2) ||
+        (source_mode != 1027 && source_mode != 1028 && source_mode != 1035) ||
+        !std::isfinite(chargee2) ||
         density_generation <= 0LL || density_lineage <= 0LL ||
         h_xleg == nullptr || h_wleg == nullptr || h_fh == nullptr ||
         h_fl == nullptr || h_wdcor == nullptr || d_ro == nullptr ||

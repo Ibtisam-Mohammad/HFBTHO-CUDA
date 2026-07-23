@@ -83,7 +83,7 @@ class HFB1030SkyrmePackFoundationTests(unittest.TestCase):
             "Default-off",
             "field_pack",
             "22-array",
-            "CPU field, Broyden, and HFBdiag authoritative",
+            "CPU field, Broyden, HFBdiag, and LN feedback authoritative",
             "never be campaign-emitted",
             "source default",
         ):

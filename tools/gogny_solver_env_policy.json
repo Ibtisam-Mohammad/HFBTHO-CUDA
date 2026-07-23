@@ -403,13 +403,13 @@
     {
       "pattern": "^HFBTHO_HFB1029_ICOUP2_COULOMB_GPU$",
       "status": "validation-opt-in",
-      "note": "Default-off checked transactional direct-Coulomb owner for only the validated HFB1027 run-000015-shaped or HFB1028 run-000008-shaped SLY4 icou=2 envelopes. It requires the corresponding current resident GPU-density publication, keys vc by exact mesh/quadrature/scalar snapshots and source mode, keys cou by density generation plus lineage, returns only the current host cou packet, and reports a safe CPU fallback only while the complete full host density mirror remains current. It must never be campaign-emitted or treated as a source default."
+      "note": "Default-off checked transactional direct-Coulomb owner for only the validated HFB1027 run-000015-shaped and HFB1028 run-000008-shaped SLY4 envelopes or the HFB1035 run-000016-shaped UNE1 Lipkin-Nogami envelope, all with icou=2. It requires the corresponding current resident GPU-density publication, keys vc by exact mesh/quadrature/scalar snapshots and source mode, keys cou by density generation plus lineage, returns only the current host cou packet, and reports a safe CPU fallback only while the complete full host density mirror remains current. It must never be campaign-emitted or treated as a source default."
     },
     {
       "pattern": "^HFBTHO_HFB1030_SKYRME_PACK_GPU$",
       "status": "validation-opt-in",
       "stage": "field_pack",
-      "note": "Default-off checked transactional Skyrme field_pack owner for the guarded run-000015-shaped SLY4 pairing-regularization validation envelope. It uploads the complete CPU-authoritative 22-array local-field packet, reuses checked device pack geometry, returns the full brout packet only after checked completion, and leaves CPU field, Broyden, and HFBdiag authoritative. It must never be campaign-emitted or treated as a source default."
+      "note": "Default-off checked transactional Skyrme field_pack owner for the guarded run-000015-shaped SLY4 pairing-regularization and run-000016-shaped UNE1 Lipkin-Nogami validation envelopes. It uploads the complete CPU-authoritative 22-array local-field packet, reuses checked device pack geometry, publishes the exact current CPU rk/ak tuple for the LN pack, returns the full brout packet only after checked completion, and leaves CPU field, Broyden, HFBdiag, and LN feedback authoritative. It must never be campaign-emitted or treated as a source default."
     },
     {
       "pattern": "^HFBTHO_HFB1031_CONSTRAINED_TERMINAL_FINITE_RANGE_CPU$",
@@ -422,6 +422,12 @@
       "status": "validation-opt-in",
       "stage": "finite_range_field",
       "note": "Default-off run-000009-only exact finite-range owner. It accepts only the scratch N86/Z66, N14, D1S, icou=0, sole-lambda=2 constrained envelope with a checked current or host-bootstrap rk/ak source and resident device Broyden/local-pack frontier. Phase 1, phase 2, exact brout packing, checked completion, and publication are indivisible; AUTO and REQUIRED both fail closed on every explicit request rejection or owner failure because the caller may already hold an in-flight resident brout transaction and the exact pack mutates d_brout in place. Same-input field shadow validation is supported only after a completely successful device transaction, pass-two WEL is the sole audited no-op, and it must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU$",
+      "status": "validation-opt-in",
+      "stage": "density",
+      "note": "Default-off run-000016-shaped UNE1 HFB+LN density owner. It accepts the temporary lambda=2 kickoff and unconstrained regular phase only through a checked same-generation CPU-hfbdiag host-QP root, restores the full normalized 22-column host packet for all CPU LN consumers, and must never be campaign-emitted or treated as a source default."
     },
     {
       "pattern": "^HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS$",

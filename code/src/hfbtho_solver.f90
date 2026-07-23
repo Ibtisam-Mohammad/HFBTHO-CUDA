@@ -4419,6 +4419,7 @@ Contains
 	                                           hfb755_force_family_builtin_source_default_is_enabled, &
 	                                           hfb1027_pairing_regularization_densit_gpu_is_enabled, &
 	                                           hfb1028_finite_temperature_densit_gpu_is_enabled, &
+	                                           hfb1035_lipkin_nogami_densit_gpu_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -4584,6 +4585,8 @@ Contains
     Logical :: hfb1027_qp_capacity_seed_success, existing_device_qp_capacity_owner
     Logical :: hfb1028_qp_capacity_seed_requested, hfb1028_qp_capacity_seed_envelope
     Logical :: hfb1028_qp_capacity_seed_success
+    Logical :: hfb1035_qp_capacity_seed_requested, hfb1035_qp_capacity_seed_envelope
+    Logical :: hfb1035_qp_capacity_seed_success
     Logical :: promoted_hfbdiag_envelope, hfbdiag_optout_must_stop
     Logical :: qp_species_completion_success, qp_host_amplitudes_d2h_complete, &
                qp_host_eigenvalues_d2h_complete, qp_device_work_may_be_pending, &
@@ -4856,6 +4859,26 @@ Contains
          (kindhfb == 1) .And. (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
          (nstate == 455) .And. (ngh == 40) .And. (ngl == 40) .And. &
          (nleg == 80) .And. (.Not. force_cpu_densit_is_enabled())
+    hfb1035_qp_capacity_seed_requested = &
+         hfb1035_lipkin_nogami_densit_gpu_is_enabled()
+    hfb1035_qp_capacity_seed_envelope = hfb1035_qp_capacity_seed_requested .And. &
+         gpu_runtime_policy_allows_gpu() .And. (n00 == 20) .And. &
+         (npr_INI(1) == 82) .And. (npr_INI(2) == 50) .And. &
+         (Trim(skyrme) == 'UNE1') .And. (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. switch_on_temperature) .And. &
+         ((numberCons == 0) .Or. &
+         ((numberCons == 1) .And. (multLambda(1) == 2))) .And. &
+         (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+         (.Not. localization_functions) .And. (kindhfb < 0) .And. &
+         (debug_solver < 2) .And. (.Not. basis_HFODD) .And. Parity .And. &
+         (nstate == 500) .And. (ngh == 40) .And. (ngl == 40) .And. &
+         (nleg == 80) .And. densit_gpu_large_is_enabled() .And. &
+         (.Not. force_cpu_densit_is_enabled())
     hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
          (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
     hfb755_force_family_chain_source_default = hfb755_force_family_builtin_source_default_is_enabled() .And. &
@@ -6186,6 +6209,23 @@ Contains
 	       End If
 	       If(.Not. hfb1028_qp_capacity_seed_success) Then
 	          Write(*,'(a,1x,2(a,i0,1x),a)') '[HFB1028_QP_CAPACITY_SEED]', &
+	               'generation=', qp_cycle_generation, 'lineage=', qp_cycle_lineage, &
+	               'status=unavailable_cpu_hfbdiag_continues'
+	          Call Flush(6)
+	       End If
+	    End If
+	    If(hfb1035_qp_capacity_seed_envelope .And. &
+	         (.Not. existing_device_qp_capacity_owner)) Then
+	       hfb1035_qp_capacity_seed_success = .False.
+	       If(gpu_transaction_fault_should_fail( &
+	            C_CHAR_'qp.allocation'//C_NULL_CHAR) == 0_C_INT) Then
+	          Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), &
+	               Int(Size(KpwiPo), C_INT), success=hfb1035_qp_capacity_seed_success, &
+	               transaction_generation=qp_cycle_generation, &
+	               transaction_lineage=qp_cycle_lineage)
+	       End If
+	       If(.Not. hfb1035_qp_capacity_seed_success) Then
+	          Write(*,'(a,1x,2(a,i0,1x),a)') '[HFB1035_QP_CAPACITY_SEED]', &
 	               'generation=', qp_cycle_generation, 'lineage=', qp_cycle_lineage, &
 	               'status=unavailable_cpu_hfbdiag_continues'
 	          Call Flush(6)
@@ -21415,6 +21455,7 @@ Contains
 	                                 hfb755_force_family_builtin_source_default_is_enabled, &
 	                                 force_cpu_densit_is_enabled, &
 	                                 hfb1027_pairing_regularization_densit_gpu_is_enabled, &
+	                                 hfb1035_lipkin_nogami_densit_gpu_is_enabled, &
 	                                 hfb1030_skyrme_pack_gpu_is_enabled, &
 	                                 hfb1033_constrained_exact_field_owner_is_enabled, &
 	                                 hfb992_constrained_hfbdiag_qp_bridge_is_enabled, &
@@ -22627,12 +22668,13 @@ Contains
        Logical :: hfb644_pack_trace_active, hfb644_pack_idx_valid, hfb644_device_rk_valid
        Logical :: hfb645_scan_active, hfb644_duplicate
        Logical :: hfb1030_requested, hfb1030_companion_eligible
-       Logical :: hfb1030_run15_base_envelope
+       Logical :: hfb1030_run15_base_envelope, hfb1030_run16_base_envelope
        Logical :: hfb1030_scientific_envelope, hfb1030_owner_active
        Logical :: hfb1030_density_acquired, hfb1030_density_reacquired
        Logical :: hfb1030_field_begin_success, hfb1030_field_sync_success
        Logical :: hfb1030_field_commit_success, hfb1030_geometry_success
        Logical :: hfb1030_basis_success, hfb1030_brout_storage_success
+       Logical :: hfb1030_rkak_storage_success, hfb1030_rkak_sync_success
        Logical :: hfb1030_host_tuple_valid, hfb1030_fallback_must_stop
        Logical :: hfb1030_local_field_current, hfb1030_geometry_current
        Logical :: hfb1030_basis_current, hfb1030_candidate_finite
@@ -22696,15 +22738,17 @@ Contains
             pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
 
        ! HFB1030 is the first pure-Skyrme consumer of the resident local-pack
-       ! machinery.  It deliberately owns only the expensive run-000015 pack:
-       ! the CPU field producer and the downstream CPU Broyden/HFBdiag frontier
-       ! remain authoritative.  WEL/restart and the initial Woods-Saxon call are
-       ! declared hybrid phases, not failed GPU-owner attempts.
+       ! machinery.  It owns the expensive run-000015 and run-000016 packs:
+       ! the CPU field producer and the downstream CPU Broyden/HFBdiag/LN
+       ! frontier remain authoritative.  WEL/restart and the initial
+       ! Woods-Saxon call are declared hybrid phases, not failed GPU-owner
+       ! attempts.
        hfb1030_requested = hfb1030_skyrme_pack_gpu_is_enabled() .And. &
             gpu_runtime_policy_allows_gpu() .And. &
             (.Not. hfb1030_skyrme_pack_runtime_disabled)
        hfb1030_companion_eligible = &
-            hfb1027_pairing_regularization_densit_gpu_is_enabled()
+            hfb1027_pairing_regularization_densit_gpu_is_enabled() .Or. &
+            hfb1035_lipkin_nogami_densit_gpu_is_enabled()
        ! gamdel always packs the live configuration-space basis.  THO and
        ! projection workflows are already excluded by projection_like_runtime,
        ! so the expect()-local `basis` selector is neither visible nor needed
@@ -22723,12 +22767,30 @@ Contains
             (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
             (nstate == 1771) .And. (ngh == 40) .And. (ngl == 40) .And. &
             (nleg == 80)
-       hfb1030_scientific_envelope = hfb1030_run15_base_envelope .And. &
+       hfb1030_run16_base_envelope = (n00 == 20) .And. &
+            (npr_INI(1) == 82) .And. (npr_INI(2) == 50) .And. &
+            (Trim(skyrme) == 'UNE1') .And. (.Not. finite_range) .And. &
+            (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+            (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+            (.Not. switch_on_temperature) .And. &
+            ((numberCons == 0) .Or. &
+            ((numberCons == 1) .And. (multLambda(1) == 2))) .And. &
+            (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+            (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+            (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+            (.Not. localization_functions) .And. (kindhfb < 0) .And. &
+            (debug_solver < 2) .And. (.Not. basis_HFODD) .And. Parity .And. &
+            (nstate == 500) .And. (ngh == 40) .And. (ngl == 40) .And. &
+            (nleg == 80)
+       hfb1030_scientific_envelope = &
+            (hfb1030_run15_base_envelope .Or. hfb1030_run16_base_envelope) .And. &
             (.Not. wel_file_read_attempted)
        hfb1030_owner_active = hfb1030_requested .And. hfb1030_companion_eligible .And. &
             hfb1030_scientific_envelope .And. (.Not. WoodsSaxon)
 
-       If(hfb1030_requested .And. hfb1030_run15_base_envelope .And. &
+       If(hfb1030_requested .And. &
+            (hfb1030_run15_base_envelope .Or. hfb1030_run16_base_envelope) .And. &
             wel_file_read_attempted) Then
           Call gpu_runtime_policy_report_hybrid_control('field_pack', iiter, 'both', &
                0_i8, 'cpu_field_pack', 0_i8, 'hfb1030_wel_restart_declared_hybrid')
@@ -22804,6 +22866,13 @@ Contains
                   All(IEEE_Is_Finite(vSFIZp)) .And. All(IEEE_Is_Finite(vSRFIp)) .And. &
                   All(IEEE_Is_Finite(vSFIRp))
           End If
+          If(hfb1030_host_tuple_valid .And. hfb1030_run16_base_envelope) Then
+             hfb1030_host_tuple_valid = Size(rk) > 0 .And. Size(ak) > 0 .And. &
+                  All(Shape(rk, Kind=ipr) == Shape(ak, Kind=ipr))
+             If(hfb1030_host_tuple_valid) &
+                  hfb1030_host_tuple_valid = All(IEEE_Is_Finite(rk)) .And. &
+                  All(IEEE_Is_Finite(ak))
+          End If
        End If
 
        If(hfb1030_requested .And. hfb1030_scientific_envelope .And. &
@@ -22811,12 +22880,12 @@ Contains
           Call gpu_runtime_policy_report_stage_fallback('field_pack', iiter, 'both', &
                0_i8, Merge('cpu_field_pack', 'no_valid_owner', hfb1030_host_tuple_valid), &
                0_i8, hfb1030_host_tuple_valid, &
-               'hfb1030_hfb1027_companion_unavailable', hfb1030_fallback_must_stop, &
+               'hfb1030_density_companion_unavailable', hfb1030_fallback_must_stop, &
                phase_name='skyrme_host_field_device_pack')
           If(hfb1030_fallback_must_stop) Then
              If(ierror_flag < Size(ierror_info)) Then
                 ierror_flag = ierror_flag + 1
-                ierror_info(ierror_flag) = 'STOP: HFB1030 requires HFB1027 density companion'
+                ierror_info(ierror_flag) = 'STOP: HFB1030 requires validated density companion'
              Else
                 ierror_flag = Max(ierror_flag, 1_ipr)
              End If
@@ -22853,6 +22922,8 @@ Contains
           hfb1030_geometry_success = .False.
           hfb1030_basis_success = .False.
           hfb1030_brout_storage_success = .False.
+          hfb1030_rkak_storage_success = .False.
+          hfb1030_rkak_sync_success = .False.
           hfb1030_local_field_current = .False.
           hfb1030_geometry_current = .False.
           hfb1030_basis_current = .False.
@@ -22873,6 +22944,32 @@ Contains
              Goto 7750
           End If
           hfb1030_failure_generation = hfb1030_density_generation
+
+          ! The LN pack consumes the current normal-density matrix through
+          ! d_rk.  The CPU HFBdiag remains authoritative, so publish its exact
+          ! current rk/ak tuple before the checked pack launch.  Run 000015
+          ! does not consume rk in the pack kernel and retains its established
+          ! transfer contract.
+          If(hfb1030_run16_base_envelope) Then
+             Call gpu_rkak_ensure_storage_capacity(Int(Size(rk, 1), i8), &
+                  Int(Size(rk, 2), i8), hfb1030_rkak_storage_success)
+             If(.Not. hfb1030_rkak_storage_success) Then
+                hfb1030_failure_reason = 'hfb1030_ln_rkak_storage_failed'
+                Goto 7750
+             End If
+             Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, &
+                  Main_State%d_ak, 'hfb1030.ln_pack_rkak', &
+                  success=hfb1030_rkak_sync_success, producing_iteration=iiter, &
+                  producing_stage=gpu_rkak_stage_iteration)
+             hfb1030_rkak_sync_success = hfb1030_rkak_sync_success .And. &
+                  gpu_state_rkak_is_ready() .And. &
+                  (gpu_state_rkak_iteration() == iiter) .And. &
+                  (gpu_state_rkak_stage() == gpu_rkak_stage_iteration)
+             If(.Not. hfb1030_rkak_sync_success) Then
+                hfb1030_failure_reason = 'hfb1030_ln_rkak_publication_failed'
+                Goto 7750
+             End If
+          End If
 
           Call gpu_state_begin_local_field_publication(iiter, &
                hfb1030_density_generation, iiter, c_nghl, &
@@ -34449,7 +34546,8 @@ Contains
 	                                 hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled, &
 	                                 hfb1027_pairing_regularization_densit_gpu_is_enabled, &
 	                                 hfb1028_finite_temperature_densit_gpu_is_enabled, &
-	                                 hfb1029_icou2_coulomb_gpu_is_enabled
+	                                 hfb1029_icou2_coulomb_gpu_is_enabled, &
+	                                 hfb1035_lipkin_nogami_densit_gpu_is_enabled
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons,multLambda, &
@@ -34570,6 +34668,10 @@ Contains
     Logical :: hfb1028_host_qp_exact, hfb1028_cpu_qp_root_exact
     Logical :: hfb1028_finite_temperature_densit_gpu_active
     Logical :: hfb1028_rejection_must_stop
+    Logical :: hfb1035_requested, hfb1035_scientific_envelope
+    Logical :: hfb1035_host_qp_exact, hfb1035_cpu_qp_root_exact
+    Logical :: hfb1035_lipkin_nogami_densit_gpu_active
+    Logical :: hfb1035_rejection_must_stop
     Logical :: hfb1029_requested, hfb1029_scientific_envelope
     Logical :: hfb1029_icou2_coulomb_gpu_active
     Logical :: hfb1029_density_root_exact, hfb1029_host_density_valid
@@ -34601,6 +34703,7 @@ Contains
     Character(Len=64) :: density_audit_phase_name
     Character(Len=128) :: density_failure_reason, density_deferred_failure_reason
     Character(Len=128) :: hfb1027_rejection_reason
+    Character(Len=128) :: hfb1035_rejection_reason
     Character(Len=128) :: hfb1028_rejection_reason
     ! Declared unconditionally so the (runtime-gated, never-taken in CPU builds)
     ! GPU expect/deferred-packet unpacking code still compiles under USE_GPU=0.
@@ -34812,16 +34915,49 @@ Contains
          hfb1028_scientific_envelope .And. hfb1028_cpu_qp_root_exact .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. gpu_runtime_policy_allows_gpu() .And. &
          (.Not. densit_gpu_runtime_disabled)
+    hfb1035_requested = hfb1035_lipkin_nogami_densit_gpu_is_enabled()
+    hfb1035_scientific_envelope = (basis == 1) .And. (n00 == 20) .And. &
+         (npr_INI(1) == 82) .And. (npr_INI(2) == 50) .And. &
+         (Trim(skyrme) == 'UNE1') .And. (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. switch_on_temperature) .And. &
+         ((numberCons == 0) .Or. &
+         ((numberCons == 1) .And. (multLambda(1) == 2))) .And. &
+         (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+         (.Not. localization_functions) .And. (kindhfb < 0) .And. &
+         (debug_solver < 2) .And. (.Not. basis_HFODD) .And. Parity .And. &
+         (nstate == 500) .And. (ngh == 40) .And. (ngl == 40) .And. &
+         (nleg == 80)
+    hfb1035_host_qp_exact = qp_publication_acquired .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
+         qp_host_density_exact(1)) .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_INT) .Or. &
+         qp_host_density_exact(2))
+    hfb1035_cpu_qp_root_exact = hfb1035_host_qp_exact .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
+         (.Not. qp_device_density_exact(1))) .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_INT) .Or. &
+         (.Not. qp_device_density_exact(2)))
+    hfb1035_lipkin_nogami_densit_gpu_active = hfb1035_requested .And. &
+         hfb1035_scientific_envelope .And. hfb1035_cpu_qp_root_exact .And. &
+         densit_gpu_large_is_enabled() .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+         gpu_runtime_policy_allows_gpu() .And. (.Not. densit_gpu_runtime_disabled)
     hfb1029_requested = hfb1029_icou2_coulomb_gpu_is_enabled()
     hfb1029_scientific_envelope = hfb1027_scientific_envelope .Or. &
-         hfb1028_scientific_envelope
+         hfb1028_scientific_envelope .Or. hfb1035_scientific_envelope
     hfb1029_source_mode = 0_C_Int
     If(hfb1027_scientific_envelope) hfb1029_source_mode = 1027_C_Int
     If(hfb1028_scientific_envelope) hfb1029_source_mode = 1028_C_Int
+    If(hfb1035_scientific_envelope) hfb1029_source_mode = 1035_C_Int
     hfb1029_icou2_coulomb_gpu_active = hfb1029_requested .And. &
          hfb1029_scientific_envelope .And. &
          (hfb1027_pairing_regularization_densit_gpu_active .Or. &
-          hfb1028_finite_temperature_densit_gpu_active) .And. &
+          hfb1028_finite_temperature_densit_gpu_active .Or. &
+          hfb1035_lipkin_nogami_densit_gpu_active) .And. &
          gpu_runtime_policy_allows_gpu() .And. (.Not. densit_gpu_runtime_disabled) .And. &
          (.Not. hfb1029_runtime_disabled)
     non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
@@ -34940,6 +35076,8 @@ Contains
          density_audit_phase_name = 'pairing_regularization_density'
     If(hfb1028_finite_temperature_densit_gpu_active) &
          density_audit_phase_name = 'finite_temperature_density'
+    If(hfb1035_lipkin_nogami_densit_gpu_active) &
+         density_audit_phase_name = 'lipkin_nogami_density'
     density_deferred_failure_reason = ''
     density_norm_deferred_success = .False.
     density_norm_deferred_sums = zero
@@ -35380,6 +35518,11 @@ Contains
     hfb1028_host_qp_exact = .False.
     hfb1028_cpu_qp_root_exact = .False.
     hfb1028_finite_temperature_densit_gpu_active = .False.
+    hfb1035_requested = .False.
+    hfb1035_scientific_envelope = .False.
+    hfb1035_host_qp_exact = .False.
+    hfb1035_cpu_qp_root_exact = .False.
+    hfb1035_lipkin_nogami_densit_gpu_active = .False.
     hfb1029_requested = .False.
     hfb1029_scientific_envelope = .False.
     hfb1029_icou2_coulomb_gpu_active = .False.
@@ -35406,6 +35549,9 @@ Contains
                                  (.Not. densit_gpu_runtime_disabled)
     hfb1028_finite_temperature_densit_gpu_active = &
                                  hfb1028_finite_temperature_densit_gpu_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
+    hfb1035_lipkin_nogami_densit_gpu_active = &
+                                 hfb1035_lipkin_nogami_densit_gpu_active .And. &
                                  (.Not. densit_gpu_runtime_disabled)
     hfb1029_icou2_coulomb_gpu_active = &
                                  hfb1029_icou2_coulomb_gpu_active .And. &
@@ -35472,6 +35618,39 @@ Contains
              ierror_flag = ierror_flag + 1
              Write(ierror_info(ierror_flag),'(2a)') 'STOP: HFB1028: ', &
                   Trim(hfb1028_rejection_reason)
+          Else
+             ierror_flag = Max(ierror_flag, 1_ipr)
+          End If
+          Return
+       End If
+    End If
+    If(hfb1035_requested .And. gpu_runtime_policy_allows_gpu() .And. &
+         (.Not. densit_gpu_runtime_disabled) .And. &
+         (.Not. hfb1035_lipkin_nogami_densit_gpu_active)) Then
+       If(.Not. hfb1035_scientific_envelope) Then
+          hfb1035_rejection_reason = 'hfb1035_scientific_envelope_rejected'
+       Else If(.Not. densit_gpu_large_is_enabled()) Then
+          hfb1035_rejection_reason = 'hfb1035_large_density_disabled'
+       Else If(force_cpu_densit_is_enabled()) Then
+          hfb1035_rejection_reason = 'hfb1035_force_cpu_densit_enabled'
+       Else If(.Not. hfb1035_host_qp_exact) Then
+          hfb1035_rejection_reason = 'hfb1035_current_host_qp_root_missing'
+       Else If(.Not. hfb1035_cpu_qp_root_exact) Then
+          hfb1035_rejection_reason = 'hfb1035_cpu_hfbdiag_root_contract_rejected'
+       Else
+          hfb1035_rejection_reason = 'hfb1035_owner_activation_rejected'
+       End If
+       density_fallback_owner = Merge('cpu_density     ', 'no_valid_owner  ', &
+            hfb1035_host_qp_exact)
+       Call gpu_runtime_policy_report_stage_fallback('density', iiter, 'both', &
+            qp_publication_generation, Trim(density_fallback_owner), 0_i8, &
+            hfb1035_host_qp_exact, Trim(hfb1035_rejection_reason), &
+            hfb1035_rejection_must_stop, phase_name='lipkin_nogami_density')
+       If(hfb1035_rejection_must_stop) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(2a)') 'STOP: HFB1035: ', &
+                  Trim(hfb1035_rejection_reason)
           Else
              ierror_flag = Max(ierror_flag, 1_ipr)
           End If
@@ -35624,6 +35803,11 @@ Contains
        ! while replacing the HFB-997 full density mirror with the accepted
        ! D1S local no-tau ro/dj mirror contract.
        Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
+    Else If(hfb1035_lipkin_nogami_densit_gpu_active) Then
+       ! HFB1035 changes only the density producer.  The complete normalized
+       ! host packet is restored before constraints, CPU UNE1 fields, LN
+       ! feedback, Broyden, and observable consumers execute.
+       Call set_densit_host_mirror_mode(densit_host_mirror_full)
     Else If(hfb1028_finite_temperature_densit_gpu_active) Then
        ! HFB1028 changes only the thermal density producer.  The complete
        ! normalized host packet is restored before the CPU SLY4, icou=2,
@@ -35787,14 +35971,17 @@ Contains
        ((((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
 	         (((numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
 	         constrained_d1s_densit_gpu_bridge_active .Or. &
-	         hfb1026_constrained_cpu_hfbdiag_densit_gpu_active)) .Or. &
+	         hfb1026_constrained_cpu_hfbdiag_densit_gpu_active .Or. &
+	         hfb1035_lipkin_nogami_densit_gpu_active)) .Or. &
 	         hfb1027_pairing_regularization_densit_gpu_active .Or. &
 	         hfb1028_finite_temperature_densit_gpu_active .Or. &
+	         hfb1035_lipkin_nogami_densit_gpu_active .Or. &
 	         block_wel_device_densit_active) .And. &
 	         (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. &
 	         ((.Not. pairing_regularization) .Or. &
 	         hfb1027_pairing_regularization_densit_gpu_active) .And. &
-	         (use_TMR_pairing == 0) .And. (kindhfb >= 0) .And. &
+	         (use_TMR_pairing == 0) .And. &
+	         ((kindhfb >= 0) .Or. hfb1035_lipkin_nogami_densit_gpu_active) .And. &
          (.Not. non_d1s_builtin_force_cpu_boundary) .And. &
          (.Not. (finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1))) .And. (.Not. densit_gpu_runtime_disabled)) Then
        ! PRODUCTION MODE: GPU Densit Only
@@ -35851,6 +36038,7 @@ Contains
 	               attempt_generation=density_attempt_generation, failure_reason=density_failure_reason, &
 	               hfb1027_owner_active=hfb1027_pairing_regularization_densit_gpu_active, &
 	               hfb1028_owner_active=hfb1028_finite_temperature_densit_gpu_active, &
+	               hfb1035_owner_active=hfb1035_lipkin_nogami_densit_gpu_active, &
 	               audit_phase_name=Trim(density_audit_phase_name))
        Else
           ! Preserve the ordinary source-default call path byte-for-byte when
@@ -35861,6 +36049,7 @@ Contains
 	               failure_reason=density_failure_reason, &
 	               hfb1027_owner_active=hfb1027_pairing_regularization_densit_gpu_active, &
 	               hfb1028_owner_active=hfb1028_finite_temperature_densit_gpu_active, &
+	               hfb1035_owner_active=hfb1035_lipkin_nogami_densit_gpu_active, &
 	               audit_phase_name=Trim(density_audit_phase_name))
        End If
        If(expect_trace_enabled) Then
@@ -36011,6 +36200,28 @@ Contains
 	             Flush(iw)
 	          End Do
 	       End If
+	       If(densit_gpu_success .And. hfb1035_lipkin_nogami_densit_gpu_active) Then
+	          Write(*,'(a,1x,6(a,i0,1x),a,l1,1x,a)') &
+	               '[HFB1035_LIPKIN_NOGAMI_DENSIT_GPU]', &
+	               'iter=', iiter, 'qp_generation=', qp_publication_generation, &
+	               'qp_lineage=', qp_publication_lineage, &
+	               'density_generation=', density_attempt_generation, &
+	               'mirror_mode=', get_densit_host_mirror_mode(), &
+	               'constraints=', numberCons, 'wel_attempted=', wel_file_read_attempted, &
+	               'source=checked_current_cpu_hfbdiag_qp_full_density'
+	          Call Flush(6)
+	          Do iw=lout,lfile
+	             Write(iw,'(a,1x,6(a,i0,1x),a,l1,1x,a)') &
+	                  '[HFB1035_LIPKIN_NOGAMI_DENSIT_GPU]', &
+	                  'iter=', iiter, 'qp_generation=', qp_publication_generation, &
+	                  'qp_lineage=', qp_publication_lineage, &
+	                  'density_generation=', density_attempt_generation, &
+	                  'mirror_mode=', get_densit_host_mirror_mode(), &
+	                  'constraints=', numberCons, 'wel_attempted=', wel_file_read_attempted, &
+	                  'source=checked_current_cpu_hfbdiag_qp_full_density'
+	             Flush(iw)
+	          End Do
+	       End If
 	       If(densit_gpu_success) Then
           density_mesh_publication_success = .True.
           Block
@@ -36137,7 +36348,8 @@ Contains
                 Else If(.Not. hfb1029_scientific_envelope) Then
                    hfb1029_failure_reason = 'hfb1029_scientific_envelope_rejected'
                 Else If(.Not. (hfb1027_pairing_regularization_densit_gpu_active .Or. &
-                     hfb1028_finite_temperature_densit_gpu_active)) Then
+                     hfb1028_finite_temperature_densit_gpu_active .Or. &
+                     hfb1035_lipkin_nogami_densit_gpu_active)) Then
                    hfb1029_failure_reason = 'hfb1029_companion_density_owner_missing'
                 Else
                    hfb1029_failure_reason = 'hfb1029_current_density_root_missing'
@@ -36156,9 +36368,8 @@ Contains
                    If(hfb1029_fallback_must_stop) Then
                       If(ierror_flag < Size(ierror_info)) Then
                          ierror_flag = ierror_flag + 1
-                         Write(ierror_info(ierror_flag),'(a,i0,2a)') &
-                              'STOP: HFB1029 Coulomb transaction failed at iteration ', &
-                              iiter, ': ', Trim(hfb1029_failure_reason)
+                         Write(ierror_info(ierror_flag),'(2a)') &
+                              'STOP: HFB1029: ', Trim(hfb1029_failure_reason)
                       Else
                          ierror_flag = Max(ierror_flag, 1_ipr)
                       End If

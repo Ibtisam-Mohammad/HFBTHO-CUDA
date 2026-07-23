@@ -169,6 +169,7 @@ class HFB1029Icoup2CoulombOwnerTests(unittest.TestCase):
         for token in (
             "hfb1027_pairing_regularization_densit_gpu_active",
             "hfb1028_finite_temperature_densit_gpu_active",
+            "hfb1035_lipkin_nogami_densit_gpu_active",
             "gpu_state_density_publication_is_current",
             "density_attempt_generation",
             "qp_publication_lineage",
@@ -182,6 +183,28 @@ class HFB1029Icoup2CoulombOwnerTests(unittest.TestCase):
             r"cudaMemcpyAsync\(([^,]+),[^;]+cudaMemcpyDeviceToHost", self.endpoint
         )
         self.assertEqual(d2h_calls, ["h_cou"])
+
+    def test_lipkin_nogami_density_is_an_explicit_companion_mode(self) -> None:
+        envelope = self.solver.split(
+            "hfb1029_scientific_envelope =", 1
+        )[1].split("non_d1s_builtin_force_cpu_boundary =", 1)[0]
+        for token in (
+            "hfb1035_scientific_envelope",
+            "hfb1029_source_mode = 1035_C_Int",
+            "hfb1035_lipkin_nogami_densit_gpu_active",
+        ):
+            self.assertIn(token, envelope)
+
+        owner = self.solver.split(
+            "If(hfb1029_requested .And. gpu_runtime_policy_allows_gpu()", 1
+        )[1].split("Else If(icou2_device_coulomb_active) Then", 1)[0]
+        self.assertIn(
+            "hfb1035_lipkin_nogami_densit_gpu_active", owner
+        )
+        self.assertIn(
+            "source_mode != 1027 && source_mode != 1028 && source_mode != 1035",
+            self.endpoint,
+        )
 
     def test_single_authoritative_audit_and_fail_closed_fallback(self) -> None:
         owner = self.solver.split(

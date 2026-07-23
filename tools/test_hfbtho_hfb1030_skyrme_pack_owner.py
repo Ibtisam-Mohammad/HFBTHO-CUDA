@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused source contracts for the checked HFB1030 run-000015 pack owner."""
+"""Focused contracts for the checked HFB1030 run-000015/000016 pack owner."""
 
 from __future__ import annotations
 
@@ -87,6 +87,33 @@ class HFB1030SkyrmePackOwnerTests(unittest.TestCase):
         )[0]
         self.assertNotRegex(gamdel_use_hfbtho, r"\bbasis\b")
 
+    def test_exact_run16_envelope_and_checked_ln_rkak_dependency(self) -> None:
+        for token in (
+            "hfb1035_lipkin_nogami_densit_gpu_is_enabled()",
+            "hfb1030_run16_base_envelope",
+            "(npr_INI(1) == 82)",
+            "(npr_INI(2) == 50)",
+            "(Trim(skyrme) == 'UNE1')",
+            "(.Not. pairing_regularization)",
+            "((numberCons == 1) .And. (multLambda(1) == 2))",
+            "(kindhfb < 0)",
+            "(.Not. basis_HFODD)",
+            "(nstate == 500)",
+            "All(Shape(rk, Kind=ipr) == Shape(ak, Kind=ipr))",
+            "All(IEEE_Is_Finite(rk))",
+            "All(IEEE_Is_Finite(ak))",
+            "gpu_rkak_ensure_storage_capacity",
+            "gpu_state_sync_rkak_host_to_device",
+            "'hfb1030.ln_pack_rkak'",
+            "gpu_state_rkak_is_ready()",
+            "gpu_state_rkak_iteration() == iiter",
+            "gpu_state_rkak_stage() == gpu_rkak_stage_iteration",
+            "'hfb1030_ln_rkak_storage_failed'",
+            "'hfb1030_ln_rkak_publication_failed'",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, self.owner)
+
     def test_wel_and_woods_saxon_are_declared_hybrid_not_fallbacks(self) -> None:
         selection = self.owner.split("If(hfb1030_owner_active) Then", 1)[0]
         hybrid_selection = selection.split(
@@ -117,6 +144,9 @@ class HFB1030SkyrmePackOwnerTests(unittest.TestCase):
         self.assertIn(
             "hfb1027_pairing_regularization_densit_gpu_is_enabled()", companion
         )
+        self.assertIn(
+            "hfb1035_lipkin_nogami_densit_gpu_is_enabled()", companion
+        )
         owner = self.owner.split("hfb1030_owner_active =", 1)[1].split(
             "If(hfb1030_requested", 1
         )[0]
@@ -124,7 +154,7 @@ class HFB1030SkyrmePackOwnerTests(unittest.TestCase):
         self.assertIn("hfb1030_companion_eligible", owner)
 
     def test_missing_companion_is_structured_and_fail_closed(self) -> None:
-        reason = "'hfb1030_hfb1027_companion_unavailable'"
+        reason = "'hfb1030_density_companion_unavailable'"
         reason_position = self.owner.index(reason)
         gate_start = self.owner.rfind("If(hfb1030_requested", 0, reason_position)
         gate_end = self.owner.index("If(hfb1030_owner_active) Then", reason_position)
