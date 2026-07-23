@@ -4336,39 +4336,40 @@ def _run_clean_gpu_baseline(
     if FAULT_ENV_STAGE in environment or FAULT_ENV_OCCURRENCE in environment:
         raise FaultCampaignError("clean GPU baseline retained a fault selector")
 
-    started_at = utc_now()
-    started = time.monotonic()
     timed_out = False
     return_code = 0
-    try:
+    with gogny_truth_set.gpu_execution_lock("gpu-default") as gpu_lock_wait_sec:
+        started_at = utc_now()
+        started = time.monotonic()
+        try:
 
-        def execute() -> subprocess.CompletedProcess[Any]:
-            with (
-                stdout_path.open("w", encoding="utf-8") as stdout,
-                stderr_path.open("w", encoding="utf-8") as stderr,
-            ):
-                return subprocess.run(
-                    [str(executable_snapshot)],
-                    cwd=run_dir,
-                    env=environment,
-                    stdout=stdout,
-                    stderr=stderr,
-                    check=False,
-                    timeout=timeout_sec,
-                )
+            def execute() -> subprocess.CompletedProcess[Any]:
+                with (
+                    stdout_path.open("w", encoding="utf-8") as stdout,
+                    stderr_path.open("w", encoding="utf-8") as stderr,
+                ):
+                    return subprocess.run(
+                        [str(executable_snapshot)],
+                        cwd=run_dir,
+                        env=environment,
+                        stdout=stdout,
+                        stderr=stderr,
+                        check=False,
+                        timeout=timeout_sec,
+                    )
 
-        completed = integrity_guard.checked_call(
-            "clean GPU subprocess",
-            execute,
-            authority_files={
-                executable_snapshot: integrity_guard.gpu_snapshot_sha256
-            },
-        )
-        return_code = completed.returncode
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        return_code = 124
-    elapsed = time.monotonic() - started
+            completed = integrity_guard.checked_call(
+                "clean GPU subprocess",
+                execute,
+                authority_files={
+                    executable_snapshot: integrity_guard.gpu_snapshot_sha256
+                },
+            )
+            return_code = completed.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return_code = 124
+        elapsed = time.monotonic() - started
     run_evidence_latch = {str(run_dir.resolve()): artifact_tree_snapshot(run_dir)}
     comparison_latches = {
         **run_evidence_latch,
@@ -4496,6 +4497,7 @@ def _run_clean_gpu_baseline(
         "policy_log_valid": policy_log_valid,
         "policy_log_markers": [asdict(marker) for marker in policy_log_markers],
         "elapsed_sec": elapsed,
+        "gpu_lock_wait_sec": gpu_lock_wait_sec,
         "input_unchanged": input_unchanged,
         "profile": profile.name if profile is not None else "",
         "profile_sha256": (
@@ -4543,7 +4545,6 @@ def _run_one(
     profile: FaultFixtureProfile | None = None,
     namelist_source: Path | None = None,
 ) -> FaultRunResult:
-    started_at = utc_now()
     run_dir = output_root / spec.slug / mode
     run_dir.mkdir(parents=True, exist_ok=False)
     namelist = run_dir / "hfbtho_NAMELIST.dat"
@@ -4566,38 +4567,40 @@ def _run_one(
         environment, delta, sanitized_keys
     )
 
-    started = time.monotonic()
     timed_out = False
     return_code = 0
-    try:
+    with gogny_truth_set.gpu_execution_lock("gpu-default") as gpu_lock_wait_sec:
+        started_at = utc_now()
+        started = time.monotonic()
+        try:
 
-        def execute() -> subprocess.CompletedProcess[Any]:
-            with (
-                stdout_path.open("w", encoding="utf-8") as stdout,
-                stderr_path.open("w", encoding="utf-8") as stderr,
-            ):
-                return subprocess.run(
-                    [str(executable_snapshot)],
-                    cwd=run_dir,
-                    env=environment,
-                    stdout=stdout,
-                    stderr=stderr,
-                    check=False,
-                    timeout=timeout_sec,
-                )
+            def execute() -> subprocess.CompletedProcess[Any]:
+                with (
+                    stdout_path.open("w", encoding="utf-8") as stdout,
+                    stderr_path.open("w", encoding="utf-8") as stderr,
+                ):
+                    return subprocess.run(
+                        [str(executable_snapshot)],
+                        cwd=run_dir,
+                        env=environment,
+                        stdout=stdout,
+                        stderr=stderr,
+                        check=False,
+                        timeout=timeout_sec,
+                    )
 
-        completed = integrity_guard.checked_call(
-            f"fault {spec.slug} {mode} subprocess",
-            execute,
-            authority_files={
-                executable_snapshot: integrity_guard.gpu_snapshot_sha256
-            },
-        )
-        return_code = completed.returncode
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        return_code = 124
-    elapsed = time.monotonic() - started
+            completed = integrity_guard.checked_call(
+                f"fault {spec.slug} {mode} subprocess",
+                execute,
+                authority_files={
+                    executable_snapshot: integrity_guard.gpu_snapshot_sha256
+                },
+            )
+            return_code = completed.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return_code = 124
+        elapsed = time.monotonic() - started
     run_evidence_latch = {str(run_dir.resolve()): artifact_tree_snapshot(run_dir)}
     comparison_latches = {
         **run_evidence_latch,
@@ -4903,6 +4906,7 @@ def _run_one(
             "runtime_environment_provenance": environment_provenance,
             "artifact_inventory": artifact_inventory,
             "started_at": started_at,
+            "gpu_lock_wait_sec": gpu_lock_wait_sec,
             "profile_provenance": (
                 profile_provenance(profile) if profile is not None else {}
             ),
@@ -4962,37 +4966,38 @@ def _run_native_harness_one(
     environment_provenance = runtime_environment_provenance(
         environment, delta, sanitized_keys
     )
-    started_at = utc_now()
-    started = time.monotonic()
     timed_out = False
     return_code = 0
-    try:
+    with gogny_truth_set.gpu_execution_lock("gpu-default") as gpu_lock_wait_sec:
+        started_at = utc_now()
+        started = time.monotonic()
+        try:
 
-        def execute() -> subprocess.CompletedProcess[Any]:
-            with (
-                stdout_path.open("w", encoding="utf-8") as stdout,
-                stderr_path.open("w", encoding="utf-8") as stderr,
-            ):
-                return subprocess.run(
-                    [str(executable_snapshot)],
-                    cwd=run_dir,
-                    env=environment,
-                    stdout=stdout,
-                    stderr=stderr,
-                    check=False,
-                    timeout=timeout_sec,
-                )
+            def execute() -> subprocess.CompletedProcess[Any]:
+                with (
+                    stdout_path.open("w", encoding="utf-8") as stdout,
+                    stderr_path.open("w", encoding="utf-8") as stderr,
+                ):
+                    return subprocess.run(
+                        [str(executable_snapshot)],
+                        cwd=run_dir,
+                        env=environment,
+                        stdout=stdout,
+                        stderr=stderr,
+                        check=False,
+                        timeout=timeout_sec,
+                    )
 
-        completed = integrity_guard.checked_call(
-            f"native harness {spec.slug} {mode} subprocess",
-            execute,
-            authority_files={executable_snapshot: executable_sha256},
-        )
-        return_code = completed.returncode
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        return_code = 124
-    elapsed = time.monotonic() - started
+            completed = integrity_guard.checked_call(
+                f"native harness {spec.slug} {mode} subprocess",
+                execute,
+                authority_files={executable_snapshot: executable_sha256},
+            )
+            return_code = completed.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return_code = 124
+        elapsed = time.monotonic() - started
     if file_sha256(executable_snapshot) != executable_sha256:
         raise FaultCampaignError("native harness snapshot changed during execution")
     run_evidence_latch = {str(run_dir.resolve()): artifact_tree_snapshot(run_dir)}
@@ -5149,6 +5154,7 @@ def _run_native_harness_one(
             "runtime_environment_provenance": environment_provenance,
             "artifact_inventory": artifact_inventory,
             "started_at": started_at,
+            "gpu_lock_wait_sec": gpu_lock_wait_sec,
         },
     )
     return result

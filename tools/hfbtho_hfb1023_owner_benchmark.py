@@ -420,29 +420,31 @@ def _run_solver_pass(
 
     stdout_path = pass_dir / "run.log"
     stderr_path = pass_dir / "stderr.log"
-    started_at = oracle.utc_now()
-    start = time.monotonic()
     timed_out = False
     return_code = 0
-    try:
-        with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open(
-            "w", encoding="utf-8"
-        ) as stderr:
-            process = subprocess.run(
-                [str(executable_snapshot)],
-                cwd=run_dir,
-                env=pass_environment_info["environment"],
-                stdout=stdout,
-                stderr=stderr,
-                timeout=timeout_sec,
-                check=False,
-            )
-            return_code = process.returncode
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        return_code = 124
-    elapsed = time.monotonic() - start
-    ended_at = oracle.utc_now()
+    with gogny_truth_set.gpu_execution_lock("gpu-default") as gpu_lock_wait_sec:
+        # Queueing for the shared GPU is campaign overhead, not solver time.
+        started_at = oracle.utc_now()
+        start = time.monotonic()
+        try:
+            with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open(
+                "w", encoding="utf-8"
+            ) as stderr:
+                process = subprocess.run(
+                    [str(executable_snapshot)],
+                    cwd=run_dir,
+                    env=pass_environment_info["environment"],
+                    stdout=stdout,
+                    stderr=stderr,
+                    timeout=timeout_sec,
+                    check=False,
+                )
+                return_code = process.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return_code = 124
+        elapsed = time.monotonic() - start
+        ended_at = oracle.utc_now()
 
     snapshot_after = oracle.file_sha256(executable_snapshot)
     input_after = oracle._regular_file_state(
@@ -480,6 +482,7 @@ def _run_solver_pass(
         "started_at": started_at,
         "ended_at": ended_at,
         "elapsed_sec": elapsed,
+        "gpu_lock_wait_sec": gpu_lock_wait_sec,
         "timeout_sec": timeout_sec,
         "timed_out": timed_out,
         "return_code": return_code,
@@ -511,6 +514,7 @@ def _run_solver_pass(
             "started_at",
             "ended_at",
             "elapsed_sec",
+            "gpu_lock_wait_sec",
             "timeout_sec",
             "timed_out",
             "return_code",

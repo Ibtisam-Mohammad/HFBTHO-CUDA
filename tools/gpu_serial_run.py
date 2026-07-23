@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LOG_ROOT = ROOT / "audit_runs" / "gpu_serial_runs"
-DEFAULT_LOCK = ROOT / ".gpu_run.lock"
+DEFAULT_LOCK = Path("/tmp/hfbtho-review-gpu.lock")
 
 
 def utc_now() -> str:
@@ -121,4 +121,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
