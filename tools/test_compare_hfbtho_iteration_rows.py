@@ -95,5 +95,46 @@ class CompareHfbthoIterationRowsTests(unittest.TestCase):
             self.assertAlmostEqual(summary.max_abs_diff, 1.0)
 
 
+def row(*, etot: float = -100.0, iteration: int = 1, mix: str = "B") -> compare_rows.IterRow:
+    values = {
+        name: 0.0
+        for name in (
+            "si",
+            "xmix",
+            "beta",
+            "etot",
+            "a",
+            "rn",
+            "rp",
+            "en",
+            "dn",
+            "ep",
+            "dp",
+            "ln",
+            "lp",
+        )
+    }
+    values["etot"] = etot
+    return compare_rows.IterRow(row_index=0, iteration=iteration, mix=mix, values=values)
+
+
+class PairMatchesTest(unittest.TestCase):
+    def test_accepts_complete_trajectory_within_tolerance(self) -> None:
+        summary = compare_rows.compare_pair("cpu", [row()], "gpu", [row(etot=-100.0000004)], 5.0e-7)
+        self.assertTrue(compare_rows.pair_matches(summary, 5.0e-7))
+
+    def test_rejects_value_mismatch(self) -> None:
+        summary = compare_rows.compare_pair("cpu", [row()], "gpu", [row(etot=-99.0)], 5.0e-7)
+        self.assertFalse(compare_rows.pair_matches(summary, 5.0e-7))
+
+    def test_rejects_row_count_mismatch_even_when_common_prefix_matches(self) -> None:
+        summary = compare_rows.compare_pair("cpu", [row(), row(iteration=2)], "gpu", [row()], 5.0e-7)
+        self.assertFalse(compare_rows.pair_matches(summary, 5.0e-7))
+
+    def test_rejects_mix_or_iteration_mismatch(self) -> None:
+        summary = compare_rows.compare_pair("cpu", [row()], "gpu", [row(iteration=2, mix="L")], 5.0e-7)
+        self.assertFalse(compare_rows.pair_matches(summary, 5.0e-7))
+
+
 if __name__ == "__main__":
     unittest.main()

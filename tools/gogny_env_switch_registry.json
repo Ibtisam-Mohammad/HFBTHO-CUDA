@@ -425,13 +425,19 @@
       "status": "experimental-opt-in",
       "owner": "manual_validation_env",
       "stage": "density",
-      "note": "Default-off validation opt-in for the run-000016-shaped UNE1 N20/N82/Z50, icou=2, zero-temperature, even-even parity HFB+LN workflow. It accepts only the temporary lambda=2 kickoff or the unconstrained regular phase, requires a checked current-generation CPU-hfbdiag host-QP root, and restores the full 22-column normalized host density before CPU UNE1 field, constraints, LN feedback, Broyden, and observables. It must never be campaign-emitted or treated as a source default."
+      "note": "Default-off validation opt-in for the run-000016-shaped UNE1 N20/N82/Z50, icou=2, zero-temperature, even-even parity HFB+LN workflow. It accepts only the temporary lambda=2 kickoff or the unconstrained regular phase, requires its checked current-generation CPU-hfbdiag host-QP root, and restores the full 22-column normalized host density before CPU UNE1 field, constraints, LN feedback, Broyden, and observables. It must never be campaign-emitted or treated as a source default."
     },
     "HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU": {
       "status": "experimental-opt-in",
       "owner": "manual_validation_env",
       "stage": "angular_momentum",
       "note": "Default-off run-000016-shaped UNE1 angular-momentum owner layered on HFB1035. It reconstructs rho and kappa directly from checked resident QP amplitudes, applies the cached sparse Jx operator on device, returns four checked scalars, and retains exact host-QP fallback on failure."
+    },
+    "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
+      "status": "rejected-no-go",
+      "owner": "rejected_experiment",
+      "stage": "hfbdiag",
+      "note": "Removed HFB1037 experiment. Reusing the queue-all multi-stream cusolverDnDsyevd owner changed the first unconstrained HFB/LN transition trajectory and regressed the targeted HFBdiag sum from 13.715 to 15.611 seconds. The switch remains classified only so archived experiment specifications are recognized and cannot be promoted or campaign-emitted."
     },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",

@@ -218,12 +218,29 @@ def compare_pair(baseline_label: str, baseline_rows: list[IterRow], candidate_la
     )
 
 
+def pair_matches(summary: PairSummary, tolerance: float) -> bool:
+    """Return whether a comparison satisfies the complete trajectory contract."""
+    return (
+        summary.baseline_rows == summary.candidate_rows
+        and summary.common_rows == summary.baseline_rows
+        and summary.first_iteration_mismatch_row is None
+        and summary.first_mix_mismatch_row is None
+        and summary.first_value_mismatch_row is None
+        and summary.max_abs_diff <= tolerance
+    )
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="append", required=True, metavar="LABEL=PATH")
     parser.add_argument("--tolerance", type=float, default=5.0e-7)
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--tsv-out", type=Path)
+    parser.add_argument(
+        "--require-match",
+        action="store_true",
+        help="return a nonzero status unless every candidate matches the baseline",
+    )
     args = parser.parse_args(argv)
 
     loaded = []
@@ -264,6 +281,10 @@ def main(argv: list[str]) -> int:
             for summary in pair_summaries:
                 row = asdict(summary)
                 handle.write("\t".join("" if row[field] is None else str(row[field]) for field in fields) + "\n")
+    if args.require_match and not all(
+        pair_matches(summary, args.tolerance) for summary in pair_summaries
+    ):
+        return 1
     return 0
 
 
