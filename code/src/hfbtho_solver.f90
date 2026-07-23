@@ -22669,7 +22669,8 @@ Contains
        Logical :: hfb643_d1s_tail_cpu_order_pack_active, hfb704_d1s_tail_compensated_pack_active
        Logical :: hfb644_pack_trace_active, hfb644_pack_idx_valid, hfb644_device_rk_valid
        Logical :: hfb645_scan_active, hfb644_duplicate
-       Logical :: hfb1030_requested, hfb1030_companion_eligible
+       Logical :: hfb1030_requested, hfb1030_explicit_request
+       Logical :: hfb1030_companion_eligible
        Logical :: hfb1030_run15_base_envelope, hfb1030_run16_base_envelope
        Logical :: hfb1030_scientific_envelope, hfb1030_owner_active
        Logical :: hfb1030_density_acquired, hfb1030_density_reacquired
@@ -22748,9 +22749,7 @@ Contains
        hfb1030_requested = hfb1030_skyrme_pack_gpu_is_enabled() .And. &
             gpu_runtime_policy_allows_gpu() .And. &
             (.Not. hfb1030_skyrme_pack_runtime_disabled)
-       hfb1030_companion_eligible = &
-            hfb1027_pairing_regularization_densit_gpu_is_enabled() .Or. &
-            hfb1035_lipkin_nogami_densit_gpu_is_enabled()
+       hfb1030_explicit_request = hfb1030_skyrme_pack_gpu_is_explicit()
        ! gamdel always packs the live configuration-space basis.  THO and
        ! projection workflows are already excluded by projection_like_runtime,
        ! so the expect()-local `basis` selector is neither visible nor needed
@@ -22785,13 +22784,29 @@ Contains
             (debug_solver < 2) .And. (.Not. basis_HFODD) .And. Parity .And. &
             (nstate == 500) .And. (ngh == 40) .And. (ngl == 40) .And. &
             (nleg == 80)
+       hfb1030_companion_eligible = &
+            (hfb1030_run15_base_envelope .And. &
+             hfb1027_pairing_regularization_densit_gpu_is_enabled()) .Or. &
+            (hfb1030_run16_base_envelope .And. &
+             hfb1035_lipkin_nogami_densit_gpu_is_enabled())
+       hfb1030_requested = hfb1030_requested .And. &
+            (hfb1030_companion_eligible .Or. hfb1030_explicit_request)
        hfb1030_scientific_envelope = &
             (hfb1030_run15_base_envelope .Or. hfb1030_run16_base_envelope) .And. &
             (.Not. wel_file_read_attempted)
        hfb1030_owner_active = hfb1030_requested .And. hfb1030_companion_eligible .And. &
             hfb1030_scientific_envelope .And. (.Not. WoodsSaxon)
 
-       If(hfb1030_requested .And. &
+       If(hfb1030_skyrme_pack_gpu_is_enabled() .And. &
+            hfb1030_run16_base_envelope .And. &
+            (.Not. hfb1030_companion_eligible) .And. &
+            (.Not. hfb1030_explicit_request) .And. &
+            (.Not. wel_file_read_attempted) .And. (.Not. WoodsSaxon)) Then
+          Call gpu_runtime_audit_stage_event('field_pack', iiter, 'both', &
+               Int(Max(iiter, 1_ipr), i8), 'host', 0_i8, 'unsupported', .False., &
+               'hfb1030_lipkin_nogami_companion_default_off_declared_noop', &
+               phase_name='skyrme_host_field_device_pack')
+       Else If(hfb1030_requested .And. &
             (hfb1030_run15_base_envelope .Or. hfb1030_run16_base_envelope) .And. &
             wel_file_read_attempted) Then
           Call gpu_runtime_policy_report_hybrid_control('field_pack', iiter, 'both', &
@@ -34729,11 +34744,11 @@ Contains
     Logical :: owner_env_value, owner_env_present
     Logical :: constrained_d1s_densit_gpu_bridge_active
     Logical :: hfb1026_constrained_cpu_hfbdiag_densit_gpu_active
-    Logical :: hfb1027_requested, hfb1027_scientific_envelope
+    Logical :: hfb1027_requested, hfb1027_explicit_request, hfb1027_scientific_envelope
     Logical :: hfb1027_host_qp_exact, hfb1027_cpu_qp_root_exact
     Logical :: hfb1027_pairing_regularization_densit_gpu_active
     Logical :: hfb1027_rejection_must_stop
-    Logical :: hfb1028_requested, hfb1028_scientific_envelope
+    Logical :: hfb1028_requested, hfb1028_explicit_request, hfb1028_scientific_envelope
     Logical :: hfb1028_host_qp_exact, hfb1028_cpu_qp_root_exact
     Logical :: hfb1028_finite_temperature_densit_gpu_active
     Logical :: hfb1028_rejection_must_stop
@@ -34741,7 +34756,7 @@ Contains
     Logical :: hfb1035_host_qp_exact, hfb1035_cpu_qp_root_exact
     Logical :: hfb1035_lipkin_nogami_densit_gpu_active
     Logical :: hfb1035_rejection_must_stop
-    Logical :: hfb1029_requested, hfb1029_scientific_envelope
+    Logical :: hfb1029_requested, hfb1029_explicit_request, hfb1029_scientific_envelope
     Logical :: hfb1029_icou2_coulomb_gpu_active
     Logical :: hfb1029_density_root_exact, hfb1029_host_density_valid
     Logical :: hfb1029_fallback_must_stop, hfb1029_cpu_density_current
@@ -34923,6 +34938,7 @@ Contains
 #endif
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     hfb1027_requested = hfb1027_pairing_regularization_densit_gpu_is_enabled()
+    hfb1027_explicit_request = hfb1027_pairing_regularization_densit_gpu_is_explicit()
     hfb1027_scientific_envelope = (basis == 1) .And. (n00 == 20) .And. &
          (npr_INI(1) == 70) .And. (npr_INI(2) == 50) .And. &
          (Trim(skyrme) == 'SLY4') .And. (.Not. finite_range) .And. &
@@ -34937,6 +34953,8 @@ Contains
          (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
          (nstate == 1771) .And. (ngh == 40) .And. (ngl == 40) .And. &
          (nleg == 80)
+    hfb1027_requested = hfb1027_requested .And. &
+         (hfb1027_scientific_envelope .Or. hfb1027_explicit_request)
     hfb1027_host_qp_exact = qp_publication_acquired .And. &
          ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
          qp_host_density_exact(1)) .And. &
@@ -34952,6 +34970,7 @@ Contains
          densit_gpu_large_is_enabled() .And. (.Not. force_cpu_densit_is_enabled()) .And. &
          gpu_runtime_policy_allows_gpu() .And. (.Not. densit_gpu_runtime_disabled)
     hfb1028_requested = hfb1028_finite_temperature_densit_gpu_is_enabled()
+    hfb1028_explicit_request = hfb1028_finite_temperature_densit_gpu_is_explicit()
     hfb1028_scientific_envelope = (basis == 1) .And. (n00 == 12) .And. &
          (npr_INI(1) == 26) .And. (npr_INI(2) == 24) .And. &
          (Trim(skyrme) == 'SLY4') .And. (.Not. finite_range) .And. &
@@ -34970,6 +34989,8 @@ Contains
          (kindhfb == 1) .And. (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
          (nstate == 455) .And. (ngh == 40) .And. (ngl == 40) .And. &
          (nleg == 80)
+    hfb1028_requested = hfb1028_requested .And. &
+         (hfb1028_scientific_envelope .Or. hfb1028_explicit_request)
     hfb1028_host_qp_exact = qp_publication_acquired .And. &
          ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
          qp_host_density_exact(1)) .And. &
@@ -35016,12 +35037,21 @@ Contains
          densit_gpu_large_is_enabled() .And. (.Not. force_cpu_densit_is_enabled()) .And. &
          gpu_runtime_policy_allows_gpu() .And. (.Not. densit_gpu_runtime_disabled)
     hfb1029_requested = hfb1029_icou2_coulomb_gpu_is_enabled()
+    hfb1029_explicit_request = hfb1029_icou2_coulomb_gpu_is_explicit()
     hfb1029_scientific_envelope = hfb1027_scientific_envelope .Or. &
          hfb1028_scientific_envelope .Or. hfb1035_scientific_envelope
     hfb1029_source_mode = 0_C_Int
     If(hfb1027_scientific_envelope) hfb1029_source_mode = 1027_C_Int
     If(hfb1028_scientific_envelope) hfb1029_source_mode = 1028_C_Int
     If(hfb1035_scientific_envelope) hfb1029_source_mode = 1035_C_Int
+    hfb1029_requested = hfb1029_requested .And. &
+         (((hfb1027_scientific_envelope .And. &
+            hfb1027_pairing_regularization_densit_gpu_is_enabled()) .Or. &
+           (hfb1028_scientific_envelope .And. &
+            hfb1028_finite_temperature_densit_gpu_is_enabled()) .Or. &
+           (hfb1035_scientific_envelope .And. &
+            hfb1035_lipkin_nogami_densit_gpu_is_enabled())) .Or. &
+          hfb1029_explicit_request)
     hfb1029_icou2_coulomb_gpu_active = hfb1029_requested .And. &
          hfb1029_scientific_envelope .And. &
          (hfb1027_pairing_regularization_densit_gpu_active .Or. &

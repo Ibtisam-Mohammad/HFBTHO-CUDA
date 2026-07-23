@@ -389,25 +389,25 @@
       "note": "Default-off validation opt-in for the exact accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2). It composes the integrated source-default device field/rk-ak/Broyden path with CPU hfbdiag and CPU getLagrange, requires a checked same-iteration host-QP publish epoch before the full GPU density mirror consumes those amplitudes, and must never be emitted by ordinary campaign plans or treated as a source default."
     },
     "HFBTHO_HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU": {
-      "status": "experimental-opt-in",
-      "owner": "manual_validation_env",
-      "note": "Default-off validation opt-in for the exact run-000015 SLY4 N20/N70/Z50, icou=2, zero-temperature, unconstrained, even-even parity-HFODD pairing-regularization envelope. Scratch and post-WEL attempts are accepted only through a checked current-generation CPU-hfbdiag host-QP root; GPU density restores the full 22-column normalized host mirror while CPU Skyrme field, Coulomb, pairing regularization, Broyden, and observables remain authoritative. It must never be campaign-emitted or treated as a source default."
+      "status": "promoted-branch-limited",
+      "owner": "source-default-opt-out",
+      "note": "Source-default checked GPU-density owner for the exact run-000015 SLY4 N20/N70/Z50, icou=2, zero-temperature, unconstrained, even-even parity-HFODD pairing-regularization envelope. Scratch and post-WEL attempts require a current-generation CPU-hfbdiag host-QP root and restore the full 22-column normalized host mirror. Set the switch to 0 for the one-release opt-out."
     },
     "HFBTHO_HFB1028_FINITE_TEMPERATURE_DENSIT_GPU": {
-      "status": "experimental-opt-in",
-      "owner": "manual_validation_env",
-      "note": "Default-off validation opt-in for the validated run-000008-shaped Cr50 SLY4 N12/N26/Z24, icou=2, T=1.5 MeV, unconstrained, even-even parity-HFODD envelope with user pairing -300/-300 and pairing feature 0.5. Geometry and convergence controls are not literal archive-input guards. Scratch and post-WEL attempts are accepted only through a checked current-generation CPU-hfbdiag host-QP root whose finite-temperature fT component is exact; GPU density restores the full 22-column normalized host mirror while CPU SLY4 field, Coulomb, Broyden, entropy/free-energy, and observables remain authoritative. It must never be campaign-emitted or treated as a source default."
+      "status": "promoted-branch-limited",
+      "owner": "source-default-opt-out",
+      "note": "Source-default checked GPU-density owner for the validated run-000008-shaped Cr50 SLY4 N12/N26/Z24, icou=2, T=1.5 MeV, unconstrained, even-even parity-HFODD envelope with user pairing -300/-300 and pairing feature 0.5. Scratch and post-WEL attempts require an exact finite-temperature CPU-hfbdiag QP root and restore the full 22-column normalized host mirror. Set the switch to 0 for the one-release opt-out."
     },
     "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": {
-      "status": "experimental-opt-in",
-      "owner": "manual_validation_env",
-      "note": "Default-off checked transactional direct-Coulomb owner for only the validated HFB1027 run-000015-shaped and HFB1028 run-000008-shaped SLY4 envelopes or the HFB1035 run-000016-shaped UNE1 Lipkin-Nogami envelope, all with icou=2. It requires the corresponding current resident GPU-density publication, keys vc by exact mesh/quadrature/scalar snapshots and source mode, keys cou by density generation plus lineage, returns only the current host cou packet, and reports a safe CPU fallback only while the complete full host density mirror remains current. It must never be campaign-emitted or treated as a source default."
+      "status": "promoted-branch-limited",
+      "owner": "source-default-opt-out",
+      "note": "Source-default checked transactional direct-Coulomb owner for the validated HFB1027 run-000015 and HFB1028 run-000008 envelopes; the HFB1035 run-000016 companion remains default-off. It requires a current resident GPU-density publication, keys all caches by exact source generations, and returns only the host Coulomb packet. Set the switch to 0 for the one-release opt-out."
     },
     "HFBTHO_HFB1030_SKYRME_PACK_GPU": {
-      "status": "experimental-opt-in",
-      "owner": "manual_validation_env",
+      "status": "promoted-branch-limited",
+      "owner": "source-default-opt-out",
       "stage": "field_pack",
-      "note": "Default-off checked transactional Skyrme field_pack owner for the guarded run-000015-shaped SLY4 pairing-regularization and run-000016-shaped UNE1 Lipkin-Nogami validation envelopes. It uploads the complete CPU-authoritative 22-array local-field packet, reuses checked device pack geometry, publishes the exact current CPU rk/ak tuple for the LN pack, returns the full brout packet only after checked completion, and leaves CPU field, Broyden, HFBdiag, and LN feedback authoritative. It must never be campaign-emitted or treated as a source default."
+      "note": "Source-default checked transactional Skyrme field-pack owner for the guarded run-000015 pairing-regularization envelope; the run-000016 companion remains default-off with HFB1035. It uploads the CPU-authoritative local-field packet, reuses checked geometry, and returns brout only after checked completion. Set the switch to 0 for the one-release opt-out."
     },
     "HFBTHO_HFB1031_CONSTRAINED_TERMINAL_FINITE_RANGE_CPU": {
       "status": "experimental-opt-in",

@@ -42,7 +42,7 @@ class HFB1029Icoup2CoulombOwnerTests(unittest.TestCase):
             'extern "C" int gpu_hfb1029_icou2_coulomb_checked(', 1
         )[1].split("static int next_power_of_two_int", 1)[0]
 
-    def test_switch_is_default_off_registry_owned_and_cpu_clamped(self) -> None:
+    def test_switch_is_source_default_registry_owned_and_cpu_clamped(self) -> None:
         init = fortran_subroutine(
             self.utilities, "init_hfb1029_icou2_coulomb_gpu"
         )
@@ -50,12 +50,29 @@ class HFB1029Icoup2CoulombOwnerTests(unittest.TestCase):
         self.assertIn("#if defined(USE_GPU) && (USE_GPU == 1)", init)
         self.assertIn("Call load_gpu_owner_logical_env", init)
         self.assertIn(f"'{ENV_NAME}'", init)
+        self.assertIn(f"'{ENV_NAME}', .True.", init)
         accessor = self.utilities.split(
             "Logical Function hfb1029_icou2_coulomb_gpu_is_enabled()", 1
         )[1].split(
             "End Function hfb1029_icou2_coulomb_gpu_is_enabled", 1
         )[0]
         self.assertIn("hfbtho_gpu_build_enabled .And.", accessor)
+        explicit = self.utilities.split(
+            "Logical Function hfb1029_icou2_coulomb_gpu_is_explicit()", 1
+        )[1].split(
+            "End Function hfb1029_icou2_coulomb_gpu_is_explicit", 1
+        )[0]
+        self.assertIn("hfb1029_icou2_coulomb_gpu_explicit", explicit)
+        request = self.solver.split(
+            "hfb1029_requested = hfb1029_requested .And.", 1
+        )[1].split("hfb1029_icou2_coulomb_gpu_active =", 1)[0]
+        for token in (
+            "hfb1027_scientific_envelope",
+            "hfb1028_scientific_envelope",
+            "hfb1035_scientific_envelope",
+            "hfb1029_explicit_request",
+        ):
+            self.assertIn(token, request)
         cpu_clamp = self.solver.split(
             "hfb1028_finite_temperature_densit_gpu_active = .False.", 1
         )[1].split("#endif", 1)[0]
@@ -65,13 +82,14 @@ class HFB1029Icoup2CoulombOwnerTests(unittest.TestCase):
         registry = json.loads(
             (ROOT / "tools" / "gogny_env_switch_registry.json").read_text()
         )["switches"][ENV_NAME]
-        self.assertEqual(registry["status"], "experimental-opt-in")
+        self.assertEqual(registry["status"], "promoted-branch-limited")
+        self.assertEqual(registry["owner"], "source-default-opt-out")
         policy = json.loads(
             (ROOT / "tools" / "gogny_solver_env_policy.json").read_text()
         )["patterns"]
         matches = [r for r in policy if r["pattern"] == f"^{ENV_NAME}$"]
         self.assertEqual(len(matches), 1)
-        self.assertEqual(matches[0]["status"], "validation-opt-in")
+        self.assertEqual(matches[0]["status"], "promoted-branch-limited")
 
     def test_checked_abi_returns_status_and_cpu_stub_is_generated(self) -> None:
         binding = self.bridge.split(

@@ -129,9 +129,18 @@
       "name": "run_000008",
       "family": "finite_temperature",
       "timeout_sec": 1800,
-      "gpu_expectation": "fallback_allowed",
-      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
-      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "gpu_expectation": "stage_required",
+      "gpu_pass_expectations": {"pass1": "stage_required", "pass2": "stage_required"},
+      "gpu_stage_contracts": {
+        "pass1": [
+          {"event": "density", "stage": "density", "phase": "finite_temperature_density", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "coulomb", "stage": "coulomb", "phase": "skyrme_icou2_coulomb", "species": "proton", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"}
+        ],
+        "pass2": [
+          {"event": "density", "stage": "density", "phase": "finite_temperature_density", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "coulomb", "stage": "coulomb", "phase": "skyrme_icou2_coulomb", "species": "proton", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"}
+        ]
+      },
       "hashes": {
         "hfbtho_NAMELIST.dat": "c86e30835991cd05ecf918a6731affd1ac2842ca00a48638234760caabd62bc6",
         "hfbtho.out": "829f95063b1933acc6b6f1c28cbbad50998d36f98457df84ff0d5a4c1ee27648",
@@ -255,9 +264,19 @@
       "name": "run_000015",
       "family": "pairing_regularization",
       "timeout_sec": 2400,
-      "gpu_expectation": "fallback_allowed",
-      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
-      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "gpu_expectation": "stage_required",
+      "gpu_pass_expectations": {"pass1": "stage_required", "pass2": "stage_required"},
+      "gpu_stage_contracts": {
+        "pass1": [
+          {"event": "density", "stage": "density", "phase": "pairing_regularization_density", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "coulomb", "stage": "coulomb", "phase": "skyrme_icou2_coulomb", "species": "proton", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "field_pack", "stage": "field_pack", "phase": "skyrme_host_field_device_pack", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"}
+        ],
+        "pass2": [
+          {"event": "density", "stage": "density", "phase": "pairing_regularization_density", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "coulomb", "stage": "coulomb", "phase": "skyrme_icou2_coulomb", "species": "proton", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"}
+        ]
+      },
       "hashes": {
         "hfbtho_NAMELIST.dat": "0ac8dea07c216f72d50e902a31cf5852178dee4dc6995d63dfc83ead905985c2",
         "hfbtho.out": "b472f078c4311cf000943f34c092fa6991dd6c0e6b0885dd930b01dd16f0586d",

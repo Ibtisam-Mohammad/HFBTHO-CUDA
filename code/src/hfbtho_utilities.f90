@@ -673,12 +673,16 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1026_constrained_cpu_hfbdiag_densit_gpu_enabled = .False.
   Logical, Save :: hfb1027_pairing_regularization_densit_gpu_initialized = .False.
   Logical, Save :: hfb1027_pairing_regularization_densit_gpu_enabled = .False.
+  Logical, Save :: hfb1027_pairing_regularization_densit_gpu_explicit = .False.
   Logical, Save :: hfb1028_finite_temperature_densit_gpu_initialized = .False.
   Logical, Save :: hfb1028_finite_temperature_densit_gpu_enabled = .False.
+  Logical, Save :: hfb1028_finite_temperature_densit_gpu_explicit = .False.
   Logical, Save :: hfb1029_icou2_coulomb_gpu_initialized = .False.
   Logical, Save :: hfb1029_icou2_coulomb_gpu_enabled = .False.
+  Logical, Save :: hfb1029_icou2_coulomb_gpu_explicit = .False.
   Logical, Save :: hfb1030_skyrme_pack_gpu_initialized = .False.
   Logical, Save :: hfb1030_skyrme_pack_gpu_enabled = .False.
+  Logical, Save :: hfb1030_skyrme_pack_gpu_explicit = .False.
   Logical, Save :: hfb1031_constrained_terminal_finite_range_cpu_initialized = .False.
   Logical, Save :: hfb1031_constrained_terminal_finite_range_cpu_enabled = .False.
   Logical, Save :: hfb1033_constrained_exact_field_owner_initialized = .False.
@@ -7989,7 +7993,7 @@ Contains
          hfb1026_constrained_cpu_hfbdiag_densit_gpu_enabled
   End Function hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled
   !=======================================================================
-  !> Initialize default-off run-000015 pairing-regularization GPU density
+  !> Initialize source-default run-000015 pairing-regularization GPU density
   !=======================================================================
   Subroutine init_hfb1027_pairing_regularization_densit_gpu()
     If(hfb1027_pairing_regularization_densit_gpu_initialized) Return
@@ -8000,8 +8004,10 @@ Contains
       Logical :: env_present
 
       Call load_gpu_owner_logical_env( &
-           'HFBTHO_HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU', .False., &
+           'HFBTHO_HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU', .True., &
            hfb1027_pairing_regularization_densit_gpu_enabled, env_present)
+      hfb1027_pairing_regularization_densit_gpu_explicit = env_present .And. &
+           hfb1027_pairing_regularization_densit_gpu_enabled
     End Block
 #endif
     hfb1027_pairing_regularization_densit_gpu_initialized = .True.
@@ -8016,7 +8022,16 @@ Contains
          hfb1027_pairing_regularization_densit_gpu_enabled
   End Function hfb1027_pairing_regularization_densit_gpu_is_enabled
   !=======================================================================
-  !> Initialize default-off run-000008 finite-temperature GPU density
+  !> True only when the HFB1027 owner was explicitly requested by the user
+  !=======================================================================
+  Logical Function hfb1027_pairing_regularization_densit_gpu_is_explicit()
+    Call init_hfb1027_pairing_regularization_densit_gpu()
+    hfb1027_pairing_regularization_densit_gpu_is_explicit = &
+         hfbtho_gpu_build_enabled .And. &
+         hfb1027_pairing_regularization_densit_gpu_explicit
+  End Function hfb1027_pairing_regularization_densit_gpu_is_explicit
+  !=======================================================================
+  !> Initialize source-default run-000008 finite-temperature GPU density
   !=======================================================================
   Subroutine init_hfb1028_finite_temperature_densit_gpu()
     If(hfb1028_finite_temperature_densit_gpu_initialized) Return
@@ -8027,8 +8042,10 @@ Contains
       Logical :: env_present
 
       Call load_gpu_owner_logical_env( &
-           'HFBTHO_HFB1028_FINITE_TEMPERATURE_DENSIT_GPU', .False., &
+           'HFBTHO_HFB1028_FINITE_TEMPERATURE_DENSIT_GPU', .True., &
            hfb1028_finite_temperature_densit_gpu_enabled, env_present)
+      hfb1028_finite_temperature_densit_gpu_explicit = env_present .And. &
+           hfb1028_finite_temperature_densit_gpu_enabled
     End Block
 #endif
     hfb1028_finite_temperature_densit_gpu_initialized = .True.
@@ -8043,7 +8060,16 @@ Contains
          hfb1028_finite_temperature_densit_gpu_enabled
   End Function hfb1028_finite_temperature_densit_gpu_is_enabled
   !=======================================================================
-  !> Initialize the default-off checked Skyrme icou=2 Coulomb owner
+  !> True only when the HFB1028 owner was explicitly requested by the user
+  !=======================================================================
+  Logical Function hfb1028_finite_temperature_densit_gpu_is_explicit()
+    Call init_hfb1028_finite_temperature_densit_gpu()
+    hfb1028_finite_temperature_densit_gpu_is_explicit = &
+         hfbtho_gpu_build_enabled .And. &
+         hfb1028_finite_temperature_densit_gpu_explicit
+  End Function hfb1028_finite_temperature_densit_gpu_is_explicit
+  !=======================================================================
+  !> Initialize the source-default checked Skyrme icou=2 Coulomb owner
   !=======================================================================
   Subroutine init_hfb1029_icou2_coulomb_gpu()
     If(hfb1029_icou2_coulomb_gpu_initialized) Return
@@ -8054,8 +8080,10 @@ Contains
       Logical :: env_present
 
       Call load_gpu_owner_logical_env( &
-           'HFBTHO_HFB1029_ICOUP2_COULOMB_GPU', .False., &
+           'HFBTHO_HFB1029_ICOUP2_COULOMB_GPU', .True., &
            hfb1029_icou2_coulomb_gpu_enabled, env_present)
+      hfb1029_icou2_coulomb_gpu_explicit = env_present .And. &
+           hfb1029_icou2_coulomb_gpu_enabled
     End Block
 #endif
     hfb1029_icou2_coulomb_gpu_initialized = .True.
@@ -8068,6 +8096,14 @@ Contains
     hfb1029_icou2_coulomb_gpu_is_enabled = &
          hfbtho_gpu_build_enabled .And. hfb1029_icou2_coulomb_gpu_enabled
   End Function hfb1029_icou2_coulomb_gpu_is_enabled
+  !=======================================================================
+  !> True only when the HFB1029 owner was explicitly requested by the user
+  !=======================================================================
+  Logical Function hfb1029_icou2_coulomb_gpu_is_explicit()
+    Call init_hfb1029_icou2_coulomb_gpu()
+    hfb1029_icou2_coulomb_gpu_is_explicit = &
+         hfbtho_gpu_build_enabled .And. hfb1029_icou2_coulomb_gpu_explicit
+  End Function hfb1029_icou2_coulomb_gpu_is_explicit
   !=======================================================================
   !> Initialize default-off run-000016 Lipkin-Nogami GPU density
   !=======================================================================
@@ -8121,7 +8157,7 @@ Contains
          hfbtho_gpu_build_enabled .And. hfb1036_lipkin_nogami_qp_jx_gpu_enabled
   End Function hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled
   !=======================================================================
-  !> Initialize the default-off checked Skyrme field-pack owner
+  !> Initialize the source-default checked Skyrme field-pack owner
   !=======================================================================
   Subroutine init_hfb1030_skyrme_pack_gpu()
     If(hfb1030_skyrme_pack_gpu_initialized) Return
@@ -8132,8 +8168,10 @@ Contains
       Logical :: env_present
 
       Call load_gpu_owner_logical_env( &
-           'HFBTHO_HFB1030_SKYRME_PACK_GPU', .False., &
+           'HFBTHO_HFB1030_SKYRME_PACK_GPU', .True., &
            hfb1030_skyrme_pack_gpu_enabled, env_present)
+      hfb1030_skyrme_pack_gpu_explicit = env_present .And. &
+           hfb1030_skyrme_pack_gpu_enabled
     End Block
 #endif
     hfb1030_skyrme_pack_gpu_initialized = .True.
@@ -8146,6 +8184,14 @@ Contains
     hfb1030_skyrme_pack_gpu_is_enabled = &
          hfbtho_gpu_build_enabled .And. hfb1030_skyrme_pack_gpu_enabled
   End Function hfb1030_skyrme_pack_gpu_is_enabled
+  !=======================================================================
+  !> True only when the HFB1030 owner was explicitly requested by the user
+  !=======================================================================
+  Logical Function hfb1030_skyrme_pack_gpu_is_explicit()
+    Call init_hfb1030_skyrme_pack_gpu()
+    hfb1030_skyrme_pack_gpu_is_explicit = hfbtho_gpu_build_enabled .And. &
+         hfb1030_skyrme_pack_gpu_explicit
+  End Function hfb1030_skyrme_pack_gpu_is_explicit
   !=======================================================================
   !> Initialize the default-off run-000009 terminal CPU-field diagnostic
   !=======================================================================

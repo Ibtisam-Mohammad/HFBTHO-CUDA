@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused source contracts for the default-off HFB1027 density owner."""
+"""Focused source contracts for the source-default HFB1027 density owner."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ class HFB1027PairingRegularizationDensityOwnerTests(unittest.TestCase):
         cls.solver = source("hfbtho_solver.f90")
         cls.densit = source("hfbtho_densit_gpu.f90")
 
-    def test_switch_is_exact_default_off_and_cpu_build_clamped(self) -> None:
+    def test_switch_is_guarded_source_default_and_cpu_build_clamped(self) -> None:
         self.assertIn(
             "hfb1027_pairing_regularization_densit_gpu_enabled = .False.",
             self.utilities,
@@ -47,6 +47,7 @@ class HFB1027PairingRegularizationDensityOwnerTests(unittest.TestCase):
         self.assertIn("#if defined(USE_GPU) && (USE_GPU == 1)", init)
         self.assertIn("Call load_gpu_owner_logical_env", init)
         self.assertIn(f"'{ENV_NAME}'", init)
+        self.assertRegex(init, rf"'{ENV_NAME}',\s*\.True\.")
         accessor = self.utilities.split(
             "Logical Function hfb1027_pairing_regularization_densit_gpu_is_enabled()",
             1,
@@ -54,6 +55,21 @@ class HFB1027PairingRegularizationDensityOwnerTests(unittest.TestCase):
             "End Function hfb1027_pairing_regularization_densit_gpu_is_enabled", 1
         )[0]
         self.assertIn("hfbtho_gpu_build_enabled .And.", accessor)
+        explicit = self.utilities.split(
+            "Logical Function hfb1027_pairing_regularization_densit_gpu_is_explicit()",
+            1,
+        )[1].split(
+            "End Function hfb1027_pairing_regularization_densit_gpu_is_explicit",
+            1,
+        )[0]
+        self.assertIn(
+            "hfb1027_pairing_regularization_densit_gpu_explicit",
+            explicit,
+        )
+        self.assertIn(
+            "(hfb1027_scientific_envelope .Or. hfb1027_explicit_request)",
+            self.solver,
+        )
 
     def test_static_envelopes_are_exact_and_accept_scratch_or_post_wel(self) -> None:
         hfbdiag_gate = self.solver.split(
@@ -222,22 +238,22 @@ class HFB1027PairingRegularizationDensityOwnerTests(unittest.TestCase):
             "phase_name=Trim(density_audit_phase_name)", committed_calls[0]
         )
 
-    def test_registry_and_policy_are_validation_only_and_unique(self) -> None:
+    def test_registry_and_policy_are_promoted_and_unique(self) -> None:
         registry = json.loads(
             (ROOT / "tools" / "gogny_env_switch_registry.json").read_text(
                 encoding="utf-8"
             )
         )["switches"]
         entry = registry[ENV_NAME]
-        self.assertEqual(entry["status"], "experimental-opt-in")
-        self.assertEqual(entry["owner"], "manual_validation_env")
+        self.assertEqual(entry["status"], "promoted-branch-limited")
+        self.assertEqual(entry["owner"], "source-default-opt-out")
         for phrase in (
             "run-000015",
             "post-WEL",
             "CPU-hfbdiag",
             "22-column",
-            "never be campaign-emitted",
-            "source default",
+            "Source-default",
+            "opt-out",
         ):
             self.assertIn(phrase, entry["note"])
 
@@ -248,7 +264,7 @@ class HFB1027PairingRegularizationDensityOwnerTests(unittest.TestCase):
         )["patterns"]
         matches = [row for row in policy if row["pattern"] == f"^{ENV_NAME}$"]
         self.assertEqual(len(matches), 1)
-        self.assertEqual(matches[0]["status"], "validation-opt-in")
+        self.assertEqual(matches[0]["status"], "promoted-branch-limited")
 
 
 if __name__ == "__main__":

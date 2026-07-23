@@ -246,6 +246,15 @@ GPU_AUDIT_DECLARED_HOST_NOOPS = frozenset(
             "unsupported",
             "hfb1033_wel_restart_declared_noop",
         ),
+        (
+            "field_pack",
+            "field_pack",
+            "skyrme_host_field_device_pack",
+            "both",
+            "host",
+            "unsupported",
+            "hfb1030_lipkin_nogami_companion_default_off_declared_noop",
+        ),
     )
 )
 GPU_STAGE_COVERAGE = frozenset(("once", "trajectory"))

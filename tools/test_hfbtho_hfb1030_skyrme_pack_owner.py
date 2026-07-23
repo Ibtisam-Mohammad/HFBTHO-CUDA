@@ -33,6 +33,22 @@ class HFB1030SkyrmePackOwnerTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.owner = owner_slice()
 
+    def test_switch_is_guarded_source_default_with_explicit_opt_out(self) -> None:
+        init = UTILITIES.split(
+            "Subroutine init_hfb1030_skyrme_pack_gpu()", 1
+        )[1].split("End Subroutine init_hfb1030_skyrme_pack_gpu", 1)[0]
+        self.assertIn("#if defined(USE_GPU) && (USE_GPU == 1)", init)
+        self.assertRegex(
+            init,
+            r"'HFBTHO_HFB1030_SKYRME_PACK_GPU',\s*\.True\.",
+        )
+        explicit = UTILITIES.split(
+            "Logical Function hfb1030_skyrme_pack_gpu_is_explicit()", 1
+        )[1].split(
+            "End Function hfb1030_skyrme_pack_gpu_is_explicit", 1
+        )[0]
+        self.assertIn("hfb1030_skyrme_pack_gpu_explicit", explicit)
+
     def test_exact_run15_envelope_and_companion_owner(self) -> None:
         for token in (
             "hfb1030_skyrme_pack_gpu_is_enabled()",
@@ -147,6 +163,20 @@ class HFB1030SkyrmePackOwnerTests(unittest.TestCase):
         self.assertIn(
             "hfb1035_lipkin_nogami_densit_gpu_is_enabled()", companion
         )
+        self.assertIn("hfb1030_run15_base_envelope .And.", companion)
+        self.assertIn("hfb1030_run16_base_envelope .And.", companion)
+        self.assertIn(
+            "(hfb1030_companion_eligible .Or. hfb1030_explicit_request)",
+            self.owner,
+        )
+        for token in (
+            "hfb1030_lipkin_nogami_companion_default_off_declared_noop",
+            "gpu_runtime_audit_stage_event('field_pack'",
+            "phase_name='skyrme_host_field_device_pack'",
+            "'host'",
+            "'unsupported'",
+        ):
+            self.assertIn(token, self.owner)
         owner = self.owner.split("hfb1030_owner_active =", 1)[1].split(
             "If(hfb1030_requested", 1
         )[0]
@@ -338,7 +368,10 @@ class HFB1030SkyrmePackOwnerTests(unittest.TestCase):
             self.assertIn(token, success)
         self.assertNotIn("used_cpu_pack_fallback = .True.", success)
         self.assertEqual(
-            self.owner.count("gpu_runtime_audit_stage_event('field_pack'"), 1
+            success.count("gpu_runtime_audit_stage_event('field_pack'"), 1
+        )
+        self.assertEqual(
+            self.owner.count("gpu_runtime_audit_stage_event('field_pack'"), 2
         )
         self.assertEqual(
             self.owner.count("gpu_runtime_policy_report_stage_fallback('field_pack'"),

@@ -3648,6 +3648,52 @@ class Reference16OracleTests(unittest.TestCase):
             self.assertFalse(rejected["passed"], rejected)
             self.assertEqual(rejected["reason"], "audit_heavy_evidence_missing")
 
+    def test_fallback_allowed_accepts_exact_hfb1030_ln_default_off_noop(
+        self,
+    ) -> None:
+        records = [
+            self.audit_record(1, "auto"),
+            self.audit_record(
+                2,
+                "auto",
+                event="backend_selection",
+                status="selected",
+                backend_selected=True,
+            ),
+            self.audit_record(
+                3,
+                "auto",
+                event="field_pack",
+                stage="field_pack",
+                phase="skyrme_host_field_device_pack",
+                species="both",
+                status="unsupported",
+                owner="host",
+                generation=1,
+                iteration=1,
+                reason=(
+                    "hfb1030_lipkin_nogami_companion_default_off_declared_noop"
+                ),
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "audit.jsonl"
+            path.write_text(
+                "".join(json.dumps(record) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            accepted = oracle.validate_gpu_audit_jsonl(
+                path,
+                "auto",
+                gpu_expectation="fallback_allowed",
+            )
+        self.assertTrue(accepted["passed"], accepted)
+        self.assertTrue(accepted["declared_host_noop_observed"])
+        self.assertEqual(accepted["declared_host_noop_sequences"], [3])
+        self.assertEqual(accepted["declared_host_noop_stages"], ["field_pack"])
+        self.assertFalse(accepted["fallback_observed"])
+        self.assertFalse(accepted["heavy_commit_observed"])
+
     def test_auto_gpu_audit_accepts_source_backend_failure_transition_to_off(self) -> None:
         records = [
             self.audit_record(1, "auto", owner="", reason="environment"),
@@ -4472,8 +4518,10 @@ class Reference16OracleTests(unittest.TestCase):
         self.assertEqual(self.manifest.schema_version, 3)
         self.assertEqual(sum(len(case.hashes) for case in self.manifest.cases), 54)
         required_cases = {
+            "run_000008",
             "run_000012",
             "run_000014",
+            "run_000015",
         }
         for case in self.manifest.cases:
             physical = {
@@ -4483,8 +4531,14 @@ class Reference16OracleTests(unittest.TestCase):
             }
             self.assertEqual(set(case.hashes), physical)
             contracts = case.gpu_stage_contracts["pass1"]
-            self.assertEqual(len(contracts), 7 if case.name in required_cases else 0)
-            if contracts:
+            expected_count = {
+                "run_000008": 2,
+                "run_000012": 7,
+                "run_000014": 7,
+                "run_000015": 3,
+            }.get(case.name, 0)
+            self.assertEqual(len(contracts), expected_count)
+            if case.name in {"run_000012", "run_000014"}:
                 self.assertEqual(
                     [(value.event, value.species, value.coverage) for value in contracts],
                     [
@@ -4501,7 +4555,8 @@ class Reference16OracleTests(unittest.TestCase):
                     all(value.generation == "positive" for value in contracts)
                 )
                 self.assertEqual(contracts[-1].iteration, 0)
-            self.assertEqual(case.gpu_stage_contracts["pass2"], ())
+            expected_pass2_count = 2 if case.name in {"run_000008", "run_000015"} else 0
+            self.assertEqual(len(case.gpu_stage_contracts["pass2"]), expected_pass2_count)
 
         for case_name in ("run_000004", "run_000006"):
             case = self.case(case_name)
