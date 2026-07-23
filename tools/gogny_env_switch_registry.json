@@ -176,7 +176,7 @@
       "status": "experimental-opt-in",
       "owner": "manual_validation_env",
       "stage": "density",
-      "note": "Default-off one-owner fixed-order density producer used to localize cross-block atomic nondeterminism. It is a validation variant and is not promotion evidence by itself."
+      "note": "Default-off two-pass fixed-order density producer: parallel mesh/species/block partials followed by CPU-order block merges. It is a validation variant until trajectory and performance gates pass."
     },
     "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER": {
       "status": "experimental-opt-in",

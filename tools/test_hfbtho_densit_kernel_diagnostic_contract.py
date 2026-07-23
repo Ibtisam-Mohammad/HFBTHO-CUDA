@@ -93,22 +93,26 @@ class DensitKernelDiagnosticContractTests(unittest.TestCase):
         for branch in body.split("JA < 1 || JA > qhla_stride")[1:]:
             self.assertLess(branch.index("continue;"), branch.index("d_ns[JA - 1]"))
 
-    def test_single_pair_and_deterministic_pair_variants_share_the_guarded_body(self) -> None:
+    def test_single_pair_and_fixed_block_variants_share_the_guarded_body(self) -> None:
         single = c_body(self.kernels, "__global__ void k_densit(")
         pair = c_body(self.kernels, "__global__ void k_densit_pair(")
-        deterministic = c_body(
-            self.kernels, "__global__ void k_densit_pair_deterministic_owner("
+        fixed_block = c_body(
+            self.kernels, "__global__ void k_densit_pair_fixed_block_partials("
         )
         self.assertEqual(single.count("densit_accumulate_body("), 1)
         self.assertEqual(pair.count("densit_accumulate_body("), 2)
-        self.assertEqual(deterministic.count("densit_compute_body("), 2)
+        self.assertEqual(fixed_block.count("densit_compute_body("), 2)
 
     def test_checked_wrappers_reset_launch_complete_and_decode_before_success(self) -> None:
         for operation, launches in (
             ("gpu_launch_densit_checked", ("k_densit<<<",)),
             (
                 "gpu_launch_densit_pair_checked",
-                ("k_densit_pair<<<", "k_densit_pair_deterministic_owner<<<"),
+                (
+                    "k_densit_pair<<<",
+                    "k_densit_pair_fixed_block_partials<<<",
+                    "k_densit_pair_fixed_block_merge<<<",
+                ),
             ),
         ):
             with self.subTest(operation=operation):
@@ -120,7 +124,13 @@ class DensitKernelDiagnosticContractTests(unittest.TestCase):
                 lock = body.index("densit_diagnostic_lock_acquire()")
                 self.assertLess(lock, prepare)
                 self.assertEqual(body.count("densit_diagnostic_lock_acquire()"), 1)
-                self.assertEqual(body.count("densit_diagnostic_lock_release()"), 3)
+                expected_releases = (
+                    5 if operation == "gpu_launch_densit_pair_checked" else 3
+                )
+                self.assertEqual(
+                    body.count("densit_diagnostic_lock_release()"),
+                    expected_releases,
+                )
                 self.assertLess(prepare, launch_check)
                 self.assertLess(launch_check, completion)
                 for launch in launches:

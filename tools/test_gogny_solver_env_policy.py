@@ -225,7 +225,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
         self.assertIn("HFBTHO_HFB553_DETERMINISTIC_DENSIT", kernels)
         self.assertIn("hfb553_densit_deterministic_enabled", kernels)
-        self.assertIn("k_densit_pair_deterministic_owner", kernels)
+        self.assertIn("k_densit_pair_fixed_block_partials", kernels)
+        self.assertIn("k_densit_pair_fixed_block_merge", kernels)
+        self.assertIn("ensure_densit_block_partials", kernels)
         self.assertIn("k_densit_pair<<<", kernels)
         self.assertIn("validation-opt-in", statuses)
 

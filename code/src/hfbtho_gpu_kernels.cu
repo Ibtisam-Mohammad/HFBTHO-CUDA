@@ -17626,6 +17626,47 @@ struct DensitAccum {
     double nablaz;
 };
 
+static DensitAccum* d_densit_block_partials_cached = NULL;
+static size_t densit_block_partials_capacity = 0;
+
+static bool ensure_densit_block_partials(size_t count)
+{
+    if (count == 0) return false;
+    if (d_densit_block_partials_cached != NULL &&
+        densit_block_partials_capacity >= count) {
+        return true;
+    }
+    if (count > SIZE_MAX / sizeof(DensitAccum)) {
+        fprintf(stderr,
+                "[GPU_ALLOC_ERROR] density block partial size overflow count=%zu\n",
+                count);
+        return false;
+    }
+
+    DensitAccum* replacement = NULL;
+    size_t bytes = count * sizeof(DensitAccum);
+    cudaError_t err = cudaMalloc((void**)&replacement, bytes);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ALLOC_ERROR] density block partials count=%zu bytes=%zu cuda_error=%s\n",
+                count, bytes, cudaGetErrorString(err));
+        return false;
+    }
+    if (d_densit_block_partials_cached != NULL) {
+        cudaError_t free_err = cudaFree(d_densit_block_partials_cached);
+        if (free_err != cudaSuccess) {
+            fprintf(stderr,
+                    "[GPU_ALLOC_ERROR] density block partial replacement free_failed cuda_error=%s\n",
+                    cudaGetErrorString(free_err));
+            cudaFree(replacement);
+            return false;
+        }
+    }
+    d_densit_block_partials_cached = replacement;
+    densit_block_partials_capacity = count;
+    return true;
+}
+
 __device__ inline DensitAccum densit_zero_accum()
 {
     DensitAccum out;
@@ -18188,10 +18229,9 @@ __global__ void k_densit_pair(
     }
 }
 
-__global__ void k_densit_pair_deterministic_owner(
+__global__ void k_densit_pair_fixed_block_partials(
     int nghl, int nb, int n_states_n, int n_states_p,
-    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    DensitAccum* d_partials,
     double* d_RVqp_n, double* d_RUqp_n, double* d_RVqp_p, double* d_RUqp_p,
     double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
     int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
@@ -18199,34 +18239,54 @@ __global__ void k_densit_pair_deterministic_owner(
     int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride,
     int local_ro_dj_only)
 {
-    int ihil = blockIdx.x;
-    int lane = blockIdx.y;
-    if (ihil >= nghl || threadIdx.x != 0) return;
+    int owner = blockIdx.x * blockDim.x + threadIdx.x;
+    int owner_count = 2 * nghl * nb;
+    if (owner >= owner_count) return;
+
+    int ib_idx = owner % nb;
+    int mesh_species = owner / nb;
+    int ihil = mesh_species % nghl;
+    int lane = mesh_species / nghl;
+
+    DensitAccum acc;
+    if (lane == 0) {
+        acc = densit_compute_body(
+            ihil, ib_idx, 0, 1,
+            nghl, nb, n_states_n,
+            NULL, NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, NULL, NULL, NULL,
+            d_RVqp_n, d_RUqp_n, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+            d_ka, d_kd, d_kpwi_n, d_blocked_k0, d_fn_T, d_fp_T,
+            switch_temp, d_y_opt, 1, 0, parity,
+            d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride, local_ro_dj_only);
+    } else {
+        acc = densit_compute_body(
+            ihil, ib_idx, 0, 1,
+            nghl, nb, n_states_p,
+            NULL, NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, NULL, NULL, NULL,
+            d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+            d_ka, d_kd, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T,
+            switch_temp, d_y_opt, 2, 1, parity,
+            d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride, local_ro_dj_only);
+    }
+    d_partials[owner] = acc;
+}
+
+__global__ void k_densit_pair_fixed_block_merge(
+    int nghl, int nb, const DensitAccum* d_partials,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
+    double* d_srfi, double* d_sfir, int local_ro_dj_only)
+{
+    int mesh_species = blockIdx.x * blockDim.x + threadIdx.x;
+    int mesh_species_count = 2 * nghl;
+    if (mesh_species >= mesh_species_count) return;
 
     DensitAccum total = densit_zero_accum();
+    int begin = mesh_species * nb;
     for (int ib_idx = 0; ib_idx < nb; ++ib_idx) {
-        DensitAccum acc;
-        if (lane == 0) {
-            acc = densit_compute_body(
-                ihil, ib_idx, 0, 1,
-                nghl, nb, n_states_n,
-                d_ro, d_tau, d_dro, d_dj, d_aka,
-                d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-                d_RVqp_n, d_RUqp_n, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
-                d_ka, d_kd, d_kpwi_n, d_blocked_k0, d_fn_T, d_fp_T,
-                switch_temp, d_y_opt, 1, 0, parity,
-                d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride, local_ro_dj_only);
-        } else {
-            acc = densit_compute_body(
-                ihil, ib_idx, 0, 1,
-                nghl, nb, n_states_p,
-                d_ro, d_tau, d_dro, d_dj, d_aka,
-                d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-                d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
-                d_ka, d_kd, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T,
-                switch_temp, d_y_opt, 2, 1, parity,
-                d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride, local_ro_dj_only);
-        }
+        DensitAccum acc = d_partials[begin + ib_idx];
         total.aka += acc.aka;
         total.ro += acc.ro;
         total.dj += acc.dj;
@@ -18240,8 +18300,7 @@ __global__ void k_densit_pair_deterministic_owner(
         total.nablaz += acc.nablaz;
     }
 
-    int offset = (lane == 0) ? 0 : nghl;
-    int idx = ihil + offset;
+    int idx = mesh_species;
     d_ro[idx] = total.ro;
     d_tau[idx] = total.tau;
     d_dro[idx] = total.dro;
@@ -18726,23 +18785,49 @@ int gpu_launch_densit_pair_checked(
     }
 
     const int use_deterministic = hfb553_densit_deterministic_enabled();
+    size_t partial_count = 0;
+    if (use_deterministic) {
+        if (nb > INT_MAX / 2 || nghl > INT_MAX / (2 * nb)) {
+            fprintf(stderr,
+                    "[GPU_ERROR] gpu_launch_densit_pair_checked deterministic_extent_overflow nghl=%d nb=%d\n",
+                    nghl, nb);
+            densit_diagnostic_lock_release();
+            return 0;
+        }
+        partial_count = (size_t)2 * (size_t)nghl * (size_t)nb;
+        if (!ensure_densit_block_partials(partial_count)) {
+            densit_diagnostic_lock_release();
+            return 0;
+        }
+    }
     const int profile_call = hfb941_densit_profile_enabled() ? ++hfb941_densit_pair_profile_call : 0;
     cudaEvent_t profile_start = NULL;
     cudaEvent_t profile_stop = NULL;
     int profile_active = hfb941_densit_profile_begin(&profile_start, &profile_stop);
+    cudaError_t err = cudaSuccess;
 
     if (use_deterministic) {
-        dim3 threads(1);
-        dim3 blocks(nghl, 2);
-        k_densit_pair_deterministic_owner<<<blocks, threads, 0>>>(
+        const int threads = 64;
+        const int partial_blocks =
+            ((int)partial_count + threads - 1) / threads;
+        const int merge_count = 2 * nghl;
+        const int merge_blocks = (merge_count + threads - 1) / threads;
+        k_densit_pair_fixed_block_partials<<<partial_blocks, threads, 0>>>(
             nghl, nb, n_states_n, n_states_p,
-            d_ro, d_tau, d_dro, d_dj, d_aka,
-            d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_densit_block_partials_cached,
             d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p,
             d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
             d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
             d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
             d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only);
+        err = cudaGetLastError();
+        if (err == cudaSuccess) {
+            k_densit_pair_fixed_block_merge<<<merge_blocks, threads, 0>>>(
+                nghl, nb, d_densit_block_partials_cached,
+                d_ro, d_tau, d_dro, d_dj, d_aka,
+                d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+                local_ro_dj_only);
+        }
     } else {
         dim3 threads(local_ro_dj_only ? 64 : 256);
         dim3 blocks(nghl, nb, 2);
@@ -18757,7 +18842,7 @@ int gpu_launch_densit_pair_checked(
             d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only);
     }
 
-    cudaError_t err = cudaGetLastError();
+    if (err == cudaSuccess) err = cudaGetLastError();
     if (profile_active) {
         hfb941_densit_profile_end("densit.pair_kernel", profile_call, nghl, nb,
                                   n_states_n, n_states_p, local_ro_dj_only,
