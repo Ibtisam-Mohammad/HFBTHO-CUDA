@@ -691,6 +691,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1035_lipkin_nogami_densit_gpu_enabled = .False.
   Logical, Save :: hfb1036_lipkin_nogami_qp_jx_gpu_initialized = .False.
   Logical, Save :: hfb1036_lipkin_nogami_qp_jx_gpu_enabled = .False.
+  Logical, Save :: hfb1044_projection_density_gpu_initialized = .False.
+  Logical, Save :: hfb1044_projection_density_gpu_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -8156,6 +8158,32 @@ Contains
     hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled = &
          hfbtho_gpu_build_enabled .And. hfb1036_lipkin_nogami_qp_jx_gpu_enabled
   End Function hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off run-000007 projection density owner
+  !=======================================================================
+  Subroutine init_hfb1044_projection_density_gpu()
+    If(hfb1044_projection_density_gpu_initialized) Return
+
+    hfb1044_projection_density_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1044_PROJECTION_DENSITY_GPU', .False., &
+           hfb1044_projection_density_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1044_projection_density_gpu_initialized = .True.
+  End Subroutine init_hfb1044_projection_density_gpu
+  !=======================================================================
+  !> True only when the guarded run-000007 projection owner is requested
+  !=======================================================================
+  Logical Function hfb1044_projection_density_gpu_is_enabled()
+    Call init_hfb1044_projection_density_gpu()
+    hfb1044_projection_density_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. hfb1044_projection_density_gpu_enabled
+  End Function hfb1044_projection_density_gpu_is_enabled
   !=======================================================================
   !> Initialize the source-default checked Skyrme field-pack owner
   !=======================================================================

@@ -1141,8 +1141,17 @@ Contains
   !==============================================
   Subroutine calculate_densities(ibet)
     Use HFBTHO_Gauss, Only : nghl,wdcori
-    Use HFBTHO, Only : team_rank,bp,bz,y_opt,qhla_opt,fi1z_opt,fi1r_opt,PNP_is_on,nz,nr,vc
+    Use HFBTHO, Only : team_rank,bp,bz,y_opt,qhla_opt,fi1z_opt,fi1r_opt,PNP_is_on,AMP_is_on, &
+                       n00,nt,tz,skyrme,nz,nr,vc,icou
     Use UNEDF, Only : use_j2terms
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Use Iso_C_Binding
+    Use HFBTHO_GPU, Only : gpu_projection_density_siii_checked
+    Use HFBTHO_utilities, Only : i8,hfb1044_projection_density_gpu_is_enabled, &
+                                 gpu_runtime_policy_allows_gpu, &
+                                 gpu_runtime_policy_report_stage_fallback, &
+                                 gpu_runtime_audit_stage_event
+#endif
 
     Integer(ipr), Intent(In) :: ibet !< - Index of the current \f$ \beta \f$ angle
 
@@ -1165,6 +1174,15 @@ Contains
     Real(pr) :: bpi,bpi2,bzi,bzi2
     Complex(pr) :: densNpl,densPpl,densNmi,densPmi,kappNmi,kappPmi,kappcNmi,kappcPmi
     Complex(pr), Allocatable :: vc_pr(:,:),cou_rotated_tmp(:),rotated_ro_tmp(:)
+    Logical :: hfb1044_gpu_committed
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Integer(ipr) :: it_field,hfb1044_max_harmonic,hfb1044_alloc_status
+    Integer(C_Int) :: hfb1044_status
+    Integer(i8) :: hfb1044_transfer_bytes
+    Logical :: hfb1044_requested,hfb1044_envelope,hfb1044_must_stop
+    Complex(C_Double_Complex), Allocatable, Target :: hfb1044_inputs(:,:,:,:)
+    Complex(C_Double_Complex), Allocatable, Target :: hfb1044_outputs(:,:,:,:)
+#endif
 
     If(beta_active(ibet-offset(team_rank)) == 0) Return
 
@@ -1173,6 +1191,125 @@ Contains
 
     bpi=one/bp; bpi2=bpi**2; bzi=one/bz; bzi2=bzi**2
 
+    hfb1044_gpu_committed = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    hfb1044_requested = hfb1044_projection_density_gpu_is_enabled()
+    hfb1044_envelope = (n00 == 12) .And. (nt == 455) .And. &
+         (nghl == 3200) .And. (ngphi == 31) .And. (maxphi_eff == 8) .And. &
+         (PNP_is_on == 1) .And. (AMP_is_on == 0) .And. &
+         (Trim(skyrme) == 'SIII') .And. (icou == 0) .And. &
+         (Abs(tz(1) - 26.0_pr) <= 1.0e-12_pr) .And. &
+         (Abs(tz(2) - 24.0_pr) <= 1.0e-12_pr) .And. (.Not. use_j2terms)
+    If(hfb1044_requested .And. (.Not. hfb1044_envelope)) Then
+       Write(*,'(a,1x,9(a,i0,1x),2(a,es12.5,1x),a,a,1x,a,l1)') &
+            '[HFB1044_PROJECTION_DENSITY_REJECT]', &
+            'n00=',n00,'nt=',nt,'nghl=',nghl,'ngphi=',ngphi, &
+            'maxphi_eff=',maxphi_eff,'PNP=',PNP_is_on,'AMP=',AMP_is_on, &
+            'icou=',icou,'use_j2terms_int=',Merge(1,0,use_j2terms), &
+            'N=',tz(1),'Z=',tz(2),'skyrme=',Trim(skyrme), &
+            'policy_gpu=',gpu_runtime_policy_allows_gpu()
+       Call Flush(6)
+       Call gpu_runtime_audit_stage_event('projection_density', -1_ipr, 'both', &
+            1_i8, 'no_valid_owner', 0_i8, 'rejected', .False., &
+            'hfb1044_outside_exact_run007_envelope', &
+            phase_name='particle_number_projection')
+       Error Stop 'HFB1044 projection density request outside exact run-000007 envelope'
+    End If
+    If(hfb1044_requested .And. hfb1044_envelope .And. &
+         gpu_runtime_policy_allows_gpu()) Then
+       hfb1044_alloc_status = 0
+       Allocate(hfb1044_inputs(nt,nt,12,maxphi_eff),Stat=hfb1044_alloc_status)
+       If(hfb1044_alloc_status == 0) &
+            Allocate(hfb1044_outputs(nghl*ngphi,maxphi_eff,2,18), &
+            Stat=hfb1044_alloc_status)
+       If(hfb1044_alloc_status /= 0) Then
+          Call gpu_runtime_policy_report_stage_fallback( &
+               'projection_density',-1_ipr,'both',1_i8,'host',0_i8,.True., &
+               'hfb1044_host_packet_allocation_failed',hfb1044_must_stop, &
+               phase_name='particle_number_projection')
+          If(Allocated(hfb1044_inputs)) Deallocate(hfb1044_inputs)
+          If(Allocated(hfb1044_outputs)) Deallocate(hfb1044_outputs)
+          If(hfb1044_must_stop) &
+               Error Stop 'HFB1044 projection density host allocation failed'
+       Else
+       hfb1044_max_harmonic = 2*Maxval(Abs(nl_sim)) + 1
+       hfb1044_inputs = Cmplx(zero,zero,Kind=C_Double_Complex)
+       hfb1044_outputs = Cmplx(zero,zero,Kind=C_Double_Complex)
+       Do iphi=1,maxphi_eff
+          hfb1044_inputs(:,:,1,iphi) = rotated_density(1,iphi,1)%arr
+          hfb1044_inputs(:,:,2,iphi) = rotated_density(1,iphi,2)%arr
+          hfb1044_inputs(:,:,3,iphi) = rotated_density(2,iphi,1)%arr
+          hfb1044_inputs(:,:,4,iphi) = rotated_density(2,iphi,2)%arr
+          hfb1044_inputs(:,:,5,iphi) = rotated_kappa(1,iphi,1)%arr
+          hfb1044_inputs(:,:,6,iphi) = rotated_kappa(1,iphi,2)%arr
+          hfb1044_inputs(:,:,7,iphi) = rotated_kappa(2,iphi,1)%arr
+          hfb1044_inputs(:,:,8,iphi) = rotated_kappa(2,iphi,2)%arr
+          hfb1044_inputs(:,:,9,iphi) = rotated_kappac(1,iphi,1)%arr
+          hfb1044_inputs(:,:,10,iphi) = rotated_kappac(1,iphi,2)%arr
+          hfb1044_inputs(:,:,11,iphi) = rotated_kappac(2,iphi,1)%arr
+          hfb1044_inputs(:,:,12,iphi) = rotated_kappac(2,iphi,2)%arr
+       End Do
+       hfb1044_status = gpu_projection_density_siii_checked( &
+            Int(nt,C_Int),Int(nghl,C_Int),Int(ngphi,C_Int), &
+            Int(maxphi_eff,C_Int),Int(hfb1044_max_harmonic,C_Int), &
+            Real(bpi2,C_Double),Real(bzi2,C_Double), &
+            Real(piu(1),C_Double),Real(piu(2),C_Double), &
+            nt_contributing,iosc1_contributing,iosc2_contributing, &
+            nl_sim,nz,nr,y_opt,xl_ihil,xh_ihil,wdcori, &
+            qhla_opt,fi1z_opt,fi1r_opt,C_Loc(hfb1044_inputs(1,1,1,1)), &
+            C_Loc(hfb1044_outputs(1,1,1,1)))
+       hfb1044_gpu_committed = hfb1044_status == 1_C_Int
+       hfb1044_transfer_bytes = 16_i8 * &
+            (Int(Size(hfb1044_inputs),i8) + Int(Size(hfb1044_outputs),i8)) + &
+            4_i8 * (Int(maxphi_eff,i8) + &
+            2_i8*Int(Size(iosc1_contributing),i8) + 3_i8*Int(nt,i8)) + &
+            8_i8 * (4_i8*Int(nghl,i8) + 3_i8*Int(nt,i8)*Int(nghl,i8) + &
+            2_i8*Int(ngphi,i8)*Int(2*hfb1044_max_harmonic+1,i8))
+       If(hfb1044_gpu_committed) Then
+          Do it_field=1,2
+             Do iphi=1,maxphi_eff
+                rotated_ro(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,1)
+                rotated_tau(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,2)
+                rotated_dj(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,3)
+                rotated_dro(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,4)
+                rotated_aka(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,5)
+                rotated_akac(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,6)
+                rotated_sroz(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,7)
+                rotated_sror(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,8)
+                rotated_srofi(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,9)
+                rotated_jz(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,10)
+                rotated_jr(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,11)
+                rotated_jfi(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,12)
+                rotated_dsroz(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,13)
+                rotated_dsror(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,14)
+                rotated_dsrofi(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,15)
+                rotated_csroz(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,16)
+                rotated_csror(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,17)
+                rotated_csrofi(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,18)
+             End Do
+          End Do
+          Call gpu_runtime_audit_stage_event('projection_density', -1_ipr, 'both', &
+               1_i8, 'device', hfb1044_transfer_bytes, 'committed', .False., &
+               'hfb1044_checked_coordinate_density_owner', &
+               phase_name='particle_number_projection')
+          Write(*,'(a,1x,4(a,i0,1x))') '[HFB1044_PROJECTION_DENSITY_GPU]', &
+               'nt=',nt,'nghl=',nghl,'gauge_angles=',maxphi_eff, &
+               'azimuthal_points=',ngphi
+          Call Flush(6)
+       Else
+          Call gpu_runtime_policy_report_stage_fallback( &
+               'projection_density',-1_ipr,'both',1_i8,'host', &
+               hfb1044_transfer_bytes,.True.,'hfb1044_checked_bridge_failed', &
+               hfb1044_must_stop,phase_name='particle_number_projection')
+          If(hfb1044_must_stop) &
+               Error Stop 'HFB1044 projection density transaction failed'
+       End If
+       Deallocate(hfb1044_inputs,hfb1044_outputs)
+       End If
+    End If
+#endif
+
+    If(.Not. hfb1044_gpu_committed) Then
     ! Calculating various density components in the coordinate space
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
@@ -1487,6 +1624,7 @@ Contains
          If(PNP_is_on == 2) ro_projected(ihil_iphicyl,it)=ro_projected(ihil_iphicyl,it)*piu(it)*wdcori(ihil_convert(ihil_iphicyl))
       End Do
     End Do
+    End If
 
     ! Calculation of the Coulomb field
     Allocate(vc_pr(nghl,nghl)); vc_pr = c_zero

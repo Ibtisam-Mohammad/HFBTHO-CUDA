@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run07-hfb1044-projection-density-owner-001",
+  "case": "run_000007",
+  "status": "accepted_validation_opt_in",
+  "base_commit": "5f73f2b",
+  "owner": {
+    "stage": "particle-number projection coordinate densities",
+    "activation": "HFBTHO_HFB1044_PROJECTION_DENSITY_GPU=1",
+    "default_enabled": false,
+    "algorithm": "one CUDA block per axial-mesh/gauge-angle pair and one ordered oscillator-pair reduction per azimuthal output",
+    "host_owned_stages": [
+      "rotation matrices",
+      "rotated overlaps and transition matrices",
+      "projection energy-density evaluation",
+      "final projection reductions"
+    ]
+  },
+  "scientific_envelope": {
+    "functional": "SIII",
+    "nucleus": {
+      "neutrons": 26,
+      "protons": 24
+    },
+    "number_of_shells": 12,
+    "basis_states": 455,
+    "axial_mesh_points": 3200,
+    "azimuthal_points": 31,
+    "gauge_angles_calculated": 8,
+    "particle_number_projection": 1,
+    "angular_momentum_projection": 0,
+    "icou": 0,
+    "j2_terms": false
+  },
+  "correctness": {
+    "fresh_cpu_oracle": {
+      "evidence": "evidence/run007-cpu-ranking-001",
+      "status": "pass",
+      "elapsed_seconds": 2314.59,
+      "pass1_elapsed_seconds": 1164.0732925010016,
+      "pass1_projection_density_seconds": 1048.66
+    },
+    "full_gpu_restart_oracle": {
+      "evidence": "evidence/run007-hfb1044-gpu-full-001",
+      "status": "pass",
+      "elapsed_seconds": 301.452783529,
+      "pass1_elapsed_seconds": 164.460754504,
+      "pass2_elapsed_seconds": 134.004639856,
+      "archive_projection_max_abs_diff_pass2": 0.0
+    },
+    "final_audited_hybrid": {
+      "evidence": "evidence/run007-hfb1044-gpu-omp16-001",
+      "fresh_cpu_hfbtho_rows": "43/43",
+      "fresh_cpu_thoout_rows": "43/43",
+      "fresh_cpu_energy_abs_diff": 0.0,
+      "archive_projection_values_compared": 301,
+      "archive_projection_max_abs_diff": 9.999999717180685e-10,
+      "fallback_events": 0,
+      "projection_owner": "device",
+      "projection_packet_bytes": 823430788
+    }
+  },
+  "performance": {
+    "hardware": {
+      "gpu": "NVIDIA GeForce RTX 3060 12 GiB",
+      "cpu_visible_to_wsl": "8 cores / 16 logical CPUs"
+    },
+    "best_cpu_openmp": {
+      "build": "USE_GPU=0 USE_OPENMP=1",
+      "threads": 16,
+      "evidence": "evidence/run007-omp16-001",
+      "wall_seconds": 224.79,
+      "projection_density_seconds": 150.82
+    },
+    "cpu_openmp_8_control": {
+      "threads": 8,
+      "evidence": "evidence/run007-omp8-001",
+      "wall_seconds": 265.28,
+      "projection_density_seconds": 194.01
+    },
+    "clean_gpu_openmp": {
+      "build": "USE_GPU=1 USE_OPENMP=1",
+      "threads": 16,
+      "evidence": "evidence/run007-hfb1044-gpu-omp16-clean-001",
+      "wall_seconds": 112.01,
+      "projection_density_seconds": 35.34,
+      "max_host_rss_kib": 2465820
+    },
+    "whole_run_speedup_vs_best_cpu_openmp": 2.0068743862155163,
+    "projection_density_speedup_vs_best_cpu_openmp": 4.267119411431805,
+    "whole_run_speedup_vs_serial_cpu_pass1": 10.392583630934752
+  },
+  "promotion_decision": {
+    "correctness_gate": "pass",
+    "no_fallback_gate": "pass",
+    "whole_run_speed_gate": "pass",
+    "memory_gate": "pass",
+    "source_default": false,
+    "reason": "The exact run-000007 envelope clears the validation and performance gates, but remains default-off for the required validation period before source-default promotion."
+  },
+  "next_frontier": [
+    "Generalize the ordered projection-density kernel to run_000006 and run_000004 envelopes.",
+    "Keep the GPU build composed with OpenMP until rotated overlaps and energy-density evaluation become device owners.",
+    "Run the formal alternating five-pair timing campaign before source-default promotion."
+  ]
+}

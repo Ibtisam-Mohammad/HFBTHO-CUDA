@@ -436,6 +436,12 @@
       "note": "Default-off run-000016-shaped UNE1 HFB+LN angular-momentum reduction. It composes only with the checked HFB1035 CPU-HFBdiag to resident-density owner, reconstructs rho and kappa directly from the same resident QP amplitudes in CPU QP order, applies the cached sparse Jx operator on device, and publishes only four checked scalar observables. A failed reduction leaves the exact host QP root available for the CPU observable."
     },
     {
+      "pattern": "^HFBTHO_HFB1044_PROJECTION_DENSITY_GPU$",
+      "status": "validation-opt-in",
+      "stage": "projection_density",
+      "note": "Default-off checked coordinate-density owner for the exact run-000007 SIII particle-number-projection envelope. It consumes the complete host transition-density matrices, preserves the oscillator-pair order per output, returns normalized non-tensor coordinate densities, and is not campaign-emitted or promotion evidence until the specialized projection tables and whole-run speed gate pass."
+    },
+    {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
       "status": "rejected-no-go",
       "stage": "hfbdiag",

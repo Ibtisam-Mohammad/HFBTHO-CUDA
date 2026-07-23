@@ -201,6 +201,7 @@ GPU_COMPILED_INPUTS = frozenset(
         "hfbtho_gpu_kernels.cu",
         "hfbtho_gpu_field.cu",
         "hfbtho_gpu_pack_skyrme.cu",
+        "hfbtho_gpu_projection.cu",
         "hfbtho_gpu_reductions.cu",
         "hfbtho_gpu_broyden_bridge.cu",
         "hfbtho_gpu_hfbdiag.cu",

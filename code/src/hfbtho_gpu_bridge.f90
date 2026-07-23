@@ -2199,6 +2199,23 @@ Module HFBTHO_GPU
              Use Iso_C_Binding
         End Function gpu_hfbdiag_qp_complete_checked
 
+        Integer(C_Int) Function gpu_projection_density_siii_checked( &
+             nt, nghl, ngphi, nphi, max_harmonic, bpi2, bzi2, piu_n, piu_p, &
+             h_ncontributing, h_iosc1_contributing, h_iosc2_contributing, &
+             h_nl, h_nz, h_nr, h_y, h_xl, h_xh, h_wdcori, h_qhla, h_fi1z, h_fi1r, &
+             h_density_inputs, h_density_outputs) &
+             Bind(C, Name="gpu_projection_density_siii_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nt, nghl, ngphi, nphi, max_harmonic
+             Real(C_Double), Value :: bpi2, bzi2, piu_n, piu_p
+             Integer(C_Int), Intent(In) :: h_ncontributing(*)
+             Integer(C_Int), Intent(In) :: h_iosc1_contributing(*), h_iosc2_contributing(*)
+             Integer(C_Int), Intent(In) :: h_nl(*), h_nz(*), h_nr(*)
+             Real(C_Double), Intent(In) :: h_y(*), h_xl(*), h_xh(*), h_wdcori(*)
+             Real(C_Double), Intent(In) :: h_qhla(*), h_fi1z(*), h_fi1r(*)
+             Type(C_Ptr), Value :: h_density_inputs, h_density_outputs
+        End Function gpu_projection_density_siii_checked
+
     End Interface
 
 Contains

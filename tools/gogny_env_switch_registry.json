@@ -433,6 +433,12 @@
       "stage": "angular_momentum",
       "note": "Default-off run-000016-shaped UNE1 angular-momentum owner layered on HFB1035. It reconstructs rho and kappa directly from checked resident QP amplitudes, applies the cached sparse Jx operator on device, returns four checked scalars, and retains exact host-QP fallback on failure."
     },
+    "HFBTHO_HFB1044_PROJECTION_DENSITY_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "projection_density",
+      "note": "Default-off checked coordinate-density owner restricted to the exact run-000007 SIII N12/N26/Z24, PNP=1, AMP=0, icou=0 envelope. It preserves each oscillator-pair summation order inside one GPU thread, restores the normalized non-tensor transition-density packet to the host, and leaves overlap, energy, and final projection reductions CPU-owned during validation."
+    },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",
       "owner": "rejected_experiment",
