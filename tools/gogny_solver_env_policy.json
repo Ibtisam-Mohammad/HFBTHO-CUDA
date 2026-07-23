@@ -409,7 +409,7 @@
       "pattern": "^HFBTHO_HFB1030_SKYRME_PACK_GPU$",
       "status": "promoted-branch-limited",
       "stage": "field_pack",
-      "note": "Source-default checked field-pack owner for the guarded run-000015 companion; run-000016 remains inactive unless HFB1035 is explicitly enabled. It accepts an explicit value of 0 as the one-release opt-out."
+      "note": "Source-default checked field-pack owner for the guarded run-000013 scratch and run-000015 companions; run-000016 remains inactive unless HFB1035 is explicitly enabled. It accepts an explicit value of 0 as the one-release opt-out."
     },
     {
       "pattern": "^HFBTHO_HFB1031_CONSTRAINED_TERMINAL_FINITE_RANGE_CPU$",

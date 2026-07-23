@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static control-plane contracts for the default-off HFB1030 pack owner."""
+"""Static control-plane contracts for the promoted HFB1030 pack owner."""
 
 from __future__ import annotations
 
@@ -50,14 +50,14 @@ class HFB1030SkyrmePackFoundationTests(unittest.TestCase):
             )
         )
 
-    def test_switch_is_default_off_and_loaded_only_in_gpu_builds(self) -> None:
+    def test_switch_is_source_default_and_loaded_only_in_gpu_builds(self) -> None:
         init = fortran_procedure(
             self.utilities, "init_hfb1030_skyrme_pack_gpu", "Subroutine"
         )
         self.assertIn("hfb1030_skyrme_pack_gpu_enabled = .False.", init)
         self.assertIn("#if defined(USE_GPU) && (USE_GPU == 1)", init)
         self.assertIn("Call load_gpu_owner_logical_env", init)
-        self.assertIn(f"'{ENV_NAME}', .False.", init)
+        self.assertIn(f"'{ENV_NAME}', .True.", init)
         self.assertLess(
             init.index("hfb1030_skyrme_pack_gpu_enabled = .False."),
             init.index("#if defined(USE_GPU) && (USE_GPU == 1)"),
@@ -73,31 +73,31 @@ class HFB1030SkyrmePackFoundationTests(unittest.TestCase):
         self.assertIn("hfbtho_gpu_build_enabled .And.", accessor)
         self.assertIn("hfb1030_skyrme_pack_gpu_enabled", accessor)
 
-    def test_registry_is_manual_validation_only_and_field_pack_classified(self) -> None:
+    def test_registry_is_promoted_opt_out_and_field_pack_classified(self) -> None:
         entry = self.registry["switches"][ENV_NAME]
-        self.assertEqual(entry["status"], "experimental-opt-in")
-        self.assertEqual(entry["owner"], "manual_validation_env")
+        self.assertEqual(entry["status"], "promoted-branch-limited")
+        self.assertEqual(entry["owner"], "source-default-opt-out")
         self.assertEqual(entry["stage"], "field_pack")
         note = entry["note"]
         for phrase in (
-            "Default-off",
-            "field_pack",
-            "22-array",
-            "CPU field, Broyden, HFBdiag, and LN feedback authoritative",
-            "never be campaign-emitted",
-            "source default",
+            "Source-default",
+            "field-pack",
+            "run-000013",
+            "run-000015",
+            "CPU-authoritative local-field packet",
+            "one-release opt-out",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, note)
 
-    def test_solver_policy_is_unique_validation_opt_in_field_pack(self) -> None:
+    def test_solver_policy_is_unique_promoted_field_pack(self) -> None:
         matches = [
             entry
             for entry in self.policy["patterns"]
             if entry["pattern"] == f"^{ENV_NAME}$"
         ]
         self.assertEqual(len(matches), 1)
-        self.assertEqual(matches[0]["status"], "validation-opt-in")
+        self.assertEqual(matches[0]["status"], "promoted-branch-limited")
         self.assertEqual(matches[0]["stage"], "field_pack")
 
     @unittest.skipUnless(

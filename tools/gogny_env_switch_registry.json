@@ -407,7 +407,7 @@
       "status": "promoted-branch-limited",
       "owner": "source-default-opt-out",
       "stage": "field_pack",
-      "note": "Source-default checked transactional Skyrme field-pack owner for the guarded run-000015 pairing-regularization envelope; the run-000016 companion remains default-off with HFB1035. It uploads the CPU-authoritative local-field packet, reuses checked geometry, and returns brout only after checked completion. Set the switch to 0 for the one-release opt-out."
+      "note": "Source-default checked transactional Skyrme field-pack owner for the guarded run-000013 collective/fission scratch envelope and run-000015 pairing-regularization envelope; the run-000016 companion remains default-off with HFB1035. It uploads the CPU-authoritative local-field packet, reuses checked geometry, and returns brout only after checked completion. Set the switch to 0 for the one-release opt-out."
     },
     "HFBTHO_HFB1031_CONSTRAINED_TERMINAL_FINITE_RANGE_CPU": {
       "status": "experimental-opt-in",
