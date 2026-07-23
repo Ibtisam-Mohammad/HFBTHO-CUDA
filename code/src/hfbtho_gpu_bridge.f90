@@ -433,6 +433,17 @@ Module HFBTHO_GPU
 	            Integer(C_Int), Intent(Out) :: status
 	        End Subroutine gpu_constrained_lagrange_correlation_one
 
+	        Integer(C_Int) Function gpu_lagrange_correlation_matrix_checked( &
+	             nd, kd, ncons, h_fields, h_eval, h_kpwi, d_Vqp, d_Uqp, &
+	             h_matrix) Bind(C, Name="gpu_lagrange_correlation_matrix_checked")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: nd, kd, ncons
+	            Real(C_Double), Intent(In) :: h_fields(*), h_eval(*)
+	            Integer(C_Int), Intent(In) :: h_kpwi(*)
+	            Type(C_Ptr), Value :: d_Vqp, d_Uqp
+	            Real(C_Double), Intent(Out) :: h_matrix(*)
+	        End Function gpu_lagrange_correlation_matrix_checked
+
 	        Subroutine gpu_constrained_lagrange_correlation_one_device_metadata(nd, kd, qp_start, h_field, &
 	             d_Kqp, d_eval, d_Kpwi, d_Vqp, d_Uqp, result, status) &
 	             Bind(C, Name="gpu_constrained_lagrange_correlation_one_device_metadata")

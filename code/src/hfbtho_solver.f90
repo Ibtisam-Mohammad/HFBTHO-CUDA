@@ -38626,6 +38626,7 @@ Contains
 #if(USE_GPU==1)
     Use UNEDF, Only : finite_range, coulomb_gaussian, use_TMR_pairing
 	    Use HFBTHO_GPU, Only : gpu_constrained_lagrange_correlation_one, &
+	                            gpu_lagrange_correlation_matrix_checked, &
 		                            gpu_constrained_lagrange_correlation_one_device_metadata, &
 			                            gpu_constrained_lagrange_correlation_one_cached_field_metadata, &
 	                            gpu_constrained_lagrange_field_cache_reset, &
@@ -38638,6 +38639,7 @@ Contains
 	                                 gpu_state_qp_device_mirror_matches, &
 	                                 gpu_state_commit_qp_host_mirror_components, &
 	                                 gpu_qp_species_both, gpu_qp_component_core, gpu_qp_component_all, &
+	                                 gpu_qp_component_amplitudes, &
 	                                 gpu_qp_component_eigenvalues, gpu_qp_layout_block_full_active_metadata, &
 	                                 gpu_qp_stage_iteration, &
 	                                 gpu_state_brin_is_ready, gpu_state_density_buffers_ready, &
@@ -38656,16 +38658,22 @@ Contains
 			                                 hfb999_constrained_lagrange_device_metadata_is_enabled, &
 			                                 hfb1000_constrained_lagrange_field_cache_is_enabled, &
 			                                 hfb1002_constrained_lagrange_result_batch_is_enabled, &
+			                                 hfb1030_skyrme_pack_gpu_is_enabled, &
+			                                 hfb1050_run013_lagrange_gpu_is_enabled, &
 			                                 gogny_residency_trace_is_enabled, force_cpu_densit_is_enabled, &
 			                                 rkak_shadow_all_is_enabled, rkak_golden_mode_is_enabled, &
 	                                 metadata_rkak_shadow_is_enabled, qpvec_shadow_is_enabled, i8, &
-	                                 gpu_transfer_audit_begin, gpu_transfer_audit_end
+	                                 gpu_transfer_audit_begin, gpu_transfer_audit_end, &
+	                                 gpu_runtime_policy_allows_gpu, &
+	                                 gpu_runtime_policy_report_stage_fallback, &
+	                                 gpu_runtime_audit_stage_event
 #endif
     Use HFBTHO, Only : debug_solver,lambdaMax,neckRequested,neckValue,brin,brout,nhhdim4,nb,id,ia,nbx,kd,ka, &
                        switch_on_temperature,KqpN,REqpN,KpwiN,RVqpN,RUqpN,fn_T,KqpP,REqpP,KpwiP,RVqpP,RUqpP,fp_T, &
                        xmix,neckLag,nbroyden,temper,skyrme,icou,wel_file_read_attempted,nkblo_INI,PNP_is_on, &
                        AMP_is_on,pairing_regularization,DO_FITT,collective_inertia,fission_fragments,kindhfb, &
-	                       iLST,neck_constraints,Main_State,mini,iiter,ierror_flag,ierror_info,ns,QHLA_opt,bz
+	                       iLST,neck_constraints,Main_State,mini,iiter,ierror_flag,ierror_info,ns,QHLA_opt,bz, &
+	                       n00,npr_INI
 
     Integer(ipr), Intent(In) :: ite !< - Current iteration number
 
@@ -38684,9 +38692,12 @@ Contains
 	    Integer(C_Int), Allocatable :: kpwi_block(:)
 	    Integer(C_Int) :: lagrange_qp_active_count(2)
 	    Integer(i8) :: lagrange_qp_generation, lagrange_qp_lineage
+	    Integer(i8) :: hfb1050_transfer_bytes
     Real(pr) :: minu,hla,t_term,temp_k,temp_l,result,brakev,epsilo
 	    Real(pr) :: lagrange_block_result
 	    Real(C_Double), Allocatable :: lagrange_block_results(:)
+	    Real(C_Double), Allocatable :: hfb1050_fields(:,:,:)
+	    Real(C_Double), Allocatable :: hfb1050_block_matrix(:,:)
     Real(pr), Allocatable :: multMatElems(:),gaussian_neck(:)
     Real(pr), allocatable :: EqpN(:),EqpP(:)
 	    Real(pr), Allocatable :: staged_EqpN(:), staged_EqpP(:)
@@ -38703,7 +38714,10 @@ Contains
 	               eval_recovered_n, eval_recovered_p, eval_recovery_requested, &
 	               eval_recovery_layout_n, eval_recovery_layout_p, eval_generation_success, &
 	               lagrange_qp_acquired, lagrange_device_all_n, lagrange_device_all_p, &
-	               lagrange_host_core_n, lagrange_host_core_p, eval_publish_n, eval_publish_p
+	               lagrange_host_core_n, lagrange_host_core_p, eval_publish_n, eval_publish_p, &
+	               hfb1050_device_amplitudes_n, hfb1050_device_amplitudes_p, &
+	               hfb1050_requested, hfb1050_envelope, hfb1050_active, &
+	               hfb1050_failed, hfb1050_must_stop
 
     If(debug_solver == 1) Call get_CPU_time('getLagrange',0)
 
@@ -38722,6 +38736,11 @@ Contains
 	    constrained_lagrange_field_cache_active = .False.
 	    constrained_lagrange_result_batch_active = .False.
 	    projection_like_runtime = .False.
+	    hfb1050_requested = .False.
+	    hfb1050_envelope = .False.
+	    hfb1050_active = .False.
+	    hfb1050_failed = .False.
+	    hfb1050_transfer_bytes = 0_i8
 
     ! initializing the multipole moment template array
     Allocate(qmultt(0:lambdaMax));qmultt=zero
@@ -38819,6 +38838,62 @@ Contains
          C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
          C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist) .And. &
          lagrange_qp_acquired .And. lagrange_device_all_n .And. lagrange_device_all_p
+    hfb1050_requested = hfb1050_run013_lagrange_gpu_is_enabled()
+    hfb1050_envelope = (n00 == 20) .And. &
+         (npr_INI(1) == 146) .And. (npr_INI(2) == 94) .And. &
+         (Trim(skyrme) == 'SKM*') .And. (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         (.Not. switch_on_temperature) .And. (numberCons == 3) .And. &
+         (multLambda(1) == 1) .And. (multLambda(2) == 2) .And. &
+         (multLambda(3) == 3) .And. (.Not. neck_constraints) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         collective_inertia .And. fission_fragments .And. (kindhfb == 1) .And. &
+         hfb1030_skyrme_pack_gpu_is_enabled()
+    hfb1050_device_amplitudes_n = lagrange_qp_acquired .And. &
+         gpu_state_qp_device_mirror_matches(1, lagrange_qp_generation, &
+         gpu_qp_component_amplitudes, required_layout=gpu_qp_layout_block_full_active_metadata, &
+         expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+         expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN),C_Int), &
+         expected_qp_count=Int(Size(KpwiN),C_Int), &
+         exact_active_count=lagrange_qp_active_count(1))
+    hfb1050_device_amplitudes_p = lagrange_qp_acquired .And. &
+         gpu_state_qp_device_mirror_matches(2, lagrange_qp_generation, &
+         gpu_qp_component_amplitudes, required_layout=gpu_qp_layout_block_full_active_metadata, &
+         expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+         expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP),C_Int), &
+         expected_qp_count=Int(Size(KpwiP),C_Int), &
+         exact_active_count=lagrange_qp_active_count(2))
+    If(hfb1050_requested .And. (.Not. hfb1050_envelope)) Then
+       Call gpu_runtime_audit_stage_event('lagrange_response', iiter, 'both', &
+            lagrange_qp_generation, 'no_valid_owner', 0_i8, 'rejected', &
+            .False., 'hfb1050_outside_exact_run013_envelope', &
+            phase_name='collective_fission_lagrange')
+       Error Stop 'HFB1050 Lagrange request outside exact run-000013 envelope'
+    End If
+    hfb1050_active = hfb1050_requested .And. hfb1050_envelope .And. &
+         gpu_runtime_policy_allows_gpu() .And. lagrange_qp_acquired .And. &
+         hfb1050_device_amplitudes_n .And. hfb1050_device_amplitudes_p .And. &
+         lagrange_host_core_n .And. lagrange_host_core_p .And. &
+         C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
+         C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist)
+    If(hfb1050_requested .And. hfb1050_envelope .And. &
+         gpu_runtime_policy_allows_gpu() .And. (.Not. hfb1050_active)) Then
+       Call gpu_runtime_policy_report_stage_fallback('lagrange_response', iiter, &
+            'both', lagrange_qp_generation, &
+            Merge('cpu_lagrange  ', 'no_valid_owner', &
+            lagrange_host_core_n .And. lagrange_host_core_p), 0_i8, &
+            lagrange_host_core_n .And. lagrange_host_core_p, &
+            'hfb1050_qp_publication_prerequisite_missing', hfb1050_must_stop, &
+            phase_name='collective_fission_lagrange')
+       If(hfb1050_must_stop) &
+            Error Stop 'HFB1050 Lagrange QP publication prerequisite missing'
+    End If
+    constrained_lagrange_qp_bridge_requested = &
+         constrained_lagrange_qp_bridge_requested .Or. hfb1050_active
+    constrained_lagrange_qp_bridge_active = &
+         constrained_lagrange_qp_bridge_active .Or. hfb1050_active
     constrained_lagrange_device_metadata_active = constrained_lagrange_qp_bridge_active .And. &
          hfb999_constrained_lagrange_device_metadata_is_enabled() .And. &
          hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
@@ -38844,7 +38919,100 @@ Contains
     i_uvP=0 ! new index referring to all q.p. vectors
 
 #if(USE_GPU==1)
-	    If(constrained_lagrange_qp_bridge_active) Then
+	    If(hfb1050_active) Then
+	       constrained_lagrange_qp_bridge_started = .True.
+	       Do bb=0,2*NB-1
+	          it = bb/NB + 1
+	          ib = Mod(bb,NB)+1
+	          nd=id(ib); nd2=nd*nd
+	          If(kd(ib,it) <= 0) Cycle
+
+	          Allocate(hfb1050_fields(nd,nd,numberCons))
+	          hfb1050_fields = 0.0_C_Double
+	          Do icons=1,numberCons
+	             lambda=multLambda(icons)
+	             Allocate(multMatElems(1:nd2)); multMatElems=zero
+	             Call moments_computeField(lambda,ib,multMatElems)
+	             j=0
+	             Do n1=1,nd
+	                Do n2=1,n1
+	                   j=j+1; hla=multMatElems(j)
+	                   hfb1050_fields(n1,n2,icons)=Real(hla,C_Double)
+	                   hfb1050_fields(n2,n1,icons)=Real(hla,C_Double)
+	                End Do
+	             End Do
+	             Deallocate(multMatElems)
+	          End Do
+
+	          Allocate(kpwi_block(kd(ib,it)))
+	          If(it == 1) Then
+	             Allocate(EqpN(kd(ib,it))); EqpN=zero
+	             Do k=1,kd(ib,it)
+	                kk=KqpN(ka(ib,it)+k)
+	                EqpN(k)=REqpN(kk)
+	                kpwi_block(k)=Int(KpwiN(ka(ib,it)+k),C_Int)
+	             End Do
+	          Else
+	             Allocate(EqpP(kd(ib,it))); EqpP=zero
+	             Do k=1,kd(ib,it)
+	                kk=KqpP(ka(ib,it)+k)
+	                EqpP(k)=REqpP(kk)
+	                kpwi_block(k)=Int(KpwiP(ka(ib,it)+k),C_Int)
+	             End Do
+	          End If
+
+	          Allocate(hfb1050_block_matrix(numberCons,numberCons))
+	          hfb1050_block_matrix=0.0_C_Double
+	          If(it == 1) Then
+	             lagrange_status = gpu_lagrange_correlation_matrix_checked( &
+	                  Int(nd,C_Int),Int(kd(ib,it),C_Int),Int(numberCons,C_Int), &
+	                  hfb1050_fields,EqpN,kpwi_block,d_RVqpN_persist, &
+	                  d_RUqpN_persist,hfb1050_block_matrix)
+	          Else
+	             lagrange_status = gpu_lagrange_correlation_matrix_checked( &
+	                  Int(nd,C_Int),Int(kd(ib,it),C_Int),Int(numberCons,C_Int), &
+	                  hfb1050_fields,EqpP,kpwi_block,d_RVqpP_persist, &
+	                  d_RUqpP_persist,hfb1050_block_matrix)
+	          End If
+	          hfb1050_transfer_bytes = hfb1050_transfer_bytes + &
+	               8_i8*Int(numberCons*nd2,i8) + &
+	               12_i8*Int(kd(ib,it),i8) + &
+	               8_i8*Int(numberCons*numberCons,i8)
+	          If(lagrange_status == 1_C_Int) &
+	               cnsmat(:,:,bb)=Real(hfb1050_block_matrix,pr)
+
+	          Deallocate(hfb1050_block_matrix,hfb1050_fields,kpwi_block)
+	          If(Allocated(EqpN)) Deallocate(EqpN)
+	          If(Allocated(EqpP)) Deallocate(EqpP)
+	          If(lagrange_status /= 1_C_Int) Then
+	             hfb1050_failed=.True.
+	             Exit
+	          End If
+	       End Do
+
+	       If(hfb1050_failed) Then
+	          hfb1050_active=.False.
+	          constrained_lagrange_qp_bridge_active=.False.
+	          cnsmat=zero
+	          Call gpu_runtime_policy_report_stage_fallback( &
+	               'lagrange_response',iiter,'both',lagrange_qp_generation, &
+	               'cpu_lagrange',hfb1050_transfer_bytes,.True., &
+	               'hfb1050_checked_block_transaction_failed', &
+	               hfb1050_must_stop,phase_name='collective_fission_lagrange')
+	          If(hfb1050_must_stop) &
+	               Error Stop 'HFB1050 Lagrange block transaction failed'
+	       Else
+	          Call gpu_runtime_audit_stage_event('lagrange_response',iiter, &
+	               'both',lagrange_qp_generation,'device', &
+	               hfb1050_transfer_bytes,'committed',.False., &
+	               'hfb1050_checked_three_constraint_owner', &
+	               phase_name='collective_fission_lagrange')
+	          Write(*,'(a,1x,4(a,i0,1x))') '[HFB1050_RUN013_LAGRANGE_GPU]', &
+	               'iter=',iiter,'constraints=',numberCons,'blocks=',2*nb, &
+	               'bytes=',hfb1050_transfer_bytes
+	          Call Flush(6)
+	       End If
+	    Else If(constrained_lagrange_qp_bridge_active) Then
 		       constrained_lagrange_qp_bridge_started = .True.
 		       If(constrained_lagrange_result_batch_active) Then
 		          lagrange_result_slots = 0

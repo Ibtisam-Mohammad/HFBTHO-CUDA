@@ -274,6 +274,10 @@ static int qp_structure_pair_capacity = 0;
     static int lagrange_field_one_capacity = 0;
     static int lagrange_eval_one_capacity = 0;
     static int lagrange_result_batch_capacity = 0;
+    static double* d_lagrange_multi_workspace = NULL;
+    static int* d_lagrange_multi_kpwi = NULL;
+    static size_t lagrange_multi_workspace_capacity = 0;
+    static int lagrange_multi_kpwi_capacity = 0;
     static const int lagrange_field_cache_max_slots = 1024;
     static double* d_lagrange_field_cache_slots[1024] = {NULL};
     static int lagrange_field_cache_capacity[1024] = {0};
@@ -286,6 +290,7 @@ static int qp_structure_pair_capacity = 0;
     static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx);
     static bool ensure_qp_structure_pair_cache(int n);
     static bool ensure_lagrange_one_cache(int nd, int kd);
+    static bool ensure_lagrange_multi_cache(int nd, int kd, int ncons);
     static bool ensure_lagrange_result_cache();
     static bool ensure_lagrange_result_batch_cache(int nslots);
     static double* ensure_lagrange_field_cache_slot(int slot, int nd, const double* h_field);
@@ -537,9 +542,19 @@ static void free_lagrange_one_cache() {
         cudaFree(d_lagrange_result_batch_cached);
         d_lagrange_result_batch_cached = NULL;
     }
+    if (d_lagrange_multi_workspace != NULL) {
+        cudaFree(d_lagrange_multi_workspace);
+        d_lagrange_multi_workspace = NULL;
+    }
+    if (d_lagrange_multi_kpwi != NULL) {
+        cudaFree(d_lagrange_multi_kpwi);
+        d_lagrange_multi_kpwi = NULL;
+    }
     lagrange_field_one_capacity = 0;
     lagrange_eval_one_capacity = 0;
     lagrange_result_batch_capacity = 0;
+    lagrange_multi_workspace_capacity = 0;
+    lagrange_multi_kpwi_capacity = 0;
 }
 
 static void free_lagrange_field_cache_slots() {
@@ -674,6 +689,55 @@ static bool ensure_lagrange_one_cache(int nd, int kd) {
            d_lagrange_eval_one_cached != NULL &&
            d_lagrange_kpwi_one_cached != NULL &&
            d_lagrange_result_one_cached != NULL;
+}
+
+static bool ensure_lagrange_multi_cache(int nd, int kd, int ncons) {
+    if (nd <= 0 || kd <= 0 || ncons <= 0) return false;
+    const size_t nd_size = (size_t)nd;
+    const size_t kd_size = (size_t)kd;
+    const size_t nc_size = (size_t)ncons;
+    const size_t required =
+        nc_size * nd_size * nd_size +  /* fields */
+        kd_size +                      /* eigenvalues */
+        2 * nd_size * kd_size +        /* gathered U and V */
+        nd_size * kd_size +            /* GEMM temporary */
+        2 * nc_size * kd_size * kd_size + /* f12 and weighted f12 */
+        nc_size * nc_size;             /* compact response */
+    if (required == 0 || required > SIZE_MAX / sizeof(double)) return false;
+
+    if (lagrange_multi_workspace_capacity < required) {
+        if (d_lagrange_multi_workspace != NULL) {
+            cudaFree(d_lagrange_multi_workspace);
+            d_lagrange_multi_workspace = NULL;
+        }
+        cudaError_t err = cudaMalloc((void**)&d_lagrange_multi_workspace,
+                                     required * sizeof(double));
+        if (err != cudaSuccess) {
+            printf("[GPU_ALLOC_ERROR] HFB1050 workspace nd=%d kd=%d ncons=%d "
+                   "bytes=%zu err=%s\n", nd, kd, ncons,
+                   required * sizeof(double), cudaGetErrorString(err));
+            lagrange_multi_workspace_capacity = 0;
+            return false;
+        }
+        lagrange_multi_workspace_capacity = required;
+    }
+    if (lagrange_multi_kpwi_capacity < kd) {
+        if (d_lagrange_multi_kpwi != NULL) {
+            cudaFree(d_lagrange_multi_kpwi);
+            d_lagrange_multi_kpwi = NULL;
+        }
+        cudaError_t err = cudaMalloc((void**)&d_lagrange_multi_kpwi,
+                                     kd_size * sizeof(int));
+        if (err != cudaSuccess) {
+            printf("[GPU_ALLOC_ERROR] HFB1050 kpwi kd=%d bytes=%zu err=%s\n",
+                   kd, kd_size * sizeof(int), cudaGetErrorString(err));
+            lagrange_multi_kpwi_capacity = 0;
+            return false;
+        }
+        lagrange_multi_kpwi_capacity = kd;
+    }
+    return d_lagrange_multi_workspace != NULL &&
+           d_lagrange_multi_kpwi != NULL;
 }
 
 static bool ensure_qp_structure_pair_cache(int n) {
@@ -909,6 +973,202 @@ void gpu_constrained_lagrange_correlation_one(
         return;
     }
     *status = 1;
+}
+
+__global__ void k_hfb1050_gather_qp_amplitudes(
+        int nd, int kd, const int* d_kpwi,
+        const double* d_Vqp, const double* d_Uqp,
+        double* d_Vdense, double* d_Udense) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = nd * kd;
+    if (idx >= total) return;
+    int row = idx % nd;
+    int column = idx / nd;
+    int source = d_kpwi[column] + row;
+    d_Vdense[idx] = d_Vqp[source];
+    d_Udense[idx] = d_Uqp[source];
+}
+
+__global__ void k_hfb1050_weight_f12(
+        int kd, int ncons, const double* d_eval,
+        const double* d_f12, double* d_weighted) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int block_size = kd * kd;
+    int total = ncons * block_size;
+    if (idx >= total) return;
+    int pair = idx % block_size;
+    int k = pair % kd;
+    int l = pair / kd;
+    double denominator = d_eval[k] + d_eval[l];
+    d_weighted[idx] = fabs(denominator) > 1.0e-14
+        ? d_f12[idx] / denominator : 0.0;
+}
+
+int gpu_lagrange_correlation_matrix_checked(
+        int nd, int kd, int ncons, const double* h_fields,
+        const double* h_eval, const int* h_kpwi,
+        const double* d_Vqp, const double* d_Uqp, double* h_matrix) {
+    if (cublasH == NULL && !hfbtho_gpu_cuda_context_is_quarantined()) {
+        cublasStatus_t init_status = cublasCreate(&cublasH);
+        if (init_status != CUBLAS_STATUS_SUCCESS) {
+            fprintf(stderr, "[HFB1050_ERROR] cublasCreate failed status=%d\n",
+                    (int)init_status);
+            cublasH = NULL;
+        }
+    }
+    if (nd <= 0 || kd <= 0 || ncons <= 0 || ncons > 8 ||
+        h_fields == NULL || h_eval == NULL || h_kpwi == NULL ||
+        d_Vqp == NULL || d_Uqp == NULL || h_matrix == NULL ||
+        cublasH == NULL || hfbtho_gpu_cuda_context_is_quarantined()) {
+        fprintf(stderr, "[HFB1050_ERROR] invalid input or unavailable handle "
+                "nd=%d kd=%d ncons=%d cublas=%p quarantined=%d\n",
+                nd, kd, ncons, (void*)cublasH,
+                hfbtho_gpu_cuda_context_is_quarantined() ? 1 : 0);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("hfb1050.allocation")) return 0;
+    if (!ensure_lagrange_multi_cache(nd, kd, ncons)) {
+        fprintf(stderr, "[HFB1050_ERROR] workspace allocation failed\n");
+        return 0;
+    }
+
+    const size_t nd_size = (size_t)nd;
+    const size_t kd_size = (size_t)kd;
+    const size_t nc_size = (size_t)ncons;
+    const size_t field_count = nc_size * nd_size * nd_size;
+    const size_t dense_count = nd_size * kd_size;
+    const size_t f12_count = nc_size * kd_size * kd_size;
+    double* cursor = d_lagrange_multi_workspace;
+    double* d_fields = cursor; cursor += field_count;
+    double* d_eval = cursor; cursor += kd_size;
+    double* d_Vdense = cursor; cursor += dense_count;
+    double* d_Udense = cursor; cursor += dense_count;
+    double* d_temp = cursor; cursor += dense_count;
+    double* d_f12 = cursor; cursor += f12_count;
+    double* d_weighted = cursor; cursor += f12_count;
+    double* d_matrix = cursor;
+
+    if (gpu_transaction_fault_should_fail("hfb1050.h2d")) return 0;
+    cudaError_t err = gpu_kernel_audited_memcpy(
+        d_fields, h_fields, field_count * sizeof(double),
+        cudaMemcpyHostToDevice, "H2D", "hfb1050.lagrange.fields");
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFB1050_ERROR] field upload failed: %s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    err = gpu_kernel_audited_memcpy(
+        d_eval, h_eval, kd_size * sizeof(double),
+        cudaMemcpyHostToDevice, "H2D", "hfb1050.lagrange.eval");
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFB1050_ERROR] eigenvalue upload failed: %s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    err = gpu_kernel_audited_memcpy(
+        d_lagrange_multi_kpwi, h_kpwi, kd_size * sizeof(int),
+        cudaMemcpyHostToDevice, "H2D", "hfb1050.lagrange.kpwi");
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFB1050_ERROR] kpwi upload failed: %s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+
+    if (gpu_transaction_fault_should_fail("hfb1050.launch")) return 0;
+    int threads = 256;
+    int dense_blocks = (nd * kd + threads - 1) / threads;
+    k_hfb1050_gather_qp_amplitudes<<<dense_blocks, threads>>>(
+        nd, kd, d_lagrange_multi_kpwi, d_Vqp, d_Uqp,
+        d_Vdense, d_Udense);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFB1050_ERROR] gather launch failed: %s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+
+    cublasPointerMode_t previous_mode;
+    if (cublasGetPointerMode(cublasH, &previous_mode) !=
+        CUBLAS_STATUS_SUCCESS) {
+        fprintf(stderr, "[HFB1050_ERROR] cublasGetPointerMode failed\n");
+        return 0;
+    }
+    if (cublasSetPointerMode(cublasH, CUBLAS_POINTER_MODE_HOST) !=
+        CUBLAS_STATUS_SUCCESS) {
+        fprintf(stderr, "[HFB1050_ERROR] cublasSetPointerMode failed\n");
+        return 0;
+    }
+    const double one = 1.0;
+    const double zero = 0.0;
+    const double minus_one = -1.0;
+    cublasStatus_t cstat = CUBLAS_STATUS_SUCCESS;
+    for (int constraint = 0; constraint < ncons; ++constraint) {
+        const double* d_field =
+            d_fields + (size_t)constraint * nd_size * nd_size;
+        double* d_constraint_f12 =
+            d_f12 + (size_t)constraint * kd_size * kd_size;
+        cstat = cublasDgemm(
+            cublasH, CUBLAS_OP_N, CUBLAS_OP_N, nd, kd, nd,
+            &one, d_field, nd, d_Udense, nd, &zero, d_temp, nd);
+        if (cstat != CUBLAS_STATUS_SUCCESS) break;
+        cstat = cublasDgemm(
+            cublasH, CUBLAS_OP_T, CUBLAS_OP_N, kd, kd, nd,
+            &one, d_Vdense, nd, d_temp, nd, &zero,
+            d_constraint_f12, kd);
+        if (cstat != CUBLAS_STATUS_SUCCESS) break;
+        cstat = cublasDgemm(
+            cublasH, CUBLAS_OP_N, CUBLAS_OP_N, nd, kd, nd,
+            &one, d_field, nd, d_Vdense, nd, &zero, d_temp, nd);
+        if (cstat != CUBLAS_STATUS_SUCCESS) break;
+        cstat = cublasDgemm(
+            cublasH, CUBLAS_OP_T, CUBLAS_OP_N, kd, kd, nd,
+            &minus_one, d_Udense, nd, d_temp, nd, &one,
+            d_constraint_f12, kd);
+        if (cstat != CUBLAS_STATUS_SUCCESS) break;
+    }
+    if (cstat == CUBLAS_STATUS_SUCCESS) {
+        int weighted_total = ncons * kd * kd;
+        int weighted_blocks = (weighted_total + threads - 1) / threads;
+        k_hfb1050_weight_f12<<<weighted_blocks, threads>>>(
+            kd, ncons, d_eval, d_f12, d_weighted);
+        if (cudaGetLastError() != cudaSuccess) {
+            cstat = CUBLAS_STATUS_EXECUTION_FAILED;
+        }
+    }
+    if (cstat == CUBLAS_STATUS_SUCCESS) {
+        int vector_length = kd * kd;
+        cstat = cublasDgemm(
+            cublasH, CUBLAS_OP_T, CUBLAS_OP_N,
+            ncons, ncons, vector_length, &one,
+            d_f12, vector_length, d_weighted, vector_length,
+            &zero, d_matrix, ncons);
+    }
+    cublasStatus_t restore_status =
+        cublasSetPointerMode(cublasH, previous_mode);
+    if (cstat != CUBLAS_STATUS_SUCCESS ||
+        restore_status != CUBLAS_STATUS_SUCCESS) {
+        fprintf(stderr, "[HFB1050_ERROR] cublas response failed status=%d "
+                "restore=%d\n", (int)cstat, (int)restore_status);
+        return 0;
+    }
+
+    if (gpu_transaction_fault_should_fail("hfb1050.async_sync")) {
+        hfbtho_gpu_transaction_async_fault_kernel<<<1, 1>>>();
+    }
+    err = cudaDeviceSynchronize();
+    if (err != cudaSuccess) {
+        hfbtho_gpu_quarantine_cuda_context("hfb1050_async_completion_failed");
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("hfb1050.d2h")) return 0;
+    err = gpu_kernel_audited_memcpy(
+        h_matrix, d_matrix, nc_size * nc_size * sizeof(double),
+        cudaMemcpyDeviceToHost, "D2H", "hfb1050.lagrange.response");
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFB1050_ERROR] response download failed: %s\n",
+                cudaGetErrorString(err));
+    }
+    return err == cudaSuccess ? 1 : 0;
 }
 
 void gpu_constrained_lagrange_correlation_one_device_metadata(

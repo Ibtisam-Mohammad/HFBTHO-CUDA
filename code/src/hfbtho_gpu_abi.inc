@@ -157,6 +157,9 @@ HFBTHO_GPU_ABI(int, gpu_get_vector_segment_d2h_checked,
 HFBTHO_GPU_ABI(void, gpu_constrained_lagrange_correlation_one,
                (int nd, int kd, double *h_field, double *h_eval, int *h_kpwi, void *d_Vqp, void *d_Uqp, double *result, int *status),
                ((void)nd, (void)kd, (void)h_field, (void)h_eval, (void)h_kpwi, (void)d_Vqp, (void)d_Uqp, (void)result, (void)status))
+HFBTHO_GPU_ABI(int, gpu_lagrange_correlation_matrix_checked,
+               (int nd, int kd, int ncons, double *h_fields, double *h_eval, int *h_kpwi, void *d_Vqp, void *d_Uqp, double *h_matrix),
+               ((void)nd, (void)kd, (void)ncons, (void)h_fields, (void)h_eval, (void)h_kpwi, (void)d_Vqp, (void)d_Uqp, (void)h_matrix))
 HFBTHO_GPU_ABI(void, gpu_constrained_lagrange_correlation_one_device_metadata,
                (int nd, int kd, int qp_start, double *h_field, void *d_Kqp, void *d_eval, void *d_Kpwi, void *d_Vqp, void *d_Uqp, double *result, int *status),
                ((void)nd, (void)kd, (void)qp_start, (void)h_field, (void)d_Kqp, (void)d_eval, (void)d_Kpwi, (void)d_Vqp, (void)d_Uqp, (void)result, (void)status))

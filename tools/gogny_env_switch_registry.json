@@ -463,6 +463,12 @@
       "stage": "projection_density",
       "note": "Default-off exact-run-000004 SLY5 angular-momentum-projection density owner. It reuses the proven ordered 18-field coordinate-density kernel and adds a separate ordered 12-field tensor/J2 kernel for each active rotational angle."
     },
+    "HFBTHO_HFB1050_RUN013_LAGRANGE_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "lagrange_response",
+      "note": "Default-off exact-run-000013 SKM* three-constraint response owner. It consumes the checked device mirror of the CPU-HFBdiag QP root and publishes the compact 3x3 response matrix only after every block transaction succeeds."
+    },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",
       "owner": "rejected_experiment",

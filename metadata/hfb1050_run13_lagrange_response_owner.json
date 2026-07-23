@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run13-hfb1050-lagrange-response-owner-001",
+  "case": "run_000013",
+  "status": "accepted_validation_opt_in_below_case_release_speed_gate",
+  "base_commit": "001620e2b95cfe592e8210d46b9a6e8ba0243233",
+  "pre_metadata_dirty_patch_sha256": "78e0c0a26d96abf20bac9a6ea2e2d9837495745f1a5ea43d651c47708ec6c42f",
+  "owner": {
+    "stage": "zero-temperature three-constraint Lagrange response",
+    "activation": "HFBTHO_HFB1050_RUN013_LAGRANGE_GPU=1",
+    "default_enabled": false,
+    "qp_root": "exact CPU HFBdiag amplitudes published to the checked device QP generation by HFB1041",
+    "device_work": [
+      "gather packed resident U and V amplitudes",
+      "construct all three F12 matrices with cuBLAS DGEMM",
+      "apply quasiparticle-energy denominators",
+      "reduce the complete 3x3 response matrix with cuBLAS DGEMM"
+    ],
+    "host_work": [
+      "construct the three small block constraint fields",
+      "retain exact CPU-HFBdiag eigenvalues and QP metadata",
+      "consume the committed compact response matrix"
+    ],
+    "publication_rule": "no cnsmat block is authoritative until its checked allocation, H2D, kernel/cuBLAS, completion, and 3x3 D2H transaction succeeds; any partial result is discarded"
+  },
+  "scientific_envelope": {
+    "functional": "SKM*",
+    "neutrons": 146,
+    "protons": 94,
+    "number_of_shells": 20,
+    "constraints": [1, 2, 3],
+    "number_of_constraints": 3,
+    "icou": 0,
+    "finite_temperature": false,
+    "finite_range": false,
+    "coulomb_gaussian": false,
+    "collective_inertia": true,
+    "fission_fragments": true,
+    "blocking": false,
+    "projection": false,
+    "pairing_regularization": false,
+    "hfb_kind": 1,
+    "passes": [
+      "scratch pass",
+      "WEL restart pass"
+    ]
+  },
+  "provenance": {
+    "hardware": "NVIDIA GeForce RTX 3060 12 GiB",
+    "driver_version": "591.86",
+    "cuda_compiler": "release 12.0, V12.0.140",
+    "fortran_compiler": "GNU Fortran 13.3.0",
+    "gpu_binary_sha256": "962718687faaad99a657628dea66f7a059302ca930e28ff45dedbcd472e591cf",
+    "cpu_binary_sha256": "4e65a2733cdebd4d3a0dc7c7f1d914b7713e704e1ce4bc4e462c73b0a1c3d856",
+    "input_sha256": "d337bae9e3d80bea84fede426f6f1fd5f67fd01353cee6da03bc73cb81663f6f",
+    "openblas_threads": 1,
+    "omp_threads": 1
+  },
+  "correctness": {
+    "fresh_cpu": "evidence/run013-cpu-ranking-001",
+    "audited_gpu": "evidence/run013-hfb1050-lagrange-cublas-full-001",
+    "archive_oracle_result": "pass",
+    "pass1_trajectory_rows": "71/71",
+    "pass2_trajectory_rows": "5/5",
+    "fresh_cpu_gpu_printed_physics_rows": "exact after excluding the two timing columns",
+    "specialized_collective_and_fragment_artifacts": "pass",
+    "lagrange_response_commits": {
+      "pass1": 70,
+      "pass2": 4
+    },
+    "fallback_events": 0,
+    "cuda_errors": 0
+  },
+  "performance": {
+    "fresh_cpu_wall_seconds": 336.45778124700155,
+    "prior_gpu_control_wall_seconds": 276.0145340290037,
+    "candidate_gpu_wall_seconds": 235.6696693269987,
+    "fresh_cpu_pass1_seconds": 307.29680063400156,
+    "candidate_gpu_pass1_seconds": 211.70142373399722,
+    "fresh_cpu_pass2_seconds": 29.160980612999992,
+    "candidate_gpu_pass2_seconds": 23.968245593001484,
+    "whole_run_speedup_vs_fresh_cpu": 1.427666878847088,
+    "whole_run_speedup_vs_prior_gpu_control": 1.1711924356546082,
+    "whole_run_improvement_vs_prior_gpu_control_percent": 14.616934881322424,
+    "individual_5_percent_gate": "pass",
+    "case_1_5x_release_gate": "fail",
+    "seconds_above_1_5x_target": 11.364481828997668,
+    "measurement_status": "single audited candidate run; alternating release medians remain pending"
+  },
+  "residency_audit": {
+    "pass1_response_transfer_bytes": 297179844,
+    "pass2_response_transfer_bytes": 16981824,
+    "pass1_response_transfer_mib": 283.412784576416,
+    "pass2_response_transfer_mib": 16.19512939453125,
+    "owner": "device",
+    "phase": "collective_fission_lagrange",
+    "fallback_events": 0
+  },
+  "fault_injection": {
+    "evidence": "evidence/run013-hfb1050-required-fault-M1qLlE",
+    "stage": "hfb1050.launch",
+    "occurrence": 1,
+    "process_exit_status": 1,
+    "iteration": 1,
+    "host_state_valid": true,
+    "must_stop": true,
+    "result": "pass_required_mode_stops_before_cpu_recovery"
+  },
+  "validation": {
+    "hfb1050_direct_contract_tests": "6/6 pass",
+    "focused_and_policy_tests": "293/293 pass",
+    "full_test_suite": "1488/1489 pass",
+    "known_unrelated_failure": "test_only_run009_differs_from_the_canonical_manifest: stale ignored run-000009 recertification manifest",
+    "cpu_build": "pass",
+    "gpu_build": "pass",
+    "generated_gpu_abi": "pass",
+    "diff_check": "pass"
+  },
+  "failed_probes": [
+    {
+      "evidence": "evidence/run013-hfb1050-lagrange-probe-001",
+      "result": "fail_closed_before_device_work",
+      "reason": "The initial ownership predicate incorrectly required a complete device QP publication although eigenvalues intentionally remain host authoritative."
+    },
+    {
+      "evidence": "evidence/run013-hfb1050-lagrange-probe-002",
+      "result": "fail_closed_before_device_work",
+      "reason": "The second ownership predicate still over-required device core metadata instead of the exact amplitudes component."
+    },
+    {
+      "evidence": "evidence/run013-hfb1050-lagrange-probe-003",
+      "result": "performance_rejected",
+      "wall_seconds_before_second_pass_boundary": 313.70,
+      "reason": "The scientifically exact direct kernel evaluated the O(nd^2 kd^2) contraction six times per block and was slower than CPU DGEMM."
+    },
+    {
+      "evidence": "evidence/run013-hfb1050-lagrange-cublas-probe-001",
+      "result": "fail_closed_before_device_work",
+      "reason": "The common cuBLAS handle was not initialized by the otherwise CPU-HFBdiag run13 backend."
+    },
+    {
+      "evidence": "evidence/run013-hfb1050-lagrange-cublas-probe-002",
+      "result": "diagnostic_confirmation",
+      "reason": "Explicit diagnostics confirmed the null cuBLAS handle; the checked endpoint now initializes it lazily."
+    }
+  ],
+  "decision": {
+    "source_default": false,
+    "promotion": "accepted_validation_candidate",
+    "source_disposition": "retain default-off while the remaining run13 diagonalization frontier is optimized",
+    "reason": "The cuBLAS owner preserves both fresh-CPU trajectories and all archived run13 artifacts, has no fallback, fails closed in required mode, and improves the prior GPU control by 14.6%. It is not source-default because the single-run case speedup is 1.428x, below the 1.5x release gate."
+  },
+  "next_frontier": [
+    "Profile the post-HFB1050 run13 timeline and remove at least 11.37 seconds without changing the exact CPU-HFBdiag trajectory.",
+    "Prioritize workspace/submission optimization around the existing exact eigensolver root; do not revive the rejected HFB1042 device-HFBdiag result without resolving fragment-observable reproducibility.",
+    "Run alternating CPU/GPU medians only after the run13 case crosses the 1.5x single-run threshold.",
+    "Keep HFB1050 default-off until its validation period and full release gates are complete."
+  ]
+}

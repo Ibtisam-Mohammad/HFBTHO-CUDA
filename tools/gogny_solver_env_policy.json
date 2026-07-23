@@ -466,6 +466,12 @@
       "note": "Default-off exact-run-000004 SLY5 AMP coordinate-density owner. The existing ordered 18-field kernel and a separate ordered 12-field tensor/J2 kernel must both commit before CPU projection density is skipped."
     },
     {
+      "pattern": "^HFBTHO_HFB1050_RUN013_LAGRANGE_GPU$",
+      "status": "validation-opt-in",
+      "stage": "lagrange_response",
+      "note": "Default-off exact-run-000013 SKM* lambda-1/2/3 response owner. The complete compact matrix is published only after all checked device block correlations consume one CPU-HFBdiag QP generation."
+    },
+    {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
       "status": "rejected-no-go",
       "stage": "hfbdiag",

@@ -701,6 +701,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1048_run006_final_projection_coulomb_gpu_enabled = .False.
   Logical, Save :: hfb1049_run004_amp_projection_density_gpu_initialized = .False.
   Logical, Save :: hfb1049_run004_amp_projection_density_gpu_enabled = .False.
+  Logical, Save :: hfb1050_run013_lagrange_gpu_initialized = .False.
+  Logical, Save :: hfb1050_run013_lagrange_gpu_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -8298,6 +8300,32 @@ Contains
          hfbtho_gpu_build_enabled .And. &
          hfb1049_run004_amp_projection_density_gpu_enabled
   End Function hfb1049_run004_amp_projection_density_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off run-000013 multi-constraint response owner
+  !=======================================================================
+  Subroutine init_hfb1050_run013_lagrange_gpu()
+    If(hfb1050_run013_lagrange_gpu_initialized) Return
+
+    hfb1050_run013_lagrange_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1050_RUN013_LAGRANGE_GPU', .False., &
+           hfb1050_run013_lagrange_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1050_run013_lagrange_gpu_initialized = .True.
+  End Subroutine init_hfb1050_run013_lagrange_gpu
+  !=======================================================================
+  !> True only when the exact run-000013 Lagrange owner is requested
+  !=======================================================================
+  Logical Function hfb1050_run013_lagrange_gpu_is_enabled()
+    Call init_hfb1050_run013_lagrange_gpu()
+    hfb1050_run013_lagrange_gpu_is_enabled = hfbtho_gpu_build_enabled .And. &
+         hfb1050_run013_lagrange_gpu_enabled
+  End Function hfb1050_run013_lagrange_gpu_is_enabled
   !=======================================================================
   !> Initialize the source-default checked Skyrme field-pack owner
   !=======================================================================
