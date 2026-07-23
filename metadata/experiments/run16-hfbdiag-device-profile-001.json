@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run16-hfbdiag-device-profile-001",
+  "experiment_kind": "profile",
+  "hypothesis": "CUDA-event timing of the four run 16 LN-stage device eigensolver calls separates HFB matrix construction, symmetric eigensolve, metadata, submission, and synchronization costs.",
+  "predecessor_winner": "run16-density-fixed-block-candidate-002",
+  "base_commit": "759944b",
+  "target": {
+    "case": "run_000016",
+    "pass": "pass1",
+    "stage": "hfbdiag_device_profile"
+  },
+  "budget": {
+    "max_wall_seconds": 900.0
+  },
+  "inputs": [
+    "code/src/hfbtho_gpu",
+    "code/src/hfbtho_gpu.build-manifest.json",
+    "data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat",
+    "tools/gogny_env_switch_registry.json"
+  ],
+  "commands": [
+    {
+      "name": "derive-probe-input",
+      "kind": "cpu",
+      "gate": "T0",
+      "timeout_seconds": 20.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; source=Path('{repo}/data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat').read_text(); old='number_iterations = 200'; assert source.count(old) == 1; target=Path('{run}/probe'); target.mkdir(); (target/'hfbtho_NAMELIST.dat').write_text(source.replace(old, 'number_iterations = 12'))"
+      ]
+    },
+    {
+      "name": "hfbdiag-device-profile",
+      "kind": "gpu",
+      "gate": "T3",
+      "gpu_mode": "auto",
+      "lock": "runner",
+      "timeout_seconds": 600.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {
+        "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": "1",
+        "HFBTHO_HFB1030_SKYRME_PACK_GPU": "1",
+        "HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB314_HFBDIAG_DEVICE_EVENTS": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1",
+        "HFBTHO_HFBDIAG_GPU_LARGE": "1",
+        "HFBTHO_HFBDIAG_TRACE": "1",
+        "OMP_NUM_THREADS": "1"
+      },
+      "argv": [
+        "/usr/bin/env",
+        "--chdir={run}/probe",
+        "{repo}/code/src/hfbtho_gpu"
+      ]
+    },
+    {
+      "name": "trajectory-report",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "{repo}/tools/compare_hfbtho_iteration_rows.py",
+        "--run",
+        "cpu={repo}/evidence/experiments/run16-cpu-short-baseline-001/thoout.dat",
+        "--run",
+        "probe={run}/probe/thoout.dat",
+        "--tolerance",
+        "5e-7",
+        "--json-out",
+        "{run}/trajectory.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    "probe/hfbtho.out",
+    "probe/thoout.dat",
+    "trajectory.json"
+  ]
+}
