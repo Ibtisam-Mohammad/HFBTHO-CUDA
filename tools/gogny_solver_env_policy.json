@@ -448,6 +448,18 @@
       "note": "Removed and rejected HFB1038 experiment. Its invariant-spin specialized kernel preserved the fresh-CPU trajectory but increased the targeted HFB1030 pack sum from 1.677 to 2.064 seconds. The pattern remains registered only to reject archived or accidental activation."
     },
     {
+      "pattern": "^HFBTHO_HFB1039_LIPKIN_NOGAMI_EXPECT_GPU$",
+      "status": "rejected-no-go",
+      "stage": "expect",
+      "note": "Removed and rejected HFB1039 experiment. Generic device expectation reductions in the iterative HFB1035 UNE1 envelope saved only 0.7 percent and changed an iteration energy by 1.0e-6, beyond the 5e-7 trajectory gate. The pattern remains registered only to reject archived or accidental activation."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1040_TILED_SKYRME_PACK$",
+      "status": "rejected-no-go",
+      "stage": "field_pack",
+      "note": "Removed and rejected HFB1040 dispatch. Both eight-point and 32-point tiled mesh reductions regressed the HFB1030 pack; the latter also exceeded the trajectory tolerance. The pattern remains registered only to reject archived or accidental activation."
+    },
+    {
       "pattern": "^HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS$",
       "status": "audit-telemetry",
       "note": "Default-off read-only census of the accepted int32 Gogny phase2 term cache; reports six deterministic per-active-pair radial-index maximum spans and fit diagnostics without selecting a compact consumer."

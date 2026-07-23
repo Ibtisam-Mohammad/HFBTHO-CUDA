@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run16-cpu-hfbdiag-block-profile-001",
+  "experiment_kind": "profile",
+  "hypothesis": "Per-block CPU DSYEVD timing on the accepted run-000016 density/Jx stack identifies a stable matrix-size threshold where selective GPU ownership can beat CPU while leaving trajectory-sensitive blocks on the original solver.",
+  "predecessor_winner": "run16-qp-jx-clean-pair-001",
+  "base_commit": "f79eeca",
+  "target": {
+    "case": "run_000016",
+    "pass": "pass1",
+    "stage": "cpu_hfbdiag_block_profile"
+  },
+  "budget": {
+    "max_wall_seconds": 300.0
+  },
+  "inputs": [
+    "code/src/hfbtho_gpu",
+    "code/src/hfbtho_gpu.build-manifest.json",
+    "data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat",
+    "tools/gogny_env_switch_registry.json"
+  ],
+  "commands": [
+    {
+      "name": "derive-profile-input",
+      "kind": "cpu",
+      "gate": "T0",
+      "timeout_seconds": 20.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; source=Path('{repo}/data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat').read_text(); old='number_iterations = 200'; assert source.count(old) == 1; target=Path('{run}/profile'); target.mkdir(); (target/'hfbtho_NAMELIST.dat').write_text(source.replace(old, 'number_iterations = 12'))"
+      ]
+    },
+    {
+      "name": "cpu-hfbdiag-block-profile",
+      "kind": "gpu",
+      "gate": "T3",
+      "gpu_mode": "auto",
+      "lock": "runner",
+      "timeout_seconds": 240.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {
+        "HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU": "1",
+        "HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFBDIAG_TRACE": "1",
+        "OMP_NUM_THREADS": "1"
+      },
+      "argv": [
+        "/usr/bin/env",
+        "--chdir={run}/profile",
+        "{repo}/code/src/hfbtho_gpu"
+      ]
+    },
+    {
+      "name": "block-profile-summary",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; import collections,re,statistics; text=Path('{run}/commands/cpu-hfbdiag-block-profile/stdout.log').read_text(); pattern=re.compile(r'\\[HFBDIAG_TRACE_BLOCK\\] end.*?it=(\\d+).*?ib=(\\d+).*?nd=(\\d+).*?seconds=\\s*([-+0-9.Ee]+)'); rows=[(int(m.group(1)),int(m.group(2)),int(m.group(3)),float(m.group(4))) for m in map(pattern.search,text.splitlines()) if m]; assert rows; by_nd=collections.defaultdict(list); by_ib=collections.defaultdict(list); [(by_nd[nd].append(sec),by_ib[(it,ib,nd)].append(sec)) for it,ib,nd,sec in rows]; print({'count':len(rows),'sum':sum(x[3] for x in rows),'by_nd':{nd:{'count':len(v),'sum':sum(v),'median':statistics.median(v),'max':max(v)} for nd,v in sorted(by_nd.items())},'by_block':{str(k):{'count':len(v),'sum':sum(v),'median':statistics.median(v),'max':max(v)} for k,v in sorted(by_ib.items(),key=lambda item:sum(item[1]),reverse=True)}})"
+      ]
+    },
+    {
+      "name": "trajectory-report",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "{repo}/tools/compare_hfbtho_iteration_rows.py",
+        "--run",
+        "cpu={repo}/evidence/experiments/run16-cpu-short-baseline-001/thoout.dat",
+        "--run",
+        "profile={run}/profile/thoout.dat",
+        "--tolerance",
+        "5e-7",
+        "--json-out",
+        "{run}/trajectory.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    "profile/hfbtho.out",
+    "profile/thoout.dat",
+    "trajectory.json"
+  ]
+}

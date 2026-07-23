@@ -445,6 +445,18 @@
       "stage": "field_pack",
       "note": "Removed HFB1038 experiment. Hoisting invariant spin-sector branches and omitting algebraically zero loads preserved the run-000016 trajectory but regressed the targeted pack sum from 1.677 to 2.064 seconds. The switch remains classified only so archived experiment specifications are recognized and cannot be promoted or campaign-emitted."
     },
+    "HFBTHO_HFB1039_LIPKIN_NOGAMI_EXPECT_GPU": {
+      "status": "rejected-no-go",
+      "owner": "rejected_experiment",
+      "stage": "expect",
+      "note": "Removed HFB1039 experiment. Reusing the generic device expectation reductions in the HFB1035 UNE1 envelope saved only 0.7 percent of the short run and changed an iteration energy by 1.0e-6, exceeding the 5e-7 trajectory gate. The switch remains classified only so archived experiment specifications are recognized and cannot be promoted or campaign-emitted."
+    },
+    "HFBTHO_HFB1040_TILED_SKYRME_PACK": {
+      "status": "rejected-no-go",
+      "owner": "rejected_experiment",
+      "stage": "field_pack",
+      "note": "Removed HFB1040 dispatch. The fixed eight-point variant preserved the trajectory but regressed pack time by 5.7 percent; the 32-point variant also regressed and changed iteration energy by 1.0e-6. The switch remains classified only so archived experiment specifications are rejected and cannot be campaign-emitted."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",
