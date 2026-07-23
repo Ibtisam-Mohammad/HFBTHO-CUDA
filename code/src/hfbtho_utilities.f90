@@ -81,7 +81,7 @@
 !----------------------------------------------------------------------
 Module HFBTHO_utilities
 
-  Use, Intrinsic :: Iso_C_Binding, Only : C_Double, C_Int, C_Long_Long
+  Use, Intrinsic :: Iso_C_Binding, Only : C_Char, C_Double, C_Int, C_Long_Long
 
   Implicit None
 
@@ -114,6 +114,82 @@ Module HFBTHO_utilities
 
   Logical, Save, Public :: gpu_transfer_audit_enabled = .False.
   Logical, Save :: gpu_transfer_audit_initialized = .False.
+  Integer(C_Int), Parameter, Public :: HFBTHO_GPU_MODE_OFF = 0_C_Int
+  Integer(C_Int), Parameter, Public :: HFBTHO_GPU_MODE_AUTO = 1_C_Int
+  Integer(C_Int), Parameter, Public :: HFBTHO_GPU_MODE_REQUIRED = 2_C_Int
+#if defined(USE_GPU) && (USE_GPU == 1)
+  Logical, Parameter, Public :: hfbtho_gpu_build_enabled = .True.
+#else
+  Logical, Parameter, Public :: hfbtho_gpu_build_enabled = .False.
+#endif
+  Logical, Save :: gpu_runtime_policy_initialized = .False.
+  Logical, Save :: gpu_runtime_policy_config_valid = .True.
+  Logical, Save :: gpu_runtime_policy_valid = .True.
+  Logical, Save :: gpu_runtime_backend_known = .False.
+  Logical, Save :: gpu_runtime_backend_available = .False.
+  Logical, Save :: gpu_runtime_backend_selected = .False.
+  ! A recoverable AUTO-mode stage failure may move the complete nonlinear
+  ! frontier to its coherent host implementation.  This process-lifetime
+  ! latch is deliberately distinct from both a topology-planned CPU owner and
+  ! the initial CUDA-probe fallback recorded by the workload plan.
+  Logical, Save :: gpu_runtime_auto_cpu_fallback_committed = .False.
+  ! Checked CUDA synchronization may prove that no further runtime call is
+  ! safe.  The C callback below only records that physical fact.  The owning
+  ! Fortran stage must first audit its precise failure and then, when a full
+  ! host owner exists, publish the AUTO CPU-frontier transition explicitly.
+  Logical, Save :: gpu_runtime_backend_context_quarantined = .False.
+  Character(Len=128), Save :: gpu_runtime_backend_context_quarantine_reason = ''
+  Integer(C_Int), Save :: gpu_runtime_requested_mode = HFBTHO_GPU_MODE_AUTO
+  Integer(C_Int), Save :: gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+  Character(Len=128), Save :: gpu_runtime_policy_reason = 'uninitialized'
+  Logical, Save :: gpu_runtime_audit_initialized = .False.
+  Logical, Save :: gpu_runtime_audit_enabled = .False.
+  Integer(ipr), Save :: gpu_runtime_audit_unit = -1_ipr
+  Integer(i8), Save :: gpu_runtime_audit_sequence = 0_i8
+  Character(Len=1024), Save :: gpu_runtime_audit_path = ''
+  Integer(ipr), Parameter, Public :: HFBTHO_GPU_WORKLOAD_MODEL_VERSION = 2_ipr
+  Integer(i8), Parameter, Public :: HFBTHO_GPU_WORKLOAD_CPU_MAX_NTX = 256_i8
+  Integer(i8), Parameter, Public :: HFBTHO_GPU_WORKLOAD_CPU_MAX_NUV = 4096_i8
+  Integer(i8), Parameter, Public :: HFBTHO_GPU_WORKLOAD_CPU_MAX_NDX = 32_i8
+  Integer(ipr), Parameter :: HFBTHO_GPU_WORKLOAD_FORCE_MODEL = 0_ipr
+  Integer(ipr), Parameter :: HFBTHO_GPU_WORKLOAD_FORCE_CPU = 1_ipr
+  Integer(ipr), Parameter :: HFBTHO_GPU_WORKLOAD_FORCE_GPU = 2_ipr
+  Logical, Save :: gpu_workload_plan_enforced = .False.
+  Logical, Save :: gpu_workload_plan_pending = .False.
+  Logical, Save :: gpu_workload_plan_selected = .False.
+  Logical, Save :: gpu_workload_plan_gpu_owner = .False.
+  Logical, Save :: gpu_workload_plan_backend_fallback = .False.
+  Integer(ipr), Save :: gpu_workload_plan_force_owner = HFBTHO_GPU_WORKLOAD_FORCE_MODEL
+  Integer(i8), Save :: gpu_workload_plan_generation = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_nbx = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_ntx = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_ndx = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_nqp = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_nuv = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_block_cubic_work = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_mesh_points = 0_i8
+  Integer(i8), Save :: gpu_workload_plan_score = 0_i8
+  Character(Len=512), Save :: gpu_workload_plan_fingerprint = ''
+  Character(Len=64), Save :: gpu_workload_plan_selection_basis = 'unselected'
+  Logical, Save :: gpu_workload_candidate_ready = .False.
+  Logical, Save :: gpu_workload_candidate_model_gpu_owner = .False.
+  Logical, Save :: gpu_workload_candidate_gpu_owner = .False.
+  Logical, Save :: gpu_workload_candidate_backend_fallback = .False.
+  Integer(ipr), Save :: gpu_workload_candidate_force_owner = HFBTHO_GPU_WORKLOAD_FORCE_MODEL
+  Integer(i8), Save :: gpu_workload_candidate_nbx = 0_i8
+  Integer(i8), Save :: gpu_workload_candidate_ntx = 0_i8
+  Integer(i8), Save :: gpu_workload_candidate_ndx = 0_i8
+  Integer(i8), Save :: gpu_workload_candidate_nqp = 0_i8
+  Integer(i8), Save :: gpu_workload_candidate_nuv = 0_i8
+  Integer(i8), Save :: gpu_workload_candidate_block_cubic_work = 0_i8
+  Integer(i8), Save :: gpu_workload_candidate_mesh_points = 0_i8
+  Integer(i8), Save :: gpu_workload_candidate_score = 0_i8
+  Character(Len=512), Save :: gpu_workload_candidate_fingerprint = ''
+  Character(Len=64), Save :: gpu_workload_candidate_selection_basis = 'unselected'
+#ifdef HFBTHO_GPU_AUDIT_TEST_FAULTS
+  Logical, Save :: gpu_runtime_audit_write_failure_inject = .False.
+#endif
+  Integer(ipr), Save :: gpu_transfer_audit_iteration = -1_ipr
   Logical, Save :: gpu_launch_gap_trace_initialized = .False.
   Logical, Save :: gpu_launch_gap_trace_enabled = .False.
   Logical, Save :: gpu_stage_error_trace_initialized = .False.
@@ -591,8 +667,24 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1015_constrained_quadrupole_correction_device_enabled = .False.
   Logical, Save :: hfb1016_constrained_finite_range_jx_csr_initialized = .False.
   Logical, Save :: hfb1016_constrained_finite_range_jx_csr_enabled = .False.
+  Logical, Save :: hfb1025_constrained_densit_recovery_inject_initialized = .False.
+  Logical, Save :: hfb1025_constrained_densit_recovery_inject_enabled = .False.
+  Logical, Save :: hfb1026_constrained_cpu_hfbdiag_densit_gpu_initialized = .False.
+  Logical, Save :: hfb1026_constrained_cpu_hfbdiag_densit_gpu_enabled = .False.
+  Logical, Save :: hfb1027_pairing_regularization_densit_gpu_initialized = .False.
+  Logical, Save :: hfb1027_pairing_regularization_densit_gpu_enabled = .False.
+  Logical, Save :: hfb1028_finite_temperature_densit_gpu_initialized = .False.
+  Logical, Save :: hfb1028_finite_temperature_densit_gpu_enabled = .False.
+  Logical, Save :: hfb1029_icou2_coulomb_gpu_initialized = .False.
+  Logical, Save :: hfb1029_icou2_coulomb_gpu_enabled = .False.
+  Logical, Save :: hfb1030_skyrme_pack_gpu_initialized = .False.
+  Logical, Save :: hfb1030_skyrme_pack_gpu_enabled = .False.
+  Logical, Save :: hfb1031_constrained_terminal_finite_range_cpu_initialized = .False.
+  Logical, Save :: hfb1031_constrained_terminal_finite_range_cpu_enabled = .False.
+  Logical, Save :: hfb1033_constrained_exact_field_owner_initialized = .False.
+  Logical, Save :: hfb1033_constrained_exact_field_owner_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
-  Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .True.
+  Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -607,6 +699,17 @@ Module HFBTHO_utilities
   Integer(ipr), Parameter, Public :: densit_host_mirror_d1s_local_ro_only_spin_device = 6_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_force_family_ro_dj = 7_ipr
   Integer(ipr), Save :: densit_host_mirror_mode = densit_host_mirror_full
+
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+  Interface
+     Subroutine hfbtho_gpu_audit_state_lock_c() &
+          Bind(C, Name='hfbtho_gpu_audit_state_lock_c')
+     End Subroutine hfbtho_gpu_audit_state_lock_c
+     Subroutine hfbtho_gpu_audit_state_unlock_c() &
+          Bind(C, Name='hfbtho_gpu_audit_state_unlock_c')
+     End Subroutine hfbtho_gpu_audit_state_unlock_c
+  End Interface
+#endif
 
 Contains
   !=======================================================================
@@ -657,54 +760,1394 @@ Contains
 
   End Subroutine get_CPU_time
   !=======================================================================
-  !> Initialize optional GPU transfer audit logging from the environment
+  !> Begin a solver phase or basis reconstruction with no published owner.
+  !>
+  !> The prior CUDA context, if any, remains a reusable process resource, but
+  !> no nonlinear GPU stage is permitted until base0 publishes a complete
+  !> topology-derived workload plan for the new boundary.
   !=======================================================================
-  Subroutine init_gpu_transfer_audit()
-    Character(Len=32) :: env_value
+  Subroutine gpu_workload_plan_begin_phase()
+    gpu_workload_plan_enforced = .True.
+    gpu_workload_plan_pending = .True.
+    gpu_workload_plan_selected = .False.
+    gpu_workload_plan_gpu_owner = .False.
+    gpu_workload_plan_backend_fallback = .False.
+    gpu_workload_candidate_ready = .False.
+    gpu_workload_candidate_model_gpu_owner = .False.
+    gpu_workload_candidate_gpu_owner = .False.
+    gpu_workload_candidate_backend_fallback = .False.
+    gpu_workload_candidate_force_owner = HFBTHO_GPU_WORKLOAD_FORCE_MODEL
+    gpu_workload_candidate_nbx = 0_i8
+    gpu_workload_candidate_ntx = 0_i8
+    gpu_workload_candidate_ndx = 0_i8
+    gpu_workload_candidate_nqp = 0_i8
+    gpu_workload_candidate_nuv = 0_i8
+    gpu_workload_candidate_block_cubic_work = 0_i8
+    gpu_workload_candidate_mesh_points = 0_i8
+    gpu_workload_candidate_score = 0_i8
+    gpu_workload_candidate_fingerprint = ''
+    gpu_workload_candidate_selection_basis = 'unselected'
+  End Subroutine gpu_workload_plan_begin_phase
+  !=======================================================================
+  !> Checked addition for nonnegative workload metrics.
+  !=======================================================================
+  Pure Subroutine gpu_workload_checked_add_i8(lhs, rhs, value, success)
+    Integer(i8), Intent(In) :: lhs, rhs
+    Integer(i8), Intent(Out) :: value
+    Logical, Intent(Out) :: success
+
+    value = 0_i8
+    success = .False.
+    If(lhs < 0_i8 .Or. rhs < 0_i8) Return
+    If(lhs > Huge(0_i8) - rhs) Return
+    value = lhs + rhs
+    success = .True.
+  End Subroutine gpu_workload_checked_add_i8
+  !=======================================================================
+  !> Checked multiplication for nonnegative workload metrics.
+  !=======================================================================
+  Pure Subroutine gpu_workload_checked_mul_i8(lhs, rhs, value, success)
+    Integer(i8), Intent(In) :: lhs, rhs
+    Integer(i8), Intent(Out) :: value
+    Logical, Intent(Out) :: success
+
+    value = 0_i8
+    success = .False.
+    If(lhs < 0_i8 .Or. rhs < 0_i8) Return
+    If(lhs == 0_i8 .Or. rhs == 0_i8) Then
+       success = .True.
+       Return
+    End If
+    If(lhs > Huge(0_i8) / rhs) Return
+    value = lhs * rhs
+    success = .True.
+  End Subroutine gpu_workload_checked_mul_i8
+  !=======================================================================
+  !> Add one exact HFB block contribution, (2*nd)^3, without overflow.
+  !=======================================================================
+  Pure Subroutine gpu_workload_accumulate_block_cost(nd, block_cubic_work, success)
+    Integer(ipr), Intent(In) :: nd
+    Integer(i8), Intent(Inout) :: block_cubic_work
+    Logical, Intent(Out) :: success
+
+    Integer(i8) :: doubled_dimension, squared_dimension, cubed_dimension, next_work
+    Logical :: checked
+
+    success = .False.
+    If(nd <= 0_ipr) Return
+    Call gpu_workload_checked_mul_i8(2_i8, Int(nd, i8), doubled_dimension, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_checked_mul_i8(doubled_dimension, doubled_dimension, squared_dimension, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_checked_mul_i8(squared_dimension, doubled_dimension, cubed_dimension, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_checked_add_i8(block_cubic_work, cubed_dimension, next_work, checked)
+    If(.Not. checked) Return
+    block_cubic_work = next_work
+    success = .True.
+  End Subroutine gpu_workload_accumulate_block_cost
+  !=======================================================================
+  !> Compute an overflow-checked, dimension-only workload telemetry score.
+  !>
+  !> Exact cubic eigensolver work dominates.  The lower-order topology and
+  !> mesh terms make density/field setup visible without allowing particle
+  !> numbers or a named physics case to affect ownership.
+  !=======================================================================
+  Pure Subroutine gpu_workload_compute_telemetry_score(nbx, ntx, ndx, nqp, nuv, &
+       block_cubic_work, mesh_points, score, success)
+    Integer(i8), Intent(In) :: nbx, ntx, ndx, nqp, nuv
+    Integer(i8), Intent(In) :: block_cubic_work, mesh_points
+    Integer(i8), Intent(Out) :: score
+    Logical, Intent(Out) :: success
+
+    Integer(i8) :: term, next_score
+    Logical :: checked
+
+    score = 0_i8
+    success = .False.
+    If(Min(nbx, ntx, ndx, nqp, nuv, block_cubic_work, mesh_points) <= 0_i8) Return
+    score = block_cubic_work
+    Call gpu_workload_checked_mul_i8(8_i8, nuv, term, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_checked_add_i8(score, term, next_score, checked)
+    If(.Not. checked) Return
+    score = next_score
+    Call gpu_workload_checked_mul_i8(4_i8, nqp, term, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_checked_add_i8(score, term, next_score, checked)
+    If(.Not. checked) Return
+    score = next_score
+    Call gpu_workload_checked_mul_i8(2_i8, ntx, term, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_checked_add_i8(score, term, next_score, checked)
+    If(.Not. checked) Return
+    score = next_score
+    Call gpu_workload_checked_mul_i8(2_i8, ndx, term, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_checked_add_i8(score, term, next_score, checked)
+    If(.Not. checked) Return
+    score = next_score
+    Call gpu_workload_checked_add_i8(score, nbx, next_score, checked)
+    If(.Not. checked) Return
+    score = next_score
+    Call gpu_workload_checked_add_i8(score, mesh_points, next_score, checked)
+    If(.Not. checked) Return
+    score = next_score
+    success = .True.
+  End Subroutine gpu_workload_compute_telemetry_score
+  !=======================================================================
+  !> Deterministic ownership frontier for the coherent CPU implementation.
+  !>
+  !> The telemetry score above is deliberately not an ownership threshold.
+  !> A workload remains CPU-owned only while all three independently bounded
+  !> topology dimensions stay inside the measured small-frontier envelope.
+  !=======================================================================
+  Pure Logical Function gpu_workload_frontier_selects_gpu(ntx, nuv, ndx)
+    Integer(i8), Intent(In) :: ntx, nuv, ndx
+    gpu_workload_frontier_selects_gpu = ntx > HFBTHO_GPU_WORKLOAD_CPU_MAX_NTX .Or. &
+         nuv > HFBTHO_GPU_WORKLOAD_CPU_MAX_NUV .Or. &
+         ndx > HFBTHO_GPU_WORKLOAD_CPU_MAX_NDX
+  End Function gpu_workload_frontier_selects_gpu
+  !=======================================================================
+  !> Read the explicit, validation-only workload-owner override.
+  !=======================================================================
+  Subroutine gpu_workload_read_force_owner(force_owner, success)
+    Integer(ipr), Intent(Out) :: force_owner
+    Logical, Intent(Out) :: success
+
+    Character(Len=32) :: env_value, normalized
     Integer(ipr) :: env_length, env_status
 
-    If(gpu_transfer_audit_initialized) Return
-
+    force_owner = HFBTHO_GPU_WORKLOAD_FORCE_MODEL
+    success = .True.
     env_value = ''
     env_length = 0
     env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GPU_TRANSFER_AUDIT', env_value, Length=env_length, Status=env_status)
+    Call Get_Environment_Variable('HFBTHO_GPU_WORKLOAD_FORCE_OWNER', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 1) Return
+    If(env_status /= 0 .Or. env_length <= 0 .Or. env_length > Len(env_value)) Then
+       success = .False.
+       Return
+    End If
+    normalized = AdjustL(logical_env_ascii_lower(env_value(1:env_length)))
+    Select Case(Trim(normalized))
+    Case('cpu')
+       force_owner = HFBTHO_GPU_WORKLOAD_FORCE_CPU
+    Case('gpu')
+       force_owner = HFBTHO_GPU_WORKLOAD_FORCE_GPU
+    Case Default
+       success = .False.
+    End Select
+  End Subroutine gpu_workload_read_force_owner
+  !=======================================================================
+  !> Stage one topology-derived workload candidate at a base0 boundary.
+  !>
+  !> Staging never publishes an owner.  In particular, a GPU candidate remains
+  !> hidden behind the pending clamp until the caller proves a reusable or newly
+  !> initialized CUDA backend and commits the candidate below.
+  !=======================================================================
+  Subroutine gpu_workload_plan_select(nbx, ntx, ndx, nqp, nuv, block_cubic_work, &
+       mesh_points, gpu_owner, selection_changed, success)
+    Integer(i8), Intent(In) :: nbx, ntx, ndx, nqp, nuv
+    Integer(i8), Intent(In) :: block_cubic_work, mesh_points
+    Logical, Intent(Out) :: gpu_owner, selection_changed, success
 
-    gpu_transfer_audit_enabled = .False.
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          gpu_transfer_audit_enabled = .False.
-       Case Default
-          gpu_transfer_audit_enabled = .True.
-       End Select
+    Character(Len=512) :: fingerprint
+    Character(Len=128) :: policy_reason
+    Character(Len=64) :: selection_basis
+    Integer(C_Int) :: requested_mode, effective_mode
+    Integer(ipr) :: force_owner, write_status
+    Integer(i8) :: score
+    Logical :: build_gpu, backend_known, backend_available, backend_selected
+    Logical :: policy_valid, checked, model_gpu_owner
+
+    gpu_owner = .False.
+    selection_changed = .False.
+    success = .False.
+    If(.Not. gpu_workload_plan_enforced .Or. .Not. gpu_workload_plan_pending) Return
+    Call gpu_workload_compute_telemetry_score(nbx, ntx, ndx, nqp, nuv, block_cubic_work, &
+         mesh_points, score, checked)
+    If(.Not. checked) Return
+    Call gpu_workload_read_force_owner(force_owner, checked)
+    If(.Not. checked) Return
+    Call gpu_runtime_policy_snapshot(requested_mode, effective_mode, policy_valid, &
+         build_gpu, backend_known, backend_available, backend_selected, policy_reason)
+    If(.Not. policy_valid) Return
+
+    model_gpu_owner = gpu_workload_frontier_selects_gpu(ntx, nuv, ndx)
+    gpu_owner = model_gpu_owner
+    selection_basis = 'deterministic_topology_frontier'
+    If(force_owner == HFBTHO_GPU_WORKLOAD_FORCE_CPU) Then
+       If(model_gpu_owner .And. build_gpu .And. &
+            requested_mode == HFBTHO_GPU_MODE_REQUIRED) Then
+          gpu_runtime_policy_valid = .False.
+          gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+          gpu_runtime_policy_reason = 'required_model_gpu_force_cpu_forbidden'
+          Return
+       End If
+       gpu_owner = .False.
+       selection_basis = 'validation_force_cpu'
+    Else If(force_owner == HFBTHO_GPU_WORKLOAD_FORCE_GPU) Then
+       gpu_owner = .True.
+       selection_basis = 'validation_force_gpu'
+    End If
+    If(.Not. build_gpu) Then
+       gpu_owner = .False.
+       selection_basis = 'cpu_build'
+    Else If(requested_mode == HFBTHO_GPU_MODE_OFF) Then
+       gpu_owner = .False.
+       selection_basis = 'runtime_mode_off'
+    End If
+    ! A stage-triggered AUTO transition is one-way for this process.  Apply it
+    ! after validation overrides so even force-owner=gpu cannot resurrect a
+    ! partially abandoned device fixed-point frontier at a later basis phase.
+    If(gpu_runtime_auto_cpu_fallback_committed) Then
+       gpu_owner = .False.
+       selection_basis = 'runtime_stage_auto_fallback'
     End If
 
-    gpu_transfer_audit_initialized = .True.
+    fingerprint = ''
+    Write(fingerprint, &
+         '(a,i0,10(a,i0))', Iostat=write_status) &
+         'wp', HFBTHO_GPU_WORKLOAD_MODEL_VERSION, ':nbx=', nbx, ':ntx=', ntx, &
+         ':ndx=', ndx, ':nqp=', nqp, ':nuv=', nuv, ':cubic=', block_cubic_work, &
+         ':mesh=', mesh_points, ':cpu_max_ntx=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NTX, &
+         ':cpu_max_nuv=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NUV, &
+         ':cpu_max_ndx=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NDX
+    If(write_status /= 0) Return
+
+    gpu_workload_candidate_nbx = nbx
+    gpu_workload_candidate_ntx = ntx
+    gpu_workload_candidate_ndx = ndx
+    gpu_workload_candidate_nqp = nqp
+    gpu_workload_candidate_nuv = nuv
+    gpu_workload_candidate_block_cubic_work = block_cubic_work
+    gpu_workload_candidate_mesh_points = mesh_points
+    gpu_workload_candidate_score = score
+    gpu_workload_candidate_force_owner = force_owner
+    gpu_workload_candidate_model_gpu_owner = model_gpu_owner
+    gpu_workload_candidate_gpu_owner = gpu_owner
+    gpu_workload_candidate_backend_fallback = gpu_runtime_auto_cpu_fallback_committed
+    gpu_workload_candidate_fingerprint = fingerprint
+    gpu_workload_candidate_selection_basis = selection_basis
+    gpu_workload_candidate_ready = .True.
+    ! These are authority fields, not candidate telemetry.  Keep them revoked
+    ! until gpu_workload_plan_commit_selection proves all preconditions.
+    gpu_workload_plan_selected = .False.
+    gpu_workload_plan_gpu_owner = .False.
+    gpu_workload_plan_pending = .True.
+    selection_changed = .True.
+    success = .True.
+  End Subroutine gpu_workload_plan_select
+  !=======================================================================
+  !> Commit the exact staged owner after its backend preconditions are proven.
+  !=======================================================================
+  Subroutine gpu_workload_plan_commit_selection(selection_changed, success)
+    Logical, Intent(Out) :: selection_changed, success
+
+    Character(Len=128) :: policy_reason
+    Integer(C_Int) :: requested_mode, effective_mode
+    Integer(i8) :: next_generation
+    Logical :: build_gpu, backend_known, backend_available, backend_selected
+    Logical :: policy_valid, checked
+
+    selection_changed = .False.
+    success = .False.
+    If(.Not. gpu_workload_plan_enforced .Or. .Not. gpu_workload_plan_pending) Return
+    If(.Not. gpu_workload_candidate_ready) Return
+    Call gpu_runtime_policy_snapshot(requested_mode, effective_mode, policy_valid, &
+         build_gpu, backend_known, backend_available, backend_selected, policy_reason)
+    If(.Not. policy_valid) Return
+    If(gpu_workload_candidate_gpu_owner) Then
+       If(.Not. build_gpu .Or. requested_mode == HFBTHO_GPU_MODE_OFF) Return
+       If(.Not. backend_known .Or. .Not. backend_available .Or. .Not. backend_selected) Return
+    End If
+    Call gpu_workload_checked_add_i8(gpu_workload_plan_generation, 1_i8, &
+         next_generation, checked)
+    If(.Not. checked) Return
+
+    gpu_workload_plan_generation = next_generation
+    gpu_workload_plan_nbx = gpu_workload_candidate_nbx
+    gpu_workload_plan_ntx = gpu_workload_candidate_ntx
+    gpu_workload_plan_ndx = gpu_workload_candidate_ndx
+    gpu_workload_plan_nqp = gpu_workload_candidate_nqp
+    gpu_workload_plan_nuv = gpu_workload_candidate_nuv
+    gpu_workload_plan_block_cubic_work = gpu_workload_candidate_block_cubic_work
+    gpu_workload_plan_mesh_points = gpu_workload_candidate_mesh_points
+    gpu_workload_plan_score = gpu_workload_candidate_score
+    gpu_workload_plan_force_owner = gpu_workload_candidate_force_owner
+    gpu_workload_plan_gpu_owner = gpu_workload_candidate_gpu_owner
+    gpu_workload_plan_backend_fallback = gpu_workload_candidate_backend_fallback
+    gpu_workload_plan_fingerprint = gpu_workload_candidate_fingerprint
+    gpu_workload_plan_selection_basis = gpu_workload_candidate_selection_basis
+    gpu_workload_plan_selected = .True.
+    gpu_workload_plan_pending = .False.
+    gpu_workload_candidate_ready = .False.
+    selection_changed = .True.
+    success = .True.
+  End Subroutine gpu_workload_plan_commit_selection
+  !=======================================================================
+  !> Commit an explicitly audited AUTO-mode CPU fallback after CUDA proof fails.
+  !=======================================================================
+  Subroutine gpu_workload_plan_commit_auto_cpu_fallback(selection_changed, success)
+    Logical, Intent(Out) :: selection_changed, success
+
+    Character(Len=128) :: policy_reason
+    Integer(C_Int) :: requested_mode, effective_mode
+    Logical :: build_gpu, backend_known, backend_available, backend_selected
+    Logical :: policy_valid
+
+    selection_changed = .False.
+    success = .False.
+    If(.Not. gpu_workload_candidate_ready .Or. .Not. gpu_workload_plan_pending) Return
+    If(.Not. gpu_workload_candidate_gpu_owner) Return
+    Call gpu_runtime_policy_snapshot(requested_mode, effective_mode, policy_valid, &
+         build_gpu, backend_known, backend_available, backend_selected, policy_reason)
+    If(.Not. policy_valid .Or. requested_mode /= HFBTHO_GPU_MODE_AUTO) Return
+    If(.Not. build_gpu .Or. .Not. backend_known .Or. backend_selected) Return
+    gpu_workload_candidate_gpu_owner = .False.
+    gpu_workload_candidate_backend_fallback = .True.
+    gpu_workload_candidate_selection_basis = 'cuda_backend_auto_fallback'
+    Call gpu_workload_plan_commit_selection(selection_changed, success)
+  End Subroutine gpu_workload_plan_commit_auto_cpu_fallback
+  !=======================================================================
+  !> Query the published nonlinear-frontier owner without changing it.
+  !=======================================================================
+  Logical Function gpu_workload_plan_gpu_is_selected()
+    gpu_workload_plan_gpu_is_selected = gpu_workload_plan_enforced .And. &
+         (.Not. gpu_workload_plan_pending) .And. gpu_workload_plan_selected .And. &
+         gpu_workload_plan_gpu_owner
+  End Function gpu_workload_plan_gpu_is_selected
+  !=======================================================================
+  !> True only for a deliberately published coherent CPU frontier.
+  !>
+  !> A failed AUTO-mode CUDA probe also publishes a CPU owner, but that is a
+  !> fallback rather than a planned owner and must remain distinguishable to
+  !> every heavyweight producer and to the runtime audit.
+  !=======================================================================
+  Logical Function gpu_workload_plan_cpu_is_selected()
+    gpu_workload_plan_cpu_is_selected = gpu_workload_plan_enforced .And. &
+         (.Not. gpu_workload_plan_pending) .And. gpu_workload_plan_selected .And. &
+         (.Not. gpu_workload_plan_gpu_owner) .And. &
+         (.Not. gpu_workload_plan_backend_fallback)
+  End Function gpu_workload_plan_cpu_is_selected
+  !=======================================================================
+  !> True only for the one-way, stage-triggered AUTO CPU frontier.
+  !>
+  !> This must remain separate from gpu_workload_plan_cpu_is_selected(): a
+  !> small topology was deliberately planned for CPU, whereas this owner was
+  !> selected only after an audited recoverable failure of an active GPU
+  !> frontier.
+  !=======================================================================
+  Logical Function gpu_workload_plan_runtime_cpu_is_selected()
+    gpu_workload_plan_runtime_cpu_is_selected = &
+         gpu_runtime_auto_cpu_fallback_committed .And. &
+         gpu_workload_plan_enforced .And. (.Not. gpu_workload_plan_pending) .And. &
+         gpu_workload_plan_selected .And. (.Not. gpu_workload_plan_gpu_owner) .And. &
+         gpu_workload_plan_backend_fallback
+  End Function gpu_workload_plan_runtime_cpu_is_selected
+  !=======================================================================
+  !> Read-only workload-plan state for validation and ownership reporting.
+  !=======================================================================
+  Subroutine gpu_workload_plan_snapshot(generation, score, gpu_owner, selected, &
+       pending, fingerprint, selection_basis)
+    Integer(i8), Intent(Out) :: generation, score
+    Logical, Intent(Out) :: gpu_owner, selected, pending
+    Character(Len=*), Intent(Out) :: fingerprint, selection_basis
+
+    generation = gpu_workload_plan_generation
+    score = gpu_workload_plan_score
+    gpu_owner = gpu_workload_plan_gpu_owner
+    selected = gpu_workload_plan_selected
+    pending = gpu_workload_plan_pending
+    fingerprint = gpu_workload_plan_fingerprint
+    selection_basis = gpu_workload_plan_selection_basis
+  End Subroutine gpu_workload_plan_snapshot
+  !=======================================================================
+  !> Emit the complete topology/model decision through the existing schema.
+  !=======================================================================
+  Subroutine gpu_workload_plan_audit_selection(backend_init_attempted)
+    Logical, Intent(In) :: backend_init_attempted
+
+    Character(Len=4096) :: reason
+    Character(Len=32) :: owner, status_name, force_name
+    Integer(ipr) :: write_status
+
+    If(.Not. gpu_workload_plan_selected .Or. gpu_workload_plan_pending) Return
+    If(gpu_workload_plan_force_owner == HFBTHO_GPU_WORKLOAD_FORCE_CPU) Then
+       force_name = 'cpu'
+    Else If(gpu_workload_plan_force_owner == HFBTHO_GPU_WORKLOAD_FORCE_GPU) Then
+       force_name = 'gpu'
+    Else
+       force_name = 'none'
+    End If
+    If(gpu_workload_plan_gpu_owner) Then
+       owner = 'gpu_nonlinear_frontier'
+       status_name = 'planned_gpu'
+    Else If(gpu_runtime_auto_cpu_fallback_committed .And. &
+         gpu_workload_plan_backend_fallback) Then
+       owner = 'cpu_nonlinear_frontier'
+       status_name = 'runtime_cpu'
+    Else If(gpu_workload_plan_backend_fallback) Then
+       owner = 'cpu_nonlinear_frontier'
+       status_name = 'fallback_cpu'
+    Else
+       owner = 'cpu_nonlinear_frontier'
+       status_name = 'planned_cpu'
+    End If
+    reason = ''
+    Write(reason, &
+         '(a,a,2(a,i0),a,a,11(a,i0),3(a,a))', Iostat=write_status) &
+         'model=', 'basis_topology_frontier', &
+         ';model_version=', HFBTHO_GPU_WORKLOAD_MODEL_VERSION, &
+         ';generation=', gpu_workload_plan_generation, &
+         ';fingerprint=', Trim(gpu_workload_plan_fingerprint), &
+         ';nbx=', gpu_workload_plan_nbx, ';ntx=', gpu_workload_plan_ntx, &
+         ';ndx=', gpu_workload_plan_ndx, ';nqp=', gpu_workload_plan_nqp, &
+         ';nuv=', gpu_workload_plan_nuv, &
+         ';block_cubic_work=', gpu_workload_plan_block_cubic_work, &
+         ';mesh_points=', gpu_workload_plan_mesh_points, &
+         ';telemetry_score=', gpu_workload_plan_score, &
+         ';cpu_max_ntx=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NTX, &
+         ';cpu_max_nuv=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NUV, &
+         ';cpu_max_ndx=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NDX, &
+         ';selection_basis=', Trim(gpu_workload_plan_selection_basis), &
+         ';force_override=', Trim(force_name), &
+         ';backend_init_attempted=', Trim(Merge('true ', 'false', backend_init_attempted))
+    If(write_status /= 0) reason = 'workload_audit_reason_format_failed'
+    Call gpu_runtime_audit_stage_event('workload_owner_selection', -1_ipr, 'both', &
+         gpu_workload_plan_generation, Trim(owner), 0_i8, Trim(status_name), &
+         gpu_workload_plan_backend_fallback .And. &
+         (.Not. gpu_runtime_auto_cpu_fallback_committed), Trim(reason), &
+         phase_name='basis_boundary')
+    Write(*,'(a,1x,4(a,a,1x),7(a,i0,1x),2(a,l1,1x))') '[HFBTHO_GPU_WORKLOAD]', &
+         'owner=', Trim(owner), 'status=', Trim(status_name), &
+         'fingerprint=', Trim(gpu_workload_plan_fingerprint), &
+         'selection_basis=', Trim(gpu_workload_plan_selection_basis), &
+         'generation=', gpu_workload_plan_generation, 'telemetry_score=', gpu_workload_plan_score, &
+         'cpu_max_ntx=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NTX, &
+         'cpu_max_nuv=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NUV, &
+         'cpu_max_ndx=', HFBTHO_GPU_WORKLOAD_CPU_MAX_NDX, &
+         'block_cubic_work=', gpu_workload_plan_block_cubic_work, &
+         'mesh_points=', gpu_workload_plan_mesh_points, &
+         'backend_init_attempted=', backend_init_attempted, &
+         'backend_fallback=', gpu_workload_plan_backend_fallback
+    Call Flush(6)
+  End Subroutine gpu_workload_plan_audit_selection
+  !=======================================================================
+  !> Return the stable external name for one GPU runtime mode
+  !=======================================================================
+  Pure Function gpu_runtime_mode_name(mode) Result(name)
+    Integer(C_Int), Intent(In) :: mode
+    Character(Len=8) :: name
+
+    Select Case(mode)
+    Case(HFBTHO_GPU_MODE_OFF)
+       name = 'off'
+    Case(HFBTHO_GPU_MODE_AUTO)
+       name = 'auto'
+    Case(HFBTHO_GPU_MODE_REQUIRED)
+       name = 'required'
+    Case Default
+       name = 'invalid'
+    End Select
+  End Function gpu_runtime_mode_name
+  !=======================================================================
+  !> Parse an exact GPU runtime mode token
+  !=======================================================================
+  Pure Subroutine parse_gpu_runtime_mode(raw_value, mode, valid)
+    Character(Len=*), Intent(In) :: raw_value
+    Integer(C_Int), Intent(Out) :: mode
+    Logical, Intent(Out) :: valid
+
+    Character(Len=Len(raw_value)) :: normalized
+
+    normalized = AdjustL(logical_env_ascii_lower(raw_value))
+    valid = .True.
+    Select Case(Trim(normalized))
+    Case('off')
+       mode = HFBTHO_GPU_MODE_OFF
+    Case('auto')
+       mode = HFBTHO_GPU_MODE_AUTO
+    Case('required')
+       mode = HFBTHO_GPU_MODE_REQUIRED
+    Case Default
+       mode = HFBTHO_GPU_MODE_OFF
+       valid = .False.
+    End Select
+  End Subroutine parse_gpu_runtime_mode
+  !=======================================================================
+  !> JSON-escape one bounded audit field
+  !=======================================================================
+  Pure Function gpu_runtime_json_escape(raw_value) Result(escaped)
+    Character(Len=*), Intent(In) :: raw_value
+    Character(Len=4096) :: escaped
+
+    Character(Len=6) :: token
+    Character(Len=16), Parameter :: hex_digits = '0123456789abcdef'
+    Integer(ipr) :: code, i, out_length, token_length
+
+    escaped = ''
+    out_length = 0
+    Do i = 1, Len_Trim(raw_value)
+       code = IaChar(raw_value(i:i))
+       token = ''
+       Select Case(code)
+       Case(34)
+          token(1:2) = AChar(92)//AChar(34)
+          token_length = 2
+       Case(92)
+          token(1:2) = AChar(92)//AChar(92)
+          token_length = 2
+       Case(8)
+          token(1:2) = AChar(92)//'b'
+          token_length = 2
+       Case(9)
+          token(1:2) = AChar(92)//'t'
+          token_length = 2
+       Case(10)
+          token(1:2) = AChar(92)//'n'
+          token_length = 2
+       Case(12)
+          token(1:2) = AChar(92)//'f'
+          token_length = 2
+       Case(13)
+          token(1:2) = AChar(92)//'r'
+          token_length = 2
+       Case(0:7,11,14:31)
+          token(1:4) = AChar(92)//'u00'
+          token(5:5) = hex_digits(code / 16 + 1:code / 16 + 1)
+          token(6:6) = hex_digits(Mod(code, 16) + 1:Mod(code, 16) + 1)
+          token_length = 6
+       Case Default
+          token(1:1) = raw_value(i:i)
+          token_length = 1
+       End Select
+       If(out_length + token_length > Len(escaped)) Exit
+       escaped(out_length + 1:out_length + token_length) = token(1:token_length)
+       out_length = out_length + token_length
+    End Do
+  End Function gpu_runtime_json_escape
+  !=======================================================================
+  !> Return a compact local timestamp for structured audit records
+  !=======================================================================
+  Function gpu_runtime_audit_timestamp() Result(timestamp)
+    Character(Len=32) :: timestamp
+
+    Character(Len=8) :: date_value
+    Character(Len=10) :: time_value
+    Character(Len=5) :: zone_value
+
+    Call Date_And_Time(Date=date_value, Time=time_value, Zone=zone_value)
+    timestamp = date_value(1:4)//'-'//date_value(5:6)//'-'//date_value(7:8)//'T'// &
+         time_value(1:2)//':'//time_value(3:4)//':'//time_value(5:10)//zone_value
+  End Function gpu_runtime_audit_timestamp
+  !=======================================================================
+  !> Open the optional single-run JSONL audit destination
+  !=======================================================================
+  Subroutine init_gpu_runtime_audit()
+    Character(Len=1024) :: env_value
+    Integer(ipr) :: env_length, env_status, open_status
+    Logical :: audit_requested, required_failure
+
+    required_failure = .False.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_runtime_audit_lock)
+#endif
+    If(.Not. gpu_runtime_audit_initialized) Then
+       gpu_runtime_audit_initialized = .True.
+       gpu_runtime_audit_enabled = .False.
+       gpu_runtime_audit_path = ''
+       gpu_runtime_audit_sequence = 0_i8
+#ifdef HFBTHO_GPU_AUDIT_TEST_FAULTS
+       gpu_runtime_audit_write_failure_inject = .False.
+       Call load_rkak_golden_logical_env('HFBTHO_GPU_AUDIT_WRITE_FAILURE_INJECT', &
+            gpu_runtime_audit_write_failure_inject)
+#endif
+       env_value = ''
+       env_length = 0
+       env_status = 0
+       audit_requested = .False.
+       Call Get_Environment_Variable('HFBTHO_GPU_AUDIT_FILE', env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 1) Then
+          ! Compatibility alias.  The canonical variable always wins when it
+          ! is present, including when explicitly empty to disable auditing.
+          env_value = ''
+          env_length = 0
+          env_status = 0
+          Call Get_Environment_Variable('HFBTHO_GPU_AUDIT_JSONL', env_value, &
+               Length=env_length, Status=env_status)
+       End If
+       audit_requested = env_status /= 1 .And. .Not. (env_status == 0 .And. env_length <= 0)
+       If(audit_requested) Then
+          If(env_status /= 0 .Or. env_length > Len(env_value)) Then
+             Write(*,'(a,1x,a,i0)') &
+                  '[HFBTHO_GPU_POLICY_ERROR] stage=audit_path reason=invalid_or_truncated', &
+                  'length=', env_length
+             Call Flush(6)
+             required_failure = gpu_runtime_policy_config_valid .And. &
+                  gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED
+             If(required_failure) Then
+                gpu_runtime_policy_valid = .False.
+                gpu_runtime_policy_reason = 'audit_path_invalid'
+             End If
+          Else
+             gpu_runtime_audit_path = env_value(1:env_length)
+             ! One pathname belongs to one process/run.  STATUS='new' makes
+             ! accidental process reuse fail atomically instead of restarting
+             ! the JSON sequence in an existing stream.
+             Open(Newunit=gpu_runtime_audit_unit, File=Trim(gpu_runtime_audit_path), &
+                  Status='new', Action='write', Iostat=open_status)
+             If(open_status /= 0) Then
+                Write(*,'(a,1x,a,i0)') &
+                     '[HFBTHO_GPU_POLICY_ERROR] stage=audit_open reason=open_failed', &
+                     'iostat=', open_status
+                Call Flush(6)
+                gpu_runtime_audit_unit = -1_ipr
+                required_failure = gpu_runtime_policy_config_valid .And. &
+                     gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED
+                If(required_failure) Then
+                   gpu_runtime_policy_valid = .False.
+                   gpu_runtime_policy_reason = 'audit_open_failed'
+                End If
+             Else
+                gpu_runtime_audit_enabled = .True.
+             End If
+          End If
+       End If
+    End If
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_runtime_audit_lock)
+#endif
+    If(required_failure) Error Stop 'HFBTHO required GPU audit initialization failed'
+  End Subroutine init_gpu_runtime_audit
+  !=======================================================================
+  !> Append one structured GPU stage/ownership/provenance event
+  !=======================================================================
+  Subroutine gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+       owner, nbytes, status_name, fallback, reason, phase_name, direction_name, lineage, &
+       trajectory_phase)
+    Character(Len=*), Intent(In) :: stage, species, owner, status_name, reason
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation, nbytes
+    Logical, Intent(In) :: fallback
+    Character(Len=*), Intent(In), Optional :: phase_name, direction_name, trajectory_phase
+    Integer(i8), Intent(In), Optional :: lineage
+
+    Character(Len=32768) :: line
+    Character(Len=4096) :: stage_json, phase_json, trajectory_phase_json, species_json, owner_json
+    Character(Len=4096) :: direction_json, status_json, reason_json, fallback_reason_json
+    Character(Len=4128) :: trajectory_phase_field
+    Character(Len=64) :: lineage_json
+    Character(Len=32) :: timestamp
+    Character(Len=8) :: requested_name, effective_name
+    Integer(ipr) :: write_status, flush_status, close_status
+    Logical :: required_failure
+
+    Call init_gpu_runtime_policy()
+    Call init_gpu_runtime_audit()
+    required_failure = .False.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_runtime_audit_lock)
+#endif
+    If(gpu_runtime_audit_enabled .And. gpu_runtime_audit_unit /= -1_ipr) Then
+       gpu_runtime_audit_sequence = gpu_runtime_audit_sequence + 1_i8
+       stage_json = gpu_runtime_json_escape(stage)
+       If(Present(phase_name)) Then
+          phase_json = gpu_runtime_json_escape(phase_name)
+       Else
+          phase_json = stage_json
+       End If
+       trajectory_phase_json = ''
+       trajectory_phase_field = ''
+       If(Present(trajectory_phase)) Then
+          If(Len_Trim(trajectory_phase) > 0) Then
+             trajectory_phase_json = gpu_runtime_json_escape(trajectory_phase)
+             trajectory_phase_field = ',"trajectory_phase":"'// &
+                  Trim(trajectory_phase_json)//'"'
+          End If
+       End If
+       species_json = gpu_runtime_json_escape(species)
+       owner_json = gpu_runtime_json_escape(owner)
+       If(Present(direction_name)) Then
+          direction_json = gpu_runtime_json_escape(direction_name)
+       Else
+          direction_json = ''
+       End If
+       status_json = gpu_runtime_json_escape(status_name)
+       reason_json = gpu_runtime_json_escape(reason)
+       If(fallback) Then
+          fallback_reason_json = reason_json
+       Else
+          fallback_reason_json = ''
+       End If
+       lineage_json = ''
+       If(Present(lineage)) Write(lineage_json,'(a,i0)') ',"lineage":', lineage
+       timestamp = gpu_runtime_audit_timestamp()
+       requested_name = gpu_runtime_mode_name(gpu_runtime_requested_mode)
+       effective_name = gpu_runtime_mode_name(gpu_runtime_effective_mode)
+       Write(line,'(a,i0,a,i0,a,i0,a,i0,a,i0,a)') &
+            '{"schema":"hfbtho.gpu.audit.v1","sequence":', gpu_runtime_audit_sequence, &
+            ',"timestamp":"'//Trim(timestamp)//'","event":"'//Trim(stage_json)// &
+            '","stage":"'//Trim(stage_json)//'","phase":"'//Trim(phase_json)//'"'// &
+            Trim(trajectory_phase_field)//',"iteration":', iteration, &
+            ',"species":"'//Trim(species_json)//'","generation":', generation, &
+            Trim(lineage_json)//',"owner":"'//Trim(owner_json)//'","direction":"'//Trim(direction_json)// &
+            '","bytes":', nbytes, ',"transferred_bytes":', nbytes, &
+            ',"status":"'//Trim(status_json)//'","fallback":'// &
+            Merge('true ', 'false', fallback)//',"reason":"'//Trim(reason_json)// &
+            '","fallback_reason":"'//Trim(fallback_reason_json)// &
+            '","requested_mode":"'//Trim(requested_name)//'","effective_mode":"'// &
+            Trim(effective_name)//'","build_gpu":'// &
+            Merge('true ', 'false', hfbtho_gpu_build_enabled)//',"policy_valid":'// &
+            Merge('true ', 'false', gpu_runtime_policy_valid)//',"backend_known":'// &
+            Merge('true ', 'false', gpu_runtime_backend_known)//',"backend_available":'// &
+            Merge('true ', 'false', gpu_runtime_backend_available)//',"backend_selected":'// &
+            Merge('true ', 'false', gpu_runtime_backend_selected)//'}'
+#ifdef HFBTHO_GPU_AUDIT_TEST_FAULTS
+       If(gpu_runtime_audit_write_failure_inject) Then
+          write_status = 1
+       Else
+          Write(gpu_runtime_audit_unit,'(a)',Iostat=write_status) Trim(line)
+       End If
+#else
+       Write(gpu_runtime_audit_unit,'(a)',Iostat=write_status) Trim(line)
+#endif
+       flush_status = 0
+       If(write_status == 0) Flush(gpu_runtime_audit_unit, Iostat=flush_status)
+       If(write_status /= 0 .Or. flush_status /= 0) Then
+          If(write_status == 0) write_status = flush_status
+          Write(*,'(a,1x,a,i0)') &
+               '[HFBTHO_GPU_POLICY_ERROR] stage=audit_write reason=write_failed', &
+               'iostat=', write_status
+          Call Flush(6)
+          Close(gpu_runtime_audit_unit, Iostat=close_status)
+          gpu_runtime_audit_unit = -1_ipr
+          gpu_runtime_audit_enabled = .False.
+          required_failure = gpu_runtime_policy_config_valid .And. &
+               gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED
+          If(required_failure) Then
+             gpu_runtime_policy_valid = .False.
+             gpu_runtime_policy_reason = 'audit_write_failed'
+          End If
+       End If
+    End If
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_runtime_audit_lock)
+#endif
+    If(required_failure) Error Stop 'HFBTHO required GPU audit write failed'
+  End Subroutine gpu_runtime_audit_stage_event
+  !=======================================================================
+  !> Compatibility wrapper for policy-level events without stage metadata
+  !=======================================================================
+  Subroutine gpu_runtime_audit_event(event_name, status_name, reason)
+    Character(Len=*), Intent(In) :: event_name, status_name, reason
+
+    Call gpu_runtime_audit_stage_event(event_name, -1_ipr, '', -1_i8, '', 0_i8, &
+         status_name, .False., reason)
+  End Subroutine gpu_runtime_audit_event
+  !=======================================================================
+  !> Close the optional JSONL stream (primarily for embedding/tests)
+  !=======================================================================
+  Subroutine gpu_runtime_audit_close()
+    Integer(ipr) :: close_status, flush_status
+    Logical :: required_failure
+
+    required_failure = .False.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_runtime_audit_lock)
+#endif
+    If(gpu_runtime_audit_enabled .And. gpu_runtime_audit_unit /= -1_ipr) Then
+       Flush(gpu_runtime_audit_unit, Iostat=flush_status)
+       Close(gpu_runtime_audit_unit, Iostat=close_status)
+       If(flush_status /= 0 .Or. close_status /= 0) Then
+          If(flush_status == 0) flush_status = close_status
+          Write(*,'(a,1x,a,i0)') &
+               '[HFBTHO_GPU_POLICY_ERROR] stage=audit_close reason=close_failed', &
+               'iostat=', flush_status
+          Call Flush(6)
+          required_failure = gpu_runtime_policy_config_valid .And. &
+               gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED
+          If(required_failure) Then
+             gpu_runtime_policy_valid = .False.
+             gpu_runtime_policy_reason = 'audit_close_failed'
+          End If
+       End If
+    End If
+    gpu_runtime_audit_unit = -1_ipr
+    gpu_runtime_audit_enabled = .False.
+    gpu_runtime_audit_initialized = .True.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_runtime_audit_lock)
+#endif
+    If(required_failure) Error Stop 'HFBTHO required GPU audit close failed'
+  End Subroutine gpu_runtime_audit_close
+  !=======================================================================
+  !> Initialize the authoritative requested/effective GPU runtime policy
+  !=======================================================================
+  Subroutine init_gpu_runtime_policy()
+    Character(Len=64) :: env_value
+    Character(Len=16) :: policy_status
+    Integer(ipr) :: env_length, env_status
+    Logical :: parsed_valid, emit_policy_event
+
+    emit_policy_event = .False.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_runtime_policy_init_lock)
+#endif
+    If(.Not. gpu_runtime_policy_initialized) Then
+
+    gpu_runtime_requested_mode = HFBTHO_GPU_MODE_AUTO
+    gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+    gpu_runtime_policy_config_valid = .True.
+    gpu_runtime_policy_valid = .True.
+    gpu_runtime_policy_reason = 'default_auto'
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GPU_MODE', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0 .And. env_length <= Len(env_value)) Then
+       Call parse_gpu_runtime_mode(env_value(1:env_length), gpu_runtime_requested_mode, parsed_valid)
+       gpu_runtime_policy_config_valid = parsed_valid
+       If(parsed_valid) Then
+          gpu_runtime_policy_reason = 'environment'
+       Else
+          gpu_runtime_policy_reason = 'invalid_mode'
+       End If
+    Else If(env_status == 1) Then
+       Continue
+    Else If(env_status == 0 .And. env_length == 0) Then
+       gpu_runtime_requested_mode = HFBTHO_GPU_MODE_OFF
+       gpu_runtime_policy_config_valid = .False.
+       gpu_runtime_policy_reason = 'empty_mode'
+    Else
+       gpu_runtime_requested_mode = HFBTHO_GPU_MODE_OFF
+       gpu_runtime_policy_config_valid = .False.
+       gpu_runtime_policy_reason = 'truncated_mode'
+    End If
+
+    gpu_runtime_policy_valid = gpu_runtime_policy_config_valid
+    If(gpu_runtime_policy_config_valid) Then
+       If(hfbtho_gpu_build_enabled) Then
+          gpu_runtime_effective_mode = gpu_runtime_requested_mode
+       Else
+          gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+          If(gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED) Then
+             gpu_runtime_policy_valid = .False.
+             gpu_runtime_policy_reason = 'required_unavailable_cpu_build'
+          Else If(gpu_runtime_requested_mode == HFBTHO_GPU_MODE_AUTO) Then
+             gpu_runtime_policy_reason = 'cpu_build_clamp'
+          Else
+             gpu_runtime_policy_reason = 'cpu_build_off'
+          End If
+       End If
+    Else
+       gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+    End If
+
+    gpu_runtime_policy_initialized = .True.
+    If(gpu_runtime_policy_valid) Then
+       policy_status = 'active'
+    Else
+       policy_status = 'invalid'
+    End If
+       emit_policy_event = .True.
+    End If
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_runtime_policy_init_lock)
+#endif
+    If(emit_policy_event) Call gpu_runtime_audit_event('runtime_policy', &
+         Trim(policy_status), Trim(gpu_runtime_policy_reason))
+  End Subroutine init_gpu_runtime_policy
+  !=======================================================================
+  !> Record the result of the later CUDA backend probe/selection
+  !=======================================================================
+  Subroutine gpu_runtime_policy_record_backend(available, selected, reason)
+    Logical, Intent(In) :: available, selected
+    Character(Len=*), Intent(In) :: reason
+
+    Character(Len=16) :: backend_status
+    Logical :: backend_fallback
+
+    Call init_gpu_runtime_policy()
+    ! A runtime AUTO transition is process-lifetime authority.  No later
+    ! backend probe or basis reconstruction may re-enable the abandoned CUDA
+    ! frontier.  Keep this guard before any assignment from caller arguments.
+    If(gpu_runtime_auto_cpu_fallback_committed) Then
+       gpu_runtime_backend_known = .True.
+       gpu_runtime_backend_available = .False.
+       gpu_runtime_backend_selected = .False.
+       gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+       gpu_runtime_policy_valid = gpu_runtime_policy_config_valid
+       gpu_runtime_policy_reason = 'runtime_stage_auto_cpu_fallback'
+       Return
+    End If
+    gpu_runtime_backend_known = .True.
+    gpu_runtime_backend_available = available
+    gpu_runtime_backend_selected = selected
+    gpu_runtime_policy_valid = gpu_runtime_policy_config_valid
+
+    If(.Not. gpu_runtime_policy_config_valid) Then
+       gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+    Else If(selected .And. (.Not. available)) Then
+       gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+       gpu_runtime_policy_valid = .False.
+       gpu_runtime_policy_reason = 'backend_selected_without_availability'
+    Else If(.Not. hfbtho_gpu_build_enabled) Then
+       gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+       If(selected) Then
+          gpu_runtime_policy_valid = .False.
+          gpu_runtime_policy_reason = 'backend_selected_in_cpu_build'
+       Else If(gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED) Then
+          gpu_runtime_policy_valid = .False.
+          gpu_runtime_policy_reason = 'required_unavailable_cpu_build'
+       Else
+          gpu_runtime_policy_reason = reason
+       End If
+    Else If(gpu_runtime_requested_mode == HFBTHO_GPU_MODE_OFF) Then
+       gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+       If(selected) Then
+          gpu_runtime_policy_valid = .False.
+          gpu_runtime_policy_reason = 'backend_selected_while_off'
+       Else
+          gpu_runtime_policy_reason = reason
+       End If
+    Else If(available .And. selected) Then
+       gpu_runtime_effective_mode = gpu_runtime_requested_mode
+       gpu_runtime_policy_reason = reason
+    Else
+       gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+       gpu_runtime_policy_reason = reason
+       If(gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED) Then
+          gpu_runtime_policy_valid = .False.
+       End If
+    End If
+
+    backend_fallback = gpu_runtime_policy_config_valid .And. hfbtho_gpu_build_enabled .And. &
+         (gpu_runtime_requested_mode == HFBTHO_GPU_MODE_AUTO) .And. (.Not. selected)
+    If(.Not. gpu_runtime_policy_valid) Then
+       backend_status = 'invalid'
+    Else If(selected) Then
+       backend_status = 'selected'
+    Else If(backend_fallback) Then
+       backend_status = 'fallback'
+    Else
+       backend_status = 'disabled'
+    End If
+    Call gpu_runtime_audit_stage_event('backend_selection', -1_ipr, '', -1_i8, &
+         'runtime_policy', 0_i8, Trim(backend_status), backend_fallback, &
+         Trim(gpu_runtime_policy_reason))
+    Write(*,'(a,1x,3(a,a,1x),4(a,l1,1x),a,a)') '[HFBTHO_GPU_POLICY]', &
+         'requested=', Trim(gpu_runtime_mode_name(gpu_runtime_requested_mode)), &
+         'effective=', Trim(gpu_runtime_mode_name(gpu_runtime_effective_mode)), &
+         'status=', Trim(backend_status), 'valid=', gpu_runtime_policy_valid, &
+         'backend_available=', gpu_runtime_backend_available, &
+         'backend_selected=', gpu_runtime_backend_selected, 'fallback=', backend_fallback, &
+         'reason=', Trim(gpu_runtime_policy_reason)
+    Call Flush(6)
+  End Subroutine gpu_runtime_policy_record_backend
+  !=======================================================================
+  !> Publish a topology-planned CPU nonlinear frontier without a fallback.
+  !>
+  !> In particular, REQUIRED means that a selected GPU frontier may not
+  !> fall back.  It does not override the deterministic owner for a workload
+  !> which was deliberately assigned to the coherent CPU frontier before
+  !> CUDA initialization.
+  !=======================================================================
+  Subroutine gpu_runtime_policy_record_planned_cpu(reason)
+    Character(Len=*), Intent(In) :: reason
+
+    Call init_gpu_runtime_policy()
+    ! Do not relabel a recoverable runtime transition as a topology-planned
+    ! CPU owner when a later basis phase is constructed.
+    If(gpu_runtime_auto_cpu_fallback_committed) Return
+    gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+    ! AVAILABLE remains the process-context fact after an earlier successful
+    ! initialization; SELECTED always describes the current workload owner.
+    gpu_runtime_backend_selected = .False.
+    If(gpu_runtime_policy_config_valid .And. &
+         (hfbtho_gpu_build_enabled .Or. &
+          gpu_runtime_requested_mode /= HFBTHO_GPU_MODE_REQUIRED)) Then
+       gpu_runtime_policy_valid = .True.
+       gpu_runtime_policy_reason = reason
+    End If
+    Call gpu_runtime_audit_stage_event('backend_selection', -1_ipr, 'both', &
+         gpu_workload_plan_generation, 'cpu_nonlinear_frontier', 0_i8, &
+         'not_attempted', .False., Trim(reason), phase_name='workload_plan')
+  End Subroutine gpu_runtime_policy_record_planned_cpu
+  !=======================================================================
+  !> Snapshot the parsed policy without exposing mutable module state
+  !=======================================================================
+  Subroutine gpu_runtime_policy_snapshot(requested_mode, effective_mode, valid, &
+       build_gpu, backend_known, backend_available, backend_selected, reason)
+    Integer(C_Int), Intent(Out) :: requested_mode, effective_mode
+    Logical, Intent(Out) :: valid, build_gpu, backend_known, backend_available, backend_selected
+    Character(Len=*), Intent(Out) :: reason
+
+    Call init_gpu_runtime_policy()
+    requested_mode = gpu_runtime_requested_mode
+    effective_mode = gpu_runtime_effective_mode
+    valid = gpu_runtime_policy_valid
+    build_gpu = hfbtho_gpu_build_enabled
+    backend_known = gpu_runtime_backend_known
+    backend_available = gpu_runtime_backend_available
+    backend_selected = gpu_runtime_backend_selected
+    reason = gpu_runtime_policy_reason
+  End Subroutine gpu_runtime_policy_snapshot
+  !=======================================================================
+  !> True when policy requests a CUDA owner, before backend proof/selection.
+  !>
+  !> This predicate is for the narrow lazy-initialization decision only.  It
+  !> must never be used to authorize kernels, transfers, or resident consumers.
+  !=======================================================================
+  Logical Function gpu_runtime_policy_requests_gpu()
+    Call init_gpu_runtime_policy()
+    gpu_runtime_policy_requests_gpu = gpu_runtime_policy_config_valid .And. &
+         hfbtho_gpu_build_enabled .And. &
+         (gpu_runtime_requested_mode /= HFBTHO_GPU_MODE_OFF) .And. &
+         (.Not. gpu_runtime_auto_cpu_fallback_committed) .And. &
+         (.Not. gpu_runtime_backend_context_quarantined)
+  End Function gpu_runtime_policy_requests_gpu
+  !=======================================================================
+  !> True only after this process has proved a reusable CUDA context.
+  !=======================================================================
+  Logical Function gpu_runtime_policy_has_backend_context()
+    Call init_gpu_runtime_policy()
+    gpu_runtime_policy_has_backend_context = gpu_runtime_backend_known .And. &
+         gpu_runtime_backend_available .And. &
+         (.Not. gpu_runtime_backend_context_quarantined)
+  End Function gpu_runtime_policy_has_backend_context
+  !=======================================================================
+  !> True only when the compiled/runtime policy currently permits GPU work
+  !=======================================================================
+  Logical Function gpu_runtime_policy_allows_gpu()
+    Call init_gpu_runtime_policy()
+    gpu_runtime_policy_allows_gpu = gpu_runtime_policy_valid .And. &
+         hfbtho_gpu_build_enabled .And. &
+         (gpu_runtime_effective_mode /= HFBTHO_GPU_MODE_OFF) .And. &
+         gpu_runtime_backend_known .And. gpu_runtime_backend_available .And. &
+         gpu_runtime_backend_selected .And. &
+         (.Not. gpu_runtime_auto_cpu_fallback_committed) .And. &
+         (.Not. gpu_runtime_backend_context_quarantined) .And. &
+         gpu_workload_plan_enforced .And. (.Not. gpu_workload_plan_pending) .And. &
+         gpu_workload_plan_selected .And. gpu_workload_plan_gpu_owner
+  End Function gpu_runtime_policy_allows_gpu
+  !=======================================================================
+  !> True when fallback is forbidden by the requested runtime policy
+  !=======================================================================
+  Logical Function gpu_runtime_policy_requires_gpu()
+    Call init_gpu_runtime_policy()
+    gpu_runtime_policy_requires_gpu = gpu_runtime_policy_config_valid .And. &
+         (gpu_runtime_requested_mode == HFBTHO_GPU_MODE_REQUIRED)
+    If(gpu_workload_plan_cpu_is_selected()) &
+         gpu_runtime_policy_requires_gpu = .False.
+  End Function gpu_runtime_policy_requires_gpu
+  !=======================================================================
+  !> Return overall configuration/backend policy validity
+  !=======================================================================
+  Logical Function gpu_runtime_policy_is_valid()
+    Call init_gpu_runtime_policy()
+    gpu_runtime_policy_is_valid = gpu_runtime_policy_valid
+  End Function gpu_runtime_policy_is_valid
+  !=======================================================================
+  !> Report a heavyweight-stage fallback and decide whether it is legal.
+  !>
+  !> A required-mode run may never substitute a CPU owner for a promoted GPU
+  !> stage.  No mode may continue when the complete host state needed by the
+  !> fallback is unavailable.  Keeping that decision here gives every bridge
+  !> the same fail-closed rule and the same structured audit record.
+  !=======================================================================
+  Subroutine gpu_runtime_policy_report_stage_fallback(stage, iteration, species, &
+       generation, owner, nbytes, host_state_valid, reason, must_stop, phase_name, lineage, &
+       trajectory_phase)
+    Character(Len=*), Intent(In) :: stage, species, owner, reason
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation, nbytes
+    Logical, Intent(In) :: host_state_valid
+    Logical, Intent(Out) :: must_stop
+    Character(Len=*), Intent(In), Optional :: phase_name, trajectory_phase
+    Integer(i8), Intent(In), Optional :: lineage
+
+    Character(Len=16) :: status_name
+
+    Call init_gpu_runtime_policy()
+    must_stop = (.Not. host_state_valid) .Or. gpu_runtime_policy_requires_gpu()
+    If(must_stop) Then
+       status_name = 'error'
+    Else
+       status_name = 'fallback'
+    End If
+    If(Present(phase_name) .And. Present(lineage) .And. Present(trajectory_phase)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason, &
+            phase_name=phase_name, lineage=lineage, trajectory_phase=trajectory_phase)
+    Else If(Present(phase_name) .And. Present(trajectory_phase)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason, &
+            phase_name=phase_name, trajectory_phase=trajectory_phase)
+    Else If(Present(lineage) .And. Present(trajectory_phase)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason, &
+            lineage=lineage, trajectory_phase=trajectory_phase)
+    Else If(Present(trajectory_phase)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason, &
+            trajectory_phase=trajectory_phase)
+    Else If(Present(phase_name) .And. Present(lineage)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason, &
+            phase_name=phase_name, lineage=lineage)
+    Else If(Present(phase_name)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason, phase_name=phase_name)
+    Else If(Present(lineage)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason, lineage=lineage)
+    Else
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, Trim(status_name), .Not. must_stop, reason)
+    End If
+    Write(*,'(a,1x,5(a,a,1x),a,i0,1x,a,l1,1x,a,l1)') &
+         '[HFBTHO_GPU_STAGE_FALLBACK]', 'stage=', Trim(stage), &
+         'species=', Trim(species), 'owner=', Trim(owner), &
+         'status=', Trim(status_name), 'reason=', Trim(reason), &
+         'iteration=', iteration, 'host_state_valid=', host_state_valid, &
+         'must_stop=', must_stop
+    Call Flush(6)
+  End Subroutine gpu_runtime_policy_report_stage_fallback
+  !=======================================================================
+  !> Commit a one-way AUTO-mode transition to the coherent CPU frontier.
+  !>
+  !> The caller must invoke gpu_runtime_policy_report_stage_fallback first and
+  !> may call this routine only at a boundary which proves the complete host
+  !> fixed-point state remains valid.  REQUIRED and planned-CPU semantics are
+  !> intentionally unchanged.  The two non-fallback transition events share
+  !> the newly published workload generation.
+  !=======================================================================
+  Subroutine gpu_runtime_policy_commit_auto_cpu_frontier(stage, iteration, reason, success)
+    Character(Len=*), Intent(In) :: stage, reason
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Intent(Out) :: success
+
+    Integer(i8) :: next_generation
+    Logical :: checked
+
+    Call init_gpu_runtime_policy()
+    success = .False.
+    If(gpu_runtime_auto_cpu_fallback_committed) Then
+       success = gpu_workload_plan_runtime_cpu_is_selected()
+       Return
+    End If
+    If(.Not. gpu_runtime_policy_config_valid .Or. .Not. gpu_runtime_policy_valid) Return
+    If(gpu_runtime_requested_mode /= HFBTHO_GPU_MODE_AUTO) Return
+    If(.Not. hfbtho_gpu_build_enabled) Return
+    If(.Not. gpu_workload_plan_enforced .Or. gpu_workload_plan_pending) Return
+    If(.Not. gpu_workload_plan_selected .Or. .Not. gpu_workload_plan_gpu_owner) Return
+    If(.Not. gpu_runtime_backend_known .Or. .Not. gpu_runtime_backend_selected) Return
+    Call gpu_workload_checked_add_i8(gpu_workload_plan_generation, 1_i8, &
+         next_generation, checked)
+    If(.Not. checked) Return
+
+    ! Publish the complete authority change before either transition event so
+    ! both JSONL records expose the same post-transition policy snapshot.
+    gpu_workload_plan_generation = next_generation
+    gpu_workload_plan_gpu_owner = .False.
+    gpu_workload_plan_backend_fallback = .True.
+    gpu_workload_plan_selection_basis = 'runtime_stage_auto_fallback'
+    gpu_workload_plan_selected = .True.
+    gpu_workload_plan_pending = .False.
+    gpu_workload_candidate_ready = .False.
+    gpu_workload_candidate_gpu_owner = .False.
+    gpu_workload_candidate_backend_fallback = .True.
+    gpu_runtime_auto_cpu_fallback_committed = .True.
+    gpu_runtime_effective_mode = HFBTHO_GPU_MODE_OFF
+    gpu_runtime_backend_known = .True.
+    gpu_runtime_backend_available = .False.
+    gpu_runtime_backend_selected = .False.
+    gpu_runtime_policy_valid = .True.
+    gpu_runtime_policy_reason = 'runtime_stage_auto_cpu_fallback'
+
+    Call gpu_runtime_audit_stage_event('backend_selection', iteration, 'both', &
+         gpu_workload_plan_generation, 'cpu_nonlinear_frontier', 0_i8, &
+         'runtime_fallback', .False., 'runtime_stage_auto_cpu_fallback', &
+         phase_name='runtime_fallback')
+    Call gpu_runtime_audit_stage_event('workload_owner_selection', iteration, 'both', &
+         gpu_workload_plan_generation, 'cpu_nonlinear_frontier', 0_i8, &
+         'runtime_cpu', .False., 'runtime_stage_auto_cpu_fallback', &
+         phase_name='runtime_fallback')
+    Write(*,'(a,1x,4(a,a,1x),2(a,i0,1x))') '[HFBTHO_GPU_RUNTIME_TRANSITION]', &
+         'stage=', Trim(stage), 'reason=', Trim(reason), &
+         'owner=', 'cpu_nonlinear_frontier', 'status=', 'runtime_cpu', &
+         'iteration=', iteration, 'generation=', gpu_workload_plan_generation
+    Call Flush(6)
+    success = .True.
+  End Subroutine gpu_runtime_policy_commit_auto_cpu_frontier
+  !=======================================================================
+  !> Report a declared small CPU/hybrid-control stage.
+  !>
+  !> Hybrid-control work is explicitly permitted in required mode and is
+  !> therefore not a fallback.  This reporter deliberately does not alter
+  !> runtime-policy validity or return a stop decision; heavyweight owner
+  !> substitution must continue to use gpu_runtime_policy_report_stage_fallback.
+  !=======================================================================
+  Subroutine gpu_runtime_policy_report_hybrid_control(stage, iteration, species, &
+       generation, owner, nbytes, reason, trajectory_phase)
+    Character(Len=*), Intent(In) :: stage, species, owner, reason
+    Character(Len=*), Intent(In), Optional :: trajectory_phase
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation, nbytes
+
+    If(Present(trajectory_phase)) Then
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, 'hybrid_control', .False., reason, &
+            trajectory_phase=trajectory_phase)
+    Else
+       Call gpu_runtime_audit_stage_event(stage, iteration, species, generation, &
+            owner, nbytes, 'hybrid_control', .False., reason)
+    End If
+    Write(*,'(a,1x,5(a,a,1x),a,i0)') &
+         '[HFBTHO_GPU_HYBRID_CONTROL]', 'stage=', Trim(stage), &
+         'species=', Trim(species), 'owner=', Trim(owner), &
+         'status=', 'hybrid_control', 'reason=', Trim(reason), &
+         'iteration=', iteration
+    Call Flush(6)
+  End Subroutine gpu_runtime_policy_report_hybrid_control
+  !=======================================================================
+  !> C/CUDA query ABI, available in both CPU and GPU builds without a stub
+  !=======================================================================
+  Integer(C_Int) Function hfbtho_gpu_runtime_requested_mode_c() &
+       Bind(C, Name='hfbtho_gpu_runtime_requested_mode_c')
+    Call init_gpu_runtime_policy()
+    hfbtho_gpu_runtime_requested_mode_c = gpu_runtime_requested_mode
+  End Function hfbtho_gpu_runtime_requested_mode_c
+
+  Integer(C_Int) Function hfbtho_gpu_runtime_mode_c() &
+       Bind(C, Name='hfbtho_gpu_runtime_mode_c')
+    Call init_gpu_runtime_policy()
+    hfbtho_gpu_runtime_mode_c = gpu_runtime_effective_mode
+  End Function hfbtho_gpu_runtime_mode_c
+
+  Integer(C_Int) Function hfbtho_gpu_runtime_policy_valid_c() &
+       Bind(C, Name='hfbtho_gpu_runtime_policy_valid_c')
+    Call init_gpu_runtime_policy()
+    hfbtho_gpu_runtime_policy_valid_c = Merge(1_C_Int, 0_C_Int, gpu_runtime_policy_valid)
+  End Function hfbtho_gpu_runtime_policy_valid_c
+
+  Integer(C_Int) Function hfbtho_gpu_runtime_build_has_gpu_c() &
+       Bind(C, Name='hfbtho_gpu_runtime_build_has_gpu_c')
+    hfbtho_gpu_runtime_build_has_gpu_c = Merge(1_C_Int, 0_C_Int, hfbtho_gpu_build_enabled)
+  End Function hfbtho_gpu_runtime_build_has_gpu_c
+  !=======================================================================
+  !> Latch notification from checked CUDA synchronization.
+  !>
+  !> Do not alter the logical workload owner or effective mode here: the
+  !> owning stage must first emit its correlated failure record.  CUDA-side
+  !> cleanup uses the same process-lifetime quarantine independently.
+  !=======================================================================
+  Subroutine hfbtho_gpu_runtime_context_quarantined_c(raw_reason, raw_length) &
+       Bind(C, Name='hfbtho_gpu_runtime_context_quarantined_c')
+    Character(Kind=C_Char), Intent(In) :: raw_reason(*)
+    Integer(C_Int), Value, Intent(In) :: raw_length
+
+    Character(Len=128) :: reason
+
+    Call gpu_runtime_copy_c_string(raw_reason, raw_length, reason)
+!$OMP CRITICAL(hfbtho_gpu_runtime_context_quarantine_lock)
+    If(.Not. gpu_runtime_backend_context_quarantined) Then
+       gpu_runtime_backend_context_quarantined = .True.
+       gpu_runtime_backend_context_quarantine_reason = reason
+    End If
+!$OMP END CRITICAL(hfbtho_gpu_runtime_context_quarantine_lock)
+  End Subroutine hfbtho_gpu_runtime_context_quarantined_c
+  !=======================================================================
+  !> Copy one explicitly-sized C string into a bounded Fortran field
+  !=======================================================================
+  Subroutine gpu_runtime_copy_c_string(raw_value, raw_length, value)
+    Character(Kind=C_Char), Intent(In) :: raw_value(*)
+    Integer(C_Int), Intent(In) :: raw_length
+    Character(Len=*), Intent(Out) :: value
+
+    Integer(ipr) :: i, copy_length
+
+    value = ''
+    If(raw_length <= 0_C_Int) Return
+    copy_length = Min(Len(value), Int(raw_length, ipr))
+    Do i = 1, copy_length
+       If(IaChar(raw_value(i)) == 0) Exit
+       value(i:i) = AChar(IaChar(raw_value(i)))
+    End Do
+  End Subroutine gpu_runtime_copy_c_string
+  !=======================================================================
+  !> C/CUDA stage-event ABI; safe in CPU builds because it performs no GPU work
+  !=======================================================================
+  Subroutine hfbtho_gpu_runtime_audit_stage_c(stage, stage_length, iteration, &
+       species, species_length, generation, owner, owner_length, nbytes, &
+       status_name, status_length, fallback, reason, reason_length) &
+       Bind(C, Name='hfbtho_gpu_runtime_audit_stage_c')
+    Character(Kind=C_Char), Intent(In) :: stage(*), species(*), owner(*), status_name(*), reason(*)
+    Integer(C_Int), Value :: stage_length, iteration, species_length, owner_length
+    Integer(C_Int), Value :: status_length, fallback, reason_length
+    Integer(C_Long_Long), Value :: generation, nbytes
+
+    Character(Len=128) :: stage_value, species_value, owner_value, status_value
+    Character(Len=512) :: reason_value
+
+    Call gpu_runtime_copy_c_string(stage, stage_length, stage_value)
+    Call gpu_runtime_copy_c_string(species, species_length, species_value)
+    Call gpu_runtime_copy_c_string(owner, owner_length, owner_value)
+    Call gpu_runtime_copy_c_string(status_name, status_length, status_value)
+    Call gpu_runtime_copy_c_string(reason, reason_length, reason_value)
+    Call gpu_runtime_audit_stage_event(Trim(stage_value), Int(iteration, ipr), &
+         Trim(species_value), Int(generation, i8), Trim(owner_value), Int(nbytes, i8), &
+         Trim(status_value), fallback /= 0_C_Int, Trim(reason_value))
+  End Subroutine hfbtho_gpu_runtime_audit_stage_c
+  !=======================================================================
+  !> Initialize optional GPU transfer audit logging from the environment
+  !=======================================================================
+  Subroutine init_gpu_transfer_audit()
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_transfer_init_lock)
+#endif
+    If(.Not. gpu_transfer_audit_initialized) Then
+       gpu_transfer_audit_enabled = .False.
+       Call load_rkak_golden_logical_env('HFBTHO_GPU_TRANSFER_AUDIT', &
+            gpu_transfer_audit_enabled)
+       gpu_transfer_audit_initialized = .True.
+    End If
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_transfer_init_lock)
+#endif
   End Subroutine init_gpu_transfer_audit
   !=======================================================================
   !> Initialize optional GPU stage-error tracing from the environment
   !=======================================================================
   Subroutine init_gpu_stage_error_trace()
-    Character(Len=32) :: env_value
-    Integer(ipr) :: env_length, env_status
-
     If(gpu_stage_error_trace_initialized) Return
 
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GPU_STAGE_ERROR_TRACE', env_value, Length=env_length, Status=env_status)
-
     gpu_stage_error_trace_enabled = .False.
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          gpu_stage_error_trace_enabled = .False.
-       Case Default
-          gpu_stage_error_trace_enabled = .True.
-       End Select
-    End If
+    Call load_rkak_golden_logical_env('HFBTHO_GPU_STAGE_ERROR_TRACE', gpu_stage_error_trace_enabled)
 
     gpu_stage_error_trace_initialized = .True.
   End Subroutine init_gpu_stage_error_trace
@@ -912,12 +2355,27 @@ Contains
     Integer(ipr), Intent(In) :: iteration
 
     Call init_gpu_transfer_audit()
+    ! The structured stream uses this independently of the legacy stdout
+    ! transfer counters.  Serialize the iteration handoff with native CUDA
+    ! callbacks so no callback observes a partly reset counter epoch.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+    gpu_transfer_audit_iteration = iteration
+    If(gpu_transfer_audit_enabled) Then
+       gpu_transfer_iter_h2d_bytes = 0_i8
+       gpu_transfer_iter_d2h_bytes = 0_i8
+       gpu_transfer_iter_h2d_time = zero
+       gpu_transfer_iter_d2h_time = zero
+    End If
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
     If(.Not. gpu_transfer_audit_enabled) Return
-
-    gpu_transfer_iter_h2d_bytes = 0_i8
-    gpu_transfer_iter_d2h_bytes = 0_i8
-    gpu_transfer_iter_h2d_time = zero
-    gpu_transfer_iter_d2h_time = zero
 
     Write(*,'(a,i0)') '[GPU_AUDIT] Iteration begin ', iteration
     Call Flush(6)
@@ -938,54 +2396,138 @@ Contains
   !=======================================================================
   !> Record one GPU transfer with bytes and elapsed time
   !=======================================================================
-  Subroutine gpu_transfer_audit_end(label,direction,nbytes,t_start)
+  Subroutine gpu_transfer_audit_end(label,direction,nbytes,t_start,success,failure_reason)
     Character(Len=*), Intent(In) :: label, direction
     Integer(i8), Intent(In) :: nbytes
     Integer(ipr), Intent(In) :: t_start
+    Logical, Intent(In), Optional :: success
+    Character(Len=*), Intent(In), Optional :: failure_reason
 
-    Integer(ipr) :: t_end, countrate, countmax
+    Integer(ipr) :: t_end, countrate, countmax, event_iteration
     Real(pr) :: elapsed
+    Character(Len=16) :: transfer_owner
+    Character(Len=512) :: transfer_reason
+    Logical :: transfer_succeeded
 
     Call init_gpu_transfer_audit()
-    If(.Not. gpu_transfer_audit_enabled) Return
-
-    Call System_Clock(t_end, countrate, countmax)
     elapsed = zero
-    If(countrate > 0) elapsed = Real(t_end - t_start, Kind=pr) / Real(countrate, Kind=pr)
+    transfer_succeeded = .True.
+    If(Present(success)) transfer_succeeded = success
+    transfer_reason = ''
+    If(.Not. transfer_succeeded) Then
+       If(Present(failure_reason)) Then
+          Write(transfer_reason,'("requested_bytes=",i0,";",a)') nbytes, Trim(failure_reason)
+       Else
+          Write(transfer_reason,'("requested_bytes=",i0,";transfer_failed")') nbytes
+       End If
+    End If
+    If(gpu_transfer_audit_enabled) Then
+       Call System_Clock(t_end, countrate, countmax)
+       If(countrate > 0) elapsed = Real(t_end - t_start, Kind=pr) / Real(countrate, Kind=pr)
+    End If
 
-    Select Case(direction)
+    ! Native CUDA worker callbacks and Fortran producers share these totals.
+    ! Snapshot the iteration in the same critical section as the update so a
+    ! concurrent reset cannot relabel an otherwise correctly counted event.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+    event_iteration = gpu_transfer_audit_iteration
+    If(gpu_transfer_audit_enabled .And. transfer_succeeded) Then
+       Select Case(direction)
+       Case('H2D')
+          gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + nbytes
+          gpu_transfer_total_h2d_bytes = gpu_transfer_total_h2d_bytes + nbytes
+          gpu_transfer_iter_h2d_time = gpu_transfer_iter_h2d_time + elapsed
+          gpu_transfer_total_h2d_time = gpu_transfer_total_h2d_time + elapsed
+       Case('D2H')
+          gpu_transfer_iter_d2h_bytes = gpu_transfer_iter_d2h_bytes + nbytes
+          gpu_transfer_total_d2h_bytes = gpu_transfer_total_d2h_bytes + nbytes
+          gpu_transfer_iter_d2h_time = gpu_transfer_iter_d2h_time + elapsed
+          gpu_transfer_total_d2h_time = gpu_transfer_total_d2h_time + elapsed
+       End Select
+    End If
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+
+    If(gpu_transfer_audit_enabled) Then
+       If(transfer_succeeded) Then
+          Write(*,'(a,1x,a,1x,a,1x,i0,1x,a,1x,f10.6,1x,a)') &
+               '[GPU_AUDIT]', Trim(direction), Trim(label), nbytes, 'bytes', elapsed, 's'
+       Else
+          Write(*,'(a,1x,a,1x,a,1x,a,1x,i0,1x,a,1x,f10.6,1x,a,1x,a)') &
+               '[GPU_AUDIT] ERROR', Trim(direction), Trim(label), 'requested', nbytes, &
+               'bytes', elapsed, 's', Trim(transfer_reason)
+       End If
+       Call Flush(6)
+    End If
+
+    transfer_owner = ''
+    Select Case(Trim(direction))
     Case('H2D')
-       gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + nbytes
-       gpu_transfer_total_h2d_bytes = gpu_transfer_total_h2d_bytes + nbytes
-       gpu_transfer_iter_h2d_time = gpu_transfer_iter_h2d_time + elapsed
-       gpu_transfer_total_h2d_time = gpu_transfer_total_h2d_time + elapsed
+       transfer_owner = 'device'
     Case('D2H')
-       gpu_transfer_iter_d2h_bytes = gpu_transfer_iter_d2h_bytes + nbytes
-       gpu_transfer_total_d2h_bytes = gpu_transfer_total_d2h_bytes + nbytes
-       gpu_transfer_iter_d2h_time = gpu_transfer_iter_d2h_time + elapsed
-       gpu_transfer_total_d2h_time = gpu_transfer_total_d2h_time + elapsed
+       transfer_owner = 'host'
     End Select
-
-    Write(*,'(a,1x,a,1x,a,1x,i0,1x,a,1x,f10.6,1x,a)') '[GPU_AUDIT]', Trim(direction), Trim(label), nbytes, 'bytes', elapsed, 's'
-    Call Flush(6)
+    If(transfer_succeeded) Then
+       Call gpu_runtime_audit_stage_event('transfer', event_iteration, '', &
+            -1_i8, Trim(transfer_owner), nbytes, 'observed', .False., '', &
+            phase_name=Trim(label), direction_name=Trim(direction))
+    Else
+       ! A failed checked operation has no provable transferred byte count.
+       ! Preserve the requested size only as diagnostic metadata so the JSONL
+       ! byte sum remains exactly reconcilable with the legacy terminal total.
+       Call gpu_runtime_audit_stage_event('transfer', event_iteration, '', &
+            -1_i8, Trim(transfer_owner), 0_i8, 'error', .False., Trim(transfer_reason), &
+            phase_name=Trim(label), direction_name=Trim(direction))
+    End If
   End Subroutine gpu_transfer_audit_end
   !=======================================================================
-  !> Record one C/CUDA-side audited transfer in the Fortran counters
+  !> Return the authoritative transfer-audit switch to C/CUDA callers
   !=======================================================================
-  Subroutine gpu_transfer_audit_record_c(direction_code,nbytes,elapsed) Bind(C, Name="gpu_transfer_audit_record_c")
-    Integer(C_Int), Intent(In), Value :: direction_code
-    Integer(C_Long_Long), Intent(In), Value :: nbytes
-    Real(C_Double), Intent(In), Value :: elapsed
+  Integer(C_Int) Function gpu_transfer_audit_is_enabled_c() Bind(C, Name="gpu_transfer_audit_is_enabled_c")
+    Call init_gpu_transfer_audit()
+    gpu_transfer_audit_is_enabled_c = Merge(1_C_Int, 0_C_Int, gpu_transfer_audit_enabled)
+  End Function gpu_transfer_audit_is_enabled_c
+  !=======================================================================
+  !> Return whether a C/CUDA transfer needs structured or legacy auditing
+  !=======================================================================
+  Integer(C_Int) Function gpu_transfer_audit_event_is_enabled_c() &
+       Bind(C, Name="gpu_transfer_audit_event_is_enabled_c")
+    ! Runtime policy must be authoritative before audit initialization: an
+    ! unusable audit sink is fatal in required mode but only advisory in auto.
+    Call init_gpu_runtime_policy()
+    Call init_gpu_transfer_audit()
+    Call init_gpu_runtime_audit()
+    gpu_transfer_audit_event_is_enabled_c = Merge(1_C_Int, 0_C_Int, &
+         gpu_transfer_audit_enabled .Or. gpu_runtime_audit_enabled)
+  End Function gpu_transfer_audit_event_is_enabled_c
+  !=======================================================================
+  !> Add one C/CUDA transfer to the optional legacy aggregate counters
+  !=======================================================================
+  Subroutine gpu_transfer_audit_accumulate_c(direction_code, nbytes, elapsed, event_iteration)
+    Integer(C_Int), Intent(In) :: direction_code
+    Integer(C_Long_Long), Intent(In) :: nbytes
+    Real(C_Double), Intent(In) :: elapsed
+    Integer(ipr), Intent(Out), Optional :: event_iteration
 
     Integer(i8) :: audit_bytes
     Real(pr) :: audit_elapsed
 
-    Call init_gpu_transfer_audit()
-    If(.Not. gpu_transfer_audit_enabled) Return
-
     audit_bytes = Int(nbytes, Kind=i8)
     audit_elapsed = Real(elapsed, Kind=pr)
 
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+    If(Present(event_iteration)) event_iteration = gpu_transfer_audit_iteration
     Select Case(direction_code)
     Case(1_C_Int)
        gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + audit_bytes
@@ -998,24 +2540,212 @@ Contains
        gpu_transfer_iter_d2h_time = gpu_transfer_iter_d2h_time + audit_elapsed
        gpu_transfer_total_d2h_time = gpu_transfer_total_d2h_time + audit_elapsed
     End Select
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+  End Subroutine gpu_transfer_audit_accumulate_c
+  !=======================================================================
+  !> Snapshot the current transfer epoch for structured native events
+  !=======================================================================
+  Integer(ipr) Function gpu_transfer_audit_iteration_snapshot()
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+    gpu_transfer_audit_iteration_snapshot = gpu_transfer_audit_iteration
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+  End Function gpu_transfer_audit_iteration_snapshot
+  !=======================================================================
+  !> Record one C/CUDA-side audited transfer in the Fortran counters
+  !=======================================================================
+  Subroutine gpu_transfer_audit_record_c(direction_code,nbytes,elapsed) Bind(C, Name="gpu_transfer_audit_record_c")
+    Integer(C_Int), Intent(In), Value :: direction_code
+    Integer(C_Long_Long), Intent(In), Value :: nbytes
+    Real(C_Double), Intent(In), Value :: elapsed
+
+    Call init_gpu_transfer_audit()
+    If(.Not. gpu_transfer_audit_enabled) Return
+    Call gpu_transfer_audit_accumulate_c(direction_code, nbytes, elapsed)
   End Subroutine gpu_transfer_audit_record_c
+  !=======================================================================
+  !> Record one labeled C/CUDA transfer in counters and/or the JSONL ledger
+  !=======================================================================
+  Subroutine gpu_transfer_audit_record_labeled_c(direction_code, label, label_length, &
+       nbytes, elapsed, iteration, species, species_length, generation) &
+       Bind(C, Name="gpu_transfer_audit_record_labeled_c")
+    Integer(C_Int), Intent(In), Value :: direction_code, label_length, iteration, species_length
+    Character(Kind=C_Char), Intent(In) :: label(*), species(*)
+    Integer(C_Long_Long), Intent(In), Value :: nbytes, generation
+    Real(C_Double), Intent(In), Value :: elapsed
+
+    Character(Len=256) :: label_value
+    Character(Len=32) :: species_value
+    Character(Len=8) :: direction_value
+    Character(Len=16) :: owner_value
+    Integer(ipr) :: event_iteration
+
+    ! Keep direct callers (which did not query the event predicate first)
+    ! subject to the same required-mode audit-open contract.
+    Call init_gpu_runtime_policy()
+    Call init_gpu_transfer_audit()
+    event_iteration = Int(iteration, ipr)
+    If(gpu_transfer_audit_enabled) Then
+       If(event_iteration < 0_ipr) Then
+          ! Counter ownership and the inherited iteration must be sampled in
+          ! one critical section; otherwise an iteration reset can split them.
+          Call gpu_transfer_audit_accumulate_c(direction_code, nbytes, elapsed, event_iteration)
+       Else
+          Call gpu_transfer_audit_accumulate_c(direction_code, nbytes, elapsed)
+       End If
+    Else If(event_iteration < 0_ipr) Then
+       event_iteration = gpu_transfer_audit_iteration_snapshot()
+    End If
+
+    Call gpu_runtime_copy_c_string(label, label_length, label_value)
+    Call gpu_runtime_copy_c_string(species, species_length, species_value)
+    ! CUDA helpers without an iteration argument pass the documented sentinel.
+    ! The surrounding Fortran iteration reset is the only safe context to
+    ! inherit; species and generation remain explicit and are never guessed.
+    direction_value = ''
+    owner_value = ''
+    Select Case(direction_code)
+    Case(1_C_Int)
+       direction_value = 'H2D'
+       owner_value = 'device'
+    Case(2_C_Int)
+       direction_value = 'D2H'
+       owner_value = 'host'
+    End Select
+
+    Call gpu_runtime_audit_stage_event('transfer', event_iteration, &
+         Trim(species_value), Int(generation, i8), Trim(owner_value), &
+         Int(nbytes, i8), 'observed', .False., '', phase_name=Trim(label_value), &
+         direction_name=Trim(direction_value))
+  End Subroutine gpu_transfer_audit_record_labeled_c
+  !=======================================================================
+  !> Record a failed C/CUDA transfer attempt without changing byte counters
+  !=======================================================================
+  Subroutine gpu_transfer_audit_record_error_labeled_c(direction_code, label, label_length, &
+       requested_bytes, iteration, species, species_length, generation, reason, reason_length) &
+       Bind(C, Name="gpu_transfer_audit_record_error_labeled_c")
+    Integer(C_Int), Intent(In), Value :: direction_code, label_length, iteration
+    Integer(C_Int), Intent(In), Value :: species_length, reason_length
+    Character(Kind=C_Char), Intent(In) :: label(*), species(*), reason(*)
+    Integer(C_Long_Long), Intent(In), Value :: requested_bytes, generation
+
+    Character(Len=256) :: label_value, reason_value
+    Character(Len=512) :: audit_reason
+    Character(Len=32) :: species_value
+    Character(Len=8) :: direction_value
+    Character(Len=16) :: owner_value
+    Integer(ipr) :: event_iteration
+
+    ! This callback is deliberately error-only: attempted bytes are never
+    ! accumulated, even when the legacy transfer audit is enabled.
+    Call init_gpu_runtime_policy()
+    Call init_gpu_runtime_audit()
+    Call gpu_runtime_copy_c_string(label, label_length, label_value)
+    Call gpu_runtime_copy_c_string(species, species_length, species_value)
+    Call gpu_runtime_copy_c_string(reason, reason_length, reason_value)
+    event_iteration = Int(iteration, ipr)
+    If(event_iteration < 0) event_iteration = gpu_transfer_audit_iteration_snapshot()
+    direction_value = ''
+    owner_value = ''
+    Select Case(direction_code)
+    Case(1_C_Int)
+       direction_value = 'H2D'
+       owner_value = 'device'
+    Case(2_C_Int)
+       direction_value = 'D2H'
+       owner_value = 'host'
+    End Select
+    Write(audit_reason,'("requested_bytes=",i0,";",a)') &
+         Max(0_i8, Int(requested_bytes, i8)), Trim(reason_value)
+
+    Call gpu_runtime_audit_stage_event('transfer', event_iteration, &
+         Trim(species_value), Int(generation, i8), Trim(owner_value), 0_i8, &
+         'error', .False., Trim(audit_reason), phase_name=Trim(label_value), &
+         direction_name=Trim(direction_value))
+  End Subroutine gpu_transfer_audit_record_error_labeled_c
   !=======================================================================
   !> Print per-iteration and cumulative GPU transfer totals
   !=======================================================================
   Subroutine gpu_transfer_audit_report_iteration(iteration)
     Integer(ipr), Intent(In) :: iteration
+    Integer(i8) :: iter_h2d_bytes, iter_d2h_bytes, total_h2d_bytes, total_d2h_bytes
+    Real(pr) :: iter_h2d_time, iter_d2h_time, total_h2d_time, total_d2h_time
 
     Call init_gpu_transfer_audit()
     If(.Not. gpu_transfer_audit_enabled) Return
 
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+    iter_h2d_bytes = gpu_transfer_iter_h2d_bytes
+    iter_d2h_bytes = gpu_transfer_iter_d2h_bytes
+    total_h2d_bytes = gpu_transfer_total_h2d_bytes
+    total_d2h_bytes = gpu_transfer_total_d2h_bytes
+    iter_h2d_time = gpu_transfer_iter_h2d_time
+    iter_d2h_time = gpu_transfer_iter_d2h_time
+    total_h2d_time = gpu_transfer_total_h2d_time
+    total_d2h_time = gpu_transfer_total_d2h_time
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
     Write(*,'(a,i0,a,i0,a,f10.6,a,i0,a,f10.6,a)') '[GPU_AUDIT] Iteration ', iteration, ': H2D=', &
-         gpu_transfer_iter_h2d_bytes, ' bytes in ', gpu_transfer_iter_h2d_time, ' s, D2H=', &
-         gpu_transfer_iter_d2h_bytes, ' bytes in ', gpu_transfer_iter_d2h_time, ' s'
-    Write(*,'(a,i0,a,f10.6,a,i0,a,f10.6,a)') '[GPU_AUDIT] Cumulative: H2D=', gpu_transfer_total_h2d_bytes, &
-         ' bytes in ', gpu_transfer_total_h2d_time, ' s, D2H=', gpu_transfer_total_d2h_bytes, &
-         ' bytes in ', gpu_transfer_total_d2h_time, ' s'
+         iter_h2d_bytes, ' bytes in ', iter_h2d_time, ' s, D2H=', &
+         iter_d2h_bytes, ' bytes in ', iter_d2h_time, ' s'
+    Write(*,'(a,i0,a,f10.6,a,i0,a,f10.6,a)') '[GPU_AUDIT] Cumulative: H2D=', total_h2d_bytes, &
+         ' bytes in ', total_h2d_time, ' s, D2H=', total_d2h_bytes, &
+         ' bytes in ', total_d2h_time, ' s'
     Call Flush(6)
   End Subroutine gpu_transfer_audit_report_iteration
+  !=======================================================================
+  !> Print final cumulative totals after all resu/WEL/final transfers
+  !=======================================================================
+  Subroutine gpu_transfer_audit_report_terminal(iteration)
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8) :: total_h2d_bytes, total_d2h_bytes
+    Real(pr) :: total_h2d_time, total_d2h_time
+
+    Call init_gpu_transfer_audit()
+    If(.Not. gpu_transfer_audit_enabled) Return
+
+    ! Keep this marker distinct from the in-loop cumulative report so an
+    ! external reconciler cannot accidentally select the pre-resu snapshot.
+    ! The v1 JSON event schema represents only one direction per event, so do
+    ! not duplicate terminal totals into the transfer ledger as fake copies.
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_lock_c()
+#else
+!$OMP CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+    total_h2d_bytes = gpu_transfer_total_h2d_bytes
+    total_d2h_bytes = gpu_transfer_total_d2h_bytes
+    total_h2d_time = gpu_transfer_total_h2d_time
+    total_d2h_time = gpu_transfer_total_d2h_time
+#ifdef HFBTHO_NATIVE_AUDIT_LOCK
+    Call hfbtho_gpu_audit_state_unlock_c()
+#else
+!$OMP END CRITICAL(hfbtho_gpu_transfer_counter_lock)
+#endif
+    Write(*,'(a,i0,a,f10.6,a,i0,a,f10.6,a,i0)') &
+         '[GPU_AUDIT] Terminal cumulative: H2D=', total_h2d_bytes, &
+         ' bytes in ', total_h2d_time, ' s, D2H=', total_d2h_bytes, &
+         ' bytes in ', total_d2h_time, ' s, iteration=', iteration
+    Call Flush(6)
+  End Subroutine gpu_transfer_audit_report_terminal
   !=======================================================================
   !> Initialize the optional rk/ak golden-reference harness from the environment
   !=======================================================================
@@ -1104,6 +2834,81 @@ Contains
     Read(env_value(1:env_length), *, Iostat=read_status) value
   End Subroutine load_rkak_golden_real_env
   !=======================================================================
+  !> Convert ASCII letters to lower case without changing other characters
+  !=======================================================================
+  Pure Function logical_env_ascii_lower(raw_value) Result(lower_value)
+    Character(Len=*), Intent(In) :: raw_value
+    Character(Len=Len(raw_value)) :: lower_value
+
+    Integer(ipr) :: i, code
+
+    lower_value = raw_value
+    Do i = 1, Len(raw_value)
+       code = IaChar(lower_value(i:i))
+       If(code >= IaChar('A') .And. code <= IaChar('Z')) Then
+          lower_value(i:i) = AChar(code + IaChar('a') - IaChar('A'))
+       End If
+    End Do
+  End Function logical_env_ascii_lower
+  !=======================================================================
+  !> Apply an exact logical token, preserving the caller default if invalid
+  !=======================================================================
+  Pure Subroutine apply_logical_env_value(raw_value, value, valid)
+    Character(Len=*), Intent(In) :: raw_value
+    Logical, Intent(Inout) :: value
+    Logical, Intent(Out), Optional :: valid
+
+    Character(Len=Len(raw_value)) :: normalized
+
+    normalized = AdjustL(logical_env_ascii_lower(raw_value))
+    If(Present(valid)) valid = .True.
+    Select Case(Trim(normalized))
+    Case('1','t','true','y','yes','on','.true.')
+       value = .True.
+    Case('0','f','false','n','no','off','.false.')
+       value = .False.
+    Case Default
+       ! Unknown tokens are fail-closed relative to the source default.  This
+       ! matters for both default-off unsafe probes and default-on opt-outs.
+       If(Present(valid)) valid = .False.
+       Continue
+    End Select
+  End Subroutine apply_logical_env_value
+  !=======================================================================
+  !> Read an authoritative GPU-owner switch using an exact logical token.
+  !> Missing variables preserve the supplied default. Empty, truncated, or
+  !> malformed values fail closed instead of guessing from a leading byte.
+  !=======================================================================
+  Subroutine load_gpu_owner_logical_env(env_name, default_value, value, present)
+    Character(Len=*), Intent(In) :: env_name
+    Logical, Intent(In) :: default_value
+    Logical, Intent(Out) :: value, present
+
+    Character(Len=256) :: raw_value
+    Integer(ipr) :: raw_length, raw_status
+    Logical :: parsed_valid
+
+    value = default_value
+    present = .False.
+    raw_value = ''
+    raw_length = 0
+    raw_status = 0
+    Call Get_Environment_Variable(env_name, raw_value, Length=raw_length, Status=raw_status)
+    If(raw_status == 1) Return
+
+    present = .True.
+    parsed_valid = .False.
+    If(raw_status == 0 .And. raw_length > 0 .And. raw_length <= Len(raw_value)) Then
+       Call apply_logical_env_value(raw_value(1:raw_length), value, parsed_valid)
+    End If
+    If(.Not. parsed_valid) Then
+       Write(*,'(a,1x,a,a)') '[GPU_ERROR] [GPU_OWNER_ENV]', &
+            'status=rejected variable=', Trim(env_name)
+       Call Flush(6)
+       Error Stop 'invalid GPU ownership environment value'
+    End If
+  End Subroutine load_gpu_owner_logical_env
+  !=======================================================================
   !> Parse one optional logical-like environment variable for the rk/ak harness
   !=======================================================================
   Subroutine load_rkak_golden_logical_env(env_name, value)
@@ -1119,12 +2924,7 @@ Contains
     Call Get_Environment_Variable(env_name, env_value, Length=env_length, Status=env_status)
     If(env_status /= 0 .Or. env_length <= 0) Return
 
-    Select Case(env_value(1:1))
-    Case('0','f','F','n','N')
-       value = .False.
-    Case Default
-       value = .True.
-    End Select
+    Call apply_logical_env_value(env_value(1:env_length), value)
   End Subroutine load_rkak_golden_logical_env
   !=======================================================================
   !> True if whole-isospin GPU shadow comparison is enabled
@@ -6147,6 +7947,203 @@ Contains
          hfb1016_constrained_finite_range_jx_csr_enabled
   End Function hfb1016_constrained_finite_range_jx_csr_is_enabled
   !=======================================================================
+  !> Initialize default-off constrained density-recovery failure injection
+  !=======================================================================
+  Subroutine init_hfb1025_constrained_densit_recovery_inject()
+    If(hfb1025_constrained_densit_recovery_inject_initialized) Return
+
+    hfb1025_constrained_densit_recovery_inject_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT', &
+         hfb1025_constrained_densit_recovery_inject_enabled)
+    hfb1025_constrained_densit_recovery_inject_initialized = .True.
+  End Subroutine init_hfb1025_constrained_densit_recovery_inject
+  !=======================================================================
+  !> True only for the guarded one-shot constrained recovery validation hook
+  !=======================================================================
+  Logical Function hfb1025_constrained_densit_recovery_inject_is_enabled()
+    Call init_hfb1025_constrained_densit_recovery_inject()
+    hfb1025_constrained_densit_recovery_inject_is_enabled = &
+         hfb1025_constrained_densit_recovery_inject_enabled
+  End Function hfb1025_constrained_densit_recovery_inject_is_enabled
+  !=======================================================================
+  !> Initialize default-off CPU-hfbdiag to GPU-density constrained bridge
+  !=======================================================================
+  Subroutine init_hfb1026_constrained_cpu_hfbdiag_densit_gpu()
+    If(hfb1026_constrained_cpu_hfbdiag_densit_gpu_initialized) Return
+
+    hfb1026_constrained_cpu_hfbdiag_densit_gpu_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU', &
+         hfb1026_constrained_cpu_hfbdiag_densit_gpu_enabled)
+    hfb1026_constrained_cpu_hfbdiag_densit_gpu_initialized = .True.
+  End Subroutine init_hfb1026_constrained_cpu_hfbdiag_densit_gpu
+  !=======================================================================
+  !> True only for the exact-lambda=2 same-epoch constrained density probe
+  !=======================================================================
+  Logical Function hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled()
+    Call init_hfb1026_constrained_cpu_hfbdiag_densit_gpu()
+    hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled = &
+         hfb1026_constrained_cpu_hfbdiag_densit_gpu_enabled
+  End Function hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled
+  !=======================================================================
+  !> Initialize default-off run-000015 pairing-regularization GPU density
+  !=======================================================================
+  Subroutine init_hfb1027_pairing_regularization_densit_gpu()
+    If(hfb1027_pairing_regularization_densit_gpu_initialized) Return
+
+    hfb1027_pairing_regularization_densit_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU', .False., &
+           hfb1027_pairing_regularization_densit_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1027_pairing_regularization_densit_gpu_initialized = .True.
+  End Subroutine init_hfb1027_pairing_regularization_densit_gpu
+  !=======================================================================
+  !> True only for the guarded CPU-HFBdiag to GPU-density validation slice
+  !=======================================================================
+  Logical Function hfb1027_pairing_regularization_densit_gpu_is_enabled()
+    Call init_hfb1027_pairing_regularization_densit_gpu()
+    hfb1027_pairing_regularization_densit_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. &
+         hfb1027_pairing_regularization_densit_gpu_enabled
+  End Function hfb1027_pairing_regularization_densit_gpu_is_enabled
+  !=======================================================================
+  !> Initialize default-off run-000008 finite-temperature GPU density
+  !=======================================================================
+  Subroutine init_hfb1028_finite_temperature_densit_gpu()
+    If(hfb1028_finite_temperature_densit_gpu_initialized) Return
+
+    hfb1028_finite_temperature_densit_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1028_FINITE_TEMPERATURE_DENSIT_GPU', .False., &
+           hfb1028_finite_temperature_densit_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1028_finite_temperature_densit_gpu_initialized = .True.
+  End Subroutine init_hfb1028_finite_temperature_densit_gpu
+  !=======================================================================
+  !> True only for the guarded thermal CPU-HFBdiag to GPU-density slice
+  !=======================================================================
+  Logical Function hfb1028_finite_temperature_densit_gpu_is_enabled()
+    Call init_hfb1028_finite_temperature_densit_gpu()
+    hfb1028_finite_temperature_densit_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. &
+         hfb1028_finite_temperature_densit_gpu_enabled
+  End Function hfb1028_finite_temperature_densit_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off checked Skyrme icou=2 Coulomb owner
+  !=======================================================================
+  Subroutine init_hfb1029_icou2_coulomb_gpu()
+    If(hfb1029_icou2_coulomb_gpu_initialized) Return
+
+    hfb1029_icou2_coulomb_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1029_ICOUP2_COULOMB_GPU', .False., &
+           hfb1029_icou2_coulomb_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1029_icou2_coulomb_gpu_initialized = .True.
+  End Subroutine init_hfb1029_icou2_coulomb_gpu
+  !=======================================================================
+  !> True only for the guarded HFB1027/HFB1028 resident-density owner
+  !=======================================================================
+  Logical Function hfb1029_icou2_coulomb_gpu_is_enabled()
+    Call init_hfb1029_icou2_coulomb_gpu()
+    hfb1029_icou2_coulomb_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. hfb1029_icou2_coulomb_gpu_enabled
+  End Function hfb1029_icou2_coulomb_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off checked Skyrme field-pack owner
+  !=======================================================================
+  Subroutine init_hfb1030_skyrme_pack_gpu()
+    If(hfb1030_skyrme_pack_gpu_initialized) Return
+
+    hfb1030_skyrme_pack_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1030_SKYRME_PACK_GPU', .False., &
+           hfb1030_skyrme_pack_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1030_skyrme_pack_gpu_initialized = .True.
+  End Subroutine init_hfb1030_skyrme_pack_gpu
+  !=======================================================================
+  !> True only when a GPU build explicitly requests the HFB1030 owner
+  !=======================================================================
+  Logical Function hfb1030_skyrme_pack_gpu_is_enabled()
+    Call init_hfb1030_skyrme_pack_gpu()
+    hfb1030_skyrme_pack_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. hfb1030_skyrme_pack_gpu_enabled
+  End Function hfb1030_skyrme_pack_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off run-000009 terminal CPU-field diagnostic
+  !=======================================================================
+  Subroutine init_hfb1031_constrained_terminal_finite_range_cpu()
+    If(hfb1031_constrained_terminal_finite_range_cpu_initialized) Return
+
+    hfb1031_constrained_terminal_finite_range_cpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1031_CONSTRAINED_TERMINAL_FINITE_RANGE_CPU', .False., &
+           hfb1031_constrained_terminal_finite_range_cpu_enabled, env_present)
+    End Block
+#endif
+    hfb1031_constrained_terminal_finite_range_cpu_initialized = .True.
+  End Subroutine init_hfb1031_constrained_terminal_finite_range_cpu
+  !=======================================================================
+  !> True only when a GPU build explicitly requests the HFB1031 diagnostic
+  !=======================================================================
+  Logical Function hfb1031_constrained_terminal_finite_range_cpu_is_enabled()
+    Call init_hfb1031_constrained_terminal_finite_range_cpu()
+    hfb1031_constrained_terminal_finite_range_cpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. &
+         hfb1031_constrained_terminal_finite_range_cpu_enabled
+  End Function hfb1031_constrained_terminal_finite_range_cpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off run-000009 exact finite-range owner
+  !=======================================================================
+  Subroutine init_hfb1033_constrained_exact_field_owner()
+    If(hfb1033_constrained_exact_field_owner_initialized) Return
+
+    hfb1033_constrained_exact_field_owner_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1033_CONSTRAINED_EXACT_FIELD_OWNER', .False., &
+           hfb1033_constrained_exact_field_owner_enabled, env_present)
+    End Block
+#endif
+    hfb1033_constrained_exact_field_owner_initialized = .True.
+  End Subroutine init_hfb1033_constrained_exact_field_owner
+  !=======================================================================
+  !> True only when a GPU build explicitly requests the HFB1033 owner
+  !=======================================================================
+  Logical Function hfb1033_constrained_exact_field_owner_is_enabled()
+    Call init_hfb1033_constrained_exact_field_owner()
+    hfb1033_constrained_exact_field_owner_is_enabled = &
+         hfbtho_gpu_build_enabled .And. &
+         hfb1033_constrained_exact_field_owner_enabled
+  End Function hfb1033_constrained_exact_field_owner_is_enabled
   !> Initialize default-off force-family full-density mirror bulk diagnostic
   !=======================================================================
   Subroutine init_hfb749_force_family_full_density_mirror_bulk()
@@ -6290,18 +8287,22 @@ Contains
          hfb747_force_family_final_packet_is_enabled()
   End Function hfb754_force_family_packet_source_default_is_enabled
   !=======================================================================
-  !> Initialize guarded default-on built-in non-D1S force-family GPU chain.
+  !> Initialize the validation-only built-in non-D1S force-family GPU chain.
   !=======================================================================
   Subroutine init_hfb755_force_family_builtin_source_default()
+    Logical :: owner_env_present
+
     If(hfb755_force_family_builtin_source_default_initialized) Return
 
-    hfb755_force_family_builtin_source_default_enabled = .True.
-    Call load_rkak_golden_logical_env('HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT', &
-         hfb755_force_family_builtin_source_default_enabled)
+    ! D1/D1p/D1N do not yet have independent production-oracle coverage.
+    ! Keep their resident chain behind an explicit validation opt-in until the
+    ! force-family envelope is promoted case by case.
+    Call load_gpu_owner_logical_env('HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT', &
+         .False., hfb755_force_family_builtin_source_default_enabled, owner_env_present)
     hfb755_force_family_builtin_source_default_initialized = .True.
   End Subroutine init_hfb755_force_family_builtin_source_default
   !=======================================================================
-  !> True unless the guarded D1/D1p/D1N built-in default is explicitly disabled.
+  !> True only when the D1/D1p/D1N validation chain is explicitly enabled.
   !=======================================================================
   Logical Function hfb755_force_family_builtin_source_default_is_enabled()
     Call init_hfb755_force_family_builtin_source_default()

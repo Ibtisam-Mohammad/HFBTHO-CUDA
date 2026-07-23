@@ -4,8 +4,14 @@
 from __future__ import annotations
 
 import tempfile
+import sys
 import unittest
 from pathlib import Path
+
+
+TOOLS = Path(__file__).resolve().parent
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
 
 import gogny_truth_set
 
@@ -164,6 +170,51 @@ class GognyPlannerProfileTests(unittest.TestCase):
                 self.assertEqual(env["HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT"], "0")
                 self.assertIn("HFB755 source-default chain disabled", plan.note)
 
+    def test_manifest_mode_cannot_bypass_force_family_hfb755_fallback(self) -> None:
+        original = self.cases["cr50_d1_n08_nocoul"]
+        for extra_env in (
+            (),
+            (("HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT", "1"),),
+        ):
+            with self.subTest(extra_env=extra_env):
+                case = gogny_truth_set.CaseSpec(
+                    name=original.name,
+                    namelist=original.namelist,
+                    description=original.description,
+                    tags=original.tags,
+                    timeout_sec=original.timeout_sec,
+                    plan_mode="gpu-audit",
+                    extra_env=extra_env,
+                )
+                plan = gogny_truth_set.resolve_campaign_plan(
+                    case,
+                    "stable-core",
+                    self.catalog,
+                )
+                self.assertEqual(plan.planner_source, "manifest_override")
+                self.assertTrue(plan.fallback_expected)
+                self.assertEqual(
+                    dict(plan.extra_env)["HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT"],
+                    "0",
+                )
+                self.assertIn("HFB755 source-default chain disabled", plan.note)
+
+    def test_stable_force_family_safety_value_replaces_case_override(self) -> None:
+        original = self.cases["cr50_d1_n08_nocoul"]
+        case = gogny_truth_set.CaseSpec(
+            name=original.name,
+            namelist=original.namelist,
+            description=original.description,
+            tags=original.tags,
+            timeout_sec=original.timeout_sec,
+            extra_env=(("HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT", "1"),),
+        )
+        plan = gogny_truth_set.resolve_campaign_plan(case, "stable-core", self.catalog)
+        self.assertEqual(
+            dict(plan.extra_env)["HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT"],
+            "0",
+        )
+
     def test_candidate_profiles_preserve_force_family_fallback_optout(self) -> None:
         for profile in (
             "fast-large-candidate",
@@ -193,6 +244,63 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertFalse(plan.fallback_expected)
         self.assertEqual(tuple(plan.extra_env), ())
         self.assertIn("constrained D1S finite-range GPU field", plan.note)
+
+    def test_stable_core_routes_lambda4_constraint_to_expected_fallback(self) -> None:
+        case = self.cases["dy152_d1s_n14_q40_boundary"]
+        metadata = gogny_truth_set.parse_namelist(case.namelist)
+        self.assertEqual(metadata["active_multipole_count"], "1")
+        self.assertEqual(metadata["active_multipole_lambdas"], "4")
+
+        plan = gogny_truth_set.resolve_campaign_plan(case, "stable-core", self.catalog)
+        self.assertEqual(plan.mode, "gpu-large-device-expect-audit")
+        self.assertEqual(plan.capability_class, "constrained")
+        self.assertEqual(plan.support_tier, "runtime-fallback-expected")
+        self.assertTrue(plan.fallback_expected)
+        self.assertIn("expected capability fallback", plan.note)
+
+    def test_constrained_field_eligibility_fails_closed_on_constraint_metadata(self) -> None:
+        template = """&HFBTHO_GENERAL
+ number_of_shells = 14, proton_number = 66, neutron_number = 86 /
+&HFBTHO_ITERATIONS
+ restart_file = -1 /
+&HFBTHO_FUNCTIONAL
+ functional = 'D1S', type_of_coulomb = 0 /
+&HFBTHO_CONSTRAINTS
+ lambda_values = {lambda_values},
+ lambda_active = {lambda_active} /
+&HFBTHO_NECK
+ set_neck_constrain = {neck_on} /
+&HFBTHO_TEMPERATURE
+ set_temperature = F /
+"""
+        cases = (
+            ("q2", "1, 2, 3, 4", "0, 1, 0, 0", "F", True, True, "2", "1"),
+            ("q4", "1, 2, 3, 4", "0, 0, 0, 1", "F", True, False, "4", "1"),
+            ("q2_q4", "1, 2, 3, 4", "0, 1, 0, 1", "F", True, False, "2,4", "2"),
+            ("missing_mapping", "1, 2", "0, 1, 0, 1", "F", False, False, "2", "2"),
+            ("malformed_active", "1, 2, 3", "0, 1, nope", "F", False, False, "2", "1"),
+            ("malformed_lambda", "1, 2, nope, 4", "0, 0, 1, 0", "F", False, False, "", "1"),
+            ("q2_with_neck", "1, 2, 3, 4", "0, 1, 0, 0", "T", True, False, "2", "1"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, lambda_values, lambda_active, neck_on, valid, eligible, lambdas, count in cases:
+                with self.subTest(case=name):
+                    path = Path(tmp) / f"{name}.dat"
+                    path.write_text(
+                        template.format(
+                            lambda_values=lambda_values,
+                            lambda_active=lambda_active,
+                            neck_on=neck_on,
+                        ),
+                        encoding="utf-8",
+                    )
+                    metadata = gogny_truth_set.parse_namelist(path)
+                    self.assertEqual(metadata["active_multipole_metadata_valid"], str(valid).lower())
+                    self.assertEqual(metadata["active_multipole_count"], count)
+                    self.assertEqual(metadata["active_multipole_lambdas"], lambdas)
+                    self.assertEqual(
+                        gogny_truth_set.eligible_constrained_d1s_field_default(metadata), eligible
+                    )
 
     def test_collective_fission_constrained_d1s_stays_unpromoted(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(
@@ -293,8 +401,8 @@ class GognyPlannerProfileTests(unittest.TestCase):
             self.cases["cr50_d1s_n08_icou_m5"],
         )
         self.assertEqual(env["HFBTHO_GPU_TRANSFER_AUDIT"], "1")
-        self.assertEqual(env["HFBTHO_RKAK_DEVICE_BUILD"], "1")
-        self.assertEqual(env["HFBTHO_GOGNY_GPU_BROYDEN"], "1")
+        self.assertNotIn("HFBTHO_RKAK_DEVICE_BUILD", env)
+        self.assertNotIn("HFBTHO_GOGNY_GPU_BROYDEN", env)
         self.assertNotIn("HFBTHO_GOGNY_GPU", env)
         self.assertNotIn("HFBTHO_FORCE_CPU_DENSIT", env)
         self.assertNotIn("HFBTHO_EXPECT_GPU_TAKEOVER", env)

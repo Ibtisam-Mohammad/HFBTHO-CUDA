@@ -32,6 +32,28 @@ REJECTED_NO_GO = {
 }
 
 
+def fortran_procedure(text: str, name: str, kind: str = "Subroutine") -> str:
+    """Return a complete Fortran procedure without pinning its argument list."""
+    start = re.search(
+        rf"(?im)^\s*{re.escape(kind)}\s+{re.escape(name)}\b[^\n]*$",
+        text,
+    )
+    if start is None:
+        raise AssertionError(f"missing Fortran {kind.lower()} {name}")
+    end = re.search(
+        rf"(?im)^\s*End\s+{re.escape(kind)}\s+{re.escape(name)}\b[^\n]*$",
+        text[start.end() :],
+    )
+    if end is None:
+        raise AssertionError(f"unterminated Fortran {kind.lower()} {name}")
+    return text[start.start() : start.end() + end.end()]
+
+
+def compact_source(text: str) -> str:
+    """Normalize formatting while retaining source-token ordering."""
+    return re.sub(r"\s+", "", text)
+
+
 class GognySolverEnvPolicyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -148,8 +170,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2", kernels)
         self.assertIn("hfb342_phase2_deterministic_enabled", kernels)
+        self.assertIn(
+            "request_hfb342_phase2_deterministic =\n"
+            "        hfb342_phase2_deterministic_enabled()",
+            kernels,
+        )
         self.assertIn("use_phase2_deterministic =", kernels)
-        self.assertIn("hfb342_phase2_deterministic_enabled() || deterministic_override", kernels)
+        self.assertIn(
+            "request_hfb342_phase2_deterministic || deterministic_override",
+            kernels,
+        )
         self.assertIn("k_phase2_gamma_deterministic", kernels)
         self.assertIn("k_phase2_gamma<<<", kernels)
 
@@ -168,11 +198,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         }
         self.assertIn("HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1", kernels)
         self.assertIn("hfb512_phase1_deterministic_enabled", kernels)
+        self.assertIn(
+            "request_hfb512_phase1_deterministic =\n"
+            "        hfb512_phase1_deterministic_enabled()",
+            kernels,
+        )
         self.assertIn("use_phase1_deterministic =", kernels)
-        self.assertIn("hfb512_phase1_deterministic_enabled() || deterministic_override", kernels)
+        self.assertIn(
+            "request_hfb512_phase1_deterministic || deterministic_override",
+            kernels,
+        )
         self.assertIn("k_phase1_zrho_deterministic_owner", kernels)
         self.assertIn("k_phase1_zrho<<<", kernels)
-        self.assertIn("if (!use_phase1_deterministic) {\n            cudaMemset(d_work_zrho", kernels)
+        self.assertRegex(
+            compact_source(kernels),
+            r"if\(!use_phase1_deterministic\)\{[^{}]*"
+            r"cudaMemset\(d_work_zrho,0,zrho_total_size\)",
+        )
         self.assertIn("validation-opt-in", statuses)
 
     def test_hfb553_density_deterministic_probe_is_default_off_gpu_resident(self) -> None:
@@ -527,7 +569,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_pack_density_ro_dj_bulk", gpu_bridge)
         self.assertIn("k_pack_density_ro_dj_bulk", kernels)
         self.assertIn("densit.ro_dj_bulk", densit_gpu)
-        self.assertIn("Call gpu_allocate_matrices(c_nghl, 4, d_d1s_ro_dj_mirror_persist)", densit_gpu)
+        self.assertIn(
+            "gpu_allocate_matrices_checked(c_nghl, 4_C_Int, d_d1s_ro_dj_mirror_persist)",
+            densit_gpu,
+        )
         self.assertIn("HFBTHO_HFB563_D1S_RO_DJ_BULK_MIRROR", policy)
         self.assertEqual(policy_statuses, {"production-or-runner-mode"})
 
@@ -543,7 +588,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_unpack_d1s_no_pair_fields", gpu_bridge)
         self.assertIn("k_unpack_d1s_no_pair_fields", kernels)
         self.assertIn("state.field_arrays_d1s_compact_no_pair_bulk", gpu_state)
-        self.assertIn("state.field_arrays_d1s_compact_no_pair', 'H2D'", gpu_state)
+        self.assertIn("audit_label = 'state.field_arrays_d1s_compact_no_pair'", gpu_state)
+        self.assertIn("gpu_transfer_audit_end(Trim(audit_label), 'H2D'", gpu_state)
         self.assertIn("HFBTHO_HFB564_D1S_NO_PAIR_FIELD_BULK", policy)
 
     def test_hfb653_d1s_spin_orbit_device_unpack_is_source_default(self) -> None:
@@ -656,8 +702,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &", solver)
         self.assertIn("(coulomb_gaussian .And. (icou == -5) .And. &", solver)
         self.assertIn(
-            "(get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))",
-            solver,
+            "get_densit_host_mirror_mode()==densit_host_mirror_d1s_local_ro_only_spin_device",
+            compact_source(solver),
         )
         self.assertIn("coulg_d1s_no_tau_kinetic_active .And. &", solver)
         self.assertIn("get_densit_host_mirror_mode() == densit_host_mirror_none) .And. (.Not. lpr)", solver)
@@ -689,31 +735,35 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb841_icoum5_tur0_relation_capture_active", solver)
         self.assertIn("hfb841_icoum5_tur0_relation_field_now = &", solver)
         self.assertIn("hfb706_small_nocoul_tur0_relation_field_now .Or. hfb841_icoum5_tur0_relation_field_now", solver)
-        self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))", solver)
+        self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field( &", solver)
+        self.assertIn("hfb659_field_tur0, Crdj(0), Crdj(1), &", solver)
+        self.assertIn("success=shadow_field_scalars_sync_success", solver)
 
     def test_large_d1s_field_takeover_respects_force_cpu_densit(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        large_field_body = solver.split("large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. &", 1)[1].split(
-            "thermal_gogny_gpu_field_active = (n00 <= 12)", 1
-        )[0]
-        thermal_field_body = solver.split("thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range", 1)[1].split(
-            "hfb670_small_nocoul_residual_tail_now", 1
-        )[0]
-        small_tail_body = solver.split("hfb471_small_nocoul_field_takeover_active = &", 1)[1].split(
-            "hfb662_small_nocoul_compact_field_active", 1
-        )[0]
-        gamdel_large_body = solver.split("gamdel_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range", 1)[1].split(
-            "gamdel_large_hfbdiag_enabled_local", 1
-        )[0]
-        gamdel_thermal_body = solver.split("thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature", 1)[1].split(
-            "icou2_broyden_device_gamma_active", 1
-        )[0]
-        gamdel_broyden_body = solver.split("allow_gogny_gpu_broyden = constrained_device_broyden_active .Or. &", 1)[1].split(
-            "If(finite_range .And. allow_gogny_gpu_broyden) Then", 1
-        )[0]
-        gamdel_device_gamma_body = solver.split(
-            "thermal_broyden_device_gamma_active = thermal_broyden_device_gamma_active .Or. &", 1
-        )[1].split("env_value = ''", 1)[0]
+        def assignment_window(marker: str, width: int = 3500) -> str:
+            start = solver.index(marker)
+            return solver[start : start + width]
+
+        large_field_body = assignment_window(
+            "large_gogny_gpu_field_active = gpu_runtime_policy_allows_gpu() .And. &"
+        )
+        thermal_field_body = assignment_window(
+            "thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range"
+        )
+        small_tail_body = assignment_window("hfb471_small_nocoul_field_takeover_active = &")
+        gamdel_large_body = assignment_window(
+            "gamdel_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range"
+        )
+        gamdel_thermal_body = assignment_window(
+            "thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature"
+        )
+        gamdel_broyden_body = assignment_window(
+            "allow_gogny_gpu_broyden = constrained_device_broyden_active .Or. &"
+        )
+        gamdel_device_gamma_body = assignment_window(
+            "thermal_broyden_device_gamma_active = thermal_broyden_device_gamma_active .Or. &"
+        )
 
         self.assertIn("(.Not. force_cpu_densit_is_enabled())", large_field_body)
         self.assertIn("(.Not. force_cpu_densit_is_enabled())", thermal_field_body)
@@ -777,7 +827,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb844_icoum5_final_brin_d2d_is_enabled() .And. &", final_refresh)
         self.assertIn("device_no_mixing_final_canonical_icoum5_brin)) .Or. &", final_refresh)
         self.assertIn("[HFB844_ICOUM5_FINAL_BRIN_D2D]", solver)
-        self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
+        self.assertIn("'gamdel.brout_no_mixing', brout_mirror_success", solver)
 
     def test_hfb845_icoum5_deferred_norm_is_source_default_guarded(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1467,7 +1517,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb495_icoum4_final_packet_uses_existing_compact_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        hfbdiag = fortran_procedure(solver, "hfbdiag")
         self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled", hfbdiag)
         self.assertIn("small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns", hfbdiag)
         self.assertIn("small_final_icoum4_compact_default_chain", hfbdiag)
@@ -1484,7 +1534,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb497_icoum4_final_metadata_uses_existing_bulk_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        hfbdiag = fortran_procedure(solver, "hfbdiag")
         self.assertIn("small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve", hfbdiag)
         self.assertIn("small_final_icoum4_device_chain = (icou == -4) .And. coulomb_gaussian .And. &", hfbdiag)
         self.assertIn("small_final_icoum4_metadata_chain .Or.", hfbdiag)
@@ -1498,7 +1548,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb508_icoum4_direct_rkak_avoids_shadow_takeover(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        hfbdiag = fortran_procedure(solver, "hfbdiag")
         self.assertIn("small_icoum4_direct_rkak_metadata", hfbdiag)
         self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled() .And. rkak_device_build_enabled_local", hfbdiag)
         self.assertIn("If(small_icoum4_direct_rkak_metadata) Then", hfbdiag)
@@ -1796,7 +1846,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB513_QP_RKAK_TRACE")
         }
-        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        hfbdiag = fortran_procedure(solver, "hfbdiag")
         self.assertIn("HFBTHO_HFB513_QP_RKAK_TRACE", utilities)
         self.assertIn("HFBTHO_HFB513_QP_RKAK_TRACE_START", utilities)
         self.assertIn("HFBTHO_HFB513_QP_RKAK_TRACE_END", utilities)
@@ -1826,7 +1876,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb501_icou2_final_packet_reuses_guarded_device_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        hfbdiag = fortran_procedure(solver, "hfbdiag")
         self.assertIn("small_final_icou2_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
         self.assertIn("hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &", hfbdiag)
         self.assertIn("hfb288_icou2_field_takeover_is_enabled() .And. &", hfbdiag)
@@ -1847,7 +1897,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb502_icou2_weak_pairing_uses_vanishing_packet(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        hfbdiag = fortran_procedure(solver, "hfbdiag")
         self.assertIn("small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
         self.assertIn("(Abs(ept(it)) < 0.0001_pr)", hfbdiag)
         self.assertIn("small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &", hfbdiag)
@@ -1874,7 +1924,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Subroutine gpu_zero_densities", bridge)
         self.assertIn("__global__ void k_zero_density_family", kernels)
         self.assertIn("void gpu_zero_densities", kernels)
-        self.assertIn("Call gpu_zero_densities(c_nghl", densit)
+        self.assertIn("gpu_zero_densities_checked(c_nghl", densit)
         self.assertNotIn("Call gpu_zero_matrix(c_nghl, 2, d_ro_persist)", densit)
         self.assertNotIn("Call gpu_zero_matrix(c_nghl, 2, d_sfir_persist)", densit)
 
@@ -1888,7 +1938,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Subroutine gpu_zero_gogny_fields", bridge)
         self.assertIn("__global__ void k_zero_gogny_fields", kernels)
         self.assertIn("void gpu_zero_gogny_fields", kernels)
-        self.assertIn("Call gpu_zero_gogny_fields(n_rows * n_cols, zrho_sz, Main_State%d_work_zrho", zero_body)
+        self.assertIn(
+            "gpu_zero_gogny_fields_checked(n_rows * n_cols, zrho_sz, Main_State%d_work_zrho",
+            zero_body,
+        )
         self.assertNotIn("Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)", zero_body)
         self.assertNotIn("Call gpu_zero_integers(n_rows * n_cols, d_exc_count)", zero_body)
         self.assertNotIn("Call gpu_zero_matrix(zrho_sz", zero_body)
@@ -1902,7 +1955,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "If(hfb314_timing_profile_is_enabled()) Then", 1
         )[0]
         self.assertIn("gpu_launch_pack_skyrme owns every local packed lane directly", production_pack)
-        self.assertIn("Call gpu_launch_pack_skyrme", production_pack)
+        self.assertIn("pack_launch_status = gpu_launch_pack_skyrme_checked", production_pack)
+        self.assertIn("If(pack_launch_status /= 1_C_Int) Goto 7767", production_pack)
         self.assertNotIn("Call gpu_zero_matrix(c_brout_size", production_pack)
         self.assertNotIn("atomicAdd(&d_brout", pack)
         self.assertIn("d_brout[i0] = sum_i0;", pack)
@@ -1936,10 +1990,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_gamdel_cpu_prefinite_seed_uploads_only_packed_hfb_lanes(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        prefinite = solver.split("gamdel.brout_cpu_prefinite", 1)[0].rsplit(
+        prefinite = solver.split(
             "If(used_cpu_pack_fallback .And. finite_range", 1
-        )[1]
-        self.assertIn("gpu_copy_matrix_h2d(Int(nhhdim4, C_Int), 1_C_Int, brout, Main_State%d_brout)", prefinite)
+        )[1].split("Call system_clock(t1", 1)[0]
+        self.assertIn("gpu_copy_matrix_h2d_checked", prefinite)
+        self.assertIn("Int(nhhdim4, C_Int), 1_C_Int, brout, replacement_brout", prefinite)
+        self.assertIn("gpu_default_stream_synchronize_checked", prefinite)
+        self.assertIn("Main_State%d_brout = replacement_brout", prefinite)
         self.assertIn("Int(nhhdim4, i8) * 8_i8", solver.split("gamdel.brout_cpu_prefinite", 1)[1].split("End Block", 1)[0])
         self.assertNotIn("gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)", prefinite)
 
@@ -1950,13 +2007,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Subroutine gpu_normalize_density_pair", bridge)
         self.assertIn("__global__ void k_normalize_density_pair", kernels)
         self.assertIn("void gpu_normalize_density_pair", kernels)
-        self.assertIn("Call gpu_normalize_density_pair", densit)
+        self.assertIn("gpu_normalize_density_pair_checked", densit)
         self.assertIn("trace_norm_piu(1), trace_norm_piu(2)", densit)
         self.assertNotIn("Call gpu_normalize_density(d_ro_persist", densit)
 
     def test_densit_raw_launch_does_not_force_device_sync(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
-        launch = kernels.split("void gpu_launch_densit(", 1)[1].split("void gpu_build_rkak_block", 1)[0]
+        launch = kernels.split("int gpu_launch_densit_checked(", 1)[1].split(
+            "void gpu_launch_densit(", 1
+        )[0]
         self.assertIn("k_densit<<<blocks, threads, shared_mem>>>", launch)
         self.assertIn("cudaGetLastError()", launch)
         self.assertNotIn("cudaDeviceSynchronize()", launch)
@@ -1965,13 +2024,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
-        pair_launch = kernels.split("void gpu_launch_densit_pair(", 1)[1].split("void gpu_build_rkak_block", 1)[0]
+        pair_launch = kernels.split("int gpu_launch_densit_pair_checked(", 1)[1].split(
+            "void gpu_launch_densit_pair(", 1
+        )[0]
         self.assertIn("Subroutine gpu_launch_densit_pair", bridge)
         self.assertIn("__global__ void k_densit_pair", kernels)
         self.assertIn("dim3 blocks(nghl, nb, 2)", pair_launch)
         self.assertIn("densit_pair_launch = npr_INI(1) > 0 .And. npr_INI(2) > 0", densit)
         self.assertIn("If(.Not. densit_pair_launch) Then", densit)
-        self.assertIn("Call gpu_launch_densit_pair", densit)
+        self.assertIn("gpu_launch_densit_pair_checked", densit)
         self.assertNotIn("cudaDeviceSynchronize()", pair_launch)
 
     def test_c_cuda_transfer_audit_updates_iteration_counters(self) -> None:
@@ -1981,11 +2042,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn('Bind(C, Name="gpu_transfer_audit_record_c")', utilities)
         self.assertIn("gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + audit_bytes", utilities)
         self.assertIn("gpu_transfer_iter_d2h_bytes = gpu_transfer_iter_d2h_bytes + audit_bytes", utilities)
-        self.assertIn('extern "C" void gpu_transfer_audit_record_c', kernels)
-        self.assertIn("gpu_transfer_audit_record_c(direction_code", kernels)
+        self.assertIn('extern "C" void gpu_transfer_audit_record_labeled_c', kernels)
+        self.assertIn("gpu_transfer_audit_record_labeled_c(", kernels)
+        self.assertIn("gpu_transfer_audit_record_error_labeled_c(", kernels)
         self.assertIn('strcmp(direction, "H2D") == 0', kernels)
-        self.assertIn('extern "C" void gpu_transfer_audit_record_c', reductions)
-        self.assertIn("gpu_transfer_audit_record_c(direction_code", reductions)
+        self.assertIn('extern "C" void gpu_transfer_audit_record_labeled_c', reductions)
+        self.assertIn("gpu_transfer_audit_record_labeled_c(", reductions)
 
     def test_qp_structure_metadata_reuses_identical_isospin_structure_on_device(self) -> None:
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2133,7 +2195,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("EKIN_P = expect_basic_gpu(10)", solver)
         self.assertIn("seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device .Or. seed_ws_icoum4_on_device .Or. &", solver)
         self.assertIn("seed_ws_force_family_on_device", solver)
-        self.assertIn("If(seed_pack_geometry_ho_on_device) Then", solver)
+        self.assertIn(
+            "If(gpu_runtime_policy_allows_gpu() .And. seed_pack_geometry_ho_on_device) Then",
+            solver,
+        )
         self.assertIn("If(seed_ws_fields_on_device) Then", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}
         self.assertIn("promoted-thermal-d1s-limited", statuses)
@@ -2265,16 +2330,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If (Present(reuse_structure)) keep_structure = reuse_structure", sync_body)
         self.assertIn("upload_temperature = .True.", sync_body)
         self.assertIn("If (Present(sync_temperature)) upload_temperature = sync_temperature", sync_body)
-        self.assertIn("upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))", sync_body)
+        self.assertIn("structure_was_ready = qp_structure_ready(it)", sync_body)
+        self.assertIn("upload_structure = (.Not. keep_structure) .Or. (.Not. structure_was_ready)", sync_body)
         self.assertIn("If (upload_structure) Then", sync_body)
         self.assertIn("thermal_stage_sync = Trim(label_base) == 'thermal_rkak'", sync_body)
         self.assertIn("h_qp_thermal_stage(1:n_uv) = h_RVqp", sync_body)
         self.assertIn("Trim(label_base)//'.RVU_fT'", sync_body)
-        self.assertIn("Call gpu_scatter_thermal_qp_stage", sync_body)
+        self.assertIn("copy_status = gpu_scatter_thermal_qp_stage_checked", sync_body)
         self.assertIn("If (.Not. thermal_stage_sync .And. upload_temperature) Then", sync_body)
         self.assertIn("Call gpu_transfer_audit_end(Trim(label_base)//'.fT'", sync_body)
         self.assertIn("Else If (.Not. thermal_stage_sync .And. (.Not. qp_temperature_zeroed(it))) Then", sync_body)
-        self.assertIn("Call gpu_zero_matrix(c_nqp, 1_C_INT, d_fT)", sync_body)
+        self.assertIn("copy_status = gpu_zero_matrix_checked(c_nqp, 1_C_INT, d_fT)", sync_body)
         self.assertIn("__global__ void k_scatter_thermal_qp_stage", kernels)
         self.assertIn("Subroutine gpu_scatter_thermal_qp_stage", bridge)
         self.assertIn("'thermal_rkak', reuse_structure=.True.", solver)
@@ -2290,7 +2356,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', &",
             hfbdiag_sync,
         )
-        self.assertIn("sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))", hfbdiag_sync)
+        self.assertIn(
+            "sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr), publish_epoch=iiter, &",
+            hfbdiag_sync,
+        )
+        self.assertIn("success=qp_host_publish_success", hfbdiag_sync)
 
     def test_hfb992_constrained_hfbdiag_qp_bridge_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2313,7 +2383,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[1].split("If(hfbdiag_gpu_is_enabled()", 1)[0]
         for guard in (
             "finite_range",
-            "(numberCons > 0)",
+            "(numberCons == 1)",
+            "(multLambda(1) == 2)",
             "(Trim(skyrme) == 'D1S')",
             "(icou == 0)",
             "(.Not. coulomb_gaussian)",
@@ -2325,7 +2396,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "(.Not. pairing_regularization)",
             "(use_TMR_pairing == 0)",
             "(.Not. force_cpu_densit_is_enabled())",
-            "gogny_fields_device_authoritative",
+            "gpu_state_gogny_field_publication_is_current()",
             "C_Associated(Main_State%d_brin)",
             "gpu_state_brin_is_ready()",
             "C_Associated(Main_State%d_rk)",
@@ -2368,9 +2439,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. (kl > 0)",
             1,
         )[1].split("If (thermal_device_ft_active)", 1)[0]
-        self.assertIn("gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int)", bridge_body)
-        self.assertIn("gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int)", bridge_body)
-        self.assertIn("gpu_get_matrix_d2h(Int(kl, C_Int)", bridge_body)
+        self.assertIn("gpu_get_matrix_d2h_checked( &", bridge_body)
+        self.assertIn("Int(Size(VqpPo), C_Int), 1_C_Int", bridge_body)
+        self.assertIn("Int(Size(UqpPo), C_Int), 1_C_Int", bridge_body)
+        self.assertIn("Int(kl, C_Int), 1_C_Int", bridge_body)
         self.assertIn("'hfb992.constrained_qp_bridge.RVqp'", bridge_body)
         self.assertIn("'hfb992.constrained_qp_bridge.RUqp'", bridge_body)
         self.assertIn("'hfb992.constrained_qp_bridge.REqp'", bridge_body)
@@ -2378,7 +2450,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("gpu_copy_matrix_h2d", bridge_body)
 
         self.assertIn("'gamdel.constrained_brin_after_broyden'", solver)
-        self.assertIn("gpu_get_matrix_d2h(Int(Size(brin), C_Int)", solver)
+        self.assertIn("gpu_get_matrix_d2h_checked( &\n               Int(Size(brin), C_Int)", solver)
 
     def test_hfb993_constrained_brin_tail_sync_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2418,25 +2490,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
                 self.assertIn(guard, tail_guard)
 
         gamdel_brin_body = solver.rsplit("If(constrained_device_broyden_active) Then", 1)[1].split(
-            "Call gpu_state_mark_brin_ready()", 1
+            "If(hfb526_broyden_seed_update_trace_in_range(iiter))", 1
         )[0]
         self.assertIn("If(constrained_brin_tail_sync_active) Then", gamdel_brin_body)
-        self.assertIn("gpu_get_vector_segment_d2h(c_offset, c_n_const, Main_State%d_brin", gamdel_brin_body)
+        self.assertIn("Call gpu_brin_copy_segment_to_host_transaction(brin, nhhdim4+1", gamdel_brin_body)
+        self.assertIn("Merge(lambdaMax+2, lambdaMax, neck_constraints)", gamdel_brin_body)
         self.assertIn("'gamdel.constrained_brin_tail_after_broyden'", gamdel_brin_body)
-        self.assertIn("brin(nhhdim4+1:nhhdim4+lambdaMax) = host_constraints(1:lambdaMax)", gamdel_brin_body)
         self.assertIn("'gamdel.constrained_brin_after_broyden'", gamdel_brin_body)
-        self.assertIn("gpu_get_matrix_d2h(Int(Size(brin), C_Int)", gamdel_brin_body)
+        self.assertIn("Call gpu_brin_copy_to_host_transaction(brin, iiter", gamdel_brin_body)
+        self.assertIn("If(.Not. brin_host_sync_success) Return", gamdel_brin_body)
 
         resu_restore = solver.split(
             "If(hfb993_constrained_brin_tail_sync_is_enabled() .And. &",
             1,
         )[1].split("! Get the SOLUTION", 1)[0]
         self.assertIn("hfb992_constrained_hfbdiag_qp_bridge_is_enabled()", resu_restore)
-        self.assertIn("(numberCons > 0)", resu_restore)
+        self.assertIn("(numberCons == 1)", resu_restore)
+        self.assertIn("(multLambda(1) == 2)", resu_restore)
         self.assertIn("C_Associated(Main_State%d_brin)", resu_restore)
         self.assertIn("gpu_state_brin_is_ready()", resu_restore)
         self.assertIn("'resu.constrained_brin_before_final_hfbdiag'", resu_restore)
-        self.assertIn("gpu_get_matrix_d2h(Int(Size(brin), C_Int)", resu_restore)
+        self.assertIn("gpu_get_matrix_d2h_checked( &", resu_restore)
+        self.assertIn("Int(Size(brin), C_Int), 1_C_Int", resu_restore)
 
     def test_hfb994_constrained_lagrange_qp_bridge_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2493,7 +2568,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "C_Associated(d_vn_persist)",
             "finite_range",
             "(numberCons == 1)",
-            "(multLambda(1) >= 1)",
+            "(multLambda(1) == 2)",
             "(Trim(skyrme) == 'D1S')",
             "(icou == 0)",
             "(.Not. switch_on_temperature)",
@@ -2507,26 +2582,59 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "(.Not. rkak_golden_mode_is_enabled())",
             "(.Not. metadata_rkak_shadow_is_enabled())",
             "(.Not. qpvec_shadow_is_enabled())",
-            "gogny_fields_device_authoritative",
+            "gpu_state_gogny_field_publication_is_current()",
             "gpu_state_brin_is_ready()",
-            "gpu_state_qp_is_ready(1)",
-            "gpu_state_qp_is_ready(2)",
-            "gpu_state_qp_scalar_metadata_is_ready(1)",
-            "gpu_state_qp_scalar_metadata_is_ready(2)",
         ):
             with self.subTest(guard=guard):
                 self.assertIn(guard, lagrange_guard)
+        self.assertIn("Call gpu_state_acquire_qp_publication", solver)
+        self.assertIn("lagrange_qp_acquired .And. lagrange_device_all_n .And. lagrange_device_all_p", solver)
 
+        recovery_gate = solver.split(
+            "If((constrained_lagrange_qp_bridge_requested .Or. Any(constrained_qp_host_mirror_skipped) .Or. &",
+            1,
+        )[1].split("Then", 1)[0]
+        self.assertIn("Any(constrained_qp_eval_host_mirror_skipped)", recovery_gate)
+        self.assertIn("(.Not. constrained_lagrange_qp_bridge_active)", recovery_gate)
         compact_body = solver.split("If(constrained_lagrange_qp_bridge_active) Then", 1)[1].split(
-            "If(constrained_lagrange_qp_bridge_requested .And. (.Not. constrained_lagrange_qp_bridge_active)) Then",
+            "If((constrained_lagrange_qp_bridge_requested .Or. Any(constrained_qp_host_mirror_skipped) .Or. &",
             1,
         )[0]
         self.assertIn("Call moments_computeField(lambda,ib,multMatElems)", compact_body)
         self.assertIn("Call gpu_constrained_lagrange_correlation_one", compact_body)
         self.assertIn("cnsmat(1,1,bb)=cnsmat(1,1,bb)+lagrange_block_result", compact_body)
         self.assertIn("If(.Not. constrained_lagrange_qp_bridge_active) Then", solver)
-        self.assertIn("'hfb994.lagrange_recovery.RVqpN'", solver)
-        self.assertIn("'hfb994.lagrange_recovery.RUqpP'", solver)
+        self.assertIn(
+            "Call recover_constrained_qp_host_mirror('cpu_getLagrange', lagrange_host_recovery_success, &",
+            solver,
+        )
+        self.assertIn("qp_generation=lagrange_qp_generation", solver)
+        self.assertIn("qp_lineage=lagrange_qp_lineage", solver)
+        self.assertIn("qp_stage=gpu_qp_stage_iteration", solver)
+        self.assertIn("If(.Not. lagrange_host_recovery_success) Return", solver)
+        for recovery_label in (
+            "'hfb996.host_recovery.RVqpN'",
+            "'hfb996.host_recovery.RUqpN'",
+            "'hfb996.host_recovery.RVqpP'",
+            "'hfb996.host_recovery.RUqpP'",
+        ):
+            with self.subTest(recovery_label=recovery_label):
+                self.assertIn(recovery_label, solver)
+        self.assertIn("[HFB996_CONSTRAINED_QP_MIRROR_RECOVERY_FAILED]", solver)
+        self.assertIn("Integer(C_Int) Function gpu_get_matrix_d2h_checked", bridge)
+        self.assertIn("int gpu_get_matrix_d2h_checked", kernels)
+        recovery = fortran_procedure(solver, "recover_constrained_qp_host_mirror")
+        self.assertIn("rv_n_status = gpu_get_matrix_d2h_checked", recovery)
+        self.assertIn("ru_n_status = gpu_get_matrix_d2h_checked", recovery)
+        self.assertIn("rv_p_status = gpu_get_matrix_d2h_checked", recovery)
+        self.assertIn("ru_p_status = gpu_get_matrix_d2h_checked", recovery)
+        self.assertIn("sync_status = gpu_default_stream_synchronize_checked()", recovery)
+        self.assertIn("RVqpN = staged_rv_n", recovery)
+        self.assertIn("RUqpP = staged_ru_p", recovery)
+        self.assertIn("Call gpu_state_commit_qp_host_mirror_components(1", recovery)
+        self.assertIn("Call gpu_state_commit_qp_host_mirror_components(2", recovery)
+        self.assertIn("success = recovered_n .And. recovered_p", recovery)
+        self.assertIn("If(success) constrained_qp_host_mirror_skipped = .False.", recovery)
 
         self.assertIn("Subroutine gpu_constrained_lagrange_correlation_one", bridge)
         self.assertIn("void gpu_constrained_lagrange_correlation_one", kernels)
@@ -2568,6 +2676,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "(n00 > 12)",
             "densit_gpu_large_is_enabled()",
             "(numberCons == 1)",
+            "(multLambda(1) == 2)",
             "(.Not. neck_constraints)",
             "(Trim(skyrme) == 'D1S')",
             "(icou == 0)",
@@ -2581,17 +2690,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "(.Not. collective_inertia)",
             "(.Not. fission_fragments)",
             "(.Not. force_cpu_densit_is_enabled())",
-            "gogny_fields_device_authoritative",
+            "gpu_state_gogny_field_publication_is_current()",
             "C_Associated(Main_State%d_brin)",
             "gpu_state_brin_is_ready()",
             "C_Associated(Main_State%d_rk)",
             "C_Associated(Main_State%d_ak)",
             "gpu_state_rkak_is_ready()",
-            "gpu_state_qp_buffers_ready()",
-            "gpu_state_qp_is_ready(1)",
-            "gpu_state_qp_is_ready(2)",
-            "gpu_state_qp_scalar_metadata_is_ready(1)",
-            "gpu_state_qp_scalar_metadata_is_ready(2)",
+            "qp_publication_acquired",
+            "qp_device_all_exact(1)",
+            "qp_device_all_exact(2)",
         ):
             with self.subTest(guard=guard):
                 self.assertIn(guard, densit_guard)
@@ -2611,8 +2718,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFB-995 only moves the constrained QP-consuming density construction", mirror_body)
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_full)", mirror_body)
         densit_dispatch = solver.split("! PRODUCTION MODE: GPU Densit Only", 1)[0].rsplit("#ifdef USE_GPU", 1)[1]
-        self.assertIn("constrained_d1s_densit_gpu_bridge_active)) .Or. block_wel_device_densit_active", densit_dispatch)
-        self.assertIn("Call compute_densit_gpu(densit_gpu_success)", solver)
+        self.assertIn("constrained_d1s_densit_gpu_bridge_active .Or. &", densit_dispatch)
+        self.assertIn("hfb1026_constrained_cpu_hfbdiag_densit_gpu_active)) .Or. &", densit_dispatch)
+        self.assertIn("block_wel_device_densit_active", densit_dispatch)
+        self.assertIn("Call compute_densit_gpu(densit_gpu_success", solver)
+        self.assertIn("attempt_generation=density_attempt_generation", solver)
+        self.assertIn("failure_reason=density_failure_reason", solver)
         self.assertIn("[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]", solver)
         self.assertIn("source=device_resident_qp_density", solver)
 
@@ -2653,26 +2764,31 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("[HFB996_CONSTRAINED_QP_MIRROR_SKIP]", skip_branch)
         self.assertIn("HFB994 owns getLagrange and HFB995 owns densit's QP consumer", skip_branch)
-        self.assertNotIn("gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int)", skip_branch)
-        self.assertNotIn("gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int)", skip_branch)
+        self.assertNotIn("Int(Size(VqpPo), C_Int), 1_C_Int", skip_branch)
+        self.assertNotIn("Int(Size(UqpPo), C_Int), 1_C_Int", skip_branch)
         self.assertNotIn("'hfb992.constrained_qp_bridge.RVqp'", skip_branch)
         self.assertNotIn("'hfb992.constrained_qp_bridge.RUqp'", skip_branch)
 
         fallback_branch = hfbdiag_bridge.split("Else", 1)[1].split(
-            "Call gpu_transfer_audit_begin(audit_t0)\n          Call gpu_get_matrix_d2h(Int(kl, C_Int)",
+            "Call gpu_transfer_audit_begin(audit_t0)\n\t             qp_copy_status = gpu_get_matrix_d2h_checked( &\n\t                  Int(kl, C_Int)",
             1,
         )[0]
         self.assertIn("host consumers still require the HFB992 RV/RU mirror", fallback_branch)
-        self.assertIn("gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int)", fallback_branch)
-        self.assertIn("gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int)", fallback_branch)
+        self.assertIn("Int(Size(VqpPo), C_Int), 1_C_Int", fallback_branch)
+        self.assertIn("Int(Size(UqpPo), C_Int), 1_C_Int", fallback_branch)
         self.assertIn("'hfb992.constrained_qp_bridge.RVqp'", fallback_branch)
         self.assertIn("'hfb992.constrained_qp_bridge.RUqp'", fallback_branch)
 
         reqp_tail = hfbdiag_bridge.split(
-            "Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)",
+            "Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)",
             1,
         )[1].split("Call gpu_state_mark_qp_device_published(it, .True.)", 1)[0]
         self.assertIn("'hfb992.constrained_qp_bridge.REqp'", reqp_tail)
+
+        expect_return = solver.split("Call expect(.False.) ! expectation values", 1)[1].split(
+            "Call system_clock(wct_tmp2", 1
+        )[0]
+        self.assertIn("If(ierror_flag /= 0) Return", expect_return)
 
     def test_hfb997_constrained_full_density_mirror_bulk_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -2706,6 +2822,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "(n00 > 12)",
             "densit_gpu_large_is_enabled()",
             "(numberCons == 1)",
+            "(multLambda(1) == 2)",
             "(.Not. neck_constraints)",
             "(.Not. switch_on_temperature)",
             "(.Not. wel_file_read_attempted)",
@@ -2823,7 +2940,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau",
             "(numberCons == 1)",
             "(.Not. neck_constraints)",
-            "(multLambda(1) >= 1)",
+            "(multLambda(1) == 2)",
         ):
             with self.subTest(repaired_guard=guard):
                 self.assertIn(guard, repaired_field_gate)
@@ -2836,7 +2953,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. constrained_d1s_local_field_device_active",
             solver,
         )
-        self.assertIn("gogny_last_field_source_label = 'device_constrained_local_field'", solver)
+        self.assertIn("field_device_source_label = 'device_constrained_local_field'", solver)
         self.assertIn("[HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE]", solver)
 
         unsafe_pack_gate = solver.split(
@@ -2890,7 +3007,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "constrained_local_field_device_pack_active = constrained_local_field_device_pack_unsafe_active .Or. &",
             solver,
         )
-        self.assertIn("allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .Or. constrained_local_field_device_pack_active", solver)
+        self.assertIn("allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .Or. &", solver)
+        self.assertIn("constrained_local_field_device_pack_active", solver)
         self.assertIn("((numberCons > 0) .And. (.Not. constrained_local_field_device_pack_active))", solver)
 
     def test_constrained_density_boundary_keeps_full_density_mirror_after_qp_consumer_moves(self) -> None:
@@ -2908,12 +3026,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]", solver)
         self.assertIn("source=device_resident_qp_density", solver)
-        self.assertIn("Call compute_densit_gpu(densit_gpu_success)", solver)
+        self.assertIn("Call compute_densit_gpu(densit_gpu_success", solver)
+        self.assertIn("attempt_generation=density_attempt_generation", solver)
 
-        self.assertIn("ompan(J)=RVqpN(I)", solver)
-        self.assertIn("ompank(J)=RUqpN(I)", solver)
-        self.assertIn("ompan(J)=RVqpP(I)", solver)
-        self.assertIn("ompank(J)=RUqpP(I)", solver)
+        self.assertIn("ompan(J)=densit_rvqpn_owner(I)", solver)
+        self.assertIn("ompank(J)=densit_ruqpn_owner(I)", solver)
+        self.assertIn("ompan(J)=densit_rvqpp_owner(I)", solver)
+        self.assertIn("ompank(J)=densit_ruqpp_owner(I)", solver)
         self.assertIn("constrained_d1s_full_density_mirror_bulk_active", densit)
         self.assertIn("Call ensure_d1s_ro_dj_bulk_mirror_host_packet(22_ipr*nghl + 4_ipr)", densit)
         self.assertIn("Call unpack_full_density_mirror_host_packet(nghl, d1s_ro_dj_bulk_mirror_host, density_sums)", densit)
@@ -3039,7 +3158,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP]", skip_body)
         self.assertIn("Else", skip_body)
-        self.assertIn("Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)", skip_body)
+        self.assertIn("gpu_get_matrix_d2h_checked( &", skip_body)
+        self.assertIn("Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)", skip_body)
         self.assertIn("'hfb992.constrained_qp_bridge.REqp'", skip_body)
         self.assertLess(
             skip_body.index("[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP]"),
@@ -3047,8 +3167,194 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertLess(
             skip_body.index("Else"),
-            skip_body.index("Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)"),
+            skip_body.index("gpu_get_matrix_d2h_checked( &"),
         )
+        eval_recovery = solver.split("eval_recovery_requested = Any(constrained_qp_eval_host_mirror_skipped)", 1)[1].split(
+            "If(.Not. (eval_recovered_n .And. eval_recovered_p)) Then", 1
+        )[0]
+        self.assertIn("lagrange_recovery_status_n = gpu_get_matrix_d2h_checked", eval_recovery)
+        self.assertIn("lagrange_recovery_status_p = gpu_get_matrix_d2h_checked", eval_recovery)
+        self.assertIn("d_qp_evalN_persist, staged_EqpN", eval_recovery)
+        self.assertIn("d_qp_evalP_persist, staged_EqpP", eval_recovery)
+        self.assertIn("lagrange_recovery_sync_status = gpu_default_stream_synchronize_checked()", eval_recovery)
+        self.assertIn("gpu_state_qp_device_mirror_matches(1", eval_recovery)
+        self.assertIn("gpu_state_qp_device_mirror_matches(2", eval_recovery)
+        self.assertIn("REqpN(1:lagrange_qp_active_count(1)) = staged_EqpN", eval_recovery)
+        self.assertIn("REqpP(1:lagrange_qp_active_count(2)) = staged_EqpP", eval_recovery)
+        self.assertIn("Call gpu_state_commit_qp_host_mirror_components(1", eval_recovery)
+        self.assertIn("Call gpu_state_commit_qp_host_mirror_components(2", eval_recovery)
+        self.assertIn("gpu_state_qp_host_mirror_matches(1", eval_recovery)
+        self.assertIn("gpu_state_qp_host_mirror_matches(2", eval_recovery)
+        self.assertIn("constrained_qp_eval_host_mirror_skipped = .False.", eval_recovery)
+
+    def test_hfb1025_constrained_density_recovery_injection_is_default_off_and_exactly_guarded(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT"
+            )
+        }
+
+        self.assertEqual(policy_statuses, {"unsafe-probe"})
+        self.assertIn("hfb1025_constrained_densit_recovery_inject_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT'",
+            utilities,
+        )
+        self.assertIn("hfb1025_constrained_densit_recovery_inject_fired = .False.", solver)
+
+        outer_gate = solver.split(
+            "If(hfb1025_constrained_densit_recovery_inject_is_enabled() .And. &",
+            1,
+        )[1].split("End If", 1)[0]
+        self.assertIn("(.Not. hfb1025_constrained_densit_recovery_inject_fired)", outer_gate)
+        for guard in (
+            "(iiter > 1)",
+            "constrained_d1s_densit_gpu_bridge_active",
+            "hfb996_constrained_qp_mirror_skip_is_enabled()",
+            "hfb1001_constrained_qp_eval_mirror_skip_is_enabled()",
+            "hfb1002_constrained_lagrange_result_batch_is_enabled()",
+            "All(constrained_qp_host_mirror_skipped)",
+            "All(constrained_qp_eval_host_mirror_skipped)",
+            "C_Associated(d_RVqpN_persist)",
+            "C_Associated(d_RUqpP_persist)",
+            "C_Associated(d_qp_evalN_persist)",
+            "qp_publication_acquired",
+            "qp_device_all_exact(1)",
+            "qp_device_all_exact(2)",
+            "constrained_qp_eval_recovery_layout_is_valid(KqpN, REqpN, &",
+            "constrained_qp_eval_recovery_layout_is_valid(KqpP, REqpP, &",
+            "Int(qp_active_count(1), ipr)",
+            "Int(qp_active_count(2), ipr)",
+            "get_densit_host_mirror_mode() == densit_host_mirror_full",
+            "ierror_flag == 0",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, outer_gate)
+        self.assertNotIn(
+            "constrained_qp_eval_recovery_layout_is_valid(KqpN, REqpN, &",
+            solver.split(
+                "If(hfb1025_constrained_densit_recovery_inject_is_enabled() .And. &",
+                1,
+            )[0].split("Subroutine expect(lpr,type_basis)", 1)[1],
+        )
+        self.assertIn(
+            "inject_soft_failure=hfb1025_constrained_densit_recovery_inject_active",
+            solver,
+        )
+
+        injection_body = fortran_procedure(densit_gpu, "compute_densit_gpu").split(
+            "trace_env_value = ''", 1
+        )[0]
+        self.assertIn("Logical, Intent(In), Optional :: inject_soft_failure", injection_body)
+        density_begin = re.search(
+            r"(?i)Call\s+gpu_state_begin_density_publication\s*\(\s*"
+            r"iiter\s*,\s*density_generation\b",
+            injection_body,
+        )
+        self.assertIsNotNone(density_begin)
+        self.assertIn("[HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT]", injection_body)
+        self.assertIn("stage=post_density_epoch_invalidation", injection_body)
+        self.assertLess(
+            density_begin.start(),
+            injection_body.index("[HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT]"),
+        )
+
+        layout_guard = solver.split(
+            "Logical Function constrained_qp_eval_recovery_layout_is_valid", 1
+        )[1].split("End Function constrained_qp_eval_recovery_layout_is_valid", 1)[0]
+        self.assertIn("If(count <= 0 .Or. Size(reqp) < count .Or. Size(kqp) < count) Return", layout_guard)
+        self.assertIn("If(kqp(idx) /= idx) Return", layout_guard)
+        self.assertIn("Logical Function gpu_state_qp_eval_capacity_at_least", gpu_state)
+        self.assertIn("current_nqp < Int(nqp, C_INT)", gpu_state)
+        self.assertIn("Logical Function gpu_state_qp_vector_capacity_at_least", gpu_state)
+        self.assertIn("current_nuv < Int(nuv, C_INT)", gpu_state)
+
+        eval_recovery = solver.split(
+            "eval_recovery_requested = Any(constrained_qp_eval_host_mirror_skipped)", 1
+        )[1].split("If(.Not. (eval_recovered_n .And. eval_recovered_p)) Then", 1)[0]
+        self.assertIn("eval_recovery_layout_n", eval_recovery)
+        self.assertIn("eval_recovery_layout_p", eval_recovery)
+        self.assertIn("gpu_state_qp_device_mirror_matches", eval_recovery)
+        self.assertIn("[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_RECOVERY_GUARD]", eval_recovery)
+
+        rvru_recovery = solver.split("Subroutine recover_constrained_qp_host_mirror", 1)[1].split(
+            "End Subroutine recover_constrained_qp_host_mirror", 1
+        )[0]
+        self.assertIn("gpu_state_qp_device_mirror_matches(1, qp_generation", rvru_recovery)
+        self.assertIn("gpu_state_qp_device_mirror_matches(2, qp_generation", rvru_recovery)
+        self.assertIn("gpu_state_commit_qp_host_mirror_components", rvru_recovery)
+
+    def test_hfb1026_cpu_hfbdiag_gpu_density_reuses_only_checked_current_qp_epoch(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+
+        self.assertIn("hfb1026_constrained_cpu_hfbdiag_densit_gpu_enabled = .False.", utilities)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU'",
+            utilities,
+        )
+        gate = solver.split(
+            "hfb1026_constrained_cpu_hfbdiag_densit_gpu_active = &", 1
+        )[1].split("constrained_d1s_local_density_mirror_active =", 1)[0]
+        for guard in (
+            "(.Not. hfb992_constrained_hfbdiag_qp_bridge_is_enabled())",
+            "(.Not. hfb994_constrained_lagrange_qp_bridge_is_enabled())",
+            "(.Not. hfb995_constrained_densit_gpu_bridge_is_enabled())",
+            "(.Not. hfb996_constrained_qp_mirror_skip_is_enabled())",
+            "(iiter > 1)",
+            "(numberCons == 1)",
+            "(multLambda(1) == 2)",
+            "(.Not. neck_constraints)",
+            "gpu_state_gogny_field_publication_is_current()",
+            "gpu_state_rkak_is_ready()",
+            "qp_publication_acquired",
+            "qp_host_core_exact(1)",
+            "qp_host_core_exact(2)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, gate)
+
+        self.assertIn("Call gpu_state_acquire_qp_publication", solver)
+        self.assertIn("gpu_state_qp_host_mirror_matches", solver)
+        self.assertIn("expected_lineage=qp_publication_lineage", solver)
+
+        self.assertIn("publish_epoch=iiter", solver)
+        self.assertIn("Integer(ipr), Save :: qp_host_publish_epoch(2)", state)
+        self.assertIn("Logical Function gpu_state_qp_host_publish_epoch_matches", state)
+        sync = state.split("Subroutine gpu_state_sync_qp_host_to_device", 1)[1].split(
+            "End Subroutine gpu_state_sync_qp_host_to_device", 1
+        )[0]
+        self.assertIn("qp_ready(it) = .False.", sync)
+        self.assertIn("qp_host_publish_epoch(it) = -1_ipr", sync)
+        self.assertIn("gpu_copy_matrix_h2d_checked", sync)
+        self.assertIn("If (copy_status /= 1_C_INT) Return", sync)
+        self.assertIn("If (Present(publish_epoch)) qp_host_publish_epoch(it) = publish_epoch", sync)
+        self.assertLess(sync.index("qp_ready(it) = .False."), sync.index("gpu_copy_matrix_h2d_checked"))
+        self.assertLess(sync.rindex("gpu_copy_matrix_h2d_checked"), sync.index("qp_ready(it) = .True."))
+
+        self.assertIn("Function gpu_copy_matrix_h2d_checked", bridge)
+        checked_copy = kernels.split("int gpu_copy_matrix_h2d_checked", 1)[1].split(
+            "void gpu_copy_matrix_h2d", 1
+        )[0]
+        self.assertIn("cudaMemcpyHostToDevice", checked_copy)
+        self.assertIn("return 0;", checked_copy)
+        self.assertIn("return 1;", checked_copy)
+        self.assertIn("[GPU_DENSIT_FALLBACK] exact committed QP publication failed", densit_gpu)
+        self.assertIn(
+            "hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled()) .And. &",
+            densit_gpu,
+        )
+        self.assertIn("[HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU]", solver)
+        self.assertIn("hfb1026_constrained_cpu_hfbdiag_densit_gpu_active = .False.", solver)
 
     def test_hfb1002_constrained_lagrange_result_batch_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -3156,10 +3462,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_hfb1006_constrained_density_kinetic_packet_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
-        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_abi.inc").read_text(encoding="utf-8", errors="ignore")
         policy_statuses = {
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET")
@@ -3176,7 +3483,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("void gpu_sum_normalize_pack_density_mirror_with_kinetic", reductions)
         self.assertIn('"densit.ro_dj_kinetic_bulk_with_norm_sums"', reductions)
         self.assertIn("Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic", bridge)
-        self.assertIn("int gpu_sum_normalize_pack_density_mirror_with_kinetic(void){ return 0; }", stub)
+        self.assertIn("gpu_sum_normalize_pack_density_mirror_with_kinetic", stub)
+        packet_bridge = bridge.split(
+            "Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic", 1
+        )[1].split("End Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic", 1)[0]
+        self.assertIn("Integer(C_Int), Intent(Out) :: status", packet_bridge)
+        packet_producer = reductions.split(
+            "void gpu_sum_normalize_pack_density_mirror_with_kinetic", 1
+        )[1].split("void gpu_max_abs_matrix", 1)[0]
+        self.assertIn("if (status != nullptr) *status = 0;", packet_producer)
+        self.assertIn("if (status == nullptr || mirror_out == nullptr) return;", packet_producer)
+        self.assertIn("*status = 1;", packet_producer)
 
         kinetic_gate = densit.split(
             "constrained_density_kinetic_packet_active = d1s_ro_dj_bulk_mirror_active .And. &",
@@ -3187,6 +3504,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "hfb1006_constrained_density_kinetic_packet_is_enabled()",
             "hfb1005_constrained_local_density_mirror_is_enabled()",
             "numberCons == 1",
+            "multLambda(1) == 2",
             "nghl <= 4096",
         ):
             with self.subTest(guard=guard):
@@ -3200,6 +3518,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_sum_normalize_pack_density_mirror_with_kinetic", densit)
         self.assertIn("d1s_ro_dj_bulk_mirror_host(4*nghl+5:4*nghl+6)", densit)
         self.assertIn("[HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET]", densit)
+        packet_consumer = densit.split(
+            "Call gpu_sum_normalize_pack_density_mirror_with_kinetic", 1
+        )[1].split("Else", 1)[0]
+        self.assertIn("If(density_kinetic_packet_status /= 1_C_Int) Then", packet_consumer)
+        self.assertIn("[HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET_FALLBACK]", packet_consumer)
+        self.assertLess(
+            packet_consumer.index("Exit density_transaction"),
+            packet_consumer.index("compact_density_kinetic_packet_pending = .True."),
+        )
 
         self.assertIn("densit_gpu_compact_kinetic_pending", solver)
         self.assertIn("consume_densit_gpu_compact_kinetic", solver)
@@ -3207,6 +3534,49 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("EKIN_N = compact_density_kinetic_gpu(1)", solver)
         self.assertIn("EKIN_P = compact_density_kinetic_gpu(2)", solver)
         self.assertIn("Call gpu_expect_basic_reductions", solver)
+        kinetic_override = solver.split(
+            "If((.Not. gpu_expect_takeover_active) .And. densit_gpu_success .And. &", 1
+        )[1].split("End If", 1)[0]
+        self.assertIn("densit_gpu_compact_kinetic_pending()", kinetic_override)
+
+        self.assertIn("Logical, Save :: density_values_current = .False.", state)
+        self.assertIn("Logical Function gpu_state_density_storage_ready()", state)
+        density_storage_body = state.split(
+            "Logical Function gpu_state_density_storage_ready()", 1
+        )[1].split("End Function gpu_state_density_storage_ready", 1)[0]
+        self.assertIn("C_Associated(d_wdcori_persist)", density_storage_body)
+        self.assertIn("C_Associated(d_wdcor_persist)", density_storage_body)
+        self.assertIn(
+            "gpu_state_density_buffers_ready = density_values_current .And. &",
+            state,
+        )
+        self.assertIn("(density_generation_published > 0_i8) .And. gpu_state_density_storage_ready()", state)
+        self.assertIn("Subroutine gpu_state_mark_density_dirty()", state)
+        self.assertNotIn("Subroutine gpu_state_mark_density_ready()", state)
+        compute_body = fortran_procedure(densit, "compute_densit_gpu")
+        self.assertIn("success = .False.", compute_body)
+        self.assertRegex(
+            compute_body,
+            r"(?i)Call\s+gpu_state_begin_density_publication\s*\(\s*"
+            r"iiter\s*,\s*density_generation\b",
+        )
+        self.assertIn("source_qp_generation=qp_generation", compute_body)
+        self.assertIn("source_qp_lineage=qp_lineage", compute_body)
+        self.assertIn("source_qp_stage=qp_stage", compute_body)
+        self.assertIn("gpu_state_density_storage_ready()", compute_body)
+        self.assertIn(
+            "Call gpu_state_commit_density_publication(density_generation, iiter, commit_success)",
+            compute_body,
+        )
+        cpu_densit_body = solver.split("Subroutine densit()", 1)[1].split(
+            "End Subroutine densit", 1
+        )[0]
+        self.assertIn("gpu_state_qp_is_ready, gpu_state_mark_density_dirty", cpu_densit_body)
+        self.assertIn("Call gpu_state_mark_density_dirty()", cpu_densit_body)
+        self.assertLess(
+            cpu_densit_body.index("Call gpu_state_mark_density_dirty()"),
+            cpu_densit_body.index("ro=zero; tau=zero"),
+        )
 
     def test_hfb1007_constrained_finite_range_jx_packet_is_default_off_and_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -3214,7 +3584,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
-        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_abi.inc").read_text(encoding="utf-8", errors="ignore")
         policy_statuses = {
             entry["status"]
             for entry in self.matching_policy_entries("HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET")
@@ -3232,11 +3602,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_jx_from_rkak_reduce_all<<<", reductions)
         self.assertIn('"gogny.trace_finite_range_jx_packet"', reductions)
         self.assertIn("Subroutine gpu_launch_gogny_finite_range_jx_traces", bridge)
-        self.assertIn("int gpu_launch_gogny_finite_range_jx_traces(void){ return 0; }", stub)
+        self.assertIn("gpu_launch_gogny_finite_range_jx_traces", stub)
 
         self.assertIn("constrained_device_jx_packet_reset", multipole)
         self.assertIn("constrained_device_jx_packet_capture", multipole)
-        self.assertIn("If(constrained_device_jx_packet_ready) Then", multipole)
+        self.assertIn(
+            "If(gpu_runtime_policy_allows_gpu() .And. constrained_device_jx_packet_ready) Then",
+            multipole,
+        )
 
         gate = solver.split(
             "constrained_finite_range_jx_packet_active = hfb1007_constrained_finite_range_jx_packet_is_enabled() .And. &",
@@ -3246,8 +3619,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "hfb1005_constrained_local_density_mirror_is_enabled()",
             "hfb1006_constrained_density_kinetic_packet_is_enabled()",
             "hfb1002_constrained_lagrange_result_batch_is_enabled()",
+            "(numberCons == 1)",
+            "(multLambda(1) == 2)",
             "average_J",
-            "gogny_fields_device_authoritative",
+            "gpu_state_gogny_field_publication_is_current()",
             "gpu_state_rkak_is_ready()",
         ):
             with self.subTest(guard=guard):
@@ -3281,7 +3656,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "constrained_d1s_hfbdiag_qp_bridge = hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &",
             1,
         )[1].split("constrained_d1s_lagrange_qp_bridge =", 1)[0]
-        self.assertIn("gogny_fields_device_authoritative", hfb992_gate)
+        self.assertIn("gpu_state_gogny_field_publication_is_current()", hfb992_gate)
         self.assertNotIn("hfb1009_constrained_initial_rkak_bootstrap_is_enabled()", hfb992_gate)
 
         bootstrap_gate = solver.split(
@@ -3290,9 +3665,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[1].split("rkak_device_build_enabled_local =", 1)[0]
         for guard in (
             "rkak_device_build_is_enabled()",
-            "numberCons > 0",
+            "numberCons == 1",
+            "multLambda(1) == 2",
             "Trim(skyrme) == 'D1S'",
-            ".Not. gogny_fields_device_authoritative",
+            ".Not. gpu_state_gogny_field_publication_is_current()",
             "C_Associated(Main_State%d_rk)",
             "C_Associated(Main_State%d_ak)",
             ".Not. qpvec_shadow_is_enabled()",
@@ -3308,7 +3684,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("constrained_d1s_initial_rkak_bootstrap", build_gate)
         self.assertIn("[HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP]", solver)
         jx_auto_gate = multipole.split(
-            "If(gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &",
+            "If(gpu_runtime_policy_allows_gpu() .And. gpu_state_rkak_is_ready() .And. &",
             1,
         )[1].split("If(switch_on_temperature .And. finite_range", 1)[0]
         for guard in (
@@ -3405,7 +3781,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
-        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_abi.inc").read_text(encoding="utf-8", errors="ignore")
         checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(encoding="utf-8", errors="ignore")
         policy_statuses = {
             entry["status"]
@@ -3514,7 +3890,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "hfb1009_constrained_initial_rkak_bootstrap_is_enabled()",
             "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau",
             "(numberCons == 1)",
-            "(multLambda(1) >= 1)",
+            "(multLambda(1) == 2)",
             "C_Associated(d_vn_persist)",
         ):
             with self.subTest(field_guard=guard):
@@ -3532,6 +3908,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "(.Not. hfb998_constrained_local_field_device_unsafe_ok_is_enabled())",
             "hfb1009_constrained_initial_rkak_bootstrap_is_enabled()",
             "get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau",
+            "(numberCons == 1)",
+            "(multLambda(1) == 2)",
             "gogny_large_gpu_field_runtime_is_active()",
             "Trim(gogny_last_field_source_label) == 'device_constrained_local_field'",
         ):
@@ -3556,7 +3934,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         gpu_state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         gpu_bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
-        stub = (CODE / "hfbtho_gpu_cpu_stub.c").read_text(encoding="utf-8", errors="ignore")
+        stub = (CODE / "hfbtho_gpu_abi.inc").read_text(encoding="utf-8", errors="ignore")
         checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(
             encoding="utf-8", errors="ignore"
         )
@@ -3621,6 +3999,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_hfb1016_constrained_finite_range_jx_csr_is_guarded(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text(
             encoding="utf-8", errors="ignore"
@@ -3654,8 +4033,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("[HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR]", solver)
 
-        self.assertIn("hfb1016_constrained_finite_range_jx_csr_enabled_c", reductions)
-        self.assertIn('getenv("HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR")', reductions)
+        self.assertNotIn("hfb1016_constrained_finite_range_jx_csr_enabled_c", reductions)
+        self.assertNotIn('getenv("HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR")', reductions)
+        self.assertIn("Integer(C_Int), Value :: nb, nbx, ndx, nt, ld_rk, nnz, request_csr", bridge)
+        self.assertIn("Merge(1_C_Int, 0_C_Int, constrained_finite_range_jx_csr_active)", solver)
         self.assertIn("d_jx_row_ptr_cached", reductions)
         self.assertIn("d_jx_basis_block_cached", reductions)
         self.assertIn("d_jx_basis_local_cached", reductions)
@@ -3663,7 +4044,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("jx_cache_csr_ready", reductions)
         self.assertIn("gpu_jx_fill_csr_metadata_int", reductions)
         self.assertIn("k_jx_from_rkak_reduce_all_csr", reductions)
-        self.assertIn("const bool build_csr = hfb1016_constrained_finite_range_jx_csr_enabled_c() != 0;", reductions)
+        self.assertIn("const bool build_csr = request_csr != 0;", reductions)
         self.assertIn("const bool use_csr = build_csr && jx_cache_csr_ready &&", reductions)
         self.assertIn("if (use_csr) *info = 1016;", reductions)
         self.assertIn("const bool build_csr = false;", reductions)
@@ -3685,27 +4066,47 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_rkak_full_column_build_avoids_per_block_device_sync(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        full_column_checked = kernels.split(
+            "static int gpu_build_rkak_into_full_checked_impl(", 1
+        )[1].split("int gpu_build_rkak_into_full_checked(", 1)[0]
         full_column = kernels.split("void gpu_build_rkak_into_full(", 1)[1].split(
-            "void gpu_build_rkak_into_full_cpu_arith", 1
+            "int gpu_build_rkak_into_full_cpu_arith_checked", 1
         )[0]
         full_column_cpu = kernels.split("void gpu_build_rkak_into_full_cpu_arith(", 1)[1].split(
             "void gpu_trace_rkak_contrib", 1
         )[0]
-        self.assertIn("k_build_rkak_into_full<<<blocks, threads>>>", full_column)
-        self.assertIn("CHECK_CUDA(cudaGetLastError())", full_column)
-        self.assertNotIn("cudaDeviceSynchronize()", full_column)
-        self.assertIn("k_build_rkak_into_full<<<blocks, threads>>>", full_column_cpu)
-        self.assertIn("CHECK_CUDA(cudaGetLastError())", full_column_cpu)
-        self.assertNotIn("cudaDeviceSynchronize()", full_column_cpu)
+        self.assertIn("k_build_rkak_into_full<<<blocks, threads>>>", full_column_checked)
+        self.assertIn("cudaGetLastError()", full_column_checked)
+        self.assertNotIn("cudaDeviceSynchronize", full_column_checked)
+        self.assertNotIn("cudaStreamSynchronize", full_column_checked)
+        self.assertIn("gpu_build_rkak_into_full_checked(", full_column)
+        self.assertIn("gpu_build_rkak_into_full_cpu_arith_checked(", full_column_cpu)
+        self.assertNotIn("cudaDeviceSynchronize", full_column)
+        self.assertNotIn("cudaDeviceSynchronize", full_column_cpu)
 
-    def test_gogny_kernel_launch_avoids_unconditional_final_device_sync(self) -> None:
+    def test_gogny_serial_kernel_requires_checked_final_stream_sync(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
             "// ----------------------------------------------------------------------", 1
         )[0]
-        self.assertIn("cudaEventSynchronize(gogny_total_end_event)", launch)
-        self.assertIn(": cudaGetLastError();", launch)
-        self.assertNotIn("cudaError_t final_err = cudaDeviceSynchronize();", launch)
+        serial = launch.split(
+            "gogny_serial_completion_latch serial_completion", 1
+        )[1]
+        sync = serial.index(
+            "cudaError_t serial_sync_error = cudaStreamSynchronize(0);"
+        )
+        publish = serial.rindex("*launch_status = 1;")
+        self.assertEqual(serial.count("cudaStreamSynchronize(0)"), 1)
+        self.assertLess(sync, publish)
+        self.assertIn(
+            "gogny_serial_latch_first_error(\n"
+            "        &serial_completion, serial_sync_error",
+            serial[sync:publish],
+        )
+        self.assertNotIn(
+            "cudaError_t serial_sync_error = cudaDeviceSynchronize();",
+            serial,
+        )
 
     def test_large_promoted_gogny_phase2_compact_is_guarded(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
@@ -3721,7 +4122,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(void)field_requested; (void)promoted_requested;", helper)
         self.assertIn("hfb943_large_phase2_compact_env_enabled = !disabled", helper)
         self.assertIn("hfb943_large_phase2_compact_enabled() && icou == 0 && n_coul == 0 && nzx > 12", launch)
-        self.assertIn("(hfb329_phase2_compact_enabled() || use_large_promoted_phase2_compact)", launch)
+        self.assertIn(
+            "hfb329_phase2_compact_enabled() || use_large_promoted_phase2_compact",
+            launch,
+        )
 
     def test_gogny_phase1_compact_probe_is_default_off(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
@@ -3758,7 +4162,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(void)field_requested; (void)promoted_requested;", promoted_helper)
         self.assertIn("hfb959_large_phase2_term_cache_env_enabled = !disabled", promoted_helper)
         self.assertIn("hfb959_large_phase2_term_cache_enabled() && icou == 0 && n_coul == 0 && nzx > 12", launch)
-        self.assertIn("(hfb959_phase2_term_cache_enabled() || use_large_promoted_phase2_term_cache)", launch)
+        self.assertIn(
+            "hfb959_phase2_term_cache_enabled() ||\n"
+            "         use_large_promoted_phase2_term_cache",
+            launch,
+        )
         self.assertIn("icou == 0 && n_coul == 0 && n_g == n_g_all", launch)
         self.assertIn("ensure_gogny_phase2_term_cache", launch)
         self.assertIn("k_phase2_gamma_termcache<<<", launch)
@@ -3821,6 +4229,483 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb982_store_u24", kernels)
         self.assertIn("status=fallback reason=overflow", kernels)
 
+    def test_hfb1021_phase2_termcache_u24_wordpack_is_verified_default_off(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split(
+            "static int hfb1021_phase2_termcache_u24_wordpack_enabled()", 1
+        )[1].split("static int hfb1020_phase2_pair_delta16_census_enabled", 1)[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        ensure = kernels.split("static int ensure_gogny_phase2_term_cache(", 1)[1].split(
+            "static void destroy_gogny_event_array", 1
+        )[0]
+
+        statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1021_PHASE2_TERMCACHE_U24_WORDPACK"
+            )
+        }
+        self.assertEqual(statuses, {"validation-opt-in"})
+        self.assertIn('getenv("HFBTHO_HFB1021_PHASE2_TERMCACHE_U24_WORDPACK")', helper)
+        self.assertIn("env != NULL && env[0] != '\\0' && env[0] != '0'", helper)
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", helper)
+
+        self.assertIn("else if (request_u24_wordpack)", ensure)
+        self.assertIn("request_u24 = 0;", ensure)
+        self.assertIn("k_phase2_term_pack_u24_wordpack<<<", ensure)
+        self.assertIn("k_phase2_term_verify_u24_wordpack<<<", ensure)
+        self.assertIn("reason=roundtrip_verification", ensure)
+        self.assertIn("status=fallback reason=allocation_failed", ensure)
+        self.assertIn("status=fallback reason=overflow", ensure)
+        self.assertIn("[GPU_ERROR] [HFB1021_PHASE2_TERMCACHE_U24_WORDPACK]", ensure)
+        self.assertIn("verified_values=%lld", ensure)
+
+        self.assertIn("request_phase2_termcache_u24_wordpack", launch)
+        self.assertIn("!request_phase2_termcache_u24_wordpack", launch)
+        self.assertIn("use_phase2_termcache_compact24", launch)
+        self.assertIn("!use_phase2_termcache_compact24", launch)
+        self.assertEqual(
+            launch.count("k_phase2_gamma_termcache_lanepack_u24<<<"), 2
+        )
+        self.assertGreaterEqual(
+            launch.count("use_phase2_termcache_u24_wordpack ? 1 : 0"), 2
+        )
+
+        self.assertIn("packed_word0 = d_word0[term]", kernels)
+        self.assertIn("packed_word1 = d_word1[term]", kernels)
+        self.assertIn("packed_word2 = d_word2[term]", kernels)
+        self.assertIn("if (sa_eq_sb)", kernels)
+        self.assertIn("if ((word2 >> 40) != 0ULL)", kernels)
+
+    def test_hfb1022_phase2_termcache_template_intern_is_exact_default_off(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split(
+            "static int hfb1022_phase2_termcache_template_intern_enabled()", 1
+        )[1].split("static int hfb1020_phase2_pair_delta16_census_enabled", 1)[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        ensure = kernels.split("static int ensure_gogny_phase2_term_cache(", 1)[1].split(
+            "static void destroy_gogny_event_array", 1
+        )[0]
+        intern = kernels.split(
+            "static hfb1022_template_result hfb1022_build_phase2_template_intern(", 1
+        )[1].split("static int hfb968_exclusive_scan_counts_device", 1)[0]
+
+        statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN"
+            )
+        }
+        self.assertEqual(statuses, {"validation-opt-in"})
+        self.assertIn('getenv("HFBTHO_HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN")', helper)
+        self.assertIn("env != NULL && env[0] != '\\0' && env[0] != '0'", helper)
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", helper)
+
+        self.assertIn("int key[6]", kernels)
+        for field in (
+            "key[0] = ra",
+            "key[1] = la",
+            "key[2] = sa",
+            "key[3] = rc",
+            "key[4] = lc",
+            "key[5] = sc",
+        ):
+            self.assertIn(field, intern)
+        self.assertIn("qsort(h_entries", intern)
+        self.assertNotIn("unordered_map", intern)
+        self.assertIn("k_hfb1022_phase2_template_copy<<<", intern)
+        self.assertIn("k_hfb1022_phase2_template_verify<<<", intern)
+        self.assertIn("h_verified_terms != (unsigned long long)total_terms", intern)
+        self.assertIn("reason=copy_or_full_verify", intern)
+        self.assertIn("reason=device_allocation_failed err=%s", intern)
+        self.assertIn(
+            "allocation_err == cudaErrorMemoryAllocation", intern
+        )
+        self.assertIn(
+            "recoverable_oom ? HFB1022_TEMPLATE_FALLBACK : HFB1022_TEMPLATE_FATAL",
+            intern,
+        )
+        self.assertIn("(void)cudaGetLastError();", intern)
+        self.assertIn("kind1_terms=%llu kind2_terms=%llu", intern)
+        self.assertIn("verified_terms=%llu", intern)
+        self.assertIn("storage_order=first_active status=active", intern)
+
+        self.assertIn("if (request_template_intern)", ensure)
+        self.assertIn("request_u24_wordpack = 0", ensure)
+        self.assertIn("request_u24 = 0", ensure)
+        self.assertIn("HFB1022_TEMPLATE_FATAL", ensure)
+        self.assertIn("free_gogny_phase2_term_cache();", ensure)
+
+        self.assertIn("request_phase2_termcache_template_intern", launch)
+        self.assertIn("use_phase2_termcache_template_intern", launch)
+        self.assertIn("!use_phase2_termcache_template_intern", launch)
+        self.assertEqual(
+            launch.count("use_phase2_termcache_template_intern ? 1 : 0"), 7
+        )
+        self.assertGreaterEqual(
+            kernels.count("int2 span = d_template_spans[list_idx]"), 2
+        )
+
+    def test_hfb1023_phase2_termorder_owner_is_fail_closed_opt_in(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        helper = kernels.split(
+            "static int hfb1023_phase2_termorder_shadow_enabled()", 1
+        )[1].split("static int hfb1020_phase2_pair_delta16_census_enabled", 1)[0]
+        candidate = kernels.split(
+            "__global__ void k_phase2_gamma_termcache_lanepack_termorder_owner(", 1
+        )[1].split("__global__ void k_hfb1023_compare_phase2_fields", 1)[0]
+        compare = kernels.split(
+            "__global__ void k_hfb1023_compare_phase2_fields(", 1
+        )[1].split("__global__ void k_phase2_gamma_termcache_lanepack_u24", 1)[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        lifecycle = kernels.split(
+            "static void hfb1023_free_phase2_shadow_buffers()", 1
+        )[1].split("static void free_gogny_phase2_compact_cache", 1)[0]
+
+        statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER_SHADOW"
+            )
+        }
+        self.assertEqual(statuses, {"audit-telemetry"})
+        owner_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER"
+            )
+        }
+        self.assertEqual(owner_statuses, {"validation-opt-in"})
+        self.assertIn(
+            'getenv("HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER_SHADOW")', helper
+        )
+        self.assertIn('getenv("HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER")', helper)
+        self.assertIn("hfb102x_env_exact_truthy(env)", helper)
+        self.assertIn('hfb102x_env_token_equals(value, "on")', kernels)
+        self.assertIn('hfb102x_env_token_equals(value, ".true.")', kernels)
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", helper)
+
+        self.assertIn(
+            "unsigned int pair_mask = __activemask() & (3u << (lane & ~1));",
+            candidate,
+        )
+        self.assertGreaterEqual(candidate.count("__shfl_xor_sync"), 6)
+        self.assertGreaterEqual(candidate.count("__dadd_rn"), 12)
+        self.assertNotIn("atomicAdd(&d_gamma_g_", candidate)
+        self.assertIn("template <bool HFB1023_VERIFY_OWNERSHIP>", kernels)
+        self.assertIn("if (HFB1023_VERIFY_OWNERSHIP && ig == 0)", candidate)
+        self.assertIn("atomicCAS(&d_owner_slots[idx_gamma]", candidate)
+        self.assertIn("d_gamma_g_dir[idx_gamma] = gamma_n_sum", candidate)
+
+        self.assertIn("__double_as_longlong(prod[index])", compare)
+        self.assertIn("__double_as_longlong(shadow[index])", compare)
+        self.assertIn("atomicAdd(&d_verify_stats[4], 1ULL)", compare)
+        self.assertIn("hfb1023_free_phase2_shadow_buffers();", lifecycle)
+        self.assertIn("duplicate_claims=%llu mismatches=%llu", lifecycle)
+        self.assertIn("stats[0] == expected_pair_count", lifecycle)
+        self.assertIn("stats[1] == expected_term_count", lifecycle)
+        self.assertIn("stats[2] == expected_claims", lifecycle)
+
+        self.assertIn("hfb1023_phase2_termorder_envelope", launch)
+        self.assertIn("!use_phase2_termcache_compact24", launch)
+        self.assertIn("!use_phase2_termcache_template_intern", launch)
+        self.assertIn("!request_phase2_termcache_u24_wordpack", launch)
+        self.assertIn("!request_phase2_termcache_template_intern", launch)
+        self.assertIn("!hfb377_phase2_shadow_env_enabled", launch)
+        self.assertIn("!hfb343_zrho_trace_env_enabled", launch)
+        self.assertEqual(
+            launch.count(
+                "k_phase2_gamma_termcache_lanepack_termorder_owner<true><<<"
+            ),
+            2,
+        )
+        self.assertEqual(
+            launch.count(
+                "k_phase2_gamma_termcache_lanepack_termorder_owner<false><<<"
+            ),
+            2,
+        )
+        self.assertIn("owner_shadow_conflict", launch)
+        self.assertIn("ownership_census_or_dispatch_mismatch", kernels)
+        self.assertIn("hfb1024_ensure_phase2_kind_census(", launch)
+        self.assertIn("HFB1024_CENSUS_ZERO_PAIRS] != 0ULL", launch)
+        self.assertIn("census[HFB1024_CENSUS_VISITED_PAIRS]", lifecycle)
+        self.assertIn("census[HFB1024_CENSUS_OWNER_CLAIMS]", lifecycle)
+        self.assertIn("census_epoch=%llu", lifecycle)
+        self.assertIn("request_hfb1023_phase2_termorder_production", launch)
+        self.assertIn("!use_hfb1023_phase2_termorder_shadow", launch)
+        self.assertEqual(launch.count("hfb1023_verify_phase2_shadow("), 2)
+        self.assertIn(
+            "Integer(C_Int), Intent(Out) :: hfb1023_owner_status, hfb1024_owner_status",
+            bridge,
+        )
+        self.assertIn(
+            "hfb1023_owner_status = Merge(-1_C_Int, 0_C_Int, hfb1023_owner_requested)",
+            gogny,
+        )
+        self.assertIn("If(hfb1023_owner_status < 0_C_Int) Then", gogny)
+        self.assertIn("reason=gpu_field_path_unavailable", gogny)
+        self.assertIn("reason=gpu_build_unavailable", gogny)
+        self.assertIn("reason=malformed_environment_value", gogny)
+
+    def test_hfb1024_kind2_zero_direct_shadow_and_owner_fail_closed(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        helper = kernels.split(
+            "static int hfb1024_phase2_kind2_zero_direct_shadow_enabled", 1
+        )[1].split("static int hfb1020_phase2_pair_delta16_census_enabled", 1)[0]
+        candidate = kernels.split(
+            "template <bool HFB1024_PRUNE_KIND2_ZERO_DIRECT>", 1
+        )[1].split("/* HFB1023 validation candidate.", 1)[0]
+        census = kernels.split(
+            "__global__ void k_hfb1024_phase2_kind_census(", 1
+        )[1].split("static int gogny_coulomb_values_cached", 1)[0]
+        lifecycle = kernels.split(
+            "static void hfb1023_free_phase2_shadow_buffers()", 1
+        )[1].split("static void free_gogny_phase2_compact_cache", 1)[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+
+        shadow_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW"
+            )
+        }
+        iter_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW_ITER"
+            )
+        }
+        self.assertEqual(shadow_statuses, {"audit-telemetry"})
+        self.assertEqual(iter_statuses, {"audit-telemetry"})
+        self.assertIn(
+            'getenv("HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW")',
+            helper,
+        )
+        self.assertIn(
+            'getenv("HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW_ITER")',
+            helper,
+        )
+        self.assertIn(
+            'getenv("HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER")',
+            helper,
+        )
+        self.assertIn("hfb102x_env_exact_truthy(env)", helper)
+
+        self.assertEqual(
+            candidate.count(
+                "if (!HFB1024_PRUNE_KIND2_ZERO_DIRECT || kind != 2)"
+            ),
+            2,
+        )
+        self.assertNotIn("gamma_n_inc !=", candidate)
+        self.assertNotIn("gamma_p_inc !=", candidate)
+        self.assertEqual(candidate.count("atomicAdd(&d_gamma_g_dir"), 2)
+        self.assertEqual(candidate.count("atomicAdd(&d_gamma_g_exc"), 2)
+        self.assertEqual(candidate.count("atomicAdd(&d_delta_g_dir"), 2)
+        self.assertIn("blockDim.x < 2", candidate)
+
+        self.assertIn("d_pair_offsets", census)
+        self.assertIn("d_active_ita", census)
+        self.assertIn("atomicCAS(&d_owner_slots[idx_gamma]", census)
+        self.assertIn("HFB1024_CENSUS_DUPLICATE_CLAIMS", census)
+        self.assertIn("HFB1024_CENSUS_PAIR_DISPATCH_ERRORS", census)
+        self.assertIn("stats[HFB1024_CENSUS_EXEC_KIND2_TERMS]", lifecycle)
+        self.assertIn("stats_prefix_nonzero == 0ULL", lifecycle)
+        self.assertIn("hfb1024_phase2_kind_census_fatal_cached = 0", lifecycle)
+        self.assertIn("int* rejected_state, int require_owner_slots", lifecycle)
+
+        self.assertEqual(
+            launch.count("k_phase2_gamma_termcache_lanepack<<<"), 2
+        )
+        self.assertEqual(
+            launch.count("k_hfb1024_phase2_gamma_kind2_zero_direct<<<"), 4
+        )
+        self.assertIn("hfb1024_phase2_kind2_zero_direct_envelope", launch)
+        self.assertIn("dim3 block_p2(32, 1, 1)", launch)
+        self.assertIn("!request_phase2_termcache_u24", launch)
+        self.assertIn("!request_phase2_termcache_u24_wordpack", launch)
+        self.assertIn("!request_phase2_termcache_template_intern", launch)
+        self.assertIn("!hfb377_phase2_shadow_env_enabled", launch)
+        self.assertIn("!hfb343_zrho_trace_env_enabled", launch)
+        self.assertIn("!request_hfb1024_phase2_kind2_zero_direct_shadow", launch)
+        self.assertIn("hfb1024_phase2_kind2_zero_direct_owner_envelope", launch)
+        self.assertIn(
+            "Logical :: hfb1023_owner_requested, hfb1024_owner_requested", gogny
+        )
+        self.assertIn("reason=gpu_field_path_unavailable", gogny)
+        self.assertIn("reason=gpu_field_device_pointers_unavailable", gogny)
+        self.assertIn("host_pair_partition_hash", lifecycle)
+        self.assertIn("census_key.gamma_stride = gamma_stride", lifecycle)
+        self.assertIn("census_key.gamma_elems = gamma_elems", lifecycle)
+        self.assertIn("census_key.pointers[7] = d_id", lifecycle)
+        self.assertIn("census_key.pointers[8] = d_ia", lifecycle)
+        self.assertIn("memcmp(&census_key", lifecycle)
+        self.assertIn("!request_hfb979_phase_graph", launch)
+        self.assertIn("reason=owner_shadow_conflict", launch)
+        self.assertIn("reason=pipeline_prepare_failed", launch)
+        self.assertIn("reason=candidate_launch_failed path=pipeline", launch)
+        self.assertIn("reason=candidate_launch_failed path=serial", launch)
+        self.assertIn("int* hfb1024_owner_status", launch)
+        self.assertIn("? -1 : 0", launch)
+        self.assertEqual(
+            launch.count("hfb1024_owner_canonical_launches += 1ULL"), 2
+        )
+        self.assertEqual(
+            launch.count("hfb1024_finish_phase2_kind2_zero_direct_owner("), 2
+        )
+        self.assertIn('iteration, "pipeline"', launch)
+        self.assertIn('iteration, "serial"', launch)
+        self.assertIn("cudaStreamSynchronize(0)", launch)
+        self.assertIn("canonical_launches == 0ULL", lifecycle)
+        self.assertIn("launches=%llu/%llu pairs=%llu/%llu", lifecycle)
+        self.assertIn("*owner_status = 1", lifecycle)
+        self.assertIn("HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER", kernels)
+        self.assertIn(
+            "Integer(C_Int), Intent(Out) :: hfb1023_owner_status, hfb1024_owner_status",
+            bridge,
+        )
+        self.assertIn(
+            "hfb1024_owner_status = Merge(-1_C_Int, 0_C_Int, hfb1024_owner_requested)",
+            gogny,
+        )
+        owner_guard = gogny.index("If(hfb1024_owner_status < 0_C_Int) Then")
+        owner_stop = gogny.index(
+            "Error Stop 'HFB1024 phase2 kind2 zero-direct owner failed closed'",
+            owner_guard,
+        )
+        pack_start = gogny.index("gogny_pack_status = gpu_pack_brout_checked", owner_guard)
+        self.assertLess(
+            owner_guard,
+            owner_stop,
+        )
+        self.assertLess(owner_stop, pack_start)
+        self.assertEqual(
+            launch.count(
+                "hfb1024_verify_phase2_kind2_zero_direct_shadow("
+            ),
+            2,
+        )
+
+    def test_hfb1020_pair_delta16_census_is_read_only_and_term_cache_fails_closed(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = kernels.split(
+            "static int hfb1020_phase2_pair_delta16_census_enabled()", 1
+        )[1].split("static int hfb972_gogny_phase_pipeline_enabled", 1)[0]
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        ensure = kernels.split("static int ensure_gogny_phase2_term_cache(", 1)[1].split(
+            "static void destroy_gogny_event_array", 1
+        )[0]
+        census = kernels.split(
+            "static hfb1020_pair_delta16_census_result hfb1020_report_phase2_pair_delta16_census(",
+            1,
+        )[1].split("static int hfb968_exclusive_scan_counts_device", 1)[0]
+        scan = kernels.split("static int hfb968_exclusive_scan_counts_device", 1)[1].split(
+            "static int ensure_gogny_phase2_compact_cache", 1
+        )[0]
+
+        statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries(
+                "HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS"
+            )
+        }
+        self.assertEqual(statuses, {"audit-telemetry"})
+        self.assertIn('getenv("HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS")', helper)
+        self.assertIn("hfb1020_phase2_pair_delta16_census_env_enabled =", helper)
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_GPU_FIELD", helper)
+
+        self.assertIn("unsigned long long hfb959_count_terms_for_pair", kernels)
+        self.assertIn("hfb959_atomic_add_capped_u64", kernels)
+        self.assertIn("d_total_terms_checked", ensure)
+        self.assertIn("h_total_terms_checked > (unsigned long long)INT_MAX", ensure)
+        self.assertIn("reason=term_count_overflow", ensure)
+        self.assertIn("reason=term_count_scan_mismatch", ensure)
+        self.assertIn("hfb959_radial_index_in_bounds", kernels)
+        self.assertIn("max_vr_idx, d_stats", ensure)
+        self.assertIn("reason=radial_index_bounds", ensure)
+        self.assertIn("gogny_phase2_term_max_vr_idx_cached == max_vr_idx", ensure)
+        self.assertIn("max_vr_idx, request_phase2_termcache_u24", launch)
+
+        self.assertIn("k_hfb1020_phase2_pair_delta16_census", kernels)
+        self.assertIn("UINT_MAX - (unsigned int)active_idx", kernels)
+        self.assertIn("active_idx == 0 && begin != 0", kernels)
+        self.assertIn("active_idx == total_active - 1 && end != total_terms", kernels)
+        self.assertEqual(kernels.count("[HFB1020_PHASE2_PAIR_DELTA16_CENSUS]"), 1)
+        self.assertIn("HFB1020_CENSUS_UNAVAILABLE = 0", kernels)
+        self.assertIn("HFB1020_CENSUS_COMPLETE = 1", kernels)
+        self.assertIn("HFB1020_CENSUS_FATAL_CUDA = -1", kernels)
+        self.assertIn(
+            "hfb1020_pair_delta16_census_result result = HFB1020_CENSUS_UNAVAILABLE;",
+            census,
+        )
+        self.assertIn('reason = "kernel_launch_failed";', census)
+        self.assertIn('reason = "kernel_sync_failed";', census)
+        self.assertEqual(census.count("result = HFB1020_CENSUS_FATAL_CUDA;"), 2)
+        self.assertEqual(census.count("result = HFB1020_CENSUS_COMPLETE;"), 1)
+        self.assertIn('reason = "stats_allocation_failed";', census)
+        self.assertIn('reason = "stats_zero_failed";', census)
+        self.assertIn('reason = "stats_copy_failed";', census)
+        self.assertIn("return result;", census)
+
+        self.assertIn("const long long n_blocks_wide =", scan)
+        self.assertIn("(long long)n + (long long)scan_block - 1LL", scan)
+        self.assertIn("n_blocks_wide > (long long)INT_MAX", scan)
+        self.assertIn("SIZE_MAX / sizeof(int)", scan)
+        self.assertIn("int n_blocks = (int)n_blocks_wide;", scan)
+        self.assertNotIn("n + scan_block - 1) / scan_block", scan)
+
+        census_call = ensure.index("hfb1020_report_phase2_pair_delta16_census(")
+        u24_pack = ensure.index("if (request_u24)")
+        self.assertLess(census_call, u24_pack)
+        fatal_census = ensure.split(
+            "if (census_result == HFB1020_CENSUS_FATAL_CUDA)", 1
+        )[1].split("gogny_phase2_term_u24_requested_cached", 1)[0]
+        self.assertIn("free_gogny_phase2_term_cache();", fatal_census)
+        self.assertIn("return 0;", fatal_census)
+        self.assertIn("[GPU_ERROR]", fatal_census)
+        self.assertIn("reason=fatal_cuda_execution", fatal_census)
+        for field in (
+            "max_span=%llu,%llu,%llu,%llu,%llu,%llu",
+            "worst_pair=%d,%d,%d,%d,%d,%d",
+            "overflow_pairs=%llu",
+            "overflow_channels=%llu",
+            "invalid_values=%llu",
+            "invalid_offset_pairs=%llu",
+            "status=%s reason=%s",
+        ):
+            with self.subTest(marker_field=field):
+                self.assertIn(field, kernels)
+
+        self.assertNotIn("k_phase2_gamma_termcache_lanepack_delta16", kernels)
+        self.assertNotIn("use_phase2_pair_delta16", launch)
+
     def test_compact_gogny_skips_empty_z_pairs_without_trace_shadow(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
@@ -3840,7 +4725,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)", iter_body)
         for stage in ("post_diag", "post_expect", "post_field", "post_gamdel"):
             with self.subTest(stage=stage):
-                block = iter_body.split(f"gpu_stage_error_report(iiter, '{stage}'", 1)[1].split("#endif", 1)[0]
+                prefix, block = iter_body.split(
+                    f"gpu_stage_error_report(iiter, '{stage}'", 1
+                )
+                guarded_block = prefix.rsplit("#if(USE_GPU==1)", 1)[1]
+                self.assertIn(
+                    "If(gpu_runtime_policy_allows_gpu()) Then",
+                    guarded_block,
+                )
+                block = block.split("#endif", 1)[0]
                 self.assertIn("If(gpu_stage_ierr /= 0_C_Int) Then", block)
                 self.assertIn("ierror_flag = ierror_flag + 1", block)
                 self.assertIn("STOP: CUDA error after", block)
@@ -3852,7 +4745,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "If(used_cpu_pack_fallback", 1
         )[1]
         self.assertIn("(.Not. finite_range)", fallback_seed)
-        self.assertIn("gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)", fallback_seed)
+        self.assertIn("gpu_copy_matrix_h2d_checked( &", fallback_seed)
+        self.assertIn("Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout", fallback_seed)
 
     def test_cpu_pack_field_mirror_is_shadow_only_and_audited(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -3880,7 +4774,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Use UNEDF, Only : CpV0", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("d1s_local_pairing_inactive", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("(CpV0(0) == zero) .And. (CpV0(1) == zero)", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
-        self.assertIn("Call gpu_max_abs_matrix(2_C_Int * c_nghl, d_aka_persist, aka_max_abs)", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
+        self.assertIn(
+            "gpu_max_abs_matrix_checked(2_C_Int * c_nghl, d_aka_persist, aka_max_abs)",
+            (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"),
+        )
         self.assertIn("'densit.aka_max_abs', 'D2H'", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("If(aka_max_abs == zero) Then", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("void gpu_max_abs_matrix", (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore"))
@@ -3905,19 +4802,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And.", solver)
         self.assertIn("(CpV0(0) == zero) .And. (CpV0(1) == zero)", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), &", solver)
-        self.assertIn("Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)", solver)
+        self.assertIn("Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp, &", solver)
         self.assertIn("'state.field_arrays_d1s_compact', 'H2D'", compact_field_sync)
-        self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", compact_field_sync)
+        self.assertIn("publish_vhb_seed = .False.", compact_field_sync)
+        self.assertIn("publish_vhb_seed = .True.", compact_field_sync)
+        self.assertIn("transfer_bytes = transfer_bytes + Int(c_nghl, i8) * 2_i8 * 8_i8", compact_field_sync)
         self.assertIn("d1s_compact_vhb_seeded", compact_field_sync)
         self.assertIn("Int(c_nghl, i8) * 6_i8 * 8_i8", compact_field_sync)
-        self.assertIn("Call gpu_unpack_d1s_compact_fields", compact_field_sync)
+        self.assertIn("gpu_unpack_d1s_compact_fields_checked", compact_field_sync)
         self.assertIn("d_d1s_compact_field_bulk_persist", compact_field_sync)
         self.assertNotIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)", compact_field_sync)
         self.assertNotIn("h_vrn", compact_field_sync)
-        self.assertIn("'state.field_arrays_d1s_compact_no_pair', 'H2D'", compact_no_pair_sync)
+        self.assertIn("audit_label = 'state.field_arrays_d1s_compact_no_pair'", compact_no_pair_sync)
+        self.assertIn("Call gpu_transfer_audit_end(Trim(audit_label), 'H2D', transfer_bytes", compact_no_pair_sync)
+        self.assertIn("publish_vhb_seed = .True.", compact_no_pair_sync)
+        self.assertIn("transfer_bytes = transfer_bytes + Int(c_nghl, i8) * 2_i8 * 8_i8", compact_no_pair_sync)
         self.assertIn("Int(c_nghl, i8) * 4_i8 * 8_i8", compact_no_pair_sync)
-        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)", compact_no_pair_sync)
-        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvp_persist)", compact_no_pair_sync)
+        self.assertIn("gpu_zero_matrix_checked(c_nghl, 1_C_INT, d_dvn_persist)", compact_no_pair_sync)
+        self.assertIn("gpu_zero_matrix_checked(c_nghl, 1_C_INT, d_dvp_persist)", compact_no_pair_sync)
         self.assertNotIn("h_dvn", compact_no_pair_sync)
         self.assertNotIn("h_dvp", compact_no_pair_sync)
 
@@ -3937,7 +4839,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
         self.assertIn("compact_d1s_no_pair_field_sync_active .And. hfb580_d1s_tail_device_field_active(iiter)", solver)
         self.assertIn("gpu_state_density_buffers_ready()", solver)
-        self.assertIn("Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist", solver)
+        self.assertIn("field_launch_status = gpu_launch_field_skyrme_d1s_no_pair_compact_checked", solver)
+        self.assertIn("field_commit_status = gpu_default_stream_synchronize_checked()", solver)
         self.assertIn("gogny_large_gpu_field_shadow_in_range(iiter)", solver)
         self.assertIn("hfb580_vn", solver)
         self.assertIn("hfb580_vhbp", solver)
@@ -4009,7 +4912,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb581_d1s_tail_mirror_none_active(iiter)", solver)
         self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
         self.assertIn("gogny_large_gpu_field_runtime_is_active()", solver)
-        self.assertIn("Call gpu_launch_pack_skyrme_cpu_order", solver)
+        self.assertIn("pack_launch_status = gpu_launch_pack_skyrme_cpu_order_checked", solver)
+        self.assertIn("If(pack_launch_status /= 1_C_Int) Goto 7767", solver)
         self.assertIn("[HFB643_D1S_TAIL_CPU_ORDER_PACK]", solver)
         self.assertIn('Bind(C, Name="gpu_launch_pack_skyrme_cpu_order")', bridge)
         self.assertIn("__global__ void k_pack_skyrme_cpu_order", pack)
@@ -4033,7 +4937,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb704_d1s_tail_compensated_pack_is_enabled", solver)
         self.assertIn("hfb704_d1s_tail_compensated_pack_active", solver)
         self.assertIn("coulomb_gaussian .And. (icou == -4)", solver)
-        self.assertIn("Call gpu_launch_pack_skyrme_compensated", solver)
+        self.assertIn("pack_launch_status = gpu_launch_pack_skyrme_compensated_checked", solver)
+        self.assertIn("If(pack_launch_status /= 1_C_Int) Goto 7767", solver)
         self.assertIn("[HFB704_D1S_TAIL_COMPENSATED_PACK]", solver)
         self.assertIn('Bind(C, Name="gpu_launch_pack_skyrme_compensated")', bridge)
         self.assertIn("__global__ void k_pack_skyrme_compensated", pack)
@@ -4094,7 +4999,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "hfb312_d1s_compact_no_pair_field_active .Or. hfb768_force_family_compact_field_active",
             solver,
         )
-        self.assertIn("Call gpu_state_sync_field_scalars(field_scalars, .True.)", solver)
+        self.assertIn(
+            "Call gpu_state_sync_field_scalars(field_scalars, .True., success=field_scalars_sync_success)",
+            solver,
+        )
+        for call in re.findall(
+            r"(?is)call\s+gpu_state_sync_field_scalars\s*\((.*?)\)", solver
+        ):
+            self.assertIn("success=", call.lower())
 
     def test_hfb582_d1s_final_mirror_none_probe_composes_with_hfb581_and_gpu_expect(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -4128,8 +5040,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb561_icoum4_full_packet_bulk_is_enabled() .And. &", solver)
         self.assertIn("hfb562_icoum4_vanishing_packet_bulk_is_enabled()", solver)
         self.assertIn("[HFB584_D1S_TAIL_FINAL_BRIN_D2D]", solver)
-        self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)", solver)
-        self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
+        self.assertIn(
+            "Call gpu_brin_publish_d2d_transaction(Main_State%d_brout, Size(brin, Kind=i8), &",
+            solver,
+        )
+        self.assertIn("'gamdel.brout_no_mixing', brout_mirror_success", solver)
 
     def test_hfb595_d1s_late_tail_chain_is_source_default_and_opt_out(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -4212,18 +5127,82 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb585_gogny_constants_copy_is_revision_cached(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        copy_body = gogny.split("Subroutine gpu_copy_gogny_constants(success)", 1)[1].split(
+            "End Subroutine gpu_copy_gogny_constants", 1
+        )[0]
+        invalidate_body = kernels.split(
+            'extern "C" void gpu_invalidate_gogny_basis_metadata_caches()', 1
+        )[1].split("void gpu_gogny_kernel_scratch_finalize", 1)[0]
+        gpu_free_body = kernels.split("void gpu_free(void* ptr)", 1)[1].split(
+            "void gpu_allocate_pinned_double", 1
+        )[0]
+        pointer_owner_body = kernels.split(
+            "static int gogny_basis_metadata_caches_reference_pointer(const void* ptr) {", 1
+        )[1].split("static int hfb314_gogny_profile_enabled", 1)[0]
 
         self.assertIn("gogny_gpu_constants_host_revision", gogny)
         self.assertIn("gogny_gpu_constants_copied_revision", gogny)
         self.assertIn("gogny_gpu_constants_copied_revision = -1", gogny)
         self.assertIn("gogny_gpu_constants_host_revision = gogny_gpu_constants_host_revision + 1", gogny)
         self.assertIn("constants_resident = C_Associated(Main_State%d_nz)", gogny)
-        self.assertIn("If(constants_resident .And. &", gogny)
+        self.assertIn(
+            "If((.Not. block_residual_broyden_constant_reseed) .And. constants_resident .And. &",
+            gogny,
+        )
         self.assertIn("gogny_gpu_constants_copied_revision == gogny_gpu_constants_host_revision", gogny)
         self.assertIn("gogny_gpu_constants_nzx == nzx", gogny)
         self.assertIn("gogny_gpu_constants_copied_revision = gogny_gpu_constants_host_revision", gogny)
-        self.assertEqual(gogny.count("Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)"), 1)
-        self.assertEqual(gogny.count("Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)"), 1)
+        self.assertEqual(
+            gogny.count("Call gpu_replace_gogny_integer_constant(sz, nz, Main_State%d_nz, &"),
+            1,
+        )
+        self.assertEqual(
+            gogny.count("Call gpu_replace_gogny_integer_constant(sz, id, Main_State%d_id, &"),
+            1,
+        )
+        replace_integer_body = gogny.split(
+            "Subroutine gpu_replace_gogny_integer_constant", 1
+        )[1].split("End Subroutine gpu_replace_gogny_integer_constant", 1)[0]
+        self.assertIn("gpu_copy_integers_h2d_checked", replace_integer_body)
+        self.assertIn("If(operation_status /= 1_C_Int) Then", replace_integer_body)
+        self.assertIn(
+            'Bind(C, Name="gpu_invalidate_gogny_basis_metadata_caches")', bridge
+        )
+        self.assertNotIn("Call gpu_invalidate_gogny_basis_metadata_caches()", copy_body)
+        self.assertIn(
+            "gogny_basis_metadata_caches_reference_pointer(ptr)", gpu_free_body
+        )
+        self.assertLess(
+            gpu_free_body.index("gpu_invalidate_gogny_basis_metadata_caches();"),
+            gpu_free_body.index("cudaFree(ptr)"),
+        )
+        for owner_pointer in (
+            "gogny_phase1_compact_d_nrr_cached",
+            "gogny_phase1_compact_d_nll_cached",
+            "gogny_phase1_compact_d_noo_cached",
+            "gogny_phase2_compact_d_nz_cached",
+            "gogny_phase2_compact_d_nr_cached",
+            "gogny_phase2_compact_d_nl_cached",
+            "gogny_phase2_compact_d_ns_cached",
+            "gogny_phase2_compact_d_ib_zrls_cached",
+            "gogny_phase2_term_d_NBlock_cached",
+        ):
+            self.assertIn(owner_pointer, pointer_owner_body)
+        self.assertIn("hfb979_phase_graph_key_cached.ptrs[i] == ptr", pointer_owner_body)
+        self.assertLess(
+            invalidate_body.index("free_hfb979_gogny_phase_graph();"),
+            invalidate_body.index("free_gogny_phase1_compact_cache();"),
+        )
+        self.assertLess(
+            invalidate_body.index("free_gogny_phase1_compact_cache();"),
+            invalidate_body.index("free_gogny_phase2_compact_cache();"),
+        )
+        phase2_free = kernels.split("static void free_gogny_phase2_compact_cache()", 1)[1].split(
+            "__global__ void k_phase1_compact_count_serial", 1
+        )[0]
+        self.assertIn("free_gogny_phase2_term_cache();", phase2_free)
 
     def test_hfb587_gpu_gogny_zero_path_has_no_device_debug_exc_count(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
@@ -4255,7 +5234,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_dvn_persist, d_dvp_persist, d_vrn_persist, d_vrp_persist", bulk_branch)
         self.assertIn("d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist", bulk_branch)
         self.assertNotIn("Call gpu_zero_matrix", bulk_branch)
-        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)", fallback_zero_branch)
+        self.assertIn("gpu_zero_matrix_checked(c_nghl, 1_C_INT, d_dvn_persist)", fallback_zero_branch)
+        self.assertIn("If(op_status /= 1_C_INT) Goto 900", fallback_zero_branch)
         self.assertIn("d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp", bridge)
         self.assertIn("d_dvn[idx] = 0.0;", kernels)
         self.assertIn("d_vSFIRp[idx] = 0.0;", kernels)
@@ -4270,10 +5250,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("d_d1s_compact_field_bulk_persist", state)
         self.assertIn("Call gpu_state_ensure_d1s_compact_field_host_packet(6_ipr*Size(h_vn))", sync)
-        self.assertIn("Call gpu_copy_matrix_h2d_async(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", sync)
-        self.assertIn("Call gpu_unpack_d1s_compact_fields", sync)
+        self.assertIn("gpu_copy_matrix_h2d_async_checked(c_nghl, 6_C_INT, &", sync)
+        self.assertIn("gpu_unpack_d1s_compact_fields_checked", sync)
         self.assertNotIn("Call gpu_zero_matrix", sync)
-        self.assertIn("Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", sync)
+        self.assertIn("gpu_allocate_matrices_checked(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", sync)
         self.assertIn("Subroutine gpu_unpack_d1s_compact_fields", bridge)
         self.assertIn("void gpu_unpack_d1s_compact_fields", kernels)
         self.assertIn("d_dvn[idx] = d_packet[2 * nghl + idx];", kernels)
@@ -4296,9 +5276,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("d_d1s_compact_field_bulk_persist)", ensure)
         self.assertNotIn("d_d1s_no_pair_field_bulk_persist)", ensure)
         self.assertIn("bytes_total = Int(nghl, i8) * 50_i8 * 8_i8", ensure)
-        self.assertIn("Call gpu_allocate_matrices(c_nghl, 4, d_d1s_ro_dj_mirror_persist)", densit)
-        self.assertIn("Call gpu_allocate_matrices(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", compact_sync)
-        self.assertIn("Call gpu_allocate_matrices(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)", no_pair_sync)
+        self.assertIn(
+            "gpu_allocate_matrices_checked(c_nghl, 4_C_Int, d_d1s_ro_dj_mirror_persist)",
+            densit,
+        )
+        self.assertIn("gpu_allocate_matrices_checked(c_nghl, 6_C_INT, d_d1s_compact_field_bulk_persist)", compact_sync)
+        self.assertIn("gpu_allocate_matrices_checked(c_nghl, 2_C_INT, d_d1s_no_pair_field_bulk_persist)", no_pair_sync)
+        self.assertIn("gpu_allocate_matrices_checked(c_nghl, 4_C_INT, d_d1s_no_pair_field_bulk_persist)", no_pair_sync)
 
     def test_hfb591_d1s_boundary_packets_use_pinned_host_staging(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
@@ -4318,7 +5302,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("d1s_ro_dj_bulk_mirror_nghl", densit)
         self.assertNotIn("nvalues / 4_ipr", densit)
         self.assertIn("Call ensure_d1s_ro_dj_bulk_mirror_host_packet(2_ipr*nghl)", densit)
-        self.assertIn("Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, d1s_ro_dj_bulk_mirror_host)", densit)
+        self.assertIn("gpu_get_matrix_d2h_checked(c_nghl, 2_C_Int, &", densit)
+        self.assertIn("d_ro_persist, d1s_ro_dj_bulk_mirror_host", densit)
         self.assertIn("gpu_state_ensure_d1s_compact_field_host_packet", state)
         self.assertIn("gpu_state_ensure_d1s_no_pair_field_host_packet", state)
         self.assertIn("Call gpu_free_pinned_double(d1s_compact_field_bulk_host_ptr)", state)
@@ -4357,7 +5342,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         no_pair_ensure = state.split("Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet", 1)[1].split(
             "End Subroutine gpu_state_ensure_d1s_no_pair_field_host_packet", 1
         )[0]
-        free_state = state.split("Subroutine gpu_state_free()", 1)[1].split("End Subroutine gpu_state_free", 1)[0]
+        free_state = state.split(
+            "Subroutine gpu_state_free(preserve_density_publication, success)", 1
+        )[1].split(
+            "End Subroutine gpu_state_free", 1
+        )[0]
 
         self.assertIn("Subroutine gpu_copy_matrix_h2d_async", bridge)
         self.assertIn("Subroutine gpu_default_stream_synchronize", bridge)
@@ -4368,10 +5357,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("void gpu_default_stream_synchronize", kernels)
         self.assertIn("cudaStreamSynchronize(0)", kernels)
         self.assertIn("gpu_transfer_audit_enabled", state)
-        self.assertIn("Call gpu_copy_matrix_h2d_async(c_nghl, 6_C_INT, d1s_compact_field_bulk_host", compact_sync)
-        self.assertIn("d1s_compact_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled", compact_sync)
-        self.assertIn("Call gpu_copy_matrix_h2d_async(c_nghl, 4_C_INT, d1s_no_pair_field_bulk_host", no_pair_sync)
-        self.assertIn("d1s_no_pair_field_bulk_async_pending = .Not. gpu_transfer_audit_enabled", no_pair_sync)
+        self.assertIn("gpu_copy_matrix_h2d_async_checked(c_nghl, 6_C_INT, &", compact_sync)
+        self.assertIn("d1s_compact_field_bulk_async_pending = .True.", compact_sync)
+        self.assertIn("gpu_copy_matrix_h2d_async_checked(c_nghl, 2_C_INT, &", no_pair_sync)
+        self.assertIn("gpu_copy_matrix_h2d_async_checked(c_nghl, 4_C_INT, &", no_pair_sync)
+        self.assertIn("d1s_no_pair_field_bulk_async_pending = .True.", no_pair_sync)
         self.assertIn("If(d1s_compact_field_bulk_async_pending) Then", compact_ensure)
         self.assertIn("If(d1s_no_pair_field_bulk_async_pending) Then", no_pair_ensure)
         self.assertIn("Call gpu_default_stream_synchronize()", compact_ensure)
@@ -4398,12 +5388,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn('Bind(C, Name="gpu_seed_vhb_constants")', bridge)
         self.assertIn("void gpu_seed_vhb_constants", kernels)
         self.assertIn("k_seed_vhb_constants<<<blocks, threads>>>", kernels)
-        self.assertIn("Call gpu_seed_vhb_constants(c_nghl", compact_sync)
-        self.assertIn("Call gpu_seed_vhb_constants(c_nghl", no_pair_sync)
+        self.assertIn("gpu_seed_vhb_constants_checked(c_nghl", compact_sync)
+        self.assertIn("gpu_seed_vhb_constants_checked(c_nghl", no_pair_sync)
         self.assertIn("Maxval(Abs(h_vhbn - h_vhbn(1))) <= vhbn_tol", const_check)
         self.assertIn("Maxval(Abs(h_vhbp - h_vhbp(1))) <= vhbp_tol", const_check)
-        self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", compact_sync)
-        self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", no_pair_sync)
+        for sync in (compact_sync, no_pair_sync):
+            with self.subTest(sync="compact" if sync is compact_sync else "no_pair"):
+                self.assertIn("publish_vhb_seed = .True.", sync)
+                self.assertIn("gpu_copy_matrix_h2d_checked(c_nghl, 1_C_INT, h_vhbn", sync)
+                self.assertIn("gpu_copy_matrix_h2d_checked(c_nghl, 1_C_INT, h_vhbp", sync)
+                self.assertIn(
+                    "transfer_bytes = transfer_bytes + Int(c_nghl, i8) * 2_i8 * 8_i8",
+                    sync,
+                )
+                self.assertIn("If(publish_vhb_seed) d1s_compact_vhb_seeded = .True.", sync)
+        self.assertIn(
+            "Call gpu_transfer_audit_end('state.field_arrays_d1s_compact', 'H2D', transfer_bytes",
+            compact_sync,
+        )
+        self.assertIn("Call gpu_transfer_audit_end(Trim(audit_label), 'H2D', transfer_bytes", no_pair_sync)
 
     def test_hfb593_d1s_field_density_power_is_single_source(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
@@ -4451,23 +5454,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb662_small_nocoul_compact_field_active", solver)
         self.assertIn(
             "Else If(hfb312_d1s_compact_no_pair_field_active) Then\n"
-            "             Call gpu_launch_field_skyrme_d1s_no_pair_compact",
+            "             field_launch_status = gpu_launch_field_skyrme_d1s_no_pair_compact_checked",
             solver,
         )
-        self.assertIn("Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist", solver)
+        self.assertIn("field_launch_status = gpu_launch_field_skyrme_d1s_no_pair_compact_checked", solver)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
-        field_launch = field.split("static void gpu_launch_field_skyrme_internal(", 1)[1].split(
-            "void gpu_launch_field_skyrme(", 1
+        field_launch = field.split("static int gpu_launch_field_skyrme_internal_checked(", 1)[1].split(
+            "#define HFBTHO_FIELD_INPUT_ARGUMENTS", 1
         )[0]
-        local_pack_launch = pack.split("void gpu_launch_pack_skyrme(", 1)[1].split(
-            "void gpu_trace_pack_skyrme_input(", 1
+        local_pack_launch = pack.split("int gpu_launch_pack_skyrme_checked(", 1)[1].split(
+            "void gpu_launch_pack_skyrme(", 1
         )[0]
-        gogny_pack_launch = kernels.split("void gpu_pack_brout(", 1)[1].split(
-            "// ----------------------------------------------------------------------", 1
+        gogny_pack_launch = kernels.split("int gpu_pack_brout_checked(", 1)[1].split(
+            "void gpu_pack_brout(", 1
         )[0]
         self.assertIn("k_field_skyrme<<<blocks, threads>>>", field_launch)
         self.assertIn("cudaGetLastError()", field_launch)
@@ -4524,9 +5527,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("LAST_BOUND_INSERT_MAX_NTH", reductions)
         self.assertIn("k_qp_last_bound_zero_temp_select_insert", reductions)
-        self.assertIn("(kl <= 4096) && (nth <= LAST_BOUND_INSERT_MAX_NTH)", body)
-        self.assertIn("last_bound_copy_bytes = (long long)sizeof(double)", body)
-        self.assertIn("(!use_insert_device_select) &&", body)
+        self.assertIn("(kl <= 4096) && (nth_next <= LAST_BOUND_INSERT_MAX_NTH)", body)
+        self.assertIn("last_bound_copy_bytes = (long long)(2 * sizeof(double))", body)
+        self.assertIn("if (use_insert_device_select)", body)
 
     def test_trace_product_wrappers_reuse_cached_packet(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
@@ -4565,7 +5568,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         finite_range_body = solver.split("! Finite range traces", 1)[1].split(
             "! Coulomb Gaussians traces", 1
         )[0]
-        finite_range_gpu_body = finite_range_body.split("If(gogny_fields_device_authoritative) Then", 1)[1]
+        finite_range_gpu_body = finite_range_body.split(
+            "If(gpu_state_gogny_field_publication_is_current() .And.", 1
+        )[1]
         self.assertIn("const size_t count = 6;", fused_body)
         self.assertIn("gpu_trace_product_buffers(count)", fused_body)
         self.assertIn("k_gogny_finite_range_trace_packet<<<", fused_body)
@@ -4591,9 +5596,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         coulomb_body = solver.split("! Coulomb Gaussians traces", 1)[1].split(
             "! after the integration", 1
         )[0]
-        coulomb_gpu_body = coulomb_body.split("If(gogny_fields_device_authoritative) Then", 1)[1].split(
-            "Else", 1
-        )[0]
+        coulomb_gpu_body = coulomb_body.split(
+            "Else If(gpu_state_gogny_field_publication_is_current()) Then", 1
+        )[1].split("Else", 1)[0]
         self.assertIn("const size_t count = 6;", fused_body)
         self.assertIn("gpu_trace_product_buffers(count)", fused_body)
         self.assertIn("(do_dir != 0 && d_coul_g_dir == nullptr)", fused_body)
@@ -4607,9 +5612,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaDeviceSynchronize()", fused_body)
         self.assertIn("Subroutine gpu_launch_gogny_coulomb_gaussian_traces", bridge)
         self.assertIn("Bind(C, Name=\"gpu_launch_gogny_coulomb_gaussian_traces\")", bridge)
-        self.assertIn("coul_trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)", coulomb_gpu_body)
-        self.assertIn("coul_trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)", coulomb_gpu_body)
-        self.assertIn("Call gpu_launch_gogny_coulomb_gaussian_traces", coulomb_gpu_body)
+        self.assertIn("coul_trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)", coulomb_body)
+        self.assertIn("coul_trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)", coulomb_body)
+        self.assertIn("Call gpu_launch_gogny_coulomb_gaussian_traces", coulomb_body)
         self.assertNotIn("Call gpu_launch_trace_product(", coulomb_gpu_body)
         self.assertNotIn("Call gpu_launch_trace_product_2(", coulomb_gpu_body)
 
@@ -4637,11 +5642,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaDeviceSynchronize()", fused_body)
         self.assertIn("Subroutine gpu_launch_gogny_finite_coulomb_traces", bridge)
         self.assertIn("Bind(C, Name=\"gpu_launch_gogny_finite_coulomb_traces\")", bridge)
-        self.assertIn("gogny_fields_device_authoritative .And. coulomb_gaussian .And. (.Not. expect_trace_enabled)", finite_range_body)
+        self.assertIn(
+            "gpu_state_gogny_field_publication_is_current() .And. &\n"
+            "            coulomb_gaussian .And. (.Not. expect_trace_enabled)",
+            finite_range_body,
+        )
         self.assertIn("Call gpu_launch_gogny_finite_coulomb_traces", finite_range_body)
         self.assertIn("gogny_finite_coulomb_trace_ready = .True.", finite_range_body)
         self.assertIn("If(gogny_finite_coulomb_trace_ready) Then", coulomb_body)
-        self.assertIn("Else If(gogny_fields_device_authoritative) Then", coulomb_body)
+        self.assertIn("Else If(gpu_state_gogny_field_publication_is_current()) Then", coulomb_body)
 
     def test_expect_scalar_reductions_reuse_output_buffer(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
@@ -4705,11 +5714,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_density_normalization_scalar_packet_uses_cached_pinned_host_buffer(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
-        body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(
-            "void gpu_max_abs_matrix", 1
+        body = reductions.split("int gpu_sum_density_columns_checked(", 1)[1].split(
+            "void gpu_sum_density_columns(", 1
         )[0]
-        max_abs_body = reductions.split("void gpu_max_abs_matrix(", 1)[1].split(
-            "void gpu_expect_basic_reductions", 1
+        max_abs_body = reductions.split("int gpu_max_abs_matrix_checked(", 1)[1].split(
+            "void gpu_max_abs_matrix(", 1
         )[0]
         finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
             "void gpu_qp_last_bound_zero_temp", 1
@@ -4731,11 +5740,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
-        body = reductions.split("void gpu_sum_and_normalize_density_pair(", 1)[1].split(
-            "void gpu_max_abs_matrix", 1
+        body = reductions.split("int gpu_sum_and_normalize_density_pair_checked(", 1)[1].split(
+            "void gpu_sum_and_normalize_density_pair(", 1
         )[0]
         self.assertIn("Subroutine gpu_sum_and_normalize_density_pair", bridge)
-        self.assertIn("Call gpu_sum_and_normalize_density_pair", densit)
+        self.assertIn("gpu_sum_and_normalize_density_pair_checked", densit)
         self.assertIn("density_normalized_on_device = .True.", densit)
         self.assertIn("If(gogny_densit_point_trace) Then", densit)
         self.assertIn("If(.Not. density_normalized_on_device) Then", densit)
@@ -4996,9 +6005,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "static int create_gogny_event_array", 1
         )[0]
         prezero_body = gogny.split("! The finite-range kernel uses a small immutable W/B/H/M(+Coulomb)", 1)[1].split(
-            "Call gpu_zero_gogny_fields", 1
+            "gpu_zero_gogny_fields_checked", 1
         )[0]
-        copy_constants_body = gogny.split("Subroutine gpu_copy_gogny_constants()", 1)[1].split(
+        copy_constants_body = gogny.split("Subroutine gpu_copy_gogny_constants(success)", 1)[1].split(
             "End Subroutine gpu_copy_gogny_constants", 1
         )[0]
 
@@ -5336,8 +6345,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_ho_node_seed_reuses_temporary_device_buffers(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
-        body = kernels.split("void gpu_seed_pack_geometry_ho_from_nodes(", 1)[1].split(
-            "__global__ void k_zero_density_family", 1
+        body = kernels.split("int gpu_seed_pack_geometry_ho_from_nodes_checked(", 1)[1].split(
+            "void gpu_seed_pack_geometry_ho_from_nodes(", 1
         )[0]
         finalizer = kernels.split("void gpu_solver_finalize()", 1)[1].split(
             "// ----------------------------------------------------------------------", 1
@@ -5351,10 +6360,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_gauss_seed_inputs_are_cached_across_setup_kernels(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
-        mesh_body = kernels.split("void gpu_seed_mesh_arrays_from_gauss(", 1)[1].split(
-            "__global__ void k_seed_wdcori_from_gauss", 1
+        mesh_body = kernels.split("int gpu_seed_mesh_arrays_from_gauss_checked(", 1)[1].split(
+            "void gpu_seed_mesh_arrays_from_gauss(", 1
         )[0]
-        ws_body = kernels.split("void gpu_seed_ws_fields_from_gauss(", 1)[1].split(
+        ws_body = kernels.split("int gpu_seed_ws_fields_from_gauss_checked(", 1)[1].split(
+            "void gpu_seed_ws_fields_from_gauss(", 1
+        )[0]
+        ws_wrapper = kernels.split("void gpu_seed_ws_fields_from_gauss(", 1)[1].split(
             "__global__ void k_seed_pack_geometry_ho_from_basis", 1
         )[0]
         self.assertIn("seed_x_values_ready", kernels)
@@ -5367,6 +6379,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMalloc((void**)&d_r0v", ws_body)
         self.assertNotIn("cudaMemcpy(d_r0v", ws_body)
         self.assertIn("h_r0v[0], h_r0v[1]", ws_body)
+        self.assertIn("gpu_seed_ws_fields_from_gauss_checked(", ws_wrapper)
         self.assertIn("gpu_seed_geometry_cache_last_copy_bytes_c", state)
         self.assertIn("seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)", state)
 
@@ -5441,7 +6454,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("validation-opt-in", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB584_D1S_TAIL_FINAL_BRIN_D2D")}
         self.assertIn("validation-opt-in", statuses)
-        self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int)", final_branch)
+        self.assertIn(
+            "Call gpu_brin_publish_d2d_transaction(Main_State%d_brout, Size(brin, Kind=i8)",
+            final_branch,
+        )
         self.assertNotIn("Call gpu_get_matrix_d2h(Int(Size(brin), C_Int)", final_branch)
         self.assertNotIn("'gamdel.brin_final_canonical'", final_branch)
         self.assertIn("gpu_canonical_project_ekdk_from_brin", canonical)
@@ -5558,7 +6574,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_allocate_pinned_double(Int(Size(brin), C_INT), gamdel_brin_cpu_mix_host_ptr)", solver)
         self.assertIn("Call C_F_POINTER(gamdel_brin_cpu_mix_host_ptr, gamdel_brin_cpu_mix_host, [Size(brin)])", solver)
         self.assertIn("gamdel_brin_cpu_mix_host(1:Size(brin)) = brin", solver)
-        self.assertIn("Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, gamdel_brin_cpu_mix_host, Main_State%d_brin)", solver)
+        self.assertIn(
+            "Call gpu_brin_publish_host_transaction(gamdel_brin_cpu_mix_host(1:Size(brin)), iiter, &",
+            solver,
+        )
+        self.assertIn("'gamdel.brin_cpu_mix', brin_seed_success, brin_seed_must_stop", solver)
         self.assertIn("[HFB450_FINAL_CANONICAL_METADATA]", solver)
         self.assertIn("If (((icanon == 0) .Or. large_final_canonical_qp_columns .Or. &", solver)
         self.assertIn("small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) .And. &", solver)
@@ -5639,7 +6659,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfbdiag_cusolver_devinfo_is_not_prezeroed_per_block(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
-        self.assertIn("cudaMemset(d_hfbdiag_info_batch_cached", hfbdiag)
+        self.assertIn("d_hfbdiag_info_batch_cached + ib", hfbdiag)
+        self.assertNotIn("cudaMemset(d_hfbdiag_info_batch_cached", hfbdiag)
         self.assertNotIn("cudaMemsetAsync(d_hfbdiag_info_stream_cached", hfbdiag)
         self.assertNotIn("cudaMemset(d_info_cached, 0, sizeof(int))", hfbdiag)
 
@@ -5705,10 +6726,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaEventCreateWithFlags(&h_hfbdiag_lane_done_events_cached[lane]", hfbdiag)
         self.assertIn("cudaEventDisableTiming", hfbdiag)
         self.assertIn("release_hfbdiag_lane_done_event_cache();", finalizer)
-        self.assertIn("cudaEventRecord(h_hfbdiag_lane_done_events_cached[lane], streams[lane])", queue_wait)
-        self.assertIn("cudaStreamWaitEvent(0, h_hfbdiag_lane_done_events_cached[lane], 0)", queue_wait)
-        self.assertIn("cudaMemcpy(h_info, d_hfbdiag_info_batch_cached", queue_wait)
-        self.assertNotIn("cudaStreamSynchronize(streams[lane])", queue_wait)
+        compact_queue_wait = "".join(queue_wait.split())
+        self.assertIn(
+            "cudaEventRecord(h_hfbdiag_lane_done_events_cached[lane],streams[lane])",
+            compact_queue_wait,
+        )
+        self.assertIn(
+            "cudaStreamWaitEvent(0,h_hfbdiag_lane_done_events_cached[lane],0)",
+            compact_queue_wait,
+        )
+        self.assertIn(
+            "hfbdiag_audited_memcpy(h_info,d_hfbdiag_info_batch_cached",
+            compact_queue_wait,
+        )
+        error_join = compact_queue_wait.index("if(!queue_join_ok)")
+        recovery_sync = compact_queue_wait.index(
+            "cudaStreamSynchronize(streams[lane])", error_join
+        )
+        info_copy = compact_queue_wait.index(
+            "hfbdiag_audited_memcpy(h_info,d_hfbdiag_info_batch_cached"
+        )
+        self.assertLess(error_join, recovery_sync)
+        self.assertLess(recovery_sync, info_copy)
 
     def test_hfbdiag_nonblocking_streams_have_explicit_default_dependency(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
@@ -5726,13 +6765,32 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS", hfbdiag)
         self.assertIn("HFBTHO_HFB578_HFBDIAG_NONBLOCKING_STREAMS", policy)
         self.assertIn("hfb578_hfbdiag_nonblocking_streams_cached = true", hfbdiag)
-        self.assertIn("cudaStreamCreateWithFlags(&streams[i], cudaStreamNonBlocking)", init_streams)
+        compact_hfbdiag = "".join(hfbdiag.split())
+        self.assertIn(
+            "cudaStreamCreateWithFlags(&streams[i],cudaStreamNonBlocking)",
+            "".join(init_streams.split()),
+        )
         self.assertIn("h_hfbdiag_default_ready_event_cached", hfbdiag)
-        self.assertIn("cudaEventCreateWithFlags(&h_hfbdiag_default_ready_event_cached", hfbdiag)
-        self.assertIn("cudaEventRecord(h_hfbdiag_default_ready_event_cached, 0)", hfbdiag)
-        self.assertIn("cudaStreamWaitEvent(streams[lane], h_hfbdiag_default_ready_event_cached, 0)", hfbdiag)
-        self.assertIn("hfbdiag_worker_streams_wait_for_default(lane_count);", batch_parallel)
-        self.assertIn("cudaEventDestroy(h_hfbdiag_default_ready_event_cached)", finalizer)
+        self.assertIn(
+            "cudaEventCreateWithFlags(&h_hfbdiag_default_ready_event_cached",
+            compact_hfbdiag,
+        )
+        self.assertIn(
+            "cudaEventRecord(h_hfbdiag_default_ready_event_cached,0)",
+            compact_hfbdiag,
+        )
+        self.assertIn(
+            "cudaStreamWaitEvent(streams[lane],h_hfbdiag_default_ready_event_cached,0)",
+            compact_hfbdiag,
+        )
+        self.assertIn(
+            "if(!hfbdiag_worker_streams_wait_for_default(lane_count))",
+            compact_source(batch_parallel),
+        )
+        self.assertIn(
+            "cudaEventDestroy(h_hfbdiag_default_ready_event_cached)",
+            "".join(finalizer.split()),
+        )
 
     def test_hfbdiag_queue_all_lane_plan_is_cached_with_opt_out(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
@@ -5756,7 +6814,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_gamdel_gogny_has_no_dead_debug_counter_copy(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
-        gamdel = gogny.split("Subroutine gamdel_gogny()", 1)[1].split(
+        gamdel = gogny.split(
+            "Subroutine gamdel_gogny(success, force_cpu_diagnostic)", 1
+        )[1].split(
             "End Subroutine gamdel_gogny", 1
         )[0]
         self.assertNotIn("d_debug_count", gamdel)
@@ -5764,6 +6824,149 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("debug_event_count", gamdel)
         self.assertNotIn("gpu_copy_integers_d2h(1", gamdel)
         self.assertNotIn("COUNTER-STRIKE", gamdel)
+
+    def test_constrained_source_default_field_envelope_is_explicitly_finite_range_without_coulomb_gaussian(self) -> None:
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        envelope = gogny.split("constrained_gpu_default_ok =", 1)[1].split(
+            "allow_gpu_constrained =", 1
+        )[0]
+
+        for guard in (
+            "finite_range",
+            "(.Not. coulomb_gaussian)",
+            "Trim(skyrme) == 'D1S'",
+            "icou == 0",
+            "(numberCons == 1)",
+            "(multLambda(1) == 2)",
+            "(.Not. neck_constraints)",
+            "(.Not. switch_on_temperature)",
+            "(.Not. pairing_regularization)",
+            "(.Not. collective_inertia)",
+            "(.Not. fission_fragments)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, envelope)
+
+        override = gogny.split(
+            "Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU_CONSTRAINED'", 1
+        )[1].split("If(gogny_constrained_env_opt_out .And. numberCons > 0)", 1)[0]
+        self.assertIn("allow_gpu_constrained = constrained_gpu_default_ok", override)
+        self.assertNotIn("allow_gpu_constrained = .True.", override)
+
+    def test_constrained_owner_policy_metadata_names_exact_quadrupole_envelope(self) -> None:
+        exact_owner_switches = (
+            "HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE",
+            "HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC",
+            "HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE",
+            "HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE",
+            "HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP",
+            "HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK",
+            "HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA",
+            "HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE",
+            "HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP",
+            "HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH",
+            "HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR",
+            "HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET",
+            "HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET",
+            "HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP",
+            "HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR",
+            "HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE",
+            "HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR",
+        )
+        for name in exact_owner_switches:
+            with self.subTest(switch=name):
+                entries = self.matching_policy_entries(name)
+                self.assertEqual(len(entries), 1)
+                self.assertIn("lambda=2", entries[0]["note"])
+
+        constrained_control = self.matching_policy_entries("HFBTHO_GOGNY_GPU_CONSTRAINED")
+        self.assertEqual(len(constrained_control), 1)
+        self.assertIn("cannot force other constraint orders", constrained_control[0]["note"])
+
+        support = json.loads((ROOT / "tools" / "gogny_support_matrix.json").read_text(encoding="utf-8"))
+        capability_note = support["capability_classes"]["constrained-d1s-field"]
+        self.assertIn("numberCons=1, lambda=2", capability_note)
+
+    def test_hfb1026_hybrid_owner_policy_is_validation_only(self) -> None:
+        name = "HFBTHO_HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU"
+        entries = self.matching_policy_entries(name)
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry["status"], "validation-opt-in")
+        for phrase in (
+            "Default-off",
+            "numberCons=1, lambda=2",
+            "source-default device field/rk-ak/Broyden",
+            "CPU hfbdiag",
+            "CPU getLagrange",
+            "same-iteration host-QP publish epoch",
+            "full GPU density mirror",
+            "never be campaign-emitted",
+            "source default",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, entry["note"])
+
+    def test_constrained_authoritative_gpu_owners_are_quadrupole_only(self) -> None:
+        """A single constraint is not sufficient: only the validated lambda=2 path owns GPU state."""
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+
+        gates = {
+            "source-default field": gogny.split("constrained_gpu_default_ok =", 1)[1].split(
+                "allow_gpu_constrained =", 1
+            )[0],
+            "HFB992 QP bridge": solver.split(
+                "constrained_d1s_hfbdiag_qp_bridge = hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &",
+                1,
+            )[1].split("constrained_d1s_lagrange_qp_bridge =", 1)[0],
+            "resident rkak publish": solver.split(
+                "constrained_d1s_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range .And. &",
+                1,
+            )[1].split("constrained_d1s_final_rkak_device_publish =", 1)[0],
+            "final rkak publish": solver.split(
+                "constrained_d1s_final_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range .And. &",
+                1,
+            )[1].split("constrained_d1s_initial_rkak_bootstrap =", 1)[0],
+            "initial rkak bootstrap": solver.split(
+                "constrained_d1s_initial_rkak_bootstrap = hfb1009_constrained_initial_rkak_bootstrap_is_enabled() .And. &",
+                1,
+            )[1].split("rkak_device_build_enabled_local =", 1)[0],
+            "device Broyden": solver.split("constrained_device_broyden_active = finite_range", 1)[1].split(
+                "constrained_brin_tail_sync_active =", 1
+            )[0],
+            "HFB995 density bridge": solver.split(
+                "constrained_d1s_densit_gpu_bridge_active = hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &",
+                1,
+            )[1].split("constrained_d1s_local_density_mirror_active =", 1)[0],
+            "HFB1007 finite-range Jx packet": solver.split(
+                "constrained_finite_range_jx_packet_active = hfb1007_constrained_finite_range_jx_packet_is_enabled() .And. &",
+                1,
+            )[1].split("constrained_finite_range_jx_csr_active =", 1)[0],
+            "HFB994 Lagrange bridge": solver.split("constrained_lagrange_qp_bridge_requested = &", 1)[1].split(
+                "constrained_lagrange_qp_bridge_active =", 1
+            )[0],
+            "HFB1006 density/kinetic packet": densit.split(
+                "constrained_density_kinetic_packet_active = d1s_ro_dj_bulk_mirror_active .And. &",
+                1,
+            )[1].split("constrained_d1s_full_density_mirror_bulk_active =", 1)[0],
+            "HFB997 full density mirror": densit.split(
+                "constrained_d1s_full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &",
+                1,
+            )[1].split("full_density_mirror_bulk_active =", 1)[0],
+        }
+        for owner, gate in gates.items():
+            with self.subTest(owner=owner):
+                self.assertIn("(numberCons == 1)", gate)
+                self.assertIn("(multLambda(1) == 2)", gate)
+
+        q40 = (ROOT / "data" / "hfbtho_NAMELIST_Dy152_N14_gogny_q40.dat").read_text(
+            encoding="utf-8", errors="ignore"
+        )
+        constraints = q40.split("&HFBTHO_CONSTRAINTS", 1)[1].split("/", 1)[0]
+        self.assertIn("lambda_values = 1, 2, 3, 4, 5, 6, 7, 8", constraints)
+        self.assertIn("lambda_active = 0, 0, 0, 1, 0, 0, 0, 0", constraints)
 
     def test_hfbdiag_fuses_vu_extract_and_qp_metadata_when_vu_requested(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
@@ -5900,14 +7103,72 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("trace_gate=', 'HFBTHO_HFB362_FIELD_STATE_TRACE'", solver)
         self.assertIn("HFBTHO_HFB362_FIELD_STATE_TRACE", policy)
 
-    def test_expect_skip_iter_j_is_all_basis_final_preserving(self) -> None:
+    def test_expect_skip_iter_j_is_unconstrained_and_final_preserving(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         registry = (ROOT / "tools" / "gogny_env_switch_registry.json").read_text(encoding="utf-8")
         self.assertIn("HFBTHO_EXPECT_SKIP_ITER_J", utilities)
-        self.assertIn("If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.", solver)
+        self.assertIn(
+            "If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr) .And. (numberCons == 0)) average_J = .False.",
+            solver,
+        )
         self.assertNotIn("expect_skip_iter_j_is_enabled() .And. n00 > 12 .And. (.Not. lpr)", solver)
         self.assertIn("final/report expect() still computes <J^2>", registry)
+
+    def test_cpu_hfbdiag_initializes_every_common_gpu_policy_consumer_fail_closed(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        cpu_policy = solver.split(
+            "! These policy variables are consumed by the common CPU diagonalization", 1
+        )[1].split("#endif", 1)[0]
+        for flag in (
+            "block_hfbdiag_wel_qp_bridge_trace",
+            "block_device_alambda_active",
+            "hfb743_force_family_scalar_cpu_order_active",
+            "hfb744_force_family_scalar_host_packet_active",
+            "hfb745_force_family_scalar_host_packet_bulk_active",
+            "hfb746_force_family_scalar_pair_bulk_active",
+            "hfb747_force_family_final_packet_active",
+            "hfb748_force_family_device_scalar_norm_active",
+            "hfb748_force_family_device_scalar_norm_pass",
+            "hfb750_force_family_canonical_norm_qp_bulk_active",
+            "hfb754_force_family_packet_source_default",
+            "hfb772_force_family_zero_pairing_norm_shortcut_active",
+            "hfb803_small_nocoul_scalar_cpu_order_active",
+            "thermal_rkak_input_trace_enabled_local",
+            "thermal_rkak_contrib_trace_enabled_local",
+        ):
+            with self.subTest(flag=flag):
+                self.assertIn(f"{flag} = .False.", cpu_policy)
+        self.assertIn("gogny_small_final_force_ok = (Trim(skyrme) == 'D1S')", cpu_policy)
+
+    def test_cpu_expect_clamps_all_device_ownership_and_forces_full_density_mirror(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        cpu_policy = solver.split(
+            "CPU-only build: environment opt-ins and source-default predicates", 1
+        )[1].split("#endif", 1)[0]
+
+        self.assertIn("average_J = .True.", cpu_policy)
+        for flag in (
+            "gpu_expect_takeover_active",
+            "small_nocoul_expect_mirror_none_active",
+            "hfb842_icoum5_full_device_density_active",
+            "hfb885_small_nocoul_full_device_density_active",
+            "coulg_full_device_density_active",
+            "d1s_nocoul_local_density_mirror_active",
+            "hfb659_ro_only_spin_device_requested",
+            "block_wel_device_densit_active",
+            "hfb769_force_family_mirror_none_active",
+            "constrained_d1s_densit_gpu_bridge_active",
+            "hfb1026_constrained_cpu_hfbdiag_densit_gpu_active",
+            "constrained_finite_range_jx_csr_active",
+        ):
+            with self.subTest(flag=flag):
+                self.assertIn(f"{flag} = .False.", cpu_policy)
+
+        final_assertion = solver.split(
+            "Final assertion at the ownership boundary", 1
+        )[1].split("#endif", 1)[0]
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_full)", final_assertion)
 
     def test_hfb479_device_j_from_resident_rkak_is_policy_tracked(self) -> None:
         multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
@@ -6167,6 +7428,71 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_hfb824_icoum4_default_final_packet_can_skip_host_ak_with_resident_rkak(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
+        hfbdiag = fortran_procedure(solver, "hfbdiag")
+        readiness_start = hfbdiag.index(
+            "small_final_icoum4_full_noak_packet_bulk_ready = &"
+        )
+        readiness_end = hfbdiag.index(
+            "small_final_icoum4_full_noak_packet_bulk_chain = .False.",
+            readiness_start,
+        )
+        readiness = hfbdiag[readiness_start:readiness_end]
+        self.assertNotRegex(
+            readiness,
+            r"\bnd\b",
+            "species-level packet readiness must not read an uninitialized or stale block dimension",
+        )
+        self.assertIn("small_final_icoum4_full_packet_bulk_chain .And. &", readiness)
+        self.assertIn("small_final_icoum4_final_packet_default_chain .And. &", readiness)
+        self.assertIn(
+            "gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &",
+            readiness,
+        )
+        self.assertIn("C_Associated(Main_State%d_ak)", readiness)
+
+        block_classifier = re.compile(
+            r"small_final_icoum4_full_noak_packet_bulk_chain\s*=\s*&\s*"
+            r"small_final_icoum4_full_packet_bulk_chain\s*\.And\.\s*&\s*"
+            r"\(nd\s*>=\s*3\)\s*\.And\.\s*&\s*"
+            r"small_final_icoum4_full_noak_packet_bulk_ready",
+            re.I,
+        )
+        classifiers = list(block_classifier.finditer(hfbdiag))
+        self.assertEqual(
+            len(classifiers),
+            3,
+            "sizing, producer, and consumer must use the same block-local no-ak classifier",
+        )
+        sizing_loop = hfbdiag.index("If(small_final_canonical_packet_bulk) Then", readiness_end)
+        sizing_nd = hfbdiag.index("nd=id(ib)", sizing_loop)
+        self.assertLess(sizing_nd, classifiers[0].start())
+        main_block_nd = [
+            match.start()
+            for match in re.finditer(r"nd=id\(ib\);\s*nhfb=nd\+nd", hfbdiag, re.I)
+        ]
+        self.assertGreaterEqual(len(main_block_nd), 2)
+        self.assertLess(main_block_nd[0], classifiers[1].start())
+        self.assertLess(main_block_nd[1], classifiers[2].start())
+        self.assertNotIn(
+            "(.Not. small_final_icoum4_full_noak_packet_bulk_chain)",
+            hfbdiag[readiness_start:classifiers[0].start()],
+            "the species-level paired base must not be destructively split using a stale nd",
+        )
+
+        sizing_end = hfbdiag.index(
+            "If(small_final_canonical_packet_bulk_size > 0) Then", sizing_loop
+        )
+        sizing = hfbdiag[sizing_loop:sizing_end]
+        noak_size = sizing.index(
+            "Else If(small_final_icoum4_full_noak_packet_bulk_chain) Then"
+        )
+        full_size = sizing.index(
+            "Else If(small_final_icoum4_full_packet_bulk_chain) Then"
+        )
+        self.assertLess(noak_size, full_size)
+        self.assertIn("nd*nd + 7*nd", sizing[noak_size:full_size])
+        self.assertIn("nd*nd + nd*(nd+1)/2 + 7*nd", sizing[full_size:])
+
         self.assertIn("small_final_icoum4_full_noak_packet_bulk_chain", solver)
         self.assertIn("small_final_icoum4_full_noak_packet_bulk_chain = &", solver)
         self.assertIn("(nd >= 3) .And. &", solver)
@@ -6209,6 +7535,48 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             1,
         )[1].split("End If", 1)[0]
         self.assertNotIn("ak(n12,m)=zero", noak_decode_tail)
+
+    def test_hfb824_mixed_block_packet_layout_is_independent_of_prior_nd(self) -> None:
+        def packet_layout(
+            block_dimensions: tuple[int, ...], prior_nd: int, noak_ready: bool = True
+        ) -> tuple[tuple[int, int], ...]:
+            # The prior value is deliberately irrelevant: every decision is
+            # made only after loading the current block dimension.
+            _ = prior_nd
+            layout: list[tuple[int, int]] = []
+            for nd in block_dimensions:
+                noak_block = noak_ready and nd >= 3
+                mode = 2 if noak_block else 6
+                entry_size = nd * nd + 7 * nd
+                if not noak_block:
+                    entry_size += nd * (nd + 1) // 2
+                layout.append((mode, entry_size))
+            return tuple(layout)
+
+        expected_by_dimension = {
+            1: (6, 9),
+            2: (6, 21),
+            3: (2, 30),
+            5: (2, 60),
+        }
+        orders = (
+            (1, 3, 2, 5),
+            (5, 2, 3, 1),
+            (3, 1, 5, 2),
+        )
+        for prior_nd in (-(2**31), 0, 2, 3, 2**31 - 1):
+            for dimensions in orders:
+                with self.subTest(prior_nd=prior_nd, dimensions=dimensions):
+                    layout = packet_layout(dimensions, prior_nd)
+                    self.assertEqual(
+                        layout,
+                        tuple(expected_by_dimension[nd] for nd in dimensions),
+                    )
+                    self.assertEqual(sum(entry for _, entry in layout), 120)
+
+        full_layout = packet_layout((1, 3, 2, 5), prior_nd=2**31 - 1, noak_ready=False)
+        self.assertEqual(full_layout, ((6, 9), (6, 36), (6, 21), (6, 75)))
+        self.assertEqual(sum(entry for _, entry in full_layout), 141)
 
     def test_hfb641_fixed_point_input_trace_uses_device_global_stats(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -6422,7 +7790,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb748_force_family_device_scalar_norm_pass", solver)
         self.assertIn("(.Not. hfb748_force_family_device_scalar_norm_pass)", solver)
         self.assertIn("hfbdiag.alambda_zero_pairing_nth", solver)
-        self.assertIn("gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, ntz", solver)
+        self.assertIn("gpu_qp_last_bound_zero_temp_metadata_checked(kl, al_ref_hfb, ntz", solver)
         self.assertIn("HFB748_FORCE_FAMILY_DEVICE_SCALAR_NORM_PASS", solver)
         self.assertIn("unsafe-probe", policy_statuses)
 
@@ -6555,7 +7923,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb752_force_family_static_alambda_pair_bulk_is_enabled() .Or. &", solver)
         self.assertIn("hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &", densit)
 
-    def test_hfb755_builtin_force_family_chain_is_guarded_source_default(self) -> None:
+    def test_hfb755_builtin_force_family_chain_is_guarded_validation_opt_in(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         moments = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
@@ -6565,11 +7933,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             for entry in self.matching_policy_entries("HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT")
         }
 
-        self.assertIn("hfb755_force_family_builtin_source_default_enabled = .True.", utilities)
+        self.assertIn("hfb755_force_family_builtin_source_default_enabled = .False.", utilities)
         self.assertIn(
-            "Call load_rkak_golden_logical_env('HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT'",
+            "Call load_gpu_owner_logical_env('HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT'",
             utilities,
         )
+        self.assertIn(".False., hfb755_force_family_builtin_source_default_enabled, owner_env_present", utilities)
         self.assertIn("hfb755_force_family_chain_source_default", solver)
         self.assertIn("hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1')", solver)
         self.assertIn("(.Not. hfb755_force_family_chain_source_default)", solver)
@@ -6577,7 +7946,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb755_force_family_full_density_bulk_default", densit)
         self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", densit)
         self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", moments)
-        self.assertIn("production-or-runner-mode", policy_statuses)
+        self.assertIn("validation-opt-in", policy_statuses)
 
     def test_hfb773_force_family_hfb106_device_field_is_hfb755_source_default(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -6612,7 +7981,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
         self.assertIn("hfb756_force_family_final_rkak_device_publish", solver)
-        self.assertIn("hfb755_force_family_chain_source_default .And. gpu_state_qp_is_ready(it)", solver)
+        hfb756_publish = solver.split(
+            "hfb756_force_family_final_rkak_device_publish = &", 1
+        )[1].split("If(hfb756_force_family_final_rkak_device_publish) Then", 1)[0]
+        self.assertIn("hfb755_force_family_chain_source_default", hfb756_publish)
+        self.assertIn("qp_produced_device_component_mask", hfb756_publish)
+        self.assertIn("gpu_state_qp_is_ready(it, transaction_generation=qp_cycle_generation", hfb756_publish)
+        self.assertIn("transaction_lineage=qp_cycle_lineage", hfb756_publish)
+        self.assertIn("expected_iteration=iiter", hfb756_publish)
+        self.assertIn("expected_stage=qp_producing_stage", hfb756_publish)
         self.assertIn("Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, 0, &", solver)
         self.assertIn("Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &", solver)
         self.assertIn("'hfb747.final_packet_rkak'", solver)
@@ -6633,11 +8010,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
         self.assertIn("Trim(hfb106_final_rkak_label)", solver)
         self.assertIn("Use Iso_C_Binding, Only : C_Associated", solver)
-        self.assertIn(
-            "gogny_fields_device_authoritative = C_Associated(d_gamma_g_dir) .And. &",
-            solver,
-        )
-        self.assertIn("C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir)", solver)
+        self.assertIn("Call gamdel_gogny(gogny_final_field_success)", solver)
+        self.assertIn("(.Not. gogny_final_field_success) .Or. (.Not. gogny_fields_device_authoritative)", solver)
+        self.assertNotIn("gogny_fields_device_authoritative = C_Associated(d_gamma_g_dir)", solver)
         self.assertIn("'authoritative=', gogny_fields_device_authoritative", solver)
 
     def test_hfb763_hfb106_force_family_compact_field_packet_is_zero_omission_guarded(self) -> None:
@@ -6663,8 +8038,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
         self.assertIn("vhb_constant_seed = d1s_vhb_arrays_are_constant(h_vhbn, h_vhbp)", state)
         self.assertIn("If(vhb_constant_seed) Then", state)
-        self.assertIn("Call gpu_unpack_d1s_no_pair_fields(c_nghl, d_d1s_no_pair_field_bulk_persist, &", state)
-        self.assertIn("Call gpu_seed_vhb_constants(c_nghl, Real(h_vhbn(1), C_DOUBLE), Real(h_vhbp(1), C_DOUBLE), &", state)
+        self.assertIn("op_status = gpu_unpack_d1s_no_pair_fields_checked(c_nghl, d_d1s_no_pair_field_bulk_persist, &", state)
+        self.assertIn("op_status = gpu_seed_vhb_constants_checked(c_nghl, Real(h_vhbn(1), C_DOUBLE), &", state)
+        self.assertIn("If(op_status /= 1_C_INT) Goto 900", state)
         self.assertIn("state.field_arrays_force_family_compact_no_pair_vhb_seed", state)
         self.assertIn("Int(c_nghl, i8) * 4_i8 * 8_i8", state)
         self.assertIn("state.field_arrays_force_family_compact_no_pair_bulk", state)
@@ -6676,8 +8052,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
         self.assertIn("device_spin_unpack = allow_device_spin_unpack .And. hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &", state)
         self.assertIn("If(vhb_constant_seed .And. device_spin_unpack) Then", state)
-        self.assertIn("Call gpu_unpack_d1s_no_pair_fields_device_spin(c_nghl, d_d1s_no_pair_field_bulk_persist, d_ro_persist, &", state)
-        self.assertIn("d_dj_persist, 0_C_INT, 0_C_INT, Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &", state)
+        self.assertIn("op_status = gpu_unpack_d1s_no_pair_fields_device_spin_checked(c_nghl, &", state)
+        self.assertIn("d_d1s_no_pair_field_bulk_persist, d_ro_persist, d_dj_persist, &", state)
+        self.assertIn("0_C_INT, 0_C_INT, Real(crdj0, C_DOUBLE), Real(crdj1, C_DOUBLE), &", state)
         self.assertIn("state.field_arrays_force_family_compact_no_pair_vnvp_spin_vhb_seed", state)
         self.assertIn("Int(c_nghl, i8) * 2_i8 * 8_i8", state)
         self.assertIn("Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0))", solver)
@@ -6702,7 +8079,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             solver,
         )
         self.assertIn("Else If(hfb768_force_family_compact_field_active) Then", solver)
-        self.assertIn("Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist", solver)
+        self.assertIn("field_launch_status = gpu_launch_field_skyrme_d1s_no_pair_compact_checked", solver)
         self.assertIn("field_shadow_density_sync_active = do_large_gogny_field_shadow .And. &", solver)
         self.assertIn("(.Not. hfb768_force_family_field_shadow_active)", solver)
         self.assertIn("Call set_gogny_large_gpu_field_runtime_active(.True.)", solver)
@@ -6773,9 +8150,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb755_force_family_builtin_source_default_is_enabled() .And. &", solver)
         self.assertIn("force_family_broyden_device_gamma_active .And. &", solver)
         self.assertIn("device_no_mixing_final_canonical_force_family_brin", solver)
-        self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)", solver)
+        self.assertIn(
+            "Call gpu_brin_publish_d2d_transaction(Main_State%d_brout, Size(brin, Kind=i8), &",
+            solver,
+        )
         self.assertIn("[HFB771_FORCE_FAMILY_FINAL_BRIN_D2D]", solver)
-        self.assertIn("'gamdel.brout_no_mixing', 'D2H'", solver)
+        self.assertIn("'gamdel.brout_no_mixing', brout_mirror_success", solver)
 
     def test_hfb772_force_family_zero_pairing_norm_shortcut_is_guarded_and_opt_out(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -6959,7 +8339,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb983_small_d1s_hfbdiag_pool_context || hfb985_icou2_hfbdiag_pool_context", hfbdiag)
         self.assertIn("__global__ void k_hfbdiag_info_summary", hfbdiag)
         self.assertIn("cudaHostAlloc((void**)&h_hfb990_deferred_info_status_host", hfbdiag)
-        self.assertIn("cudaMemcpyAsync(h_hfb990_deferred_info_status_host", hfbdiag)
+        self.assertIn(
+            "hfbdiag_audited_memcpy_async(\n        h_hfb990_deferred_info_status_host",
+            hfbdiag,
+        )
         self.assertIn("cudaEventRecord(h_hfb990_deferred_info_status_event, 0)", hfbdiag)
         self.assertIn("hfb990_check_deferred_info_status(true)", hfbdiag)
         self.assertIn("release_hfb990_deferred_info_status();", hfbdiag)
@@ -6984,7 +8367,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Abs(Cnrho(0)) <= 1.0e-12_pr", solver)
         self.assertIn("Abs(Cjdr(0)) <= 1.0e-12_pr", solver)
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_force_family_ro_dj)", solver)
-        self.assertIn("force_family_ro_dj_density_active .And. densit_gpu_success", solver)
+        self.assertIn("(.Not. gpu_expect_takeover_active) .And. densit_gpu_success .And. &", solver)
+        self.assertIn("force_family_ro_dj_density_active)) Then", solver)
         self.assertIn("hfb659_ro_only_spin_device_active .Or. force_family_ro_dj_density_active", solver)
         self.assertIn(
             "force_family_ro_dj_mirror_active = host_mirror_mode == densit_host_mirror_force_family_ro_dj",
@@ -7034,11 +8418,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_hfb741_hfb106_force_family_geometry_uses_compact_seed(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
 
-        self.assertIn("hfb106_force_family_geometry_seed_active", solver)
-        self.assertIn("hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested", solver)
-        self.assertIn("hfb106_d1n_device_field_requested) .And. (iLST == 0)", solver)
+        self.assertIn("seed_ws_force_family_on_device", solver)
+        self.assertIn("((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p')", solver)
+        self.assertIn("(iLST == 0) .And. (iproj == 0)", solver)
+        self.assertIn("seed_pack_geometry_ho_on_device = seed_ws_fields_on_device", solver)
         self.assertIn("Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int)", solver)
-        self.assertIn("Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt)", solver)
+        self.assertIn("success=pack_geometry_seed_success, generation=pack_geometry_seed_generation", solver)
+        self.assertIn("Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt, &", solver)
+        self.assertIn("pack_geometry_generation_token", solver)
+        self.assertNotIn("hfb106_force_family_geometry_seed_active", solver)
 
     def test_hfb979_gogny_phase_graph_is_validation_only_and_profile_safe(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

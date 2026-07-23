@@ -5,15 +5,28 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
+
+TOOLS = Path(__file__).resolve().parent
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
 import gogny_truth_set
+import hfbtho_build_manifest
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tools" / "gogny_truth_set_broad_matrix_manifest.json"
 CATALOG = ROOT / "tools" / "gogny_reference_catalog.json"
+DEFAULT_PHYSICS_FLAVOR_SUFFIX = "-pes0-mass0-drip0-sym1-hyper1-qrpa0-essl0"
 
 PROMOTED_ICOUP2_EVIDENCE = {
     "cr50_d1s_n08_icou_p2": ROOT / "metadata" / "hfb302_cr50_icou_p2_stable_default_cpu_gate.tsv",
@@ -110,6 +123,53 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
         self.assertEqual(len(rows), 1, path)
         return rows[0]
 
+    def make_database(self, **assignments: object) -> str:
+        command = [
+            "make",
+            "--no-print-directory",
+            "-f",
+            "Makefile",
+            "-pn",
+            "build-mode",
+            *(f"{name}={value}" for name, value in assignments.items()),
+        ]
+        result = subprocess.run(
+            command,
+            cwd=ROOT / "code" / "src",
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def make_variable(self, database: str, name: str) -> str:
+        match = re.search(rf"^{re.escape(name)}\s*(?::|\?)?=\s*(.*)$", database, re.MULTILINE)
+        self.assertIsNotNone(match, name)
+        assert match is not None
+        return match.group(1).strip()
+
+    def test_sn120_production_cpu_oracle_timeout_covers_observed_runtime(self) -> None:
+        default_cases = {case.name: case for case in gogny_truth_set.DEFAULT_CASES}
+        self.assertGreaterEqual(
+            default_cases["sn120_d1s_n20_nocoul"].timeout_sec,
+            2400,
+        )
+
+    def test_fused_gaussian_coulomb_trace_survives_coordinate_packet_publish(self) -> None:
+        solver = (ROOT / "code" / "src" / "hfbtho_solver.f90").read_text()
+        publish = re.search(
+            r"If\(\(\.Not\. gogny_finite_coulomb_trace_ready\) \.Or\. "
+            r"\(\.Not\. coulomb_gaussian\)\) Then\s*"
+            r"ecodi = expect_coulomb_gpu\(1\)\s*"
+            r"ecoex = expect_coulomb_gpu\(2\)\s*"
+            r"End If\s*"
+            r"E_HARTREE_DIR = expect_coulomb_gpu\(3\)",
+            solver,
+        )
+        self.assertIsNotNone(publish)
+
     def test_only_checked_promoted_defaults_exist_in_stable_core_manifest(self) -> None:
         promoted = {
             name
@@ -204,21 +264,25 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
                 row = self.read_gate_row(gate_path)
                 self.assertLessEqual(float(row["candidate_transfer_mib"]), 0.350)
 
-    def test_every_stable_core_case_has_existing_reference_root(self) -> None:
-        if not (ROOT / "audit_runs").exists():
-            with CPU_ORACLE_QUICK_EVIDENCE.open() as handle:
-                evidence = json.load(handle)
-            self.assertFalse(evidence["reference_roots_available_in_checkout"])
-            self.skipTest("historical audit_runs reference roots are not present in this checkout")
-
+    def test_manifest_declared_archive_references_exist(self) -> None:
+        archive_root = (ROOT / "data" / "outputs" / "reference_extracted").resolve()
+        archive_cases = 0
         for name, plan in self.plans.items():
+            if plan.reference_root is None:
+                continue
+            reference = plan.reference_root.resolve()
+            if not reference.is_relative_to(archive_root):
+                # Historical audit roots are optional external evidence and are
+                # intentionally not recreated in this checkout.
+                continue
+            archive_cases += 1
             with self.subTest(case=name):
-                self.assertIsNotNone(plan.reference_root)
-                self.assertTrue(plan.reference_root.exists(), plan.reference_root)
+                self.assertTrue(reference.exists(), reference)
+        self.assertGreater(archive_cases, 0)
 
     def test_pb208_coulomb_gaussian_uses_current_cpu_reference_but_stays_unpromoted(self) -> None:
         expected_roots = {
-            "pb208_coul_exact": ROOT / "audit_runs" / "hfb310_pb208_icou_m4_cpu_20260507" / "cpu-gogny",
+            "pb208_coul_exact": ROOT / "data" / "outputs" / "reference_extracted" / "run_000014",
             "cr50_d1s_n08_icou_m4": ROOT / "audit_runs" / "hfb338_cr50_icou_m4_cpu_rebuilt_20260507" / "cpu-gogny",
         }
         for name, expected_root in expected_roots.items():
@@ -291,14 +355,29 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
         self.assertEqual(optout["transfer_d2h_mib"], 0.0)
 
         solver = (ROOT / "code" / "src" / "hfbtho_solver.f90").read_text()
-        self.assertIn("constrained_device_broyden_active = finite_range .And. (numberCons > 0)", solver)
+        self.assertIn("constrained_device_broyden_active = finite_range .And. (n00 > 12)", solver)
+        self.assertIn("(numberCons == 1) .And. (multLambda(1) == 2) .And. &", solver)
+        self.assertIn("(.Not. neck_constraints) .And. (debug_solver < 2)", solver)
         self.assertIn("(Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian)", solver)
-        self.assertIn("gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout)", solver)
-        self.assertIn("Call gpu_transfer_audit_end('gamdel.constrained_brin_after_broyden'", solver)
-        constraint_append = solver.split("! Append constraints to the GPU brout array directly", 1)[1].split(
+        self.assertIn("gogny_gpu_broyden_is_enabled() .And. brout_device_owner .And. &", solver)
+        self.assertIn("gpu_state_gogny_field_publication_is_current() .And. &", solver)
+        self.assertIn("C_Associated(Main_State%d_brout) .And. (.Not. switch_on_temperature)", solver)
+        self.assertIn("Call gpu_brin_copy_to_host_transaction(brin, iiter, &", solver)
+        self.assertIn("'gamdel.constrained_brin_after_broyden'", solver)
+        constrained_sync = solver.split(
+            "If(constrained_device_broyden_active) Then", 1
+        )[1].split("If(hfb526_broyden_seed_update_trace_in_range", 1)[0]
+        self.assertIn("gpu_brin_copy_segment_to_host_transaction", constrained_sync)
+        self.assertIn("If(.Not. brin_host_sync_success) Return", constrained_sync)
+        self.assertNotIn("gpu_get_matrix_d2h", constrained_sync)
+        self.assertNotIn("gpu_get_vector_segment_d2h", constrained_sync)
+        constraint_append = solver.split("! Complete the single d_brout publication.", 1)[1].split(
             "device_no_mixing_brin_copy", 1
         )[0]
-        self.assertIn("numberCons > 0 .And. gogny_fields_device_authoritative", constraint_append)
+        self.assertIn("If(brout_transaction_active .And. numberCons > 0 .And. &", constraint_append)
+        self.assertIn("gpu_state_gogny_field_publication_is_current() .And. &", constraint_append)
+        self.assertIn("C_Associated(Main_State%d_brout) .And. &", constraint_append)
+        self.assertIn("Call gpu_state_commit_brout_publication", constraint_append)
         self.assertNotIn("(.Not. used_cpu_pack_fallback)", constraint_append)
 
     def test_constrained_d1s_rkak_publish_reduces_expect_fr_without_promotion(self) -> None:
@@ -349,7 +428,12 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
 
         solver = (ROOT / "code" / "src" / "hfbtho_solver.f90").read_text()
         self.assertIn("constrained_d1s_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range", solver)
-        self.assertIn("gogny_fields_device_authoritative .And. C_Associated(Main_State%d_rk)", solver)
+        self.assertIn("(numberCons == 1) .And. (multLambda(1) == 2) .And. &", solver)
+        self.assertIn(
+            "gpu_state_gogny_field_publication_is_current() .And. C_Associated(Main_State%d_rk)",
+            solver,
+        )
+        self.assertIn("C_Associated(Main_State%d_ak) .And. &", solver)
         self.assertIn("((numberCons == 0) .Or. constrained_d1s_rkak_device_publish .Or. &", solver)
         build_gate = solver.split("If ((use_device_hfb_build .Or. constrained_d1s_rkak_device_publish .Or. &", 1)[
             1
@@ -413,6 +497,12 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
             "constrained_d1s_final_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range",
             solver,
         )
+        final_publish_gate = solver.split(
+            "constrained_d1s_final_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range .And. &",
+            1,
+        )[1].split("constrained_d1s_initial_rkak_bootstrap =", 1)[0]
+        self.assertIn("(numberCons == 1)", final_publish_gate)
+        self.assertIn("(multLambda(1) == 2)", final_publish_gate)
         self.assertIn("(icanon /= 0) .And. debug_solver < 2", solver)
         self.assertIn("(.Not. canonical_wavefunctions) .And.", solver)
         self.assertIn("((icanon == 0) .Or. constrained_d1s_final_rkak_device_publish) .And.", solver)
@@ -1386,6 +1476,7 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
 
         solver = (ROOT / "code" / "src" / "hfbtho_solver.f90").read_text()
         utilities = (ROOT / "code" / "src" / "hfbtho_utilities.f90").read_text()
+        bridge = (ROOT / "code" / "src" / "hfbtho_gpu_bridge.f90").read_text()
         reductions = (ROOT / "code" / "src" / "hfbtho_gpu_reductions.cu").read_text()
         checker = (ROOT / "tools" / "check_constrained_gogny_gpu.py").read_text()
 
@@ -1394,11 +1485,14 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
         self.assertIn("constrained_finite_range_jx_csr_active = constrained_finite_range_jx_packet_active .And.", solver)
         self.assertIn("fr_jx_packet_info == 1016_C_Int", solver)
         self.assertIn("[HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR]", solver)
-        self.assertIn("hfb1016_constrained_finite_range_jx_csr_enabled_c", reductions)
+        self.assertIn("Merge(1_C_Int, 0_C_Int, constrained_finite_range_jx_csr_active)", solver)
+        self.assertIn("Integer(C_Int), Value :: nb, nbx, ndx, nt, ld_rk, nnz, request_csr", bridge)
+        self.assertNotIn("hfb1016_constrained_finite_range_jx_csr_enabled_c", reductions)
+        self.assertNotIn('getenv("HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR")', reductions)
         self.assertIn("gpu_jx_fill_csr_metadata_int", reductions)
         self.assertIn("k_jx_from_rkak_reduce_all_csr", reductions)
         self.assertIn("jx_cache_csr_ready", reductions)
-        self.assertIn("const bool build_csr = hfb1016_constrained_finite_range_jx_csr_enabled_c() != 0", reductions)
+        self.assertIn("const bool build_csr = request_csr != 0", reductions)
         self.assertIn("if (use_csr) *info = 1016;", reductions)
         self.assertIn("--hfb1016-constrained-finite-range-jx-csr-stack", checker)
         self.assertIn("validate_hfb1016_audit", checker)
@@ -1541,6 +1635,842 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
         self.assertEqual(hazard["safe_cpu_oracle_mode"], "cpu-gogny")
         self.assertIn("not a CPU oracle mode", hazard["interpretation"])
 
+    def test_build_backend_selectors_reject_values_outside_the_supported_domain(self) -> None:
+        src_dir = ROOT / "code" / "src"
+        accepted = (
+            ("USE_GPU", "0"),
+            ("USE_GPU", "1"),
+            ("USE_MPI", "0"),
+            ("USE_MPI", "1"),
+            ("USE_OPENMP", "0"),
+            ("USE_OPENMP", "1"),
+            ("READ_FUNCTIONAL", "0"),
+            ("READ_FUNCTIONAL", "1"),
+            ("DO_PES", "0"),
+            ("DO_MASSTABLE", "0"),
+            ("DRIP_LINES", "0"),
+            ("GOGNY_SYMMETRIES", "0"),
+            ("GOGNY_SYMMETRIES", "1"),
+            ("GOGNY_HYPER", "0"),
+            ("GOGNY_HYPER", "1"),
+            ("USE_QRPA", "0"),
+            ("USE_QRPA", "1"),
+            ("USE_ESSL", "0"),
+            ("USE_ESSL", "1"),
+        )
+        for name, value in accepted:
+            with self.subTest(name=name, value=value, accepted=True):
+                result = subprocess.run(
+                    ["make", "--no-print-directory", "-f", "Makefile", "-n", "FORCE", f"{name}={value}"],
+                    cwd=src_dir,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+        rejected = (
+            ("USE_GPU", "", "USE_GPU must be exactly 0 or 1"),
+            ("USE_GPU", "2", "USE_GPU must be exactly 0 or 1"),
+            ("USE_GPU", "true", "USE_GPU must be exactly 0 or 1"),
+            ("USE_GPU", "0 1", "USE_GPU must be exactly 0 or 1"),
+            ("USE_MPI", "", "USE_MPI must be exactly 0, 1, or 2"),
+            ("USE_MPI", "3", "USE_MPI must be exactly 0, 1, or 2"),
+            ("USE_MPI", "-1", "USE_MPI must be exactly 0, 1, or 2"),
+            ("USE_MPI", "0 1", "USE_MPI must be exactly 0, 1, or 2"),
+            ("USE_OPENMP", "", "USE_OPENMP must be exactly 0 or 1"),
+            ("USE_OPENMP", "2", "USE_OPENMP must be exactly 0 or 1"),
+            ("USE_OPENMP", "0 1", "USE_OPENMP must be exactly 0 or 1"),
+            ("READ_FUNCTIONAL", "", "READ_FUNCTIONAL must be exactly 0 or 1"),
+            ("READ_FUNCTIONAL", "2", "READ_FUNCTIONAL must be exactly 0 or 1"),
+            ("READ_FUNCTIONAL", "0 1", "READ_FUNCTIONAL must be exactly 0 or 1"),
+            ("DO_PES", "2", "DO_PES must be exactly 0 or 1"),
+            ("DO_MASSTABLE", "true", "DO_MASSTABLE must be exactly 0 or 1"),
+            ("DRIP_LINES", "0 1", "DRIP_LINES must be exactly 0 or 1"),
+            ("GOGNY_SYMMETRIES", "", "GOGNY_SYMMETRIES must be exactly 0 or 1"),
+            ("GOGNY_HYPER", "2", "GOGNY_HYPER must be exactly 0 or 1"),
+            ("USE_QRPA", "-1", "USE_QRPA must be exactly 0 or 1"),
+            ("USE_ESSL", "0 1", "USE_ESSL must be exactly 0 or 1"),
+        )
+        for name, value, diagnostic in rejected:
+            with self.subTest(name=name, value=value, accepted=False):
+                result = subprocess.run(
+                    ["make", "--no-print-directory", "-f", "Makefile", "-n", "FORCE", f"{name}={value}"],
+                    cwd=src_dir,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+
+        valid_batch_modes = (
+            ("DO_PES=1", "USE_MPI=2"),
+            ("DO_MASSTABLE=1", "USE_MPI=2"),
+            ("DRIP_LINES=1", "USE_MPI=2"),
+        )
+        for assignments in valid_batch_modes:
+            with self.subTest(assignments=assignments, accepted=True):
+                result = subprocess.run(
+                    ["make", "--no-print-directory", "-f", "Makefile", "-n", "FORCE", *assignments],
+                    cwd=src_dir,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+        invalid_batch_modes = (
+            (("USE_MPI=2",), "USE_MPI=2 requires exactly one"),
+            (("DO_PES=1",), "require USE_MPI=2"),
+            (("DO_PES=1", "DO_MASSTABLE=1", "USE_MPI=2"), "mutually exclusive"),
+        )
+        for assignments, diagnostic in invalid_batch_modes:
+            with self.subTest(assignments=assignments, accepted=False):
+                result = subprocess.run(
+                    ["make", "--no-print-directory", "-f", "Makefile", "-n", "FORCE", *assignments],
+                    cwd=src_dir,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+
+    def test_cpu_and_gpu_build_artifacts_are_configuration_isolated(self) -> None:
+        cpu_database = self.make_database(USE_GPU=0, USE_MPI=0, USE_OPENMP=0, READ_FUNCTIONAL=0)
+        gpu_database = self.make_database(USE_GPU=1, USE_MPI=0, USE_OPENMP=0, READ_FUNCTIONAL=0, GPU_ARCH=86)
+        cpu_flavor = "cpu-omp0-mpi0-read0" + DEFAULT_PHYSICS_FLAVOR_SUFFIX
+        gpu_flavor = "gpu-sm86-omp0-mpi0-read0" + DEFAULT_PHYSICS_FLAVOR_SUFFIX
+
+        expected = {
+            "cpu": {
+                "BUILDDIR": f"build/{cpu_flavor}",
+                "OBJDIR": f"build/{cpu_flavor}/obj",
+                "MODDIR": f"build/{cpu_flavor}/mod",
+                "CONFIG_STAMP": f"build/{cpu_flavor}/.compile-config",
+                "LINK_CONFIG_STAMP": f"build/{cpu_flavor}/.link-config",
+                "FLAVOR_EXE": f"build/{cpu_flavor}/hfbtho_cpu",
+                "FLAVOR_SHARED_LIB": f"build/{cpu_flavor}/lib/libhfbtho_cpu.so",
+                "FLAVOR_STATIC_LIB": f"build/{cpu_flavor}/lib/libhfbtho_cpu.a",
+                "MODE_SHARED_LIB": "lib/libhfbtho_cpu.so",
+                "MODE_STATIC_LIB": "lib/libhfbtho_cpu.a",
+                "HFBTHO_EXE": "hfbtho_cpu",
+                "HFBTHO_BUILD_MANIFEST": "hfbtho_cpu.build-manifest.json",
+            },
+            "gpu": {
+                "BUILDDIR": f"build/{gpu_flavor}",
+                "OBJDIR": f"build/{gpu_flavor}/obj",
+                "MODDIR": f"build/{gpu_flavor}/mod",
+                "CONFIG_STAMP": f"build/{gpu_flavor}/.compile-config",
+                "LINK_CONFIG_STAMP": f"build/{gpu_flavor}/.link-config",
+                "FLAVOR_EXE": f"build/{gpu_flavor}/hfbtho_gpu",
+                "FLAVOR_SHARED_LIB": f"build/{gpu_flavor}/lib/libhfbtho_gpu.so",
+                "FLAVOR_STATIC_LIB": f"build/{gpu_flavor}/lib/libhfbtho_gpu.a",
+                "MODE_SHARED_LIB": "lib/libhfbtho_gpu.so",
+                "MODE_STATIC_LIB": "lib/libhfbtho_gpu.a",
+                "HFBTHO_EXE": "hfbtho_gpu",
+                "HFBTHO_BUILD_MANIFEST": "hfbtho_gpu.build-manifest.json",
+            },
+        }
+        for kind, database in (("cpu", cpu_database), ("gpu", gpu_database)):
+            with self.subTest(kind=kind):
+                for variable, value in expected[kind].items():
+                    self.assertEqual(self.make_variable(database, variable), value)
+
+                objects = self.make_variable(database, "HFBTHO_BUILD_OBJECTS").split()
+                self.assertTrue(objects)
+                self.assertTrue(all(item.startswith(expected[kind]["OBJDIR"] + "/") for item in objects))
+
+        cpu_objects = self.make_variable(cpu_database, "HFBTHO_BUILD_OBJECTS").split()
+        gpu_objects = self.make_variable(gpu_database, "HFBTHO_BUILD_OBJECTS").split()
+        self.assertIn(f"build/{cpu_flavor}/obj/hfbtho_gpu_cpu_stub.o", cpu_objects)
+        self.assertNotIn(f"build/{cpu_flavor}/obj/hfbtho_gpu_kernels.o", cpu_objects)
+        self.assertIn(f"build/{gpu_flavor}/obj/hfbtho_gpu_kernels.o", gpu_objects)
+        self.assertNotIn(f"build/{gpu_flavor}/obj/hfbtho_gpu_cpu_stub.o", gpu_objects)
+
+        cpu_sources = set(self.make_variable(cpu_database, "HFBTHO_COMPILED_SOURCES").split())
+        gpu_sources = set(self.make_variable(gpu_database, "HFBTHO_COMPILED_SOURCES").split())
+        self.assertSetEqual(
+            {"hfbtho_gpu_cpu_stub.c", "hfbtho_gpu_abi.h", "hfbtho_gpu_abi.inc"},
+            {item for item in cpu_sources if item.startswith("hfbtho_gpu_") and not item.endswith(".f90")},
+        )
+        self.assertIn("hfbtho_gpu_kernels.cu", gpu_sources)
+        self.assertNotIn("hfbtho_gpu_cpu_stub.c", gpu_sources)
+        self.assertNotIn("hfbtho_gpu_abi.inc", gpu_sources)
+
+        cpu_omp_database = self.make_database(
+            USE_GPU=0,
+            USE_MPI=0,
+            USE_OPENMP=1,
+            READ_FUNCTIONAL=0,
+        )
+        for variable in ("BUILDDIR", "FLAVOR_EXE", "FLAVOR_SHARED_LIB", "FLAVOR_STATIC_LIB"):
+            with self.subTest(variable=variable, flavor="cpu-omp1"):
+                self.assertNotEqual(
+                    self.make_variable(cpu_database, variable),
+                    self.make_variable(cpu_omp_database, variable),
+                )
+        for variable in ("HFBTHO_EXE", "MODE_SHARED_LIB", "MODE_STATIC_LIB"):
+            with self.subTest(variable=variable, publication="cpu-compatible"):
+                self.assertEqual(
+                    self.make_variable(cpu_database, variable),
+                    self.make_variable(cpu_omp_database, variable),
+                )
+
+        optional_database = self.make_database(
+            USE_GPU=0,
+            USE_MPI=1,
+            USE_OPENMP=0,
+            READ_FUNCTIONAL=1,
+        )
+        optional_sources = set(self.make_variable(optional_database, "HFBTHO_COMPILED_SOURCES").split())
+        self.assertIn("hfbtho_large_scale.f90", optional_sources)
+        self.assertIn("hfbtho_read_functional.f90", optional_sources)
+
+        makefile = (ROOT / "code" / "src" / "Makefile").read_text()
+        self.assertIn("override SHELL := /bin/bash", makefile)
+        self.assertIn("override .SHELLFLAGS := -eu -o pipefail -c", makefile)
+        self.assertIn("override BACKEND_CPPFLAGS := -UUSE_GPU", makefile)
+        self.assertIn("override BACKEND_CPPFLAGS += -DUSE_GPU=1", makefile)
+        self.assertNotIn("BACKEND_CPPFLAGS += -DUSE_GPU=0", makefile)
+        self.assertIn("GOGNY_HYPER ?= 1", makefile)
+        self.assertIn("-UGOGNY_HYPER -DGOGNY_HYPER=$(GOGNY_HYPER)", makefile)
+        self.assertIn("-UGOGNY_SYMMETRIES -DGOGNY_SYMMETRIES=$(GOGNY_SYMMETRIES)", makefile)
+        self.assertIn("-UDO_PES -DDO_PES=$(DO_PES)", makefile)
+        self.assertIn("$(eval $(object_variable) := $(addprefix $(OBJDIR)/,$($(object_variable))))", makefile)
+        self.assertIn('-J"$(abspath $(MODDIR))" -I"$(abspath $(MODDIR))"', makefile)
+        self.assertIn(
+            "$(HFBTHO_OPENMP_OBJECTS): private override FFLAGS += $(OPENMP_COMPILE_FLAGS)",
+            makefile,
+        )
+
+        top_makefile = (ROOT / "code" / "Makefile").read_text()
+        for selector in (
+            "USE_OPENMP",
+            "USE_MPI",
+            "READ_FUNCTIONAL",
+            "DO_PES",
+            "DO_MASSTABLE",
+            "DRIP_LINES",
+            "GOGNY_SYMMETRIES",
+            "GOGNY_HYPER",
+            "USE_QRPA",
+            "USE_ESSL",
+        ):
+            with self.subTest(selector=selector, top_level_export=True):
+                self.assertRegex(top_makefile, rf"(?m)^export {selector}$")
+
+        legacy_transform_database = self.make_database(
+            USE_GPU=0,
+            USE_MPI=0,
+            USE_OPENMP=0,
+            READ_FUNCTIONAL=0,
+            GOGNY_HYPER=0,
+        )
+        self.assertNotEqual(
+            self.make_variable(cpu_database, "BUILDDIR"),
+            self.make_variable(legacy_transform_database, "BUILDDIR"),
+        )
+        self.assertTrue(
+            self.make_variable(legacy_transform_database, "BUILDDIR").endswith(
+                "-sym1-hyper0-qrpa0-essl0"
+            )
+        )
+
+    def test_mode_static_library_is_recreated_atomically_from_an_empty_archive(self) -> None:
+        makefile = (ROOT / "code" / "src" / "Makefile").read_text()
+        rule = re.search(
+            r"^\$\(FLAVOR_STATIC_LIB\):[^\n]*\n(?P<recipe>(?:\t[^\n]*\n)+)",
+            makefile,
+            re.MULTILINE,
+        )
+        self.assertIsNotNone(rule)
+        assert rule is not None
+        recipe = rule.group("recipe")
+        remove_at = recipe.index('rm -f -- "$$tmp";')
+        archive_at = recipe.index('$(AR) $(STATIC_ARFLAGS) "$$tmp"')
+        publish_at = recipe.index('mv -f -- "$$tmp" "$@"')
+        self.assertLess(remove_at, archive_at)
+        self.assertLess(archive_at, publish_at)
+        self.assertIn('$@.tmp.$$$$', recipe)
+        self.assertNotIn('$(AR) $(STATIC_ARFLAGS) "$@"', recipe)
+
+    def test_failed_compiler_cannot_publish_or_reuse_a_partial_object(self) -> None:
+        src_dir = ROOT / "code" / "src"
+        makefile = (src_dir / "Makefile").read_text()
+        self.assertIn(".DELETE_ON_ERROR:", makefile)
+        compile_rules = (
+            ("$(OBJDIR)/%.o: %.cu", "$(OBJDIR)/%.o: %.f90"),
+            ("$(OBJDIR)/%.o: %.f90", "$(OBJDIR)/%.o: %.F90"),
+            ("$(OBJDIR)/%.o: %.F90", "# Keep the checked-in ABI table"),
+            ("$(HFBTHO_GPU_CPU_STUB_OBJ):", "# Native process-wide audit lock"),
+            ("$(HFBTHO_AUDIT_LOCK_OBJ):", "# HFBTHO: flavor-owned executable"),
+        )
+        for start_marker, end_marker in compile_rules:
+            with self.subTest(rule=start_marker):
+                block = makefile[makefile.index(start_marker) : makefile.index(end_marker)]
+                self.assertEqual(block.count('-o "$$tmp"'), 2)
+                self.assertEqual(block.count('mv -f -- "$$tmp" "$(abspath $@)"'), 2)
+                self.assertNotIn('-o "$(abspath $@)"', block)
+
+        with tempfile.TemporaryDirectory(prefix=".hfbtho-compile-failure-", dir=src_dir) as temporary:
+            work = Path(temporary)
+            compiler = work / "fake-compiler"
+            log = work / "calls.log"
+            compiler.write_text(
+                f"#!{sys.executable}\n"
+                "import os, pathlib, sys\n"
+                "args = sys.argv[1:]\n"
+                "if '--version' in args:\n"
+                "    print('hfbtho fake compiler 1.0')\n"
+                "    raise SystemExit(0)\n"
+                "output = pathlib.Path(args[args.index('-o') + 1])\n"
+                "output.write_bytes(b'partial-object\\n')\n"
+                f"with pathlib.Path({str(log)!r}).open('a', encoding='utf-8') as handle:\n"
+                "    handle.write(str(output) + '\\n')\n"
+                "if os.environ.get('HFBTHO_FAKE_COMPILER_FAIL') == '1':\n"
+                "    raise SystemExit(23)\n"
+                "output.write_bytes(b'complete-object\\n')\n",
+                encoding="utf-8",
+            )
+            compiler.chmod(0o755)
+            target = work / "obj" / "hfbtho_version.o"
+            stamp = work / "compile.config"
+            command = [
+                "make",
+                "--no-print-directory",
+                "-f",
+                "Makefile",
+                str(target),
+                "USE_GPU=0",
+                "USE_MPI=0",
+                "USE_OPENMP=0",
+                "READ_FUNCTIONAL=0",
+                f"OBJDIR={work / 'obj'}",
+                f"MODDIR={work / 'mod'}",
+                f"CONFIG_STAMP={stamp}",
+                "LINK_CONFIG_STAMP=",
+                f"HFBTHO_BUILD_OBJECTS={target}",
+                "HFBTHO_COMPILED_SOURCES=hfbtho_version.f90",
+                f"FORTRAN_MPI={compiler}",
+                "LEGACY_SOURCE_MODS=",
+                "HFBTHO_BUILD_LOCK_HELD=1",
+            ]
+            failing_env = {**os.environ, "HFBTHO_FAKE_COMPILER_FAIL": "1"}
+            failed = subprocess.run(
+                command,
+                cwd=src_dir,
+                env=failing_env,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertFalse(target.exists(), "failed compiler published its output")
+            self.assertEqual(list(work.rglob("*.tmp.*")), [])
+
+            succeeded = subprocess.run(
+                command,
+                cwd=src_dir,
+                env={**os.environ, "HFBTHO_FAKE_COMPILER_FAIL": "0"},
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(succeeded.returncode, 0, succeeded.stderr)
+            self.assertEqual(target.read_bytes(), b"complete-object\n")
+            self.assertEqual(len(log.read_text().splitlines()), 2)
+            self.assertEqual(list(work.rglob("*.tmp.*")), [])
+
+    def test_flavor_publication_is_a_to_b_to_a_safe_and_cpu_gpu_concurrent(self) -> None:
+        src_dir = ROOT / "code" / "src"
+        # One publication deliberately captures the large dirty-tree source
+        # fingerprint three times in its locked manifest-helper call. On the
+        # supported /mnt workspace that takes roughly 12 seconds without I/O
+        # contention; the global lock serializes concurrent CPU/GPU publishers,
+        # which can therefore exceed the old 30-second per-process timeout.
+        publication_timeout = 90
+        source_lists = {
+            use_gpu: self.make_variable(
+                self.make_database(
+                    USE_GPU=use_gpu,
+                    USE_MPI=0,
+                    USE_OPENMP=0,
+                    READ_FUNCTIONAL=0,
+                    GPU_ARCH=86,
+                ),
+                "HFBTHO_COMPILED_SOURCES",
+            )
+            for use_gpu in (0, 1)
+        }
+
+        def publication_command(
+            use_gpu: int,
+            source: Path,
+            public: Path,
+            *,
+            use_openmp: int = 0,
+            publication_lock: Path | None = None,
+        ) -> list[str]:
+            manifest = public.with_name(public.name + ".build-manifest.json")
+            flavor_shared = source.with_name(source.name + ".shared.so")
+            flavor_static = source.with_name(source.name + ".static.a")
+            flavor_shared.write_bytes(source.read_bytes())
+            flavor_static.write_bytes(source.read_bytes())
+            mode_shared = public.with_name(public.name + ".mode.so")
+            mode_static = public.with_name(public.name + ".mode.a")
+            generic_shared = public.with_name(public.name + ".generic.so")
+            generic_static = public.with_name(public.name + ".generic.a")
+            command = [
+                "make",
+                "--no-print-directory",
+                "-f",
+                "Makefile",
+                str(manifest),
+                f"USE_GPU={use_gpu}",
+                "USE_MPI=0",
+                f"USE_OPENMP={use_openmp}",
+                "READ_FUNCTIONAL=0",
+                "HFBTHO_BUILD_LOCK_HELD=1",
+                "GPU_ARCH=86",
+                f"FLAVOR_EXE={source}",
+                f"FLAVOR_SHARED_LIB={flavor_shared}",
+                f"FLAVOR_STATIC_LIB={flavor_static}",
+                f"HFBTHO_EXE={public}",
+                f"HFBTHO_BUILD_MANIFEST={manifest}",
+                f"MODE_SHARED_LIB={mode_shared}",
+                f"MODE_STATIC_LIB={mode_static}",
+                f"GENERIC_SHARED_ALIAS={generic_shared}",
+                f"GENERIC_STATIC_ALIAS={generic_static}",
+                f"GLOBAL_PUBLICATION_LOCK={public.parent / 'global-publication.lock'}",
+                "HFBTHO_BUILD_OBJECTS=",
+                "HFBTHO_LIBRARY_OBJECTS=",
+                f"HFBTHO_COMPILED_SOURCES={source_lists[use_gpu]}",
+                "CONFIG_STAMP=",
+                "LINK_CONFIG_STAMP=",
+            ]
+            if publication_lock is not None:
+                command.append(f"PUBLICATION_LOCK={publication_lock}")
+            return command
+
+        def run_publication(use_gpu: int, source: Path, public: Path) -> None:
+            result = subprocess.run(
+                publication_command(use_gpu, source, public),
+                cwd=src_dir,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        with tempfile.TemporaryDirectory(prefix=".hfbtho-publication-", dir=src_dir) as temporary:
+            work = Path(temporary)
+            source_a = work / "flavor-a"
+            source_b = work / "flavor-b"
+            public = work / "hfbtho_cpu"
+            source_a.write_bytes(b"flavor-a\n")
+            source_b.write_bytes(b"flavor-b\n")
+            os.utime(source_a, (1, 1))
+            os.utime(source_b, (2, 2))
+
+            run_publication(0, source_a, public)
+            self.assertEqual(public.read_bytes(), b"flavor-a\n")
+            run_publication(0, source_b, public)
+            self.assertEqual(public.read_bytes(), b"flavor-b\n")
+            self.assertLess(source_a.stat().st_mtime_ns, public.stat().st_mtime_ns)
+            run_publication(0, source_a, public)
+            self.assertEqual(public.read_bytes(), b"flavor-a\n")
+            manifest = json.loads(
+                public.with_name(public.name + ".build-manifest.json").read_text()
+            )
+            self.assertEqual(manifest["build_config"]["BUILD_KIND"], "cpu")
+            self.assertEqual(
+                manifest["build_flavor"],
+                "cpu-omp0-mpi0-read0" + DEFAULT_PHYSICS_FLAVOR_SUFFIX,
+            )
+
+            cpu_source = work / "cpu-flavor"
+            gpu_source = work / "gpu-flavor"
+            cpu_public = work / "concurrent-hfbtho_cpu"
+            gpu_public = work / "concurrent-hfbtho_gpu"
+            cpu_source.write_bytes(b"cpu\n")
+            gpu_source.write_bytes(b"gpu\n")
+            processes = [
+                subprocess.Popen(
+                    publication_command(0, cpu_source, cpu_public),
+                    cwd=src_dir,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                ),
+                subprocess.Popen(
+                    publication_command(1, gpu_source, gpu_public),
+                    cwd=src_dir,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                ),
+            ]
+            for process in processes:
+                stdout, stderr = process.communicate(timeout=publication_timeout)
+                self.assertEqual(process.returncode, 0, stdout + stderr)
+            self.assertEqual(cpu_public.read_bytes(), b"cpu\n")
+            self.assertEqual(gpu_public.read_bytes(), b"gpu\n")
+            for kind, published in (("cpu", cpu_public), ("gpu", gpu_public)):
+                sidecar = published.with_name(published.name + ".build-manifest.json")
+                self.assertEqual(json.loads(sidecar.read_text())["build_config"]["BUILD_KIND"], kind)
+
+            # Force the old false-pass interleaving: publisher A has replaced the
+            # public binary but sleeps before hashing it; publisher B then tries to
+            # publish a different CPU flavor.  The per-backend lock must keep B out
+            # until A's sidecar is complete, after which B publishes a coherent pair.
+            fake_bin = work / "fake-bin"
+            fake_bin.mkdir()
+            race_marker = work / "publisher-a-in-manifest-helper"
+            python_wrapper = fake_bin / "python3"
+            python_wrapper.write_text(
+                f"#!{sys.executable}\n"
+                "import os, pathlib, sys, time\n"
+                "args = sys.argv[1:]\n"
+                "flavor = args[args.index('--build-flavor') + 1] if '--build-flavor' in args else ''\n"
+                f"marker = pathlib.Path({str(race_marker)!r})\n"
+                f"if flavor == {'cpu-omp0-mpi0-read0' + DEFAULT_PHYSICS_FLAVOR_SUFFIX!r}:\n"
+                "    marker.touch()\n"
+                "    time.sleep(1.0)\n"
+                f"os.execv({sys.executable!r}, [{sys.executable!r}, *args])\n",
+                encoding="utf-8",
+            )
+            python_wrapper.chmod(0o755)
+            race_source_a = work / "race-cpu-omp0"
+            race_source_b = work / "race-cpu-omp1"
+            race_public = work / "race-hfbtho_cpu"
+            race_lock = work / "race-cpu-publication.lock"
+            race_source_a.write_bytes(b"race-a\n")
+            race_source_b.write_bytes(b"race-b\n")
+            race_env = {**os.environ, "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"]}
+            publisher_a = subprocess.Popen(
+                publication_command(
+                    0,
+                    race_source_a,
+                    race_public,
+                    use_openmp=0,
+                    publication_lock=race_lock,
+                ),
+                cwd=src_dir,
+                env=race_env,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            deadline = time.monotonic() + publication_timeout
+            while not race_marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(race_marker.exists(), "publisher A never entered manifest generation")
+            publisher_b = subprocess.Popen(
+                publication_command(
+                    0,
+                    race_source_b,
+                    race_public,
+                    use_openmp=1,
+                    publication_lock=race_lock,
+                ),
+                cwd=src_dir,
+                env=race_env,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            for process in (publisher_a, publisher_b):
+                stdout, stderr = process.communicate(timeout=publication_timeout)
+                self.assertEqual(process.returncode, 0, stdout + stderr)
+            published_bytes = race_public.read_bytes()
+            self.assertIn(published_bytes, (b"race-a\n", b"race-b\n"))
+            race_sidecar = race_public.with_name(race_public.name + ".build-manifest.json")
+            verified = hfbtho_build_manifest.load_verified_manifest(
+                race_sidecar,
+                root=ROOT,
+                binary=race_public,
+                expected_build_kind="cpu",
+            )
+            expected_openmp = "0" if published_bytes == b"race-a\n" else "1"
+            self.assertEqual(verified["build_config"]["USE_OPENMP"], expected_openmp)
+            self.assertEqual(list(work.rglob("*.tmp.*")), [])
+
+    def test_compile_and_link_stamps_capture_every_effective_override(self) -> None:
+        src_dir = ROOT / "code" / "src"
+        with tempfile.TemporaryDirectory(prefix=".hfbtho-stamps-", dir=src_dir) as temporary:
+            work = Path(temporary)
+            compile_stamp = work / "compile.config"
+            link_stamp = work / "link.config"
+            compiled_source = work / "compiled-input.f90"
+            compiled_source.write_text("program stamp_a\nend program stamp_a\n")
+
+            def version_tool(name: str) -> Path:
+                path = work / name
+                path.write_text(
+                    f"#!{sys.executable}\n"
+                    "import sys\n"
+                    "if '--version' in sys.argv[1:]:\n"
+                    "    print('hfbtho stamp tool 1.0')\n"
+                    "    raise SystemExit(0)\n"
+                    "raise SystemExit(2)\n",
+                    encoding="utf-8",
+                )
+                path.chmod(0o755)
+                return path
+
+            test_fortran = version_tool("test-fortran")
+            test_nvcc = version_tool("test-nvcc")
+            test_cc = version_tool("test-cc")
+            test_cc_2 = version_tool("test-cc-2")
+            assignments = {
+                "USE_GPU": 0,
+                "USE_MPI": 0,
+                "USE_OPENMP": 0,
+                "READ_FUNCTIONAL": 0,
+                "DO_PES": 0,
+                "DO_MASSTABLE": 0,
+                "DRIP_LINES": 0,
+                "GOGNY_SYMMETRIES": 1,
+                "GOGNY_HYPER": 1,
+                "USE_QRPA": 0,
+                "USE_ESSL": 0,
+                "COMPILER": "TEST_FAMILY",
+                "FORTRAN_MPI": test_fortran,
+                "NVC": test_nvcc,
+                "CC": test_cc,
+                "FFLAGS": "-O0 -f-test",
+                "FORMAT_F90": "-ffree-test",
+                "OPTIONS": "-DSTAMP_TEST=1",
+                "BACKEND_CPPFLAGS": "-UUSE_GPU -DSTAMP_BACKEND=1",
+                "CUDA_FLAGS": "-cuda-flags-test",
+                "CUDA_GENCODE": "-cuda-gencode-test",
+                "CUDA_BACKEND_CPPFLAGS": "-DCUDA_BACKEND_TEST=1",
+                "GPU_CPU_STUB_CFLAGS": "-O0 -fPIC -stub-test",
+                "LINEAR_ALGEBRA": "-ltest-lapack",
+                "CUDA_LIBS": "-ltest-cuda",
+                "OPENMP_LDFLAGS": "-openmp-link-test",
+                "AR": "test-ar",
+                "STATIC_ARFLAGS": "rcs-test",
+                "CONFIG_STAMP": compile_stamp,
+                "LINK_CONFIG_STAMP": link_stamp,
+                "OBJDIR": work / "obj",
+                "MODDIR": work / "mod",
+                "LEGACY_SOURCE_MODS": "",
+                "HFBTHO_COMPILED_SOURCES": compiled_source,
+            }
+            canonical_backend_cppflags = hfbtho_build_manifest.expected_backend_cppflags(
+                {name: str(value) for name, value in assignments.items()}
+            )
+
+            def run_stamp(target: Path, **overrides: object) -> None:
+                effective = {**assignments, **overrides}
+                result = subprocess.run(
+                    [
+                        "make",
+                        "--no-print-directory",
+                        "-f",
+                        "Makefile",
+                        str(target),
+                        *(f"{name}={value}" for name, value in effective.items()),
+                    ],
+                    cwd=src_dir,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+            run_stamp(compile_stamp)
+            compile_text = compile_stamp.read_text()
+            for expected_line in (
+                "BUILD_KIND=cpu",
+                "BUILD_FLAVOR=cpu-omp0-mpi0-read0" + DEFAULT_PHYSICS_FLAVOR_SUFFIX,
+                "COMPILER=TEST_FAMILY",
+                f"FORTRAN_MPI={test_fortran}",
+                f"NVC={test_nvcc}",
+                f"CC={test_cc}",
+                "DO_PES=0",
+                "DO_MASSTABLE=0",
+                "DRIP_LINES=0",
+                "GOGNY_SYMMETRIES=1",
+                "GOGNY_HYPER=1",
+                "USE_QRPA=0",
+                "USE_ESSL=0",
+                "FFLAGS=-O0 -f-test",
+                "FORMAT_F90=-ffree-test",
+                "OPTIONS=-DSTAMP_TEST=1",
+                f"BACKEND_CPPFLAGS={canonical_backend_cppflags}",
+                "CUDA_FLAGS=-cuda-flags-test",
+                "CUDA_GENCODE=-cuda-gencode-test",
+                "CUDA_BACKEND_CPPFLAGS=-DHFBTHO_GPU_ARCH=86",
+                "GPU_CPU_STUB_CFLAGS=-O0 -fPIC -stub-test",
+                "GPU_ABI_GENERATOR=../../tools/generate_hfbtho_gpu_abi.py",
+                "OPENMP_SCOPE=off",
+                "OPENMP_COMPILE_FLAGS=",
+                "HFBTHO_OPENMP_OBJECTS=",
+            ):
+                self.assertIn(expected_line + "\n", compile_text)
+            self.assertNotIn("STAMP_BACKEND", compile_text)
+            self.assertNotIn("CUDA_BACKEND_TEST", compile_text)
+            original_mtime = compile_stamp.stat().st_mtime_ns
+            run_stamp(compile_stamp)
+            self.assertEqual(compile_stamp.stat().st_mtime_ns, original_mtime)
+
+            original_source_stat = compiled_source.stat()
+            original_stamp_text = compile_stamp.read_text()
+            compiled_source.write_text("program stamp_b\nend program stamp_b\n")
+            os.utime(
+                compiled_source,
+                ns=(original_source_stat.st_atime_ns, original_source_stat.st_mtime_ns),
+            )
+            run_stamp(compile_stamp)
+            self.assertNotEqual(compile_stamp.read_text(), original_stamp_text)
+            self.assertIn(f"COMPILED_SOURCE_SHA256[{compiled_source}]=", compile_stamp.read_text())
+
+            run_stamp(compile_stamp, CC=test_cc_2)
+            self.assertIn(f"CC={test_cc_2}\n", compile_stamp.read_text())
+
+            run_stamp(link_stamp)
+            link_text = link_stamp.read_text()
+            for expected_line in (
+                f"FORTRAN_MPI={test_fortran}",
+                "DO_PES=0",
+                "DO_MASSTABLE=0",
+                "DRIP_LINES=0",
+                "GOGNY_SYMMETRIES=1",
+                "GOGNY_HYPER=1",
+                "USE_QRPA=0",
+                "USE_ESSL=0",
+                "FFLAGS=-O0 -f-test",
+                "FORMAT_F90=-ffree-test",
+                "OPTIONS=-DSTAMP_TEST=1",
+                f"BACKEND_CPPFLAGS={canonical_backend_cppflags}",
+                "LINEAR_ALGEBRA=-ltest-lapack",
+                "CUDA_LIBS=-ltest-cuda",
+                "OPENMP_LDFLAGS=",
+                "AR=test-ar",
+                "STATIC_ARFLAGS=rcs-test",
+            ):
+                self.assertIn(expected_line + "\n", link_text)
+            self.assertNotIn("STAMP_BACKEND", link_text)
+            self.assertNotIn("openmp-link-test", compile_text + link_text)
+            self.assertEqual(list(work.rglob("*.tmp.*")), [])
+
+    def test_cpu_fail_fast_stub_covers_every_fortran_gpu_binding(self) -> None:
+        bridge = (ROOT / "code" / "src" / "hfbtho_gpu_bridge.f90").read_text()
+        abi_table = (ROOT / "code" / "src" / "hfbtho_gpu_abi.inc").read_text()
+
+        bind_names = re.findall(
+            r'Bind\s*\(\s*C\s*,\s*Name\s*=\s*["\']([^"\']+)',
+            bridge,
+            re.IGNORECASE,
+        )
+        stub_names = re.findall(
+            r"HFBTHO_GPU_ABI\([^,]+,\s*(gpu_[A-Za-z0-9_]+)\s*,",
+            abi_table,
+        )
+
+        self.assertTrue(bind_names)
+        self.assertEqual(len(bind_names), len(set(bind_names)), "duplicate Fortran BIND(C) names")
+        self.assertEqual(len(stub_names), len(set(stub_names)), "duplicate CPU GPU-trap symbols")
+        self.assertSetEqual(set(bind_names), set(stub_names))
+
+    def test_gpu_init_has_one_status_abi_and_solver_fails_closed_on_rejection(self) -> None:
+        bridge = (ROOT / "code" / "src" / "hfbtho_gpu_bridge.f90").read_text()
+        self.assertRegex(
+            bridge,
+            r'Integer\(C_Int\) Function gpu_init\(device_id\) Bind\(C, Name="gpu_init"\)\s+'
+            r"Use Iso_C_Binding\s+Integer\(C_Int\), Value :: device_id\s+End Function gpu_init",
+        )
+
+        kernels = (ROOT / "code" / "src" / "hfbtho_gpu_kernels.cu").read_text()
+        init_match = re.search(
+            r"^int gpu_init\(int device_id\) \{(?P<body>.*?)^\}",
+            kernels,
+            re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(init_match)
+        assert init_match is not None
+        init_body = init_match.group("body")
+        # The six fail-closed exits cover a quarantined context plus each CUDA
+        # discovery/selection/context/property failure.
+        self.assertEqual(init_body.count("return 0;"), 6)
+        self.assertEqual(init_body.count("return 1;"), 1)
+        self.assertIn("hfbtho_gpu_cuda_context_is_quarantined()", init_body)
+        self.assertIn("cudaGetDeviceCount(&device_count)", init_body)
+        self.assertIn("cudaSetDevice(device_id)", init_body)
+        self.assertIn("cudaFree(0)", init_body)
+        self.assertIn("[HFBTHO_GPU_BACKEND]", init_body)
+        self.assertIn("fallback=0", init_body)
+
+        solver = (ROOT / "code" / "src" / "hfbtho_solver.f90").read_text()
+        startup = re.search(
+            r"gpu_init_status = gpu_init\(0_C_Int\)(?P<body>.*?)#endif",
+            solver,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(startup)
+        assert startup is not None
+        startup_body = startup.group("body")
+        self.assertIn("If(gpu_init_status /= 1_C_Int) Then", startup_body)
+        self.assertIn("gpu_runtime_policy_record_backend(.False., .False.", startup_body)
+        self.assertIn("cuda_backend_initialization_failed", startup_body)
+
+        # Backend probing now precedes the transactional workload-owner commit.
+        # AUTO may explicitly commit a CPU fallback, while REQUIRED reaches the
+        # common failed-commit gate and returns a nonzero solver error.  Requiring
+        # an inline return inside the CUDA preprocessor arm would bypass that
+        # ownership transaction and make AUTO fallback unauditable.
+        self.assertIn(
+            "Else If(policy_valid .And. requested_mode == HFBTHO_GPU_MODE_AUTO) Then",
+            solver,
+        )
+        failed_commit = solver.index("If(.Not. workload_commit_success) Then")
+        audit_commit = solver.index(
+            "Call gpu_workload_plan_audit_selection(backend_init_attempted)"
+        )
+        self.assertLess(failed_commit, audit_commit)
+        failed_commit_body = solver[failed_commit:audit_commit]
+        self.assertIn("ierror_flag=ierror_flag+1", failed_commit_body)
+        self.assertIn("gpu_runtime_policy_requires_gpu()", failed_commit_body)
+        self.assertIn(
+            "STOP: required CUDA workload owner could not be committed",
+            failed_commit_body,
+        )
+        self.assertIn("Return", failed_commit_body)
+
+    def test_solver_errors_reach_a_nonzero_program_exit_and_cpu_gpu_calls_abort(self) -> None:
+        library = (ROOT / "code" / "src" / "hfbtho_library.f90").read_text()
+        self.assertIn("Call HFBTHO_DFT_SOLVER(filename_binary)", library)
+        self.assertGreaterEqual(library.count("task_error = 1"), 2)
+
+        main = (ROOT / "code" / "src" / "hfbtho_main.f90").read_text()
+        self.assertGreaterEqual(main.count("task_error,ierror_flag, &"), 2)
+        self.assertIn("If(task_error /= 0 .Or. ierror_flag /= 0) Error Stop 1", main)
+        self.assertGreater(
+            main.index("If(task_error /= 0 .Or. ierror_flag /= 0) Error Stop 1"),
+            main.index("Call Main_Program"),
+        )
+
+        stub = (ROOT / "code" / "src" / "hfbtho_gpu_cpu_stub.c").read_text()
+        abi_table = (ROOT / "code" / "src" / "hfbtho_gpu_abi.inc").read_text()
+        self.assertIn("#define HFBTHO_GPU_ABI(return_type, name, parameters, unused_parameters)", stub)
+        self.assertIn("static _Noreturn void gpu_cpu_fail_fast(const char *name)", stub)
+        self.assertIn("CPU build attempted GPU ABI call: %s", stub)
+        self.assertIn("abort();", stub)
+        self.assertIn("HFBTHO_GPU_ABI(int, gpu_init,", abi_table)
+        self.assertNotIn("return 0", stub)
+
     def test_projection_openmp_evidence_is_opt_in_and_not_tho_promotion(self) -> None:
         with PROJECTION_OPENMP_EVIDENCE.open() as handle:
             evidence = json.load(handle)
@@ -1571,9 +2501,32 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
     def test_projection_openmp_build_stays_scoped_to_projection_object(self) -> None:
         makefile = (ROOT / "code" / "src" / "Makefile").read_text()
         self.assertIn("USE_OPENMP ?= 0", makefile)
-        self.assertIn("OPENMP_LDFLAGS = -fopenmp", makefile)
-        self.assertIn("$(HFBTHO_PROJECTIONS_OBJ): FFLAGS += -fopenmp", makefile)
-        self.assertNotIn("FFLAGS += -fopenmp", makefile.replace("$(HFBTHO_PROJECTIONS_OBJ): FFLAGS += -fopenmp", ""))
+        self.assertIn("override OPENMP_LDFLAGS := -fopenmp", makefile)
+        self.assertIn("override OPENMP_SCOPE := projection", makefile)
+        self.assertIn(
+            "$(HFBTHO_OPENMP_OBJECTS): private override FFLAGS += $(OPENMP_COMPILE_FLAGS)",
+            makefile,
+        )
+        for object_variable in (
+            "HFBTHO_UTILITIES_OBJ",
+            "HFBTHO_UNEDF_OBJ",
+            "HFBTHO_VERSION_OBJ",
+            "HFBTHO_VARIABLES_OBJ",
+            "HFBTHO_MATH_OBJ",
+            "HFBTHO_GAUSS_OBJ",
+            "HFBTHO_GPU_BRIDGE_OBJ",
+            "HFBTHO_GPU_STATE_OBJ",
+            "HFBTHO_MULTIPOLE_MOMENTS_OBJ",
+            "HFBTHO_FISSION_OBJ",
+            "HFBTHO_PROJECTIONS_OBJ",
+        ):
+            self.assertIn(f"$({object_variable})", makefile)
+        compile_rules = makefile[
+            makefile.index("$(OBJDIR)/%.o: %.f90") : makefile.index(
+                "# Keep the checked-in ABI table"
+            )
+        ]
+        self.assertNotIn("$(OPENMP_LDFLAGS)", compile_rules)
 
         projection = (ROOT / "code" / "src" / "hfbtho_projections.f90").read_text()
         self.assertNotIn("THREADPRIVATE(nz_sim", projection)

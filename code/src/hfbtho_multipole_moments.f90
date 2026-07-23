@@ -549,8 +549,14 @@ Contains
        End Select
     End If
 
+    ! A GPU-capable binary must honor the consolidated runtime policy just as
+    ! strictly as the CPU-stub build.  Several source-default envelopes set
+    ! j_device_rkak above, but mode=off deliberately keeps the host owner and
+    ! must neither enter the device readiness probe nor print a false fallback.
+    If(.Not. gpu_runtime_policy_allows_gpu()) j_device_rkak = .False.
+
 #if(USE_GPU==1)
-    If(constrained_device_jx_packet_ready) Then
+    If(gpu_runtime_policy_allows_gpu() .And. constrained_device_jx_packet_ready) Then
        jxsq_rhoN = constrained_device_jx_packet_values(1)
        jxsq_rhoP = constrained_device_jx_packet_values(2)
        jxsq_kappaN = constrained_device_jx_packet_values(3)
@@ -564,7 +570,8 @@ Contains
     ! read zeros (gives <Jx^2>=0). Validated identical to the host result on small D1S;
     ! fixes the Sn120 N20 jx2_rho/jx2_kappa=0 regression. Non-resident (CPU/Skyrme) cases
     ! are unaffected because gpu_state_rkak_is_ready() is .False. there.
-    If(gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+    If(gpu_runtime_policy_allows_gpu() .And. gpu_state_rkak_is_ready() .And. &
+         C_Associated(Main_State%d_rk) .And. &
          C_Associated(Main_State%d_ak) .And. &
          (.Not. (finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (.Not. coulomb_gaussian) .And. (icou == 0) .And. (numberCons > 0)))) Then
@@ -572,7 +579,8 @@ Contains
        j_from_rkak = .True.
     End If
 
-    If(switch_on_temperature .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+    If(gpu_runtime_policy_allows_gpu() .And. switch_on_temperature .And. finite_range .And. &
+         (Trim(skyrme) == 'D1S') .And. &
          (.Not. coulomb_gaussian) .And. (icou == 0) .And. (n00 <= 12) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. DO_FITT) .And. &
@@ -595,7 +603,10 @@ Contains
        Return
     End If
 
-    If(j_device_rkak) Then
+    ! Keep this as the final selector clamp: the resident-state auto-route
+    ! above may enable the device owner after environment/default parsing.
+    If(.Not. gpu_runtime_policy_allows_gpu()) j_device_rkak = .False.
+    If(j_device_rkak .And. gpu_runtime_policy_allows_gpu()) Then
        If(gpu_state_rkak_is_ready() .And. C_ASSOCIATED(Main_State%d_rk) .And. C_ASSOCIATED(Main_State%d_ak)) Then
           Call ensure_jx_tot_c_cache()
           j_device_out = 0.0_C_DOUBLE

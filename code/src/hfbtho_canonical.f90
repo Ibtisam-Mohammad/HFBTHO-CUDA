@@ -154,7 +154,7 @@ Contains
        packet_paired_ovmax, packet_paired_numax)
     Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiN,KpwiP,KqpN,KqpP,ept,switch_on_temperature, &
                        blocanon,nhhdim,brin,pwiblo,eqpmin,blomax,bloall,bloblo,blo123,blok1k2,bloqpdif, &
-                       alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti, &
+                       alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti,iiter, &
                        Main_State, Bind_Globals
 #if(USE_GPU==1)
     Use Iso_C_Binding, Only : C_Associated
@@ -180,7 +180,8 @@ Contains
     Real(pr), Allocatable :: ek_proj(:),dk_proj(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
-    Logical :: canonical_gpu_projection_ready
+    Logical :: canonical_gpu_projection_ready, canonical_gpu_projection_success
+    Logical :: canonical_gpu_projection_must_stop
     Logical :: skip_qp_max, use_packet_vanishing, use_packet_vanishing_full, use_packet_vanishing_compact
     Logical :: use_packet_paired, use_packet_paired_full, use_packet_paired_compact
 #if(USE_ESSL==0)
@@ -214,6 +215,8 @@ Contains
     ABSTOL=2.0_pr*DLAMCH('S')
     m=0
     canonical_gpu_projection_ready = .False.
+    canonical_gpu_projection_success = .False.
+    canonical_gpu_projection_must_stop = .False.
     skip_qp_max = .False.
     If(Present(skip_qp_max_from_host)) skip_qp_max = skip_qp_max_from_host
     use_packet_vanishing_full = Present(packet_vanishing_orbitals) .And. Present(packet_vanishing_vx) .And. &
@@ -323,8 +326,27 @@ Contains
              nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
              Allocate(ek_proj(nd),dk_proj(nd))
              Call gpu_canonical_project_ekdk_from_brin(nd,ibroib,nhhph,nhhpp,Main_State%d_brin, &
-                  hfbcan,Size(hfbcan,1),ek_proj,dk_proj)
-             canonical_gpu_projection_ready = .True.
+                  hfbcan,Size(hfbcan,1),ek_proj,dk_proj,success=canonical_gpu_projection_success)
+             canonical_gpu_projection_ready = canonical_gpu_projection_success
+             If(.Not. canonical_gpu_projection_success) Then
+                ! hfbcan and the complete host brin vector are still current, so
+                ! auto mode may reconstruct hh/de below.  Required mode records
+                ! the failed promoted stage and terminates instead of silently
+                ! changing owners.
+                Call gpu_runtime_policy_report_stage_fallback('canonical_projection', iiter, &
+                     Merge('neutron', 'proton ', it == 1), 0_i8, 'host_brin', 0_i8, .True., &
+                     'canonical_projection_transaction_failed', canonical_gpu_projection_must_stop)
+                If(canonical_gpu_projection_must_stop) Then
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag), &
+                           '("STOP: checked GPU canonical projection failed at iteration ",i0)') iiter
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
+             End If
           End If
 #endif
        End If

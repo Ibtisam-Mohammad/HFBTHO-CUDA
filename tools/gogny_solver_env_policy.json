@@ -16,9 +16,34 @@
   },
   "patterns": [
     {
+      "pattern": "^HFBTHO_GPU_MODE$",
+      "status": "production-or-runner-mode",
+      "note": "Authoritative process-wide GPU request mode: off, auto, or required. Invalid values fail closed, and CPU builds clamp the effective mode to off."
+    },
+    {
+      "pattern": "^HFBTHO_GPU_WORKLOAD_FORCE_OWNER$",
+      "status": "validation-opt-in",
+      "note": "Validation-only cpu or gpu override for topology-owner boundary tests and bounded fault campaigns. It is unset by default and must never be treated as production or promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_GPU_AUDIT_(FILE|JSONL)$",
+      "status": "audit-telemetry",
+      "note": "Append-only structured GPU audit destination. FILE is canonical; JSONL is a lower-precedence compatibility alias."
+    },
+    {
       "pattern": "^HFBTHO_GPU_(TRANSFER_AUDIT|STAGE_ERROR_TRACE|LAUNCH_GAP_TRACE)$",
       "status": "audit-telemetry",
       "note": "GPU transfer, launch-gap, and stage-error telemetry."
+    },
+    {
+      "pattern": "^HFBTHO_GPU_TRANSACTION_FAULT_(STAGE|OCCURRENCE)$",
+      "status": "unsafe-probe",
+      "note": "Deterministic one-shot transaction fault injection used only by fail-closed validation tests; never production or promotion evidence."
+    },
+    {
+      "pattern": "^HFBTHO_GPU_AUDIT_WRITE_FAILURE_INJECT$",
+      "status": "unsafe-probe",
+      "note": "Compile-time-gated structured-audit write failure injection used only to validate fail-closed audit handling."
     },
     {
       "pattern": "^HFBTHO_GOGNY_RESIDENCY_TRACE$",
@@ -28,7 +53,12 @@
     {
       "pattern": "^HFBTHO_GOGNY_GPU_CONSTRAINED$",
       "status": "promoted-guarded-d1s-limited",
-      "note": "Opt-out/override for the source-default constrained D1S finite-range GPU-field envelope. Env=0 restores the conservative constrained fallback; env=1 remains a manual force path for probes outside that envelope."
+      "note": "Opt-out/re-enable control for the source-default large-basis single-quadrupole D1S finite-range GPU-field envelope (numberCons=1, lambda=2). Env=0 restores conservative constrained fallback; env=1 is still clamped to the same envelope and cannot force other constraint orders onto the GPU."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_GPU_CONSTRAINED_RESTART$",
+      "status": "validation-opt-in",
+      "note": "Default-off, single-rank constrained D1S restart owner. It requires an exact and complete version-5 WEL fingerprint plus the guarded numberCons=1, lambda=2 envelope; it is not campaign-emitted or promotion evidence."
     },
     {
       "pattern": "^HFBTHO_HFB314_TIMING_PROFILE$",
@@ -83,32 +113,32 @@
     {
       "pattern": "^HFBTHO_HFB992_CONSTRAINED_HFBDIAG_QP_BRIDGE$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S resident hfbdiag/QP bridge probe; physics-clean but not promoted by itself because host getLagrange still forces a full QP bridge."
+      "note": "Default-off resident hfbdiag/QP bridge for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2); physics-clean but not promoted by itself because host getLagrange still forces a full QP bridge."
     },
     {
       "pattern": "^HFBTHO_HFB993_CONSTRAINED_BRIN_TAIL_SYNC$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S compact post-Broyden brin tail sync layered on HFB992; restores full host brin once before final CPU canonical hfbdiag."
+      "note": "Default-off compact post-Broyden brin tail sync for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB992; restores full host brin once before final CPU canonical hfbdiag."
     },
     {
       "pattern": "^HFBTHO_HFB994_CONSTRAINED_LAGRANGE_QP_BRIDGE$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S zero-temperature one-constraint Lagrange/QP bridge layered on HFB992/HFB993; keeps RV/RU resident and mirrors only compact per-block constraint data."
+      "note": "Default-off constrained-D1S zero-temperature single-quadrupole Lagrange/QP bridge (numberCons=1, lambda=2), layered on HFB992/HFB993; keeps RV/RU resident and mirrors only compact per-block constraint data."
     },
     {
       "pattern": "^HFBTHO_HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S expect/densit GPU bridge layered on HFB992/HFB993/HFB994; routes the first host QP consumer through resident QP while retaining the full density mirror."
+      "note": "Default-off expect/densit GPU bridge for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB992/HFB993/HFB994; routes the first host QP consumer through resident QP while retaining the full density mirror."
     },
     {
       "pattern": "^HFBTHO_HFB996_CONSTRAINED_QP_MIRROR_SKIP$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S HFB992 RV/RU mirror skip layered on HFB994/HFB995; keeps the compact REqp scalar mirror while resident QP consumers stay on device."
+      "note": "Default-off HFB992 RV/RU mirror skip for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB994/HFB995; keeps the compact REqp scalar mirror while resident QP consumers stay on device."
     },
     {
       "pattern": "^HFBTHO_HFB997_CONSTRAINED_FULL_DENSITY_MIRROR_BULK$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S full-density mirror bulk packet layered on HFB995; preserves the CPU field/expect host mirror while replacing per-array D2H with one normalized density packet."
+      "note": "Default-off full-density mirror bulk packet for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB995; preserves the CPU field/expect host mirror while replacing per-array D2H with one normalized density packet."
     },
     {
       "pattern": "^HFBTHO_HFB998_CONSTRAINED_LOCAL_FIELD_DEVICE$",
@@ -123,42 +153,42 @@
     {
       "pattern": "^HFBTHO_HFB999_CONSTRAINED_LAGRANGE_DEVICE_METADATA$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S Lagrange metadata residency probe layered on HFB995-HFB997; reuses resident Kpwi/Kqp/REqp device metadata in the HFB994 one-constraint Lagrange helper while leaving field upload and scalar result download unchanged."
+      "note": "Default-off Lagrange metadata residency probe for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB995-HFB997; reuses resident Kpwi/Kqp/REqp device metadata while leaving field upload and scalar result download unchanged."
     },
     {
       "pattern": "^HFBTHO_HFB1000_CONSTRAINED_LAGRANGE_FIELD_CACHE$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S Lagrange field-cache probe layered on HFB999; seeds each block multipole-field matrix once per iteration stage and reuses it with resident Kpwi/Kqp/REqp metadata."
+      "note": "Default-off Lagrange field-cache probe for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB999; seeds each block multipole-field matrix once per iteration stage and reuses it with resident Kpwi/Kqp/REqp metadata."
     },
     {
       "pattern": "^HFBTHO_HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S QP eval host-mirror skip layered on HFB996 and HFB999-HFB1000; keeps resident eval metadata device-authoritative during iterative constrained hfbdiag while preserving final canonical host publication."
+      "note": "Default-off QP eval host-mirror skip for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB996 and HFB999-HFB1000; keeps resident eval metadata device-authoritative during iterative constrained hfbdiag while preserving final canonical host publication."
     },
     {
       "pattern": "^HFBTHO_HFB1002_CONSTRAINED_LAGRANGE_RESULT_BATCH$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S Lagrange result batch layered on HFB1000; accumulates per-block scalar results in a device vector and performs one audited batch D2H per getLagrange call while preserving the same field-cache and resident-metadata math."
+      "note": "Default-off Lagrange result batch for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB1000; accumulates per-block scalar results in a device vector and performs one audited batch D2H per getLagrange call while preserving the same field-cache and resident-metadata math."
     },
     {
       "pattern": "^HFBTHO_HFB1005_CONSTRAINED_LOCAL_DENSITY_MIRROR$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S compact local-density mirror layered on the HFB992-HFB1002 stack; keeps CPU constrained field/expect consumers authoritative while replacing the HFB997 full density mirror with the D1S local no-tau ro/dj mirror contract."
+      "note": "Default-off compact local-density mirror for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB992-HFB1002; keeps CPU constrained field/expect consumers authoritative while replacing the HFB997 full density mirror with the D1S local no-tau ro/dj mirror contract."
     },
     {
       "pattern": "^HFBTHO_HFB1006_CONSTRAINED_DENSITY_KINETIC_PACKET$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S density+kinetic packet layered on HFB1005; appends EKIN_N/EKIN_P to the compact ro/dj normalized density mirror so the separate expect.basic_reductions D2H packet is not needed."
+      "note": "Default-off density+kinetic packet for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB1005; appends EKIN_N/EKIN_P to the compact ro/dj normalized density mirror so the separate expect.basic_reductions D2H packet is not needed."
     },
     {
       "pattern": "^HFBTHO_HFB1007_CONSTRAINED_FINITE_RANGE_JX_PACKET$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S finite-range+Jx packet layered on HFB1006; fuses the recurring gogny.trace_finite_range_packet and multipole.jx_from_rkak D2H publications while preserving per-expect J_computeValue semantics."
+      "note": "Default-off finite-range+Jx packet for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB1006; fuses the recurring gogny.trace_finite_range_packet and multipole.jx_from_rkak D2H publications while preserving per-expect J_computeValue semantics."
     },
     {
       "pattern": "^HFBTHO_HFB1009_CONSTRAINED_INITIAL_RKAK_BOOTSTRAP$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S initial rk/ak bootstrap layered on HFB1007; publishes first-iteration resident rk/ak from CPU-produced QP vectors before the first device Gogny field call while leaving HFB992's device-HFBdiag bridge gate unchanged."
+      "note": "Default-off initial rk/ak bootstrap for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB1007; publishes first-iteration resident rk/ak from CPU-produced QP vectors before the first device Gogny field call while leaving HFB992's device-HFBdiag bridge gate unchanged."
     },
     {
       "pattern": "^HFBTHO_HFB1012_CONSTRAINED_LOCAL_FIELD_SHADOW$",
@@ -173,7 +203,7 @@
     {
       "pattern": "^HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S local-field owner repair qualifier layered on the HFB1009 no-tau stack and HFB998 owner request; applies the proven central constraint correction to resident device vn/vp and allows field/pack ownership without the rejected HFB998 unsafe override."
+      "note": "Default-off local-field owner repair qualifier for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on the HFB1009 no-tau stack and HFB998 owner request; applies the proven central constraint correction to resident device vn/vp and allows field/pack ownership without the rejected HFB998 unsafe override."
     },
     {
       "pattern": "^HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE$",
@@ -183,7 +213,7 @@
     {
       "pattern": "^HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR$",
       "status": "validation-opt-in",
-      "note": "Default-off constrained-D1S finite-range/Jx CSR reduction layered on HFB1015; adds a row-pointer and basis-map cache for the HFB1007 Jx packet so the device reduction scans only the active sparse row instead of the full Jx list."
+      "note": "Default-off finite-range/Jx CSR reduction for the accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2), layered on HFB1015; adds a row-pointer and basis-map cache for the HFB1007 Jx packet so the device reduction scans only the active sparse row instead of the full Jx list."
     },
     {
       "pattern": "^HFBTHO_HFB985_ICOUP2_HFBDIAG_POOL_DISABLE$",
@@ -314,6 +344,89 @@
       "pattern": "^HFBTHO_HFB982_PHASE2_TERMCACHE_U24$",
       "status": "validation-opt-in",
       "note": "Default-off exact 24-bit compact metadata probe for the promoted no-Coulomb Gogny phase2 term-cache lane-pack path; falls closed to the int cache on overflow or allocation failure."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1021_PHASE2_TERMCACHE_U24_WORDPACK$",
+      "status": "validation-opt-in",
+      "note": "Default-off exact three-word U24 metadata probe for the promoted no-Coulomb Gogny phase2 term-cache lane-pack path; verifies every decoded value before activation and falls back to int32 on allocation/range failure. Sn120 was exact 94/94 and saved 339.375 MiB, but regressed 166.0 to 191.2 seconds on RTX 3060, so it is retained only as a memory-validation probe."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN$",
+      "status": "validation-opt-in",
+      "note": "Default-off exact structural-template interning probe for the promoted no-Coulomb Gogny phase2 int32 term cache. It groups only exact (ra,la,sa,rc,lc,sc) signatures, stores templates in first-active order, compares every replicated source term on device before activation, and retains the canonical int32 cache only on recoverable allocation exhaustion. Sn120 was exact 94/94 in repeated same-SHA runs and reduced the term cache from 2375.899 to 47.084 MiB, but an A-B-B-A RTX 3060 series (controls 167.5/170.5 s; candidates 173.9/178.3 s) showed no repeatable speed win, so this remains a memory-validation opt-in."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER_SHADOW$",
+      "status": "audit-telemetry",
+      "note": "Default-off whole-call raw-bit shadow for the no-Coulomb two-Gaussian HFB959/HFB962 int32 phase2 term cache. The atomic production kernel remains authoritative while the candidate performs explicit per-term ig=0 then ig=1 rounded additions into three scratch fields; every requested call must report complete pair, term, ownership-claim, and full-field bitwise verification with no duplicate owners or fallback. This validates arithmetic and ownership only; shadow overhead is not production-owner performance evidence."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER$",
+      "status": "validation-opt-in",
+      "note": "Default-off HFB1023 output-owner candidate for the exact int32 HFB959/HFB962 no-Coulomb two-Gaussian phase2 path. It replaces the contended atomic kernel only inside the shadow-validated envelope, rejects conflicting layouts, diagnostics, and CUDA graphs, and fails closed unless a keyed device census proves unique neutron/proton ownership for every active pair with no zero-term pairs before checked stream completion. It is not source-default promotion evidence until fresh CPU/GPU trajectory and repeated whole-run timing gates pass."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW$",
+      "status": "audit-telemetry",
+      "note": "Default-off raw-bit shadow for the exact int32 HFB959/HFB962 no-Coulomb two-Gaussian phase2 path. The authoritative kernel retains every atomic update while the candidate omits only the literal +0.0 direct-field atomics of census-verified kind-2 terms; activation requires a complete kind partition and a full three-field bitwise comparison at the selected iteration."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW_ITER$",
+      "status": "audit-telemetry",
+      "note": "Selects the single solver iteration audited by the default-off HFB1024 raw-bit kind-2 zero-direct shadow; it has no effect unless the HFB1024 shadow switch is explicitly enabled."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER$",
+      "status": "validation-opt-in",
+      "note": "Default-off HFB1024 candidate owner for the exact int32 HFB959/HFB962 no-Coulomb two-Gaussian phase2 path. It may replace the canonical lane-pack kernel only after the complete kind census is active, must report every candidate dispatch without canonical or CPU fallback, and is not promotion evidence until independent CPU/GPU physics and repeated timing gates pass."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT$",
+      "status": "unsafe-probe",
+      "note": "Default-off checker-only one-shot soft failure after GPU density epoch invalidation. Activation is fail-closed to the exact constrained HFB992-HFB1002 stack with both species' RV/RU and RE host mirrors skipped and all recovery device pointers/readiness predicates valid; it never injects a CUDA fault or changes source-default execution."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU$",
+      "status": "validation-opt-in",
+      "note": "Default-off validation opt-in for the exact accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2). It composes the integrated source-default device field/rk-ak/Broyden path with CPU hfbdiag and CPU getLagrange, requires a checked same-iteration host-QP publish epoch before the full GPU density mirror consumes those amplitudes, and must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU$",
+      "status": "validation-opt-in",
+      "note": "Default-off validation opt-in for the exact run-000015 SLY4 N20/N70/Z50, icou=2, zero-temperature, unconstrained, even-even parity-HFODD pairing-regularization envelope. Scratch and post-WEL attempts are accepted only through a checked current-generation CPU-hfbdiag host-QP root; GPU density restores the full 22-column normalized host mirror while CPU Skyrme field, Coulomb, pairing regularization, Broyden, and observables remain authoritative. It must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1028_FINITE_TEMPERATURE_DENSIT_GPU$",
+      "status": "validation-opt-in",
+      "note": "Default-off validation opt-in for the validated run-000008-shaped Cr50 SLY4 N12/N26/Z24, icou=2, T=1.5 MeV, unconstrained, even-even parity-HFODD envelope with user pairing -300/-300 and pairing feature 0.5. Geometry and convergence controls are not literal archive-input guards. Scratch and post-WEL attempts are accepted only through a checked current-generation CPU-hfbdiag host-QP root whose finite-temperature fT component is exact; GPU density restores the full 22-column normalized host mirror while CPU SLY4 field, Coulomb, Broyden, entropy/free-energy, and observables remain authoritative. It must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1029_ICOUP2_COULOMB_GPU$",
+      "status": "validation-opt-in",
+      "note": "Default-off checked transactional direct-Coulomb owner for only the validated HFB1027 run-000015-shaped or HFB1028 run-000008-shaped SLY4 icou=2 envelopes. It requires the corresponding current resident GPU-density publication, keys vc by exact mesh/quadrature/scalar snapshots and source mode, keys cou by density generation plus lineage, returns only the current host cou packet, and reports a safe CPU fallback only while the complete full host density mirror remains current. It must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1030_SKYRME_PACK_GPU$",
+      "status": "validation-opt-in",
+      "stage": "field_pack",
+      "note": "Default-off checked transactional Skyrme field_pack owner for the guarded run-000015-shaped SLY4 pairing-regularization validation envelope. It uploads the complete CPU-authoritative 22-array local-field packet, reuses checked device pack geometry, returns the full brout packet only after checked completion, and leaves CPU field, Broyden, and HFBdiag authoritative. It must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1031_CONSTRAINED_TERMINAL_FINITE_RANGE_CPU$",
+      "status": "validation-opt-in",
+      "stage": "finite_range_field",
+      "note": "Default-off run-000009-only terminal no-mixing CPU finite-range diagnostic. It is restricted to the exact scratch N86/Z66, N14, D1S, icou=0, sole-lambda=2 constrained envelope, uses checked current-generation host rk/ak recovery, fails before CPU computation in REQUIRED mode, and treats pass-two WEL replay as a declared no-op. It must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1033_CONSTRAINED_EXACT_FIELD_OWNER$",
+      "status": "validation-opt-in",
+      "stage": "finite_range_field",
+      "note": "Default-off run-000009-only exact finite-range owner. It accepts only the scratch N86/Z66, N14, D1S, icou=0, sole-lambda=2 constrained envelope with a checked current or host-bootstrap rk/ak source and resident device Broyden/local-pack frontier. Phase 1, phase 2, exact brout packing, checked completion, and publication are indivisible; AUTO and REQUIRED both fail closed on every explicit request rejection or owner failure because the caller may already hold an in-flight resident brout transaction and the exact pack mutates d_brout in place. Same-input field shadow validation is supported only after a completely successful device transaction, pass-two WEL is the sole audited no-op, and it must never be campaign-emitted or treated as a source default."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS$",
+      "status": "audit-telemetry",
+      "note": "Default-off read-only census of the accepted int32 Gogny phase2 term cache; reports six deterministic per-active-pair radial-index maximum spans and fit diagnostics without selecting a compact consumer."
     },
     {
       "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",
@@ -1212,8 +1325,8 @@
     },
     {
       "pattern": "^HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT$",
-      "status": "production-or-runner-mode",
-      "note": "Default-on, guarded D1/D1p/D1N no-Coulomb source-default chain. Setting this to 0 restores the conservative CPU-boundary fallback for this built-in force-family envelope."
+      "status": "validation-opt-in",
+      "note": "Default-off D1/D1p/D1N no-Coulomb validation chain. Setting this to 1 enables the unpromoted resident force-family envelope; production auto/required policy remains CPU-owned until independent oracle coverage promotes it."
     }
   ]
 }

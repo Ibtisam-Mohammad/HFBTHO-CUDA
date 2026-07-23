@@ -5,6 +5,12 @@
 *.dll
 *.a
 *.lib
+code/src/build/
+code/src/hfbtho_cpu.build-manifest.json
+code/src/hfbtho_gpu.build-manifest.json
+evidence/
+/hfbtho.out
+/thoout.dat
 
 # Python
 __pycache__/

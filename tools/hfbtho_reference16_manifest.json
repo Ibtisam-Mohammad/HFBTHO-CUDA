@@ -1,0 +1,325 @@
+{
+  "schema_version": 3,
+  "reference_base": "../data/outputs/reference_extracted",
+  "input_artifact": "hfbtho_NAMELIST.dat",
+  "standard_artifacts": [
+    "hfbtho.out",
+    "thoout.dat"
+  ],
+  "archive_provenance": {
+    "status": "file_hash_only",
+    "reason": "The extracted archive does not contain its originating commit, build manifest, executable, or runtime environment."
+  },
+  "cases": [
+    {
+      "name": "run_000001",
+      "family": "blocking",
+      "timeout_sec": 1200,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "4f61d3c35c3b6431f8a30ff8798ccbb35252307693419460b22d55f0ff29c7be",
+        "hfbtho.out": "839b20b50c5bc470043ec1020c248d88c987cd705021187f7699286303a9998b",
+        "thoout.dat": "2ac8de2de64d8cf313efb1fbaa96b91d79693332fe3da8f1909f2b89ebb7e5c4"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000002",
+      "family": "blocking",
+      "timeout_sec": 1200,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "19de08c736f5c1e4d4c45bae4558dc04991b6409715e632024bc98526f82cd11",
+        "hfbtho.out": "745f04f53bff2b2d0e31f6311c3bcc59b46ba06763127c4b0ae239583babaac7",
+        "thoout.dat": "6ec402a2544e5181770a956b8e15b2595199df8572251d01933cf456924da388"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000003",
+      "family": "blocking",
+      "timeout_sec": 1200,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "2c3ee42dd5480fd321fccb1a50884edc3557e13562c1b2cd41db32f8ea72d4ad",
+        "hfbtho.out": "242b33ca9096c3ea29a4ee74ebd4c4526cf181eae4ac7c71cdc96d5546f6a441",
+        "thoout.dat": "76ba9bad850de6a4cb3878c6d45316e5e5fdedca78d0e5ade4286985cbaa6ab0"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000004",
+      "family": "projection_tho",
+      "timeout_sec": 3600,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "1509043a5ef3247bbfdd89016fda98160f275d2f6a2b28f6bb5c4719a24d01a8",
+        "hfbtho.out": "c7d054e0e5eb6f908db8c32a9a9a40ef66cfe50e5cb1051cb35d9439a5dba329",
+        "thoout.dat": "a421a1082118446660328d8a2b946830f25d315b54e48b30805049b133d208c3",
+        "projections.out": "36a25e4e20829983509fac41d574b1daee205391f3b1d250c3ea0d01722e4af7",
+        "projections.out-bak": "f5d79cd63ed70f04f637d17dae25e6850609d3de362a23a4178705d1e74c8a2a"
+      },
+      "contracts": [
+        {"kind": "projection", "artifact": "projections.out-bak", "current_artifact": "projections.out", "source_pass": "pass1"},
+        {"kind": "projection", "artifact": "projections.out", "current_artifact": "projections.out", "source_pass": "pass2"}
+      ]
+    },
+    {
+      "name": "run_000005",
+      "family": "d1s_core",
+      "timeout_sec": 1200,
+      "gpu_expectation": "planned_cpu",
+      "gpu_pass_expectations": {"pass1": "planned_cpu", "pass2": "planned_cpu"},
+      "gpu_stage_contracts": {
+        "pass1": [],
+        "pass2": []
+      },
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "cc26147702fb6522f59c62a2be842f1f92910a610ac28102e990762f7972dbca",
+        "hfbtho.out": "673ae05f915a687859199154f81920015e2a9ae73ff8f11385cf9e7f7cd7adea",
+        "thoout.dat": "77ce32de1345f30f7a24065fdad2e9eb77ebc2992213a9a06334849792d3cd58"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000006",
+      "family": "projection_tho",
+      "timeout_sec": 3600,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "12ed96ffcd4f38060128fd8974c688e4a59b7ab13456211dd3491fd7db0a20b1",
+        "hfbtho.out": "7d6b55309da178ef8e43d0245419820df6b1ea5637ba792fe23f145e6a121ee0",
+        "thoout.dat": "908915583ed0005305d7bb4eb279fcb1d130d816fe5f31eb31319aab1f147126",
+        "projections.out": "cd5047cf2e9c6396e549f6845cc1b794200bd4b7e29b2bcfc725fa30fefdd369",
+        "projections.out-bak": "cfd2f24e3fe625f158d12be7606089d8024df6ad8457912219f35b178553120a"
+      },
+      "contracts": [
+        {"kind": "projection", "artifact": "projections.out-bak", "current_artifact": "projections.out", "source_pass": "pass1"},
+        {"kind": "projection", "artifact": "projections.out", "current_artifact": "projections.out", "source_pass": "pass2"}
+      ]
+    },
+    {
+      "name": "run_000007",
+      "family": "projection_tho",
+      "timeout_sec": 3600,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "5d7072ba8feed7b69c6ea3d05286d6e83e68c6b4668ef573ac3b4f50a74f0f39",
+        "hfbtho.out": "057d269a1306bdcf6d6f9f436597ee42486baeba4673b8da2ea8282613c87adb",
+        "thoout.dat": "1d8b3626130813d5420e037b4fdc207d22a8c9e67cc9231c8029ceedba86700b",
+        "projections.out": "0ddc53203ccdcc10b9442aa2def3c59b9408d9f8e699b1f9fc9854f17358f86e"
+      },
+      "contracts": [
+        {"kind": "projection", "artifact": "projections.out", "current_artifact": "projections.out", "source_pass": "pass2"}
+      ]
+    },
+    {
+      "name": "run_000008",
+      "family": "finite_temperature",
+      "timeout_sec": 1800,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "c86e30835991cd05ecf918a6731affd1ac2842ca00a48638234760caabd62bc6",
+        "hfbtho.out": "829f95063b1933acc6b6f1c28cbbad50998d36f98457df84ff0d5a4c1ee27648",
+        "thoout.dat": "23072217edf35f5cc2aebaa0e7459dfb24cd180ef16140bc2ddafd88a7ed192d"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000009",
+      "family": "d1s_core",
+      "timeout_sec": 2400,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "3b34fb485f0b87c37f724e28c96f1d80bcb534219a7153c1d977e706a30da155",
+        "hfbtho.out": "204bc41bb35961930bb2ae0205d661a88e3b553e8f0455534fd686e75c50ebbf",
+        "thoout.dat": "ed657ae214286225454e1885e4689ece2c07bfc4b9ba1bb9571cbdb83f38cc56"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000010",
+      "family": "blocking",
+      "timeout_sec": 1800,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "86c37829726f2dbc16b5a4614c01b47e305cd1b998f4287312d16bf3542a72d5",
+        "hfbtho.out": "86e3219421a997c4c2801587a2ffb0b6bdd23d3189aac46fc701f6a85c5c4d9f",
+        "thoout.dat": "773740c37c7fadacf986695f25ec647e954c1c98264dce2fa778078baccd9021"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000011",
+      "family": "projection_tho",
+      "timeout_sec": 3600,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "3f395146aa7029d931ea550aea3c5b33d728bb7ac774cbd818a19ba22dec4e4a",
+        "hfbtho.out": "2089361aee7132f612c82df1e61b47da9b64652bf6263d275219279161e9b948",
+        "thoout.dat": "3cae00d2e1b323d7aabd337968220b5fa91302d0b3a07efe6023e5f69a7ca9f9",
+        "density.dat": "c7ad7ab3e870fb6a6baab2a4bc933bea37db79d6aaf0f61f58a266160b0bea4d"
+      },
+      "contracts": [
+        {"kind": "density", "artifact": "density.dat", "current_artifact": "density.dat", "source_pass": "pass2"}
+      ]
+    },
+    {
+      "name": "run_000012",
+      "family": "d1s_core",
+      "timeout_sec": 1800,
+      "gpu_expectation": "device_required",
+      "gpu_pass_expectations": {"pass1": "device_required", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {
+        "pass1": [
+          {"event": "hfbdiag", "stage": "hfbdiag", "phase": "species_owner", "species": "neutron", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "hfbdiag", "stage": "hfbdiag", "phase": "species_owner", "species": "proton", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "density", "stage": "density", "phase": "density", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "finite_range_field", "stage": "finite_range_field", "phase": "producer_commit", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "field_pack", "stage": "field_pack", "phase": "brout_transaction", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "broyden", "stage": "broyden", "phase": "finite_range_update", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "broyden", "stage": "broyden", "phase": "bootstrap", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "once", "iteration": 0}
+        ],
+        "pass2": []
+      },
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "f9fcb9e55e58c9ab509b88a8c5563ba8d97dd22a831b04f7512f7642a418003f",
+        "hfbtho.out": "4b812fc02b9ba51ac195bf406dae6c02495d3cdca7b334e0e327f406c6c1fbf3",
+        "thoout.dat": "4beb162d8ffc01a82991a9034d791b6b9fb3f1b24c0f153b44c0ed5911c946a5"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000013",
+      "family": "collective_fission",
+      "timeout_sec": 3600,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "d337bae9e3d80bea84fede426f6f1fd5f67fd01353cee6da03bc73cb81663f6f",
+        "hfbtho.out": "ba8c50bc77329783e5651bf1a1e2a518bf1388f2a3e2f4d26ab0d667ff3a63d4",
+        "thoout.dat": "f38d7c1e84b120e911b99be463d0aa1c3f08acf9f14fa128d52e1a88d3bd6525"
+      },
+      "contracts": [
+        {"kind": "collective_fission", "artifact": "hfbtho.out", "current_artifact": "hfbtho.out", "source_pass": "pass1"},
+        {"kind": "collective_fission", "artifact": "thoout.dat", "current_artifact": "thoout.dat", "source_pass": "pass2"}
+      ]
+    },
+    {
+      "name": "run_000014",
+      "family": "d1s_core",
+      "timeout_sec": 3000,
+      "gpu_expectation": "device_required",
+      "gpu_pass_expectations": {"pass1": "device_required", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {
+        "pass1": [
+          {"event": "hfbdiag", "stage": "hfbdiag", "phase": "species_owner", "species": "neutron", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "hfbdiag", "stage": "hfbdiag", "phase": "species_owner", "species": "proton", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "density", "stage": "density", "phase": "density", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "finite_range_field", "stage": "finite_range_field", "phase": "producer_commit", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "field_pack", "stage": "field_pack", "phase": "brout_transaction", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "broyden", "stage": "broyden", "phase": "finite_range_update", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "trajectory"},
+          {"event": "broyden", "stage": "broyden", "phase": "bootstrap", "species": "both", "owner": "device", "status": "committed", "generation": "positive", "coverage": "once", "iteration": 0}
+        ],
+        "pass2": []
+      },
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "5e4e4665c8aa08b4bb6550eba7dbee3cd2c897e9d512550fcd53fd2fd5f32b48",
+        "hfbtho.out": "c81375f092f74a7bde9cb086a62c14fd239986da44ca791019394eb93428def5",
+        "thoout.dat": "e01c6c25ef0f5bda32de560674a5dd358a86a8fb5a403efd1860944010e9d04c"
+      },
+      "contracts": []
+    },
+    {
+      "name": "run_000015",
+      "family": "pairing_regularization",
+      "timeout_sec": 2400,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "0ac8dea07c216f72d50e902a31cf5852178dee4dc6995d63dfc83ead905985c2",
+        "hfbtho.out": "b472f078c4311cf000943f34c092fa6991dd6c0e6b0885dd930b01dd16f0586d",
+        "thoout.dat": "7916057afa7c302c91d1058e1d9e351de2d5673547ed7316794e0aca44f91294"
+      },
+      "contracts": [
+        {"kind": "pairing_regularization", "artifact": "hfbtho.out", "current_artifact": "hfbtho.out", "source_pass": "pass1"},
+        {"kind": "pairing_regularization", "artifact": "thoout.dat", "current_artifact": "thoout.dat", "source_pass": "pass2"}
+      ]
+    },
+    {
+      "name": "run_000016",
+      "family": "lipkin_nogami",
+      "timeout_sec": 3000,
+      "gpu_expectation": "fallback_allowed",
+      "gpu_pass_expectations": {"pass1": "fallback_allowed", "pass2": "fallback_allowed"},
+      "gpu_stage_contracts": {"pass1": [], "pass2": []},
+      "hashes": {
+        "hfbtho_NAMELIST.dat": "378ee2782be75b75a73b4812e062122eac67a16068659442e403dd2c713dbe70",
+        "hfbtho.out": "eb31fc5cf0abfe18f345d9a0320361a7fe4c92308ecc43fd633d115da5966f3b",
+        "thoout.dat": "a042a56ca25758662cd4ed50a1172871a5b7967daec10f38e9be4765f69740d1"
+      },
+      "contracts": [
+        {"kind": "lipkin_nogami", "artifact": "hfbtho.out", "current_artifact": "hfbtho.out", "source_pass": "pass1"},
+        {
+          "kind": "lipkin_nogami",
+          "artifact": "thoout.dat",
+          "current_artifact": "thoout.dat",
+          "source_pass": "pass2",
+          "archive_comparison_profile": {
+            "id": "run000016_pass2_missing_restart_checkpoint_v1",
+            "scope": "archive_only",
+            "reason": "The archived restart checkpoint is absent, and archive versus same-commit tracked pass-2 output already exceeds 5e-6.",
+            "completion_required": true,
+            "default_numeric_tolerance": 0.000005,
+            "field_numeric_tolerances": {
+              "jx2_rho": 0.00005,
+              "jx2_kappa": 0.00005,
+              "kinetic_energy": 0.00005,
+              "rho_tau": 0.00005,
+              "volume_energy": 0.00005,
+              "pairing_energy": 0.00001,
+              "canonical_fine_energy": 0.00005,
+              "energy_weighted_sum": 0.0001,
+              "printed_4dp_gap_overlap": 0.000100000001
+            },
+            "required_totals": ["qp_total_energy", "ln_total_energy"],
+            "ln_semantics": "two_stage_negative_temporary_constraint_cleared",
+            "candidate_identity": ["species", "block", "state", "global_index"],
+            "qp_exact_counts": [
+              "quasiparticle_active",
+              "quasiparticle_total",
+              "canonical_nonzero_v2"
+            ],
+            "allowed_structural_drift": [
+              "canonical_zero_v2_total_rows",
+              "dominant_ho_labels",
+              "candidate_diagnostic_rank"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

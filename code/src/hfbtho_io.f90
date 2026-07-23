@@ -102,6 +102,7 @@
 Module HFBTHO_io
 
   Use HFBTHO_utilities
+  Use, Intrinsic :: IEEE_ARITHMETIC
 
   Implicit None
 
@@ -116,6 +117,7 @@ Module HFBTHO_io
                                                  ! VERSION_DATA=1 -> 1.66 (not implemented)
   Integer(ipr), Public, Save :: VERSION_READ = 5 !< Version number of the input binary file.
   Character(Len=256), Public, Save :: welfile !< Name of the binary file
+  Integer(i8), Private, Save :: constrained_restart_fingerprint_counter = 0_i8
 
   ! Characteristics of the basis read from file
   Integer(ipr), Public, Save :: Z_r,N_r,n00_r,nb_r,nt_r,nqp_r,nuv_r
@@ -232,9 +234,11 @@ Contains
 #if(USE_MPI>0)
     Use mpi
     Use HFBTHO_mpi_communication, Only : pack, broadcast_binary_to_team,unpack
-    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong,HFB_cores,COMM_team,ierr_mpi,wel_file_read_attempted
+    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong,HFB_cores,COMM_team,ierr_mpi,wel_file_read_attempted, &
+                       wel_constrained_restart_fingerprint_generation
 #else
-    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong,wel_file_read_attempted
+    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong,HFB_cores,wel_file_read_attempted, &
+                       wel_constrained_restart_fingerprint_generation
 #endif
 
     Integer(ipr), Intent(In) :: is !< - Integer specifying if the file is read (=1) or written (=2,3)
@@ -256,6 +260,7 @@ Contains
     !---------------------------------------------------------------------
     If(is == 1) Then
        wel_file_read_attempted = .False.
+       wel_constrained_restart_fingerprint_generation = 0_i8
        action = 'Read'
        ! Start from scratch
        If(inin > 0) Then
@@ -512,30 +517,44 @@ Contains
   !> are different. The price to pay for this flexibility is an increased size of the binary file.
   !=======================================================================
   Subroutine read_data(iexit)
-    Use UNEDF, Only : use_INM,use_cm_cor,use_j2terms,force_is_dme,finite_range,hb0_charge_dependent, &
+    Use UNEDF, Only : use_INM,use_cm_cor,use_j2terms,force_is_dme,finite_range,hb0_charge_dependent,n_g_all, &
                       E_NM,K_NM,SMASS_NM,RHO_NM,ASS_NM,LASS_NM,VMASS_NM,P_NM,KA_NM, &
                       Crho,Cdrho,Ctau,CrDr,CrdJ,CJ,CpV0,CpV1,sigma,hbzero
-    Use HFBTHO_Gauss, Only : ngh,ngl
+    Use HFBTHO_Gauss, Only : ngh,ngl,nleg,xh,xl,wh,wl
     Use HFBTHO_fission_fragments, Only : Z_NECK
-    Use HFBTHO_Gogny, Only : NumVz,NumVr,VrGogny,VzGogny
+    Use HFBTHO_Gogny, Only : NumVz,NumVr,VrGogny,VzGogny,gogny_expected_matrix_element_counts
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_THO, Only : decay,rmm3,amm3,bmm3,cmm3,fdsx,fdsy,fdsy1,fdsy2,fdsy3, &
                            fspb0,fspc0,fspd0,fspb1,fspc1,fspd1,fspb2,fspc2,fspd2,fspb3,fspc3,fspd3
-    Use HFBTHO_multipole_moments, Only : numberCons,multLambda,qmoment,multLag
+    Use HFBTHO_multipole_moments, Only : numberCons,multLambda,multRequested,qmoment,multLag
     Use HFBTHO, Only : lwin,do_print,lambdaMax,ncons_max,pwi,hb0,hb0n,hb0p,b0,bp,bz,n00,nt,nb,si,etot,rms,ept,alast,pjmassNZ, &
                        siold,ala,del,tz,varmas,varmasNZ,qfield,neckLag,neckValue,ro,aka,rk,ak,nqp,fn_T,fp_T,ass,skass,bet,xmix, &
                        vn,vhbn,vrn,vzn,vdn,vsn,vSFIZn,vSZFIn,vSFIRn,vSRFIn,dvn,MEFFn, &
                        vp,vhbp,vrp,vzp,vdp,vsp,vSFIZp,vSZFIp,vSFIRp,vSRFIp,dvp,MEFFp, &
                        bloblo,blo123,blok1k2,blomax,bloqpdif,blocking_never_done,temper,entropy,geff_inv,pairing_regularization, &
                        brin,nhhdim,nhhdim2,nhhdim3,nhhdim4,functional,skyrme,bbroyden,itass,iqqmax,set_neck_constrain,record_HFB_matrix, &
-                       Main_State, Bind_Globals
+                       npr_INI,id,nr,nz,nl,ns,HFB_cores,collective_inertia,fission_fragments,localization_functions, &
+                       switch_to_THO,projection_is_on,set_temperature, &
+                       wel_constrained_restart_fingerprint_generation,Main_State,Bind_Globals
 
     Integer(ipr), Intent(Inout) :: iexit !< - Integer giving the exit status of the routine (0: OK, >0: not OK)
 
     Character(Len=8) :: key
     Character(Len=30) :: skyrme_r
     Logical :: different_basis
+    Logical :: fingerprint_order_valid, fingerprint_metadata_match, fingerprint_force_match
+    Logical :: fingerprint_basis_match, fingerprint_mesh_match, fingerprint_quantum_match
+    Logical :: fingerprint_constraint_match, fingerprint_gogny_payload_match
+    Logical :: fingerprint_hfb_matrix_seen, fingerprint_complete
+    Logical :: gogny_matrix_storage_match
     Integer(ipr) :: counterLine,iw,ib,nd,n1,icons,lambda,jcons,lambda_r,bloall_r
+    Integer(ipr), Parameter :: fingerprint_required_tag_count = 12_ipr
+    Integer(ipr) :: fingerprint_tag_counts(fingerprint_required_tag_count)
+    Integer(ipr) :: fingerprint_last_required_tag
+    Integer(ipr) :: expected_num_vz,expected_num_vr
+    Integer(ipr) :: restart_allocation_status
+    Integer(i8) :: quantum_tuple_count
+    Integer(i8) :: gogny_vr_value_count,gogny_vz_value_count,gogny_discard_value_count
     Integer(ipr) :: switch_to_THO_r, projection_is_on_r
     Logical :: collective_inertia_r, fission_fragments_r, pairing_regularization_r, localization_functions_r, &
                set_temperature_r, set_neck_constrain_r
@@ -551,6 +570,7 @@ Contains
     Real(pr), Dimension(0:lambdaMax,1:3) :: qmoment_r
     ! Arrays
     Real(pr), Allocatable, Target :: fn_T_r(:),fp_T_r(:)
+    Real(pr), Allocatable :: gogny_payload_discard(:)
 
     ! Read data
     If(do_print == 1) Then
@@ -561,22 +581,66 @@ Contains
        End Do
     End If
     counterLine = 0; iexit = 0
+    ! The restart compatibility publication is transactional: revoke the old
+    ! token before the first record read and publish a new generation only at
+    ! normal EOF after every required record and exact static check succeeds.
+    wel_constrained_restart_fingerprint_generation = 0_i8
+    fingerprint_tag_counts = 0_ipr
+    fingerprint_last_required_tag = 0_ipr
+    fingerprint_order_valid = .True.
+    fingerprint_metadata_match = .False.
+    fingerprint_force_match = .False.
+    fingerprint_basis_match = .False.
+    fingerprint_mesh_match = .False.
+    fingerprint_quantum_match = .False.
+    fingerprint_constraint_match = .False.
+    fingerprint_gogny_payload_match = .False.
+    fingerprint_hfb_matrix_seen = .False.
+    fingerprint_complete = .False.
+    different_basis = .True.
     ! Loop over all keywords in the file
     Do
        Read(lwin,Err=100,End=99) key
+       ! The narrow restart publication accepts exactly the finalized v5
+       ! record grammar.  Optional or unknown records may still be consumed by
+       ! the legacy restart reader below, but they disqualify this GPU owner.
+       Select Case(Trim(key))
+       Case('Metadata','SkyFunct','HO-Basis','QuantNum','Various.','Constrai', &
+            'Densits.','FieldsN.','FieldsP.','GognyVNN','Blocking','Blk-rest')
+          Continue
+       Case Default
+          fingerprint_order_valid = .False.
+       End Select
        ! Metadata: N, Z, force, optional flags
        If(Trim(key)=='Metadata') Then
+          fingerprint_tag_counts(1) = fingerprint_tag_counts(1) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 0_ipr
+          fingerprint_last_required_tag = 1_ipr
           Read(lwin,Err=100,End=100) Z_r,N_r
           Read(lwin,Err=100,End=100) collective_inertia_r, fission_fragments_r, pairing_regularization_r, localization_functions_r
           Read(lwin,Err=100,End=100) switch_to_THO_r, projection_is_on_r, set_temperature_r, set_neck_constrain_r
+          fingerprint_metadata_match = Z_r == npr_INI(2) .And. N_r == npr_INI(1) .And. &
+               (collective_inertia_r .Eqv. collective_inertia) .And. &
+               (fission_fragments_r .Eqv. fission_fragments) .And. &
+               (pairing_regularization_r .Eqv. pairing_regularization) .And. &
+               (localization_functions_r .Eqv. localization_functions) .And. &
+               switch_to_THO_r == switch_to_THO .And. projection_is_on_r == projection_is_on .And. &
+               (set_temperature_r .Eqv. set_temperature) .And. &
+               (set_neck_constrain_r .Eqv. set_neck_constrain)
        End If
        ! EDF: all coupling constants, pairing cutoff, name
        If(Trim(key)=='SkyFunct') Then
+          fingerprint_tag_counts(2) = fingerprint_tag_counts(2) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 1_ipr
+          fingerprint_last_required_tag = 2_ipr
           Read(lwin,Err=100,End=100) use_INM_r, use_cm_cor_r, use_j2terms_r, force_is_dme_r, finite_range_r, skyrme_r, &
                                      hb0_charge_dependent_r, pwi_r
           Read(lwin,Err=100,End=100) E_NM_r,K_NM_r,SMASS_NM_r,RHO_NM_r,ASS_NM_r,LASS_NM_r,VMASS_NM_r,P_NM_r,KA_NM_r
           Read(lwin,Err=100,End=100) Crho_r,Cdrho_r,Ctau_r,CrDr_r,CrdJ_r,CJ_r,CpV0_r,CpV1_r,sigma_r
           Read(lwin,Err=100,End=100) hbzero_r,hb0_r,hb0n_r,hb0p_r
+          fingerprint_force_match = Trim(functional) /= 'READ' .And. Trim(functional) == 'D1S' .And. &
+               Trim(skyrme) == 'D1S' .And. Trim(skyrme_r) == 'D1S' .And. &
+               finite_range .And. finite_range_r .And. (.Not. force_is_dme) .And. (.Not. force_is_dme_r)
           ! Overwrite (Skyrme) EDF characteristics if so requested
           If(Trim(functional) == 'READ') Then
              skyrme = skyrme_r
@@ -597,6 +661,9 @@ Contains
        End If
        ! Basis: deformations, number of quanta, integration mesh
        If(Trim(key)=='HO-Basis') Then
+          fingerprint_tag_counts(3) = fingerprint_tag_counts(3) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 2_ipr
+          fingerprint_last_required_tag = 3_ipr
           Read(lwin,Err=100,End=100) b0_r,bz_r,bp_r
           Read(lwin,Err=100,End=100) n00_r,nb_r,nt_r,ngh_r,ngl_r,nleg_r
           If(ngh_r /= ngh .Or. ngl_r /= ngl .And. do_print == 1) Then
@@ -609,6 +676,18 @@ Contains
           If(Allocated(xh_r)) Deallocate(xh_r,xl_r,wh_r,wl_r)
           Allocate(xh_r(1:ngh_r),xl_r(1:ngl_r),wh_r(1:ngh_r),wl_r(1:ngl_r))
           Read(lwin,Err=100,End=100) xh_r,xl_r,wh_r,wl_r
+          fingerprint_basis_match = n00_r == n00 .And. nb_r == nb .And. nt_r == nt .And. &
+               b0_r == b0 .And. bz_r == bz .And. bp_r == bp
+          fingerprint_mesh_match = .False.
+          If(Associated(nleg) .And. Associated(xh) .And. Associated(xl) .And. &
+               Associated(wh) .And. Associated(wl)) Then
+             If(ngh_r == ngh .And. ngl_r == ngl .And. nleg_r == nleg .And. &
+                  Size(xh_r) == Size(xh) .And. Size(xl_r) == Size(xl) .And. &
+                  Size(wh_r) == Size(wh) .And. Size(wl_r) == Size(wl)) Then
+                fingerprint_mesh_match = All(xh_r == xh) .And. All(xl_r == xl) .And. &
+                     All(wh_r == wh) .And. All(wl_r == wl)
+             End If
+          End If
           If(Trim(functional) == 'READ') Then
              b0=b0_r; bp=bp_r; bz=bz_r
              n00 = n00_r; nb = nb_r; nt = nt_r
@@ -616,11 +695,30 @@ Contains
        End If
        ! Quantum numbers and \Omega-blocks information
        If(Trim(key)=='QuantNum') Then
+          fingerprint_tag_counts(4) = fingerprint_tag_counts(4) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 3_ipr
+          fingerprint_last_required_tag = 4_ipr
+          If(nb_r <= 0_ipr .Or. nt_r <= 0_ipr) Go To 100
           If(Allocated(ID_r)) Deallocate(ID_r)
-          Allocate(ID_r(1:nb_r))
+          Allocate(ID_r(1:nb_r),Stat=restart_allocation_status)
+          If(restart_allocation_status /= 0_ipr) Go To 100
           Read(lwin,Err=100,End=100) ID_r
-          If(Allocated(nr_r)) Deallocate(nr_r,nz_r,nl_r,ns_r)
-          Allocate(nr_r(1:nt_r),nz_r(1:nt_r),nl_r(1:nt_r),ns_r(1:nt_r))
+          If(Any(ID_r < 0_ipr)) Go To 100
+          quantum_tuple_count = Sum(Int(ID_r,i8))
+          If(quantum_tuple_count /= Int(nt_r,i8)) Go To 100
+          If(Allocated(nr_r)) Deallocate(nr_r)
+          If(Allocated(nz_r)) Deallocate(nz_r)
+          If(Allocated(nl_r)) Deallocate(nl_r)
+          If(Allocated(ns_r)) Deallocate(ns_r)
+          Allocate(nr_r(1:nt_r),nz_r(1:nt_r),nl_r(1:nt_r),ns_r(1:nt_r), &
+               Stat=restart_allocation_status)
+          If(restart_allocation_status /= 0_ipr) Then
+             If(Allocated(nr_r)) Deallocate(nr_r)
+             If(Allocated(nz_r)) Deallocate(nz_r)
+             If(Allocated(nl_r)) Deallocate(nl_r)
+             If(Allocated(ns_r)) Deallocate(ns_r)
+             Go To 100
+          End If
           ibasis=0
           Do ib=1,nb_r
              nd=ID_r(ib)
@@ -632,6 +730,16 @@ Contains
           ! Check if the file has a different basis
           different_basis = nb /= nb_r .Or. Abs(b0_r-b0) > 1.e-6_pr .Or. Abs(bz_r-bz) > 1.e-6_pr &
                                        .Or. Abs(bp_r-bp) > 1.e-6_pr .Or. n00_r /= n00 .Or. nt_r /= nt
+          fingerprint_quantum_match = .False.
+          If(fingerprint_basis_match .And. Associated(id) .And. Associated(nr) .And. Associated(nz) .And. &
+               Associated(nl) .And. Associated(ns)) Then
+             If(Size(id) >= nb .And. Size(nr) >= nt .And. Size(nz) >= nt .And. &
+                  Size(nl) >= nt .And. Size(ns) >= nt) Then
+                fingerprint_quantum_match = All(ID_r(1:nb_r) == id(1:nb)) .And. &
+                     All(nr_r(1:nt_r) == nr(1:nt)) .And. All(nz_r(1:nt_r) == nz(1:nt)) .And. &
+                     All(nl_r(1:nt_r) == nl(1:nt)) .And. All(ns_r(1:nt_r) == ns(1:nt))
+             End If
+          End If
           If(different_basis .And. Trim(functional) /= 'READ' .And. do_print == 1) Then
              Do iw=lout,lfile
                 Write(iw,'("nb  =",i4," nt  =",i4," n00  =",i4)') nb,nt,n00
@@ -642,6 +750,9 @@ Contains
        End If
        ! Various
        If(Trim(key)=='Various.') Then
+          fingerprint_tag_counts(5) = fingerprint_tag_counts(5) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 4_ipr
+          fingerprint_last_required_tag = 5_ipr
           Read(lwin,Err=100,End=100) si,etot,rms,bet_r,xmix_r
           Read(lwin,Err=100,End=100) pwi_r,del_r,ept_r,ala_r,ala2_r,alast
           Read(lwin,Err=100,End=100) tz_r,varmas_r,varmasNZ_r,pjmassNZ,ass,skass
@@ -651,6 +762,9 @@ Contains
        End If
        ! Constraints: requested values, Lagrange parameters
        If(Trim(key)=='Constrai') Then
+          fingerprint_tag_counts(6) = fingerprint_tag_counts(6) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 5_ipr
+          fingerprint_last_required_tag = 6_ipr
           Read(lwin,Err=100,End=100) numberCons_r,lambdaMax_r
           multLambda_r=0; multRequested_r=0.0_pr; qmoment_r=0.0_pr; multLag_r=0.0_pr
           If(VERSION_READ > 3) Then
@@ -673,6 +787,10 @@ Contains
              Read(lwin,Err=100,End=100) neckLag_r
           End If
           Read(lwin,Err=100,End=100) qfield
+          fingerprint_constraint_match = VERSION_READ == 5 .And. numberCons == 1 .And. &
+               numberCons_r == numberCons .And. lambdaMax_r == lambdaMax .And. &
+               multLambda(1) == 2 .And. multLambda_r(1) == multLambda(1) .And. &
+               All(multRequested_r(0:lambdaMax) == multRequested(0:lambdaMax))
           ! Reset values of Lagrange parameters based on the values read on disk
           qmoment = 0.0_pr
           Do icons=1,numberCons
@@ -692,11 +810,17 @@ Contains
        End If
        ! Density matrix and pairing tensor in coordinate space
        If(Trim(key)=='Densits.') Then
+          fingerprint_tag_counts(7) = fingerprint_tag_counts(7) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 6_ipr
+          fingerprint_last_required_tag = 7_ipr
           Read(lwin,Err=100,End=100) ro     ! 2*rho
           Read(lwin,Err=100,End=100) aka    ! Kappa
        End If
        ! HF and pairing field in coordinate space
        If(Trim(key)=='FieldsN.') Then
+          fingerprint_tag_counts(8) = fingerprint_tag_counts(8) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 7_ipr
+          fingerprint_last_required_tag = 8_ipr
           Read(lwin,Err=100,End=100) vn     ! RHO_ij
           Read(lwin,Err=100,End=100) vhbn   ! TAU_ij
           Read(lwin,Err=100,End=100) vrn    ! NABLAr RHO__ij
@@ -710,6 +834,9 @@ Contains
           Read(lwin,Err=100,End=100) dvn    ! \Delta_ij
        End If
        If(Trim(key)=='FieldsP.') Then
+          fingerprint_tag_counts(9) = fingerprint_tag_counts(9) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 8_ipr
+          fingerprint_last_required_tag = 9_ipr
           Read(lwin,Err=100,End=100) vp
           Read(lwin,Err=100,End=100) vhbp
           Read(lwin,Err=100,End=100) vrp
@@ -724,11 +851,17 @@ Contains
        End If
        ! Blocking
        If(Trim(key)=='Blocking') Then
+          fingerprint_tag_counts(11) = fingerprint_tag_counts(11) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 10_ipr
+          fingerprint_last_required_tag = 11_ipr
           Read(lwin,Err=100,End=100) bloall_r
           Read(lwin,Err=100,End=100) bloblo,blo123,blok1k2,blomax,bloqpdif
        End If
        ! Blocking
        If(Trim(key)=='Blk-rest') Then
+          fingerprint_tag_counts(12) = fingerprint_tag_counts(12) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 11_ipr
+          fingerprint_last_required_tag = 12_ipr
           Read(lwin,Err=100,End=100) blocking_never_done
        End If
        ! Temperature
@@ -763,19 +896,83 @@ Contains
        End If
        ! Gogny force
        If(Trim(key)=='GognyVNN') Then
+          fingerprint_tag_counts(10) = fingerprint_tag_counts(10) + 1_ipr
+          fingerprint_order_valid = fingerprint_order_valid .And. fingerprint_last_required_tag == 9_ipr
+          fingerprint_last_required_tag = 10_ipr
           ! Finite-range basis is implemented in configuration space and the
           ! basis on file must be the same as the current one for smooth restart
           If(different_basis) iexit=1
           Read(lwin,Err=100,End=100) NumVz,NumVr
+          Call gogny_expected_matrix_element_counts(expected_num_vz,expected_num_vr, &
+               fingerprint_gogny_payload_match)
+          fingerprint_gogny_payload_match = fingerprint_gogny_payload_match .And. &
+               n_g_all > 0_ipr .And. NumVz == expected_num_vz .And. NumVr == expected_num_vr
+          ! A normal HO restart deliberately defers and rebuilds the Gogny
+          ! matrices from the current source/basis.  Validate the declared
+          ! extents and consume those non-authoritative records without first
+          ! allocating ~11 MiB solely for validation.  A path that already has
+          ! exact live storage (for example a prebuilt THO basis) retains the
+          ! legacy payload read and receives the additional finite check.
+          gogny_matrix_storage_match = .False.
+          If(fingerprint_gogny_payload_match .And. Allocated(VrGogny) .And. &
+               Allocated(VzGogny)) Then
+             gogny_matrix_storage_match = Lbound(VrGogny,1) == 1 .And. &
+                  Ubound(VrGogny,1) == n_g_all .And. Lbound(VrGogny,2) == 0 .And. &
+                  Ubound(VrGogny,2) == expected_num_vr .And. Lbound(VzGogny,1) == 1 .And. &
+                  Ubound(VzGogny,1) == n_g_all .And. Lbound(VzGogny,2) == 0 .And. &
+                  Ubound(VzGogny,2) == expected_num_vz
+          End If
           If(VERSION_READ > 3) Then
              Read(lwin,Err=100,End=100) rk
              Read(lwin,Err=100,End=100) ak
           End If
-          Read(lwin,Err=100,End=100) vrGogny
-          Read(lwin,Err=100,End=100) vzGogny
+          If(gogny_matrix_storage_match) Then
+             Read(lwin,Err=100,End=100) vrGogny
+             Read(lwin,Err=100,End=100) vzGogny
+          Else
+             ! A listless sequential-unformatted READ is not portable: GNU
+             ! Fortran advances over the record, while NVFORTRAN reports an
+             ! input error.  Consume the records through one bounded scratch
+             ! buffer instead.  The live force multiplicity and the extents
+             ! stored in the file determine the exact record lengths; neither
+             ! authoritative Gogny matrix is allocated or published here.
+             gogny_vr_value_count = Int(n_g_all,i8) * (Int(NumVr,i8) + 1_i8)
+             gogny_vz_value_count = Int(n_g_all,i8) * (Int(NumVz,i8) + 1_i8)
+             gogny_discard_value_count = Max(gogny_vr_value_count,gogny_vz_value_count)
+             If(gogny_vr_value_count <= 0_i8 .Or. gogny_vz_value_count <= 0_i8 .Or. &
+                  gogny_discard_value_count > Int(Huge(0_ipr),i8)) Go To 100
+             Allocate(gogny_payload_discard(Int(gogny_discard_value_count,ipr)), &
+                  Stat=restart_allocation_status)
+             If(restart_allocation_status /= 0_ipr) Go To 100
+             Read(lwin,Err=100,End=100) &
+                  gogny_payload_discard(1:Int(gogny_vr_value_count,ipr))
+             fingerprint_gogny_payload_match = fingerprint_gogny_payload_match .And. &
+                  All(IEEE_IS_FINITE(gogny_payload_discard(1:Int(gogny_vr_value_count,ipr))))
+             Read(lwin,Err=100,End=100) &
+                  gogny_payload_discard(1:Int(gogny_vz_value_count,ipr))
+             fingerprint_gogny_payload_match = fingerprint_gogny_payload_match .And. &
+                  All(IEEE_IS_FINITE(gogny_payload_discard(1:Int(gogny_vz_value_count,ipr))))
+             Deallocate(gogny_payload_discard)
+          End If
+          If(fingerprint_gogny_payload_match) Then
+             fingerprint_gogny_payload_match = Associated(rk) .And. Associated(ak)
+          End If
+          If(fingerprint_gogny_payload_match) Then
+             fingerprint_gogny_payload_match = Size(rk) > 0 .And. &
+                  Size(rk,1) == Size(ak,1) .And. Size(rk,2) == Size(ak,2)
+          End If
+          If(fingerprint_gogny_payload_match) Then
+             fingerprint_gogny_payload_match = All(IEEE_IS_FINITE(rk)) .And. &
+                  All(IEEE_IS_FINITE(ak))
+          End If
+          If(fingerprint_gogny_payload_match .And. gogny_matrix_storage_match) Then
+             fingerprint_gogny_payload_match = All(IEEE_IS_FINITE(VrGogny)) .And. &
+                  All(IEEE_IS_FINITE(VzGogny))
+          End If
        End If
        ! HFB matrix
        If(Trim(key)=='HFBmatrX') Then
+          fingerprint_hfb_matrix_seen = .True.
           Read(lwin,Err=100,End=100) nhhdim_r
           If(Allocated(Main_State%brin)) Deallocate(Main_State%brin)
           If(set_neck_constrain_r) Then
@@ -794,6 +991,22 @@ Contains
     End Do
 
  99 Continue
+    fingerprint_complete = VERSION_READ == 5 .And. iexit == 0 .And. &
+         fingerprint_order_valid .And. All(fingerprint_tag_counts == 1_ipr) .And. &
+         fingerprint_metadata_match .And. fingerprint_force_match .And. &
+         fingerprint_basis_match .And. fingerprint_mesh_match .And. &
+         fingerprint_quantum_match .And. fingerprint_constraint_match .And. &
+         fingerprint_gogny_payload_match .And. (.Not. different_basis) .And. &
+         (.Not. fingerprint_hfb_matrix_seen) .And. (.Not. record_HFB_matrix) .And. &
+         HFB_cores == 1
+    If(fingerprint_complete) Then
+       If(constrained_restart_fingerprint_counter >= Huge(constrained_restart_fingerprint_counter)) Then
+          constrained_restart_fingerprint_counter = 1_i8
+       Else
+          constrained_restart_fingerprint_counter = constrained_restart_fingerprint_counter + 1_i8
+       End If
+       wel_constrained_restart_fingerprint_generation = constrained_restart_fingerprint_counter
+    End If
     Close(lwin)
     Return
 

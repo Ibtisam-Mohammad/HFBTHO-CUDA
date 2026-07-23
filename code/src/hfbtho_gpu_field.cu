@@ -2,20 +2,28 @@
 #include <stdio.h>
 #include <cmath>
 #include <cstdlib>
+#include <limits.h>
+#include <string.h>
 #include <time.h>
 
 extern "C" int gpu_coulomb_cache_is_valid(int nghl, int epoch);
+extern "C" int gpu_coulomb_cache_cou_is_valid(int nghl, int epoch);
+extern "C" int gpu_transfer_audit_is_enabled_c();
+extern "C" int gpu_transfer_audit_event_is_enabled_c();
+extern "C" void gpu_transfer_audit_record_labeled_c(
+    int direction_code, const char* label, int label_length,
+    long long nbytes, double seconds, int iteration,
+    const char* species, int species_length, long long generation);
+extern "C" int gpu_transaction_fault_should_fail(const char* stage);
 extern "C" const double* gpu_coulomb_cache_device_cou();
 extern "C" const double* gpu_coulomb_cache_device_vdhartree();
-extern "C" void gpu_coulomb_cache_sync_field(int nghl, const double* h_cou,
-                                             const double* h_vdhartree, int epoch);
-extern "C" void gpu_coulomb_cache_sync_field_cou_only(int nghl, const double* h_cou, int epoch);
+extern "C" int gpu_coulomb_cache_sync_field_checked(int nghl, const double* h_cou,
+                                                    const double* h_vdhartree, int epoch);
+extern "C" int gpu_coulomb_cache_sync_field_cou_only_checked(int nghl, const double* h_cou,
+                                                             int epoch);
 
 static bool gpu_field_transfer_audit_enabled_c() {
-    const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
-    if (env == nullptr || env[0] == '\0') return false;
-    char c = env[0];
-    return !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+    return gpu_transfer_audit_is_enabled_c() != 0;
 }
 
 static double gpu_field_audit_seconds_now_c() {
@@ -26,6 +34,14 @@ static double gpu_field_audit_seconds_now_c() {
 
 static void gpu_field_transfer_audit_print_c(const char* direction, const char* label,
                                              size_t nbytes, double seconds) {
+    const int direction_code =
+        (direction != nullptr && strcmp(direction, "H2D") == 0) ? 1 : 2;
+    if (gpu_transfer_audit_event_is_enabled_c() != 0) {
+        const int label_length = (label != nullptr) ? (int)strlen(label) : 0;
+        gpu_transfer_audit_record_labeled_c(
+            direction_code, (label != nullptr) ? label : "", label_length,
+            (long long)nbytes, seconds, -1, "", 0, -1LL);
+    }
     if (!gpu_field_transfer_audit_enabled_c()) return;
     printf("[GPU_AUDIT] %s %s %zu bytes %10.6f s\n", direction, label, nbytes, seconds);
     fflush(stdout);
@@ -444,24 +460,43 @@ __global__ void k_build_d1s_no_pair_tur01_density_packet(
 }
 
 extern "C" {
-    void gpu_build_d1s_no_pair_tur01_density_packet(
+    int gpu_build_d1s_no_pair_tur01_density_packet_checked(
         int nghl, double* d_scalars, double* d_ro, double* d_packet
     ) {
-        if (nghl <= 0) return;
+        if (nghl <= 0 || nghl > INT_MAX / 2 ||
+            d_scalars == nullptr || d_ro == nullptr || d_packet == nullptr) {
+            fprintf(stderr,
+                    "[GPU_ERROR] gpu_build_d1s_no_pair_tur01_density_packet_checked "
+                    "invalid_arguments nghl=%d d_scalars=%p d_ro=%p d_packet=%p\n",
+                    nghl, (void*)d_scalars, (void*)d_ro, (void*)d_packet);
+            return 0;
+        }
+        if (gpu_transaction_fault_should_fail("field.launch")) return 0;
         int threads = 256;
-        int blocks = (nghl + threads - 1) / threads;
+        int blocks = 1 + (nghl - 1) / threads;
         int compact_field_rn = hfb716_compact_field_rn_enabled_c() ? 1 : 0;
         k_build_d1s_no_pair_tur01_density_packet<<<blocks, threads>>>(
             nghl, d_scalars, d_ro, d_packet, compact_field_rn
         );
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
-            printf("[GPU_ERROR] k_build_d1s_no_pair_tur01_density_packet launch failed: %s\n",
-                   cudaGetErrorString(err));
+            fprintf(stderr,
+                    "[GPU_ERROR] gpu_build_d1s_no_pair_tur01_density_packet_checked "
+                    "launch_failed cuda_error=%s\n",
+                    cudaGetErrorString(err));
+            return 0;
         }
+        return 1;
     }
 
-    static void gpu_launch_field_skyrme_internal(
+    void gpu_build_d1s_no_pair_tur01_density_packet(
+        int nghl, double* d_scalars, double* d_ro, double* d_packet
+    ) {
+        (void)gpu_build_d1s_no_pair_tur01_density_packet_checked(
+            nghl, d_scalars, d_ro, d_packet);
+    }
+
+    static int gpu_launch_field_skyrme_internal_checked(
         int nghl,
         double* d_scalars, // The 20 constants
         // Inputs
@@ -477,6 +512,20 @@ extern "C" {
         double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
         double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
     ) {
+        if (nghl <= 0 || d_scalars == nullptr || d_ro == nullptr || d_dj == nullptr ||
+            d_vn == nullptr || d_vp == nullptr || d_dvn == nullptr || d_dvp == nullptr ||
+            d_vrn == nullptr || d_vrp == nullptr || d_vzn == nullptr || d_vzp == nullptr ||
+            d_vdn == nullptr || d_vdp == nullptr || d_vsn == nullptr || d_vsp == nullptr ||
+            d_vhbn == nullptr || d_vhbp == nullptr ||
+            d_vSZFIn == nullptr || d_vSFIZn == nullptr || d_vSRFIn == nullptr || d_vSFIRn == nullptr ||
+            d_vSZFIp == nullptr || d_vSFIZp == nullptr || d_vSRFIp == nullptr || d_vSFIRp == nullptr ||
+            (compact_no_pair == 0 && (d_tau == nullptr || d_dro == nullptr || d_aka == nullptr)) ||
+            ((icou >= 1 || icou == -2) && d_cou == nullptr)) {
+            fprintf(stderr, "[GPU_ERROR] field launch rejected: invalid dimensions or device pointer tuple\n");
+            return 0;
+        }
+        if (gpu_transaction_fault_should_fail("field.launch")) return 0;
+
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         int compact_field_rn = (compact_no_pair != 0 && hfb716_compact_field_rn_enabled_c()) ? 1 : 0;
@@ -491,8 +540,9 @@ extern "C" {
             cudaError_t err = cudaGetLastError();
             if (err != cudaSuccess) {
                 printf("[GPU_ERROR] k_field_skyrme_rn_probe launch failed: %s\n", cudaGetErrorString(err));
+                return 0;
             }
-            return;
+            return 1;
         }
         k_field_skyrme<<<blocks, threads>>>(
             nghl, d_scalars,
@@ -504,169 +554,200 @@ extern "C" {
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
             printf("[GPU_ERROR] k_field_skyrme launch failed: %s\n", cudaGetErrorString(err));
+            return 0;
         }
+        return 1;
+    }
+
+#define HFBTHO_FIELD_INPUT_ARGUMENTS \
+        double* d_scalars, \
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka, \
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir
+#define HFBTHO_FIELD_INPUT_VALUES \
+        d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+#define HFBTHO_FIELD_OUTPUT_ARGUMENTS \
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp, \
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp, \
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp, \
+        double* d_vhbn, double* d_vhbp, \
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn, \
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+#define HFBTHO_FIELD_OUTPUT_VALUES \
+        d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, \
+        d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, \
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+
+    int gpu_launch_field_skyrme_checked(
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS, HFBTHO_FIELD_OUTPUT_ARGUMENTS
+    ) {
+        return gpu_launch_field_skyrme_internal_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, nullptr, nullptr, 0.0, 0, 0,
+            HFBTHO_FIELD_OUTPUT_VALUES);
     }
 
     void gpu_launch_field_skyrme(
-        int nghl,
-        double* d_scalars,
-        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
-        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
-        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
-        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp,
-        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
-        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS, HFBTHO_FIELD_OUTPUT_ARGUMENTS
     ) {
-        gpu_launch_field_skyrme_internal(
-            nghl, d_scalars,
-            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            nullptr, nullptr, 0.0, 0, 0,
-            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
-        );
+        (void)gpu_launch_field_skyrme_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, HFBTHO_FIELD_OUTPUT_VALUES);
+    }
+
+    int gpu_launch_field_skyrme_d1s_no_pair_compact_checked(
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS, HFBTHO_FIELD_OUTPUT_ARGUMENTS
+    ) {
+        return gpu_launch_field_skyrme_internal_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, nullptr, nullptr, 0.0, 0, 1,
+            HFBTHO_FIELD_OUTPUT_VALUES);
     }
 
     void gpu_launch_field_skyrme_d1s_no_pair_compact(
-        int nghl,
-        double* d_scalars,
-        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
-        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
-        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
-        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp,
-        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
-        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS, HFBTHO_FIELD_OUTPUT_ARGUMENTS
     ) {
-        gpu_launch_field_skyrme_internal(
-            nghl, d_scalars,
-            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            nullptr, nullptr, 0.0, 0, 1,
-            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
-        );
+        (void)gpu_launch_field_skyrme_d1s_no_pair_compact_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, HFBTHO_FIELD_OUTPUT_VALUES);
     }
 
-    void gpu_launch_field_skyrme_with_coulomb(
-        int nghl,
-        double* d_scalars,
-        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    int gpu_launch_field_skyrme_with_coulomb_checked(
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
         const double* h_cou, const double* h_vdhartree, double coex, int icou,
-        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
-        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
-        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp,
-        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
-        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
     ) {
+        if (nghl <= 0 || h_cou == nullptr || h_vdhartree == nullptr) return 0;
+
         double* d_cou = nullptr;
         double* d_vdhartree = nullptr;
-        cudaMalloc(&d_cou, (size_t)nghl * sizeof(double));
-        cudaMalloc(&d_vdhartree, (size_t)2 * nghl * sizeof(double));
+        if (gpu_transaction_fault_should_fail("field.allocation") ||
+            cudaMalloc(&d_cou, (size_t)nghl * sizeof(double)) != cudaSuccess) return 0;
+        if (gpu_transaction_fault_should_fail("field.allocation") ||
+            cudaMalloc(&d_vdhartree, (size_t)2 * nghl * sizeof(double)) != cudaSuccess) {
+            cudaFree(d_cou);
+            return 0;
+        }
 
         double copy_start = gpu_field_audit_seconds_now_c();
-        cudaMemcpy(d_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
+        if (gpu_transaction_fault_should_fail("field.h2d") ||
+            cudaMemcpy(d_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice) != cudaSuccess) {
+            cudaFree(d_cou);
+            cudaFree(d_vdhartree);
+            return 0;
+        }
         gpu_field_transfer_audit_print_c("H2D", "field.coulomb.cou",
                                          (size_t)nghl * sizeof(double),
                                          gpu_field_audit_seconds_now_c() - copy_start);
         copy_start = gpu_field_audit_seconds_now_c();
-        cudaMemcpy(d_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
+        if (gpu_transaction_fault_should_fail("field.h2d") ||
+            cudaMemcpy(d_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double),
+                       cudaMemcpyHostToDevice) != cudaSuccess) {
+            cudaFree(d_cou);
+            cudaFree(d_vdhartree);
+            return 0;
+        }
         gpu_field_transfer_audit_print_c("H2D", "field.coulomb.vdhartree",
                                          (size_t)2 * nghl * sizeof(double),
                                          gpu_field_audit_seconds_now_c() - copy_start);
 
-        gpu_launch_field_skyrme_internal(
-            nghl, d_scalars,
-            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            d_cou, d_vdhartree, coex, icou, 0,
-            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
-        );
+        int launch_status = gpu_launch_field_skyrme_internal_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, d_cou, d_vdhartree, coex, icou, 0,
+            HFBTHO_FIELD_OUTPUT_VALUES);
+        if (launch_status != 0 &&
+            (gpu_transaction_fault_should_fail("field.async_sync") ||
+             cudaStreamSynchronize(0) != cudaSuccess)) launch_status = 0;
 
-        cudaFree(d_cou);
-        cudaFree(d_vdhartree);
+        cudaError_t free_cou_status = cudaFree(d_cou);
+        cudaError_t free_hartree_status = cudaFree(d_vdhartree);
+        if (free_cou_status != cudaSuccess || free_hartree_status != cudaSuccess) launch_status = 0;
+        return launch_status;
+    }
+
+    void gpu_launch_field_skyrme_with_coulomb(
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
+        const double* h_cou, const double* h_vdhartree, double coex, int icou,
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
+    ) {
+        (void)gpu_launch_field_skyrme_with_coulomb_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, h_cou, h_vdhartree, coex, icou,
+            HFBTHO_FIELD_OUTPUT_VALUES);
+    }
+
+    int gpu_launch_field_skyrme_with_coulomb_cached_checked(
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
+        const double* h_cou, const double* h_vdhartree, double coex, int icou, int epoch,
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
+    ) {
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch) &&
+            !gpu_coulomb_cache_sync_field_checked(nghl, h_cou, h_vdhartree, epoch)) return 0;
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) return 0;
+
+        return gpu_launch_field_skyrme_internal_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES,
+            gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(), coex, icou, 0,
+            HFBTHO_FIELD_OUTPUT_VALUES);
     }
 
     void gpu_launch_field_skyrme_with_coulomb_cached(
-        int nghl,
-        double* d_scalars,
-        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
         const double* h_cou, const double* h_vdhartree, double coex, int icou, int epoch,
-        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
-        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
-        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp,
-        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
-        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
     ) {
-        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
-            gpu_coulomb_cache_sync_field(nghl, h_cou, h_vdhartree, epoch);
-        }
+        (void)gpu_launch_field_skyrme_with_coulomb_cached_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, h_cou, h_vdhartree, coex, icou, epoch,
+            HFBTHO_FIELD_OUTPUT_VALUES);
+    }
 
-        gpu_launch_field_skyrme_internal(
-            nghl, d_scalars,
-            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(), coex, icou, 0,
-            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
-        );
+    int gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree_checked(
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
+        const double* h_cou, double coex, int icou, int epoch,
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
+    ) {
+        if (!gpu_coulomb_cache_cou_is_valid(nghl, epoch) &&
+            !gpu_coulomb_cache_sync_field_cou_only_checked(nghl, h_cou, epoch)) return 0;
+        if (!gpu_coulomb_cache_cou_is_valid(nghl, epoch)) return 0;
+
+        return gpu_launch_field_skyrme_internal_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES,
+            gpu_coulomb_cache_device_cou(), nullptr, coex, icou, 0,
+            HFBTHO_FIELD_OUTPUT_VALUES);
     }
 
     void gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(
-        int nghl,
-        double* d_scalars,
-        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
         const double* h_cou, double coex, int icou, int epoch,
-        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
-        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
-        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp,
-        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
-        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
     ) {
-        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
-            gpu_coulomb_cache_sync_field_cou_only(nghl, h_cou, epoch);
+        (void)gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, h_cou, coex, icou, epoch,
+            HFBTHO_FIELD_OUTPUT_VALUES);
+    }
+
+    int gpu_launch_field_skyrme_with_device_coulomb_zero_hartree_checked(
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
+        double coex, int icou, int epoch,
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
+    ) {
+        if (!gpu_coulomb_cache_cou_is_valid(nghl, epoch)) {
+            printf("[GPU_FATAL] device Coulomb cache is not valid for field epoch %d\n", epoch);
+            fflush(stdout);
+            return 0;
         }
 
-        gpu_launch_field_skyrme_internal(
-            nghl, d_scalars,
-            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        return gpu_launch_field_skyrme_internal_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES,
             gpu_coulomb_cache_device_cou(), nullptr, coex, icou, 0,
-            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
-        );
+            HFBTHO_FIELD_OUTPUT_VALUES);
     }
 
     void gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(
-        int nghl,
-        double* d_scalars,
-        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        int nghl, HFBTHO_FIELD_INPUT_ARGUMENTS,
         double coex, int icou, int epoch,
-        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
-        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
-        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp,
-        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
-        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+        HFBTHO_FIELD_OUTPUT_ARGUMENTS
     ) {
-        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
-            printf("[GPU_FATAL] device Coulomb cache is not valid for field epoch %d\n", epoch);
-            fflush(stdout);
-            return;
-        }
-
-        gpu_launch_field_skyrme_internal(
-            nghl, d_scalars,
-            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            gpu_coulomb_cache_device_cou(), nullptr, coex, icou, 0,
-            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
-        );
+        (void)gpu_launch_field_skyrme_with_device_coulomb_zero_hartree_checked(
+            nghl, HFBTHO_FIELD_INPUT_VALUES, coex, icou, epoch,
+            HFBTHO_FIELD_OUTPUT_VALUES);
     }
+
+#undef HFBTHO_FIELD_INPUT_ARGUMENTS
+#undef HFBTHO_FIELD_INPUT_VALUES
+#undef HFBTHO_FIELD_OUTPUT_ARGUMENTS
+#undef HFBTHO_FIELD_OUTPUT_VALUES
 }

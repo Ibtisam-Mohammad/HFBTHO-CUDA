@@ -11,10 +11,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import gogny_truth_set
+
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CPU_EXE = ROOT / "code" / "src" / "hfbtho_cpu"
 DEFAULT_GPU_EXE = ROOT / "code" / "src" / "hfbtho_gpu"
 REFERENCE_ROOT = ROOT / "data" / "outputs" / "reference_extracted" / "run_000009"
+DEFAULT_NAMELIST = REFERENCE_ROOT / "hfbtho_NAMELIST.dat"
+Q40_BOUNDARY_NAMELIST = ROOT / "data" / "hfbtho_NAMELIST_Dy152_N14_gogny_q40.dat"
 COMPARE = ROOT / "tools" / "compare_thoout_observables.py"
 ERROR_RE = re.compile(
     r"CUDA Error|GPU_ERROR|illegal memory|STOP:|failed to compute eigenvalues|did not converge",
@@ -111,10 +116,52 @@ HFB1013_ENV_KEY = "HFBTHO_HFB1013_CONSTRAINED_CENTRAL_FIELD_CORRECTION_SHADOW"
 HFB1014_ENV_KEY = "HFBTHO_HFB1014_CONSTRAINED_LOCAL_FIELD_OWNER_REPAIR"
 HFB1015_ENV_KEY = "HFBTHO_HFB1015_CONSTRAINED_QUADRUPOLE_CORRECTION_DEVICE"
 HFB1016_ENV_KEY = "HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR"
+HFB1025_ENV_KEY = "HFBTHO_HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT"
+HFB1026_ENV_KEY = "HFBTHO_HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU"
+HFB1026_MARKER = "HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU"
+HFB1026_FULL_DENSITY_AUDIT_LABEL = "densit.full_bulk_with_norm_sums"
+HFB1026_QP_AUDIT_LABELS = (
+    "hfbdiag.RVqp",
+    "hfbdiag.RUqp",
+)
+HFB1026_FORBIDDEN_DENSIT_FALLBACK_LABELS = (
+    "densit_fallback.RVqp",
+    "densit_fallback.RUqp",
+)
+HFB1025_RECOVERY_AUDIT_LABELS = (
+    "hfb996.host_recovery.RVqpN",
+    "hfb996.host_recovery.RUqpN",
+    "hfb996.host_recovery.RVqpP",
+    "hfb996.host_recovery.RUqpP",
+    "hfb1001.lagrange_recovery.REqpN",
+    "hfb1001.lagrange_recovery.REqpP",
+)
+HFB1025_POST_RECOVERY_MIRROR_LABELS = (
+    "hfb992.constrained_qp_bridge.RVqp",
+    "hfb992.constrained_qp_bridge.RUqp",
+    "hfb992.constrained_qp_bridge.REqp",
+)
+CHECKER_BASE_ENV = {
+    "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+    "HFBTHO_HFB314_TIMING_PROFILE": "1",
+}
+CONSTRAINED_OPTIN_MARKER_RE = re.compile(
+    r"\[(?P<marker>HFB(?:99[2-9]|100[0-9]|101[0-6]|102[5-6])_CONSTRAINED[A-Z0-9_]*)\]"
+)
+CONSTRAINED_OPTOUT_FORBIDDEN_PROFILE_MARKERS = (
+    "[GPU_PROFILE] hfb314_gogny_kernel_enqueue_wall",
+    "[GPU_PROFILE] hfb314_gogny_pack_enqueue_wall",
+)
+Q40_ALLOWED_INACTIVE_GATE_MARKERS = (
+    "HFB992_CONSTRAINED_HFBDIAG_GATE",
+    "HFB992_CONSTRAINED_HFBDIAG_SYNC_GATE",
+)
+Q40_GATE_ACTIVE_RE = re.compile(r"\bactive\s*=\s*(?P<active>[TF])\b", re.IGNORECASE)
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cpu-exe", type=Path, default=DEFAULT_CPU_EXE, help=f"CPU oracle executable. Default: {DEFAULT_CPU_EXE}")
     parser.add_argument("--gpu-exe", type=Path, default=DEFAULT_GPU_EXE, help=f"GPU executable. Default: {DEFAULT_GPU_EXE}")
     parser.add_argument(
         "--output-root",
@@ -124,71 +171,101 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--timeout-sec", type=int, default=180, help="Per-run timeout in seconds.")
     parser.add_argument("--tolerance", type=float, default=5.0e-6, help="Observable comparison tolerance.")
+    parser.add_argument(
+        "--allow-near-threshold-tail-rows",
+        action="store_true",
+        help=(
+            "Accept only the truth-set classifier's narrowly bounded near-threshold "
+            "convergence-tail status. Exact normalized CPU/GPU rows remain the default."
+        ),
+    )
     parser.add_argument("--keep-existing", action="store_true", help="Do not delete the output root before running.")
     parser.add_argument(
         "--no-optout",
         action="store_true",
         help="Only run the source-default GPU-field case; skip HFBTHO_GOGNY_GPU_CONSTRAINED=0.",
     )
-    parser.add_argument(
+    stack_group = parser.add_mutually_exclusive_group()
+    stack_group.add_argument(
         "--accepted-hfb1002-stack",
         action="store_true",
         help="Run the accepted default-off HFB992-HFB1002 constrained stack and validate its audit markers.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb995-constrained-densit-gpu-bridge-stack",
         action="store_true",
         help="Run the HFB995 constrained densit QP-consumer stack and validate that GPU densit still keeps the RV/RU mirror.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb996-constrained-qp-mirror-skip-stack",
         action="store_true",
         help="Run the HFB995+HFB996 constrained stack and validate that the RV/RU mirror is skipped.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1005-constrained-local-density-mirror-stack",
         action="store_true",
         help="Run the HFB1005 constrained compact local-density mirror stack and validate its audit markers.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1006-constrained-density-kinetic-packet-stack",
         action="store_true",
         help="Run the HFB1006 constrained density+kinetic packet stack and validate its audit markers.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1007-constrained-finite-range-jx-packet-stack",
         action="store_true",
         help="Run the HFB1007 constrained finite-range+Jx packet stack and validate its audit markers.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1009-constrained-initial-rkak-bootstrap-stack",
         action="store_true",
         help="Run the HFB1009 constrained initial rk/ak bootstrap stack and validate its audit markers.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1012-constrained-local-field-shadow-stack",
         action="store_true",
         help="Run the HFB1012 pure constrained local-field shadow on the HFB1009 stack.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1013-constrained-central-field-correction-shadow-stack",
         action="store_true",
         help="Run the HFB1013 constrained central-field correction shadow on the HFB1012 stack.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1014-constrained-local-field-owner-repair-stack",
         action="store_true",
         help="Run the HFB1014 repaired constrained local-field owner on the HFB1009 stack.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1015-constrained-quadrupole-correction-device-stack",
         action="store_true",
         help="Run the HFB1015 device-generated constrained quadrupole correction on the HFB1014 stack.",
     )
-    parser.add_argument(
+    stack_group.add_argument(
         "--hfb1016-constrained-finite-range-jx-csr-stack",
         action="store_true",
         help="Run the HFB1016 CSR finite-range/Jx reduction on the HFB1015 stack.",
+    )
+    stack_group.add_argument(
+        "--hfb1025-constrained-densit-recovery-inject-stack",
+        action="store_true",
+        help="Inject one guarded soft GPU-density failure on HFB1002 and validate RV/RU plus RE host recovery.",
+    )
+    stack_group.add_argument(
+        "--q40-lambda-boundary",
+        action="store_true",
+        help=(
+            "Run the Dy152 single-lambda=4 fail-closed boundary: fresh CPU, "
+            "source-default GPU, and forced full HFB1016 GPU stack."
+        ),
+    )
+    stack_group.add_argument(
+        "--hfb1026-constrained-cpu-hfbdiag-densit-gpu",
+        action="store_true",
+        help=(
+            "Run the default-off Dy152 Q20 slice with CPU hfbdiag/getLagrange, "
+            "same-iteration host-QP publication, and full-mirror GPU density."
+        ),
     )
     return parser.parse_args()
 
@@ -270,6 +347,54 @@ def hfb1016_constrained_finite_range_jx_csr_env() -> dict[str, str]:
     return env
 
 
+def q40_forced_hfb1016_env() -> dict[str, str]:
+    """Request every accepted constrained owner while preserving the lambda gate."""
+
+    env = hfb1016_constrained_finite_range_jx_csr_env()
+    env["HFBTHO_GOGNY_GPU_CONSTRAINED"] = "1"
+    return env
+
+
+def hfb1025_constrained_densit_recovery_inject_env() -> dict[str, str]:
+    env = accepted_hfb1002_env()
+    env[HFB1025_ENV_KEY] = "1"
+    return env
+
+
+def hfb1026_source_default_control_env() -> dict[str, str]:
+    """Enable only transfer accounting on the source-default GPU control."""
+
+    return {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+
+
+def hfb1026_constrained_cpu_hfbdiag_densit_gpu_env() -> dict[str, str]:
+    """Request HFB1026 without enabling any HFB992-HFB1025 owner."""
+
+    env = hfb1026_source_default_control_env()
+    env[HFB1026_ENV_KEY] = "1"
+    return env
+
+
+def constrained_optout_env() -> dict[str, str]:
+    """Return a clean source-default constrained-field opt-out control."""
+
+    return {"HFBTHO_GOGNY_GPU_CONSTRAINED": "0"}
+
+
+def checker_environment(env_delta: dict[str, str]) -> dict[str, str]:
+    """Build a deterministic process environment for one checker run.
+
+    Ambient HFBTHO switches are deliberately excluded.  Otherwise a shell
+    export can silently turn a supposedly default or fallback control into a
+    different experimental ownership stack.
+    """
+
+    env = {key: value for key, value in os.environ.items() if not key.startswith("HFBTHO_")}
+    env.update(CHECKER_BASE_ENV)
+    env.update(env_delta)
+    return env
+
+
 def final_energy(path: Path) -> str:
     energy = ""
     if not path.exists():
@@ -321,6 +446,14 @@ def count_in_solver_log(run_dir: Path, pattern: str) -> int:
     return solver_log_text(run_dir).count(pattern)
 
 
+def constrained_optin_markers(run_dir: Path) -> list[str]:
+    text = solver_log_text(run_dir)
+    markers = {match.group("marker") for match in CONSTRAINED_OPTIN_MARKER_RE.finditer(text)}
+    if "device_constrained_local_field" in text:
+        markers.add("device_constrained_local_field")
+    return sorted(markers)
+
+
 def count_audit_label(path: Path, label: str) -> int:
     if not path.exists():
         return 0
@@ -330,6 +463,37 @@ def count_audit_label(path: Path, label: str) -> int:
         if len(parts) >= 4 and parts[0] == "[GPU_AUDIT]" and parts[2] == label:
             count += 1
     return count
+
+
+def audit_transfer_totals(path: Path, direction: str, label: str) -> tuple[int, int]:
+    """Return an exact audit-record count and byte sum for one transfer label."""
+
+    if not path.exists():
+        return 0, 0
+    expected_direction = direction.upper()
+    count = 0
+    byte_total = 0
+    for line in path.read_text(errors="replace").splitlines():
+        parts = line.split()
+        if (
+            len(parts) >= 3
+            and parts[0] == "[GPU_AUDIT]"
+            and parts[1].upper() == expected_direction
+            and parts[2] == label
+        ):
+            if len(parts) < 5 or parts[4] != "bytes":
+                raise RuntimeError(f"{path.parent.name}: malformed GPU audit record for {label}: {line}")
+            try:
+                transfer_bytes = int(parts[3])
+            except ValueError as exc:
+                raise RuntimeError(
+                    f"{path.parent.name}: non-integral GPU audit byte count for {label}: {line}"
+                ) from exc
+            if transfer_bytes < 0:
+                raise RuntimeError(f"{path.parent.name}: negative GPU audit byte count for {label}: {line}")
+            count += 1
+            byte_total += transfer_bytes
+    return count, byte_total
 
 
 def validate_hfb995_common_audit(run_dir: Path) -> int:
@@ -713,30 +877,530 @@ def validate_hfb1016_audit(run_dir: Path) -> None:
     )
 
 
-def run_case(label: str, exe: Path, output_root: Path, env_delta: dict[str, str], timeout_sec: int) -> Path:
-    run_dir = output_root / label
+def validate_hfb1025_recovery_injection(run_dir: Path) -> None:
+    run_log = run_dir / "run.log"
+    if not run_log.exists():
+        raise RuntimeError(f"{run_dir.name}: missing run.log for HFB1025 recovery validation")
+
+    lines = file_text_without_checker_env(run_log).splitlines()
+
+    def positions(token: str) -> list[int]:
+        return [index for index, line in enumerate(lines) if token in line]
+
+    def unique_position(token: str, description: str) -> int:
+        found = positions(token)
+        if len(found) != 1:
+            raise RuntimeError(
+                f"{run_dir.name}: expected exactly one {description}; found {len(found)}"
+            )
+        return found[0]
+
+    inject_pos = unique_position(
+        "[HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT]", "HFB1025 injection marker"
+    )
+    injection_line = lines[inject_pos]
+    for field in (
+        "stage=post_density_epoch_invalidation",
+        "rvru_n=T",
+        "rvru_p=T",
+        "re_n=T",
+        "re_p=T",
+    ):
+        if field not in injection_line:
+            raise RuntimeError(f"{run_dir.name}: HFB1025 marker missing contract field {field}")
+
+    for marker in (
+        "HFB996_CONSTRAINED_QP_MIRROR_SKIP",
+        "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP",
+    ):
+        for species in (1, 2):
+            matching = [
+                index
+                for index, line in enumerate(lines)
+                if marker in line and f"it={species}" in line
+            ]
+            if not matching or min(matching) >= inject_pos:
+                raise RuntimeError(
+                    f"{run_dir.name}: missing pre-injection {marker} evidence for it={species}"
+                )
+
+    fallback_pos = unique_position("[GPU_DENSIT_FALLBACK]", "GPU density fallback marker")
+    rvru_recovery_pos = unique_position(
+        "[HFB996_CONSTRAINED_QP_MIRROR_RECOVERY] consumer=cpu_densit_fallback",
+        "HFB996 CPU-densit recovery marker",
+    )
+    eval_recovery_pos = unique_position(
+        "[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_RECOVERY] consumer=cpu_getLagrange",
+        "HFB1001 CPU-Lagrange recovery marker",
+    )
+    if not inject_pos < fallback_pos < rvru_recovery_pos < eval_recovery_pos:
+        raise RuntimeError(f"{run_dir.name}: HFB1025 recovery markers are out of order")
+
+    recovery_positions: dict[str, int] = {}
+    for label in HFB1025_RECOVERY_AUDIT_LABELS:
+        audit_pos = unique_position(
+            f"[GPU_AUDIT] D2H {label} ", f"recovery audit label {label}"
+        )
+        recovery_positions[label] = audit_pos
+    if any(
+        not fallback_pos < recovery_positions[label] < rvru_recovery_pos
+        for label in HFB1025_RECOVERY_AUDIT_LABELS[:4]
+    ):
+        raise RuntimeError(f"{run_dir.name}: RV/RU recovery audit occurred outside CPU-densit recovery")
+    if any(
+        not rvru_recovery_pos < recovery_positions[label] < eval_recovery_pos
+        for label in HFB1025_RECOVERY_AUDIT_LABELS[4:]
+    ):
+        raise RuntimeError(f"{run_dir.name}: RE recovery audit occurred outside CPU-Lagrange recovery")
+
+    for label in HFB1025_POST_RECOVERY_MIRROR_LABELS:
+        later = positions(f"[GPU_AUDIT] D2H {label} ")
+        if not any(index > eval_recovery_pos for index in later):
+            raise RuntimeError(
+                f"{run_dir.name}: no ordinary post-recovery HFB992 mirror publication for {label}"
+            )
+
+    pre_injection_residency = [
+        line
+        for index, line in enumerate(lines)
+        if index < inject_pos and line.startswith("[GOGNY_RESIDENCY]") and "gamdel_iter=" in line
+    ]
+    post_injection_residency = [
+        line
+        for index, line in enumerate(lines)
+        if index > eval_recovery_pos and line.startswith("[GOGNY_RESIDENCY]") and "gamdel_iter=" in line
+    ]
+    post_injection_state = [
+        line
+        for index, line in enumerate(lines)
+        if index > eval_recovery_pos
+        and line.startswith("[GOGNY_RESIDENCY]")
+        and "gamdel_iter=" not in line
+        and re.search(r"\biter=\d+", line)
+    ]
+    if not any("field_path=device" in line and "broyden=gpu" in line for line in pre_injection_residency):
+        raise RuntimeError(f"{run_dir.name}: HFB1025 had no pre-injection device ownership evidence")
+    if not any("field_path=device" in line and "broyden=gpu" in line for line in post_injection_residency):
+        raise RuntimeError(
+            f"{run_dir.name}: HFB1025 did not preserve the independent device field/Broyden owner"
+        )
+    if any("field_path=host" in line for line in post_injection_residency):
+        raise RuntimeError(f"{run_dir.name}: HFB1025 unexpectedly disabled the device field owner")
+    if not post_injection_state or any("density=host" not in line for line in post_injection_state):
+        raise RuntimeError(
+            f"{run_dir.name}: HFB1025 did not latch density ownership to the CPU after recovery"
+        )
+    for marker in (
+        "HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE",
+        "HFB996_CONSTRAINED_QP_MIRROR_SKIP",
+        "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP",
+    ):
+        if any(index > inject_pos and marker in line for index, line in enumerate(lines)):
+            raise RuntimeError(
+                f"{run_dir.name}: HFB1025 re-entered disabled post-recovery owner {marker}"
+            )
+
+    forbidden = (
+        "HFB996_CONSTRAINED_QP_MIRROR_RECOVERY_FAILED",
+        "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_RECOVERY_GUARD",
+        "HFB1001_CONSTRAINED_QP_EVAL_MIRROR_RECOVERY_FAILED",
+        "[GPU_ERROR]",
+        "CUDA Error",
+        "Error Stop",
+        "STOP:",
+    )
+    text = "\n".join(lines)
+    for marker in forbidden:
+        if marker in text:
+            raise RuntimeError(f"{run_dir.name}: forbidden HFB1025 failure marker present: {marker}")
+    if "HFBTHO_SOLVER ended without errors" not in combined_log(run_dir):
+        raise RuntimeError(f"{run_dir.name}: HFB1025 recovery run did not complete cleanly")
+
+    print(
+        f"{run_dir.name}: HFB1025 recovery injection ok "
+        f"recovery_audits={len(HFB1025_RECOVERY_AUDIT_LABELS)}"
+    )
+
+
+def validate_hfb1026_audit(candidate_run: Path, source_default_control: Path) -> None:
+    """Validate the narrow CPU-hfbdiag/GPU-densit ownership and transfer contract."""
+
+    candidate_log = candidate_run / "run.log"
+    control_log = source_default_control / "run.log"
+    if not candidate_log.exists():
+        raise RuntimeError(f"{candidate_run.name}: missing run.log for HFB1026 validation")
+    if not control_log.exists():
+        raise RuntimeError(
+            f"{source_default_control.name}: missing source-default run.log for HFB1026 transfer control"
+        )
+
+    candidate_text = file_text_without_checker_env(candidate_log)
+    candidate_lines = candidate_text.splitlines()
+    marker_lines = [line for line in candidate_lines if f"[{HFB1026_MARKER}]" in line]
+    if not marker_lines:
+        raise RuntimeError(f"{candidate_run.name}: missing positive HFB1026 ownership marker")
+
+    marker_iterations: list[int] = []
+    for line in marker_lines:
+        parsed_fields: dict[str, int] = {}
+        for field in ("iter", "epoch", "mirror_mode"):
+            values = re.findall(rf"\b{field}\s*=\s*(\d+)\b", line)
+            if len(values) != 1:
+                raise RuntimeError(
+                    f"{candidate_run.name}: HFB1026 marker has invalid {field} field: {line}"
+                )
+            parsed_fields[field] = int(values[0])
+        if parsed_fields["iter"] != parsed_fields["epoch"]:
+            raise RuntimeError(
+                f"{candidate_run.name}: HFB1026 marker iter/epoch mismatch: {line}"
+            )
+        if parsed_fields["iter"] < 2:
+            raise RuntimeError(
+                f"{candidate_run.name}: HFB1026 activated before iteration 2: {line}"
+            )
+        if parsed_fields["mirror_mode"] != 1:
+            raise RuntimeError(
+                f"{candidate_run.name}: HFB1026 did not request the full density mirror: {line}"
+            )
+        marker_iterations.append(parsed_fields["iter"])
+
+    if "GPU_DENSIT_FALLBACK" in solver_log_text(candidate_run):
+        raise RuntimeError(f"{candidate_run.name}: GPU density fallback occurred under HFB1026")
+    error_match = ERROR_RE.search(solver_log_text(candidate_run))
+    if error_match:
+        raise RuntimeError(
+            f"{candidate_run.name}: HFB1026 log contains failure marker {error_match.group(0)!r}"
+        )
+
+    observed_markers = set(constrained_optin_markers(candidate_run))
+    allowed_markers = {HFB1026_MARKER, *Q40_ALLOWED_INACTIVE_GATE_MARKERS}
+    leaked_markers = sorted(observed_markers - allowed_markers)
+    if leaked_markers:
+        raise RuntimeError(
+            f"{candidate_run.name}: HFB1026 activated old constrained-stack/recovery marker(s): "
+            f"{', '.join(leaked_markers)}"
+        )
+    solver_lines = solver_log_text(candidate_run).splitlines()
+    for gate_marker in Q40_ALLOWED_INACTIVE_GATE_MARKERS:
+        for line in solver_lines:
+            if f"[{gate_marker}]" not in line:
+                continue
+            active_values = Q40_GATE_ACTIVE_RE.findall(line)
+            if not active_values or any(value.upper() != "F" for value in active_values):
+                raise RuntimeError(
+                    f"{candidate_run.name}: HFB1026 observed positive or malformed old gate marker: {line}"
+                )
+
+    forbidden_audit_prefixes = (
+        "hfb992.",
+        "hfb994.",
+        "hfb996.",
+        "hfb1000.",
+        "hfb1001.",
+        "hfb1002.",
+    )
+    for line in candidate_lines:
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == "[GPU_AUDIT]" and parts[2].startswith(forbidden_audit_prefixes):
+            raise RuntimeError(
+                f"{candidate_run.name}: HFB1026 emitted old constrained-stack/recovery audit: {parts[2]}"
+            )
+
+    density_count, density_bytes = audit_transfer_totals(
+        candidate_log, "D2H", HFB1026_FULL_DENSITY_AUDIT_LABEL
+    )
+    if density_count != len(marker_lines):
+        raise RuntimeError(
+            f"{candidate_run.name}: HFB1026 full-density mirror count {density_count} "
+            f"does not equal marker count {len(marker_lines)}"
+        )
+    if density_bytes <= 0:
+        raise RuntimeError(f"{candidate_run.name}: HFB1026 full-density mirror moved no bytes")
+
+    for label in HFB1026_FORBIDDEN_DENSIT_FALLBACK_LABELS:
+        if count_audit_label(candidate_log, label) > 0:
+            raise RuntimeError(
+                f"{candidate_run.name}: HFB1026 redundantly uploaded QP data through {label}"
+            )
+
+    qp_totals: dict[str, tuple[int, int]] = {}
+    for label in HFB1026_QP_AUDIT_LABELS:
+        control_total = audit_transfer_totals(control_log, "H2D", label)
+        candidate_total = audit_transfer_totals(candidate_log, "H2D", label)
+        if control_total[0] <= 0 or control_total[1] <= 0:
+            raise RuntimeError(
+                f"{source_default_control.name}: source-default control has no audited {label} publication"
+            )
+        if candidate_total != control_total:
+            raise RuntimeError(
+                f"{candidate_run.name}: HFB1026 changed {label} H2D count/bytes "
+                f"control={control_total} candidate={candidate_total}"
+            )
+        qp_totals[label] = candidate_total
+
+    print(
+        f"{candidate_run.name}: HFB1026 audit ok markers={len(marker_lines)} "
+        f"iterations={min(marker_iterations)}..{max(marker_iterations)} "
+        f"full_density_d2h=({density_count}, {density_bytes}) hfbdiag_h2d={qp_totals}"
+    )
+
+
+def gogny_residency_lines(run_dir: Path) -> list[str]:
+    return [
+        line
+        for line in solver_log_text(run_dir).splitlines()
+        if line.startswith("[GOGNY_RESIDENCY]") and "gamdel_iter=" in line
+    ]
+
+
+def gogny_boundary_lines(run_dir: Path) -> list[str]:
+    return [
+        line
+        for line in solver_log_text(run_dir).splitlines()
+        if line.startswith("[GOGNY_BOUNDARY]") and "gamdel_iter=" in line
+    ]
+
+
+def validate_source_default_constrained_gpu_field(
+    run_dir: Path,
+    *,
+    allow_optin_stack: bool = False,
+) -> None:
+    residency = gogny_residency_lines(run_dir)
+    steady_residency = [
+        line
+        for line in residency
+        if re.search(r"\bgamdel_iter=0(?:\s|$)", line) is None
+    ]
+    device_field_rows = [line for line in steady_residency if "field_path=device" in line]
+    device_broyden_rows = [line for line in steady_residency if "broyden=gpu" in line]
+    host_field_rows = [line for line in steady_residency if "field_path=host" in line]
+    boundary = gogny_boundary_lines(run_dir)
+    steady_boundary = [
+        line
+        for line in boundary
+        if re.search(r"\bgamdel_iter=0(?:\s|$)", line) is None
+    ]
+    if not device_field_rows:
+        raise RuntimeError(
+            f"{run_dir.name}: constrained source-default run never reported field_path=device"
+        )
+    if host_field_rows:
+        raise RuntimeError(
+            f"{run_dir.name}: constrained source-default returned to field_path=host "
+            f"after initialization count={len(host_field_rows)}"
+        )
+    if not device_broyden_rows:
+        raise RuntimeError(
+            f"{run_dir.name}: constrained source-default run never reported broyden=gpu"
+        )
+    if not steady_boundary:
+        raise RuntimeError(f"{run_dir.name}: constrained source-default emitted no steady boundary evidence")
+    if any("fields_device=T" not in line for line in steady_boundary):
+        raise RuntimeError(
+            f"{run_dir.name}: constrained source-default boundary lost fields_device=T"
+        )
+    if not allow_optin_stack:
+        leaked = constrained_optin_markers(run_dir)
+        if leaked:
+            raise RuntimeError(
+                f"{run_dir.name}: source-default run leaked default-off constrained-stack markers: "
+                f"{', '.join(leaked)}"
+            )
+    print(
+        f"{run_dir.name}: constrained source-default ownership ok "
+        f"device_field_rows={len(device_field_rows)} device_broyden_rows={len(device_broyden_rows)}"
+    )
+
+
+def validate_constrained_optout_fallback(run_dir: Path) -> None:
+    residency = gogny_residency_lines(run_dir)
+    boundary = gogny_boundary_lines(run_dir)
+    if not residency:
+        raise RuntimeError(f"{run_dir.name}: constrained opt-out emitted no residency evidence")
+    if any("field_path=device" in line for line in residency):
+        raise RuntimeError(f"{run_dir.name}: constrained opt-out still reported field_path=device")
+    if any("broyden=gpu" in line for line in residency):
+        raise RuntimeError(f"{run_dir.name}: constrained opt-out still reported broyden=gpu")
+    if not any("field_path=host" in line for line in residency):
+        raise RuntimeError(f"{run_dir.name}: constrained opt-out never reported field_path=host")
+    if not boundary:
+        raise RuntimeError(f"{run_dir.name}: constrained opt-out emitted no boundary evidence")
+    if any("fields_device=F" not in line for line in boundary):
+        raise RuntimeError(f"{run_dir.name}: constrained opt-out boundary reported device fields")
+    leaked_profiles = [
+        marker
+        for marker in CONSTRAINED_OPTOUT_FORBIDDEN_PROFILE_MARKERS
+        if count_in_solver_log(run_dir, marker) > 0
+    ]
+    if leaked_profiles:
+        raise RuntimeError(
+            f"{run_dir.name}: constrained opt-out still launched profiled Gogny GPU work: "
+            f"{', '.join(leaked_profiles)}"
+        )
+
+    leaked = constrained_optin_markers(run_dir)
+    if leaked:
+        raise RuntimeError(
+            f"{run_dir.name}: constrained opt-out leaked device-stack markers: {', '.join(leaked)}"
+        )
+
+    print(
+        f"{run_dir.name}: constrained opt-out ownership ok "
+        f"host_residency_rows={sum('field_path=host' in line for line in residency)}"
+    )
+
+
+def validate_q40_lambda_boundary_fallback(
+    run_dir: Path,
+    *,
+    require_hfb992_gate_diagnostics: bool = False,
+) -> None:
+    """Require the unsupported lambda=4 constrained path to remain CPU-owned."""
+
+    residency = gogny_residency_lines(run_dir)
+    boundary = gogny_boundary_lines(run_dir)
+    if not residency:
+        raise RuntimeError(f"{run_dir.name}: Q40 boundary emitted no residency evidence")
+    if any("field_path=device" in line for line in residency):
+        raise RuntimeError(f"{run_dir.name}: Q40 boundary activated a device Gogny field")
+    if not any("field_path=host" in line for line in residency):
+        raise RuntimeError(f"{run_dir.name}: Q40 boundary never reported a host Gogny field")
+    if any("broyden=gpu" in line for line in residency):
+        raise RuntimeError(f"{run_dir.name}: Q40 boundary activated GPU Broyden")
+    if not any("broyden=cpu" in line for line in residency):
+        raise RuntimeError(f"{run_dir.name}: Q40 boundary never reported CPU Broyden")
+    if not boundary:
+        raise RuntimeError(f"{run_dir.name}: Q40 boundary emitted no ownership boundary evidence")
+    if any("fields_device=F" not in line for line in boundary):
+        raise RuntimeError(f"{run_dir.name}: Q40 boundary reported device-authoritative fields")
+
+    leaked_profiles = [
+        marker
+        for marker in CONSTRAINED_OPTOUT_FORBIDDEN_PROFILE_MARKERS
+        if count_in_solver_log(run_dir, marker) > 0
+    ]
+    if leaked_profiles:
+        raise RuntimeError(
+            f"{run_dir.name}: Q40 boundary launched profiled Gogny GPU work: "
+            f"{', '.join(leaked_profiles)}"
+        )
+
+    observed_markers = set(constrained_optin_markers(run_dir))
+    allowed_gates = set(Q40_ALLOWED_INACTIVE_GATE_MARKERS)
+    positive_markers = sorted(observed_markers - allowed_gates)
+    if positive_markers:
+        raise RuntimeError(
+            f"{run_dir.name}: Q40 boundary activated constrained owner marker(s): "
+            f"{', '.join(positive_markers)}"
+        )
+
+    log_lines = solver_log_text(run_dir).splitlines()
+    for marker in Q40_ALLOWED_INACTIVE_GATE_MARKERS:
+        gate_lines = [line for line in log_lines if f"[{marker}]" in line]
+        if require_hfb992_gate_diagnostics and not gate_lines:
+            raise RuntimeError(
+                f"{run_dir.name}: Q40 full-stack boundary emitted no {marker} diagnostic"
+            )
+        for line in gate_lines:
+            active_values = Q40_GATE_ACTIVE_RE.findall(line)
+            if not active_values:
+                raise RuntimeError(
+                    f"{run_dir.name}: Q40 {marker} diagnostic omitted active=F"
+                )
+            if any(active.upper() != "F" for active in active_values):
+                raise RuntimeError(
+                    f"{run_dir.name}: Q40 {marker} diagnostic reported active=T"
+                )
+
+    print(
+        f"{run_dir.name}: Q40 lambda boundary fallback ok "
+        f"host_field_rows={sum('field_path=host' in line for line in residency)} "
+        f"cpu_broyden_rows={sum('broyden=cpu' in line for line in residency)}"
+    )
+
+
+def verify_executable_pair(
+    cpu_exe: Path,
+    gpu_exe: Path,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Verify canonical manifests and the non-GPU build semantics once per suite."""
+    cpu_provenance = gogny_truth_set.inspect_executable_build_provenance(
+        cpu_exe, "cpu-gogny"
+    )
+    gpu_provenance = gogny_truth_set.inspect_executable_build_provenance(
+        gpu_exe, "gpu-audit"
+    )
+    compatible, reason = gogny_truth_set.validation_semantic_build_configs_compatible(
+        cpu_provenance, [gpu_provenance]
+    )
+    if not compatible:
+        raise RuntimeError(
+            "[HFBTHO_BUILD_PROVENANCE_REJECTED] constrained CPU/GPU executables "
+            f"are not validation peers: {reason}"
+        )
+    print(
+        "constrained CPU/GPU build provenance verified: "
+        f"cpu_sha256={cpu_provenance['manifest_binary_sha256']} "
+        f"gpu_sha256={gpu_provenance['manifest_binary_sha256']} {reason}"
+    )
+    return cpu_provenance, gpu_provenance
+
+
+def run_case(
+    label: str,
+    exe: Path,
+    output_root: Path,
+    env_delta: dict[str, str],
+    timeout_sec: int,
+    *,
+    namelist_path: Path = DEFAULT_NAMELIST,
+    expected_sha256: str = "",
+) -> Path:
+    # subprocess changes into the isolated run directory below.  Resolve the
+    # executable first so a caller-supplied repository-relative path keeps the
+    # same meaning after that directory change.
+    exe = exe.expanduser().resolve()
+    namelist_path = namelist_path.expanduser().resolve()
+    if not namelist_path.is_file():
+        raise RuntimeError(f"{label}: missing namelist: {namelist_path}")
+    run_dir = (output_root / label).expanduser().resolve()
     if run_dir.exists():
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True)
-    shutil.copy2(REFERENCE_ROOT / "hfbtho_NAMELIST.dat", run_dir / "hfbtho_NAMELIST.dat")
-
-    env = os.environ.copy()
-    env.pop("HFBTHO_GOGNY_GPU_CONSTRAINED", None)
-    env.update(
-        {
-            "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
-            "HFBTHO_HFB314_TIMING_PROFILE": "1",
-        }
+    executed_snapshot = run_dir / "hfbtho_executable.snapshot"
+    snapshot_temporary = executed_snapshot.with_name(
+        f".{executed_snapshot.name}.tmp.{os.getpid()}"
     )
-    env.update(env_delta)
+    try:
+        shutil.copy2(exe, snapshot_temporary)
+        os.replace(snapshot_temporary, executed_snapshot)
+    except OSError:
+        snapshot_temporary.unlink(missing_ok=True)
+        raise
+    executed_sha256 = gogny_truth_set.file_sha256(executed_snapshot)
+    if expected_sha256 and executed_sha256 != expected_sha256:
+        raise RuntimeError(
+            "[HFBTHO_BUILD_PROVENANCE_REJECTED] executable changed while creating "
+            f"immutable run snapshot: expected={expected_sha256} "
+            f"actual={executed_sha256}"
+        )
+    shutil.copy2(namelist_path, run_dir / "hfbtho_NAMELIST.dat")
+
+    env = checker_environment(env_delta)
 
     with (run_dir / "run.log").open("w") as stdout, (run_dir / "stderr.log").open("w") as stderr:
-        for key in sorted(env_delta):
-            stdout.write(f"[CHECKER_ENV] {key}={env_delta[key]}\n")
+        stdout.write(
+            f"[CHECKER_BUILD] source={exe} snapshot={executed_snapshot} "
+            f"sha256={executed_sha256}\n"
+        )
+        stdout.write(f"[CHECKER_INPUT] namelist={namelist_path}\n")
+        for key in sorted(key for key in env if key.startswith("HFBTHO_")):
+            stdout.write(f"[CHECKER_ENV] {key}={env[key]}\n")
         stdout.flush()
         try:
             completed = subprocess.run(
-                [str(exe)],
+                [str(executed_snapshot)],
                 cwd=run_dir,
                 env=env,
                 stdout=stdout,
@@ -768,6 +1432,10 @@ def run_case(label: str, exe: Path, output_root: Path, env_delta: dict[str, str]
         "hfb1014_constrained_local_field_owner_repair_stack",
         "hfb1015_constrained_quadrupole_correction_device_stack",
         "hfb1016_constrained_finite_range_jx_csr_stack",
+        "hfb1025_constrained_densit_recovery_inject_stack",
+        "accepted_hfb1002_recovery_control",
+        "hfb1026_source_default_gpu_control",
+        "hfb1026_constrained_cpu_hfbdiag_densit_gpu_candidate",
     }
     if label in profile_required_labels and "[GPU_PROFILE] hfb314_gogny_kernel_enqueue_wall" not in text:
         raise RuntimeError(f"{label}: missing Gogny GPU kernel timing marker; constrained field may have fallen back")
@@ -776,7 +1444,17 @@ def run_case(label: str, exe: Path, output_root: Path, env_delta: dict[str, str]
     return run_dir
 
 
-def compare(label: str, baseline_label: str, baseline: Path, candidate_label: str, candidate: Path, tolerance: float) -> None:
+def compare(
+    label: str,
+    baseline_label: str,
+    baseline: Path,
+    candidate_label: str,
+    candidate: Path,
+    tolerance: float,
+    *,
+    require_rows: bool = False,
+    allow_near_threshold_tail: bool = False,
+) -> None:
     cmd = [
         sys.executable,
         str(COMPARE),
@@ -796,6 +1474,183 @@ def compare(label: str, baseline_label: str, baseline: Path, candidate_label: st
     if diff > tolerance:
         raise RuntimeError(f"{label}: overall observable diff {diff:.3e} exceeds {tolerance:.3e}")
     print(f"{label}: diff={diff:.3e} <= {tolerance:.3e}")
+    if not require_rows:
+        return
+
+    row_status, row_reason = gogny_truth_set.direct_output_rows_status(
+        baseline / "thoout.dat", candidate / "thoout.dat"
+    )
+    if row_status == "0":
+        print(f"{label}: normalized iteration rows exact ({row_reason})")
+        return
+    if (
+        allow_near_threshold_tail
+        and row_status == gogny_truth_set.NEAR_THRESHOLD_ROW_STATUS
+    ):
+        print(f"{label}: explicitly accepted {row_status} ({row_reason})")
+        return
+    opt_in = (
+        " (rerun with --allow-near-threshold-tail-rows only after reviewing the tail)"
+        if row_status == gogny_truth_set.NEAR_THRESHOLD_ROW_STATUS
+        else ""
+    )
+    raise RuntimeError(
+        f"{label}: normalized iteration rows are not exact: "
+        f"status={row_status} reason={row_reason}{opt_in}"
+    )
+
+
+def run_q40_lambda_boundary_suite(
+    *,
+    cpu_exe: Path,
+    gpu_exe: Path,
+    output_root: Path,
+    timeout_sec: int,
+    tolerance: float,
+    cpu_sha256: str,
+    gpu_sha256: str,
+) -> int:
+    """Run the unsupported lambda=4 constraint against both GPU entry points."""
+
+    cpu_label = "q40_fresh_cpu_oracle"
+    default_label = "q40_source_default_gpu_fallback"
+    forced_label = "q40_forced_hfb1016_gpu_fallback"
+    cpu_run = run_case(
+        cpu_label,
+        cpu_exe,
+        output_root,
+        {},
+        timeout_sec,
+        namelist_path=Q40_BOUNDARY_NAMELIST,
+        expected_sha256=cpu_sha256,
+    )
+    default_run = run_case(
+        default_label,
+        gpu_exe,
+        output_root,
+        {},
+        timeout_sec,
+        namelist_path=Q40_BOUNDARY_NAMELIST,
+        expected_sha256=gpu_sha256,
+    )
+    forced_run = run_case(
+        forced_label,
+        gpu_exe,
+        output_root,
+        q40_forced_hfb1016_env(),
+        timeout_sec,
+        namelist_path=Q40_BOUNDARY_NAMELIST,
+        expected_sha256=gpu_sha256,
+    )
+
+    validate_q40_lambda_boundary_fallback(default_run)
+    validate_q40_lambda_boundary_fallback(
+        forced_run,
+        require_hfb992_gate_diagnostics=True,
+    )
+    compare(
+        "q40_default_vs_fresh_cpu",
+        cpu_label,
+        cpu_run,
+        default_label,
+        default_run,
+        tolerance,
+        require_rows=True,
+    )
+    compare(
+        "q40_forced_hfb1016_vs_fresh_cpu",
+        cpu_label,
+        cpu_run,
+        forced_label,
+        forced_run,
+        tolerance,
+        require_rows=True,
+    )
+    compare(
+        "q40_forced_hfb1016_vs_default",
+        default_label,
+        default_run,
+        forced_label,
+        forced_run,
+        tolerance,
+        require_rows=True,
+    )
+    print(f"Q40 constrained lambda boundary check passed: {output_root}")
+    return 0
+
+
+def run_hfb1026_constrained_cpu_hfbdiag_densit_gpu_suite(
+    *,
+    cpu_exe: Path,
+    gpu_exe: Path,
+    output_root: Path,
+    timeout_sec: int,
+    tolerance: float,
+    cpu_sha256: str,
+    gpu_sha256: str,
+) -> int:
+    """Run fresh CPU, source-default GPU, and the isolated HFB1026 candidate."""
+
+    cpu_label = "hfb1026_fresh_cpu_oracle"
+    control_label = "hfb1026_source_default_gpu_control"
+    candidate_label = "hfb1026_constrained_cpu_hfbdiag_densit_gpu_candidate"
+    cpu_run = run_case(
+        cpu_label,
+        cpu_exe,
+        output_root,
+        {},
+        timeout_sec,
+        expected_sha256=cpu_sha256,
+    )
+    control_run = run_case(
+        control_label,
+        gpu_exe,
+        output_root,
+        hfb1026_source_default_control_env(),
+        timeout_sec,
+        expected_sha256=gpu_sha256,
+    )
+    candidate_run = run_case(
+        candidate_label,
+        gpu_exe,
+        output_root,
+        hfb1026_constrained_cpu_hfbdiag_densit_gpu_env(),
+        timeout_sec,
+        expected_sha256=gpu_sha256,
+    )
+
+    validate_source_default_constrained_gpu_field(control_run)
+    validate_source_default_constrained_gpu_field(candidate_run, allow_optin_stack=True)
+    validate_hfb1026_audit(candidate_run, control_run)
+    compare(
+        "hfb1026_control_vs_fresh_cpu",
+        cpu_label,
+        cpu_run,
+        control_label,
+        control_run,
+        tolerance,
+        require_rows=True,
+    )
+    compare(
+        "hfb1026_candidate_vs_fresh_cpu",
+        cpu_label,
+        cpu_run,
+        candidate_label,
+        candidate_run,
+        tolerance,
+        require_rows=True,
+    )
+    compare(
+        "hfb1026_candidate_vs_source_default_control",
+        control_label,
+        control_run,
+        candidate_label,
+        candidate_run,
+        tolerance,
+        require_rows=True,
+    )
+    print(f"HFB1026 constrained CPU-hfbdiag/GPU-density check passed: {output_root}")
+    return 0
 
 
 def main() -> int:
@@ -813,6 +1668,9 @@ def main() -> int:
         args.hfb1014_constrained_local_field_owner_repair_stack,
         args.hfb1015_constrained_quadrupole_correction_device_stack,
         args.hfb1016_constrained_finite_range_jx_csr_stack,
+        args.hfb1025_constrained_densit_recovery_inject_stack,
+        args.q40_lambda_boundary,
+        args.hfb1026_constrained_cpu_hfbdiag_densit_gpu,
     )
     if sum(1 for enabled in stack_flags if enabled) > 1:
         raise SystemExit(
@@ -827,15 +1685,48 @@ def main() -> int:
             "--hfb1013-constrained-central-field-correction-shadow-stack, or "
             "--hfb1014-constrained-local-field-owner-repair-stack, or "
             "--hfb1015-constrained-quadrupole-correction-device-stack, or "
-            "--hfb1016-constrained-finite-range-jx-csr-stack"
+            "--hfb1016-constrained-finite-range-jx-csr-stack, or "
+            "--hfb1025-constrained-densit-recovery-inject-stack, or "
+            "--q40-lambda-boundary, or "
+            "--hfb1026-constrained-cpu-hfbdiag-densit-gpu"
         )
-    if not args.gpu_exe.exists():
-        raise SystemExit(f"missing GPU executable: {args.gpu_exe}")
+    cpu_exe = args.cpu_exe.expanduser().resolve()
+    gpu_exe = args.gpu_exe.expanduser().resolve()
+    if not cpu_exe.exists():
+        raise SystemExit(f"missing CPU executable: {cpu_exe}")
+    if not gpu_exe.exists():
+        raise SystemExit(f"missing GPU executable: {gpu_exe}")
+    cpu_provenance, gpu_provenance = verify_executable_pair(cpu_exe, gpu_exe)
     if not args.keep_existing and args.output_root.exists():
         shutil.rmtree(args.output_root)
     args.output_root.mkdir(parents=True, exist_ok=True)
 
-    if args.hfb1016_constrained_finite_range_jx_csr_stack:
+    if args.q40_lambda_boundary:
+        return run_q40_lambda_boundary_suite(
+            cpu_exe=cpu_exe,
+            gpu_exe=gpu_exe,
+            output_root=args.output_root,
+            timeout_sec=args.timeout_sec,
+            tolerance=args.tolerance,
+            cpu_sha256=cpu_provenance["manifest_binary_sha256"],
+            gpu_sha256=gpu_provenance["manifest_binary_sha256"],
+        )
+
+    if args.hfb1026_constrained_cpu_hfbdiag_densit_gpu:
+        return run_hfb1026_constrained_cpu_hfbdiag_densit_gpu_suite(
+            cpu_exe=cpu_exe,
+            gpu_exe=gpu_exe,
+            output_root=args.output_root,
+            timeout_sec=args.timeout_sec,
+            tolerance=args.tolerance,
+            cpu_sha256=cpu_provenance["manifest_binary_sha256"],
+            gpu_sha256=gpu_provenance["manifest_binary_sha256"],
+        )
+
+    if args.hfb1025_constrained_densit_recovery_inject_stack:
+        stack_env = hfb1025_constrained_densit_recovery_inject_env()
+        default_label = "hfb1025_constrained_densit_recovery_inject_stack"
+    elif args.hfb1016_constrained_finite_range_jx_csr_stack:
         stack_env = hfb1016_constrained_finite_range_jx_csr_env()
         default_label = "hfb1016_constrained_finite_range_jx_csr_stack"
     elif args.hfb1015_constrained_quadrupole_correction_device_stack:
@@ -875,8 +1766,27 @@ def main() -> int:
         stack_env = {}
         default_label = "default_gpu_field"
 
-    default_run = run_case(default_label, args.gpu_exe, args.output_root, stack_env, args.timeout_sec)
-    if args.hfb1016_constrained_finite_range_jx_csr_stack:
+    cpu_run = run_case(
+        "fresh_cpu_oracle",
+        cpu_exe,
+        args.output_root,
+        {},
+        args.timeout_sec,
+        expected_sha256=cpu_provenance["manifest_binary_sha256"],
+    )
+    default_run = run_case(
+        default_label,
+        gpu_exe,
+        args.output_root,
+        stack_env,
+        args.timeout_sec,
+        expected_sha256=gpu_provenance["manifest_binary_sha256"],
+    )
+    if not args.hfb1025_constrained_densit_recovery_inject_stack:
+        validate_source_default_constrained_gpu_field(default_run, allow_optin_stack=bool(stack_env))
+    if args.hfb1025_constrained_densit_recovery_inject_stack:
+        validate_hfb1025_recovery_injection(default_run)
+    elif args.hfb1016_constrained_finite_range_jx_csr_stack:
         validate_hfb1016_audit(default_run)
     elif args.hfb1015_constrained_quadrupole_correction_device_stack:
         validate_hfb1015_audit(default_run)
@@ -900,18 +1810,74 @@ def main() -> int:
         validate_hfb995_audit(default_run)
     elif args.accepted_hfb1002_stack:
         validate_hfb1002_audit(default_run)
+    compare(
+        "default_vs_fresh_cpu",
+        "fresh_cpu_oracle",
+        cpu_run,
+        default_label,
+        default_run,
+        args.tolerance,
+        require_rows=True,
+        allow_near_threshold_tail=args.allow_near_threshold_tail_rows,
+    )
     golden_dir = args.output_root / "golden"
     golden_dir.mkdir(exist_ok=True)
     shutil.copy2(REFERENCE_ROOT / "thoout.dat", golden_dir / "thoout.dat")
     compare("default_vs_golden", "golden", golden_dir, default_label, default_run, args.tolerance)
 
+    if args.hfb1025_constrained_densit_recovery_inject_stack:
+        control_label = "accepted_hfb1002_recovery_control"
+        control_run = run_case(
+            control_label,
+            gpu_exe,
+            args.output_root,
+            accepted_hfb1002_env(),
+            args.timeout_sec,
+            expected_sha256=gpu_provenance["manifest_binary_sha256"],
+        )
+        validate_source_default_constrained_gpu_field(control_run, allow_optin_stack=True)
+        validate_hfb1002_audit(control_run)
+        compare(
+            "hfb1002_control_vs_fresh_cpu",
+            "fresh_cpu_oracle",
+            cpu_run,
+            control_label,
+            control_run,
+            args.tolerance,
+            require_rows=True,
+            allow_near_threshold_tail=args.allow_near_threshold_tail_rows,
+        )
+        compare("hfb1002_control_vs_golden", "golden", golden_dir, control_label, control_run, args.tolerance)
+        compare(
+            "hfb1025_injected_vs_hfb1002_control",
+            control_label,
+            control_run,
+            default_label,
+            default_run,
+            args.tolerance,
+            require_rows=True,
+            allow_near_threshold_tail=args.allow_near_threshold_tail_rows,
+        )
+
     if not args.no_optout:
         optout_run = run_case(
             "constrained_optout_fallback",
-            args.gpu_exe,
+            gpu_exe,
             args.output_root,
-            stack_env | {"HFBTHO_GOGNY_GPU_CONSTRAINED": "0"},
+            constrained_optout_env(),
             args.timeout_sec,
+            expected_sha256=gpu_provenance["manifest_binary_sha256"],
+        )
+        validate_constrained_optout_fallback(optout_run)
+        compare(
+            "optout_vs_fresh_cpu",
+            "fresh_cpu_oracle",
+            cpu_run,
+            "constrained_optout_fallback",
+            optout_run,
+            args.tolerance,
+            require_rows=True,
+            allow_near_threshold_tail=args.allow_near_threshold_tail_rows,
         )
         compare("optout_vs_golden", "golden", golden_dir, "constrained_optout_fallback", optout_run, args.tolerance)
         compare(
@@ -921,6 +1887,8 @@ def main() -> int:
             default_label,
             default_run,
             args.tolerance,
+            require_rows=True,
+            allow_near_threshold_tail=args.allow_near_threshold_tail_rows,
         )
 
     print(f"constrained Gogny GPU check passed: {args.output_root}")

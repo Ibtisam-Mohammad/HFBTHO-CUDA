@@ -134,8 +134,24 @@ Module HFBTHO_solver
 
   Private heading,thoalloc,realloc,preparer,iter,hfbdiag,ALambda,resu,initialize_HFBTHO_SOLVER,base0,base,nucleus, &
           coulom1,coulom,coulom_test,DENSIT,field,constraining_field,recompute_coulomb_expansion,broyden_min,expect, &
-          Constraint_or_not,getLagrange,requested_blocked_level,handle_blocking,block_broyden_pair_trace_report
+          Constraint_or_not,getLagrange,requested_blocked_level,handle_blocking,block_broyden_pair_trace_report, &
+          recover_constrained_qp_host_mirror, constrained_qp_eval_recovery_layout_is_valid, &
+          rebuild_final_blocking_candidates_from_host_qp
+  Private cancel_deferred_density_after_error, report_density_transaction_error, &
+          qp_root_audit_owner, abort_qp_root_transaction, &
+          report_hfbdiag_species_device_failure, report_qp_transaction_error, &
+          report_final_qp_consumer_error, &
+          report_rkak_transaction_error, &
+          report_wel_snapshot_error, &
+          gpu_brout_audit_field_pack_abort, &
+          gpu_rkak_ensure_storage_capacity, &
+          gpu_rkak_prepare_species_transaction, gpu_rkak_complete_species_transaction
 
+  Logical, Save :: densit_gpu_runtime_disabled = .False.
+  Logical, Save :: hfb1030_skyrme_pack_runtime_disabled = .False.
+  Logical, Save :: constrained_qp_host_mirror_skipped(2) = .False.
+  Logical, Save :: constrained_qp_eval_host_mirror_skipped(2) = .False.
+  Logical, Save :: hfb1025_constrained_densit_recovery_inject_fired = .False.
   Integer(ipr), Parameter :: hfb357_cpu_broyden_latch_capacity = 128
   Logical, Save :: hfb357_cpu_broyden_latch_initialized = .False.
   Logical, Save :: hfb357_cpu_broyden_latch_enabled = .False.
@@ -184,6 +200,7 @@ Module HFBTHO_solver
   Logical, Save :: hfb659_field_tur_ready = .False.
   Logical, Save :: hfb931_field_tur_ready = .False.
   Character(Len=48), Save :: gogny_last_field_source_label = 'host_field'
+  Logical, Save :: pack_geometry_start_seed_failed = .False.
   Real(pr), Save :: hfb373_cpu_fixed_lane_df(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_dv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_curv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
@@ -295,8 +312,820 @@ Module HFBTHO_solver
   Real(pr), Save :: hfb526_broyden_seed_pre_brout(hfb526_broyden_seed_capacity) = 0.0_pr
   Real(pr), Save :: hfb526_broyden_seed_pre_brin(hfb526_broyden_seed_capacity) = 0.0_pr
   Real(pr), Save :: hfb526_broyden_seed_pre_residual(hfb526_broyden_seed_capacity) = 0.0_pr
+  ! Main_State owns d_brin storage, so its allocation extent is tracked here
+  ! separately from the publication generation held by HFBTHO_GPU_State.
+  Integer(i8), Save :: gpu_brin_storage_capacity = 0_i8
+  ! d_brout has an independent publication and storage contract.  Keep the
+  ! allocation capacity separate from its logical, iteration-specific extent.
+  Integer(i8), Save :: gpu_brout_storage_capacity = 0_i8
+  Integer(ipr), Parameter :: gpu_rkak_stage_iteration = 0_ipr
+  Integer(ipr), Parameter :: gpu_rkak_stage_final = 1_ipr
+  Integer(ipr), Parameter :: gpu_rkak_stage_expect = 2_ipr
 
 Contains
+
+  !=======================================================================
+  ! Checked rk/ak storage and two-species publication helpers.  Main_State
+  ! owns both allocations, while HFBTHO_GPU_State owns their authority token.
+  !=======================================================================
+  Subroutine gpu_rkak_ensure_storage_capacity(requested_rows, requested_cols, success)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_rkak_dirty, &
+         gpu_state_rkak_storage_matches, gpu_state_invalidate_rkak_storage, &
+         gpu_state_register_rkak_storage
+
+    Integer(i8), Intent(In) :: requested_rows, requested_cols
+    Logical, Intent(Out) :: success
+    Type(C_PTR) :: new_d_rk, new_d_ak
+    Integer(C_INT) :: rows, cols, operation_status
+    Logical :: registration_success
+
+    success = .False.
+    new_d_rk = C_NULL_PTR
+    new_d_ak = C_NULL_PTR
+    ! Every allocation/reallocation boundary revokes value authority first.
+    Call gpu_state_mark_rkak_dirty()
+    If(requested_rows <= 0_i8 .Or. requested_cols <= 0_i8) Return
+    If(requested_rows > Int(Huge(0_C_INT), i8) .Or. &
+         requested_cols > Int(Huge(0_C_INT), i8)) Return
+    rows = Int(requested_rows, C_INT)
+    cols = Int(requested_cols, C_INT)
+
+    If(gpu_state_rkak_storage_matches(rows, cols, Main_State%d_rk, Main_State%d_ak)) Then
+       success = .True.
+       Return
+    End If
+    If(gpu_transaction_fault_should_fail(C_CHAR_'rkak.allocation'//C_NULL_CHAR) /= 0_C_INT) Return
+
+    operation_status = gpu_allocate_matrices_checked(rows, cols, new_d_rk)
+    If(operation_status /= 1_C_INT .Or. .Not. C_Associated(new_d_rk)) Goto 900
+    operation_status = gpu_allocate_matrices_checked(rows, cols, new_d_ak)
+    If(operation_status /= 1_C_INT .Or. .Not. C_Associated(new_d_ak)) Goto 900
+
+    ! Do not discard the old pair until both replacement allocations have
+    ! succeeded.  Once the swap starts, no old generation remains valid.
+    Call gpu_state_invalidate_rkak_storage()
+    If(C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
+    If(C_Associated(Main_State%d_ak)) Call gpu_free(Main_State%d_ak)
+    Main_State%d_rk = new_d_rk
+    Main_State%d_ak = new_d_ak
+    new_d_rk = C_NULL_PTR
+    new_d_ak = C_NULL_PTR
+    Call gpu_state_register_rkak_storage(rows, cols, Main_State%d_rk, Main_State%d_ak, &
+         registration_success)
+    If(.Not. registration_success) Then
+       If(C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
+       If(C_Associated(Main_State%d_ak)) Call gpu_free(Main_State%d_ak)
+       Main_State%d_rk = C_NULL_PTR
+       Main_State%d_ak = C_NULL_PTR
+       Call gpu_state_invalidate_rkak_storage()
+       Return
+    End If
+    success = .True.
+    Return
+
+900 Continue
+    If(C_Associated(new_d_rk)) Call gpu_free(new_d_rk)
+    If(C_Associated(new_d_ak)) Call gpu_free(new_d_ak)
+    Call gpu_state_mark_rkak_dirty()
+  End Subroutine gpu_rkak_ensure_storage_capacity
+
+  Subroutine gpu_rkak_prepare_species_transaction(it, producing_iteration, producing_stage, &
+       requested_rows, requested_cols, generation, lineage_epoch, success)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_begin_rkak_publication, &
+         gpu_state_join_rkak_publication, gpu_rkak_species_both
+
+    Integer(ipr), Intent(In) :: it, producing_iteration, producing_stage
+    Integer(i8), Intent(In) :: requested_rows, requested_cols
+    Integer(i8), Intent(Out) :: generation, lineage_epoch
+    Logical, Intent(Out) :: success
+    Integer(C_INT) :: rows, cols
+
+    generation = 0_i8
+    lineage_epoch = 0_i8
+    success = .False.
+    If(requested_rows <= 0_i8 .Or. requested_cols <= 0_i8) Return
+    If(requested_rows > Int(Huge(0_C_INT), i8) .Or. &
+         requested_cols > Int(Huge(0_C_INT), i8)) Return
+    rows = Int(requested_rows, C_INT)
+    cols = Int(requested_cols, C_INT)
+    If(it == 1_ipr) Then
+       Call gpu_state_begin_rkak_publication(rows, cols, producing_iteration, producing_stage, &
+            gpu_rkak_species_both, Main_State%d_rk, Main_State%d_ak, generation, lineage_epoch, success)
+    Else If(it == 2_ipr) Then
+       Call gpu_state_join_rkak_publication(rows, cols, producing_iteration, producing_stage, &
+            Main_State%d_rk, Main_State%d_ak, generation, lineage_epoch, success)
+    End If
+  End Subroutine gpu_rkak_prepare_species_transaction
+
+  Subroutine gpu_rkak_complete_species_transaction(it, producing_iteration, producing_stage, &
+       requested_rows, requested_cols, generation, lineage_epoch, success)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_rkak_species_complete, &
+         gpu_state_commit_rkak_publication
+
+    Integer(ipr), Intent(In) :: it, producing_iteration, producing_stage
+    Integer(i8), Intent(In) :: requested_rows, requested_cols, generation, lineage_epoch
+    Logical, Intent(Out) :: success
+    Integer(C_INT) :: rows, cols
+    Logical :: mark_success, commit_success
+
+    success = .False.
+    If((it /= 1_ipr .And. it /= 2_ipr) .Or. requested_rows <= 0_i8 .Or. requested_cols <= 0_i8) Return
+    If(requested_rows > Int(Huge(0_C_INT), i8) .Or. &
+         requested_cols > Int(Huge(0_C_INT), i8)) Return
+    rows = Int(requested_rows, C_INT)
+    cols = Int(requested_cols, C_INT)
+    Call gpu_state_mark_rkak_species_complete(generation, lineage_epoch, Int(it, C_INT), rows, cols, &
+         producing_iteration, producing_stage, Main_State%d_rk, Main_State%d_ak, mark_success)
+    If(.Not. mark_success) Return
+    If(it == 1_ipr) Then
+       success = .True.
+       Return
+    End If
+    Call gpu_state_commit_rkak_publication(generation, lineage_epoch, rows, cols, &
+         producing_iteration, producing_stage, Main_State%d_rk, Main_State%d_ak, commit_success)
+    success = commit_success
+  End Subroutine gpu_rkak_complete_species_transaction
+
+  !=======================================================================
+  ! Transactional resident d_brout helpers.  The allocation is owned by
+  ! Main_State; HFBTHO_GPU_State publishes the exact value generation only
+  ! after all producers and the final checked stream barrier have completed.
+  !=======================================================================
+  Subroutine gpu_brout_ensure_storage_capacity(requested_size, success)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brout_dirty
+
+    Integer(i8), Intent(In) :: requested_size
+    Logical, Intent(Out) :: success
+    Type(C_PTR) :: replacement_brout
+    Integer(C_INT) :: allocation_status
+
+    success = .False.
+    replacement_brout = C_NULL_PTR
+    ! Storage replacement and value publication are separate transactions.
+    ! Revoke any old value before inspecting/reusing its allocation.
+    Call gpu_state_mark_brout_dirty()
+    If(requested_size <= 0_i8) Return
+    If(requested_size > Int(Huge(0_C_INT), i8)) Return
+    If(C_Associated(Main_State%d_brout) .And. &
+         gpu_brout_storage_capacity >= requested_size) Goto 800
+
+    If(gpu_transaction_fault_should_fail(C_CHAR_'brout.allocation'//C_NULL_CHAR) /= 0_C_INT) Return
+    allocation_status = gpu_allocate_matrices_checked(Int(requested_size, C_INT), &
+         1_C_INT, replacement_brout)
+    If(allocation_status /= 1_C_INT .Or. .Not. C_Associated(replacement_brout)) Then
+       If(C_Associated(replacement_brout)) Call gpu_free(replacement_brout)
+       Return
+    End If
+
+    ! Keep the previous allocation alive until its checked replacement exists.
+    ! The publication was invalidated above, so the pointer swap cannot expose
+    ! an old generation with a new identity.
+    If(C_Associated(Main_State%d_brout)) Call gpu_free(Main_State%d_brout)
+    Main_State%d_brout = replacement_brout
+    replacement_brout = C_NULL_PTR
+    gpu_brout_storage_capacity = requested_size
+800 Continue
+    success = .True.
+  End Subroutine gpu_brout_ensure_storage_capacity
+
+  Logical Function gpu_brout_publication_is_compatible(generation, lineage_epoch, &
+       requested_size, producing_iteration)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_brout_generation_matches
+
+    Integer(i8), Intent(In) :: generation, lineage_epoch, requested_size
+    Integer(ipr), Intent(In) :: producing_iteration
+
+    gpu_brout_publication_is_compatible = .False.
+    If(requested_size <= 0_i8 .Or. requested_size > Int(Huge(0_C_INT), i8)) Return
+    If(gpu_brout_storage_capacity < requested_size) Return
+    If(gpu_brout_storage_capacity > Int(Huge(0_C_INT), i8)) Return
+    gpu_brout_publication_is_compatible = gpu_state_brout_generation_matches( &
+         generation, lineage_epoch, Int(requested_size, C_INT), &
+         Int(gpu_brout_storage_capacity, C_INT), producing_iteration, Main_State%d_brout)
+  End Function gpu_brout_publication_is_compatible
+
+  Subroutine gpu_brout_record_transaction_failure(iteration, generation, host_state_valid, reason, must_stop)
+    Use HFBTHO, Only : ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation
+    Logical, Intent(In) :: host_state_valid
+    Character(Len=*), Intent(In) :: reason
+    Logical, Intent(Out) :: must_stop
+
+    Call gpu_runtime_policy_report_stage_fallback('brout', iteration, 'both', generation, &
+         Merge('cpu_brout     ', 'no_valid_owner', host_state_valid), 0_i8, &
+         host_state_valid, Trim(reason), must_stop)
+    ! After any producer can have mutated d_brout, no complete host owner is
+    ! claimed.  Such failures are fatal in auto as well as required mode.
+    must_stop = must_stop .Or. (.Not. host_state_valid)
+    If(must_stop) Then
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          ! Fixed-width assignment truncates safely; the complete reason is
+          ! already preserved by the structured policy/audit event above.
+          ierror_info(ierror_flag) = 'STOP: resident brout failed: '//Trim(reason)
+       Else
+          ierror_flag = Max(ierror_flag, 1_ipr)
+       End If
+    End If
+  End Subroutine gpu_brout_record_transaction_failure
+
+  ! Close the audit publication which is opened as ``field_pack`` around the
+  ! complete resident brout producer.  State revocation is performed by the
+  ! caller first; this record preserves that source-stage identity before the
+  ! enclosing ``brout`` policy error is reported.
+  Subroutine gpu_brout_audit_field_pack_abort(iteration, generation, reason)
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation
+    Character(Len=*), Intent(In) :: reason
+
+    Call gpu_runtime_audit_stage_event('field_pack', iteration, 'both', generation, &
+         'no_valid_owner', 0_i8, 'aborted', .False., Trim(reason), &
+         phase_name='brout_transaction')
+  End Subroutine gpu_brout_audit_field_pack_abort
+
+  Subroutine gpu_brout_copy_to_host_transaction(host_brout, producing_iteration, &
+       generation, lineage_epoch, audit_label, success, must_stop)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_brout_generation_matches, &
+         gpu_state_abort_brout_publication
+
+    Real(pr), Intent(InOut) :: host_brout(:)
+    Integer(ipr), Intent(In) :: producing_iteration
+    Integer(i8), Intent(In) :: generation, lineage_epoch
+    Character(Len=*), Intent(In) :: audit_label
+    Logical, Intent(Out) :: success, must_stop
+    Real(pr), Allocatable :: brout_stage(:)
+    Integer(C_INT) :: vector_extent, storage_capacity, copy_status
+    Integer(ipr) :: audit_t0_local, allocation_status
+    Logical :: audit_started
+    Character(Len=128) :: transaction_failure_reason
+
+    success = .False.
+    must_stop = .False.
+    audit_started = .False.
+    transaction_failure_reason = 'brout_d2h_failed'
+    If(Size(host_brout, Kind=i8) <= 0_i8 .Or. &
+         Size(host_brout, Kind=i8) > Int(Huge(0_C_INT), i8)) Goto 900
+    If(gpu_brout_storage_capacity < Size(host_brout, Kind=i8) .Or. &
+         gpu_brout_storage_capacity > Int(Huge(0_C_INT), i8)) Goto 900
+    vector_extent = Int(Size(host_brout), C_INT)
+    storage_capacity = Int(gpu_brout_storage_capacity, C_INT)
+    If(.Not. gpu_state_brout_generation_matches(generation, lineage_epoch, &
+         vector_extent, storage_capacity, producing_iteration, Main_State%d_brout)) Goto 900
+
+    allocation_status = 0
+    If(gpu_transaction_fault_should_fail( &
+         C_CHAR_'brout.host_allocation'//C_NULL_CHAR) /= 0_C_INT) Then
+       transaction_failure_reason = 'brout_host_stage_allocation_fault_injected'
+       Goto 900
+    End If
+    Allocate(brout_stage(Size(host_brout)), Stat=allocation_status)
+    If(allocation_status /= 0) Then
+       transaction_failure_reason = 'brout_host_stage_allocation_failed'
+       Goto 900
+    End If
+    Call gpu_transfer_audit_begin(audit_t0_local)
+    audit_started = .True.
+    If(gpu_transaction_fault_should_fail(C_CHAR_'brout.d2h'//C_NULL_CHAR) /= 0_C_INT) Then
+       transaction_failure_reason = 'brout_d2h_fault_injected'
+       Goto 900
+    End If
+    copy_status = gpu_get_matrix_d2h_checked(vector_extent, 1_C_INT, &
+         Main_State%d_brout, brout_stage)
+    Call gpu_transfer_audit_end(Trim(audit_label), 'D2H', &
+         Int(vector_extent, i8) * 8_i8, audit_t0_local, &
+         success=copy_status == 1_C_INT, failure_reason='brout_d2h_checked_copy_failed')
+    audit_started = .False.
+    If(copy_status /= 1_C_INT) Then
+       transaction_failure_reason = 'brout_d2h_checked_copy_failed'
+       Goto 900
+    End If
+    ! Recheck after the transfer.  A restart, storage swap, or competing
+    ! publication must not let a completed copy overwrite the host owner.
+    If(.Not. gpu_state_brout_generation_matches(generation, lineage_epoch, &
+         vector_extent, storage_capacity, producing_iteration, Main_State%d_brout)) Goto 900
+    host_brout(1:vector_extent) = brout_stage(1:vector_extent)
+    Deallocate(brout_stage)
+    success = .True.
+    Return
+
+900 Continue
+    If(audit_started) Call gpu_transfer_audit_end(Trim(audit_label), 'D2H', &
+         Int(vector_extent, i8) * 8_i8, audit_t0_local, success=.False., &
+         failure_reason=Trim(transaction_failure_reason))
+    If(Allocated(brout_stage)) Deallocate(brout_stage)
+    Call gpu_state_abort_brout_publication(generation, lineage_epoch)
+    Call gpu_brout_record_transaction_failure(producing_iteration, generation, .False., &
+         Trim(transaction_failure_reason), must_stop)
+  End Subroutine gpu_brout_copy_to_host_transaction
+
+  !=======================================================================
+  ! Transactional resident-Broyden publication helpers.  These preserve the
+  ! existing numerical producers while making CUDA completion, generation,
+  ! and fallback ownership explicit at every d_brin mutation boundary.
+  !=======================================================================
+  Subroutine gpu_brin_ensure_storage_capacity(vector_size, operation_status)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+
+    Integer(C_INT), Intent(In) :: vector_size
+    Integer(C_INT), Intent(Out) :: operation_status
+
+    operation_status = 0_C_INT
+    If(vector_size <= 0_C_INT) Return
+    If(gpu_transaction_fault_should_fail(C_CHAR_'broyden.allocation'//C_NULL_CHAR) /= 0_C_INT) Return
+    If(C_Associated(Main_State%d_brin) .And. &
+         gpu_brin_storage_capacity >= Int(vector_size, i8)) Then
+       operation_status = 1_C_INT
+       Return
+    End If
+
+    ! An unknown or undersized allocation is never reused.  The caller has
+    ! already invalidated publication before reaching this storage mutation.
+    If(C_Associated(Main_State%d_brin)) Call gpu_free(Main_State%d_brin)
+    Main_State%d_brin = C_NULL_PTR
+    gpu_brin_storage_capacity = 0_i8
+    operation_status = gpu_allocate_matrices_checked(vector_size, 1_C_INT, Main_State%d_brin)
+    If(operation_status == 1_C_INT .And. C_Associated(Main_State%d_brin)) Then
+       gpu_brin_storage_capacity = Int(vector_size, i8)
+    Else
+       Main_State%d_brin = C_NULL_PTR
+       operation_status = 0_C_INT
+    End If
+  End Subroutine gpu_brin_ensure_storage_capacity
+
+  Logical Function gpu_brin_publication_is_compatible(requested_size)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_brin_size
+
+    Integer(i8), Intent(In) :: requested_size
+
+    gpu_brin_publication_is_compatible = .False.
+    If(requested_size <= 0_i8 .Or. requested_size > Int(Huge(0_C_INT), i8)) Return
+    If(.Not. C_Associated(Main_State%d_brin)) Return
+    If(gpu_brin_storage_capacity < requested_size) Return
+    If(.Not. gpu_state_brin_is_ready()) Return
+    If(gpu_state_brin_size() /= Int(requested_size, C_INT)) Return
+    gpu_brin_publication_is_compatible = .True.
+  End Function gpu_brin_publication_is_compatible
+
+  ! Recover one exact resident Broyden input before an auto-mode CPU owner is
+  ! allowed to mutate it.  The copy lands in staging storage and the complete
+  ! generation/lineage tuple is revalidated after checked CUDA completion.
+  Subroutine gpu_brin_copy_to_host_transaction(host_brin, producing_iteration, producing_stage, &
+       audit_label, success, must_stop, generation, lineage_epoch, transferred_bytes, &
+       expected_vector_size)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_brin_generation, &
+         gpu_state_brin_lineage, gpu_state_brin_size, gpu_state_brin_iteration, &
+         gpu_state_brin_generation_matches
+
+    Real(pr), Intent(InOut) :: host_brin(:)
+    Integer(ipr), Intent(In) :: producing_iteration, producing_stage
+    Character(Len=*), Intent(In) :: audit_label
+    Logical, Intent(Out) :: success, must_stop
+    Integer(i8), Intent(Out) :: generation, lineage_epoch, transferred_bytes
+    Integer(ipr), Intent(In), Optional :: expected_vector_size
+    Real(pr), Allocatable :: brin_stage(:)
+    Integer(C_INT) :: vector_size, copy_status
+    Integer(ipr) :: audit_t0_local, allocation_status
+    Logical :: audit_started
+    Character(Len=128) :: transaction_failure_reason
+
+    success = .False.
+    must_stop = .False.
+    generation = 0_i8
+    lineage_epoch = 0_i8
+    transferred_bytes = 0_i8
+    audit_started = .False.
+    transaction_failure_reason = 'broyden_host_recovery_failed'
+    If(.Not. gpu_state_brin_is_ready()) Goto 900
+    generation = gpu_state_brin_generation()
+    lineage_epoch = gpu_state_brin_lineage()
+    vector_size = gpu_state_brin_size()
+    If(vector_size <= 0_C_INT .Or. vector_size > Size(host_brin)) Goto 900
+    If(Present(expected_vector_size)) Then
+       If(expected_vector_size <= 0 .Or. vector_size /= expected_vector_size) Then
+          transaction_failure_reason = 'broyden_host_recovery_extent_mismatch'
+          Goto 900
+       End If
+    End If
+    If(gpu_state_brin_iteration() /= producing_iteration) Goto 900
+    If(.Not. gpu_state_brin_generation_matches(generation, lineage_epoch, vector_size, &
+         producing_iteration, producing_stage, Main_State%d_brin)) Goto 900
+
+    allocation_status = 0
+    If(gpu_transaction_fault_should_fail( &
+         C_CHAR_'broyden.host_allocation'//C_NULL_CHAR) /= 0_C_INT) Then
+       transaction_failure_reason = 'broyden_host_stage_allocation_fault_injected'
+       Goto 900
+    End If
+    Allocate(brin_stage(vector_size), Stat=allocation_status)
+    If(allocation_status /= 0) Then
+       transaction_failure_reason = 'broyden_host_stage_allocation_failed'
+       Goto 900
+    End If
+    Call gpu_transfer_audit_begin(audit_t0_local)
+    audit_started = .True.
+    If(gpu_transaction_fault_should_fail(C_CHAR_'broyden.d2h'//C_NULL_CHAR) /= 0_C_INT) Then
+       transaction_failure_reason = 'broyden_d2h_fault_injected'
+       Goto 900
+    End If
+    copy_status = gpu_get_matrix_d2h_checked(vector_size, 1_C_INT, &
+         Main_State%d_brin, brin_stage)
+    If(copy_status /= 1_C_INT) Then
+       transaction_failure_reason = 'broyden_d2h_checked_copy_failed'
+       Goto 900
+    End If
+    copy_status = gpu_transaction_fault_launch_async_if_requested( &
+         C_CHAR_'broyden.async_sync'//C_NULL_CHAR)
+    If(copy_status == 1_C_INT) copy_status = gpu_default_stream_synchronize_checked()
+    If(copy_status /= 1_C_INT) Then
+       transaction_failure_reason = 'broyden_host_recovery_async_completion_failed'
+       Goto 900
+    End If
+    If(.Not. gpu_state_brin_generation_matches(generation, lineage_epoch, vector_size, &
+         producing_iteration, producing_stage, Main_State%d_brin)) Then
+       transaction_failure_reason = 'broyden_host_recovery_owner_changed_after_copy'
+       Goto 900
+    End If
+    Call gpu_transfer_audit_end(Trim(audit_label), 'D2H', &
+         Int(vector_size, i8) * 8_i8, audit_t0_local, success=.True.)
+    audit_started = .False.
+
+    host_brin(1:vector_size) = brin_stage
+    transferred_bytes = Int(vector_size, i8) * 8_i8
+    Deallocate(brin_stage)
+    success = .True.
+    Return
+
+900 Continue
+    If(audit_started) Call gpu_transfer_audit_end(Trim(audit_label), 'D2H', &
+         Int(vector_size, i8) * 8_i8, audit_t0_local, success=.False., &
+         failure_reason=Trim(transaction_failure_reason))
+    If(Allocated(brin_stage)) Deallocate(brin_stage)
+    Call gpu_brin_record_transaction_failure(producing_iteration, generation, .False., &
+         Trim(transaction_failure_reason), must_stop)
+  End Subroutine gpu_brin_copy_to_host_transaction
+
+  ! Recover a compact slice of one exact resident Broyden input.  This is
+  ! used for host-only constraint consumers without making an unchecked
+  ! partial mirror authoritative.  Canonical host storage is changed only
+  ! after the checked copy completes and the publication tuple is unchanged.
+  Subroutine gpu_brin_copy_segment_to_host_transaction(host_brin, first_element, &
+       element_count, producing_iteration, producing_stage, audit_label, success, must_stop, &
+       generation, lineage_epoch, transferred_bytes)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_brin_generation, &
+         gpu_state_brin_lineage, gpu_state_brin_size, gpu_state_brin_iteration, &
+         gpu_state_brin_generation_matches
+
+    Real(pr), Intent(InOut) :: host_brin(:)
+    Integer(ipr), Intent(In) :: first_element, element_count
+    Integer(ipr), Intent(In) :: producing_iteration, producing_stage
+    Character(Len=*), Intent(In) :: audit_label
+    Logical, Intent(Out) :: success, must_stop
+    Integer(i8), Intent(Out) :: generation, lineage_epoch, transferred_bytes
+    Real(pr), Allocatable :: brin_stage(:)
+    Integer(C_INT) :: vector_size, copy_status
+    Integer(ipr) :: audit_t0_local, allocation_status
+    Integer(i8) :: last_element
+    Logical :: audit_started
+    Character(Len=128) :: transaction_failure_reason
+
+    success = .False.
+    must_stop = .False.
+    generation = 0_i8
+    lineage_epoch = 0_i8
+    transferred_bytes = 0_i8
+    vector_size = 0_C_INT
+    audit_started = .False.
+    transaction_failure_reason = 'broyden_host_segment_recovery_failed'
+    If(.Not. gpu_state_brin_is_ready()) Goto 900
+    generation = gpu_state_brin_generation()
+    lineage_epoch = gpu_state_brin_lineage()
+    vector_size = gpu_state_brin_size()
+    last_element = Int(first_element, i8) + Int(element_count, i8) - 1_i8
+    If(first_element <= 0_ipr .Or. element_count <= 0_ipr) Goto 900
+    If(last_element > Int(vector_size, i8) .Or. &
+         last_element > Size(host_brin, Kind=i8)) Goto 900
+    If(gpu_state_brin_iteration() /= producing_iteration) Goto 900
+    If(.Not. gpu_state_brin_generation_matches(generation, lineage_epoch, vector_size, &
+         producing_iteration, producing_stage, Main_State%d_brin)) Goto 900
+
+    allocation_status = 0
+    If(gpu_transaction_fault_should_fail( &
+         C_CHAR_'broyden.host_allocation'//C_NULL_CHAR) /= 0_C_INT) Then
+       transaction_failure_reason = 'broyden_host_segment_allocation_fault_injected'
+       Goto 900
+    End If
+    Allocate(brin_stage(element_count), Stat=allocation_status)
+    If(allocation_status /= 0) Then
+       transaction_failure_reason = 'broyden_host_segment_allocation_failed'
+       Goto 900
+    End If
+    Call gpu_transfer_audit_begin(audit_t0_local)
+    audit_started = .True.
+    If(gpu_transaction_fault_should_fail(C_CHAR_'broyden.d2h'//C_NULL_CHAR) /= 0_C_INT) Then
+       transaction_failure_reason = 'broyden_segment_d2h_fault_injected'
+       Goto 900
+    End If
+    copy_status = gpu_get_vector_segment_d2h_checked(Int(first_element - 1_ipr, C_INT), &
+         Int(element_count, C_INT), Main_State%d_brin, brin_stage)
+    If(copy_status /= 1_C_INT) Then
+       transaction_failure_reason = 'broyden_segment_d2h_checked_copy_failed'
+       Goto 900
+    End If
+    copy_status = gpu_transaction_fault_launch_async_if_requested( &
+         C_CHAR_'broyden.async_sync'//C_NULL_CHAR)
+    If(copy_status == 1_C_INT) copy_status = gpu_default_stream_synchronize_checked()
+    If(copy_status /= 1_C_INT) Then
+       transaction_failure_reason = 'broyden_host_segment_async_completion_failed'
+       Goto 900
+    End If
+    If(.Not. gpu_state_brin_generation_matches(generation, lineage_epoch, vector_size, &
+         producing_iteration, producing_stage, Main_State%d_brin)) Then
+       transaction_failure_reason = 'broyden_host_segment_owner_changed_after_copy'
+       Goto 900
+    End If
+    Call gpu_transfer_audit_end(Trim(audit_label), 'D2H', &
+         Int(element_count, i8) * 8_i8, audit_t0_local, success=.True.)
+    audit_started = .False.
+
+    host_brin(first_element:first_element+element_count-1) = brin_stage
+    transferred_bytes = Int(element_count, i8) * 8_i8
+    Deallocate(brin_stage)
+    success = .True.
+    Return
+
+900 Continue
+    If(audit_started) Call gpu_transfer_audit_end(Trim(audit_label), 'D2H', &
+         Int(Max(element_count, 0_ipr), i8) * 8_i8, audit_t0_local, success=.False., &
+         failure_reason=Trim(transaction_failure_reason))
+    If(Allocated(brin_stage)) Deallocate(brin_stage)
+    Call gpu_brin_record_transaction_failure(producing_iteration, generation, .False., &
+         Trim(transaction_failure_reason), must_stop)
+  End Subroutine gpu_brin_copy_segment_to_host_transaction
+
+  Subroutine gpu_brin_record_transaction_failure(iteration, generation, host_state_valid, reason, must_stop)
+    Use HFBTHO, Only : ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation
+    Logical, Intent(In) :: host_state_valid
+    Character(Len=*), Intent(In) :: reason
+    Logical, Intent(Out) :: must_stop
+    Logical :: transition_success
+
+    Call gpu_runtime_policy_report_stage_fallback('broyden', iteration, 'both', generation, &
+         Merge('cpu_brin      ', 'no_valid_owner', host_state_valid), 0_i8, host_state_valid, &
+         Trim(reason), must_stop)
+    ! Once a device producer may have mutated d_brin there is no complete
+    ! host owner to resume from, even in auto mode.  Required-mode host-seed
+    ! failures also stop here; auto-mode host-seed failures remain recoverable.
+    must_stop = must_stop .Or. (.Not. host_state_valid)
+    ! A checked host-seed/zero failure leaves the exact host brin and the rest
+    ! of the fixed-point state intact.  AUTO may therefore abandon the entire
+    ! GPU nonlinear frontier, but only after the precise stage fallback above
+    ! has been recorded.  Device-to-device failures pass host_state_valid=false
+    ! and remain terminal.
+    If((.Not. must_stop) .And. host_state_valid) Then
+       Call gpu_runtime_policy_commit_auto_cpu_frontier('broyden', iteration, &
+            Trim(reason), transition_success)
+       If(transition_success) Then
+          densit_gpu_runtime_disabled = .True.
+          Call set_gogny_large_gpu_field_runtime_active(.False.)
+       Else
+          must_stop = .True.
+       End If
+    End If
+    If(must_stop) Then
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          ! Fixed-width assignment truncates safely; the complete reason is
+          ! already preserved by the structured policy/audit event above.
+          If(host_state_valid) Then
+             ierror_info(ierror_flag) = 'STOP: AUTO CPU-frontier transition failed: '//Trim(reason)
+          Else
+             ierror_info(ierror_flag) = 'STOP: resident Broyden failed: '//Trim(reason)
+          End If
+       Else
+          ierror_flag = Max(ierror_flag, 1_ipr)
+       End If
+    End If
+  End Subroutine gpu_brin_record_transaction_failure
+
+  Subroutine gpu_brin_publish_host_transaction(host_brin, producing_iteration, producing_stage, audit_label, &
+       success, must_stop, generation, lineage_epoch)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_begin_brin_publication, &
+         gpu_state_commit_brin_publication, gpu_state_abort_brin_publication
+
+    Real(pr), Intent(In) :: host_brin(:)
+    Integer(ipr), Intent(In) :: producing_iteration, producing_stage
+    Character(Len=*), Intent(In) :: audit_label
+    Logical, Intent(Out) :: success, must_stop
+    Integer(i8), Intent(Out) :: generation, lineage_epoch
+    Integer(C_INT) :: vector_size, operation_status
+    Integer(i8) :: vector_size_i8
+    Integer(ipr) :: audit_t0
+    Logical :: begin_success, commit_success, audit_started
+    Character(Len=128) :: audit_failure_reason
+
+    success = .False.
+    must_stop = .False.
+    generation = 0_i8
+    lineage_epoch = 0_i8
+    vector_size_i8 = Size(host_brin, Kind=i8)
+    audit_started = .False.
+    audit_failure_reason = 'brin_host_seed_h2d_not_completed'
+
+    ! A host producer establishes a new lineage before its checked upload.
+    Call gpu_state_mark_brin_dirty()
+    If(vector_size_i8 <= 0_i8 .Or. vector_size_i8 > Int(Huge(0_C_INT), i8)) Then
+       Call gpu_brin_record_transaction_failure(producing_iteration, generation, .True., &
+            'brin_host_seed_size_out_of_range', must_stop)
+       Return
+    End If
+    vector_size = Int(vector_size_i8, C_INT)
+    Call gpu_state_begin_brin_publication(vector_size, producing_iteration, producing_stage, generation, &
+         lineage_epoch, begin_success)
+    operation_status = Merge(1_C_INT, 0_C_INT, begin_success)
+    If(operation_status == 1_C_INT) Then
+       Call gpu_brin_ensure_storage_capacity(vector_size, operation_status)
+    End If
+    If(operation_status == 1_C_INT) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       audit_started = .True.
+       If(gpu_transaction_fault_should_fail(C_CHAR_'broyden.h2d'//C_NULL_CHAR) /= 0_C_INT) Then
+          operation_status = 0_C_INT
+          audit_failure_reason = 'brin_host_seed_h2d_fault_injected'
+       Else
+          operation_status = gpu_copy_matrix_h2d_checked(vector_size, 1_C_INT, host_brin, Main_State%d_brin)
+          If(operation_status == 1_C_INT) Then
+             audit_failure_reason = ''
+          Else
+             audit_failure_reason = 'brin_host_seed_h2d_failed'
+          End If
+       End If
+    End If
+    If(operation_status == 1_C_INT) Then
+       operation_status = gpu_transaction_fault_launch_async_if_requested( &
+            C_CHAR_'broyden.async_sync'//C_NULL_CHAR)
+       If(operation_status == 1_C_INT) operation_status = gpu_default_stream_synchronize_checked()
+       If(operation_status /= 1_C_INT) &
+            audit_failure_reason = 'brin_host_seed_async_completion_failed'
+    End If
+    If(audit_started) Then
+       Call gpu_transfer_audit_end(Trim(audit_label), 'H2D', &
+            Int(vector_size, i8) * 8_i8, audit_t0, &
+            success=operation_status == 1_C_INT, &
+            failure_reason=Trim(audit_failure_reason))
+    End If
+    commit_success = .False.
+    If(operation_status == 1_C_INT) Call gpu_state_commit_brin_publication(generation, lineage_epoch, &
+         vector_size, producing_iteration, producing_stage, Main_State%d_brin, commit_success)
+    If(operation_status == 1_C_INT .And. commit_success) Then
+       success = .True.
+       Return
+    End If
+
+    Call gpu_state_abort_brin_publication(generation, lineage_epoch)
+    Call gpu_brin_record_transaction_failure(producing_iteration, generation, .True., &
+         'brin_host_seed_transaction_failed', must_stop)
+  End Subroutine gpu_brin_publish_host_transaction
+
+  Subroutine gpu_brin_publish_zero_transaction(requested_size, producing_iteration, producing_stage, &
+       success, must_stop, &
+       generation, lineage_epoch)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_begin_brin_publication, &
+         gpu_state_commit_brin_publication, gpu_state_abort_brin_publication
+
+    Integer(i8), Intent(In) :: requested_size
+    Integer(ipr), Intent(In) :: producing_iteration, producing_stage
+    Logical, Intent(Out) :: success, must_stop
+    Integer(i8), Intent(Out) :: generation, lineage_epoch
+    Integer(C_INT) :: vector_size, operation_status
+    Logical :: begin_success, commit_success
+
+    success = .False.
+    must_stop = .False.
+    generation = 0_i8
+    lineage_epoch = 0_i8
+    Call gpu_state_mark_brin_dirty()
+    If(requested_size <= 0_i8 .Or. requested_size > Int(Huge(0_C_INT), i8)) Then
+       Call gpu_brin_record_transaction_failure(producing_iteration, generation, .True., &
+            'brin_zero_seed_size_out_of_range', must_stop)
+       Return
+    End If
+    vector_size = Int(requested_size, C_INT)
+    Call gpu_state_begin_brin_publication(vector_size, producing_iteration, producing_stage, generation, &
+         lineage_epoch, begin_success)
+    operation_status = Merge(1_C_INT, 0_C_INT, begin_success)
+    If(operation_status == 1_C_INT) Then
+       Call gpu_brin_ensure_storage_capacity(vector_size, operation_status)
+    End If
+    If(operation_status == 1_C_INT) Then
+       If(gpu_transaction_fault_should_fail(C_CHAR_'broyden.zero'//C_NULL_CHAR) /= 0_C_INT) Then
+          operation_status = 0_C_INT
+       Else
+          operation_status = gpu_zero_matrix_checked(vector_size, 1_C_INT, Main_State%d_brin)
+       End If
+    End If
+    If(operation_status == 1_C_INT) Then
+       operation_status = gpu_transaction_fault_launch_async_if_requested( &
+            C_CHAR_'broyden.async_sync'//C_NULL_CHAR)
+       If(operation_status == 1_C_INT) operation_status = gpu_default_stream_synchronize_checked()
+    End If
+    commit_success = .False.
+    If(operation_status == 1_C_INT) Call gpu_state_commit_brin_publication(generation, lineage_epoch, &
+         vector_size, producing_iteration, producing_stage, Main_State%d_brin, commit_success)
+    If(operation_status == 1_C_INT .And. commit_success) Then
+       success = .True.
+       Return
+    End If
+
+    Call gpu_state_abort_brin_publication(generation, lineage_epoch)
+    Call gpu_brin_record_transaction_failure(producing_iteration, generation, .True., &
+         'brin_zero_seed_transaction_failed', must_stop)
+  End Subroutine gpu_brin_publish_zero_transaction
+
+  Subroutine gpu_brin_publish_d2d_transaction(d_source, requested_size, producing_iteration, &
+       producing_stage, success, &
+       generation, lineage_epoch)
+    Use Iso_C_Binding
+    Use HFBTHO, Only : Main_State
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_begin_brin_publication, &
+         gpu_state_commit_brin_publication, gpu_state_abort_brin_publication
+
+    Type(C_PTR), Intent(In) :: d_source
+    Integer(i8), Intent(In) :: requested_size
+    Integer(ipr), Intent(In) :: producing_iteration, producing_stage
+    Logical, Intent(Out) :: success
+    Integer(i8), Intent(Out) :: generation, lineage_epoch
+    Integer(C_INT) :: vector_size, operation_status
+    Logical :: begin_success, commit_success, must_stop
+
+    success = .False.
+    generation = 0_i8
+    lineage_epoch = 0_i8
+    If(requested_size <= 0_i8 .Or. requested_size > Int(Huge(0_C_INT), i8)) Then
+       Call gpu_state_mark_brin_dirty()
+       Call gpu_brin_record_transaction_failure(producing_iteration, generation, .False., &
+            'brin_d2d_size_out_of_range', must_stop)
+       Return
+    End If
+    vector_size = Int(requested_size, C_INT)
+    Call gpu_state_begin_brin_publication(vector_size, producing_iteration, producing_stage, generation, &
+         lineage_epoch, begin_success)
+    operation_status = Merge(1_C_INT, 0_C_INT, begin_success .And. C_Associated(d_source))
+    If(operation_status == 1_C_INT) Then
+       Call gpu_brin_ensure_storage_capacity(vector_size, operation_status)
+    End If
+    If(operation_status == 1_C_INT) Then
+       If(gpu_transaction_fault_should_fail(C_CHAR_'broyden.d2d'//C_NULL_CHAR) /= 0_C_INT) Then
+          operation_status = 0_C_INT
+       Else
+          operation_status = gpu_copy_matrix_d2d_checked(vector_size, 1_C_INT, d_source, Main_State%d_brin)
+       End If
+    End If
+    If(operation_status == 1_C_INT) Then
+       operation_status = gpu_transaction_fault_launch_async_if_requested( &
+            C_CHAR_'broyden.async_sync'//C_NULL_CHAR)
+       If(operation_status == 1_C_INT) operation_status = gpu_default_stream_synchronize_checked()
+    End If
+    commit_success = .False.
+    If(operation_status == 1_C_INT) Call gpu_state_commit_brin_publication(generation, lineage_epoch, &
+         vector_size, producing_iteration, producing_stage, Main_State%d_brin, commit_success)
+    If(operation_status == 1_C_INT .And. commit_success) Then
+       success = .True.
+       Return
+    End If
+
+    Call gpu_state_abort_brin_publication(generation, lineage_epoch)
+    Call gpu_brin_record_transaction_failure(producing_iteration, generation, .False., &
+         'brin_d2d_transaction_failed', must_stop)
+  End Subroutine gpu_brin_publish_d2d_transaction
+
   !=======================================================================
   ! This routine performs an axially-deformed constrained and/or unconstrained Hartree-Fock-Bogoliubov
   ! calculation with Skyrme-like functionals and delta pairing using the Harmonic-Oscillator
@@ -317,9 +1146,8 @@ Contains
 #if(USE_QRPA==1)
     Use HFBTHO_storage, Only : save_HFBTHO_solution
 #endif
-#if defined(USE_GPU)
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_restart_read_dirty
-#endif
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_restart_read_dirty, &
+                                 gpu_state_publish_rkak_host_authority
     Use HFBTHO, Only : inin_INI,inin,icstr,ierror_flag,irestart,npr,iLST,iLST1,do_print,Parity,nkblo_INI, &
                        n00_INI,b0_INI,q_INI,iLST_INI,MAX_ITER_INI,npr_INI,skyrme_INI,kindhfb_INI,basis_HFODD_INI, &
                        keypjn_INI,keypjp_INI,iproj_INI,npr1pj_INI,npr2pj_INI,n00,b0,q,iLST,skyrme,kindhfb, &
@@ -335,15 +1163,34 @@ Contains
     Integer(ipr) :: iexit
     Integer(ipr) :: iw,it,l,icstr0,iterMax,icons,kickoff,noForces
     Real(pr) :: epsi0
+    Logical :: restart_rkak_publish_success
 #if(USE_QRPA==1)
     Real(pr) :: ehfb_tmp
 #endif
     
+    densit_gpu_runtime_disabled = .False.
+    constrained_qp_host_mirror_skipped = .False.
+    constrained_qp_eval_host_mirror_skipped = .False.
+    hfb1025_constrained_densit_recovery_inject_fired = .False.
     Call Bind_Globals(Main_State)
-    ! Initialize GPU (if enabled)
-#if defined(USE_GPU)
-    Call gpu_init(0)
-#endif
+    ! No CUDA call is legal until base0 has published a complete workload
+    ! topology.  This phase-boundary clamp also prevents a reusable context
+    ! from leaking the prior basis owner into the next solver invocation.
+    Call gpu_workload_plan_begin_phase()
+    ! Resolve the process-wide runtime policy before any CUDA call.  Backend
+    ! probing is deliberately deferred until after host base0 workload sizing.
+    Call init_gpu_runtime_policy()
+    If(.Not. gpu_runtime_policy_is_valid()) Then
+       Call gpu_runtime_policy_record_backend(.False., .False., 'invalid_runtime_policy')
+       densit_gpu_runtime_disabled = .Not. gpu_runtime_policy_allows_gpu()
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          ierror_info(ierror_flag) = 'STOP: invalid HFBTHO GPU runtime policy'
+       End If
+       Return
+    End If
+    ! While the base0 plan is pending, every GPU consumer observes this clamp.
+    densit_gpu_runtime_disabled = .Not. gpu_runtime_policy_allows_gpu()
 
     !-------------------------------------------------------------
     ! Initializing all according to *_INI values
@@ -469,12 +1316,43 @@ Contains
              End If
              If(finite_range .Or. coulomb_gaussian) Then
                 Call gogny_matrix_elements()
-                Call gpu_copy_gogny_constants()
+                Block
+                  Logical :: constants_copy_success
+                  Call gpu_copy_gogny_constants(constants_copy_success)
+                  If(.Not. constants_copy_success) Then
+                     If(ierror_flag < Size(ierror_info)) Then
+                        ierror_flag = ierror_flag + 1
+                        ierror_info(ierror_flag) = 'STOP: Gogny GPU constant publication failed'
+                     End If
+                     Return
+                  End If
+                End Block
              End If
              Do it=1,2
                 tz(it) = Real(npr(it),Kind=pr)
              End Do
-             If(VERSION_READ >= 3 .And. .Not. record_HFB_matrix) Call gamdel(.false.,.false.)
+             If(VERSION_READ >= 3 .And. .Not. record_HFB_matrix) Then
+                restart_rkak_publish_success = .False.
+                If(Allocated(Main_State%rk) .And. Allocated(Main_State%ak)) Then
+                   If(Size(Main_State%rk, 1) == Size(Main_State%ak, 1) .And. &
+                        Size(Main_State%rk, 2) == Size(Main_State%ak, 2)) &
+                        Call gpu_state_publish_rkak_host_authority( &
+                        Int(Size(Main_State%rk, 1), C_INT), &
+                        Int(Size(Main_State%rk, 2), C_INT), iiter, &
+                        gpu_rkak_stage_expect, restart_rkak_publish_success)
+                End If
+                If(.Not. restart_rkak_publish_success) Then
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      ierror_info(ierror_flag) = &
+                           'STOP: restart host rk/ak publication failed before gamdel'
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
+                Call gamdel(.false.,.false.)
+             End If
           End If
           If(ierror_flag /= 0) Return
           !-------------------------------------------------------------
@@ -573,6 +1451,12 @@ Contains
           If(ierror_flag /= 0) Return
           ! Reading input file: if not possible, start from scratch
           Call inout(1,iexit,filename_binary)
+#if defined(USE_GPU)
+          If(wel_file_read_attempted .Or. (inin <= 0 .And. iexit == 0)) Then
+             Call gpu_state_mark_restart_read_dirty('inout_tho_wel')
+             gogny_fields_device_authoritative = .False.
+          End If
+#endif
           ! See comment above
           If(iexit > 0) Then
              Call start()
@@ -590,7 +1474,28 @@ Contains
              Do it=1,2
                 tz(it) = Real(npr(it),Kind=pr)
              End Do
-             If(VERSION_READ >= 3 .And. .Not. record_HFB_matrix) Call gamdel(.false.,.false.)
+             If(VERSION_READ >= 3 .And. .Not. record_HFB_matrix) Then
+                restart_rkak_publish_success = .False.
+                If(Allocated(Main_State%rk) .And. Allocated(Main_State%ak)) Then
+                   If(Size(Main_State%rk, 1) == Size(Main_State%ak, 1) .And. &
+                        Size(Main_State%rk, 2) == Size(Main_State%ak, 2)) &
+                        Call gpu_state_publish_rkak_host_authority( &
+                        Int(Size(Main_State%rk, 1), C_INT), &
+                        Int(Size(Main_State%rk, 2), C_INT), iiter, &
+                        gpu_rkak_stage_expect, restart_rkak_publish_success)
+                End If
+                If(.Not. restart_rkak_publish_success) Then
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      ierror_info(ierror_flag) = &
+                           'STOP: THO restart host rk/ak publication failed before gamdel'
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
+                Call gamdel(.false.,.false.)
+             End If
           End If
           If(ierror_flag /= 0) Return
           !-------------------------------------------------------------
@@ -711,9 +1616,9 @@ Contains
   Subroutine thoalloc()
     Use HFBTHO_Gauss, Only : Bind_Gauss_Globals
     Use UNEDF, Only : finite_range,coulomb_gaussian,n_g_all
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_rkak_dirty, gpu_state_mark_brin_dirty
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty
 
-    Use HFBTHO_Gogny, Only : allocate_fr
+    Use HFBTHO_Gogny, Only : allocate_fr, gpu_ensure_gogny_zrho_workspace
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,nleg,xh,wh,xl,sxl,wl,xleg,wleg,qh,ql,qh1,ql1,fl,fh,wdcor,wdcori
     Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan,Bind_Canonical_Globals
     Use HFBTHO_THO, Only : fli,fp1,fp2,fp3,fp4,fp5,fp6,fs1,fs2,fs3,fs4,fs5,fs6,Bind_THO_Globals
@@ -728,9 +1633,10 @@ Contains
                        AN,ANk,PFIU,PFID,FIU,FID,FIUR,FIDR,FIUD2N,FIDD2N,FIUZ,FIDZ, &
                        RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T, &
                        allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro, &
-                       Main_State, Bind_Globals
+                       Main_State, Bind_Globals, ierror_flag, ierror_info, iiter
 
     Integer(ipr) :: ib
+    Logical :: rkak_storage_success
 
     Call Flush(6)
     
@@ -791,43 +1697,39 @@ Contains
     
     ! GPU Allocation (Phase 1)
 #if defined(USE_GPU)
-    If (.Not. C_Associated(Main_State%d_ro)) Then
-        Call gpu_allocate_matrices(nghl, 2, Main_State%d_ro)
-    End If
-    If (.Not. C_Associated(Main_State%d_U)) Then
-        Call gpu_allocate_matrices(nghl, 2, Main_State%d_U)
-    End If
-    If (.Not. C_Associated(Main_State%d_ak)) Then
-        ! rk and ak have same dimensions: nqx rows, nb2x cols (flattened logic in bridge allocates rows*cols)
-        ! Wait, nqx is ndx*ndx. nb2x is 2*nbx.
-        ! But bridge gpu_allocate_matrices takes rows, cols.
-        ! What dimensions does d_rk use?
-        ! thoalloc for rk: Allocate(Main_State%rk(nqx,nb2x)...)
-        ! So we use nqx, nb2x.
-        Call gpu_allocate_matrices(nqx, nb2x, Main_State%d_ak)
+    If(gpu_runtime_policy_allows_gpu()) Then
+       If (.Not. C_Associated(Main_State%d_ro)) Then
+          Call gpu_allocate_matrices(nghl, 2, Main_State%d_ro)
+       End If
+       If (.Not. C_Associated(Main_State%d_U)) Then
+          Call gpu_allocate_matrices(nghl, 2, Main_State%d_U)
+       End If
     End If
 #endif
     
-    ! GPU Workspace Allocation (Zrho)
-    ! Size = n_g_gogny * (nrx+1)^2 * 4 * (nox+1) * nzac_max
-    ! nzac_max = (nzx+1)^2
+    ! Eagerly establish the checked finite-range Zrho workspace.  The same
+    ! helper is called again by gamdel_gogny immediately before production,
+    ! so a recoverable eager failure leaves no guessed capacity or pointer
+    ! publication behind.  Fault injection belongs to that producer call,
+    ! not to this setup optimization.
     If (finite_range .Or. coulomb_gaussian) Then
-       Block
-         Integer(C_Int) :: sz_zrho, n_nzac, n_dims, n_g
-         n_nzac = (nzx+1)**2
-         ! [FIX] n_rlx ~ 2*nrx. Wrapper accesses up to n_rlx.
-         ! Also align dim_np with wrapper (nox+2).
-         n_dims = (2*nrx+1)**2 * 4 * (nox+2)
-         n_g    = n_g_all
-         ! Note: We allocate flat array of doubles
-         ! We need 6 arrays: Zrho_n/p_dir/exc, Zkap_n/p_dir
-         sz_zrho = 6 * Int(n_nzac, C_Int) * Int(n_g, C_Int) * Int(n_dims, C_Int)
-         
-#if defined(USE_GPU)
-         If (C_Associated(Main_State%d_work_zrho)) Call gpu_free(Main_State%d_work_zrho)
-         Call gpu_allocate_matrices(sz_zrho, 1, Main_State%d_work_zrho)
+#if(USE_GPU==1)
+       If(gpu_runtime_policy_allows_gpu()) Then
+          Block
+            Logical :: zrho_eager_success
+            Integer(i8) :: zrho_eager_required
+
+            Call gpu_ensure_gogny_zrho_workspace(zrho_eager_success, &
+                 zrho_eager_required, allow_fault_injection=.False.)
+            If((.Not. zrho_eager_success) .And. gogny_residency_trace_is_enabled()) Then
+               Write(*,'(a,1x,a,i0,1x,a,i0,1x,a)') '[GOGNY_GPU_MEM]', &
+                    'iter=', iiter, 'required_elements=', zrho_eager_required, &
+                    'owner=finite_range_zrho_work status=deferred_to_producer'
+               Call Flush(6)
+            End If
+          End Block
+       End If
 #endif
-       End Block
     End If
 
     Call Flush(6)
@@ -836,6 +1738,11 @@ Contains
     Call Flush(6)
     If(Allocated(Main_State%qfield)) Deallocate(Main_State%qfield)
     Allocate(Main_State%qfield(nghl,0:lambdaMax)) ! constraining fields: lambdaMax multipoles + neck
+    ! The lambda=0 column is not populated by the active-constraint builder,
+    ! but the complete array is serialized in a WEL checkpoint.  Initialize
+    ! every column so restart payloads never contain allocator-dependent
+    ! denormals in scientifically inactive storage.
+    Main_State%qfield = zero
     Call Flush(6)
     Call Bind_Globals(Main_State)
 
@@ -862,11 +1769,17 @@ Contains
 
     Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
     
-    ! GPU Allocation (rk)
+    ! Checked paired GPU allocation.  rk and ak share one exact capacity and
+    ! neither pointer is accepted as authority until both allocations succeed.
 #if defined(USE_GPU)
-    If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
-    Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
-    Call gpu_state_mark_rkak_dirty()
+    If(gpu_runtime_policy_allows_gpu()) Then
+       Call gpu_rkak_ensure_storage_capacity(Int(nqx, i8), Int(nb2x, i8), rkak_storage_success)
+       If(.Not. rkak_storage_success) Then
+          Write(*,'(a,1x,2(a,i0,1x),a)') '[GPU_RKAK_STORAGE_FAILED]', &
+               'rows=', nqx, 'cols=', nb2x, 'owner=host'
+          Call Flush(6)
+       End If
+    End If
     Call gpu_state_mark_brin_dirty()
 #endif
 
@@ -988,7 +1901,19 @@ Contains
 
     ! Finite-range potentials: allocate and set to 0
     Call Flush(6)
-    If(finite_range .Or. coulomb_gaussian) Call allocate_fr()
+    If(finite_range .Or. coulomb_gaussian) Then
+       Block
+         Logical :: field_allocation_success
+         Call allocate_fr(field_allocation_success)
+         If(.Not. field_allocation_success) Then
+            If(ierror_flag < Size(ierror_info)) Then
+               ierror_flag = ierror_flag + 1
+               ierror_info(ierror_flag) = 'STOP: Gogny GPU field allocation failed'
+            End If
+            Return
+         End If
+       End Block
+    End If
     Call Flush(6)
 
   End Subroutine thoalloc
@@ -1002,7 +1927,7 @@ Contains
     Use HFBTHO_Gogny, Only : allocate_fr
     Use HFBTHO_Gauss, Only : gausspoints,ngh,ngl,nghl,qh,ql,qh1,ql1,Bind_Gauss_Globals
     Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan,Bind_Canonical_Globals
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_rkak_dirty, gpu_state_mark_brin_dirty
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_qp_dirty
     Use HFBTHO, Only : rk,ak,nz,nr,nl,ns,npar,id,nrr,nll,nss,noo,nzz,nzzx,alwork,lwork,  &
                        ia,ikb,ipb,ka,kd,tb,txb,uk,hfb1,lcanon, &
                        nbx,ntx,nzx,nrx,nlx,ndx,ndx2,ndxs,nqx,nb2x,nhfbqx,nhfbx,nkx,nzrlx,ialwork,ilwork, &
@@ -1010,9 +1935,10 @@ Contains
                        AN,ANk,PFIU,PFID,FIU,FID,FIUR,FIDR,FIUD2N,FIDD2N,FIUZ,FIDZ, &
                        RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T, &
                        allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro, &
-                       Main_State, Bind_Globals
+                       Main_State, Bind_Globals, ierror_flag, ierror_info
 
     Integer(ipr) :: ib
+    Logical :: rkak_storage_success
     !
     !nbx=2*n00+1                   ! maximal number of k-blocks
     !ntx=(n00+1)*(n00+2)*(n00+3)/6 ! max.num. p/n levels
@@ -1034,11 +1960,17 @@ Contains
                                  Main_State%ia,Main_State%ikb,Main_State%ipb,Main_State%ka,Main_State%kd,Main_State%tb,Main_State%txb,Main_State%numax,Main_State%ek,Main_State%dk,Main_State%vk,Main_State%vkmax,Main_State%ddc,Main_State%lcanon)
     Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
     
-    ! GPU Allocation (rk)
+    ! READ/restart dimensions may differ.  Replace rk/ak only after both
+    ! checked allocations succeed and register their exact shared capacity.
 #if defined(USE_GPU)
-    If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
-    Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
-    Call gpu_state_mark_rkak_dirty()
+    If(gpu_runtime_policy_allows_gpu()) Then
+       Call gpu_rkak_ensure_storage_capacity(Int(nqx, i8), Int(nb2x, i8), rkak_storage_success)
+       If(.Not. rkak_storage_success) Then
+          Write(*,'(a,1x,2(a,i0,1x),a)') '[GPU_RKAK_STORAGE_FAILED]', &
+               'rows=', nqx, 'cols=', nb2x, 'owner=host'
+          Call Flush(6)
+       End If
+    End If
     Call gpu_state_mark_brin_dirty()
 #endif
 
@@ -1084,6 +2016,7 @@ Contains
     !-----------------------------------------
     ! Eqp, U,V
     !-----------------------------------------
+    Call gpu_state_mark_qp_dirty()
     If(Allocated(Main_State%RVqpN)) Deallocate(Main_State%RVqpN,Main_State%RVqpP,Main_State%RUqpN,Main_State%RUqpP,Main_State%REqpN,Main_State%REqpP)
     Allocate(Main_State%RVqpN(nuv),Main_State%RVqpP(nuv),Main_State%RUqpN(nuv),Main_State%RUqpP(nuv),Main_State%REqpN(nqp),Main_State%REqpP(nqp))
     If(Allocated(Main_State%KpwiP)) Deallocate(Main_State%KpwiP,Main_State%KpwiN,Main_State%KqpN,Main_State%KqpP)
@@ -1102,7 +2035,19 @@ Contains
     If(Allocated(Main_State%allibro)) Deallocate(Main_State%allibro)
 
     ! Finite-range potentials: allocate and set to 0
-    If(finite_range .Or. coulomb_gaussian) Call allocate_fr()
+    If(finite_range .Or. coulomb_gaussian) Then
+       Block
+         Logical :: field_allocation_success
+         Call allocate_fr(field_allocation_success)
+         If(.Not. field_allocation_success) Then
+            If(ierror_flag < Size(ierror_info)) Then
+               ierror_flag = ierror_flag + 1
+               ierror_info(ierror_flag) = 'STOP: Gogny GPU field allocation failed after restart'
+            End If
+            Return
+         End If
+       End Block
+    End If
 
   End Subroutine realloc
   !=======================================================================
@@ -1442,8 +2387,17 @@ Contains
     If(ierror_flag /= 0) Return
     If((finite_range .Or. coulomb_gaussian) .And. build_finite_range) Then
        Call gogny_matrix_elements()
-       ! [GPU FIX] Ensure constants are copied immediately after calculation
-       Call gpu_copy_gogny_constants()
+       Block
+         Logical :: constants_copy_success
+         Call gpu_copy_gogny_constants(constants_copy_success)
+         If(.Not. constants_copy_success) Then
+            If(ierror_flag < Size(ierror_info)) Then
+               ierror_flag = ierror_flag + 1
+               ierror_info(ierror_flag) = 'STOP: Gogny GPU constant publication failed in preparer'
+            End If
+            Return
+         End If
+       End Block
     End If
    Call Flush(6)
     If(ierror_flag /= 0) Return
@@ -1473,9 +2427,9 @@ Contains
   !=======================================================================
   Subroutine iter(lpr,history)
     Use HFBTHO_THO, Only : decay
-    Use HFBTHO_multipole_moments, Only : numberCons
+    Use HFBTHO_multipole_moments, Only : numberCons, multLambda
     Use HFBTHO_Lipkin, Only : ala2
-    Use UNEDF, Only : finite_range, coulomb_gaussian
+    Use UNEDF, Only : finite_range, coulomb_gaussian, use_TMR_pairing
     Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled, &
                                  thermal_hfbdiag_gpu_is_enabled, &
                                  gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, &
@@ -1490,7 +2444,10 @@ Contains
                                  fixed_point_txn_seed_trace_in_range, fixed_point_txn_seed_trace_index, &
                                  hfb616_rkak_sync_trace_in_range, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
-                                 hfb596_d1s_residual_tail_default_update
+                                 hfb596_d1s_residual_tail_default_update, &
+                                 hfb1031_constrained_terminal_finite_range_cpu_is_enabled, &
+                                 gpu_runtime_policy_allows_gpu, gpu_runtime_audit_stage_event, &
+                                 gpu_runtime_policy_report_hybrid_control
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int, C_Double, C_Associated
@@ -1501,16 +2458,28 @@ Contains
                            gpu_get_vector_segment_d2h
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
-                                 gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
+                                 gpu_state_begin_rkak_host_publication, &
+                                 gpu_state_mark_rkak_host_species_complete, &
+                                 gpu_state_commit_rkak_host_publication, &
+                                 gpu_state_abort_rkak_host_publication, &
+                                 gpu_state_mark_brin_dirty, gpu_state_brin_is_ready, &
+                                 gpu_brin_stage_pre_mix_input, &
                                  gpu_state_density_buffers_ready, gpu_state_qp_is_ready, &
-                                 gpu_state_qp_scalar_metadata_is_ready
-    Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
+                                 gpu_state_qp_scalar_metadata_is_ready, &
+                                 gpu_state_gogny_field_publication_is_current, &
+                                 gpu_state_begin_qp_publication, gpu_state_commit_qp_publication, &
+                                 gpu_qp_species_neutron, &
+                                 gpu_qp_species_proton, gpu_qp_stage_iteration, &
+                                 gpu_rkak_species_neutron, gpu_rkak_species_proton
+    Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative, &
+                             gogny_constrained_restart_validation_policy
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
                        itass,itmin,itmax,brin,brout,nhhdim4,lambdaMax,neck_constraints,Main_State, &
                        switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou,skyrme, &
-                       inner,keyblo,blo123d,blok1k2d,sumnz,eqpmin,klmax
+                       inner,keyblo,blo123d,blok1k2d,sumnz,eqpmin,klmax,npr_INI,pairing_regularization, &
+                       DO_FITT,collective_inertia,fission_fragments,fragment_properties,localization_functions
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1522,6 +2491,9 @@ Contains
     Integer(ipr) :: wct1,wct2,countrate,countmax
     Integer(ipr) :: wct_tmp1, wct_tmp2
     Integer(C_Int) :: gpu_stage_ierr
+    Integer(C_Int) :: qp_cycle_required_mask, rkak_host_required_mask
+    Integer(i8) :: qp_cycle_generation, qp_cycle_lineage
+    Integer(i8) :: rkak_host_cycle_generation, rkak_host_cycle_lineage
     Integer(C_Int) :: xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, xmix_device_idx_c
     Real(C_Double) :: xmix_device_residual_c, xmix_device_si_c
     Real(C_Double) :: xmix_device_brout_pre_c, xmix_device_brin_pre_c
@@ -1567,6 +2539,10 @@ Contains
     Real(C_Double) :: hfb616_rk_host_stats(4), hfb616_ak_host_stats(4)
     Real(C_Double) :: hfb616_rk_dev_stats(4), hfb616_ak_dev_stats(4)
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
+    Logical :: qp_cycle_success
+    Logical :: rkak_host_cycle_success, rkak_host_species_complete
+    Logical :: rkak_host_species_marked, rkak_host_all_species_complete
+    Logical :: rkak_host_publish_success
     Logical :: read_wel_full_device_loop_active
     Logical :: iter_large_d1s_nocoul_source_default, iter_large_hfbdiag_enabled_local
     Logical :: launch_gap_trace_enabled
@@ -1581,6 +2557,10 @@ Contains
     Logical :: fixed_txn_brin_h2d_sync
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     Logical :: iter_thermal_broyden_device_owner
+    Logical :: constrained_restart_env_requested
+    Logical :: constrained_restart_validation_eligible
+    Logical :: hfb1031_requested, hfb1031_scientific_base_envelope
+    Logical :: hfb1031_scientific_envelope, hfb1031_terminal_cpu_active
     Logical :: fixed_txn_coulomb_trace_supported
     Logical :: negative_coulomb_cpu_owned
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
@@ -1590,6 +2570,48 @@ Contains
     Character(Len=32) :: stop_env_value, xmix_env_value, xmix_decision, fixed_txn_env_value
     Character(Len=32) :: stop_trace_window_label, stop_trace_buffer_label
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+
+    ! HFB1031 is a one-shot diagnostic for the exact scratch run-000009
+    ! scientific envelope.  Validate the request before the iteration loop so
+    ! an unsupported request cannot perturb a trajectory before being rejected.
+    ! The corresponding pass-two WEL invocation is a declared no-op, allowing
+    ! the same environment to be used for a two-pass cross-replay campaign.
+    hfb1031_requested = &
+         hfb1031_constrained_terminal_finite_range_cpu_is_enabled()
+    hfb1031_scientific_base_envelope = finite_range .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         (Trim(skyrme) == 'D1S') .And. (n00 == 14) .And. &
+         (npr_INI(1) == 86) .And. (npr_INI(2) == 66) .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. neck_constraints) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+         (.Not. localization_functions)
+    hfb1031_scientific_envelope = hfb1031_scientific_base_envelope .And. &
+         (.Not. wel_file_read_attempted) .And. gpu_runtime_policy_allows_gpu()
+    hfb1031_terminal_cpu_active = .False.
+    If(hfb1031_requested .And. hfb1031_scientific_base_envelope .And. &
+         wel_file_read_attempted) Then
+       Call gpu_runtime_policy_report_hybrid_control('finite_range_field', iiter, &
+            'both', 0_i8, 'cpu_finite_range_field', 0_i8, &
+            'hfb1031_wel_restart_declared_noop')
+    Else If(hfb1031_requested .And. (.Not. hfb1031_scientific_envelope)) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            0_i8, 'no_valid_owner', 0_i8, 'error', .False., &
+            'hfb1031_diagnostic_activation_envelope_rejected', &
+            phase_name='diagnostic_activation')
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          ierror_info(ierror_flag) = 'STOP: HFB1031 diagnostic envelope rejected'
+       Else
+          ierror_flag = Max(ierror_flag, 1_ipr)
+       End If
+       Return
+    End If
+    ! End HFB1031 activation validation.
+
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Diagnostics may observe the device-capable Gaussian Coulomb branches, but
     ! the older CPU-owned negative Coulomb branches stay excluded.
@@ -1861,6 +2883,8 @@ Contains
     iter_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12)
     launch_gap_trace_enabled = gpu_launch_gap_trace_is_enabled()
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
+    Call gogny_constrained_restart_validation_policy(constrained_restart_env_requested, &
+         constrained_restart_validation_eligible)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
     iter_large_d1s_nocoul_source_default = (n00 > 12) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
@@ -1938,7 +2962,7 @@ Contains
        End If
        If(block_stop_lambda_guard .And. iter_conv .And. exit_loop .And. (iiter < stop_lambda_guard_min_iter)) Then
           brin_device_owner = gpu_state_brin_is_ready()
-          field_device_owner = gogny_fields_device_authoritative
+          field_device_owner = gpu_state_gogny_field_publication_is_current()
           If(brin_device_owner .And. field_device_owner) Then
              iter_conv = .false.
              exit_loop = .false.
@@ -2171,6 +3195,12 @@ Contains
              do_broyden = .false.
           End If
        End If
+       ! Latch only after the ordinary convergence boundary has selected the
+       ! existing terminal no-mixing iteration.  HFB1031 never changes that
+       ! decision or introduces an additional iteration.
+       hfb1031_terminal_cpu_active = hfb1031_requested .And. &
+            hfb1031_scientific_envelope .And. exit_loop .And. &
+            (.Not. history) .And. (.Not. do_broyden)
        !-------------------------------------------------
        ! Begin the iteration
        !-------------------------------------------------
@@ -2324,14 +3354,17 @@ Contains
 	       fixed_txn_brin_ready_before = gpu_state_brin_is_ready()
 	       fixed_txn_brin_h2d_sync = .False.
 #if(USE_GPU==1)
-	       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
-	       Call gpu_stage_error_report(iiter, 'iter_begin_clear', Int(gpu_stage_ierr, ipr))
+		       If(gpu_runtime_policy_allows_gpu()) Then
+		          Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+		          Call gpu_stage_error_report(iiter, 'iter_begin_clear', Int(gpu_stage_ierr, ipr))
+		       End If
 #endif
        !-------------------------------------------------
        ! hfbdiag
        !-------------------------------------------------
 #if(USE_GPU==1)
-	       If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. &
+		       If(gpu_runtime_policy_allows_gpu() .And. hfbdiag_gpu_is_enabled() .And. &
+		            ((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. &
              ((.Not. switch_on_temperature) .Or. (thermal_hfbdiag_gpu_is_enabled() .And. finite_range .And. &
              (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian))) .And. &
 	            ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
@@ -2339,21 +3372,17 @@ Contains
 	          Call gpu_state_mark_rkak_dirty()
           ! d_brin already holds the post-Broyden mixed vector on the steady GPU path.
           ! Only re-upload host brin when the CPU has actually changed ownership.
-          Block
-             Use Iso_C_Binding
-             Use HFBTHO_GPU
-             Use HFBTHO, Only : Main_State
-             If (.Not. C_Associated(Main_State%d_brin)) Then
-                Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-             End If
-	             If (.Not. gpu_state_brin_is_ready()) Then
-	                Call gpu_transfer_audit_begin(audit_t0)
-	                Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-	                Call gpu_transfer_audit_end('iter.brin', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
-	                Call gpu_state_mark_brin_ready()
-	             End If
-	             fixed_txn_brin_h2d_sync = (.Not. fixed_txn_brin_ready_before) .And. gpu_state_brin_is_ready()
-	          End Block
+	          Block
+	             Logical :: brin_seed_success, brin_seed_must_stop
+	             Integer(i8) :: brin_seed_generation, brin_seed_lineage
+		             If (.Not. gpu_state_brin_is_ready()) Then
+	                Call gpu_brin_publish_host_transaction(brin, iiter, gpu_brin_stage_pre_mix_input, &
+	                     'iter.brin', &
+	                     brin_seed_success, brin_seed_must_stop, brin_seed_generation, brin_seed_lineage)
+	                If(brin_seed_must_stop) Return
+		             End If
+		             fixed_txn_brin_h2d_sync = (.Not. fixed_txn_brin_ready_before) .And. gpu_state_brin_is_ready()
+		          End Block
 	       End If
 #endif
 	       If(hfb350_trace_active .And. hfb350_broyden_size > 0) Then
@@ -2471,13 +3500,65 @@ Contains
 	          End Block
 	       End If
 
+	       qp_cycle_required_mask = 0_C_Int
+	       rkak_host_required_mask = 0_C_Int
+	       Do it=itmin,itmax
+	          Select Case(it)
+	          Case(1)
+	             qp_cycle_required_mask = IOr(qp_cycle_required_mask, gpu_qp_species_neutron)
+	             rkak_host_required_mask = IOr(rkak_host_required_mask, gpu_rkak_species_neutron)
+	          Case(2)
+	             qp_cycle_required_mask = IOr(qp_cycle_required_mask, gpu_qp_species_proton)
+	             rkak_host_required_mask = IOr(rkak_host_required_mask, gpu_rkak_species_proton)
+	          End Select
+	       End Do
+	       Call gpu_state_begin_rkak_host_publication(Int(Size(Main_State%rk, 1), C_Int), &
+	            Int(Size(Main_State%rk, 2), C_Int), iiter, gpu_rkak_stage_iteration, &
+	            rkak_host_required_mask, rkak_host_cycle_generation, rkak_host_cycle_lineage, &
+	            rkak_host_cycle_success)
+	       If(.Not. rkak_host_cycle_success) Then
+	          Call report_rkak_transaction_error(iiter, 0_ipr, 'host_root_begin_failed')
+	          Return
+	       End If
+	       rkak_host_all_species_complete = .True.
+	       Call gpu_state_begin_qp_publication(qp_cycle_required_mask, iiter, &
+	            gpu_qp_stage_iteration, qp_cycle_generation, qp_cycle_lineage, qp_cycle_success)
+	       If(.Not. qp_cycle_success) Then
+	          Call gpu_state_abort_rkak_host_publication(rkak_host_cycle_generation, &
+	               rkak_host_cycle_lineage)
+	          Call report_qp_transaction_error(iiter, 0_ipr, 'root_begin_failed', &
+	               0_i8, 'iteration_pre_begin')
+	          Return
+	       End If
+	       Call gpu_runtime_audit_stage_event('hfbdiag_qp_root', iiter, 'both', &
+	            qp_cycle_generation, Trim(qp_root_audit_owner()), 0_i8, 'selected', .False., &
+	            'iteration_qp_root_begun', phase_name='iteration_root')
+
 	       Do it=itmin,itmax
 	          If(iter_trace_enabled) Then
 	             Write(*,'(a,2(a,i0,1x))') '[ITER_TRACE] hfbdiag_start', ' iter=', iiter, ' it=', it
 	             Call Flush(6)
           End If
-	          Call hfbdiag(it,0) ! HFB diagonalization with minimal canonical
-	          If(ierror_flag /= 0) Return
+	          Call hfbdiag(it, 0, qp_cycle_generation, qp_cycle_lineage, &
+	               rkak_host_species_complete) ! minimal canonical
+	          If(ierror_flag /= 0) Then
+	             Call gpu_state_abort_rkak_host_publication(rkak_host_cycle_generation, &
+	                  rkak_host_cycle_lineage)
+	             Call abort_qp_root_transaction(iiter, qp_cycle_generation, &
+	                  qp_cycle_lineage, 'iteration_root', 'hfbdiag_species_failed')
+	             Return
+	          End If
+	          If(rkak_host_species_complete) Then
+	             Call gpu_state_mark_rkak_host_species_complete(rkak_host_cycle_generation, &
+	                  rkak_host_cycle_lineage, Merge(gpu_rkak_species_neutron, &
+	                  gpu_rkak_species_proton, it == 1), Int(Size(Main_State%rk, 1), C_Int), &
+	                  Int(Size(Main_State%rk, 2), C_Int), iiter, gpu_rkak_stage_iteration, &
+	                  rkak_host_species_marked)
+	             rkak_host_all_species_complete = rkak_host_all_species_complete .And. &
+	                  rkak_host_species_marked
+	          Else
+	             rkak_host_all_species_complete = .False.
+	          End If
 	          If(fixed_txn_scaffold_active) Then
 	             Call fixed_point_txn_commit('hfbdiag_commit', 2 + it, iiter, 'hfbdiag', 'density', &
 	                  Trim(Merge('device', 'host  ', gpu_state_qp_is_ready(it) .And. &
@@ -2514,8 +3595,34 @@ Contains
              Call Flush(6)
           End If
        End Do
+	       If(rkak_host_all_species_complete) Then
+	          Call gpu_state_commit_rkak_host_publication(rkak_host_cycle_generation, &
+	               rkak_host_cycle_lineage, Int(Size(Main_State%rk, 1), C_Int), &
+	               Int(Size(Main_State%rk, 2), C_Int), iiter, gpu_rkak_stage_iteration, &
+	               rkak_host_cycle_success)
+	          If(.Not. rkak_host_cycle_success) Then
+	             Call abort_qp_root_transaction(iiter, qp_cycle_generation, &
+	                  qp_cycle_lineage, 'iteration_root', 'host_rkak_root_commit_failed')
+	             Call report_rkak_transaction_error(iiter, 0_ipr, 'host_root_commit_failed')
+	             Return
+	          End If
+	       Else
+	          Call gpu_state_abort_rkak_host_publication(rkak_host_cycle_generation, &
+	               rkak_host_cycle_lineage)
+	       End If
+	       Call gpu_state_commit_qp_publication(qp_cycle_generation, qp_cycle_lineage, iiter, &
+	            gpu_qp_stage_iteration, qp_cycle_success)
+	       If(.Not. qp_cycle_success) Then
+	          Call report_qp_transaction_error(iiter, 0_ipr, 'root_commit_failed', &
+	               qp_cycle_generation, 'iteration_root', qp_cycle_lineage)
+	          Return
+	       End If
+	       Call gpu_runtime_audit_stage_event('hfbdiag_qp_root', iiter, 'both', &
+	            qp_cycle_generation, Trim(qp_root_audit_owner()), 0_i8, 'committed', .False., &
+	            'iteration_qp_root_committed', phase_name='iteration_root')
 #if(USE_GPU==1)
-       If (((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. (.Not. switch_on_temperature) .And. &
+       If (gpu_runtime_policy_allows_gpu() .And. &
+            ((n00 <= 12) .Or. iter_large_hfbdiag_enabled_local) .And. (.Not. switch_on_temperature) .And. &
             ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
             (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned) .And. (.Not. gpu_state_rkak_is_ready())) Then
@@ -2524,8 +3631,16 @@ Contains
              Write(*,'(a,a,i0)') '[ITER_TRACE] rkak_sync_start', ' iter=', iiter
              Call Flush(6)
           End If
-          Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, 'iter')
-          If(hfb616_rkak_sync_trace_in_range(iiter) .And. &
+          rkak_host_publish_success = .False.
+          Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, &
+               'iter', success=rkak_host_publish_success, producing_iteration=iiter, &
+               producing_stage=gpu_rkak_stage_iteration)
+          If(.Not. rkak_host_publish_success) Then
+             Write(*,'(a,1x,a,i0,1x,a)') '[GPU_RKAK_PUBLICATION_FAILED]', &
+                  'iter=', iiter, 'source=iter host_authoritative=true'
+             Call Flush(6)
+          End If
+          If(rkak_host_publish_success .And. hfb616_rkak_sync_trace_in_range(iiter) .And. &
                C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) Then
              hfb616_rk_host_stats = 0.0_C_Double
              hfb616_ak_host_stats = 0.0_C_Double
@@ -2592,15 +3707,17 @@ Contains
           Call Flush(6)
        End If
 #if(USE_GPU==1)
-       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
-       Call gpu_stage_error_report(iiter, 'post_diag', Int(gpu_stage_ierr, ipr))
-       If(gpu_stage_ierr /= 0_C_Int) Then
-          If(ierror_flag < Size(ierror_info)) Then
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'("STOP: CUDA error after hfbdiag stage at iteration ",i0," code ",i0)') &
-                  iiter, Int(gpu_stage_ierr, ipr)
+       If(gpu_runtime_policy_allows_gpu()) Then
+          Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_diag', Int(gpu_stage_ierr, ipr))
+          If(gpu_stage_ierr /= 0_C_Int) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'("STOP: CUDA error after hfbdiag stage at iteration ",i0," code ",i0)') &
+                     iiter, Int(gpu_stage_ierr, ipr)
+             End If
+             Return
           End If
-          Return
        End If
 #endif
        !-------------------------------------------------
@@ -2612,6 +3729,7 @@ Contains
           Call Flush(6)
        End If
 	       Call expect(.False.) ! expectation values
+	       If(ierror_flag /= 0) Return
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_expect = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
 	       If(hfb314_timing_profile_is_enabled()) &
@@ -2649,15 +3767,17 @@ Contains
 	          Call Flush(6)
        End If
 #if(USE_GPU==1)
-       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
-       Call gpu_stage_error_report(iiter, 'post_expect', Int(gpu_stage_ierr, ipr))
-       If(gpu_stage_ierr /= 0_C_Int) Then
-          If(ierror_flag < Size(ierror_info)) Then
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'("STOP: CUDA error after expect stage at iteration ",i0," code ",i0)') &
-                  iiter, Int(gpu_stage_ierr, ipr)
+       If(gpu_runtime_policy_allows_gpu()) Then
+          Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_expect', Int(gpu_stage_ierr, ipr))
+          If(gpu_stage_ierr /= 0_C_Int) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'("STOP: CUDA error after expect stage at iteration ",i0," code ",i0)') &
+                     iiter, Int(gpu_stage_ierr, ipr)
+             End If
+             Return
           End If
-          Return
        End If
 #endif
 
@@ -2713,15 +3833,17 @@ Contains
 	          Call Flush(6)
        End If
 #if(USE_GPU==1)
-       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
-       Call gpu_stage_error_report(iiter, 'post_field', Int(gpu_stage_ierr, ipr))
-       If(gpu_stage_ierr /= 0_C_Int) Then
-          If(ierror_flag < Size(ierror_info)) Then
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'("STOP: CUDA error after field stage at iteration ",i0," code ",i0)') &
-                  iiter, Int(gpu_stage_ierr, ipr)
+       If(gpu_runtime_policy_allows_gpu()) Then
+          Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_field', Int(gpu_stage_ierr, ipr))
+          If(gpu_stage_ierr /= 0_C_Int) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'("STOP: CUDA error after field stage at iteration ",i0," code ",i0)') &
+                     iiter, Int(gpu_stage_ierr, ipr)
+             End If
+             Return
           End If
-          Return
        End If
 #endif
 
@@ -2731,7 +3853,11 @@ Contains
           Write(*,'(a,a,i0)') '[ITER_TRACE] gamdel_start', ' iter=', iiter
           Call Flush(6)
        End If
-	       Call gamdel(.false.,do_broyden) ! new HFB matrix (GPU Timer is inside)
+	       If(hfb1031_terminal_cpu_active) Then
+	          Call gamdel(.false.,do_broyden,force_cpu_diagnostic=.True.)
+	       Else
+	          Call gamdel(.false.,do_broyden) ! new HFB matrix (GPU Timer is inside)
+	       End If
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_gamdel = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
 	       If(hfb314_timing_profile_is_enabled()) &
@@ -2793,26 +3919,37 @@ Contains
 	          Call Flush(6)
        End If
 #if(USE_GPU==1)
-       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
-       Call gpu_stage_error_report(iiter, 'post_gamdel', Int(gpu_stage_ierr, ipr))
-       If(gpu_stage_ierr /= 0_C_Int) Then
-          If(ierror_flag < Size(ierror_info)) Then
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'("STOP: CUDA error after gamdel stage at iteration ",i0," code ",i0)') &
-                  iiter, Int(gpu_stage_ierr, ipr)
+       If(gpu_runtime_policy_allows_gpu()) Then
+          Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_gamdel', Int(gpu_stage_ierr, ipr))
+          If(gpu_stage_ierr /= 0_C_Int) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'("STOP: CUDA error after gamdel stage at iteration ",i0," code ",i0)') &
+                     iiter, Int(gpu_stage_ierr, ipr)
+             End If
+             Return
           End If
-          Return
        End If
 #endif
        If(ierror_flag /= 0) Return
        !-------------------------------------------------
        ! Dumping control (old linear mixing)
        !-------------------------------------------------
-       xmix_before_update = xmix
-       siold_before_update = siold
-       xmix_decision = 'skip'
+	       xmix_before_update = xmix
+	       siold_before_update = siold
+	       xmix_decision = 'skip'
 	       If(do_broyden) Then
-	          If(si < siold) Then
+	          ! Once both residuals already satisfy the convergence contract,
+	          ! their ordering is round-off noise.  In particular, a restart
+	          ! from a CPU- or GPU-produced WEL file can differ by a few ulps
+	          ! here and must not turn that noise into a macroscopic 0.9 -> 0.2
+	          ! mixing reset.  Preserve the published mixing state until the
+	          ! normal convergence exit rather than branching on sub-tolerance
+	          ! residuals.
+	          If(wel_file_read_attempted .And. si <= epsi .And. siold <= epsi) Then
+	             xmix_decision = 'hold_converged'
+	          Else If(si < siold) Then
 	             xmix = Min(xmax,xmix * 1.10_pr);  ! old value: 1.13
 	             xmix_decision = 'increase'
           Else
@@ -3020,6 +4157,8 @@ Contains
                iter_thermal_broyden_device_owner .Or. &
                (read_wel_device_broyden_is_enabled() .And. field_device_owner .And. wel_file_read_attempted .And. &
                 (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
+               (constrained_restart_validation_eligible .And. field_device_owner .And. &
+                gogny_gpu_broyden_is_enabled()) .Or. &
                (block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
                 block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. field_device_owner .And. &
                 wel_file_read_attempted .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
@@ -3165,11 +4304,11 @@ Contains
   !> This routine block-diagonalizes the HFB matrix, recalculates the Fermi level and defines the
   !> density matrix and pairing tensor in configuration space.
   !=======================================================================
-  Subroutine hfbdiag(it,icanon)
-    Use UNEDF, Only : finite_range, coulomb_gaussian, CpV0, use_TMR_pairing
+  Subroutine hfbdiag(it, icanon, qp_cycle_generation, qp_cycle_lineage, host_rkak_species_complete)
+    Use UNEDF, Only : finite_range, coulomb_gaussian, CpV0, CpV1, use_TMR_pairing
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
-    Use HFBTHO_multipole_moments, Only : numberCons, thermal_packet_device_j_reset, &
+    Use HFBTHO_multipole_moments, Only : numberCons, multLambda, thermal_packet_device_j_reset, &
                                          thermal_packet_device_j_capture
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
@@ -3244,6 +4383,7 @@ Contains
 	                                           hfb846_icoum5_noemin_alambda_packet_is_enabled, &
 	                                           hfb849_icoum5_tiny_final_packet_is_enabled, &
 	                                           hfb286_icou2_expect_scalar_takeover_is_enabled, &
+	                                           hfb1033_constrained_exact_field_owner_is_enabled, &
 	                                           hfb288_icou2_field_takeover_is_enabled, &
 	                                           hfb289_icou2_coulomb_cache_is_enabled, &
 	                                           hfb290_icou2_zero_hartree_cache_is_enabled, &
@@ -3270,24 +4410,38 @@ Contains
 	                                           hfb994_constrained_lagrange_qp_bridge_is_enabled, &
 	                                           hfb995_constrained_densit_gpu_bridge_is_enabled, &
 	                                           hfb996_constrained_qp_mirror_skip_is_enabled, &
+	                                           hfb997_constrained_full_density_mirror_bulk_is_enabled, &
 			                                           hfb999_constrained_lagrange_device_metadata_is_enabled, &
 			                                           hfb1000_constrained_lagrange_field_cache_is_enabled, &
 			                                           hfb1001_constrained_qp_eval_mirror_skip_is_enabled, &
 			                                           hfb1009_constrained_initial_rkak_bootstrap_is_enabled, &
-			                                           hfb754_force_family_packet_source_default_is_enabled, &
-                                           hfb755_force_family_builtin_source_default_is_enabled, &
-                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
+	                                           hfb754_force_family_packet_source_default_is_enabled, &
+	                                           hfb755_force_family_builtin_source_default_is_enabled, &
+	                                           hfb1027_pairing_regularization_densit_gpu_is_enabled, &
+	                                           hfb1028_finite_temperature_densit_gpu_is_enabled, &
+	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
+	Use HFBTHO_Gauss, Only : ngh, ngl, nleg
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
 	                                 gpu_state_sync_rkak_host_to_device, &
-	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
-	                                 gpu_state_mark_qp_device_published, &
+	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_device_dirty, &
+	                                 gpu_state_abort_rkak_publication, &
+	                                 gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
+	                                 gpu_state_mark_qp_device_published, gpu_state_mark_qp_temperature_dirty, &
 	                                 gpu_state_rkak_is_ready, gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
 	                                 gpu_state_publish_qp_active_tuple, gpu_state_qp_active_tuple_is_ready, gpu_state_mark_qp_active_tuple_dirty, &
 	                                 gpu_state_publish_qp_lambda_history_tuple, gpu_state_publish_qp_lambda_history_sums, &
 	                                 gpu_state_qp_lambda_history_is_ready, gpu_state_mark_qp_lambda_history_dirty, &
-		                                 gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
+	                                 gpu_state_mark_brin_dirty, gpu_state_brin_is_ready, &
+	                                 gpu_brin_stage_pre_mix_input, gpu_brin_stage_post_mix_output, &
+	                                 gpu_state_gogny_field_publication_is_current, &
+	                                 gpu_state_complete_qp_species, &
+	                                 gpu_qp_component_amplitudes, gpu_qp_component_structure, &
+	                                 gpu_qp_component_temperature, gpu_qp_component_eigenvalues, &
+	                                 gpu_qp_component_scalar_pn, gpu_qp_component_all, &
+	                                 gpu_qp_layout_block_full_active_metadata, &
+	                                 gpu_qp_stage_iteration, gpu_qp_stage_final, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
 	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist, &
@@ -3301,19 +4455,24 @@ Contains
                        keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2,wel_file_read_attempted, &
 	                       switch_on_temperature,temper,skyrme,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
 	                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on,icou,canonical_wavefunctions, &
-	                       DO_FITT,collective_inertia,fission_fragments,pairing_regularization,neck_constraints
+	                       DO_FITT,collective_inertia,fission_fragments,pairing_regularization,neck_constraints, &
+	                       npr_INI,nstate,Parity,localization_functions,fragment_properties
 #if(USE_OPENMP==1)
     Use omp_lib
 #endif
 
     Integer(ipr), Intent(In) :: it !< - Type of particle: 1 neutrons, 2 protons
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
+    Integer(i8), Intent(In) :: qp_cycle_generation, qp_cycle_lineage
+    Logical, Intent(Out) :: host_rkak_species_complete
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
+               hfbdiag_species_device_selected, &
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qpvec_column_shadow_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
                        hfb509_icoum4_rkak_cpu_arith_local, &
+                       hfb1033_constrained_rkak_cpu_arith_local, &
                        hfb513_qp_rkak_trace_active, &
 	                   thermal_rkak_device_build_enabled_local, thermal_rkak_cpu_arith_enabled_local, &
                    thermal_rkak_input_trace_enabled_local, thermal_rkak_input_trace_this_block, &
@@ -3401,6 +4560,7 @@ Contains
 					                       small_final_icoum4_full_packet_chain, &
 					                       small_final_icoum4_full_packet_bulk_chain, &
 					                       small_final_icoum4_full_noak_packet_bulk_chain, &
+					                       small_final_icoum4_full_noak_packet_bulk_ready, &
 					                       small_final_icoum4_vanishing_packet_bulk_chain, &
 					                       small_final_icoum4_min_packet_default_chain, &
 					                       small_final_icoum4_final_packet_default_chain, &
@@ -3417,6 +4577,21 @@ Contains
     Logical :: zero_temp_static_alambda_fused_allowed, zero_temp_static_alambda_fused_ready, &
                zero_temp_static_alambda_noemin_allowed, &
                thermal_static_alambda_fused_allowed, thermal_static_alambda_fused_ready
+    Logical :: alast_metadata_success
+    Logical :: qp_host_publish_success
+    Logical :: qp_capacity_success
+    Logical :: hfb1027_qp_capacity_seed_requested, hfb1027_qp_capacity_seed_envelope
+    Logical :: hfb1027_qp_capacity_seed_success, existing_device_qp_capacity_owner
+    Logical :: hfb1028_qp_capacity_seed_requested, hfb1028_qp_capacity_seed_envelope
+    Logical :: hfb1028_qp_capacity_seed_success
+    Logical :: promoted_hfbdiag_envelope, hfbdiag_optout_must_stop
+    Logical :: qp_species_completion_success, qp_host_amplitudes_d2h_complete, &
+               qp_host_eigenvalues_d2h_complete, qp_device_work_may_be_pending, &
+               qp_host_amplitudes_complete, final_packet_device_qp_complete, &
+               final_packet_device_qp_publication_selected, final_packet_device_qp_coverage_complete, &
+               hfb655_final_qp_candidate, hfb655_final_scalar_metadata_complete, &
+               promoted_icoum4_final_qp_candidate, final_packet_storage_coverage_complete
+    Logical :: rkak_column_success, rkak_transaction_success, rkak_publication_success
     Logical :: non_d1s_builtin_force_cpu_boundary, hfb742_force_family_host_qp_republish_active, &
                hfb743_force_family_scalar_cpu_order_active, hfb744_force_family_scalar_host_packet_active, &
                hfb803_small_nocoul_scalar_cpu_order_active, &
@@ -3442,8 +4617,10 @@ Contains
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
+    Character(Len=16) :: qp_root_phase_name
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
-                    n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
+                    n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end, &
+                    qp_host_amplitudes_written
 	    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
 	                    brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
 		                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair, &
@@ -3465,8 +4642,17 @@ Contains
 	    Integer(ipr), Save :: final_qp_vu_eval_bulk_capacity = 0
 	    Integer(ipr), Save :: final_qp_vu_eval_bulk_host_capacity = 0
 	    Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
-    Integer :: block_brin_env_status
+    Integer :: block_brin_env_status, final_packet_stage_alloc_status
     Integer(ipr) :: zero_temp_static_alambda_fused_status, thermal_static_alambda_fused_status
+    Integer(C_INT) :: rkak_sync_status, qp_completion_status, qp_thermal_status, qp_copy_status
+    Integer(C_INT) :: qp_host_component_mask, qp_device_component_mask, qp_produced_device_component_mask
+    Integer(C_INT) :: qp_expected_blocks, qp_completed_blocks, qp_expected_uv_count, qp_expected_qp_count
+    Integer(C_INT) :: small_final_packet_produced_qp_count, final_device_qp_produced_qp_count
+    Integer(C_INT) :: hfbdiag_species_expected_blocks, hfbdiag_attempt_device_completed_blocks, &
+                      hfbdiag_species_device_completed_blocks
+    Integer(i8) :: qp_expected_uv_count_i8, qp_expected_qp_count_i8
+    Integer(ipr) :: rkak_producing_stage, qp_producing_stage, brin_producing_stage
+    Integer(i8) :: rkak_transaction_generation, rkak_transaction_lineage
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
@@ -3532,6 +4718,7 @@ Contains
 	                    zero_temp_static_alambda_fused_al_start, thermal_static_alambda_fused_al_start, &
 	                    hfb513_rv_stats(4), hfb513_ru_stats(4), &
 	                    hfb513_rk_stats(4), hfb513_ak_stats(4)
+    Real(pr) :: alast_metadata_stage
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
 	                    thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -3551,7 +4738,7 @@ Contains
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
-    Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:)
+    Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:), qp_block_info(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:), &
 	                             qp_packet_rho(:,:), qp_packet_ak(:,:), qp_packet_vkmax(:), qp_packet_numax(:), &
 	                             qp_packet_can_orbitals(:,:), qp_packet_can_evvk(:), qp_packet_can_ek(:), qp_packet_can_dk(:), &
@@ -3560,8 +4747,9 @@ Contains
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
 	                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
 	                             qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
-		                             qp_lambda_history_sums(:), &
-				                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_metadata_pair(:), &
+	                             qp_lambda_history_sums(:), &
+			                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_metadata_pair(:), &
+			                             small_final_packet_bulk_stage(:), &
 			                             hfb745_force_family_scalar_host_pn(:), hfb745_force_family_scalar_host_eval(:), &
 			                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
@@ -3574,12 +4762,14 @@ Contains
 	    Type(C_PTR), Save :: d_final_qp_vu_eval_bulk = C_NULL_PTR
 	    Type(C_PTR), Save :: final_qp_vu_eval_bulk_host_ptr = C_NULL_PTR
 	    Type(C_PTR), Save :: d_small_final_metadata_pair = C_NULL_PTR
+	    Type(C_PTR) :: d_small_final_packet_source
 	    Real(pr), Pointer, Save :: small_final_packet_bulk(:) => Null()
 	    Real(pr), Pointer, Save :: final_qp_vu_eval_bulk(:) => Null()
 	    Real(pr), Allocatable, Target, Save :: small_final_packet_bulk_fallback(:)
 	    Real(pr), Allocatable, Target, Save :: final_qp_vu_eval_bulk_fallback(:)
     Real(pr), External :: DLAMCH
 
+    host_rkak_species_complete = .False.
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
 		    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. &
 	         ((n00 > 12) .Or. (Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled()))
@@ -3620,9 +4810,52 @@ Contains
     ! Force it off so the host rk/ak reference build runs (correct; matches the Skyrme path).
     takeover_enabled = .False.
 #endif
+    If(.Not. gpu_runtime_policy_allows_gpu()) takeover_enabled = .False.
     takeover_blocks = 0
+    rkak_column_success = .False.
+    rkak_transaction_success = .False.
+    rkak_sync_status = 0_C_INT
     use_device_hfb_build = .False.
-    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+	    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+	    hfb1027_qp_capacity_seed_requested = &
+	         hfb1027_pairing_regularization_densit_gpu_is_enabled()
+	    hfb1027_qp_capacity_seed_envelope = hfb1027_qp_capacity_seed_requested .And. &
+	         gpu_runtime_policy_allows_gpu() .And. (n00 == 20) .And. &
+	         (npr_INI(1) == 70) .And. (npr_INI(2) == 50) .And. &
+	         (Trim(skyrme) == 'SLY4') .And. (.Not. finite_range) .And. &
+	         (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+	         pairing_regularization .And. (use_TMR_pairing == 0) .And. &
+	         (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+	         (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+	         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+	         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+	         (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+	         (.Not. localization_functions) .And. (kindhfb == 1) .And. &
+	         (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
+	         (nstate == 1771) .And. (ngh == 40) .And. (ngl == 40) .And. &
+	         (nleg == 80) .And. densit_gpu_large_is_enabled() .And. &
+	         (.Not. force_cpu_densit_is_enabled())
+    hfb1028_qp_capacity_seed_requested = &
+         hfb1028_finite_temperature_densit_gpu_is_enabled()
+    hfb1028_qp_capacity_seed_envelope = hfb1028_qp_capacity_seed_requested .And. &
+         gpu_runtime_policy_allows_gpu() .And. (n00 == 12) .And. &
+         (npr_INI(1) == 26) .And. (npr_INI(2) == 24) .And. &
+         (Trim(skyrme) == 'SLY4') .And. (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         switch_on_temperature .And. (Abs(temper - 1.5_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV0(0) + 300.0_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV0(1) + 300.0_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV1(0) - 0.5_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV1(1) - 0.5_pr) <= 1.0e-12_pr) .And. &
+         (numberCons == 0) .And. (.Not. neck_constraints) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. canonical_wavefunctions) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (.Not. fragment_properties) .And. (.Not. localization_functions) .And. &
+         (kindhfb == 1) .And. (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
+         (nstate == 455) .And. (ngh == 40) .And. (ngl == 40) .And. &
+         (nleg == 80) .And. (.Not. force_cpu_densit_is_enabled())
     hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
          (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
     hfb755_force_family_chain_source_default = hfb755_force_family_builtin_source_default_is_enabled() .And. &
@@ -3678,7 +4911,31 @@ Contains
     qpvec_column_shadow_eval = zero
 	    block_gpu_takeover_enabled = .False.
 	    block_gpu_compare_enabled = .False.
-		    gpu_scalar_metadata_enabled = .False.
+	    gpu_scalar_metadata_enabled = .False.
+	    thermal_device_ft_active = .False.
+	    thermal_device_ft_trace_active = .False.
+	    qp_host_amplitudes_d2h_complete = .False.
+	    qp_host_eigenvalues_d2h_complete = .False.
+	    qp_species_completion_success = .False.
+	    qp_completion_status = 1_C_INT
+	    qp_thermal_status = 1_C_INT
+	    qp_copy_status = 1_C_INT
+	    qp_completed_blocks = 0_C_INT
+	    hfbdiag_species_device_selected = .False.
+	    hfbdiag_species_expected_blocks = 0_C_INT
+	    hfbdiag_species_device_completed_blocks = 0_C_INT
+	    qp_produced_device_component_mask = 0_C_INT
+	    small_final_packet_produced_qp_count = 0_C_INT
+	    final_device_qp_produced_qp_count = 0_C_INT
+	    final_packet_device_qp_publication_selected = .False.
+	    final_packet_device_qp_coverage_complete = .False.
+	    final_packet_storage_coverage_complete = .False.
+	    hfb655_final_qp_candidate = .False.
+	    hfb655_final_scalar_metadata_complete = .False.
+	    promoted_icoum4_final_qp_candidate = .False.
+	    qp_device_work_may_be_pending = .False.
+	    qp_host_amplitudes_complete = .False.
+	    final_packet_device_qp_complete = .False.
 		    thermal_device_alambda_active = .False.
 		    zero_temp_static_alambda_fused_allowed = .False.
 		    zero_temp_static_alambda_fused_ready = .False.
@@ -3708,6 +4965,13 @@ Contains
 	    large_device_qp_cpu_reference = .False.
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
+    rkak_transaction_generation = 0_i8
+    rkak_transaction_lineage = 0_i8
+    rkak_producing_stage = Merge(gpu_rkak_stage_final, gpu_rkak_stage_iteration, icanon /= 0)
+    qp_producing_stage = Merge(gpu_qp_stage_final, gpu_qp_stage_iteration, icanon /= 0)
+    brin_producing_stage = Merge(gpu_brin_stage_post_mix_output, &
+         gpu_brin_stage_pre_mix_input, icanon /= 0)
+    qp_root_phase_name = Merge('final_root      ', 'iteration_root  ', icanon /= 0)
 	    constrained_d1s_rkak_device_publish = .False.
 	    constrained_d1s_final_rkak_device_publish = .False.
 	    constrained_d1s_initial_rkak_bootstrap = .False.
@@ -3715,7 +4979,12 @@ Contains
     constrained_d1s_lagrange_qp_bridge = .False.
     constrained_d1s_qp_mirror_skip_bridge = .False.
     constrained_d1s_qp_eval_mirror_skip_bridge = .False.
+    If(it >= 1 .And. it <= 2) Then
+       constrained_qp_host_mirror_skipped(it) = .False.
+       constrained_qp_eval_host_mirror_skipped(it) = .False.
+    End If
     hfb509_icoum4_rkak_cpu_arith_local = .False.
+    hfb1033_constrained_rkak_cpu_arith_local = .False.
     hfb513_qp_rkak_trace_active = .False.
     hfb513_qp_rkak_trace_active = hfb513_qp_rkak_trace_in_range(iiter) .And. &
          (finite_range .Or. coulomb_gaussian) .And. &
@@ -3773,6 +5042,7 @@ Contains
 		    small_final_icoum4_full_packet_chain = .False.
 		    small_final_icoum4_full_packet_bulk_chain = .False.
 		    small_final_icoum4_full_noak_packet_bulk_chain = .False.
+		    small_final_icoum4_full_noak_packet_bulk_ready = .False.
 		    small_final_icoum4_vanishing_packet_bulk_chain = .False.
 		    small_final_icoum4_min_packet_default_chain = .False.
 		    small_final_icoum4_metadata_chain = .False.
@@ -4170,7 +5440,8 @@ Contains
         End If
 				    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     constrained_d1s_hfbdiag_qp_bridge = hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
-         finite_range .And. (numberCons > 0) .And. (Trim(skyrme) == 'D1S') .And. &
+         finite_range .And. (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (icanon == 0) .And. &
          debug_solver < 2 .And. (.Not. switch_on_temperature) .And. &
          (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -4180,7 +5451,7 @@ Contains
          (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
          (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
-         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brin) .And. &
+         gpu_state_gogny_field_publication_is_current() .And. C_Associated(Main_State%d_brin) .And. &
          gpu_state_brin_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
          C_Associated(Main_State%d_ak) .And. rkak_device_build_is_enabled()
     constrained_d1s_lagrange_qp_bridge = constrained_d1s_hfbdiag_qp_bridge .And. &
@@ -4189,9 +5460,12 @@ Contains
          (.Not. neck_constraints)
     constrained_d1s_qp_mirror_skip_bridge = constrained_d1s_lagrange_qp_bridge .And. &
          hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
-         hfb995_constrained_densit_gpu_bridge_is_enabled()
+         hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
+         (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (.Not. densit_gpu_runtime_disabled)
 	    constrained_d1s_qp_eval_mirror_skip_bridge = constrained_d1s_qp_mirror_skip_bridge .And. &
 	         hfb1001_constrained_qp_eval_mirror_skip_is_enabled() .And. &
+	         hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
 	         hfb1000_constrained_lagrange_field_cache_is_enabled() .And. &
 	         hfb999_constrained_lagrange_device_metadata_is_enabled()
 	    If(hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. gogny_residency_trace_enabled_local .And. &
@@ -4207,6 +5481,37 @@ Contains
             'force_cpu_densit=', force_cpu_densit_is_enabled()
        Call Flush(6)
     End If
+    ! Scientific production envelope, deliberately independent of runtime
+    ! policy and the owner kill switch.  This makes an explicit HFBdiag
+    ! opt-out visible in auto mode and illegal in required mode while leaving
+    ! mode=off and validation-only workflows untouched.
+    promoted_hfbdiag_envelope = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. neck_constraints) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (debug_solver < 2) .And. &
+         (((n00 <= 12) .And. &
+         ((coulomb_gaussian .And. (icou == -5 .Or. icou == -4)) .Or. &
+         ((.Not. coulomb_gaussian) .And. (icou == 0 .Or. icou == 1 .Or. icou == 2)))) .Or. &
+         ((n00 > 12) .And. (.Not. coulomb_gaussian) .And. (icou == 0)))
+    If(gpu_runtime_policy_allows_gpu() .And. promoted_hfbdiag_envelope .And. &
+         (.Not. hfbdiag_gpu_is_enabled())) Then
+       Call gpu_runtime_policy_report_stage_fallback('hfbdiag', iiter, &
+            Trim(Merge('neutron', 'proton ', it == 1)), qp_cycle_generation, &
+            'cpu_hfbdiag', 0_i8, .True., 'hfbdiag_gpu_explicitly_disabled', &
+            hfbdiag_optout_must_stop)
+       If(hfbdiag_optout_must_stop) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             ierror_info(ierror_flag) = 'STOP: required GPU HFBdiag owner was explicitly disabled'
+          Else
+             ierror_flag = Max(ierror_flag, 1_ipr)
+          End If
+          Return
+       End If
+    End If
     If(hfbdiag_gpu_is_enabled() .And. &
          ((n00 <= 12) .Or. large_hfbdiag_enabled_local .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
          debug_solver < 2 .And. &
@@ -4214,7 +5519,24 @@ Contains
          ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
          ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
          (.Not. projection_like_runtime) .And. &
-         ((.Not. Any(nkblo_INI /= 0)) .Or. block_hfbdiag_device_scope)) use_device_hfb_build = .True.
+         ((.Not. Any(nkblo_INI /= 0)) .Or. block_hfbdiag_device_scope) .And. &
+         (.Not. non_d1s_builtin_force_cpu_boundary) .And. (.Not. negative_coulomb_cpu_owned) .And. &
+         gpu_runtime_policy_allows_gpu()) Then
+       ! Some guarded final-canonical/WEL/blocking calls do not pass through
+       ! iter's steady-state seed.  Attempt their host-valid seed before
+       ! selecting the device owner; auto mode can then fall back coherently.
+       If(.Not. gpu_state_brin_is_ready()) Then
+          Block
+             Logical :: brin_seed_success, brin_seed_must_stop
+             Integer(i8) :: brin_seed_generation, brin_seed_lineage
+             Call gpu_brin_publish_host_transaction(brin, iiter, brin_producing_stage, &
+                  'hfbdiag.pre_owner_brin_seed', &
+                  brin_seed_success, brin_seed_must_stop, brin_seed_generation, brin_seed_lineage)
+             If(brin_seed_must_stop) Return
+          End Block
+       End If
+       use_device_hfb_build = gpu_state_brin_is_ready()
+    End If
     ! Non-D1S built-in Gogny forces stay CPU-authoritative until their HFB
     ! diagonalization and density trajectories have force-specific evidence.
     If(non_d1s_builtin_force_cpu_boundary) use_device_hfb_build = .False.
@@ -4234,6 +5556,7 @@ Contains
        block_hfbdiag_wel_trace_active = .False.
        block_hfbdiag_wel_guarded = .True.
     End If
+    If(.Not. gpu_runtime_policy_allows_gpu()) use_device_hfb_build = .False.
     If(.Not. use_device_hfb_build) takeover_enabled = .False.
     If(blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp) takeover_enabled = .False.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
@@ -4532,8 +5855,9 @@ Contains
        large_device_qp_cpu_reference = (.Not. densit_gpu_large_is_enabled()) .Or. projection_like_runtime
 	    End If
     constrained_d1s_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range .And. &
-         (numberCons > 0) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
-         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+         gpu_state_gogny_field_publication_is_current() .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
          (icanon == 0) .And. debug_solver < 2 .And. (.Not. switch_on_temperature) .And. &
          (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
@@ -4541,8 +5865,9 @@ Contains
          (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled)
 	    constrained_d1s_final_rkak_device_publish = rkak_device_build_is_enabled() .And. finite_range .And. &
-	         (numberCons > 0) .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
-	         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+	         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+	         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+	         gpu_state_gogny_field_publication_is_current() .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
 	         (icanon /= 0) .And. debug_solver < 2 .And. (.Not. switch_on_temperature) .And. &
 	         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
@@ -4551,9 +5876,10 @@ Contains
 	         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
 	         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled)
 	    constrained_d1s_initial_rkak_bootstrap = hfb1009_constrained_initial_rkak_bootstrap_is_enabled() .And. &
-	         rkak_device_build_is_enabled() .And. finite_range .And. (numberCons > 0) .And. &
+	         rkak_device_build_is_enabled() .And. finite_range .And. &
+	         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
 	         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
-	         (.Not. gogny_fields_device_authoritative) .And. C_Associated(Main_State%d_rk) .And. &
+	         (.Not. gpu_state_gogny_field_publication_is_current()) .And. C_Associated(Main_State%d_rk) .And. &
 	         C_Associated(Main_State%d_ak) .And. (icanon == 0) .And. debug_solver < 2 .And. &
 	         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
 	         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -4574,6 +5900,12 @@ Contains
     constrained_d1s_final_rkak_device_publish = .False.
     constrained_d1s_initial_rkak_bootstrap = .False.
 #endif
+    If(.Not. gpu_runtime_policy_allows_gpu()) Then
+       rkak_device_build_enabled_local = .False.
+       constrained_d1s_rkak_device_publish = .False.
+       constrained_d1s_final_rkak_device_publish = .False.
+       constrained_d1s_initial_rkak_bootstrap = .False.
+    End If
     thermal_rkak_device_build_enabled_local = switch_on_temperature .And. thermal_rkak_device_build_is_enabled() .And. &
          rkak_device_build_enabled_local .And. (.Not. wel_file_read_attempted) .And. (.Not. projection_like_runtime)
     thermal_rkak_cpu_arith_enabled_local = thermal_rkak_device_build_enabled_local .And. thermal_rkak_cpu_arith_is_enabled()
@@ -4605,6 +5937,22 @@ Contains
     End If
 	    hfb509_icoum4_rkak_cpu_arith_local = small_icoum4_direct_rkak_metadata .And. &
 	         hfb509_icoum4_rkak_cpu_arith_is_enabled()
+	    ! HFB1033's exact finite-range field is only trajectory-exact when its
+	    ! resident RK/AK input is built with the same operation order as the CPU
+	    ! producer.  Reuse the checked explicit-RN device endpoint rather than
+	    ! demoting the complete RK/AK construction to the host.
+	    hfb1033_constrained_rkak_cpu_arith_local = &
+	         hfb1033_constrained_exact_field_owner_is_enabled() .And. &
+	         finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+	         (Trim(skyrme) == 'D1S') .And. (n00 == 14) .And. &
+	         (npr_INI(1) == 86) .And. (npr_INI(2) == 66) .And. &
+	         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+	         (icanon == 0) .And. (.Not. switch_on_temperature) .And. &
+	         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+	         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+	         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+	         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+	         (kindhfb >= 0) .And. (debug_solver < 2)
 		    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. &
 		         (takeover_enabled .Or. large_device_qp_device_rkak_enabled .Or. small_icoum4_direct_rkak_metadata .Or. &
 		         constrained_d1s_hfbdiag_qp_bridge) .And. finite_range .And. &
@@ -4688,6 +6036,75 @@ Contains
          (iparenti(it) == 0) .And. (.Not. shadow_all_enabled) .And. &
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. &
          (.Not. qpvec_shadow_is_enabled()) .And. (.Not. blocking_hfbdiag_gpu_optin)
+#else
+    ! These policy variables are consumed by the common CPU diagonalization
+    ! loop below.  They must be initialized explicitly when the GPU policy
+    ! block is compiled out; otherwise stack garbage can advertise device
+    ! ownership, skip host scalar work, or reach a fail-fast GPU ABI stub.
+    block_hfbdiag_wel_brin_pre_hfbdiag_sync = .False.
+    block_hfbdiag_wel_brin_seed_trace = .False.
+    block_hfbdiag_wel_selected_qp_trace = .False.
+    block_selected_qp_trace_active = .False.
+    block_hfbdiag_wel_selected_hfbqp_trace = .False.
+    block_selected_hfbqp_trace_active = .False.
+    block_hfbdiag_wel_alambda_trace = .False.
+    block_hfbdiag_wel_convergence_trace = .False.
+    block_alambda_trace_active = .False.
+    block_hfbdiag_wel_alambda_scalar = .False.
+    block_hfbdiag_wel_no_takeover_metadata = .False.
+    block_hfbdiag_wel_no_takeover_selected_pn = .False.
+    block_hfbdiag_wel_no_takeover_selected_pn_sums = .False.
+    block_hfbdiag_wel_no_takeover_selected_scalar_alambda = .False.
+    block_hfbdiag_wel_no_takeover_selected_scalar_alast = .False.
+    block_hfbdiag_wel_selected_scalar_source = .False.
+    block_hfbdiag_wel_selected_scalar_alambda_refine = .False.
+    block_hfbdiag_wel_selected_scalar_coherent = .False.
+    block_hfbdiag_wel_selected_scalar_rayleigh = .False.
+    block_hfbdiag_wel_selected_scalar_device_source = .False.
+    block_hfbdiag_wel_selected_scalar_cpu_shadow = .False.
+    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
+    block_hfbdiag_wel_selected_oracle_requested = .False.
+    block_hfbdiag_wel_selected_oracle_active = .False.
+    block_hfbdiag_wel_alambda_aggregate_sync = .False.
+    block_hfbdiag_wel_device_alambda = .False.
+    block_device_alambda_active = .False.
+    block_hfbdiag_wel_device_alambda_cpu_order = .False.
+    block_hfbdiag_wel_device_alambda_refine_reset = .False.
+    block_device_alambda_pack_active = .False.
+    block_device_alambda_pack_valid = .False.
+    block_hfbdiag_wel_active_tuple_store = .False.
+    block_active_tuple_store_valid = .False.
+    block_hfbdiag_wel_lambda_history_store = .False.
+    block_lambda_history_tuple_published = .False.
+    block_lambda_history_ready_on_entry = .False.
+    block_hfbdiag_wel_active_tuple_alambda = .False.
+    block_device_alambda_tuple_active = .False.
+    block_hfbdiag_wel_row1b_consumer_trace = .False.
+    block_selected_scalar_alambda_ready = .False.
+    block_hfbdiag_wel_qp_bridge_trace = .False.
+
+    hfb743_force_family_scalar_cpu_order_active = .False.
+    hfb744_force_family_scalar_host_packet_active = .False.
+    hfb745_force_family_scalar_host_packet_bulk_active = .False.
+    hfb745_force_family_scalar_host_packet_bulk_ready = .False.
+    hfb746_force_family_scalar_pair_bulk_active = .False.
+    hfb747_force_family_final_packet_active = .False.
+    hfb748_force_family_device_scalar_norm_active = .False.
+    hfb748_force_family_device_scalar_norm_pass = .False.
+    hfb750_force_family_canonical_norm_qp_bulk_active = .False.
+    hfb754_force_family_packet_source_default = .False.
+    hfb772_force_family_zero_pairing_norm_shortcut_active = .False.
+    hfb803_small_nocoul_scalar_cpu_order_active = .False.
+    gogny_small_final_force_ok = (Trim(skyrme) == 'D1S')
+
+    thermal_rkak_input_trace_enabled_local = .False.
+    thermal_rkak_input_trace_target_iter = 0
+    thermal_rkak_input_trace_target_it = 0
+    thermal_rkak_input_trace_target_ib = 0
+    thermal_rkak_contrib_trace_enabled_local = .False.
+    thermal_rkak_contrib_trace_target_iter = 0
+    thermal_rkak_contrib_trace_target_it = 0
+    thermal_rkak_contrib_trace_target_ib = 0
 #endif
 
     If(it == 1) Then
@@ -4696,6 +6113,35 @@ Contains
        EqpPo=>REqpP; VqpPo=>RVqpP; UqpPo=>RUqpP; KpwiPo=>KpwiP; KqpPo=>KqpP; f_T=>fp_T
     End If
     KpwiPo=0; KqpPo=0; f_T=zero
+    If(qp_cycle_generation <= 0_i8 .Or. qp_cycle_lineage <= 0_i8) Then
+       Call report_qp_transaction_error(iiter, it, 'invalid_root_token', &
+            qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+       Return
+    End If
+    qp_expected_blocks = 0_C_INT
+    qp_expected_uv_count_i8 = 0_i8
+    qp_expected_qp_count_i8 = 0_i8
+    Do ib = 1, nb
+       If(id(ib) <= 0) Then
+          Call report_qp_transaction_error(iiter, it, 'invalid_block_layout', &
+               qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+          Return
+       End If
+       qp_expected_blocks = qp_expected_blocks + 1_C_INT
+       qp_expected_qp_count_i8 = qp_expected_qp_count_i8 + Int(id(ib), i8)
+       qp_expected_uv_count_i8 = qp_expected_uv_count_i8 + &
+            Int(id(ib), i8) * Int(id(ib), i8)
+    End Do
+    If(qp_expected_blocks <= 0_C_INT .Or. qp_expected_qp_count_i8 <= 0_i8 .Or. &
+         qp_expected_uv_count_i8 <= 0_i8 .Or. &
+         qp_expected_qp_count_i8 > Int(Huge(0_C_INT), i8) .Or. &
+         qp_expected_uv_count_i8 > Int(Huge(0_C_INT), i8)) Then
+       Call report_qp_transaction_error(iiter, it, 'qp_layout_count_out_of_range', &
+            qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+       Return
+    End If
+    qp_expected_qp_count = Int(qp_expected_qp_count_i8, C_INT)
+    qp_expected_uv_count = Int(qp_expected_uv_count_i8, C_INT)
     d_RVqp_shadow = C_NULL_PTR
     d_RUqp_shadow = C_NULL_PTR
     d_Kpwi_shadow = C_NULL_PTR
@@ -4708,9 +6154,58 @@ Contains
 	    d_qp_tuple_er_active = C_NULL_PTR
 	    d_qp_tuple_dr_active = C_NULL_PTR
 #if(USE_GPU==1)
-    If (qpvec_device_sync_enabled .Or. large_final_canonical_qp_columns .Or. &
-         small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) Then
-       Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), Int(Size(KpwiPo), C_INT))
+	    existing_device_qp_capacity_owner = qpvec_device_sync_enabled .Or. &
+	         large_final_canonical_qp_columns .Or. small_final_canonical_qp_columns .Or. &
+	         thermal_final_canonical_qp_columns
+	    If(hfb1027_qp_capacity_seed_envelope .And. &
+	         (.Not. existing_device_qp_capacity_owner)) Then
+	       hfb1027_qp_capacity_seed_success = .False.
+	       If(gpu_transaction_fault_should_fail( &
+	            C_CHAR_'qp.allocation'//C_NULL_CHAR) == 0_C_INT) Then
+	          Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), &
+	               Int(Size(KpwiPo), C_INT), success=hfb1027_qp_capacity_seed_success, &
+	               transaction_generation=qp_cycle_generation, &
+	               transaction_lineage=qp_cycle_lineage)
+	       End If
+	       If(.Not. hfb1027_qp_capacity_seed_success) Then
+	          Write(*,'(a,1x,2(a,i0,1x),a)') '[HFB1027_QP_CAPACITY_SEED]', &
+	               'generation=', qp_cycle_generation, 'lineage=', qp_cycle_lineage, &
+	               'status=unavailable_cpu_hfbdiag_continues'
+	          Call Flush(6)
+	       End If
+	    End If
+	    If(hfb1028_qp_capacity_seed_envelope .And. &
+	         (.Not. existing_device_qp_capacity_owner)) Then
+	       hfb1028_qp_capacity_seed_success = .False.
+	       If(gpu_transaction_fault_should_fail( &
+	            C_CHAR_'qp.allocation'//C_NULL_CHAR) == 0_C_INT) Then
+	          Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), &
+	               Int(Size(KpwiPo), C_INT), success=hfb1028_qp_capacity_seed_success, &
+	               transaction_generation=qp_cycle_generation, &
+	               transaction_lineage=qp_cycle_lineage)
+	       End If
+	       If(.Not. hfb1028_qp_capacity_seed_success) Then
+	          Write(*,'(a,1x,2(a,i0,1x),a)') '[HFB1028_QP_CAPACITY_SEED]', &
+	               'generation=', qp_cycle_generation, 'lineage=', qp_cycle_lineage, &
+	               'status=unavailable_cpu_hfbdiag_continues'
+	          Call Flush(6)
+	       End If
+	    End If
+	    If (qpvec_device_sync_enabled .Or. large_final_canonical_qp_columns .Or. &
+	         small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) Then
+	       Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), Int(Size(KpwiPo), C_INT), &
+	            success=qp_capacity_success, transaction_generation=qp_cycle_generation, &
+	            transaction_lineage=qp_cycle_lineage)
+       If(.Not. qp_capacity_success) Then
+          ! The selected resident-QP path can enter with device-authoritative
+          ! HFB inputs, and this site has no generation proof that a complete
+          ! host input owner is current.  Do not silently continue with null or
+          ! partially allocated QP buffers, and do not claim an unsafe CPU
+          ! fallback in auto mode.
+          Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+               qp_cycle_lineage, qp_root_phase_name, 'qp_state_capacity_allocation_failed')
+          Return
+       End If
        If (it == 1) Then
           d_RVqp_active = d_RVqpN_persist
           d_RUqp_active = d_RUqpN_persist
@@ -4732,16 +6227,19 @@ Contains
 	    nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
 #if(USE_GPU==1)
 	    If(hfb747_force_family_final_packet_active) Then
-	       If(.Not. C_Associated(Main_State%d_brin)) Then
-	          Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-	          Call gpu_state_mark_brin_dirty()
-	       End If
 	       If(.Not. gpu_state_brin_is_ready()) Then
-	          Call gpu_transfer_audit_begin(audit_t0)
-	          Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-	          Call gpu_transfer_audit_end('hfb747.force_family.final_brin_sync', 'H2D', &
-	               Int(Size(brin), i8) * 8_i8, audit_t0)
-	          Call gpu_state_mark_brin_ready()
+	          Block
+	             Logical :: brin_seed_success, brin_seed_must_stop
+	             Integer(i8) :: brin_seed_generation, brin_seed_lineage
+	             Call gpu_brin_publish_host_transaction(brin, iiter, brin_producing_stage, &
+	                  'hfb747.force_family.final_brin_sync', brin_seed_success, brin_seed_must_stop, &
+	                  brin_seed_generation, brin_seed_lineage)
+	             If(brin_seed_must_stop) Return
+	             If(.Not. brin_seed_success) Then
+	                hfb747_force_family_final_packet_active = .False.
+	                use_device_hfb_build = .False.
+	             End If
+	          End Block
 	       End If
 	       If(gogny_residency_trace_enabled_local) Then
 	          Write(*,'(a,3(a,i0,1x))') '[HFB747_FINAL_BRIN_SYNC]', 'iter=', iiter, 'it=', it, 'size=', Size(brin)
@@ -4752,7 +6250,8 @@ Contains
          hfb755_force_family_chain_source_default .And. C_Associated(d_RVqp_active) .And. &
          C_Associated(d_RUqp_active) .And. C_Associated(d_qp_pn_active) .And. &
          C_Associated(d_qp_eval_active) .And. C_Associated(Main_State%d_rk) .And. &
-         C_Associated(Main_State%d_ak) .And. (.Not. hfbdiag_trace_enabled_local) .And. &
+         C_Associated(Main_State%d_ak) .And. gpu_state_rkak_is_ready() .And. &
+         (.Not. hfbdiag_trace_enabled_local) .And. &
          (.Not. gogny_qp_producer_trace_active)
     If(hfb775_force_family_noak_final_packet_active .And. gogny_residency_trace_enabled_local) Then
        Write(*,'(a,3(a,i0,1x),6(a,l1,1x))') '[HFB775_FORCE_FAMILY_NOAK_FINAL_PACKET]', &
@@ -4775,15 +6274,17 @@ Contains
        Call Flush(6)
     End If
 	    If(use_device_hfb_build .And. blocking_hfbdiag_gpu_optin) Then
-	       If (.Not. C_Associated(Main_State%d_brin)) Then
-	          Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-	       End If
 	       If (.Not. gpu_state_brin_is_ready()) Then
-	          Call gpu_transfer_audit_begin(audit_t0)
-	          Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-	          Call gpu_transfer_audit_end('hfbdiag.blocking_brin_seed', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
-	          Call gpu_state_mark_brin_ready()
-	          If(hfbdiag_trace_enabled_local) Then
+	          Block
+	             Logical :: brin_seed_success, brin_seed_must_stop
+	             Integer(i8) :: brin_seed_generation, brin_seed_lineage
+	             Call gpu_brin_publish_host_transaction(brin, iiter, brin_producing_stage, &
+	                  'hfbdiag.blocking_brin_seed', &
+	                  brin_seed_success, brin_seed_must_stop, brin_seed_generation, brin_seed_lineage)
+	             If(brin_seed_must_stop) Return
+	             If(.Not. brin_seed_success) use_device_hfb_build = .False.
+	          End Block
+	          If(use_device_hfb_build .And. hfbdiag_trace_enabled_local) Then
 	             Write(*,'(a,4(a,i0,1x))') '[BLOCK_HFBDIAG_BRIN_SYNC]', 'iter=', iiter, 'it=', it, &
 	                  'size=', Size(brin), 'reason=blocking_device_hfb_seed'
 	             Call Flush(6)
@@ -4791,6 +6292,19 @@ Contains
 	       End If
 	    End If
 #endif
+	    ! This is the last safe owner-selection point. Before this latch the
+	    ! complete host species input is still pristine and preflight may choose
+	    ! CPU ownership. After it, a device failure must reject the whole species;
+	    ! a per-block demotion would publish a mixed diagonalization.
+	    hfbdiag_species_device_selected = use_device_hfb_build
+	    hfbdiag_species_expected_blocks = qp_expected_blocks
+	    qp_device_work_may_be_pending = hfbdiag_species_device_selected
+	    If(hfbdiag_species_device_selected) Then
+	       Call gpu_runtime_audit_stage_event('hfbdiag', iiter, &
+	            Trim(Merge('neutron', 'proton ', it == 1)), qp_cycle_generation, &
+	            'device', 0_i8, 'selected', .False., 'species_device_owner_latched', &
+	            phase_name='species_owner')
+	    End If
 	    If(.Not. Allocated(Main_State%allhfb)) Then
 	       oldnb = nb ! for destroying data structures in next computation
 	       Allocate(Main_State%allhfb((nb)),Main_State%allevvk((nb)),Main_State%allalwork((nb)),Main_State%alllwork((nb)),Main_State%allIALWORK(nb),Main_State%allILWORK(nb))
@@ -4811,7 +6325,7 @@ Contains
           Allocate(Main_State%allISUPPZ(ib)%arr(1:2*nhfb)) ! DSYEVR
        End Do
        Call Bind_Globals(Main_State)
-       
+
 #if(USE_GPU==1)
        ! Phase 5 batched eigensolver storage is large and only useful when
        ! the HFB diagonalization GPU path is actually eligible.
@@ -4849,10 +6363,22 @@ Contains
        Call Bind_Globals(Main_State)
        
        ! GPU Transfer: allibro is now ready
-       If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
+       If(finite_range .Or. coulomb_gaussian) Then
+          Block
+            Logical :: constants_copy_success
+            Call gpu_copy_gogny_constants(constants_copy_success)
+            If(.Not. constants_copy_success) Then
+               If(ierror_flag < Size(ierror_info)) Then
+                  ierror_flag = ierror_flag + 1
+                  ierror_info(ierror_flag) = 'STOP: Gogny GPU constant publication failed in hfbdiag'
+               End If
+               Return
+            End If
+          End Block
+       End If
        
 #if defined(USE_GPU)
-       Call gpu_solver_init()
+       If(gpu_runtime_policy_allows_gpu()) Call gpu_solver_init()
 #endif
     End If
 
@@ -4881,6 +6407,7 @@ Contains
           hfbdiag_batch_allibro(ib) = Int(allibro(ib), C_Int)
        End Do
     End If
+    Allocate(qp_block_info(nb))
     If(large_metadata_batch_enabled .And. hfbdiag_trace_enabled_local) Then
        Call system_clock(trace_host_end)
        trace_diag_seconds = Real(trace_host_end - trace_host_start, pr) / Real(trace_count_rate, pr)
@@ -4897,6 +6424,18 @@ Contains
     Do While(norm_to_improve)
 
        inner(it)=inner(it)+1
+	       hfbdiag_attempt_device_completed_blocks = 0_C_INT
+       qp_block_info = Huge(0_C_INT)
+       qp_produced_device_component_mask = 0_C_INT
+       small_final_packet_produced_qp_count = 0_C_INT
+       final_device_qp_produced_qp_count = 0_C_INT
+       final_packet_device_qp_publication_selected = .False.
+       final_packet_device_qp_coverage_complete = .False.
+       final_packet_storage_coverage_complete = .False.
+       hfb655_final_qp_candidate = .False.
+       hfb655_final_scalar_metadata_complete = .False.
+       promoted_icoum4_final_qp_candidate = .False.
+       final_packet_device_qp_complete = .False.
        trace_gpu_calls = 0
        trace_metadata_calls = 0
        trace_qpcol_calls = 0
@@ -5050,15 +6589,15 @@ Contains
 		            (hfb561_icoum4_full_packet_bulk_is_enabled() .Or. &
 		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) >= 0.0001_pr) .And. &
 		            (.Not. small_final_icoum4_min_packet_default_chain)
-		       small_final_icoum4_full_noak_packet_bulk_chain = &
+		       ! Species-level readiness must not depend on the stale block-local nd.
+		       ! The nd>=3 layout split is derived only after nd=id(ib) in each
+		       ! sizing, producer, and consumer loop below.
+		       small_final_icoum4_full_noak_packet_bulk_ready = &
 		            small_final_icoum4_full_packet_bulk_chain .And. &
-		            (nd >= 3) .And. &
 		            small_final_icoum4_final_packet_default_chain .And. &
 		            gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
 		            C_Associated(Main_State%d_ak)
-		       small_final_icoum4_full_packet_bulk_chain = &
-		            small_final_icoum4_full_packet_bulk_chain .And. &
-		            (.Not. small_final_icoum4_full_noak_packet_bulk_chain)
+		       small_final_icoum4_full_noak_packet_bulk_chain = .False.
 		       small_final_icoum4_vanishing_packet_bulk_chain = small_final_icoum4_full_packet_chain .And. &
 		            (hfb562_icoum4_vanishing_packet_bulk_is_enabled() .Or. &
 		            small_final_icoum4_final_packet_default_chain) .And. (Abs(ept(it)) < 0.0001_pr) .And. &
@@ -5257,10 +6796,15 @@ Contains
 	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) .Or. &
 	               large_final_canonical_report_only_packet_bulk)
 	       End If
-	       If(small_final_canonical_packet_bulk) Then
-	          Do ib=1,nb
-	             nd=id(ib)
-	             If(nd > 0) Then
+#if(USE_GPU==1)
+		       If(small_final_canonical_packet_bulk) Then
+		          Do ib=1,nb
+		             nd=id(ib)
+		             small_final_icoum4_full_noak_packet_bulk_chain = &
+		                  small_final_icoum4_full_packet_bulk_chain .And. &
+		                  (nd >= 3) .And. &
+		                  small_final_icoum4_full_noak_packet_bulk_ready
+		             If(nd > 0) Then
 	                If(thermal_final_canonical_compact_min_packet_chain) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 9*nd
 	                Else If(thermal_final_canonical_full_ak_packet_chain .Or. &
@@ -5274,12 +6818,12 @@ Contains
 	                Else If(small_final_icoum4_vanishing_packet_bulk_chain) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
 	                        nd*nd + 4*nd
-	                Else If(small_final_icoum4_full_packet_bulk_chain) Then
-	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
-	                        nd*nd + nd*(nd+1)/2 + 7*nd
-	                Else If(small_final_icoum4_full_noak_packet_bulk_chain) Then
-	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
-	                        nd*nd + 7*nd
+		                Else If(small_final_icoum4_full_noak_packet_bulk_chain) Then
+		                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
+		                        nd*nd + 7*nd
+		                Else If(small_final_icoum4_full_packet_bulk_chain) Then
+		                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
+		                        nd*nd + nd*(nd+1)/2 + 7*nd
 	                Else If(large_final_canonical_report_only_packet_bulk .And. &
 	                     (Abs(ept(it)) < 0.0001_pr)) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd
@@ -5333,6 +6877,7 @@ Contains
 	             End If
 	          End If
 	       End If
+#endif
 	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
 	            small_final_canonical_scalar_metadata_pass .Or. &
 	            hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
@@ -5368,7 +6913,7 @@ Contains
        !------------------------------------------------------------------
        ! Runs over Omega blocks
        !------------------------------------------------------------------
-       i_uv=0; i_eqp=0
+       i_uv=0; i_eqp=0; qp_host_amplitudes_written=0
        qpvec_diag_uv_offset = 0
        qpmeta_diag_offset = 0
        lc=0; lcanon(0,it)=0; klmax=0
@@ -5484,6 +7029,9 @@ Contains
           End If
           Call gpu_diagonalize_brin_blocks_device_metadata(nb, hfbdiag_batch_id, hfbdiag_batch_allibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
                hfbdiag_batch_info, d_qp_pn_active, d_qp_eval_active, d_RVqp_active, d_RUqp_active)
+	          hfbdiag_attempt_device_completed_blocks = &
+	               hfbdiag_attempt_device_completed_blocks + Int(nb, C_INT)
+          qp_block_info(1:nb) = hfbdiag_batch_info(1:nb)
           If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_end)
              trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -5680,7 +7228,9 @@ Contains
                 Write(*,'(a,8(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] falling back to CPU:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
                      ' nd=', nd, ' ibro=', ibro, ' nhhph=', nhhph, ' nhhpp=', nhhpp, ' brin_size=', brin_size_host
                 Call Flush(6)
-                use_device_hfb_build = .False.
+	                Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                     qp_cycle_lineage, qp_root_phase_name, 'device_brin_bounds_invalid')
+	                Return
              Else If(large_hfbdiag_enabled_local .And. n00 > 12 .And. iiter <= 1 .And. hfbdiag_trace_enabled_local) Then
                 Write(*,'(a,9(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] large opt-in block:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
                      ' nd=', nd, ' ibro=', ibro, ' pairs=', nd*(nd+1)/2, ' nhhph=', nhhph, ' nhhpp=', nhhpp, &
@@ -5779,9 +7329,7 @@ Contains
 			             small_final_icoum4_full_noak_packet_bulk_chain = &
 			                  small_final_icoum4_full_packet_bulk_chain .And. &
 			                  (nd >= 3) .And. &
-			                  small_final_icoum4_final_packet_default_chain .And. &
-			                  gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
-			                  C_Associated(Main_State%d_ak)
+			                  small_final_icoum4_full_noak_packet_bulk_ready
 			             small_final_icoum4_full_packet_bulk_chain = &
 			                  small_final_icoum4_full_packet_bulk_chain .And. &
 			                  (.Not. small_final_icoum4_full_noak_packet_bulk_chain)
@@ -6293,6 +7841,9 @@ Contains
                       End Do
                    End If
                 End If
+	                If(ier == 0) hfbdiag_attempt_device_completed_blocks = &
+	                     hfbdiag_attempt_device_completed_blocks + 1_C_INT
+	                qp_block_info(ib) = Int(ier, C_INT)
 
 		                If((large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only) .And. hfbdiag_trace_enabled_local) Then
 	                   Write(*,'(a,6(a,i0,1x),2(a,l1,1x))') '[HFB450_FINAL_CANONICAL_METADATA]', &
@@ -6307,7 +7858,56 @@ Contains
              If (((icanon == 0) .Or. large_final_canonical_qp_columns .Or. &
                   small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) .And. &
                   .Not. qpvec_shadow_enabled) Then
-		                If(large_final_canonical_packet_block .And. (.Not. small_final_canonical_packet_bulk)) Then
+	                If(block_hfbdiag_wel_device_densit .And. blocking_hfbdiag_gpu_optin .And. &
+	                     block_hfbdiag_wel_brin_pre_hfbdiag_sync .And. (ib == ibiblo)) Then
+	                   Block
+	                      Logical :: brin_seed_success, brin_seed_must_stop
+	                      Integer(i8) :: brin_seed_generation, brin_seed_lineage
+	                      Call gpu_brin_publish_host_transaction(brin, iiter, brin_producing_stage, &
+	                           'hfb101.block_brin_selected_hfbdiag_sync', brin_seed_success, &
+	                           brin_seed_must_stop, brin_seed_generation, brin_seed_lineage)
+	                      If(brin_seed_must_stop) Return
+	                      If(.Not. brin_seed_success) Then
+	                         Call report_hfbdiag_species_device_failure(iiter, it, &
+	                              qp_cycle_generation, qp_cycle_lineage, qp_root_phase_name, &
+	                              'selected_brin_republication_failed')
+	                         Return
+	                      End If
+	                   End Block
+	                   block_brin_trace_idx_ph = nhhph + ibro + 1
+	                   block_brin_trace_idx_pair = nhhpp + ibro + 1
+	                   If(block_hfbdiag_wel_brin_seed_trace .And. block_brin_trace_idx_ph >= 1 .And. &
+	                        block_brin_trace_idx_pair >= 1 .And. block_brin_trace_idx_ph <= Size(brin) .And. &
+	                        block_brin_trace_idx_pair <= Size(brin)) Then
+	                      Write(*,'(a,9(a,i0,1x),8(a,l1,1x),6(a,es24.16,1x))') '[BLOCK_BRIN_PRE_HFBDIAG_SYNC]', &
+	                           'iter=', iiter, 'it=', it, 'keyblo=', keyblo(it), 'iparenti=', iparenti(it), &
+	                           'nkblo_ini=', nkblo_INI(it,1), 'idx_ph=', block_brin_trace_idx_ph, &
+	                           'idx_pair=', block_brin_trace_idx_pair, 'n=', Size(brin), 'stage=', 20, &
+	                           'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+	                           'densit=', block_hfbdiag_wel_device_densit, 'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
+	                           'brin_ready=', gpu_state_brin_is_ready(), 'sync_env=', block_hfbdiag_wel_brin_pre_hfbdiag_sync, &
+	                           'trace_env=', block_hfbdiag_wel_brin_seed_trace, 'device_assoc=', C_Associated(Main_State%d_brin), &
+	                           'max_abs=', -one, 'host_ph=', brin(block_brin_trace_idx_ph), 'dev_ph=', brin(block_brin_trace_idx_ph), &
+	                           'host_pair=', brin(block_brin_trace_idx_pair), 'dev_pair=', brin(block_brin_trace_idx_pair), 'diff_l2=', zero
+	                      Call Flush(6)
+	                   End If
+	                End If
+			                ! HFB655 can mix compact packet blocks with tiny qp-column
+			                ! blocks when resident rk/ak is unavailable.  Latch the
+			                ! species envelope before the per-block mode is overwritten;
+			                ! final authority must not depend on the last block.
+		                hfb655_final_qp_candidate = hfb655_final_qp_candidate .Or. &
+		                     (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+		                     small_final_nocoul_packet_default_chain)
+		                ! The source-default icou=-4 compact packet is also a
+		                ! complete resident V/U producer.  Keep its authority
+		                ! candidate distinct from HFB655 so Coulomb-Gaussian
+		                ! publication cannot be inferred from the no-Coulomb gate.
+		                promoted_icoum4_final_qp_candidate = &
+		                     promoted_icoum4_final_qp_candidate .Or. &
+		                     (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+		                     small_final_icoum4_final_packet_default_chain)
+			                If(large_final_canonical_packet_block .And. (.Not. small_final_canonical_packet_bulk)) Then
 			                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), qp_packet_ak(nd, nd), &
 		                        qp_packet_vkmax(nd), qp_packet_numax(nd), qp_packet_can_orbitals(nd, nd), &
 		                        qp_packet_can_evvk(nd), qp_packet_can_ek(nd), qp_packet_can_dk(nd), &
@@ -6338,35 +7938,7 @@ Contains
                         small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns
                    Call Flush(6)
                 End If
-                If(block_hfbdiag_wel_device_densit .And. blocking_hfbdiag_gpu_optin .And. &
-                     block_hfbdiag_wel_brin_pre_hfbdiag_sync .And. (ib == ibiblo)) Then
-                   block_brin_trace_idx_ph = nhhph + ibro + 1
-                   block_brin_trace_idx_pair = nhhpp + ibro + 1
-                   If(.Not. C_Associated(Main_State%d_brin)) Then
-                      Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-                   End If
-                   Call gpu_transfer_audit_begin(audit_t0)
-                   Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-                   Call gpu_transfer_audit_end('hfb101.block_brin_selected_hfbdiag_sync', 'H2D', &
-                        Int(Size(brin), i8) * 8_i8, audit_t0)
-                   Call gpu_state_mark_brin_ready()
-                   If(block_hfbdiag_wel_brin_seed_trace .And. block_brin_trace_idx_ph >= 1 .And. &
-                        block_brin_trace_idx_pair >= 1 .And. block_brin_trace_idx_ph <= Size(brin) .And. &
-                        block_brin_trace_idx_pair <= Size(brin)) Then
-                      Write(*,'(a,9(a,i0,1x),8(a,l1,1x),6(a,es24.16,1x))') '[BLOCK_BRIN_PRE_HFBDIAG_SYNC]', &
-                           'iter=', iiter, 'it=', it, 'keyblo=', keyblo(it), 'iparenti=', iparenti(it), &
-                           'nkblo_ini=', nkblo_INI(it,1), 'idx_ph=', block_brin_trace_idx_ph, &
-                           'idx_pair=', block_brin_trace_idx_pair, 'n=', Size(brin), 'stage=', 20, &
-                           'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
-                           'densit=', block_hfbdiag_wel_device_densit, 'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
-                           'brin_ready=', gpu_state_brin_is_ready(), 'sync_env=', block_hfbdiag_wel_brin_pre_hfbdiag_sync, &
-                           'trace_env=', block_hfbdiag_wel_brin_seed_trace, 'device_assoc=', C_Associated(Main_State%d_brin), &
-                           'max_abs=', -one, 'host_ph=', brin(block_brin_trace_idx_ph), 'dev_ph=', brin(block_brin_trace_idx_ph), &
-                           'host_pair=', brin(block_brin_trace_idx_pair), 'dev_pair=', brin(block_brin_trace_idx_pair), 'diff_l2=', zero
-                      Call Flush(6)
-                   End If
-                End If
-		                If(large_final_canonical_packet_block) Then
+			                If(large_final_canonical_packet_block) Then
 		                   final_canonical_packet_mode = 0
 	                   If(large_final_canonical_vanishing_packet_block) final_canonical_packet_mode = 1
 	                   If(large_final_canonical_vanishing_report_only_block) final_canonical_packet_mode = 5
@@ -6437,8 +8009,16 @@ Contains
 		                           uv_offset=qpvec_block_uv_offset, &
 		                           d_pn_all=d_qp_pn_active, d_qp_eval_all=d_qp_eval_active, &
 		                           qp_offset=qpmeta_diag_offset)
-		                      If(ier == 0) small_final_canonical_packet_diag_offset = &
-		                           small_final_canonical_packet_diag_offset + small_final_canonical_packet_entry_size
+	                      If(ier == 0) Then
+	                         small_final_canonical_packet_diag_offset = &
+	                              small_final_canonical_packet_diag_offset + &
+	                              small_final_canonical_packet_entry_size
+	                         qpmeta_diag_offset = qpmeta_diag_offset + nd
+	                         small_final_packet_produced_qp_count = &
+	                              small_final_packet_produced_qp_count + Int(nd, C_INT)
+	                         final_device_qp_produced_qp_count = &
+	                              final_device_qp_produced_qp_count + Int(nd, C_INT)
+	                      End If
 		                   Else
 			                      Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
 			                           qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
@@ -6474,7 +8054,29 @@ Contains
 		                Else If (qpvec_live_sync_enabled) Then
 		                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
 		                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+		                   If(ier == 0 .And. hfb655_final_qp_candidate) &
+		                        final_device_qp_produced_qp_count = &
+		                        final_device_qp_produced_qp_count + Int(nd, C_INT)
 		                   If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
+	                Else If(hfb655_final_qp_candidate) Then
+	                   ! The compact HFB655 packet requires resident rk/ak for
+	                   ! its tiny blocks.  When that producer is unavailable,
+	                   ! retain the established qp-column result and also fill
+	                   ! the corresponding persistent V/U slice.  Host columns
+	                   ! remain materialized for the existing canonical path.
+	                   If((.Not. C_Associated(d_RVqp_active)) .Or. &
+	                        (.Not. C_Associated(d_RUqp_active))) Then
+	                      Call report_hfbdiag_species_device_failure(iiter, it, &
+	                           qp_cycle_generation, qp_cycle_lineage, qp_root_phase_name, &
+	                           'hfb655_mixed_qp_device_storage_missing')
+	                      Return
+	                   End If
+	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, &
+	                        buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
+	                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, &
+	                        uv_offset=qpvec_block_uv_offset)
+	                   If(ier == 0) final_device_qp_produced_qp_count = &
+	                        final_device_qp_produced_qp_count + Int(nd, C_INT)
 	                Else
 	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
 	                End If
@@ -6841,11 +8443,14 @@ Contains
 				                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_ak, qp_packet_vkmax, qp_packet_numax, &
 			                        qp_packet_can_orbitals, qp_packet_can_evvk, qp_packet_can_ek, qp_packet_can_dk, &
 			                        qp_packet_can_ovmax, qp_packet_can_numax)
-			                Else If(.Not. large_final_canonical_packet_block) Then
-			                   If(Allocated(qp_eval)) Deallocate(qp_eval)
-			                   If(Allocated(qp_cols)) Deallocate(qp_cols)
-			                End If
-	                Cycle
+		                Else If(.Not. large_final_canonical_packet_block) Then
+		                   If(Allocated(qp_eval)) Deallocate(qp_eval)
+		                   If(Allocated(qp_cols)) Deallocate(qp_cols)
+		                End If
+		                If(ier == 0) hfbdiag_attempt_device_completed_blocks = &
+		                     hfbdiag_attempt_device_completed_blocks + 1_C_INT
+		                qp_block_info(ib) = Int(ier, C_INT)
+		                Cycle
              End If
 
              Allocate(eigenv(nhfb)); eigenv(1:nhfb)=0.0_pr
@@ -7092,10 +8697,13 @@ Contains
 #endif
              End If
 
-             Deallocate(eigenf,eigenv,alwork_p,lwork_p)
+	             If(ier == 0) hfbdiag_attempt_device_completed_blocks = &
+	                  hfbdiag_attempt_device_completed_blocks + 1_C_INT
+	             Deallocate(eigenf,eigenv,alwork_p,lwork_p)
+             qp_block_info(ib) = Int(ier, C_INT)
              Cycle
-          End If
-          ! These block work arrays are fully overwritten later on the active
+	          End If
+	          ! These block work arrays are fully overwritten later on the active
           ! conservative path. Keep them untouched while we isolate the
           ! pre-solve corruption in the clean Phase 6 branch.
           !------------------------------------------------------------------
@@ -7104,8 +8712,8 @@ Contains
           If((.Not. Associated(hfb)) .Or. nhfb > Size(hfb,1) .Or. nhfb > Size(hfb,2)) Then
              Write(*,'(A,L1,A,5(I0,1X))') '[GPU_HFBDIAG_GUARD] invalid hfb workspace association/shape=', Associated(hfb), ' shape=', &
                   Size(hfb,1), Size(hfb,2), nhfb, ndx2, nd
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'(A,I0,1X,I0,1X,I0)') 'STOP: hfb shape ', Size(hfb,1), Size(hfb,2), nhfb
+             Call report_qp_transaction_error(iiter, it, 'invalid_hfb_workspace_shape', &
+                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
              Return
           End If
           Do ii=1,nhfb
@@ -7116,8 +8724,8 @@ Contains
           If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(1,1)))) Then
              Write(*,'(a,3(i0,1x),3(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite right after hfb workspace zero-fill at it/ib/nhfb=', &
                   it, ib, nhfb, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(1,1)
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: hfb0 ', it, ib, nhfb
+             Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_after_zero_fill', &
+                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
              Return
           End If
           Do n1=1,nd
@@ -7125,8 +8733,8 @@ Contains
              If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(al))) Then
                 Write(*,'(a,3(i0,1x),3(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite at row entry it/ib/n1=', &
                      it, ib, n1, ' buffer=', buffer, ' ala(it)=', ala(it), ' al=', al
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: row ', it, ib, n1
+                Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_row_input', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
              Do n2=1,n1
@@ -7134,40 +8742,40 @@ Contains
                 If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(al))) Then
                    Write(*,'(a,4(i0,1x),3(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite before brin loads at it/ib/n1/ibro=', &
                         it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' al=', al
-                   ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: load0 ', it, ib, n1, ibro
+                   Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_before_brin_load', &
+                        qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                    Return
                 End If
                 hla=brin(nhhph+ibro); dla=brin(nhhpp+ibro)
                 If((.Not. IEEE_IS_FINITE(hla)) .Or. (.Not. IEEE_IS_FINITE(dla)) .Or. (.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(al))) Then
                    Write(*,'(a,4(i0,1x),5(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after brin loads at it/ib/n1/ibro=', &
                         it, ib, n1, ibro, ' hla=', hla, ' dla=', dla, ' buffer=', buffer, ' ala(it)=', ala(it), ' al=', al
-                   ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: prewrite ', it, ib, n1, ibro
+                   Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_after_brin_load', &
+                        qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                    Return
                 End If
                 hfb(n1,n2)=hla;    hfb(nd2,n1)=dla
                 If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(n1,n2))) .Or. (.Not. IEEE_IS_FINITE(hfb(nd2,n1)))) Then
                    Write(*,'(a,4(i0,1x),4(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after first pair writes at it/ib/n1/ibro=', &
                         it, ib, n1, ibro, ' hla=', hfb(n1,n2), ' dla=', hfb(nd2,n1), ' buffer=', buffer, ' ala(it)=', ala(it)
-                   ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: pair1 ', it, ib, n1, ibro
+                   Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_first_pair_write', &
+                        qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                    Return
                 End If
                 hfb(nd1,n2)=dla;   hfb(nd1,nd2)=-hla
                 If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(nd1,n2))) .Or. (.Not. IEEE_IS_FINITE(hfb(nd1,nd2)))) Then
                    Write(*,'(a,4(i0,1x),4(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after second pair writes at it/ib/n1/ibro=', &
                         it, ib, n1, ibro, ' h21=', hfb(nd1,n2), ' h22=', hfb(nd1,nd2), ' buffer=', buffer, ' ala(it)=', ala(it)
-                   ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: pair2 ', it, ib, n1, ibro
+                   Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_second_pair_write', &
+                        qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                    Return
                 End If
              End Do
              If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it)))) Then
                 Write(*,'(a,4(i0,1x),2(a,es24.16),2(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after offdiag fill at it/ib/n1/ibro=', &
                      it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1), ' h22=', hfb(nd1,nd1)
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: non-finite after offdiag fill at it/ib/n1/ibro=', it, ib, n1, ibro
+                Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_after_offdiag_fill', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
              has_nan_block = .False.
@@ -7183,39 +8791,39 @@ Contains
              If(has_nan_block) Then
                 Write(*,'(a,4(i0,1x),2(a,es24.16),2(a,es24.16))') '[GPU_HFBDIAG_GUARD] NaN found by explicit scan after offdiag fill at it/ib/n1/ibro=', &
                      it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1), ' h22=', hfb(nd1,nd1)
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: scan ', it, ib, n1, ibro
+                Call report_qp_transaction_error(iiter, it, 'nan_hfb_after_offdiag_fill', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
              hfb(n1,n1)  =hfb(n1,n1)  -buffer
              If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(n1,n1)))) Then
                 Write(*,'(a,4(i0,1x),2(a,es24.16),a,es24.16)') '[GPU_HFBDIAG_GUARD] non-finite after neutron diag shift at it/ib/n1/ibro=', &
                      it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1)
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: non-finite after neutron diag shift at it/ib/n1/ibro=', it, ib, n1, ibro
+                Call report_qp_transaction_error(iiter, it, 'nonfinite_hfb_after_diag_shift', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
              hfb(nd1,nd1)=hfb(nd1,nd1)+buffer
              If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it)))) Then
                 Write(*,'(a,4(i0,1x),2(a,es24.16),a,es24.16)') '[GPU_HFBDIAG_GUARD] non-finite scalar during fill at it/ib/n1/ibro=', &
                      it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1)
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: non-finite scalar during fill at it/ib/n1/ibro=', it, ib, n1, ibro
+                Call report_qp_transaction_error(iiter, it, 'nonfinite_scalar_during_hfb_fill', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
              If(Any(IEEE_IS_NAN(hfb(1:nd1,1:nd1)))) Then
                 Write(*,'(a,4(i0,1x),a,es24.16,a,es24.16)') '[GPU_HFBDIAG_GUARD] first NaN appears during fill at it/ib/n1/ibro=', &
                      it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it)
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: first NaN appears during fill at it/ib/n1/ibro=', it, ib, n1, ibro
+                Call report_qp_transaction_error(iiter, it, 'nan_first_observed_during_hfb_fill', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
           End Do
           If(Any(IEEE_IS_NAN(hfb(1:nhfb,1:nhfb)))) Then
              Write(*,'(a,3(i0,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN immediately after fill at it/ib/nd=', &
                   it, ib, nd, ' al=', buffer
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: NaN immediately after fill at it/ib/nd=', it, ib, nd
+             Call report_qp_transaction_error(iiter, it, 'nan_hfb_immediately_after_fill', &
+                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
              Return
           End If
           char1='V'; char2='I'; char3='L'; NUMFOU=0
@@ -7227,8 +8835,8 @@ Contains
           If(Any(IEEE_IS_NAN(hfb(1:nhfb,1:nhfb)))) Then
              Write(*,'(a,3(i0,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN in hfbmat before solve at it/ib/nd=', &
                   it, ib, nd, ' al=', buffer
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: NaN in hfbmat before solve at it/ib/nd=', it, ib, nd
+             Call report_qp_transaction_error(iiter, it, 'nan_hfb_before_eigensolve', &
+                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
              Return
           End If
 
@@ -7237,7 +8845,8 @@ Contains
           !Call DSYEVR(char1,char2,char3,nhfb,hfbmat,nhfb,VL,VU,IL,IU,ABSTOL,NUMFOU, &
           !            eigenv,eigenf,nhfb,ISUPPZ,alwork_p,ldw,lwork_p,ldi,ier)
 #if defined(USE_GPU)
-          If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. large_hfbdiag_enabled_local) .And. nhfb > 0 .And. &
+          If (use_device_hfb_build .And. gpu_runtime_policy_allows_gpu() .And. hfbdiag_gpu_is_enabled() .And. &
+               ((n00 <= 12) .Or. large_hfbdiag_enabled_local) .And. nhfb > 0 .And. &
                (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
                (.Not. projection_like_runtime) .And. &
 				               ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
@@ -7249,6 +8858,8 @@ Contains
                 Call Flush(6)
              End If
              Call gpu_diagonalize(nhfb, hfb(1:nhfb,1:nhfb), eigenv, ier)
+	             If(ier == 0) hfbdiag_attempt_device_completed_blocks = &
+	                  hfbdiag_attempt_device_completed_blocks + 1_C_INT
              If(hfbdiag_trace_enabled_local) Then
                 Call system_clock(trace_diag_end)
                 trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -7285,8 +8896,8 @@ Contains
 
           If(Any(IEEE_IS_NAN(eigenv)) .Or. Any(IEEE_IS_NAN(eigenf))) Then
              Write(*,'(a,3(i0,1x),a,i0)') '[GPU_HFBDIAG_GUARD] NaN after solve at it/ib/nd=', it, ib, nd, ' ier=', ier
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: NaN after solve at it/ib/nd/ier=', it, ib, nd, ier
+             Call report_qp_transaction_error(iiter, it, 'nan_hfb_after_eigensolve', &
+                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
              Return
           End If
 #else
@@ -7426,10 +9037,25 @@ Contains
              End If
 #endif
           End If
+          qp_block_info(ib) = Int(ier, C_INT)
           Deallocate(eigenf,eigenv,ISUPPZ,alwork_p,lwork_p)
           If(Allocated(hfbmat)) Deallocate(hfbmat)
        End Do ! ib
        End If
+       If(Any(qp_block_info /= 0_C_INT)) Then
+	          If(hfbdiag_species_device_selected) Then
+	             Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                  qp_cycle_lineage, qp_root_phase_name, 'hfbdiag_block_eigensolver_failed')
+	          Else
+	             Call report_qp_transaction_error(iiter, it, 'hfbdiag_block_eigensolver_failed', &
+	                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+	          End If
+          Return
+       End If
+	       If(.Not. norm_to_improve) Then
+	          qp_completed_blocks = Int(Count(qp_block_info == 0_C_INT), C_INT)
+	          hfbdiag_species_device_completed_blocks = hfbdiag_attempt_device_completed_blocks
+	       End If
        If(hfbdiag_trace_enabled_local) Then
           Call system_clock(trace_loop_end)
           trace_loop_seconds = Real(trace_loop_end - trace_loop_start, pr) / Real(trace_count_rate, pr)
@@ -7567,6 +9193,45 @@ Contains
 	          End If
 	          small_final_canonical_bulk_metadata_ready = .True.
 	       End If
+	       final_packet_device_qp_publication_selected = hfbdiag_species_device_selected .And. &
+	            (hfb655_final_qp_candidate .Or. promoted_icoum4_final_qp_candidate .Or. &
+	            hfb747_force_family_final_packet_active)
+	       If(final_packet_device_qp_publication_selected) Then
+	          ! The packet cursor covers only blocks emitted by the compact
+	          ! producer.  A mixed HFB655 species may complete the remaining
+	          ! V/U slices through the ordinary qp-column producer.
+	          final_packet_storage_coverage_complete = &
+	               qpmeta_diag_offset == Int(small_final_packet_produced_qp_count, ipr) .And. &
+	               Int(qpvec_diag_uv_offset, i8) == qp_expected_uv_count_i8
+	          If(small_final_packet_produced_qp_count == 0_C_INT) Then
+	             final_packet_storage_coverage_complete = &
+	                  final_packet_storage_coverage_complete .And. &
+	                  small_final_canonical_packet_diag_offset == 0
+	          Else
+	             final_packet_storage_coverage_complete = &
+	                  final_packet_storage_coverage_complete .And. &
+	                  C_Associated(d_small_final_packet_bulk) .And. &
+	                  small_final_canonical_packet_diag_offset == &
+	                  small_final_canonical_packet_bulk_size
+	          End If
+	          If(hfb747_force_family_final_packet_active) Then
+	             ! HFB747 remains an all-packet contract.
+	             final_packet_device_qp_coverage_complete = &
+	                  final_packet_storage_coverage_complete .And. &
+	                  qpmeta_diag_offset == Int(qp_expected_qp_count, ipr) .And. &
+	                  small_final_packet_produced_qp_count == qp_expected_qp_count
+	          Else
+	             final_packet_device_qp_coverage_complete = &
+	                  final_packet_storage_coverage_complete .And. &
+	                  final_device_qp_produced_qp_count == qp_expected_qp_count .And. &
+	                  C_Associated(d_RVqp_active) .And. C_Associated(d_RUqp_active)
+	          End If
+	          If(.Not. final_packet_device_qp_coverage_complete) Then
+	             Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                  qp_cycle_lineage, qp_root_phase_name, 'final_packet_producer_coverage_incomplete')
+	             Return
+	          End If
+	       End If
 	       If(C_Associated(d_small_final_packet_bulk) .And. small_final_canonical_packet_diag_offset > 0) Then
 	          small_final_canonical_packet_bulk_size = small_final_canonical_packet_diag_offset
 	          If(switch_on_temperature .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
@@ -7660,23 +9325,66 @@ Contains
 	             End If
 	             small_final_packet_bulk_host_capacity = small_final_canonical_packet_bulk_size
 	          End If
-	          Call gpu_transfer_audit_begin(audit_t0)
+	          ! This compact packet is authoritative input to the second
+	          ! canonical pass.  Never let a failed or asynchronous D2H mutate
+	          ! the previously published host packet in place.  Stage, check,
+	          ! synchronize, and only then publish the host-ready flag.
+	          small_final_canonical_packet_bulk_ready = .False.
+	          If(Allocated(small_final_packet_bulk_stage)) &
+	               Deallocate(small_final_packet_bulk_stage)
+	          Allocate(small_final_packet_bulk_stage(small_final_canonical_packet_bulk_size), &
+	               Stat=final_packet_stage_alloc_status)
+	          If(final_packet_stage_alloc_status /= 0) Then
+	             Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                  qp_cycle_lineage, qp_root_phase_name, 'final_packet_host_stage_allocation_failed')
+	             Return
+	          End If
+	          small_final_packet_bulk_stage = zero
 	          If(thermal_final_min_packet_bulk_ready) Then
-	             Call gpu_get_matrix_d2h(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
-	                  d_small_final_packet_compact_bulk, small_final_packet_bulk)
+	             d_small_final_packet_source = d_small_final_packet_compact_bulk
+	          Else
+	             d_small_final_packet_source = d_small_final_packet_bulk
+	          End If
+	          If(.Not. C_Associated(d_small_final_packet_source)) Then
+	             Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                  qp_cycle_lineage, qp_root_phase_name, 'final_packet_device_source_missing')
+	             Return
+	          End If
+	          If(gpu_transaction_fault_should_fail( &
+	               C_CHAR_'qp.final_packet_d2h'//C_NULL_CHAR) /= 0_C_INT) Then
+	             Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                  qp_cycle_lineage, qp_root_phase_name, 'final_packet_d2h_fault_injected')
+	             Return
+	          End If
+	          Call gpu_transfer_audit_begin(audit_t0)
+	          qp_copy_status = gpu_get_matrix_d2h_checked( &
+	               Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
+	               d_small_final_packet_source, small_final_packet_bulk_stage)
+	          If(qp_copy_status /= 1_C_INT) Then
+	             Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                  qp_cycle_lineage, qp_root_phase_name, 'final_packet_d2h_failed')
+	             Return
+	          End If
+	          If(thermal_final_min_packet_bulk_ready) Then
 	             Call gpu_transfer_audit_end('hfbdiag.thermal_min_final_packet_bulk', 'D2H', &
 	                  Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
+	          Else If(large_final_canonical_report_only_packet_bulk) Then
+	             Call gpu_transfer_audit_end('hfbdiag.large_final_packet_bulk', 'D2H', &
+	                  Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
 	          Else
-	             Call gpu_get_matrix_d2h(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
-	                  d_small_final_packet_bulk, small_final_packet_bulk)
-	             If(large_final_canonical_report_only_packet_bulk) Then
-	                Call gpu_transfer_audit_end('hfbdiag.large_final_packet_bulk', 'D2H', &
-	                     Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
-	             Else
-	                Call gpu_transfer_audit_end('hfbdiag.small_final_packet_bulk', 'D2H', &
-	                     Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
-	             End If
+	             Call gpu_transfer_audit_end('hfbdiag.small_final_packet_bulk', 'D2H', &
+	                  Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
 	          End If
+	          qp_copy_status = gpu_transaction_fault_launch_async_if_requested( &
+	               C_CHAR_'qp.final_packet_async_sync'//C_NULL_CHAR)
+	          If(qp_copy_status == 1_C_INT) qp_copy_status = gpu_default_stream_synchronize_checked()
+	          If(qp_copy_status /= 1_C_INT) Then
+	             Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                  qp_cycle_lineage, qp_root_phase_name, 'final_packet_async_completion_failed')
+	             Return
+	          End If
+	          small_final_packet_bulk(1:small_final_canonical_packet_bulk_size) = &
+	               small_final_packet_bulk_stage
 	          small_final_canonical_packet_bulk_ready = .True.
 	       End If
 	       If(C_Associated(d_final_qp_vu_eval_bulk) .And. final_qp_vu_eval_bulk_diag_offset > 0) Then
@@ -7802,9 +9510,7 @@ Contains
 			          small_final_icoum4_full_noak_packet_bulk_chain = &
 			               small_final_icoum4_full_packet_bulk_chain .And. &
 			               (nd >= 3) .And. &
-			               small_final_icoum4_final_packet_default_chain .And. &
-			               gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
-			               C_Associated(Main_State%d_ak)
+			               small_final_icoum4_full_noak_packet_bulk_ready
 			          small_final_icoum4_full_packet_bulk_chain = &
 			               small_final_icoum4_full_packet_bulk_chain .And. &
 			               (.Not. small_final_icoum4_full_noak_packet_bulk_chain)
@@ -8078,12 +9784,11 @@ Contains
 		                     hfb745_force_family_scalar_host_pn(qpmeta_block_offset+1:qpmeta_block_offset+nd)
 		                allevvk(ib)%arr(nd+1:nhfb) = &
 		                     hfb745_force_family_scalar_host_eval(qpmeta_block_offset+1:qpmeta_block_offset+nd)
-		             Else
-		                ierror_flag = ierror_flag + 1
-		                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
-		                     'STOP: HFB745 force-family scalar host-packet bulk bounds at it/ib/offset/nd=', &
-		                     it, ib, qpmeta_block_offset, nd
-		                Return
+	             Else
+	                Call report_qp_transaction_error(iiter, it, &
+	                     'force_family_scalar_host_packet_bounds', qp_cycle_generation, &
+	                     qp_root_phase_name, qp_cycle_lineage)
+	                Return
 		             End If
 		          End If
 		          If(small_final_canonical_metadata_only .And. small_final_canonical_bulk_metadata_ready) Then
@@ -8091,10 +9796,9 @@ Contains
 	                allevvk(ib)%arr(1:nd) = small_final_metadata_pn(qpmeta_block_offset+1:qpmeta_block_offset+nd)
 	                allevvk(ib)%arr(nd+1:nhfb) = small_final_metadata_eval(qpmeta_block_offset+1:qpmeta_block_offset+nd)
 	             Else
-	                ierror_flag = ierror_flag + 1
-	                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
-	                     'STOP: HFB481 small final metadata bulk bounds at it/ib/offset/nd=', &
-	                     it, ib, qpmeta_block_offset, nd
+	                Call report_qp_transaction_error(iiter, it, &
+	                     'small_final_metadata_bulk_bounds', qp_cycle_generation, &
+	                     qp_root_phase_name, qp_cycle_lineage)
 	                Return
 		             End If
 		          End If
@@ -8119,10 +9823,9 @@ Contains
 	                final_qp_vu_eval_bulk_diag_offset = final_qp_vu_eval_bulk_diag_offset + &
 	                     final_qp_vu_eval_bulk_entry_size
 	             Else
-	                ierror_flag = ierror_flag + 1
-	                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
-	                     'STOP: HFB688 thermal final qp bulk bounds at it/ib/offset/nd=', &
-	                     it, ib, final_qp_vu_eval_bulk_block_offset, nd
+	                Call report_qp_transaction_error(iiter, it, &
+	                     'thermal_final_qp_bulk_bounds', qp_cycle_generation, &
+	                     qp_root_phase_name, qp_cycle_lineage)
 	                Return
 	             End If
 	          End If
@@ -8397,12 +10100,11 @@ Contains
 	                End If
 	                small_final_canonical_packet_diag_offset = small_final_canonical_packet_diag_offset + &
 	                     small_final_canonical_packet_entry_size
-		             Else
-		                ierror_flag = ierror_flag + 1
-		                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
-		                     'STOP: HFB482 pkt bounds it ib off nd=', &
-		                     it, ib, small_final_canonical_packet_block_offset, nd
-		                Return
+	             Else
+	                Call report_qp_transaction_error(iiter, it, &
+	                     'small_final_packet_host_bounds', qp_cycle_generation, &
+	                     qp_root_phase_name, qp_cycle_lineage)
+	                Return
 		             End If
 	          End If
 	          !------------------------------------------------------------------
@@ -9056,8 +10758,9 @@ Contains
                      (.Not. IEEE_IS_FINITE(enb)) .Or. (.Not. IEEE_IS_FINITE(ekb))) Then
                    Write(*,'(a,4(i0,1x),5(a,es24.16,1x))') '[BLOCK_ALAMBDA_SCALAR_GUARD] invalid qp scalars at ib/k/nd/kl=', &
                         ib, k, nd, kl, ' eqpe=', eqpe, ' pn=', pn, ' ela=', ela, ' enb=', enb, ' ekb=', ekb
-                   ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: invalid ALambda scalar metadata at ib/k/nd/kl=', ib, k, nd, kl
+                   Call report_qp_transaction_error(iiter, it, &
+                        'invalid_alambda_scalar_metadata', qp_cycle_generation, &
+                        qp_root_phase_name, qp_cycle_lineage)
                    Return
                 End If
                 i_eqp=i_eqp+1
@@ -9228,8 +10931,8 @@ Contains
                   (.Not. IEEE_IS_FINITE(enb)) .Or. (.Not. IEEE_IS_FINITE(ekb))) Then
                 Write(*,'(a,4(i0,1x),5(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid qp scalars at ib/k/nd/kl=', &
                      ib, k, nd, kl, ' eqpe=', eqpe, ' pn=', pn, ' ela=', ela, ' enb=', enb, ' ekb=', ekb
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: invalid qp scalars at ib/k/nd/kl=', ib, k, nd, kl
+                Call report_qp_transaction_error(iiter, it, 'invalid_qp_scalars', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
              i_eqp=i_eqp+1
@@ -9267,13 +10970,14 @@ Contains
                       If(IEEE_IS_NAN(allhfb(ib)%arr(n2,ndk)) .Or. IEEE_IS_NAN(allhfb(ib)%arr(nd2,ndk))) Then
                          Write(*,'(a,5(i0,1x),2(es24.16,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN qp amplitude at ib/k/n2/ndk/i_uv=', &
                               ib, k, n2, ndk, i_uv, allhfb(ib)%arr(n2,ndk), allhfb(ib)%arr(nd2,ndk), ' eqp=', allevvk(ib)%arr(ndk)
-                         ierror_flag = ierror_flag + 1
-                         Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: NaN in qp amplitudes at ib/k/n2/ndk=', ib, k, n2, ndk
+                         Call report_qp_transaction_error(iiter, it, 'nan_qp_amplitudes', &
+                              qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                          Return
                       End If
-                      UqpPo(i_uv)=allhfb(ib)%arr(n2,ndk)   ! U_ak
-                      VqpPo(i_uv)=allhfb(ib)%arr(nd2,ndk)  ! V_ak
-                   End Do
+	                      UqpPo(i_uv)=allhfb(ib)%arr(n2,ndk)   ! U_ak
+	                      VqpPo(i_uv)=allhfb(ib)%arr(nd2,ndk)  ! V_ak
+	                      qp_host_amplitudes_written = qp_host_amplitudes_written + 1
+	                   End Do
                 End If
              End If
              !------------------------------------------------------------------
@@ -9655,13 +11359,23 @@ Contains
           End If
 
        End Do !ib
-       If(hfb747_force_family_final_packet_active .And. small_final_canonical_packet_bulk_ready) Then
-          If(C_Associated(d_RVqp_active) .And. C_Associated(d_RUqp_active) .And. &
-               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
-             Call gpu_state_mark_qp_device_published(it, .True.)
+	       If(hfb747_force_family_final_packet_active .And. small_final_canonical_packet_bulk_ready .And. &
+	            final_packet_device_qp_coverage_complete) Then
+	          If(C_Associated(d_RVqp_active) .And. C_Associated(d_RUqp_active) .And. &
+	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
+	             qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+	                  gpu_qp_component_amplitudes + gpu_qp_component_structure + &
+	                  gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn)
+	             Call gpu_state_mark_qp_device_published(it, .True.)
           End If
           hfb756_force_family_final_rkak_device_publish = &
-               hfb755_force_family_chain_source_default .And. gpu_state_qp_is_ready(it) .And. &
+               hfb755_force_family_chain_source_default .And. &
+               IAnd(qp_produced_device_component_mask, gpu_qp_component_amplitudes + &
+               gpu_qp_component_structure + gpu_qp_component_temperature) == &
+               gpu_qp_component_amplitudes + gpu_qp_component_structure + gpu_qp_component_temperature .And. &
+               gpu_state_qp_is_ready(it, transaction_generation=qp_cycle_generation, &
+               transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+               expected_stage=qp_producing_stage) .And. &
                C_Associated(d_RVqp_active) .And. C_Associated(d_RUqp_active) .And. &
                C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
           If(hfb756_force_family_final_rkak_device_publish) Then
@@ -9681,6 +11395,15 @@ Contains
              blocked_ib = 0
              If(keyblo(it) > 0) blocked_ib = bloblo(keyblo(it),it)
              hfb756_force_family_final_rkak_blocks = 0
+             rkak_transaction_success = .True.
+             Call gpu_rkak_prepare_species_transaction(it, iiter, rkak_producing_stage, &
+                  Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+                  rkak_transaction_lineage, rkak_publication_success)
+             If(.Not. rkak_publication_success) Then
+                Call report_rkak_transaction_error(iiter, it, &
+                     'force_family_final_rkak_begin_or_join_failed')
+                Return
+             End If
              Do ib = 1, nb
                 nd = id(ib)
                 If(nd <= 0) Cycle
@@ -9690,22 +11413,59 @@ Contains
                 m = ib + (it-1)*nbx
                 shadow_blocked = 0
                 If(blocked_ib == ib) shadow_blocked = blok1k2d(it)
+                rkak_column_success = .False.
                 Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, 0, &
                      d_RVqp_active, d_RUqp_active, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
-                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
+                If(.Not. rkak_column_success) Then
+                   rkak_transaction_success = .False.
+                   Exit
+                End If
                 hfb756_force_family_final_rkak_blocks = hfb756_force_family_final_rkak_blocks + 1
              End Do
-             If(hfb756_force_family_final_rkak_blocks > 0) Then
-                Call gpu_state_mark_rkak_ready()
+             If(rkak_transaction_success .And. hfb756_force_family_final_rkak_blocks > 0) Then
+                rkak_sync_status = gpu_default_stream_synchronize_checked()
+                rkak_transaction_success = rkak_sync_status == 1_C_INT
+             Else If(hfb756_force_family_final_rkak_blocks > 0) Then
+                rkak_sync_status = gpu_default_stream_synchronize_checked()
+             End If
+             If(rkak_transaction_success .And. hfb756_force_family_final_rkak_blocks > 0) Then
+                Call gpu_rkak_complete_species_transaction(it, iiter, rkak_producing_stage, &
+                     Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+                     rkak_transaction_lineage, rkak_publication_success)
+                If(.Not. rkak_publication_success) Then
+                   Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+                   Call report_rkak_transaction_error(iiter, it, &
+                        'force_family_final_rkak_commit_failed')
+                   Return
+                End If
+                rkak_device_build_completed = .True.
+             Else If(hfb756_force_family_final_rkak_blocks > 0 .Or. (.Not. rkak_transaction_success)) Then
+                Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+                Call report_rkak_transaction_error(iiter, it, 'force_family_final_rkak_publication_failed')
+                Return
              Else
+                Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
                 hfb756_force_family_final_rkak_device_publish = .False.
              End If
           End If
           If(.Not. hfb756_force_family_final_rkak_device_publish) Then
-             Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
-                  'hfb747.final_packet_rkak')
+             If(it == 2) Then
+                qp_host_publish_success = .False.
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
+                     'hfb747.final_packet_rkak', success=qp_host_publish_success, &
+                     producing_iteration=iiter, producing_stage=rkak_producing_stage)
+                If(.Not. qp_host_publish_success) Then
+                   Write(*,'(a,1x,2(a,i0,1x),a)') '[GPU_RKAK_PUBLICATION_FAILED]', &
+                        'iter=', iiter, 'it=', it, 'source=hfb747.final_packet_rkak host_authoritative=true'
+                   Call Flush(6)
+                Else
+                   rkak_device_build_completed = .True.
+                End If
+             Else
+                Call gpu_state_mark_rkak_device_dirty()
+             End If
           End If
-          gogny_fields_device_authoritative = .False.
           If(gogny_residency_trace_enabled_local) Then
              Write(*,'(a,3(a,i0,1x),2(a,l1,1x))') '[HFB756_FINAL_PACKET_RKAK_PUBLISH]', &
                   'iter=', iiter, 'it=', it, 'blocks=', hfb756_force_family_final_rkak_blocks, &
@@ -9762,11 +11522,31 @@ Contains
           End Do
           If(block_device_alambda_pack_valid) Then
              Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(kl, C_Int), 1_C_INT, qp_mirror_pn, d_qp_pn_active)
+             qp_copy_status = gpu_copy_matrix_h2d_checked( &
+                  Int(kl, C_Int), 1_C_INT, qp_mirror_pn, d_qp_pn_active)
+             If(qp_copy_status /= 1_C_INT) Then
+                Call report_qp_transaction_error(iiter, it, 'active_qp_scalar_pn_h2d_failed', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                Return
+             End If
              Call gpu_transfer_audit_end('hfb109.active_qp_scalar.pn', 'H2D', Int(kl, i8)*8_i8, audit_t0)
              Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(kl, C_Int), 1_C_INT, qp_mirror_eval, d_qp_eval_active)
+             qp_copy_status = gpu_copy_matrix_h2d_checked( &
+                  Int(kl, C_Int), 1_C_INT, qp_mirror_eval, d_qp_eval_active)
+             If(qp_copy_status /= 1_C_INT) Then
+                Call report_qp_transaction_error(iiter, it, 'active_qp_scalar_eval_h2d_failed', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                Return
+             End If
              Call gpu_transfer_audit_end('hfb109.active_qp_scalar.eval', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+             qp_copy_status = gpu_default_stream_synchronize_checked()
+             If(qp_copy_status /= 1_C_INT) Then
+                Call report_qp_transaction_error(iiter, it, 'active_qp_scalar_h2d_sync_failed', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                Return
+             End If
+             qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+                  gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn)
              Call gpu_state_mark_qp_scalar_metadata_ready(it)
              block_device_alambda_pack_active = .True.
           Else
@@ -10042,6 +11822,8 @@ Contains
 		          End If
 		          eqpmin(it)=emin
 		          klmax(it)=kl
+		          qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+		               gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn)
 		          Call gpu_state_mark_qp_scalar_metadata_ready(it)
 	       Else If(thermal_device_alambda_active .Or. thermal_final_canonical_scalar_metadata_pass) Then
 	          thermal_static_alambda_fused_allowed = switch_on_temperature .And. (iparenti(it) == 0) .And. &
@@ -10070,10 +11852,12 @@ Contains
 	          emin = gpu_emin
 	          alnorm = gpu_alnorm
 	          entropy(it) = gpu_entropy
-	          sumnz(it) = gpu_sumnz_raw - tz(it)
-	          eqpmin(it)=emin
-	          klmax(it)=kl
-	          Call gpu_state_mark_qp_scalar_metadata_ready(it)
+		          sumnz(it) = gpu_sumnz_raw - tz(it)
+		          eqpmin(it)=emin
+		          klmax(it)=kl
+		          qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+		               gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn)
+		          Call gpu_state_mark_qp_scalar_metadata_ready(it)
 	       Else
 	          eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
 	       End If
@@ -10251,11 +12035,31 @@ Contains
              End Do
              If(block_device_alambda_pack_valid) Then
                 Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_copy_matrix_h2d(Int(kl, C_Int), 1_C_INT, qp_mirror_pn, d_qp_pn_active)
+                qp_copy_status = gpu_copy_matrix_h2d_checked( &
+                     Int(kl, C_Int), 1_C_INT, qp_mirror_pn, d_qp_pn_active)
+                If(qp_copy_status /= 1_C_INT) Then
+                   Call report_qp_transaction_error(iiter, it, 'post_selected_qp_scalar_pn_h2d_failed', &
+                        qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                   Return
+                End If
                 Call gpu_transfer_audit_end('hfb109.active_qp_scalar.pn', 'H2D', Int(kl, i8)*8_i8, audit_t0)
                 Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_copy_matrix_h2d(Int(kl, C_Int), 1_C_INT, qp_mirror_eval, d_qp_eval_active)
+                qp_copy_status = gpu_copy_matrix_h2d_checked( &
+                     Int(kl, C_Int), 1_C_INT, qp_mirror_eval, d_qp_eval_active)
+                If(qp_copy_status /= 1_C_INT) Then
+                   Call report_qp_transaction_error(iiter, it, 'post_selected_qp_scalar_eval_h2d_failed', &
+                        qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                   Return
+                End If
                 Call gpu_transfer_audit_end('hfb109.active_qp_scalar.eval', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+                qp_copy_status = gpu_default_stream_synchronize_checked()
+                If(qp_copy_status /= 1_C_INT) Then
+                   Call report_qp_transaction_error(iiter, it, 'post_selected_qp_scalar_h2d_sync_failed', &
+                        qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                   Return
+                End If
+                qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+                     gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn)
                 Call gpu_state_mark_qp_scalar_metadata_ready(it)
                 block_device_alambda_pack_active = .True.
              Else
@@ -10511,8 +12315,8 @@ Contains
              If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
                 Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &
                      it, k, kl, ' erhfb=', erhfb(k), ' drhfb=', drhfb(k)
-                ierror_flag = ierror_flag + 1
-                Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: invalid lambda input at it/k/kl=', it, k, kl
+                Call report_qp_transaction_error(iiter, it, 'invalid_lambda_input', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
                 Return
              End If
           End Do
@@ -10527,7 +12331,11 @@ Contains
 	               C_Associated(d_qp_eval_active) .And. (blok1k2d(it) >= 1) .And. &
 	               (blok1k2d(it) <= kl)
 	          If(block_device_alambda_active) Then
-	             If(.Not. gpu_state_qp_scalar_metadata_is_ready(it)) Then
+	             If(IAnd(qp_produced_device_component_mask, gpu_qp_component_eigenvalues + &
+	                  gpu_qp_component_scalar_pn) /= gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn .Or. &
+	                  (.Not. gpu_state_qp_scalar_metadata_is_ready(it, &
+	                  transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage, &
+	                  expected_iteration=iiter, expected_stage=qp_producing_stage))) Then
 	                Write(*,'(a,8(a,i0,1x),5(a,l1,1x),3(a,es24.16,1x))') '[HFB109_DEVICE_ALAMBDA_GATE]', &
 	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
 	                     'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
@@ -10669,7 +12477,11 @@ Contains
 	             End If
 	          End If
 	       Else If(thermal_device_alambda_active .Or. thermal_final_canonical_scalar_metadata_pass) Then
-	          If(.Not. gpu_state_qp_scalar_metadata_is_ready(it)) Then
+	          If(IAnd(qp_produced_device_component_mask, gpu_qp_component_eigenvalues + &
+	               gpu_qp_component_scalar_pn) /= gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn .Or. &
+	               (.Not. gpu_state_qp_scalar_metadata_is_ready(it, &
+	               transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage, &
+	               expected_iteration=iiter, expected_stage=qp_producing_stage))) Then
 	             ierror_flag = ierror_flag + 1
 	             ierror_info(ierror_flag) = 'STOP: thermal device ALambda requires resident QP scalar metadata'
 	             Return
@@ -10820,14 +12632,36 @@ Contains
 	               (.Not. block_hfbdiag_wel_convergence_trace)
 	          If(.Not. alast_metadata_defer_active) Then
 	             ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
-		             If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
-		                  small_final_canonical_scalar_metadata_pass .Or. &
-		                  hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
-		                  hfb759_force_family_active_scalar_metadata_pass) Then
+	             If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+	                  small_final_canonical_scalar_metadata_pass .Or. &
+	                  hfb758_force_family_final_norm_scalar_metadata_pass .Or. &
+	                  hfb759_force_family_active_scalar_metadata_pass) Then
 	                alast_copy_bytes = Int(kl, C_Long_Long) * 8_C_Long_Long
+	                alast_metadata_stage = zero
+	                alast_metadata_success = .False.
+	                If(gpu_transaction_fault_should_fail( &
+	                     C_CHAR_'qp.alast_metadata_d2h'//C_NULL_CHAR) /= 0_C_INT) Then
+	                   Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                        qp_cycle_lineage, qp_root_phase_name, 'alast_metadata_d2h_fault_injected')
+	                   Return
+	                End If
 	                Call gpu_transfer_audit_begin(audit_t0)
-	                Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it), alast_copy_bytes)
+	                Call gpu_qp_last_bound_zero_temp_metadata_checked(kl, al_ref_hfb, ntz, &
+	                     d_qp_pn_active, d_qp_eval_active, alast_metadata_stage, &
+	                     alast_metadata_success, alast_copy_bytes)
+	                If(.Not. alast_metadata_success) Then
+	                   Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                        qp_cycle_lineage, qp_root_phase_name, 'alast_metadata_d2h_failed')
+	                   Return
+	                End If
+	                qp_copy_status = gpu_default_stream_synchronize_checked()
+	                If(qp_copy_status /= 1_C_INT) Then
+	                   Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	                        qp_cycle_lineage, qp_root_phase_name, 'alast_metadata_async_sync_failed')
+	                   Return
+	                End If
 	                Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', Int(alast_copy_bytes, i8), audit_t0)
+	                alast(it) = alast_metadata_stage
 	             Else
 	                Do k=1,kl
 	                   drhfb(k)=erhfb(k)
@@ -11014,6 +12848,89 @@ Contains
 
 	    End Do ! While(norm_to_improve)
 
+#if(USE_GPU==1)
+	    If(qp_device_work_may_be_pending) Then
+	       qp_completion_status = gpu_hfbdiag_qp_complete_checked()
+	       If(qp_completion_status /= 1_C_INT) Then
+	          Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	               qp_cycle_lineage, qp_root_phase_name, 'checked_hfbdiag_completion_failed')
+	          Return
+	       End If
+	    End If
+#endif
+	    If(hfbdiag_species_device_selected) Then
+	       If(hfbdiag_species_device_completed_blocks /= hfbdiag_species_expected_blocks) Then
+	          Call report_hfbdiag_species_device_failure(iiter, it, qp_cycle_generation, &
+	               qp_cycle_lineage, qp_root_phase_name, 'device_block_coverage_incomplete')
+	          Return
+	       End If
+	       Call gpu_runtime_audit_stage_event('hfbdiag', iiter, &
+	            Trim(Merge('neutron', 'proton ', it == 1)), qp_cycle_generation, &
+	            'device', 0_i8, 'committed', .False., &
+	            Merge('checked_device_block_coverage', 'invalid_device_block_coverage', &
+	            hfbdiag_species_device_completed_blocks == hfbdiag_species_expected_blocks), &
+	            phase_name='species_owner')
+	    End If
+
+#if defined(USE_GPU)
+	    ! HFB655 may use the compact packet for large blocks and the established
+	    ! qp-column producer for tiny blocks.  Both producers write disjoint
+	    ! persistent V/U slices.  Publish amplitude authority only after their
+	    ! combined exact extent is proven.  Scalar metadata remains device-owned
+	    ! only when every block came from the compact packet.
+	    hfb655_final_scalar_metadata_complete = &
+	         qpmeta_diag_offset == Int(qp_expected_qp_count, ipr) .And. &
+	         small_final_packet_produced_qp_count == qp_expected_qp_count .And. &
+	         C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+	    final_packet_device_qp_complete = &
+	         (hfb655_final_qp_candidate .Or. promoted_icoum4_final_qp_candidate) .And. &
+	         final_packet_device_qp_publication_selected .And. &
+	         final_packet_device_qp_coverage_complete .And. &
+	         (small_final_packet_produced_qp_count == 0_C_INT .Or. &
+	         small_final_canonical_packet_bulk_ready) .And. &
+	         hfbdiag_species_device_selected .And. &
+	         hfbdiag_species_device_completed_blocks == hfbdiag_species_expected_blocks .And. &
+	         final_device_qp_produced_qp_count == qp_expected_qp_count .And. &
+	         Int(qpvec_diag_uv_offset, i8) == qp_expected_uv_count_i8 .And. &
+	         C_Associated(d_RVqp_active) .And. C_Associated(d_RUqp_active)
+	    If(final_packet_device_qp_complete) Then
+	       qp_host_publish_success = .False.
+	       Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, &
+	            'hfbdiag.final_qp_metadata', .True., reuse_structure=.True., &
+	            sync_temperature=.True., &
+	            preserve_scalar_metadata=(hfb655_final_qp_candidate .And. &
+	            hfb655_final_scalar_metadata_complete), active_count=kl, &
+	            success=qp_host_publish_success, transaction_generation=qp_cycle_generation, &
+	            transaction_lineage=qp_cycle_lineage)
+	       If(.Not. qp_host_publish_success) Then
+	          Call report_qp_transaction_error(iiter, it, 'final_packet_qp_metadata_publication_failed', &
+	               qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+	          Return
+	       End If
+	       If(hfb655_final_qp_candidate .And. hfb655_final_scalar_metadata_complete) &
+	            Call gpu_state_mark_qp_scalar_metadata_ready(it)
+	       qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+	            gpu_qp_component_amplitudes + gpu_qp_component_structure + &
+	            gpu_qp_component_temperature)
+	       If(hfb655_final_qp_candidate .And. hfb655_final_scalar_metadata_complete) &
+	            qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+	            gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn)
+	       Call gpu_state_mark_qp_device_published(it, &
+	            hfb655_final_qp_candidate .And. hfb655_final_scalar_metadata_complete)
+	       If(hfb655_final_qp_candidate) Then
+	          Call gpu_runtime_audit_stage_event('hfbdiag', iiter, &
+	               Trim(Merge('neutron', 'proton ', it == 1)), qp_cycle_generation, &
+	               'device', 0_i8, 'committed', .False., &
+	               'hfb655_resident_qp_and_checked_metadata', phase_name='qp_publication')
+	       Else
+	          Call gpu_runtime_audit_stage_event('hfbdiag', iiter, &
+	               Trim(Merge('neutron', 'proton ', it == 1)), qp_cycle_generation, &
+	               'device', 0_i8, 'committed', .False., &
+	               'icoum4_resident_qp_and_checked_metadata', phase_name='qp_publication')
+	       End If
+	    End If
+#endif
+
 #if defined(USE_GPU)
 	    If ((use_device_hfb_build .Or. constrained_d1s_rkak_device_publish .Or. &
 	         constrained_d1s_final_rkak_device_publish .Or. constrained_d1s_initial_rkak_bootstrap) .And. &
@@ -11025,17 +12942,39 @@ Contains
        thermal_device_ft_active = switch_on_temperature .And. thermal_device_ft_is_enabled() .And. thermal_hfbdiag_gpu_active .And. &
             thermal_rkak_device_build_enabled_local .And. qpvec_device_sync_enabled .And. (kl > 0) .And. &
             C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+       qp_host_publish_success = .False.
        If (qpvec_device_sync_enabled) Then
 	          Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
 	               reuse_structure=finite_range, &
-		               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
-		               preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-			               hfb759_force_family_active_scalar_metadata_pass) .And. &
-			               gpu_state_qp_scalar_metadata_is_ready(it)), active_count=kl)
+	               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
+	               preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+	               hfb759_force_family_active_scalar_metadata_pass) .And. &
+	               IAnd(qp_produced_device_component_mask, gpu_qp_component_eigenvalues + &
+	               gpu_qp_component_scalar_pn) == gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn .And. &
+	               gpu_state_qp_scalar_metadata_is_ready(it, &
+	               transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage, &
+	               expected_iteration=iiter, expected_stage=qp_producing_stage)), active_count=kl, &
+		               success=qp_host_publish_success, transaction_generation=qp_cycle_generation, &
+		               transaction_lineage=qp_cycle_lineage)
        Else
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', &
-               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))
+               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr), publish_epoch=iiter, &
+               success=qp_host_publish_success, transaction_generation=qp_cycle_generation, &
+               transaction_lineage=qp_cycle_lineage)
        End If
+       If(.Not. qp_host_publish_success) Then
+          Write(*,'(a,1x,2(a,i0,1x),a)') '[GPU_QP_PUBLICATION_FAILED]', &
+               'iter=', iiter, 'it=', it, 'source=hfbdiag'
+          Call Flush(6)
+          Call report_qp_transaction_error(iiter, it, 'checked_hfbdiag_qp_publication_failed', &
+               qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+          Return
+       End If
+       qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+            gpu_qp_component_amplitudes + gpu_qp_component_structure)
+       If(.Not. thermal_device_ft_active) &
+            qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+            gpu_qp_component_temperature)
 	       If (it == 1) Then
           d_RVqp_shadow = d_RVqpN_persist
           d_RUqp_shadow = d_RUqpN_persist
@@ -11052,9 +12991,16 @@ Contains
 
        If(constrained_d1s_hfbdiag_qp_bridge .And. qpvec_device_sync_enabled .And. (kl > 0) .And. &
             C_Associated(d_RVqp_shadow) .And. C_Associated(d_RUqp_shadow) .And. &
-            C_Associated(d_qp_eval_active) .And. gpu_state_qp_is_ready(it) .And. &
-            gpu_state_qp_scalar_metadata_is_ready(it)) Then
+            C_Associated(d_qp_eval_active) .And. &
+            IAnd(qp_produced_device_component_mask, gpu_qp_component_all) == gpu_qp_component_all .And. &
+            gpu_state_qp_is_ready(it, transaction_generation=qp_cycle_generation, &
+            transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+            expected_stage=qp_producing_stage) .And. &
+            gpu_state_qp_scalar_metadata_is_ready(it, transaction_generation=qp_cycle_generation, &
+            transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+            expected_stage=qp_producing_stage)) Then
           If(constrained_d1s_qp_mirror_skip_bridge) Then
+             constrained_qp_host_mirror_skipped(it) = .True.
              ! HFB996 skips the large constrained RV/RU host mirror only after
              ! HFB994 owns getLagrange and HFB995 owns densit's QP consumer.
              If(gogny_residency_trace_enabled_local) Then
@@ -11070,15 +13016,29 @@ Contains
              ! HFB994 validates getLagrange's compact device reduction, but earlier
              ! host consumers still require the HFB992 RV/RU mirror.
              Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int), 1_C_Int, d_RVqp_shadow, VqpPo)
+             qp_copy_status = gpu_get_matrix_d2h_checked( &
+                  Int(Size(VqpPo), C_Int), 1_C_Int, d_RVqp_shadow, VqpPo)
+             If(qp_copy_status /= 1_C_INT) Then
+                Call report_qp_transaction_error(iiter, it, 'constrained_rvqp_d2h_failed', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                Return
+             End If
              Call gpu_transfer_audit_end('hfb992.constrained_qp_bridge.RVqp', 'D2H', &
                   Int(Size(VqpPo), i8) * 8_i8, audit_t0)
              Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int), 1_C_Int, d_RUqp_shadow, UqpPo)
+             qp_copy_status = gpu_get_matrix_d2h_checked( &
+                  Int(Size(UqpPo), C_Int), 1_C_Int, d_RUqp_shadow, UqpPo)
+             If(qp_copy_status /= 1_C_INT) Then
+                Call report_qp_transaction_error(iiter, it, 'constrained_ruqp_d2h_failed', &
+                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+                Return
+             End If
              Call gpu_transfer_audit_end('hfb992.constrained_qp_bridge.RUqp', 'D2H', &
                   Int(Size(UqpPo), i8) * 8_i8, audit_t0)
+             qp_host_amplitudes_d2h_complete = .True.
           End If
 	          If(constrained_d1s_qp_eval_mirror_skip_bridge) Then
+	             constrained_qp_eval_host_mirror_skipped(it) = .True.
 	             If(gogny_residency_trace_enabled_local) Then
 	                Write(*,'(a,4(a,i0,1x),4(a,l1,1x))') '[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_SKIP]', &
 	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
@@ -11090,11 +13050,21 @@ Contains
 	             End If
 	          Else
 	             Call gpu_transfer_audit_begin(audit_t0)
-	             Call gpu_get_matrix_d2h(Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)
+	             qp_copy_status = gpu_get_matrix_d2h_checked( &
+	                  Int(kl, C_Int), 1_C_Int, d_qp_eval_active, EqpPo)
+	             If(qp_copy_status /= 1_C_INT) Then
+	                Call report_qp_transaction_error(iiter, it, 'constrained_reqp_d2h_failed', &
+	                     qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+	                Return
+	             End If
 	             Call gpu_transfer_audit_end('hfb992.constrained_qp_bridge.REqp', 'D2H', &
 	                  Int(kl, i8) * 8_i8, audit_t0)
+	             qp_host_eigenvalues_d2h_complete = kl == Size(EqpPo)
 	          End If
-	          Call gpu_state_mark_qp_device_published(it, .True.)
+		          qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+		               gpu_qp_component_amplitudes + gpu_qp_component_structure + &
+		               gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn)
+		          Call gpu_state_mark_qp_device_published(it, .True.)
           If(gogny_residency_trace_enabled_local) Then
              Write(*,'(a,4(a,i0,1x),7(a,l1,1x))') '[HFB992_CONSTRAINED_QP_BRIDGE]', &
                   'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
@@ -11107,9 +13077,17 @@ Contains
           End If
        End If
 
-	       If (thermal_device_ft_active) Then
-          Call gpu_compute_thermal_ft_from_metadata(Int(kl, C_Int), Real(al_ref_hfb, C_Double), Real(thermal_device_ft_lambda, C_Double), &
-               Real(temper, C_Double), d_qp_pn_active, d_qp_eval_active, d_fT_shadow)
+		       If (thermal_device_ft_active) Then
+          Call gpu_state_mark_qp_temperature_dirty(it)
+	          qp_thermal_status = gpu_compute_thermal_ft_from_metadata_checked( &
+               Int(kl, C_Int), Real(al_ref_hfb, C_Double), &
+               Real(thermal_device_ft_lambda, C_Double), Real(temper, C_Double), &
+               d_qp_pn_active, d_qp_eval_active, d_fT_shadow)
+          If(qp_thermal_status /= 1_C_INT) Then
+             Call report_qp_transaction_error(iiter, it, 'thermal_ft_enqueue_failed', &
+                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+             Return
+          End If
           thermal_device_ft_trace_active = thermal_device_ft_trace_is_enabled() .And. (kl > 0)
           If (thermal_device_ft_trace_active) Then
              thermal_trace_n = Min(kl, Int(Size(f_T), ipr))
@@ -11163,6 +13141,16 @@ Contains
        End If
        If (shadow_all_enabled .Or. takeover_enabled) Then
           blocked_ib = bloblo(keyblo(it),it)
+          If(takeover_enabled) Then
+             rkak_transaction_success = .True.
+             Call gpu_rkak_prepare_species_transaction(it, iiter, rkak_producing_stage, &
+                  Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+                  rkak_transaction_lineage, rkak_publication_success)
+             If(.Not. rkak_publication_success) Then
+                Call report_rkak_transaction_error(iiter, it, 'rkak_takeover_begin_or_join_failed')
+                Return
+             End If
+          End If
           Do ib = 1, nb
              nd = id(ib)
              If (nd <= 0) Cycle
@@ -11187,11 +13175,15 @@ Contains
              If (takeover_enabled) Then
                 rk(1:nd*nd,m) = rk_shadow
                 ak(1:nd*nd,m) = ak_shadow
+                rkak_column_success = .False.
                 Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
+                If(.Not. rkak_column_success) rkak_transaction_success = .False.
                 takeover_blocks = takeover_blocks + 1
              End If
              Deallocate(rk_shadow, ak_shadow)
+             If(takeover_enabled .And. (.Not. rkak_transaction_success)) Exit
           End Do
 
           If (shadow_all_enabled) Then
@@ -11200,7 +13192,23 @@ Contains
              Call Flush(6)
           End If
 	          If (takeover_enabled) Then
-	             Call gpu_state_mark_rkak_ready()
+                 rkak_sync_status = gpu_default_stream_synchronize_checked()
+                 rkak_transaction_success = rkak_transaction_success .And. &
+                      (rkak_sync_status == 1_C_INT) .And. (takeover_blocks > 0)
+                 If(.Not. rkak_transaction_success) Then
+                    Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+                    Call report_rkak_transaction_error(iiter, it, 'rkak_takeover_publication_failed')
+                    Return
+                 End If
+	             Call gpu_rkak_complete_species_transaction(it, iiter, rkak_producing_stage, &
+	                  Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+	                  rkak_transaction_lineage, rkak_publication_success)
+	             If(.Not. rkak_publication_success) Then
+	                Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	                Call report_rkak_transaction_error(iiter, it, 'rkak_takeover_commit_failed')
+	                Return
+	             End If
+	             rkak_device_build_completed = .True.
 	             If (shadow_all_enabled) Then
 	                Write(*,'(a,1x,2(a,i0,1x),a,i0)') '[RKAK_GPU_TAKEOVER]', 'iter=', iiter, 'it=', it, 'blocks=', takeover_blocks
 	                Call Flush(6)
@@ -11210,6 +13218,16 @@ Contains
 	       If (rkak_device_build_enabled_local .And. (.Not. takeover_enabled)) Then
 	          blocked_ib = bloblo(keyblo(it),it)
 	          device_build_blocks = 0
+	          rkak_transaction_success = .True.
+	          Call gpu_rkak_prepare_species_transaction(it, iiter, rkak_producing_stage, &
+	               Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+	               rkak_transaction_lineage, rkak_publication_success)
+	          If(.Not. rkak_publication_success) Then
+	             Call report_rkak_transaction_error(iiter, it, 'rkak_device_build_begin_or_join_failed')
+	             Return
+	          End If
+          qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+               gpu_qp_component_temperature)
 	          Do ib = 1, nb
 	             nd = id(ib)
 	             If (nd <= 0) Cycle
@@ -11219,18 +13237,40 @@ Contains
 	             shadow_blocked = 0
 	             If (blocked_ib == ib) shadow_blocked = blok1k2d(it)
 
-             If(hfb509_icoum4_rkak_cpu_arith_local) Then
+             If(hfb509_icoum4_rkak_cpu_arith_local .Or. &
+                  hfb1033_constrained_rkak_cpu_arith_local) Then
+                rkak_column_success = .False.
                 Call gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
                      d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
-                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
              Else
+	             rkak_column_success = .False.
 	             Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
 	                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
-                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
              End If
+	             If(.Not. rkak_column_success) Then
+	                rkak_transaction_success = .False.
+	                Exit
+	             End If
 	             device_build_blocks = device_build_blocks + 1
 	          End Do
-	          Call gpu_state_mark_rkak_ready()
+	          rkak_sync_status = gpu_default_stream_synchronize_checked()
+	          rkak_transaction_success = rkak_transaction_success .And. &
+                  (rkak_sync_status == 1_C_INT) .And. (device_build_blocks > 0)
+	          If(.Not. rkak_transaction_success) Then
+	             Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	             Call report_rkak_transaction_error(iiter, it, 'rkak_device_build_publication_failed')
+	             Return
+	          End If
+	          Call gpu_rkak_complete_species_transaction(it, iiter, rkak_producing_stage, &
+	               Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+	               rkak_transaction_lineage, rkak_publication_success)
+	          If(.Not. rkak_publication_success) Then
+	             Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	             Call report_rkak_transaction_error(iiter, it, 'rkak_device_build_commit_failed')
+	             Return
+	          End If
 	          rkak_device_build_completed = .True.
 	          If (hfb513_qp_rkak_trace_active .And. gpu_state_rkak_is_ready()) Then
 	             hfb513_qp_elems = Size(VqpPo)
@@ -11253,7 +13293,8 @@ Contains
 	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
 	                     'blocks=', device_build_blocks, 'qp_elems=', hfb513_qp_elems, &
 	                     'qp_ready=', gpu_state_qp_is_ready(it), 'rkak_ready=', gpu_state_rkak_is_ready(), &
-	                     'cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local
+	                     'cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local .Or. &
+	                     hfb1033_constrained_rkak_cpu_arith_local
 	                Write(*,'(a,1x,3(a,i0,1x),4(a,es23.15,1x))') '[HFB513_QP_RKAK_TRACE_RV]', &
 	                     'iter=', iiter, 'it=', it, 'elems=', hfb513_qp_elems, &
 	                     'sum=', hfb513_rv_stats(1), 'sq=', hfb513_rv_stats(2), &
@@ -11275,7 +13316,9 @@ Contains
 	          End If
 		          If (gogny_residency_trace_enabled_local) Then
 		             Write(*,'(a,1x,3(a,i0,1x),a,l1)') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, &
-	                  'blocks=', device_build_blocks, ' cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local
+	                  'blocks=', device_build_blocks, ' cpu_arith=', &
+	                  hfb509_icoum4_rkak_cpu_arith_local .Or. &
+	                  hfb1033_constrained_rkak_cpu_arith_local
 		             Call Flush(6)
 		          End If
 		          If(constrained_d1s_initial_rkak_bootstrap) Then
@@ -11291,6 +13334,7 @@ Contains
 #if defined(USE_GPU)
     If(block_hfbdiag_wel_device_proton_qp_sync .And. (it == 2) .And. (icanon == 0) .And. &
          (numberCons == 0) .And. (.Not. projection_like_runtime) .And. (.Not. switch_on_temperature)) Then
+       qp_host_publish_success = .False.
        If(block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_proton_hfbqp) Then
           ! HFB-101 opt-in only: proton HFB/QP live-sync already writes QP
           ! amplitudes into the persistent device buffers.  Refresh only scalar
@@ -11298,14 +13342,27 @@ Contains
           ! stale/zero CPU arrays before GPU densit().
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, &
                'block_density_shadow.proton_qp_metadata', .True., reuse_structure=.False., sync_temperature=.False., &
-               active_count=kl)
+               active_count=kl, success=qp_host_publish_success, transaction_generation=qp_cycle_generation, &
+               transaction_lineage=qp_cycle_lineage)
        Else
           ! HFB-91 diagnostic/probe only: mirror finalized CPU proton QP columns
           ! into the same persistent device buffers for cross-isospin density
           ! shadowing. This branch is not a production ownership claim.
+          qp_host_publish_success = .False.
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
-               'block_density_shadow.proton_qp_sync')
+               'block_density_shadow.proton_qp_sync', success=qp_host_publish_success, &
+               transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage)
        End If
+       If(.Not. qp_host_publish_success) Then
+          Write(*,'(a,1x,2(a,i0,1x),a)') '[GPU_QP_PUBLICATION_FAILED]', &
+               'iter=', iiter, 'it=', it, 'source=block_density_shadow.proton_qp_sync'
+          Call Flush(6)
+          Call report_qp_transaction_error(iiter, it, 'checked_blocking_qp_publication_failed', &
+               qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+          Return
+       End If
+       qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+            gpu_qp_component_amplitudes + gpu_qp_component_structure + gpu_qp_component_temperature)
        If(hfbdiag_trace_enabled_local) Then
           Write(*,'(a,6(a,i0,1x),5(a,l1,1x))') '[BLOCK_DEVICE_DENSITY_PROTON_SYNC]', &
                'iter=', iiter, 'it=', it, 'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
@@ -11321,33 +13378,56 @@ Contains
 #if defined(USE_GPU)
     If(block_hfbdiag_wel_device_rkak) Then
        If(it == 1) Then
-          d_RVqp_shadow = d_RVqpN_persist
-          d_RUqp_shadow = d_RUqpN_persist
-          d_Kpwi_shadow = d_KpwiN_persist
-          d_Kqp_shadow = d_KqpN_persist
-          d_fT_shadow = d_fn_T_persist
        Else
-          d_RVqp_shadow = d_RVqpP_persist
-          d_RUqp_shadow = d_RUqpP_persist
-          d_Kpwi_shadow = d_KpwiP_persist
-          d_Kqp_shadow = d_KqpP_persist
-          d_fT_shadow = d_fp_T_persist
        End If
 
-       If(qpvec_device_sync_enabled .And. ((.Not. gpu_state_qp_is_ready(it)) .Or. block_hfbdiag_wel_device_densit)) Then
+       If(qpvec_device_sync_enabled .And. (&
+            IAnd(qp_produced_device_component_mask, gpu_qp_component_amplitudes + &
+            gpu_qp_component_structure + gpu_qp_component_temperature) /= &
+            gpu_qp_component_amplitudes + gpu_qp_component_structure + gpu_qp_component_temperature .Or. &
+            (.Not. gpu_state_qp_is_ready(it, transaction_generation=qp_cycle_generation, &
+            transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+            expected_stage=qp_producing_stage)) .Or. block_hfbdiag_wel_device_densit)) Then
           ! HFB-101 unsafe slice: device HFB/QP live-sync writes V/U columns
           ! block-by-block, but blocking paths do not otherwise publish the
           ! completed Kpwi/Kqp/fT metadata as a resident producer. The QP-ready
           ! flag only proves V/U residency, so the device-density probe refreshes
           ! the small structure metadata every blocked pass without a broad V/U
           ! host mirror.
+          qp_host_publish_success = .False.
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, &
-               'hfb101.block_rkak_metadata', .True., reuse_structure=.False., sync_temperature=.False., active_count=kl)
+               'hfb101.block_rkak_metadata', .True., reuse_structure=.False., sync_temperature=.False., &
+               active_count=kl, success=qp_host_publish_success, transaction_generation=qp_cycle_generation, &
+               transaction_lineage=qp_cycle_lineage)
+          If(.Not. qp_host_publish_success) Then
+             Write(*,'(a,1x,2(a,i0,1x),a)') '[GPU_QP_PUBLICATION_FAILED]', &
+                  'iter=', iiter, 'it=', it, 'source=hfb101.block_rkak_metadata'
+             Call Flush(6)
+             Call report_qp_transaction_error(iiter, it, &
+                  'checked_blocking_qp_metadata_publication_failed', &
+                  qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+             Return
+          End If
+          qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+               gpu_qp_component_amplitudes + gpu_qp_component_structure + gpu_qp_component_temperature)
        End If
 
-       If(gpu_state_qp_is_ready(it)) Then
-          blocked_ib = bloblo(keyblo(it),it)
-          device_build_blocks = 0
+	       If(IAnd(qp_produced_device_component_mask, gpu_qp_component_amplitudes + &
+	            gpu_qp_component_structure + gpu_qp_component_temperature) == &
+	            gpu_qp_component_amplitudes + gpu_qp_component_structure + gpu_qp_component_temperature .And. &
+	            gpu_state_qp_is_ready(it, transaction_generation=qp_cycle_generation, &
+	            transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+	            expected_stage=qp_producing_stage)) Then
+	          blocked_ib = bloblo(keyblo(it),it)
+	          device_build_blocks = 0
+	          rkak_transaction_success = .True.
+	          Call gpu_rkak_prepare_species_transaction(it, iiter, rkak_producing_stage, &
+	               Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+	               rkak_transaction_lineage, rkak_publication_success)
+	          If(.Not. rkak_publication_success) Then
+	             Call report_rkak_transaction_error(iiter, it, 'blocking_rkak_begin_or_join_failed')
+	             Return
+	          End If
           Do ib = 1, nb
              nd = id(ib)
              If(nd <= 0) Cycle
@@ -11359,20 +13439,49 @@ Contains
              If(blocked_ib == ib) shadow_blocked = blok1k2d(it)
 
              If(block_hfbdiag_wel_device_rkak_cpu_arith) Then
+                rkak_column_success = .False.
                 Call gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
                      d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
-                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
              Else
+                rkak_column_success = .False.
                 Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
                      d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
-                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
+             End If
+             If(.Not. rkak_column_success) Then
+                rkak_transaction_success = .False.
+                Exit
              End If
              device_build_blocks = device_build_blocks + 1
           End Do
           If(device_build_blocks > 0) Then
-             Call gpu_state_mark_rkak_ready()
-             rkak_device_build_completed = .True.
-          End If
+             rkak_sync_status = gpu_default_stream_synchronize_checked()
+	             rkak_transaction_success = rkak_transaction_success .And. (rkak_sync_status == 1_C_INT)
+	             If(.Not. rkak_transaction_success) Then
+	                Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	                Call report_rkak_transaction_error(iiter, it, 'blocking_rkak_publication_failed')
+	                Return
+	             End If
+	             Call gpu_rkak_complete_species_transaction(it, iiter, rkak_producing_stage, &
+	                  Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+	                  rkak_transaction_lineage, rkak_publication_success)
+	             If(.Not. rkak_publication_success) Then
+	                Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	                Call report_rkak_transaction_error(iiter, it, 'blocking_rkak_commit_failed')
+	                Return
+	             End If
+	             rkak_device_build_completed = .True.
+	          Else If(.Not. rkak_transaction_success) Then
+	             rkak_sync_status = gpu_default_stream_synchronize_checked()
+	             Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	             Call report_rkak_transaction_error(iiter, it, 'blocking_rkak_publication_failed')
+	             Return
+	          Else
+	             Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	             Call report_rkak_transaction_error(iiter, it, 'blocking_rkak_no_columns')
+	             Return
+	          End If
           If(gogny_residency_trace_enabled_local .Or. hfbdiag_trace_enabled_local) Then
              Write(*,'(a,1x,5(a,i0,1x),6(a,l1,1x))') '[BLOCK_WEL_DEVICE_RKAK]', &
                   'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks, 'keyblo=', keyblo(it), &
@@ -11399,35 +13508,61 @@ Contains
 
 #if defined(USE_GPU)
     If(thermal_rkak_device_build_enabled_local .And. (.Not. use_device_hfb_build)) Then
+       qp_host_publish_success = .False.
        If(it == 1) Then
           If(Allocated(thermal_rkak_ft_snapshot)) Then
              Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, &
-                  'thermal_rkak', reuse_structure=.True.)
+                  'thermal_rkak', reuse_structure=.True., success=qp_host_publish_success, &
+                  transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage)
           Else
              Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
-                  'thermal_rkak', reuse_structure=.True.)
+                  'thermal_rkak', reuse_structure=.True., success=qp_host_publish_success, &
+                  transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage)
           End If
+       Else
+          If(Allocated(thermal_rkak_ft_snapshot)) Then
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, &
+                  'thermal_rkak', reuse_structure=.True., success=qp_host_publish_success, &
+                  transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage)
+          Else
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
+                  'thermal_rkak', reuse_structure=.True., success=qp_host_publish_success, &
+                  transaction_generation=qp_cycle_generation, transaction_lineage=qp_cycle_lineage)
+          End If
+       End If
+       If(.Not. qp_host_publish_success) Then
+          Write(*,'(a,1x,2(a,i0,1x),a)') '[GPU_QP_PUBLICATION_FAILED]', &
+               'iter=', iiter, 'it=', it, 'source=thermal_rkak'
+          Call Flush(6)
+          Call report_qp_transaction_error(iiter, it, 'checked_thermal_qp_publication_failed', &
+               qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+          Return
+       End If
+       If(it == 1) Then
           d_RVqp_shadow = d_RVqpN_persist
           d_RUqp_shadow = d_RUqpN_persist
           d_Kpwi_shadow = d_KpwiN_persist
           d_Kqp_shadow = d_KqpN_persist
           d_fT_shadow = d_fn_T_persist
        Else
-          If(Allocated(thermal_rkak_ft_snapshot)) Then
-             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, &
-                  'thermal_rkak', reuse_structure=.True.)
-          Else
-             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
-                  'thermal_rkak', reuse_structure=.True.)
-          End If
           d_RVqp_shadow = d_RVqpP_persist
           d_RUqp_shadow = d_RUqpP_persist
           d_Kpwi_shadow = d_KpwiP_persist
           d_Kqp_shadow = d_KqpP_persist
           d_fT_shadow = d_fp_T_persist
        End If
-       blocked_ib = bloblo(keyblo(it),it)
-       device_build_blocks = 0
+       qp_produced_device_component_mask = IOr(qp_produced_device_component_mask, &
+            gpu_qp_component_amplitudes + gpu_qp_component_structure + gpu_qp_component_temperature)
+	       blocked_ib = bloblo(keyblo(it),it)
+	       device_build_blocks = 0
+	       rkak_transaction_success = .True.
+	       Call gpu_rkak_prepare_species_transaction(it, iiter, rkak_producing_stage, &
+	            Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+	            rkak_transaction_lineage, rkak_publication_success)
+	       If(.Not. rkak_publication_success) Then
+	          Call report_rkak_transaction_error(iiter, it, 'thermal_rkak_begin_or_join_failed')
+	          Return
+	       End If
        shadow_all_max_rk = zero
        shadow_all_max_ak = zero
        shadow_all_worst_ib = 0
@@ -11655,16 +13790,39 @@ Contains
           End If
 
           If(thermal_rkak_cpu_arith_enabled_local) Then
+             rkak_column_success = .False.
              Call gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                  Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
           Else
+             rkak_column_success = .False.
              Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                  Main_State%d_rk, Main_State%d_ak, Size(rk,1), m, success=rkak_column_success)
+          End If
+          If(.Not. rkak_column_success) Then
+             rkak_transaction_success = .False.
+             Exit
           End If
           device_build_blocks = device_build_blocks + 1
        End Do
-       Call gpu_state_mark_rkak_ready()
-       rkak_device_build_completed = .True.
+       rkak_sync_status = gpu_default_stream_synchronize_checked()
+	       rkak_transaction_success = rkak_transaction_success .And. &
+	            (rkak_sync_status == 1_C_INT) .And. (device_build_blocks > 0)
+	       If(.Not. rkak_transaction_success) Then
+	          Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	          Call report_rkak_transaction_error(iiter, it, 'thermal_rkak_publication_failed')
+	          Return
+	       End If
+	       Call gpu_rkak_complete_species_transaction(it, iiter, rkak_producing_stage, &
+	            Int(Size(rk,1), i8), Int(Size(rk,2), i8), rkak_transaction_generation, &
+	            rkak_transaction_lineage, rkak_publication_success)
+	       If(.Not. rkak_publication_success) Then
+	          Call gpu_state_abort_rkak_publication(rkak_transaction_generation, rkak_transaction_lineage)
+	          Call report_rkak_transaction_error(iiter, it, 'thermal_rkak_commit_failed')
+	          Return
+	       End If
+	       rkak_device_build_completed = .True.
        If (shadow_all_enabled) Then
           Write(*,'(a,1x,2(a,i0,1x),2(a,es13.5,1x),2(a,i0,1x))') '[THERMAL_RKAK_SHADOW_ALL]', &
                'iter=', iiter, 'it=', it, 'max|drk|=', shadow_all_max_rk, 'max|dak|=', shadow_all_max_ak, &
@@ -11715,7 +13873,12 @@ Contains
           Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_host', 'authoritative', 'yes')
        End If
 #if defined(USE_GPU)
-       If(C_Associated(d_RVqp_shadow) .And. C_Associated(d_RUqp_shadow) .And. gpu_state_qp_is_ready(it)) Then
+       If(C_Associated(d_RVqp_shadow) .And. C_Associated(d_RUqp_shadow) .And. &
+            IAnd(qp_produced_device_component_mask, gpu_qp_component_amplitudes) == &
+            gpu_qp_component_amplitudes .And. &
+            gpu_state_qp_is_ready(it, transaction_generation=qp_cycle_generation, &
+            transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+            expected_stage=qp_producing_stage)) Then
           Allocate(qp_mirror_v(Size(VqpPo)), qp_mirror_u(Size(UqpPo)), qp_mirror_work(Size(VqpPo)))
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int), 1_C_Int, d_RVqp_shadow, qp_mirror_v)
@@ -11748,7 +13911,12 @@ Contains
        Else
           Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_device_mirror', 'qp_ready', 'no')
        End If
-       If(C_Associated(d_fT_shadow)) Then
+       If(C_Associated(d_fT_shadow) .And. &
+            IAnd(qp_produced_device_component_mask, gpu_qp_component_temperature) == &
+            gpu_qp_component_temperature .And. &
+            gpu_state_qp_is_ready(it, transaction_generation=qp_cycle_generation, &
+            transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+            expected_stage=qp_producing_stage)) Then
           Allocate(qp_mirror_ft(Size(f_T)))
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(f_T), C_Int), 1_C_Int, d_fT_shadow, qp_mirror_ft)
@@ -11762,7 +13930,12 @@ Contains
        Else
           Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_device_mirror', 'fT_ready', 'no')
        End If
-       If(C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. gpu_state_qp_scalar_metadata_is_ready(it)) Then
+       If(C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
+            IAnd(qp_produced_device_component_mask, gpu_qp_component_eigenvalues + &
+            gpu_qp_component_scalar_pn) == gpu_qp_component_eigenvalues + gpu_qp_component_scalar_pn .And. &
+            gpu_state_qp_scalar_metadata_is_ready(it, transaction_generation=qp_cycle_generation, &
+            transaction_lineage=qp_cycle_lineage, expected_iteration=iiter, &
+            expected_stage=qp_producing_stage)) Then
           Allocate(qp_mirror_pn(Size(EqpPo)), qp_mirror_eval(Size(EqpPo)))
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(EqpPo), C_Int), 1_C_Int, d_qp_pn_active, qp_mirror_pn)
@@ -11784,10 +13957,254 @@ Contains
 #endif
     End If
 
-	    If(.Not. takeover_enabled .And. .Not. rkak_device_build_completed) Call gpu_state_mark_rkak_dirty()
+	    qp_host_component_mask = gpu_qp_component_structure
+	    qp_device_component_mask = qp_produced_device_component_mask
+	    If(.Not. thermal_device_ft_active) Then
+	       qp_host_component_mask = IOr(qp_host_component_mask, gpu_qp_component_temperature)
+	    End If
+	    qp_host_amplitudes_complete = i_uv > 0 .And. qp_host_amplitudes_written == i_uv
+	    If(qp_host_amplitudes_complete .Or. qp_host_amplitudes_d2h_complete) Then
+	       qp_host_component_mask = IOr(qp_host_component_mask, gpu_qp_component_amplitudes)
+	    End If
+	    If(IAnd(qp_device_component_mask, gpu_qp_component_eigenvalues) == 0_C_INT .Or. &
+	         qp_host_eigenvalues_d2h_complete) Then
+	       qp_host_component_mask = IOr(qp_host_component_mask, gpu_qp_component_eigenvalues)
+	    End If
+#if(USE_GPU==1)
+	    If(qp_device_component_mask /= 0_C_INT) Then
+	       qp_completion_status = gpu_default_stream_synchronize_checked()
+	       If(qp_completion_status /= 1_C_INT) Then
+	          Call report_qp_transaction_error(iiter, it, 'qp_publication_stream_sync_failed', &
+	               qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+	          Return
+	       End If
+	    End If
+#endif
+	    If(Int(i_uv, i8) > Int(Huge(0_C_INT), i8) .Or. &
+	         Int(i_eqp, i8) > Int(Huge(0_C_INT), i8) .Or. &
+	         Int(kl, i8) > Int(Huge(0_C_INT), i8)) Then
+	       Call report_qp_transaction_error(iiter, it, 'qp_completed_count_out_of_range', &
+	            qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+	       Return
+	    End If
+	    Call gpu_state_complete_qp_species(qp_cycle_generation, qp_cycle_lineage, it, &
+	         qp_expected_blocks, qp_completed_blocks, qp_expected_uv_count, Int(i_uv, C_INT), &
+	         qp_expected_qp_count, Int(i_eqp, C_INT), Int(kl, C_INT), &
+	         gpu_qp_layout_block_full_active_metadata, &
+	         qp_host_component_mask, qp_device_component_mask, qp_species_completion_success)
+	    If(.Not. qp_species_completion_success) Then
+	       Call report_qp_transaction_error(iiter, it, 'species_coverage_commit_failed', &
+	            qp_cycle_generation, qp_root_phase_name, qp_cycle_lineage)
+	       Return
+	    End If
+
+	    If(.Not. takeover_enabled .And. .Not. rkak_device_build_completed) Then
+	       ! The aggregate caller invalidated host authority before the first
+	       ! species.  This species completed the ordinary CPU rk/ak builder;
+	       ! device authority is revoked without aborting that host transaction.
+	       Call gpu_state_mark_rkak_device_dirty()
+	       host_rkak_species_complete = .True.
+	    End If
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',1)
 
   End Subroutine hfbdiag
+  !=======================================================================
+  !> Report the aggregate QP transaction's actual runtime owner.
+  !>
+  !> The aggregate publication protocol is shared by CPU and GPU paths.  Once
+  !> the runtime policy selects a CPU frontier, its bookkeeping must not be
+  !> mislabeled as device activity merely because the same transaction API is
+  !> used by both owners.
+  !=======================================================================
+  Function qp_root_audit_owner() Result(owner)
+    Character(Len=32) :: owner
+
+    If(gpu_workload_plan_gpu_is_selected()) Then
+       owner = 'aggregate_transaction'
+    Else
+       owner = 'host_aggregate_transaction'
+    End If
+  End Function qp_root_audit_owner
+  !=======================================================================
+  !> Close one exact aggregate QP transaction and emit its terminal audit
+  !> event exactly once.  Stale or already-closed tokens are harmless no-ops.
+  !=======================================================================
+  Subroutine abort_qp_root_transaction(iteration, generation, lineage, root_phase, reason)
+    Use HFBTHO_GPU_State, Only : gpu_state_abort_qp_publication
+
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation, lineage
+    Character(Len=*), Intent(In) :: root_phase, reason
+    Logical :: root_aborted
+
+    Call gpu_state_abort_qp_publication(generation, lineage, root_aborted)
+    If(.Not. root_aborted) Return
+    Call gpu_runtime_audit_stage_event('hfbdiag_qp_root', iteration, 'both', &
+         generation, Trim(qp_root_audit_owner()), 0_i8, 'aborted', .False., &
+         Trim(reason), phase_name=Trim(root_phase))
+  End Subroutine abort_qp_root_transaction
+  !=======================================================================
+  !> Reject a selected device HFBdiag owner when no pristine whole-species
+  !> host snapshot exists for a coherent retry.
+  !=======================================================================
+  Subroutine report_hfbdiag_species_device_failure(iteration, it, generation, lineage, &
+       root_phase, reason)
+    Use HFBTHO, Only : ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: iteration, it
+    Integer(i8), Intent(In) :: generation, lineage
+    Character(Len=*), Intent(In) :: root_phase, reason
+    Logical :: must_stop
+    Character(Len=7) :: species
+
+    species = Merge('neutron', 'proton ', it == 1)
+    Call abort_qp_root_transaction(iteration, generation, lineage, root_phase, reason)
+    Call gpu_runtime_policy_report_stage_fallback('hfbdiag', iteration, &
+         Trim(species), generation, 'no_valid_owner', 0_i8, .False., &
+         Trim(reason), must_stop)
+    If(ierror_flag < Size(ierror_info)) Then
+       ierror_flag = ierror_flag + 1
+       ierror_info(ierror_flag) = 'STOP: selected GPU HFBdiag transaction failed'
+    Else
+       ierror_flag = Max(ierror_flag, 1_ipr)
+    End If
+  End Subroutine report_hfbdiag_species_device_failure
+  !=======================================================================
+  !> Fail closed when an aggregate QP generation cannot prove exact species,
+  !> layout, component, and checked-completion coverage.
+  !=======================================================================
+  Subroutine report_qp_transaction_error(iteration, it, reason, generation, phase_name, &
+       lineage_epoch)
+    Use HFBTHO, Only : ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: iteration, it
+    Character(Len=*), Intent(In) :: reason
+    Integer(i8), Intent(In), Optional :: generation
+    Character(Len=*), Intent(In), Optional :: phase_name
+    Integer(i8), Intent(In), Optional :: lineage_epoch
+    Logical :: must_stop
+    Character(Len=7) :: species
+    Character(Len=32) :: root_phase
+    Integer(i8) :: root_generation, root_lineage
+
+    Select Case(it)
+    Case(1)
+       species = 'neutron'
+    Case(2)
+       species = 'proton '
+    Case Default
+       species = 'both   '
+    End Select
+    root_generation = 0_i8
+    root_lineage = 0_i8
+    root_phase = 'pre_begin'
+    If(Present(generation)) root_generation = generation
+    If(Present(lineage_epoch)) root_lineage = lineage_epoch
+    If(Present(phase_name)) root_phase = phase_name
+    If(root_generation > 0_i8 .And. root_lineage > 0_i8) Then
+       Call abort_qp_root_transaction(iteration, root_generation, root_lineage, &
+            root_phase, reason)
+    End If
+    Call gpu_runtime_policy_report_stage_fallback('hfbdiag_qp_state', iteration, &
+         Trim(species), root_generation, 'no_valid_owner', 0_i8, .False., &
+         Trim(reason), must_stop, phase_name=Trim(root_phase))
+    If(ierror_flag < Size(ierror_info)) Then
+       ierror_flag = ierror_flag + 1
+       ! ierror_info is Character(60); retain the full reason in the structured
+       ! audit event above and keep this legacy diagnostic bounded and stable.
+       Write(ierror_info(ierror_flag), &
+            '("STOP: QP publication failed i=",i0," sp=",a)') &
+            iteration, Trim(species)
+    Else
+       ierror_flag = Max(ierror_flag, 1_ipr)
+    End If
+  End Subroutine report_qp_transaction_error
+  !=======================================================================
+  !> Report a final-output consumer failure without revoking the already
+  !> committed final QP root.  At this boundary the root remains authoritative;
+  !> only the requested host consumer view failed to materialize or validate.
+  !=======================================================================
+  Subroutine report_final_qp_consumer_error(iteration, it, reason, generation, phase_name)
+    Use HFBTHO, Only : ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: iteration, it
+    Character(Len=*), Intent(In) :: reason
+    Integer(i8), Intent(In) :: generation
+    Character(Len=*), Intent(In) :: phase_name
+    Character(Len=7) :: species
+
+    Select Case(it)
+    Case(1)
+       species = 'neutron'
+    Case(2)
+       species = 'proton '
+    Case Default
+       species = 'both   '
+    End Select
+    Call gpu_runtime_audit_stage_event('hfbdiag_qp_consumer', iteration, &
+         Trim(species), generation, 'device_final_qp', 0_i8, 'error', .False., &
+         Trim(reason), phase_name=Trim(phase_name))
+    If(ierror_flag < Size(ierror_info)) Then
+       ierror_flag = ierror_flag + 1
+       Write(ierror_info(ierror_flag), &
+            '("STOP: final QP consumer failed i=",i0," sp=",a)') &
+            iteration, Trim(species)
+    Else
+       ierror_flag = Max(ierror_flag, 1_ipr)
+    End If
+  End Subroutine report_final_qp_consumer_error
+  !=======================================================================
+  !> Fail closed after a direct rk/ak column transaction loses authority.
+  !> These callers can skip the complete host rk/ak producer, so a partial
+  !> device update is not recoverable merely by copying an older host array.
+  !=======================================================================
+  Subroutine report_rkak_transaction_error(iteration, it, reason)
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_rkak_dirty
+    Use HFBTHO, Only : ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: iteration, it
+    Character(Len=*), Intent(In) :: reason
+    Logical :: must_stop
+    Character(Len=7) :: species
+
+    species = Merge('neutron', 'proton ', it == 1)
+    Call gpu_state_mark_rkak_dirty()
+    Call gpu_runtime_policy_report_stage_fallback('rkak', iteration, Trim(species), &
+         0_i8, 'no_valid_owner', 0_i8, .False., Trim(reason), must_stop)
+    If(ierror_flag < Size(ierror_info)) Then
+       ierror_flag = ierror_flag + 1
+       Write(ierror_info(ierror_flag), &
+            '("STOP: checked GPU rk/ak publication failed at iteration ",i0," species ",a)') &
+            iteration, Trim(species)
+    Else
+       ierror_flag = Max(ierror_flag, 1_ipr)
+    End If
+  End Subroutine report_rkak_transaction_error
+  !=======================================================================
+  !> A selected device WEL payload has no complete host fallback until the
+  !> grouped snapshot commits.  Any token, transfer, or completion failure is
+  !> therefore terminal in auto as well as required mode.
+  !=======================================================================
+  Subroutine report_wel_snapshot_error(iteration, generation, transferred_bytes, reason)
+    Use HFBTHO, Only : ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation, transferred_bytes
+    Character(Len=*), Intent(In) :: reason
+    Logical :: must_stop
+
+    Call gpu_runtime_policy_report_stage_fallback('wel_snapshot', iteration, 'both', &
+         generation, 'no_valid_owner', transferred_bytes, .False., Trim(reason), &
+         must_stop, phase_name='pre_hfbdiag')
+    If(ierror_flag < Size(ierror_info)) Then
+       ierror_flag = ierror_flag + 1
+       Write(ierror_info(ierror_flag), &
+            '("STOP: checked pre-HFBdiag WEL snapshot failed at iteration ",i0,": ",a)') &
+            iteration, Trim(reason)
+    Else
+       ierror_flag = Max(ierror_flag, 1_ipr)
+    End If
+  End Subroutine report_wel_snapshot_error
   !=======================================================================
   !> Default-off HFB-127 producer trace immediately after HFBdiag creates
   !> per-block qp pn/eigen metadata.  This stays block-bounded and only pulls
@@ -12556,25 +14973,63 @@ Contains
   !=======================================================================
   Subroutine resu(filename_binary)
     Use HFBTHO_io, Only : inout
+    Use UNEDF, Only : finite_range, coulomb_gaussian
     Use HFBTHO_Lipkin, Only : ssln
     Use HFBTHO_canonical, Only : vk,ek,dk,vkmax,numax,ddc,canonical_on_grid
-    Use HFBTHO_multipole_moments, Only : numberCons
+    Use HFBTHO_multipole_moments, Only : numberCons, multLambda
     Use HFBTHO, Only : ierror_flag,write_hel,fragment_properties,odd_noBlock,blocking_never_done,blocking_mode, &
                        itmin,itmax,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP,Print_Screen,do_print, &
+                       fn_T,fp_T, &
                        tit,alast,nb,id,ia,nbx,ka,kd,uk,ala,hb0n,hb0p,tb,pwi,del,nt,canonical_wavefunctions, &
-                       brin,Main_State
-    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready
+                       brin,Main_State,iiter,full_HFB_matrix,ro,aka,rk,ak, &
+                       iparenti, &
+                       vn,vhbn,vrn,vzn,vdn,vsn,vSFIZn,vSZFIn,vSFIRn,vSRFIn,dvn, &
+                       vp,vhbp,vrp,vzp,vdp,vsp,vSFIZp,vSZFIp,vSFIRp,vSRFIp,dvp
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_begin_qp_publication, &
+                                 gpu_state_commit_qp_publication, &
+                                 gpu_state_begin_rkak_host_publication, &
+                                 gpu_state_mark_rkak_host_species_complete, &
+                                 gpu_state_commit_rkak_host_publication, &
+                                 gpu_state_abort_rkak_host_publication, &
+                                 gpu_state_acquire_qp_publication, gpu_state_qp_host_mirror_matches, &
+                                 gpu_state_qp_device_mirror_matches, &
+                                 gpu_qp_species_neutron, gpu_qp_species_proton, gpu_qp_component_core, &
+                                 gpu_qp_component_amplitudes, gpu_qp_component_structure, &
+                                 gpu_qp_component_temperature, gpu_qp_component_eigenvalues, &
+                                 gpu_qp_layout_block_full_active_metadata, gpu_qp_stage_final, &
+                                 gpu_rkak_species_neutron, gpu_rkak_species_proton, &
+                                 gpu_state_snapshot_wel_pre_hfbdiag_to_host, &
+                                 gpu_state_snapshot_final_qp_core_to_host, &
+                                 gpu_state_density_generation
 
     Character(Len=256), Intent(In), Optional :: filename_binary !< - Name of the binary file
 
     ! Local variables
     Integer(ipr) :: it,iw,ib,im,m,nd,k,k0,k1,k2,j,n,imax,nhfb,iexit,audit_t0
-    Real(pr) :: sum,eqpe,pn,ela,enb,ek0,vk0,ekk,delb,ovmax,s,uuvv,dk0,skk,summ(4),vvs,vvc,enjacek
+    Integer(C_Int) :: qp_cycle_required_mask, qp_final_active_count, rkak_host_required_mask
+    Integer(C_Int) :: qp_final_component_masks(4), qp_final_uv_count, qp_final_qp_count
+    Integer(i8) :: qp_cycle_generation, qp_cycle_lineage
+    Integer(i8) :: qp_final_generation, qp_final_lineage
+    Integer(i8) :: rkak_host_cycle_generation, rkak_host_cycle_lineage
+    Real(pr) :: particle_sum,eqpe,pn,ela,enb,ek0,vk0,ekk,delb,ovmax,s,uuvv,dk0,skk,summ(4),vvs,vvc,enjacek
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
-    Logical :: l_write_wel
+    Logical :: l_write_wel, qp_cycle_success, qp_final_acquired, qp_final_host_core
+    Logical :: qp_final_all_host_core, qp_final_snapshot_success, qp_final_snapshot_used
+    Logical :: qp_final_device_recovery_available, qp_final_host_component
+    Logical :: qp_final_candidates_success
+    Logical :: rkak_host_cycle_success, rkak_host_species_complete
+    Logical :: rkak_host_species_marked, rkak_host_all_species_complete
+    Logical :: wel_success, wel_device_snapshot_used, wel_device_payload_selected
+    Integer(i8) :: wel_generation, wel_transferred_bytes
+    Character(Len=128) :: wel_failure_reason
+    Integer(i8) :: qp_final_snapshot_bytes
+    Character(Len=128) :: qp_final_snapshot_reason
+    Character(Len=128) :: qp_final_candidates_reason
+    Integer(ipr) :: qp_final_candidate_count
 
     iexit=0
+    qp_final_snapshot_used = .False.
     !--------------------------------------------
     ! Write binary file
     !--------------------------------------------
@@ -12588,26 +15043,331 @@ Contains
     ! This ensures that, reading from binary, the 1st iteration (or here,
     ! if maxi=0) exactly reproduces what is written to thoout.dat
     If(l_write_wel) Then
+#if(USE_GPU==1)
+       ! A mirror-none final density selection means the canonical WEL arrays
+       ! are intentionally stale.  Recover the complete serialized payload as
+       ! one checked transaction; never let auto mode write a partial/stale
+       ! restart file after a selected device owner fails.
+       wel_device_payload_selected = &
+            (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
+            (finite_range .Or. coulomb_gaussian)
+       If(wel_device_payload_selected) Then
+          wel_generation = gpu_state_density_generation()
+          Call gpu_state_snapshot_wel_pre_hfbdiag_to_host(iiter, ro, aka, &
+               vn, vhbn, vrn, vzn, vdn, vsn, vSFIZn, vSZFIn, vSFIRn, vSRFIn, dvn, &
+               vp, vhbp, vrp, vzp, vdp, vsp, vSFIZp, vSZFIp, vSFIRp, vSRFIp, dvp, &
+               finite_range .Or. coulomb_gaussian, rk, ak, Main_State%d_rk, Main_State%d_ak, &
+               full_HFB_matrix, brin, Main_State%d_brin, wel_success, &
+               wel_device_snapshot_used, wel_transferred_bytes, wel_failure_reason)
+          If(wel_device_snapshot_used) Then
+             Call gpu_runtime_audit_stage_event('wel_snapshot', iiter, 'both', &
+                  wel_generation, 'device_wel_payload', wel_transferred_bytes, &
+                  'selected', .False., 'pre_hfbdiag_device_tuple_selected', &
+                  phase_name='pre_hfbdiag')
+          End If
+          If((.Not. wel_success) .Or. (.Not. wel_device_snapshot_used)) Then
+             Call report_wel_snapshot_error(iiter, wel_generation, &
+                  wel_transferred_bytes, Trim(wel_failure_reason))
+             Return
+          End If
+          Call gpu_runtime_audit_stage_event('wel_snapshot', iiter, 'both', &
+               wel_generation, 'host_wel_snapshot', wel_transferred_bytes, &
+               'committed', .False., 'complete_pre_hfbdiag_payload_recovered', &
+               phase_name='pre_hfbdiag')
+       End If
+#endif
        Call inout(2,iexit,filename_binary)
        If(ierror_flag /= 0) Return
     End If
 
 #if(USE_GPU==1)
     If(hfb993_constrained_brin_tail_sync_is_enabled() .And. &
-         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. (numberCons > 0) .And. &
+         hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
          C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
-       Call gpu_transfer_audit_end('resu.constrained_brin_before_final_hfbdiag', &
-            'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
+       Block
+          Real(pr), Allocatable :: brin_stage(:)
+          Integer :: brin_stage_alloc_status
+          Integer(C_Int) :: brin_copy_status, brin_sync_status
+
+          ! Canonical host storage is input to the final HFBdiag, but may be
+          ! stale when only the constrained tail was mirrored.  Leave it
+          ! unmodified until the complete staged D2H and final CUDA completion
+          ! barrier succeed; any failure therefore has no valid full owner.
+          If(gpu_transaction_fault_should_fail( &
+               C_CHAR_'brin.final_host_allocation'//C_NULL_CHAR) /= 0_C_INT) Then
+             Call report_qp_transaction_error(iiter, 0_ipr, &
+                  'constrained_final_brin_host_stage_allocation_fault_injected', &
+                  0_i8, 'final_pre_begin')
+             Return
+          End If
+          Allocate(brin_stage(Size(brin)), Stat=brin_stage_alloc_status)
+          If(brin_stage_alloc_status /= 0) Then
+             Call report_qp_transaction_error(iiter, 0_ipr, &
+                  'constrained_final_brin_host_stage_allocation_failed', &
+                  0_i8, 'final_pre_begin')
+             Return
+          End If
+          brin_stage = zero
+          If(gpu_transaction_fault_should_fail( &
+               C_CHAR_'brin.final_d2h'//C_NULL_CHAR) /= 0_C_INT) Then
+             Call report_qp_transaction_error(iiter, 0_ipr, &
+                  'constrained_final_brin_d2h_fault_injected', &
+                  0_i8, 'final_pre_begin')
+             Return
+          End If
+          Call gpu_transfer_audit_begin(audit_t0)
+          brin_copy_status = gpu_get_matrix_d2h_checked( &
+               Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin_stage)
+          If(brin_copy_status /= 1_C_INT) Then
+             Call report_qp_transaction_error(iiter, 0_ipr, &
+                  'constrained_final_brin_d2h_failed', 0_i8, 'final_pre_begin')
+             Return
+          End If
+          Call gpu_transfer_audit_end('resu.constrained_brin_before_final_hfbdiag', &
+               'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
+          brin_sync_status = gpu_transaction_fault_launch_async_if_requested( &
+               C_CHAR_'brin.final_async_sync'//C_NULL_CHAR)
+          If(brin_sync_status == 1_C_INT) &
+               brin_sync_status = gpu_default_stream_synchronize_checked()
+          If(brin_sync_status /= 1_C_INT) Then
+             Call report_qp_transaction_error(iiter, 0_ipr, &
+                  'constrained_final_brin_async_completion_failed', &
+                  0_i8, 'final_pre_begin')
+             Return
+          End If
+          brin = brin_stage
+       End Block
     End If
 #endif
 
     ! Get the SOLUTION for fields in binary (blocking cands, QP energies, etc.)
+    qp_cycle_required_mask = 0_C_Int
+    rkak_host_required_mask = 0_C_Int
     Do it=itmin,itmax
-       Call hfbdiag(it,1)       ! hfb with maximal canonical
-       If(ierror_flag /= 0) Return
+       Select Case(it)
+       Case(1)
+          qp_cycle_required_mask = IOr(qp_cycle_required_mask, gpu_qp_species_neutron)
+          rkak_host_required_mask = IOr(rkak_host_required_mask, gpu_rkak_species_neutron)
+       Case(2)
+          qp_cycle_required_mask = IOr(qp_cycle_required_mask, gpu_qp_species_proton)
+          rkak_host_required_mask = IOr(rkak_host_required_mask, gpu_rkak_species_proton)
+       End Select
     End Do
+    Call gpu_state_begin_rkak_host_publication(Int(Size(Main_State%rk, 1), C_Int), &
+         Int(Size(Main_State%rk, 2), C_Int), iiter, gpu_rkak_stage_final, &
+         rkak_host_required_mask, rkak_host_cycle_generation, rkak_host_cycle_lineage, &
+         rkak_host_cycle_success)
+    If(.Not. rkak_host_cycle_success) Then
+       Call report_rkak_transaction_error(iiter, 0_ipr, 'final_host_root_begin_failed')
+       Return
+    End If
+    rkak_host_all_species_complete = .True.
+    Call gpu_state_begin_qp_publication(qp_cycle_required_mask, iiter, gpu_qp_stage_final, &
+         qp_cycle_generation, qp_cycle_lineage, qp_cycle_success)
+    If(.Not. qp_cycle_success) Then
+       Call gpu_state_abort_rkak_host_publication(rkak_host_cycle_generation, &
+            rkak_host_cycle_lineage)
+       Call report_qp_transaction_error(iiter, 0_ipr, 'final_root_begin_failed', &
+            0_i8, 'final_pre_begin')
+       Return
+    End If
+    Call gpu_runtime_audit_stage_event('hfbdiag_qp_root', iiter, 'both', &
+         qp_cycle_generation, Trim(qp_root_audit_owner()), 0_i8, 'selected', .False., &
+         'final_qp_root_begun', phase_name='final_root')
+    Do it=itmin,itmax
+       Call hfbdiag(it, 1, qp_cycle_generation, qp_cycle_lineage, &
+            rkak_host_species_complete) ! maximal canonical
+       If(ierror_flag /= 0) Then
+          Call gpu_state_abort_rkak_host_publication(rkak_host_cycle_generation, &
+               rkak_host_cycle_lineage)
+          Call abort_qp_root_transaction(iiter, qp_cycle_generation, &
+               qp_cycle_lineage, 'final_root', 'final_hfbdiag_species_failed')
+          Return
+       End If
+       If(rkak_host_species_complete) Then
+          Call gpu_state_mark_rkak_host_species_complete(rkak_host_cycle_generation, &
+               rkak_host_cycle_lineage, Merge(gpu_rkak_species_neutron, &
+               gpu_rkak_species_proton, it == 1), Int(Size(Main_State%rk, 1), C_Int), &
+               Int(Size(Main_State%rk, 2), C_Int), iiter, gpu_rkak_stage_final, &
+               rkak_host_species_marked)
+          rkak_host_all_species_complete = rkak_host_all_species_complete .And. &
+               rkak_host_species_marked
+       Else
+          rkak_host_all_species_complete = .False.
+       End If
+    End Do
+    If(rkak_host_all_species_complete) Then
+       Call gpu_state_commit_rkak_host_publication(rkak_host_cycle_generation, &
+            rkak_host_cycle_lineage, Int(Size(Main_State%rk, 1), C_Int), &
+            Int(Size(Main_State%rk, 2), C_Int), iiter, gpu_rkak_stage_final, &
+            rkak_host_cycle_success)
+       If(.Not. rkak_host_cycle_success) Then
+          Call abort_qp_root_transaction(iiter, qp_cycle_generation, &
+               qp_cycle_lineage, 'final_root', 'final_host_rkak_root_commit_failed')
+          Call report_rkak_transaction_error(iiter, 0_ipr, 'final_host_root_commit_failed')
+          Return
+       End If
+    Else
+       Call gpu_state_abort_rkak_host_publication(rkak_host_cycle_generation, &
+            rkak_host_cycle_lineage)
+    End If
+    Call gpu_state_commit_qp_publication(qp_cycle_generation, qp_cycle_lineage, iiter, &
+         gpu_qp_stage_final, qp_cycle_success)
+    If(.Not. qp_cycle_success) Then
+       Call report_qp_transaction_error(iiter, 0_ipr, 'final_root_commit_failed', &
+            qp_cycle_generation, 'final_root', qp_cycle_lineage)
+       Return
+    End If
+    Call gpu_runtime_audit_stage_event('hfbdiag_qp_root', iiter, 'both', &
+         qp_cycle_generation, Trim(qp_root_audit_owner()), 0_i8, 'committed', .False., &
+         'final_qp_root_committed', phase_name='final_root')
+
+#if(USE_GPU==1)
+    ! Every output/WEL consumer below reads the host QP arrays directly.  A
+    ! successful final root commit alone is insufficient when a producer kept
+    ! any core component device-only, so prove exact final-stage host ownership
+    ! (layout, extents, active prefix, generation, lineage, and stage) first.
+    Call gpu_state_acquire_qp_publication(qp_cycle_required_mask, iiter, &
+         gpu_qp_stage_final, qp_final_generation, qp_final_lineage, qp_final_acquired)
+    If(.Not. qp_final_acquired) Then
+       Call report_final_qp_consumer_error(iiter, 0_ipr, 'final_host_core_acquire_failed', &
+            qp_cycle_generation, 'final_root')
+       Return
+    End If
+    qp_final_component_masks = (/ gpu_qp_component_amplitudes, &
+         gpu_qp_component_structure, gpu_qp_component_temperature, &
+         gpu_qp_component_eigenvalues /)
+    qp_final_all_host_core = .True.
+    qp_final_device_recovery_available = .True.
+    Do it=itmin,itmax
+       qp_final_active_count = 0_C_Int
+       Do ib=1,nb
+          qp_final_active_count = qp_final_active_count + Int(kd(ib,it), C_Int)
+       End Do
+       If(it == 1) Then
+          qp_final_host_core = gpu_state_qp_host_mirror_matches(1, qp_final_generation, &
+               gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_final_lineage, expected_iteration=iiter, &
+               expected_stage=gpu_qp_stage_final, expected_uv_count=Int(Size(RVqpN), C_Int), &
+               expected_qp_count=Int(Size(KpwiN), C_Int), &
+               exact_active_count=qp_final_active_count)
+       Else
+          qp_final_host_core = gpu_state_qp_host_mirror_matches(2, qp_final_generation, &
+               gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_final_lineage, expected_iteration=iiter, &
+               expected_stage=gpu_qp_stage_final, expected_uv_count=Int(Size(RVqpP), C_Int), &
+               expected_qp_count=Int(Size(KpwiP), C_Int), &
+               exact_active_count=qp_final_active_count)
+       End If
+       qp_final_all_host_core = qp_final_all_host_core .And. qp_final_host_core
+       If(.Not. qp_final_host_core) Then
+          If(it == 1) Then
+             qp_final_uv_count = Int(Size(RVqpN), C_Int)
+             qp_final_qp_count = Int(Size(KpwiN), C_Int)
+          Else
+             qp_final_uv_count = Int(Size(RVqpP), C_Int)
+             qp_final_qp_count = Int(Size(KpwiP), C_Int)
+          End If
+          Do k=1,Size(qp_final_component_masks)
+             qp_final_host_component = gpu_state_qp_host_mirror_matches(it, &
+                  qp_final_generation, qp_final_component_masks(k), &
+                  required_layout=gpu_qp_layout_block_full_active_metadata, &
+                  expected_lineage=qp_final_lineage, expected_iteration=iiter, &
+                  expected_stage=gpu_qp_stage_final, expected_uv_count=qp_final_uv_count, &
+                  expected_qp_count=qp_final_qp_count, exact_active_count=qp_final_active_count)
+             If(.Not. qp_final_host_component) Then
+                qp_final_device_recovery_available = qp_final_device_recovery_available .And. &
+                     gpu_state_qp_device_mirror_matches(it, qp_final_generation, &
+                     qp_final_component_masks(k), &
+                     required_layout=gpu_qp_layout_block_full_active_metadata, &
+                     expected_lineage=qp_final_lineage, expected_iteration=iiter, &
+                     expected_stage=gpu_qp_stage_final, expected_uv_count=qp_final_uv_count, &
+                     expected_qp_count=qp_final_qp_count, exact_active_count=qp_final_active_count)
+             End If
+          End Do
+       End If
+    End Do
+    If(.Not. qp_final_all_host_core) Then
+       If(.Not. qp_final_device_recovery_available) Then
+          Call report_final_qp_consumer_error(iiter, 0_ipr, &
+               'final_missing_host_core_has_no_device_owner', &
+               qp_cycle_generation, 'final_root')
+          Return
+       End If
+       Call gpu_runtime_audit_stage_event('hfbdiag_qp_host_snapshot', iiter, 'both', &
+            qp_final_generation, 'device_final_qp', 0_i8, 'selected', .False., &
+            'final_output_host_core_recovery_selected', phase_name='final_root')
+       Call gpu_state_snapshot_final_qp_core_to_host(qp_cycle_required_mask, &
+            qp_final_generation, qp_final_lineage, iiter, gpu_qp_stage_final, &
+            Int(Sum(kd(1:nb,1)), C_Int), Int(Sum(kd(1:nb,2)), C_Int), &
+            RVqpN, RUqpN, REqpN, KpwiN, KqpN, fn_T, &
+            RVqpP, RUqpP, REqpP, KpwiP, KqpP, fp_T, &
+            qp_final_snapshot_success, qp_final_snapshot_used, qp_final_snapshot_bytes, &
+            qp_final_snapshot_reason)
+       If(.Not. qp_final_snapshot_success) Then
+          Call report_final_qp_consumer_error(iiter, 0_ipr, &
+               Trim(qp_final_snapshot_reason), qp_cycle_generation, 'final_root')
+          Return
+       Else If(.Not. qp_final_snapshot_used) Then
+          Call report_final_qp_consumer_error(iiter, 0_ipr, &
+               'final_host_snapshot_not_selected', qp_cycle_generation, 'final_root')
+          Return
+       End If
+       Call gpu_runtime_audit_stage_event('hfbdiag_qp_host_snapshot', iiter, 'both', &
+            qp_final_generation, 'host_final_qp', qp_final_snapshot_bytes, 'committed', &
+            .False., 'final_output_host_core_recovered', phase_name='final_root')
+    End If
+
+    ! The recovery transaction publishes the exact same root generation.  Keep
+    ! the consumer-side proof explicit so a future component/layout expansion
+    ! cannot turn a partial snapshot into output authority.
+    Do it=itmin,itmax
+       qp_final_active_count = Int(Sum(kd(1:nb,it)), C_Int)
+       If(it == 1) Then
+          qp_final_host_core = gpu_state_qp_host_mirror_matches(1, qp_final_generation, &
+               gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_final_lineage, expected_iteration=iiter, &
+               expected_stage=gpu_qp_stage_final, expected_uv_count=Int(Size(RVqpN), C_Int), &
+               expected_qp_count=Int(Size(KpwiN), C_Int), &
+               exact_active_count=qp_final_active_count)
+       Else
+          qp_final_host_core = gpu_state_qp_host_mirror_matches(2, qp_final_generation, &
+               gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_final_lineage, expected_iteration=iiter, &
+               expected_stage=gpu_qp_stage_final, expected_uv_count=Int(Size(RVqpP), C_Int), &
+               expected_qp_count=Int(Size(KpwiP), C_Int), &
+               exact_active_count=qp_final_active_count)
+       End If
+       If(.Not. qp_final_host_core) Then
+          Call report_final_qp_consumer_error(iiter, it, 'final_host_core_owner_missing', &
+               qp_cycle_generation, 'final_root')
+          Return
+       End If
+    End Do
+
+    ! The promoted final device owner skips the CPU canonical pass.  That pass
+    ! historically had a second, unrelated responsibility: it derived the
+    ! even-core blocking-candidate table.  Once the exact final QP generation
+    ! has been recovered above, rebuild that small host-only metadata packet as
+    ! a transaction.  Do not publish a partial table if any Kqp index or extent
+    ! is inconsistent with the acquired generation.
+    If(qp_final_snapshot_used .And. All(iparenti == 0)) Then
+       Call gpu_runtime_audit_stage_event('blocking_candidates', iiter, 'both', &
+            qp_final_generation, 'host_final_qp', 0_i8, 'selected', .False., &
+            'final_qp_candidate_rebuild_selected', phase_name='final_root')
+       Call rebuild_final_blocking_candidates_from_host_qp(qp_final_candidates_success, &
+            qp_final_candidate_count, qp_final_candidates_reason)
+       If(.Not. qp_final_candidates_success) Then
+          Call report_final_qp_consumer_error(iiter, 0_ipr, &
+               Trim(qp_final_candidates_reason), qp_cycle_generation, 'final_root')
+          Return
+       End If
+       Call gpu_runtime_audit_stage_event('blocking_candidates', iiter, 'both', &
+            qp_final_generation, 'host_derived_metadata', 0_i8, 'committed', .False., &
+            'final_qp_candidates_rebuilt', phase_name='final_root')
+    End If
+#endif
 
     ! Write post-diagonalization data. This is mainly for blocking candidates,
     ! since handling of odd particle number makes reproducing this after reading
@@ -12639,7 +15399,7 @@ Contains
                '  #k  block#    eqp(k)     e(k)       (1-2N)E      decay        p(k)',  &
                '        del(k)    overl      labels'
        End If
-       sum=zero
+       particle_sum=zero
        Do ib=1,nb
           nd=id(ib); im=ia(ib); m=ib+(it-1)*nbx; nhfb=nd+nd
           k1=ka(ib,it)+1
@@ -12662,7 +15422,7 @@ Contains
                    ela=eqpe*(one-two*pn)
                    enb=ela+ala(it)                      ! ref. s.p. energies
                    delb=Sqrt(Abs(eqpe**2-ela**2))       ! ref. s.p. delta
-                   sum=sum+two*pn                       ! particle number
+                   particle_sum=particle_sum+two*pn     ! particle number
                    If(Print_Screen .And. do_print == 1) Then
                       iw=lfile
                       Write(iw,'(i4,2x,i3,1x,f12.6,f12.6,f12.6,f12.6,2x,f12.8,2(2x,f7.4)," ",a13)') &
@@ -12679,7 +15439,7 @@ Contains
           iw=lfile
           Write(iw,'(a,i4,a,i4)') '#all active are ',j,' q.p. states out of ',nt
           Write(iw,'(a,f6.1)') '#since the cut off is pwi=',pwi
-          Write(iw,'(3a,f6.1)')'#check: number of ',tit(it),'=',sum
+          Write(iw,'(3a,f6.1)')'#check: number of ',tit(it),'=',particle_sum
           Write(iw,'(//," #canonical s.p. energies ",a,/,1x,33("-"),//)') tit(it)
           Write(iw,*) ' labels -> {2*omega}{parity}[nn=nz+2*nr+nl,nz,nl]'
           Write(iw,*) ' cqpe   -> canonical q.p. energies'
@@ -12747,8 +15507,103 @@ Contains
     If(canonical_wavefunctions) Call canonical_on_grid() ! LDRD, Petar
     Call expect(.True.,1)  ! print & record HFB+PAV results (densities from code)
     If(ierror_flag /= 0) Return
+    ! The iteration-loop cumulative line precedes WEL recovery and final
+    ! consumers.  Emit one distinct terminal snapshot for exact JSONL/counter
+    ! reconciliation after every successful resu transfer has completed.
+    Call gpu_transfer_audit_report_terminal(iiter)
 
   End Subroutine resu
+  !=======================================================================
+  !> Rebuild the final even-core blocking-candidate packet from an exact host
+  !> QP snapshot.  All output arrays are staged and committed together.
+  !=======================================================================
+  Subroutine rebuild_final_blocking_candidates_from_host_qp(success, candidate_count, failure_reason)
+    Use HFBTHO, Only : itmin,itmax,nb,ka,kd,REqpN,REqpP,KqpN,KqpP,eqpmin,pwiblo, &
+                       iparenti,bloall,bloblo,blo123,blok1k2,bloqpdif,blomax
+
+    Logical, Intent(Out) :: success
+    Integer(ipr), Intent(Out) :: candidate_count
+    Character(Len=*), Intent(Out) :: failure_reason
+
+    Integer(ipr) :: it,ib,k,k1,k2,local_state,qp_index
+    Integer(ipr) :: staged_blomax(2)
+    Integer(ipr) :: staged_bloblo(0:bloall,2)
+    Integer(ipr) :: staged_blo123(0:bloall,2)
+    Integer(ipr) :: staged_blok1k2(0:bloall,2)
+    Real(pr) :: staged_bloqpdif(0:bloall,2),energy_difference
+    Real(pr), Pointer :: qp_energies(:)
+    Integer(ipr), Pointer :: qp_map(:)
+
+    success = .False.
+    candidate_count = 0
+    failure_reason = 'final_qp_candidate_rebuild_invalid_request'
+    staged_blomax = 0
+    staged_bloblo = 0
+    staged_blo123 = 0
+    staged_blok1k2 = 0
+    staged_bloqpdif = zero
+
+    If(Any(iparenti /= 0)) Then
+       failure_reason = 'final_qp_candidate_rebuild_blocked_state_unsupported'
+       Return
+    End If
+    If(itmin < 1 .Or. itmax > 2 .Or. itmin > itmax) Return
+
+    Do it=itmin,itmax
+       If(it == 1) Then
+          qp_energies => REqpN
+          qp_map => KqpN
+       Else
+          qp_energies => REqpP
+          qp_map => KqpP
+       End If
+       If(.Not. Associated(qp_energies) .Or. .Not. Associated(qp_map)) Then
+          failure_reason = 'final_qp_candidate_rebuild_host_qp_unavailable'
+          Return
+       End If
+
+       Do ib=1,nb
+          k1 = ka(ib,it) + 1
+          k2 = ka(ib,it) + kd(ib,it)
+          If(k1 > k2) Cycle
+          If(k1 < 1 .Or. k2 > Size(qp_map)) Then
+             failure_reason = 'final_qp_candidate_rebuild_active_extent_invalid'
+             Return
+          End If
+          local_state = 0
+          Do k=k1,k2
+             local_state = local_state + 1
+             qp_index = qp_map(k)
+             If(qp_index < 1 .Or. qp_index > Size(qp_energies)) Then
+                failure_reason = 'final_qp_candidate_rebuild_kqp_invalid'
+                Return
+             End If
+             energy_difference = Abs(qp_energies(qp_index) - eqpmin(it))
+             If(energy_difference <= pwiblo) Then
+                staged_blomax(it) = staged_blomax(it) + 1
+                If(staged_blomax(it) > bloall) Then
+                   failure_reason = 'final_qp_candidate_rebuild_capacity_exceeded'
+                   Return
+                End If
+                staged_bloblo(staged_blomax(it),it) = ib
+                staged_blo123(staged_blomax(it),it) = local_state
+                staged_blok1k2(staged_blomax(it),it) = k
+                staged_bloqpdif(staged_blomax(it),it) = energy_difference
+             End If
+          End Do
+       End Do
+    End Do
+
+    ! Publish only after both species have been validated and fully staged.
+    bloblo = staged_bloblo
+    blo123 = staged_blo123
+    blok1k2 = staged_blok1k2
+    bloqpdif = staged_bloqpdif
+    blomax = staged_blomax
+    candidate_count = Sum(staged_blomax)
+    success = .True.
+    failure_reason = ''
+  End Subroutine rebuild_final_blocking_candidates_from_host_qp
   !=======================================================================
   !> This routine initializes all NAMELISTS.
   !=======================================================================
@@ -13387,16 +16242,47 @@ Contains
   !=======================================================================
   Subroutine base0(lpr)
     Use UNEDF, Only : hbzero
+    Use HFBTHO_GPU_State, Only : gpu_state_begin_basis_transition
     Use HFBTHO, Only : ierror_flag,ierror_info,n00,n00max,basis_HFODD,bz,bp,EBASECUT, &
-                       nzx,nrx,nlx,nnx,nrlx,nox,Parity,nbx,ntx,ndx,nqp,nuv,nstate,do_print
+                       nzx,nrx,nlx,nnx,nrlx,nox,Parity,nbx,ntx,ndx,nqp,nuv,nstate,do_print, &
+                       ngh_INI,ngl_INI
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on output
 
     Integer(ipr) :: iw,k,nre,nze,ke,la,le,ip,ir,iz,il,is,Iall,ilauf,jlauf,ib,nd
-    Integer(ipr) :: NOSCIL
+    Integer(ipr) :: NOSCIL, basis_fingerprint_status
+    Integer(C_Int) :: gpu_init_status, requested_mode, effective_mode
+    Integer(i8) :: block_cubic_work, effective_ngh, mesh_points, metric_term, metric_square
+    Integer(i8) :: nqp_metric, nuv_metric, basis_transition_generation
+    Logical :: metric_success, workload_gpu_owner, workload_selection_changed
+    Logical :: workload_plan_success, workload_commit_success, backend_init_attempted
+    Logical :: basis_transition_success, basis_transition_sync_required
+    Logical :: policy_valid, build_gpu, backend_known, backend_available, backend_selected
+    Character(Len=128) :: policy_reason
+    Character(Len=512) :: basis_transition_fingerprint
     Real(pr), Allocatable :: e(:)
     Real(pr) :: hbz,hbp,ee
 
+    ! base0 is the only ownership-selection boundary.  Clamp all GPU routes
+    ! while its host topology is being reconstructed.
+    Call gpu_workload_plan_begin_phase()
+    basis_transition_fingerprint = ''
+    Write(basis_transition_fingerprint, &
+         '(a,i0,2(a,es24.16e3),2(a,l1))', Iostat=basis_fingerprint_status) &
+         'base0:n00=', n00, ':bz=', bz, ':bp=', bp, &
+         ':basis_hfodd=', basis_HFODD, ':parity=', Parity
+    If(basis_fingerprint_status /= 0) basis_transition_fingerprint = 'base0:fingerprint_format_failed'
+    Call gpu_state_begin_basis_transition(Trim(basis_transition_fingerprint), &
+         basis_transition_generation, basis_transition_success, basis_transition_sync_required)
+    If(.Not. basis_transition_success .Or. basis_fingerprint_status /= 0) Then
+       ierror_flag=ierror_flag+1
+       If(basis_transition_sync_required .And. .Not. basis_transition_success) Then
+          ierror_info(ierror_flag)='STOP: CUDA synchronization failed at basis transition'
+       Else
+          ierror_info(ierror_flag)='STOP: invalid GPU basis-transition generation'
+       End If
+       Return
+    End If
     If(n00 > n00max) Then
        ierror_flag=ierror_flag+1
        ierror_info(ierror_flag)='STOP: too large n00 versus n00max'
@@ -13476,6 +16362,9 @@ Contains
        nze=n00; nre=n00/2; ke=n00
     End If
     ib=0; ilauf=0; ndx=0; nzx=0; nrx=0; nlx=0; nqp=0; nuv=0; nnx=0; nrlx=0; nox=0
+    block_cubic_work = 0_i8
+    nqp_metric = 0_i8
+    nuv_metric = 0_i8
     ! loop over k-quantum number
     Do k=1,ke+1
        la=k-1; le=min0(ke,k)
@@ -13505,6 +16394,37 @@ Contains
              If(ilauf > jlauf) Then
                 ib=ib+1
                 nd=ilauf-jlauf
+                Call gpu_workload_accumulate_block_cost(nd, block_cubic_work, metric_success)
+                If(.Not. metric_success) Then
+                   ierror_flag=ierror_flag+1
+                   ierror_info(ierror_flag)='STOP: overflow in GPU workload block metric'
+                   Return
+                End If
+                Call gpu_workload_checked_add_i8(nqp_metric, Int(nd, i8), metric_term, metric_success)
+                If(.Not. metric_success) Then
+                   ierror_flag=ierror_flag+1
+                   ierror_info(ierror_flag)='STOP: overflow in GPU workload nqp metric'
+                   Return
+                End If
+                nqp_metric = metric_term
+                Call gpu_workload_checked_mul_i8(Int(nd, i8), Int(nd, i8), metric_square, metric_success)
+                If(.Not. metric_success) Then
+                   ierror_flag=ierror_flag+1
+                   ierror_info(ierror_flag)='STOP: overflow in GPU workload nuv block metric'
+                   Return
+                End If
+                Call gpu_workload_checked_add_i8(nuv_metric, metric_square, metric_term, metric_success)
+                If(.Not. metric_success) Then
+                   ierror_flag=ierror_flag+1
+                   ierror_info(ierror_flag)='STOP: overflow in GPU workload nuv metric'
+                   Return
+                End If
+                nuv_metric = metric_term
+                If(nqp_metric > Int(Huge(0_ipr), i8) .Or. nuv_metric > Int(Huge(0_ipr), i8)) Then
+                   ierror_flag=ierror_flag+1
+                   ierror_info(ierror_flag)='STOP: GPU workload topology exceeds solver integer range'
+                   Return
+                End If
                 ndx=Max(ndx,nd)
                 nqp=nqp+nd; nuv=nuv+nd*nd
              End If
@@ -13514,12 +16434,168 @@ Contains
           If(ilauf > jlauf) Then
              ib=ib+1
              nd=ilauf-jlauf
+             Call gpu_workload_accumulate_block_cost(nd, block_cubic_work, metric_success)
+             If(.Not. metric_success) Then
+                ierror_flag=ierror_flag+1
+                ierror_info(ierror_flag)='STOP: overflow in GPU workload block metric'
+                Return
+             End If
+             Call gpu_workload_checked_add_i8(nqp_metric, Int(nd, i8), metric_term, metric_success)
+             If(.Not. metric_success) Then
+                ierror_flag=ierror_flag+1
+                ierror_info(ierror_flag)='STOP: overflow in GPU workload nqp metric'
+                Return
+             End If
+             nqp_metric = metric_term
+             Call gpu_workload_checked_mul_i8(Int(nd, i8), Int(nd, i8), metric_square, metric_success)
+             If(.Not. metric_success) Then
+                ierror_flag=ierror_flag+1
+                ierror_info(ierror_flag)='STOP: overflow in GPU workload nuv block metric'
+                Return
+             End If
+             Call gpu_workload_checked_add_i8(nuv_metric, metric_square, metric_term, metric_success)
+             If(.Not. metric_success) Then
+                ierror_flag=ierror_flag+1
+                ierror_info(ierror_flag)='STOP: overflow in GPU workload nuv metric'
+                Return
+             End If
+             nuv_metric = metric_term
+             If(nqp_metric > Int(Huge(0_ipr), i8) .Or. nuv_metric > Int(Huge(0_ipr), i8)) Then
+                ierror_flag=ierror_flag+1
+                ierror_info(ierror_flag)='STOP: GPU workload topology exceeds solver integer range'
+                Return
+             End If
              ndx=Max(ndx,nd)
              nqp=nqp+nd; nuv=nuv+nd*nd
           End If
        End If
     End Do
     nbx=ib; ntx=ilauf
+    If(nqp_metric /= Int(nqp, i8) .Or. nuv_metric /= Int(nuv, i8)) Then
+       ierror_flag=ierror_flag+1
+       ierror_info(ierror_flag)='STOP: inconsistent GPU workload topology metrics'
+       Return
+    End If
+    effective_ngh = Int(ngh_INI, i8)
+    If(.Not. Parity) Then
+       Call gpu_workload_checked_mul_i8(effective_ngh, 2_i8, metric_term, metric_success)
+       If(.Not. metric_success) Then
+          ierror_flag=ierror_flag+1
+          ierror_info(ierror_flag)='STOP: overflow in GPU workload Hermite mesh metric'
+          Return
+       End If
+       effective_ngh = metric_term
+    End If
+    Call gpu_workload_checked_mul_i8(effective_ngh, Int(ngl_INI, i8), &
+         mesh_points, metric_success)
+    If(.Not. metric_success) Then
+       ierror_flag=ierror_flag+1
+       ierror_info(ierror_flag)='STOP: overflow in GPU workload mesh metric'
+       Return
+    End If
+    Call gpu_workload_plan_select(Int(nbx, i8), Int(ntx, i8), Int(ndx, i8), &
+         nqp_metric, nuv_metric, block_cubic_work, mesh_points, &
+         workload_gpu_owner, workload_selection_changed, workload_plan_success)
+    If(.Not. workload_plan_success) Then
+       ierror_flag=ierror_flag+1
+       ierror_info(ierror_flag)='STOP: invalid or overflowing GPU workload ownership plan'
+       Return
+    End If
+    ! Selection above stages telemetry and an owner candidate only.  Pending
+    ! authority must continue to clamp every GPU consumer until the exact
+    ! candidate is committed after backend proof.
+    If(gpu_runtime_policy_allows_gpu()) Then
+       ierror_flag=ierror_flag+1
+       ierror_info(ierror_flag)='STOP: GPU workload candidate published before backend proof'
+       Return
+    End If
+
+    backend_init_attempted = .False.
+    workload_commit_success = .False.
+    If(workload_gpu_owner) Then
+       Call gpu_runtime_policy_snapshot(requested_mode, effective_mode, policy_valid, &
+            build_gpu, backend_known, backend_available, backend_selected, policy_reason)
+       If(.Not. gpu_runtime_policy_requests_gpu()) Then
+          ierror_flag=ierror_flag+1
+          ierror_info(ierror_flag)='STOP: GPU workload candidate conflicts with runtime request policy'
+          Return
+       End If
+#if(USE_GPU==1)
+       If(backend_selected) Then
+          Call gpu_runtime_policy_record_backend(.True., .True., 'cuda_backend_reselected_for_workload')
+       Else If(backend_known .And. backend_available) Then
+          Call gpu_runtime_policy_record_backend(.True., .True., 'cuda_backend_reselected_for_workload')
+       Else If(.Not. backend_known) Then
+          backend_init_attempted = .True.
+          gpu_init_status = gpu_init(0_C_Int)
+          If(gpu_init_status /= 1_C_Int) Then
+             Call gpu_runtime_policy_record_backend(.False., .False., &
+                  'cuda_backend_initialization_failed')
+          Else
+             Call gpu_runtime_policy_record_backend(.True., .True., 'cuda_backend_selected')
+          End If
+       Else
+          Call gpu_runtime_policy_record_backend(.False., .False., &
+               'cuda_backend_previous_initialization_failed')
+       End If
+#else
+       Call gpu_runtime_policy_record_backend(.False., .False., 'cpu_build_gpu_candidate_rejected')
+#endif
+       ! Even a successful probe is not kernel authority while the staged plan
+       ! remains pending.  Commit is the only publication point.
+       If(gpu_runtime_policy_allows_gpu()) Then
+          ierror_flag=ierror_flag+1
+          ierror_info(ierror_flag)='STOP: CUDA backend escaped pending workload clamp'
+          Return
+       End If
+       Call gpu_runtime_policy_snapshot(requested_mode, effective_mode, policy_valid, &
+            build_gpu, backend_known, backend_available, backend_selected, policy_reason)
+       If(policy_valid .And. backend_known .And. backend_available .And. backend_selected) Then
+          Call gpu_workload_plan_commit_selection(workload_selection_changed, workload_commit_success)
+       Else If(policy_valid .And. requested_mode == HFBTHO_GPU_MODE_AUTO) Then
+          Call gpu_workload_plan_commit_auto_cpu_fallback(workload_selection_changed, workload_commit_success)
+          If(workload_commit_success) workload_gpu_owner = .False.
+       Else
+          workload_commit_success = .False.
+       End If
+    Else
+       Call gpu_workload_plan_commit_selection(workload_selection_changed, workload_commit_success)
+       If(workload_commit_success) Then
+          ! A one-way runtime fallback remains a distinct owner and must not be
+          ! relabelled as a topology-planned CPU phase or probe CUDA again.
+          If(.Not. gpu_workload_plan_runtime_cpu_is_selected()) Then
+             Call gpu_runtime_policy_snapshot(requested_mode, effective_mode, policy_valid, &
+                  build_gpu, backend_known, backend_available, backend_selected, policy_reason)
+             If(.Not. build_gpu) Then
+                Call gpu_runtime_policy_record_planned_cpu('cpu_build_planned_frontier')
+             Else If(requested_mode == HFBTHO_GPU_MODE_OFF) Then
+                Call gpu_runtime_policy_record_planned_cpu('runtime_mode_off_planned_frontier')
+             Else
+                Call gpu_runtime_policy_record_planned_cpu('topology_planned_cpu_frontier')
+             End If
+          End If
+       End If
+    End If
+    If(.Not. workload_commit_success) Then
+       ierror_flag=ierror_flag+1
+       If(workload_gpu_owner .And. gpu_runtime_policy_requires_gpu()) Then
+          ierror_info(ierror_flag)='STOP: required CUDA workload owner could not be committed'
+       Else
+          ierror_info(ierror_flag)='STOP: GPU workload owner transaction could not be committed'
+       End If
+       Return
+    End If
+    Call gpu_workload_plan_audit_selection(backend_init_attempted)
+    densit_gpu_runtime_disabled = .Not. gpu_runtime_policy_allows_gpu()
+    If(.Not. gpu_runtime_policy_is_valid()) Then
+       ierror_flag=ierror_flag+1
+       If(workload_gpu_owner .And. gpu_runtime_policy_requires_gpu()) Then
+          ierror_info(ierror_flag)='STOP: required CUDA backend initialization failed'
+       Else
+          ierror_info(ierror_flag)='STOP: invalid GPU workload runtime policy'
+       End If
+       Return
+    End If
     !-----------------------------------------------
     ! print statistics
     !-----------------------------------------------
@@ -13549,6 +16625,7 @@ Contains
   Subroutine base(lpr)
     Use UNEDF, Only : finite_range,coulomb_gaussian,hbzero
     Use HFBTHO_Gogny, Only : i_zrls,ib_zrls
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brout_dirty
     Use HFBTHO, Only : Main_State, Bind_Globals, ierror_flag,ierror_info,n00,n00max,basis_HFODD,bz,bp,EBASECUT,ndx2,nzm,nrm,nlm, &
                        nzz,nrr,nll,nss,noo,nzzx,ntx,nz,nr,nl,ns,npar,tb,do_print,ia,id,ikb,ipb,tp,nb,nt,nttx,txb, &
                        nhhdim,nhhdim2,nhhdim3,nhhdim4,brin,brout,neck_constraints,lambdaMax,debug_solver,Parity
@@ -13556,6 +16633,9 @@ Contains
     Logical, Intent(In) :: lpr !< - Prints (or not) information on output
 
     Integer(ipr) :: nze,nre,ke,ib,ilauf,jlauf,nom,nnm,k,la,le,ip,ir,iz,il,is,nn,ND,N1,N2,iw,klauf
+    Integer(C_INT) :: brin_alloc_status
+    Integer(i8) :: brin_extent
+    Logical :: brout_alloc_success
     Real(pr) :: hbz,hbp,ee
 
     hbz=two*hbzero/bz**2; hbp=two*hbzero/bp**2;
@@ -13717,13 +16797,33 @@ Contains
     Else
        Allocate(Main_State%brin(nhhdim4+lambdaMax),Main_State%brout(nhhdim4+lambdaMax))
     End If
+    ! The host vector and its basis/dimension tuple have changed.  Revoke any
+    ! prior device publication before replacing storage.
+    Call gpu_state_mark_brin_dirty()
+    Call gpu_state_mark_brout_dirty()
+    ! Capacity is trustworthy only for the exact allocation performed below.
+    ! Keep it zero in CPU/off builds and while allocation is in progress.
+    gpu_brin_storage_capacity = 0_i8
     
     ! GPU Allocation (brout and brin)
 #if defined(USE_GPU)
-    If (C_Associated(Main_State%d_brout)) Call gpu_free(Main_State%d_brout)
-    Call gpu_allocate_matrices(Int(Size(Main_State%brout), C_Int), 1_C_Int, Main_State%d_brout)
-    If (C_Associated(Main_State%d_brin)) Call gpu_free(Main_State%d_brin)
-    Call gpu_allocate_matrices(Int(Size(Main_State%brin), C_Int), 1_C_Int, Main_State%d_brin)
+	    If(gpu_runtime_policy_allows_gpu()) Then
+	       Call gpu_brout_ensure_storage_capacity(Size(Main_State%brout, Kind=i8), &
+	            brout_alloc_success)
+	       If (C_Associated(Main_State%d_brin)) Call gpu_free(Main_State%d_brin)
+	       Main_State%d_brin = C_NULL_PTR
+	       brin_alloc_status = 0_C_INT
+	       brin_extent = Size(Main_State%brin, Kind=i8)
+	       If(brin_extent > 0_i8 .And. brin_extent <= Int(Huge(0_C_INT), i8)) Then
+	          brin_alloc_status = gpu_allocate_matrices_checked(Int(brin_extent, C_INT), &
+	               1_C_INT, Main_State%d_brin)
+	       End If
+	       If(brin_alloc_status == 1_C_INT .And. C_Associated(Main_State%d_brin)) Then
+	          gpu_brin_storage_capacity = brin_extent
+	       Else
+	          Main_State%d_brin = C_NULL_PTR
+	       End If
+	    End If
 #endif
 
     Call Bind_Globals(Main_State)
@@ -13823,13 +16923,18 @@ Contains
   !=======================================================================
   Subroutine start()
     Use, Intrinsic :: IEEE_ARITHMETIC
-    Use Iso_C_Binding, Only : C_Int, C_Associated
+    Use Iso_C_Binding, Only : C_Int
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,xl,wh,wl
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, &
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, &
                                  gpu_state_seed_ws_fields_from_gauss, &
-                                 gpu_state_seed_pack_geometry_ho_from_nodes
+                                 gpu_state_seed_pack_geometry_ho_from_nodes, &
+                                 gpu_state_mark_pack_geometry_dirty, &
+                                 gpu_brin_stage_pre_mix_input
     Use HFBTHO_utilities, Only : set_gogny_large_gpu_field_runtime_active, &
+                                 gpu_runtime_policy_allows_gpu, &
+                                 gpu_runtime_policy_report_stage_fallback, &
+                                 gpu_runtime_policy_commit_auto_cpu_frontier, &
                                  densit_gpu_large_is_enabled, expect_skip_iter_j_is_enabled, &
                                  hfbdiag_gpu_is_enabled, gogny_gpu_broyden_is_enabled, &
                                  thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, &
@@ -13849,9 +16954,6 @@ Contains
                                  hfb558_coulgauss_hybrid_is_enabled
     Use HFBTHO_multipole_moments, Only : numberCons
     Use UNEDF, Only : finite_range, use_TMR_pairing, coulomb_gaussian
-#if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_zero_matrix
-#endif
     Use HFBTHO, Only : ierror_flag,ierror_info,inin_INI,inin,icstr,itmin,itmax,blocking_mode,fragment_properties,npr,npr_INI, &
                        odd_noBlock,nucname,n00,b0,q,iLST,maxi,inin,skyrme,kindhfb,n00_INI,b0_INI,q_INI,iLST_INI, &
                        MAX_ITER_INI,inin_INI,skyrme_INI,kindhfb_INI,iproj_INI,npr1pj_INI,npr2pj_INI,icacou, &
@@ -13859,7 +16961,8 @@ Contains
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,cou,alphi,ak,rk,brin,iiter,r0,  &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou,ala, &
                        Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,nz,nr,nl,ntx, &
-                       pairing_regularization, DO_FITT, collective_inertia, fission_fragments
+                       pairing_regularization, DO_FITT, collective_inertia, fission_fragments, &
+                       y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt
 
     Integer(ipr) :: iw,ih,il,ihl,it,ita
     Real(pr) :: zb(ngh),rrb(ngl),rb(ngl),rav,rao,vpws,vls,fac,facb,zz,rr,r,ctet,s,u,w,f,rc,c,beta00, &
@@ -13871,10 +16974,17 @@ Contains
     Logical :: seed_ws_icoum5_on_device, seed_pack_geometry_icoum5_on_device
     Logical :: seed_pack_geometry_small_nocoul_on_device, seed_ws_force_family_on_device
     Logical :: seed_ws_thermal_on_device, seed_ws_small_nocoul_on_device
+    Logical :: ws_seed_success, ws_seed_fallback_must_stop
+    Logical :: ws_seed_cpu_transition_success
+    Logical :: pack_geometry_seed_success, pack_geometry_seed_fallback_must_stop
+    Logical :: pack_geometry_seed_host_valid
+    Logical :: pack_geometry_cpu_transition_success
+    Integer(i8) :: pack_geometry_seed_generation, pack_geometry_seed_attempt_generation
 
     !----------------------------------------------------------------------------
     ! Re-initializing all again since scratch calculation
     !----------------------------------------------------------------------------
+    pack_geometry_start_seed_failed = .False.
     Call initialize_HFBTHO_SOLVER()
     If(ierror_flag /= 0) Return
     Call Constraint_or_not(inin_INI,inin,icstr)
@@ -13916,6 +17026,9 @@ Contains
     Call preparer(.False.)
 
     If(ierror_flag /= 0) Return
+    ! preparer() has fixed the new basis and mesh.  Any geometry from an older
+    ! start/restart is invalid even when its pointer extents happen to match.
+    Call gpu_state_mark_pack_geometry_dirty()
     inin=Abs(inin)          ! positive even if inin_INI is not
     If(Abs(b2_0) > 3.0_pr) b2_0=3.0_pr ! Avoid crazy initial points (quadrupole deformation)
     If(Abs(b3_0) > 1.2_pr) b3_0=1.2_pr ! Avoid crazy initial points (octupole deformation)
@@ -14125,24 +17238,125 @@ Contains
     seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device .Or. &
          seed_pack_geometry_icoum4_on_device .Or. seed_pack_geometry_icoum5_on_device .Or. &
          seed_pack_geometry_small_nocoul_on_device
-    If(seed_pack_geometry_ho_on_device) Then
-       If(iLST == 0) Then
-          Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
-               bz, bp, xh, wh, xl, wl, nz, nr, nl, Main_State%d_nz, Main_State%d_nr, Main_State%d_nl)
+    If(gpu_runtime_policy_allows_gpu()) Then
+       ws_seed_success = .True.
+       pack_geometry_seed_success = .True.
+       pack_geometry_seed_generation = 0_i8
+       pack_geometry_seed_attempt_generation = 0_i8
+       pack_geometry_seed_host_valid = Size(QHLA_opt, 1) > 0 .And. Size(QHLA_opt, 2) == nghl .And. &
+            Size(y_opt) == nghl .And. Size(FI2D_opt, 1) == Size(QHLA_opt, 1) .And. &
+            Size(FI2D_opt, 2) == Size(QHLA_opt, 2) .And. &
+            Size(FI1Z_opt, 1) == Size(QHLA_opt, 1) .And. Size(FI1Z_opt, 2) == Size(QHLA_opt, 2) .And. &
+            Size(FI1R_opt, 1) == Size(QHLA_opt, 1) .And. Size(FI1R_opt, 2) == Size(QHLA_opt, 2)
+       If(seed_ws_fields_on_device .Or. seed_pack_geometry_ho_on_device) &
+            Call set_gogny_large_gpu_field_runtime_active(.False.)
+       If(seed_ws_fields_on_device) Then
+          Call gpu_state_seed_ws_fields_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, xl, &
+               amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
+               Int(npr(1), C_Int), Int(npr(2), C_Int), r0v, av, vso, rso, aso, &
+               success=ws_seed_success)
+          If(.Not. ws_seed_success) Then
+             Call gpu_runtime_policy_report_stage_fallback('local_field_seed', 0_ipr, 'both', &
+                  0_i8, 'cpu_ws_field', 0_i8, .True., 'ws_field_seed_transaction_failed', &
+                  ws_seed_fallback_must_stop)
+             If(ws_seed_fallback_must_stop) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   ierror_info(ierror_flag) = 'STOP: checked Woods-Saxon GPU field seed failed'
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                Return
+             Else
+                ! The complete Woods-Saxon fields, rk/ak seed, and zero brin
+                ! still exist on the host because this transaction only tried
+                ! to publish their device mirror.  AUTO must abandon the whole
+                ! nonlinear GPU frontier here; continuing to later device
+                ! seeds would create a mixed owner after a heavyweight failure.
+                Call gpu_runtime_policy_commit_auto_cpu_frontier('local_field_seed', 0_ipr, &
+                     'ws_field_seed_transaction_failed', ws_seed_cpu_transition_success)
+                If(.Not. ws_seed_cpu_transition_success) Then
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      ierror_info(ierror_flag) = 'STOP: AUTO CPU frontier transition failed after WS seed'
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
+                densit_gpu_runtime_disabled = .True.
+                Call set_gogny_large_gpu_field_runtime_active(.False.)
+             End If
+          End If
        End If
-    End If
-    If(seed_ws_fields_on_device) Then
-       Call gpu_state_seed_ws_fields_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, xl, &
-            amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
-            Int(npr(1), C_Int), Int(npr(2), C_Int), r0v, av, vso, rso, aso)
-       Call set_gogny_large_gpu_field_runtime_active(.True.)
-    End If
-    If(C_Associated(Main_State%d_brin)) Then
-       ! The scratch seed is exactly brin=0 on host; publish the identical
-       ! device seed so the first resident Broyden update does not round-trip
-       ! through CPU mixing.
-       Call gpu_zero_matrix(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-       Call gpu_state_mark_brin_ready()
+       ! The preceding checked seed may have revoked GPU authority.  Re-read
+       ! the policy between transactions instead of relying on the outer
+       ! snapshot taken before either device operation.
+       If(gpu_runtime_policy_allows_gpu() .And. seed_pack_geometry_ho_on_device) Then
+          If(iLST == 0) Then
+             Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
+                  bz, bp, xh, wh, xl, wl, nz, nr, nl, Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, &
+                  success=pack_geometry_seed_success, generation=pack_geometry_seed_generation, &
+                  attempt_generation=pack_geometry_seed_attempt_generation)
+          Else
+             pack_geometry_seed_success = .False.
+          End If
+          If(.Not. pack_geometry_seed_success) Then
+             pack_geometry_start_seed_failed = .True.
+             Call gpu_runtime_policy_report_stage_fallback('pack_geometry', 0_ipr, 'both', &
+                  pack_geometry_seed_attempt_generation, &
+                  Merge('cpu_pack_geometry', 'no_valid_owner   ', pack_geometry_seed_host_valid), &
+                  0_i8, pack_geometry_seed_host_valid, &
+                  'pack_geometry_seed_transaction_failed', pack_geometry_seed_fallback_must_stop)
+             If(pack_geometry_seed_fallback_must_stop) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   ierror_info(ierror_flag) = 'STOP: checked GPU pack-geometry seed failed'
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                Return
+             Else
+                ! The host geometry inputs above are complete and unchanged;
+                ! this is a proven boundary for coherent AUTO continuation.
+                Call gpu_runtime_policy_commit_auto_cpu_frontier('pack_geometry', 0_ipr, &
+                     'pack_geometry_seed_transaction_failed', &
+                     pack_geometry_cpu_transition_success)
+                If(.Not. pack_geometry_cpu_transition_success) Then
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      ierror_info(ierror_flag) = 'STOP: AUTO CPU frontier transition failed after pack seed'
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
+                densit_gpu_runtime_disabled = .True.
+                Call set_gogny_large_gpu_field_runtime_active(.False.)
+             End If
+          End If
+       End If
+       If(gpu_runtime_policy_allows_gpu() .And. seed_ws_fields_on_device .And. ws_seed_success .And. &
+            (.Not. pack_geometry_start_seed_failed)) Then
+          ! Both field and pack-geometry publications have crossed checked
+          ! completion barriers; only now may the source-default envelope run.
+          Call set_gogny_large_gpu_field_runtime_active(.True.)
+       End If
+       If(gpu_runtime_policy_allows_gpu()) Then
+          Block
+             Logical :: brin_seed_success, brin_seed_must_stop
+             Integer(i8) :: brin_seed_generation, brin_seed_lineage
+             ! The scratch seed is exactly brin=0 on host; publish the identical
+             ! device seed only after checked zeroing and stream completion.
+             Call gpu_brin_publish_zero_transaction(Size(brin, Kind=i8), 0_ipr, &
+                  gpu_brin_stage_pre_mix_input, &
+                  brin_seed_success, brin_seed_must_stop, brin_seed_generation, brin_seed_lineage)
+             If(brin_seed_must_stop) Return
+             If(.Not. brin_seed_success) Call set_gogny_large_gpu_field_runtime_active(.False.)
+          End Block
+       Else
+          Call gpu_state_mark_brin_dirty()
+       End If
     Else
        Call gpu_state_mark_brin_dirty()
     End If
@@ -14235,7 +17449,8 @@ Contains
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
        !$OMP& SHARED(nghl,fl,fh,fac1,fac2,wdcor,f) &
-       !$OMP& PRIVATE(i,r,z,r4,k,r1,z1,rr2,rhl,zd1,y1,xx1,s1,zd2,y2,xx2,s2,vik)
+       !$OMP& PRIVATE(i,r,z,r4,k,r1,z1,rr2,rhl,zd1,y1,xx1,s1,zd2,y2,xx2,s2,vik) &
+       !$OMP& COPYIN(vc)
        Do i=1,nghl
           r=fl(i); z=fh(i)
           r4=four*r
@@ -14314,7 +17529,8 @@ Contains
        !$OMP& SCHEDULE(DYNAMIC) &
        !$OMP& SHARED(nghl,fl,fh,nleg,xleg,bb,fac1,fac2,wleg,wdcor,f,alpha,beta) &
        !$OMP& PRIVATE(i,r,z,k,r1,z1,rrr,rr2,zd1,zd2,rz1,rz2,rrz1,rrz2, &
-       !$OMP&         xx1,j,xx,y1,s1,t,y2,vik,xxx)
+       !$OMP&         xx1,j,xx,y1,s1,t,y2,vik,xxx) &
+       !$OMP& COPYIN(vc)
        Do i=1,nghl
           r = fl(i); z = fh(i)
           Do k=1,i
@@ -14433,9 +17649,9 @@ Contains
 #endif
 #if(USE_GPU==1)
     Use HFBTHO_Densit_Testing, Only: test_densit_gpu
-    Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+    Use HFBTHO_GPU, Only : gpu_get_matrix_d2h_checked, gpu_transaction_fault_should_fail
     Use HFBTHO_GPU_State, Only : d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
-                                 gpu_state_qp_is_ready
+                                 gpu_state_qp_is_ready, gpu_state_mark_density_dirty
 #endif
     Use UNEDF, Only: calculate_U_parameters, Urhorho
     Use HFBTHO_utilities, Only : read_wel_broyden_trace_in_range, block_hfbdiag_wel_trace_is_enabled, &
@@ -14477,6 +17693,16 @@ Contains
     Real(pr) :: OMPTSRFI(nghl,2),OMPTSFIR(nghl,2),OMPTSFIZ(nghl,2),OMPTSZFI(nghl,2), &
                 OMPTSZIF(nghl,2),OMPTNABLAR(nghl,2),OMPTNABLAZ(nghl,2)
 #endif
+    Integer(ipr) :: densit_nb_owner,densit_iiter_owner
+    Logical :: densit_switch_temperature_owner
+    Integer(ipr), Pointer :: densit_id_owner(:),densit_ia_owner(:),densit_ns_owner(:)
+    Integer(ipr), Pointer :: densit_ka_owner(:,:),densit_kd_owner(:,:)
+    Integer(ipr), Pointer :: densit_kpwin_owner(:),densit_kpwip_owner(:)
+    Real(pr), Pointer :: densit_y_owner(:),densit_qhla_owner(:,:),densit_fi2d_owner(:,:)
+    Real(pr), Pointer :: densit_fi1z_owner(:,:),densit_fi1r_owner(:,:)
+    Real(pr), Pointer :: densit_rvqpn_owner(:),densit_rvqpp_owner(:)
+    Real(pr), Pointer :: densit_ruqpn_owner(:),densit_ruqpp_owner(:)
+    Real(pr), Pointer :: densit_fn_t_owner(:),densit_fp_t_owner(:)
     Real(pr) :: OMPFIU(ndxmax),OMPFID(ndxmax),OMPFIUR(ndxmax),OMPFIDR(ndxmax),OMPFIUZ(ndxmax)
     Real(pr) :: OMPFIDZ(ndxmax),OMPFIUD2N(ndxmax),OMPFIDD2N(ndxmax)
     Real(pr) :: OMPPFIU(ndxmax),OMPPFID(ndxmax),OMPPFIUR(ndxmax),OMPPFIDR(ndxmax),OMPPFIUZ(ndxmax)
@@ -14528,6 +17754,12 @@ Contains
     Integer :: density_trace_env_len, density_trace_env_status, density_trace_read_status
     external dnrm2
 
+#if(USE_GPU==1)
+    ! Any host density production supersedes the previous device values.  Do
+    ! this inside densit() so every CPU fallback and auxiliary caller closes
+    ! the device-ownership epoch before touching the host arrays.
+    Call gpu_state_mark_density_dirty()
+#endif
     If(debug_solver >= 1) Call get_CPU_time('densit',0)
     If( .Not.Allocated(ro_normalization)) Allocate(ro_normalization(nghl,2))
 
@@ -14851,16 +18083,52 @@ Contains
     ! If (Associated(RVqpN)) RVqpN = ZERO
     ! ...
 
+    ! NB and most HFB basis/QP pointers are THREADPRIVATE module state.  Bind
+    ! aliases on the calling thread and share those aliases with this dynamic
+    ! work team; worker-thread module copies are not authoritative and may be
+    ! unassociated (NB was observed as zero here under OMP_NUM_THREADS=4).
+    densit_nb_owner = NB
+    densit_iiter_owner = iiter
+    densit_switch_temperature_owner = switch_on_temperature
+    densit_id_owner => ID
+    densit_ia_owner => ia
+    densit_ns_owner => NS
+    densit_ka_owner => ka
+    densit_kd_owner => kd
+    densit_kpwin_owner => KpwiN
+    densit_kpwip_owner => KpwiP
+    densit_y_owner => y_opt
+    densit_qhla_owner => QHLA_opt
+    densit_fi2d_owner => FI2D_opt
+    densit_fi1z_owner => FI1Z_opt
+    densit_fi1r_owner => FI1R_opt
+    densit_rvqpn_owner => RVqpN
+    densit_rvqpp_owner => RVqpP
+    densit_ruqpn_owner => RUqpN
+    densit_ruqpp_owner => RUqpP
+    densit_fn_t_owner => fn_T
+    densit_fp_t_owner => fp_T
+
 #if(USE_OPENMP==1)
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
     !$OMP& SHARED(npr_INI,nghl,Parity,bloblo,keyblo,blo123d,&
-    !$OMP&        switch_on_temperature,OMPTaka,OMPTro,OMPTdj,OMPTtau,OMPTdro,OMPTSRFI,&
-
+    !$OMP&        OMPTaka,OMPTro,OMPTdj,OMPTtau,OMPTdro,OMPTSRFI,&
     !$OMP&        OMPTSFIR,OMPTSFIZ,OMPTSZFI,OMPTNABLAR,OMPTNABLAZ) &
-    !$OMP& SHARED(block_density_trace_active,block_density_trace_ihli,block_density_block_nd,block_density_block_k1, &
+    !$OMP& SHARED(densit_nb_owner,densit_iiter_owner,densit_switch_temperature_owner, &
+    !$OMP&        densit_id_owner,densit_ia_owner,densit_ns_owner,densit_ka_owner,densit_kd_owner, &
+    !$OMP&        densit_kpwin_owner,densit_kpwip_owner,densit_y_owner,densit_qhla_owner, &
+    !$OMP&        densit_fi2d_owner,densit_fi1z_owner,densit_fi1r_owner, &
+    !$OMP&        densit_rvqpn_owner,densit_rvqpp_owner,densit_ruqpn_owner,densit_ruqpp_owner, &
+    !$OMP&        densit_fn_t_owner,densit_fp_t_owner) &
+    !$OMP& SHARED(block_density_trace_active,block_density_trace_ihli,qp_trace_full_columns,qp_trace_block_limit, &
+    !$OMP&        block_density_block_nd,block_density_block_k1, &
     !$OMP&        block_density_block_k2,block_density_block_imen,block_density_block_k0,block_density_block_raw_ro, &
+    !$OMP&        block_density_block_raw_tau,block_density_block_raw_dro,block_density_block_raw_dj, &
+    !$OMP&        block_density_block_raw_aka,block_density_block_raw_nablar,block_density_block_raw_nablaz, &
+    !$OMP&        block_density_block_raw_szfi,block_density_block_raw_sfiz,block_density_block_raw_srfi, &
+    !$OMP&        block_density_block_raw_sfir, &
     !$OMP&        block_density_block_v_sum,block_density_block_u_sum,block_density_block_v_abs,block_density_block_u_abs, &
     !$OMP&        block_density_block_v_sq,block_density_block_u_sq,block_density_block_norm_s) &
     !$OMP& PRIVATE(bb,it,ib,ND,IM,LAPLUS,XLAP,XLAM,xlap2,xlam2,ibiblo,K0,k1,k2,imen,&
@@ -14874,9 +18142,9 @@ Contains
     !$OMP&         TEMP1,TEMP2,TEMP3,TEMP4,TEMP5,TEMP6,TEMP7,TEMP8,TEMP9,TEMP10,TEMP11,TW_T,PW_T,&
     !$OMP&         TSFIRihil,TSFIZihil,TSZFIihil,TNABLARIHIL,TNABLAZIHIL)
 #endif
-    Do bb=0,2*NB-1
-       it = bb/NB + 1
-       ib = Mod(bb,NB)+1
+    Do bb=0,2*densit_nb_owner-1
+       it = bb/densit_nb_owner + 1
+       ib = Mod(bb,densit_nb_owner)+1
 
        ! case of zero particle number, only flush densities
        If(npr_INI(1) == 0 .And. it == 1) Cycle
@@ -14884,7 +18152,7 @@ Contains
        !-----------------------------------------------
        ! SCAN OVER BLOCKS
        !-----------------------------------------------
-       ND=ID(ib); IM=ia(ib)
+       ND=densit_id_owner(ib); IM=densit_ia_owner(ib)
        If(Parity) Then
           LAPLUS=(ib+1)/2 !Yesp
        Else
@@ -14899,8 +18167,8 @@ Contains
        !----------------------------------------------
        ! PAIRING WINDOW QP WAVE FUNCTIONS
        !----------------------------------------------
-       k1=ka(ib,it)+1
-       k2=ka(ib,it)+kd(ib,it)
+       k1=densit_ka_owner(ib,it)+1
+       k2=densit_ka_owner(ib,it)+densit_kd_owner(ib,it)
        imen=k2-k1+1
 
        If(IMEN > 0) Then
@@ -14914,28 +18182,28 @@ Contains
           If(it == 1) Then
              Do JJ=1,nd ! basis
                 Do K=K1,K2 ! qp
-                   J=J+1; I=KpwiN(K)+JJ
-                   ompan(J)=RVqpN(I)
-                   ompank(J)=RUqpN(I)
+                   J=J+1; I=densit_kpwin_owner(K)+JJ
+                   ompan(J)=densit_rvqpn_owner(I)
+                   ompank(J)=densit_ruqpn_owner(I)
                 End Do
              End Do
              J=0
              Do K=K1,K2
                 J=J+1;JJ=K !KpwiN(K)
-                f_T(J)=one-fn_T(JJ);f1_T(J)=fn_T(JJ)
+                f_T(J)=one-densit_fn_t_owner(JJ);f1_T(J)=densit_fn_t_owner(JJ)
              End Do
           Else
              Do JJ=1,nd ! basis
                 Do K=K1,K2 ! qp
-                   J=J+1; I=KpwiP(K)+JJ
-                   ompan(J)=RVqpP(I)
-                   ompank(J)=RUqpP(I)
+                   J=J+1; I=densit_kpwip_owner(K)+JJ
+                   ompan(J)=densit_rvqpp_owner(I)
+                   ompank(J)=densit_ruqpp_owner(I)
                 End Do
              End Do
              J=0
              Do K=K1,K2
                 J=J+1;JJ=K !KpwiP(K)
-                f_T(J)=one-fp_T(JJ);f1_T(J)=fp_T(JJ)
+                f_T(J)=one-densit_fp_t_owner(JJ);f1_T(J)=densit_fp_t_owner(JJ)
              End Do
           End If
           If(block_density_trace_active) Then
@@ -14955,7 +18223,7 @@ Contains
           ! SCAN OVER GAUSS INTEGRATION POINTS
           !-----------------------------------------------
           Do ihil=1,nghl
-             y=y_opt(ihil); xlamy =xlam*y;    xlapy =xlap*y;   XLAMPY=XLAMY+XLAPY
+             y=densit_y_owner(ihil); xlamy =xlam*y;    xlapy =xlap*y;   XLAMPY=XLAMY+XLAPY
              y2=y*y;        xlamy2=xlam2*y2;  xlapy2=xlap2*y2
              Do K=1,IMEN
                 ! V_k components
@@ -14976,9 +18244,9 @@ Contains
              !-----------------------------------------------
              JN=0
              Do I=1,ND
-                JA=IM+I; NSA=NS(JA); JN=(I-1)*imen
-                QHLA=QHLA_opt(JA,ihil); FI2D=FI2D_opt(JA,ihil)
-                FI1Z=FI1Z_opt(JA,ihil); FI1R=FI1R_opt(JA,ihil)
+                JA=IM+I; NSA=densit_ns_owner(JA); JN=(I-1)*imen
+                QHLA=densit_qhla_owner(JA,ihil); FI2D=densit_fi2d_owner(JA,ihil)
+                FI1Z=densit_fi1z_owner(JA,ihil); FI1R=densit_fi1r_owner(JA,ihil)
                 !-----------------------------------------------
                 ! QUASIPARTICLE WF IN COORDINATE SPACE
                 !-----------------------------------------------
@@ -14986,7 +18254,7 @@ Contains
                    ! SPIN Up
                    Call DAXPY(IMEN,-QHLA,OMPANK(JN+1),1,OMPPFIU,1)
                    ! temperature
-                   If(switch_on_temperature) Then
+                   If(densit_switch_temperature_owner) Then
                       Call DAXPY(IMEN,-FI2D,OMPANK(JN+1),1,OMPPFIUD2N,1)
                       Call DAXPY(IMEN,-FI1R,OMPANK(JN+1),1,OMPPFIUR,1)
                       Call DAXPY(IMEN,-FI1Z,OMPANK(JN+1),1,OMPPFIUZ,1)
@@ -15007,7 +18275,7 @@ Contains
                    ! SPIN Down
                    Call DAXPY(IMEN,-QHLA,OMPANK(JN+1),1,OMPPFID,1)
                    ! temperature
-                   If(switch_on_temperature) Then
+                   If(densit_switch_temperature_owner) Then
                       Call DAXPY(IMEN,-FI2D,OMPANK(JN+1),1,OMPPFIDD2N,1)
                       Call DAXPY(IMEN,-FI1R,OMPANK(JN+1),1,OMPPFIDR,1)
                       Call DAXPY(IMEN,-FI1Z,OMPANK(JN+1),1,OMPPFIDZ,1)
@@ -15037,7 +18305,7 @@ Contains
                 TFID=OMPFID(K); TFIDZ=OMPFIDZ(K); TFIDR=OMPFIDR(K); TFIDD2=OMPFIDD2N(K); TPFID=OMPPFID(K)
                 fk=one; f1k=zero
 
-                If(switch_on_temperature) Then
+                If(densit_switch_temperature_owner) Then
 
                    fk=f_T(K); f1k=f1_T(K)
 
@@ -15099,9 +18367,9 @@ Contains
                    If(it == 1) Then
                       Write(*,'(a,1x,a,1x,9(a,i0,1x),18(a,es24.16,1x))') '[HFB368_DENSITY_K_CONTRIB]', &
                            'source=cpu_host', &
-                           'iter=', iiter, 'densit_call=', 0, 'it=', it, 'ib=', ib, &
+                           'iter=', densit_iiter_owner, 'densit_call=', 0, 'it=', it, 'ib=', ib, &
                            'ihli=', ihil, 'k=', k1 + K - 1, 'local_k=', K, 'k0=', K0, &
-                           'kpwi=', KpwiN(k1 + K - 1), &
+                           'kpwi=', densit_kpwin_owner(k1 + K - 1), &
                            'raw_ro=', TEMP2, 'raw_tau=', TEMP4, 'raw_dro=', TEMP5, 'raw_dj=', TEMP3, &
                            'raw_aka=', TEMP1, 'raw_nablar=', TEMP10, 'raw_nablaz=', TEMP11, &
                            'fiu=', TFIU, 'fid=', TFID, 'pfiu=', TPFIU, 'pfid=', TPFID, &
@@ -15110,9 +18378,9 @@ Contains
                    Else
                       Write(*,'(a,1x,a,1x,9(a,i0,1x),18(a,es24.16,1x))') '[HFB368_DENSITY_K_CONTRIB]', &
                            'source=cpu_host', &
-                           'iter=', iiter, 'densit_call=', 0, 'it=', it, 'ib=', ib, &
+                           'iter=', densit_iiter_owner, 'densit_call=', 0, 'it=', it, 'ib=', ib, &
                            'ihli=', ihil, 'k=', k1 + K - 1, 'local_k=', K, 'k0=', K0, &
-                           'kpwi=', KpwiP(k1 + K - 1), &
+                           'kpwi=', densit_kpwip_owner(k1 + K - 1), &
                            'raw_ro=', TEMP2, 'raw_tau=', TEMP4, 'raw_dro=', TEMP5, 'raw_dj=', TEMP3, &
                            'raw_aka=', TEMP1, 'raw_nablar=', TEMP10, 'raw_nablaz=', TEMP11, &
                            'fiu=', TFIU, 'fid=', TFID, 'pfiu=', TPFIU, 'pfid=', TPFID, &
@@ -15188,12 +18456,10 @@ Contains
 #if(USE_OPENMP==1)
     !$OMP End Parallel Do
 
-    !$OMP PARALLEL DO        &
-    !$OMP& DEFAULT(NONE)     &
-    !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(nghl,nb,AKA,RO,DJ,TAU,DRO,SRFI,SFIR,SFIZ,SZFI,NABLAR,NABLAZ, &
-    !$OMP&        OMPTaka,OMPTro,OMPTdj,OMPTtau,OMPTdro,OMPTSRFI,&
-    !$OMP&        OMPTSFIR,OMPTSFIZ,OMPTSZFI,OMPTNABLAR,OMPTNABLAZ)
+    ! AKA/RO/... and nb are THREADPRIVATE module state.  This compact merge
+    ! must run on the calling thread so it publishes into that thread's HFB
+    ! state; an inner PARALLEL DO cannot legally make those objects SHARED,
+    ! while COPYIN would update disposable worker copies.
     Do ihil = 1,nghl
        Do ib=1,nb
           AKA(ihil,1)    = AKA(ihil,1)    + OMPTaka(ib,ihil,1)
@@ -15221,7 +18487,6 @@ Contains
           NABLAZ(ihil,2) = NABLAZ(ihil,2) + OMPTNABLAZ(ib,ihil,2)
        End Do
     End Do
-    !$OMP End Parallel Do
     Deallocate(OMPTaka,OMPTro,OMPTdj,OMPTtau,OMPTdro,OMPTSRFI,OMPTSFIR,OMPTSFIZ,OMPTSZFI,OMPTNABLAR,OMPTNABLAZ)
 #else
     Do it=1,2
@@ -15735,7 +19000,10 @@ Contains
                        wel_file_read_attempted,nkblo_INI,n00,iiter,keyblo,bloblo,blo123d,skyrme, &
                        NB, ID, ia, allibro, ns, QHLA_opt, nhhdim, DO_FITT, iLST, PNP_is_on, AMP_is_on, &
                        collective_inertia, fission_fragments, kindhfb, neck_constraints
-    Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
+    Use HFBTHO, Only : ierror_flag, ierror_info
+    Use HFBTHO_utilities, Only : apply_logical_env_value, load_gpu_owner_logical_env, &
+                                 gogny_large_gpu_field_is_enabled, &
+                                 set_gogny_large_gpu_field_runtime_active, &
                                  set_gogny_small_nocoul_compact_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_in_range, &
                                  gogny_large_gpu_field_shadow_report, read_wel_broyden_trace_in_range, &
@@ -15797,11 +19065,19 @@ Contains
 	                                 hfb1009_constrained_initial_rkak_bootstrap_is_enabled, &
 	                                 hfb1012_constrained_local_field_shadow_is_enabled, &
 	                                 hfb1013_constrained_central_field_correction_shadow_is_enabled, &
-	                                 hfb1014_constrained_local_field_owner_repair_is_enabled, &
+                                 hfb1014_constrained_local_field_owner_repair_is_enabled, &
 	                                 hfb1015_constrained_quadrupole_correction_device_is_enabled, &
+	                                 gpu_runtime_policy_report_stage_fallback, &
+	                                 gpu_runtime_audit_stage_event, &
 	                                 i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Use HFBTHO_GPU_State, Only : gpu_state_density_buffers_ready, &
-                                 gpu_state_mesh_is_ready, &
+	                                 gpu_state_density_generation, gpu_state_density_iteration, &
+	                                 gpu_state_begin_local_field_publication, &
+	                                 gpu_state_commit_local_field_publication, &
+	                                 gpu_state_abort_local_field_publication, &
+	                                 gpu_state_mark_local_field_dirty, &
+	                                 gpu_state_local_field_publication_is_current, &
+	                                 gpu_state_mesh_is_ready, &
                                  gpu_state_apply_constrained_central_field_correction, &
                                  gpu_state_apply_constrained_quadrupole_field_correction, d_vn_persist
     Integer(ipr) :: it,ita,ihli,lambda,icons,iw
@@ -15861,6 +19137,7 @@ Contains
     Logical :: hfb768_force_family_field_envelope
     Logical :: hfb768_force_family_device_field_enabled
     Logical :: hfb769_force_family_mirror_none_enabled
+    Logical :: owner_env_present
     Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: hfb662_small_nocoul_compact_field_active
     Logical :: hfb885_small_nocoul_full_device_field_active
@@ -15876,6 +19153,12 @@ Contains
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Logical :: hfb1012_constrained_local_field_shadow_requested
     Logical :: hfb1013_constrained_central_field_correction_shadow_requested
+    Logical :: field_gpu_transaction_success
+    Logical :: promoted_small_nocoul_local_field_envelope
+    Logical :: promoted_small_nocoul_local_field_selected
+    Logical :: promoted_icoum4_tail_local_field_envelope
+    Logical :: promoted_icoum4_tail_local_field_selected
+    Logical :: promoted_d1s_tail_local_field_transaction_selected
     Logical, Save :: hfb662_small_nocoul_compact_field_reported = .False.
     Logical, Save :: hfb885_small_nocoul_full_device_field_reported = .False.
     Logical, Save :: hfb919_small_nocoul_device_tur01_packet_reported = .False.
@@ -15895,9 +19178,13 @@ Contains
 
     If(debug_solver >= 1) Call get_CPU_time('field',0)
     gogny_last_field_source_label = 'host_field_cpu_loop'
+    ! A host producer or a new device attempt revokes the preceding packet.
+    ! The promoted device path below republishes only after checked completion.
+    Call gpu_state_mark_local_field_dirty()
     Call set_gogny_large_gpu_field_runtime_active(.False.)
     Call set_gogny_small_nocoul_compact_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
+    field_gpu_transaction_success = .False.
     field_shadow_density_sync_active = .False.
     hfb287_icou2_field_shadow_active = .False.
     hfb288_icou2_field_takeover_active = .False.
@@ -16101,7 +19388,8 @@ Contains
 
 #if(USE_GPU==1)
     ! --- GPU Phase 4 A: Launch Field Kernel ---
-    large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. &
+    large_gogny_gpu_field_active = gpu_runtime_policy_allows_gpu() .And. &
+         (n00 > 12) .And. finite_range .And. &
          (gogny_large_gpu_field_is_enabled() .Or. ((Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian))) .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
@@ -16157,7 +19445,7 @@ Contains
          rkak_device_build_is_enabled() .And. finite_range .And. &
          gpu_state_density_buffers_ready() .And. C_Associated(d_vn_persist) .And. &
          (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
-         (numberCons == 1) .And. (.Not. neck_constraints) .And. (multLambda(1) >= 1) .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. (multLambda(1) == 2) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau) .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. &
@@ -16177,12 +19465,8 @@ Contains
     hfb1012_env_length = env_length
     hfb1012_env_status = env_status
     If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb1012_constrained_local_field_shadow_requested = .False.
-       Case Default
-          hfb1012_constrained_local_field_shadow_requested = .True.
-       End Select
+       Call apply_logical_env_value(env_value(1:env_length), &
+            hfb1012_constrained_local_field_shadow_requested)
     End If
     hfb1013_constrained_central_field_correction_shadow_requested = &
          hfb1013_constrained_central_field_correction_shadow_is_enabled()
@@ -16194,12 +19478,8 @@ Contains
     hfb1013_env_length = env_length
     hfb1013_env_status = env_status
     If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb1013_constrained_central_field_correction_shadow_requested = .False.
-       Case Default
-          hfb1013_constrained_central_field_correction_shadow_requested = .True.
-       End Select
+       Call apply_logical_env_value(env_value(1:env_length), &
+            hfb1013_constrained_central_field_correction_shadow_requested)
     End If
     constrained_d1s_local_field_shadow_active = hfb1012_constrained_local_field_shadow_requested .And. &
          gogny_large_gpu_field_shadow_in_range(iiter) .And. &
@@ -16412,6 +19692,37 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    ! Scientific envelope of the source-default Cr50 late-tail owner.  Keep
+    ! policy and opt-out switches out of this predicate so required mode can
+    ! diagnose a requested CPU escape instead of silently changing owners.
+    promoted_small_nocoul_local_field_envelope = finite_range .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         (hfb581_d1s_tail_mirror_none_active(iiter) .Or. hfb670_small_nocoul_residual_tail_now) .And. &
+         hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+         (Maxval(Abs(vDHartree)) == zero) .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    ! The source-default Pb208 tail has the same mirror-none field ownership
+    ! contract as the no-Coulomb tail above.  Keep its scientific envelope
+    ! explicit: icou=-5 and validation-only Coulomb owners must not acquire a
+    ! density-linked local-field token through this production transaction.
+    promoted_icoum4_tail_local_field_envelope = finite_range .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. (icou == -4) .And. &
+         hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+         hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+         (Maxval(Abs(vDHartree)) == zero) .And. &
+         (CpV0(0) == zero) .And. (CpV0(1) == zero) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb312_d1s_compact_no_pair_field_active = &
          (hfb312_coulgauss_field_active .Or. hfb842_icoum5_full_device_field_active .Or. &
          hfb581_d1s_tail_mirror_none_field_active .Or. &
@@ -16419,43 +19730,12 @@ Contains
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
     hfb312_d1s_compact_no_pair_field_active = hfb312_d1s_compact_no_pair_field_active .Or. &
          (hfb885_small_nocoul_full_device_field_active .And. (CpV0(0) == zero) .And. (CpV0(1) == zero))
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', &
-         env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb768_force_family_field_shadow_active = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', &
-         env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb768_force_family_device_field_enabled = .False.
-       Case('1','t','T','y','Y')
-          hfb768_force_family_device_field_enabled = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', &
-         env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb769_force_family_mirror_none_enabled = .False.
-       Case('1','t','T','y','Y')
-          hfb769_force_family_mirror_none_enabled = .True.
-       End Select
-    End If
+    Call load_gpu_owner_logical_env('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', .False., &
+         hfb768_force_family_field_shadow_active, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', .True., &
+         hfb768_force_family_device_field_enabled, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', .True., &
+         hfb769_force_family_mirror_none_enabled, owner_env_present)
     hfb768_force_family_field_envelope = &
          finite_range .And. (n00 <= 12) .And. &
          ((Trim(skyrme) == 'D1') .Or. (Trim(skyrme) == 'D1p') .Or. &
@@ -16482,6 +19762,25 @@ Contains
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb312_coulgauss_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb842_icoum5_full_device_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb581_d1s_tail_mirror_none_field_active
+    If(.Not. gpu_runtime_policy_allows_gpu()) Then
+       large_gogny_gpu_field_active = .False.
+       thermal_gogny_gpu_field_active = .False.
+       constrained_d1s_local_field_device_active = .False.
+       constrained_d1s_local_field_shadow_active = .False.
+       hfb287_icou2_field_shadow_active = .False.
+       hfb288_icou2_field_takeover_active = .False.
+       hfb291_icou2_device_coulomb_active = .False.
+       hfb312_coulgauss_field_active = .False.
+       hfb842_icoum5_full_device_field_active = .False.
+       hfb581_d1s_tail_mirror_none_field_active = .False.
+       hfb768_force_family_field_shadow_active = .False.
+       hfb768_force_family_device_field_active = .False.
+       hfb768_force_family_compact_field_active = .False.
+       hfb885_small_nocoul_full_device_field_active = .False.
+       block_wel_field_parity_trace = .False.
+       Call set_gogny_large_gpu_field_runtime_active(.False.)
+       Call set_gogny_small_nocoul_compact_field_runtime_active(.False.)
+    End If
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. &
          gogny_large_gpu_field_shadow_in_range(iiter)
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
@@ -16491,26 +19790,133 @@ Contains
     field_shadow_density_sync_active = do_large_gogny_field_shadow .And. &
          (.Not. hfb768_force_family_field_shadow_active) .And. &
          (.Not. constrained_d1s_local_field_shadow_active)
-    If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
-         (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active .Or. hfb287_icou2_field_shadow_active .Or. &
-         hfb288_icou2_field_takeover_active .Or. hfb768_force_family_compact_field_active) Then
+    promoted_small_nocoul_local_field_selected = &
+         promoted_small_nocoul_local_field_envelope .And. &
+         hfb581_d1s_tail_mirror_none_field_active .And. &
+         hfb312_d1s_compact_no_pair_field_active .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
+         (.Not. do_large_gogny_field_shadow) .And. gpu_runtime_policy_allows_gpu()
+    promoted_icoum4_tail_local_field_selected = &
+         promoted_icoum4_tail_local_field_envelope .And. &
+         hfb581_d1s_tail_mirror_none_field_active .And. &
+         hfb312_d1s_compact_no_pair_field_active .And. &
+         (get_densit_host_mirror_mode() == densit_host_mirror_none) .And. &
+         (.Not. do_large_gogny_field_shadow) .And. gpu_runtime_policy_allows_gpu()
+    promoted_d1s_tail_local_field_transaction_selected = &
+         promoted_small_nocoul_local_field_selected .Or. &
+         promoted_icoum4_tail_local_field_selected
+    If(gpu_runtime_policy_allows_gpu() .And. promoted_small_nocoul_local_field_envelope .And. &
+         (.Not. promoted_small_nocoul_local_field_selected)) Then
        Block
+         Logical :: promoted_field_host_valid, promoted_field_must_stop
+         promoted_field_host_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+         Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+              gpu_state_density_generation(), Merge('cpu_field     ', 'no_valid_owner', promoted_field_host_valid), &
+              0_i8, promoted_field_host_valid, 'promoted_local_field_not_selected', promoted_field_must_stop)
+         If(promoted_field_must_stop) Then
+            If(ierror_flag < Size(ierror_info)) Then
+               ierror_flag = ierror_flag + 1
+               ierror_info(ierror_flag) = 'STOP: promoted GPU local-field owner was not selected'
+            Else
+               ierror_flag = Max(ierror_flag, 1_ipr)
+            End If
+            Return
+         End If
+       End Block
+    End If
+    If(gpu_runtime_policy_allows_gpu() .And. promoted_icoum4_tail_local_field_envelope .And. &
+         (.Not. promoted_icoum4_tail_local_field_selected)) Then
+       Block
+         Logical :: promoted_field_host_valid, promoted_field_must_stop
+         promoted_field_host_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+         Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+              gpu_state_density_generation(), Merge('cpu_field     ', 'no_valid_owner', promoted_field_host_valid), &
+              0_i8, promoted_field_host_valid, 'promoted_icoum4_local_field_not_selected', &
+              promoted_field_must_stop)
+         If(promoted_field_must_stop) Then
+            If(ierror_flag < Size(ierror_info)) Then
+               ierror_flag = ierror_flag + 1
+               ierror_info(ierror_flag) = 'STOP: promoted icou=-4 GPU local-field owner was not selected'
+            Else
+               ierror_flag = Max(ierror_flag, 1_ipr)
+            End If
+            Return
+         End If
+       End Block
+    End If
+    ! The legacy generic small-Skyrme admission is deliberately fail-closed.
+    ! gpu_launch_field_skyrme_checked hard-codes icou=0, does not implement the
+    ! complete functional term mask, and this branch has no density-linked
+    ! field transaction.  In particular, admitting icou=2 here would skip both
+    ! Hartree and Slater terms and then bypass the authoritative CPU field.
+    ! Re-enable non-finite-range ownership only through the unified Skyrme
+    ! transaction with an explicit functional/Coulomb envelope.
+    If(gpu_runtime_policy_allows_gpu() .And. &
+	         (large_gogny_gpu_field_active .Or. hfb287_icou2_field_shadow_active .Or. &
+	         hfb288_icou2_field_takeover_active .Or. hfb768_force_family_compact_field_active)) Then
+       field_gpu_owner: Block
           Use Iso_C_Binding
           Use HFBTHO, Only: Main_State
           Use HFBTHO_GPU_State
-          Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_free, &
-                                gpu_launch_field_skyrme, gpu_launch_field_skyrme_with_coulomb, &
-                                gpu_launch_field_skyrme_d1s_no_pair_compact, &
-                                gpu_launch_field_skyrme_with_coulomb_cached, &
-                                gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree, &
-                                gpu_launch_field_skyrme_with_device_coulomb_zero_hartree
+          Use HFBTHO_GPU, Only: gpu_get_matrix_d2h, gpu_launch_field_skyrme_checked, &
+                                gpu_launch_field_skyrme_with_coulomb_checked, &
+                                gpu_launch_field_skyrme_d1s_no_pair_compact_checked, &
+                                gpu_launch_field_skyrme_with_coulomb_cached_checked, &
+                                gpu_field_skyrme_with_coulomb_cached_zero_hartree_checked, &
+                                gpu_field_skyrme_with_device_coulomb_zero_hartree_checked, &
+                                gpu_default_stream_synchronize_checked, gpu_transaction_fault_should_fail
 
           Real(pr) :: gpu_scalars(32)
-          Integer(C_Int) :: c_nghl
+          Integer(C_Int) :: c_nghl, field_launch_status, field_commit_status
+	          Logical :: field_scalars_sync_success, field_tur01_success
+	          Logical :: field_host_state_valid, field_fallback_must_stop
+	          Logical :: local_field_begin_success, local_field_commit_success
+	          Logical :: local_field_transaction_active
+	          Integer(i8) :: local_field_generation, local_field_lineage
+	          Integer(i8) :: local_field_density_generation
+	          Integer(ipr) :: local_field_density_iteration
+          Character(Len=48) :: field_device_source_label
+          Character(Len=128) :: field_failure_reason
 
-          c_nghl = Int(nghl, C_Int)
-          If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
+	          c_nghl = Int(nghl, C_Int)
+	          local_field_generation = 0_i8
+	          local_field_lineage = 0_i8
+	          local_field_density_generation = 0_i8
+	          local_field_density_iteration = -1_ipr
+	          local_field_transaction_active = .False.
+	          local_field_begin_success = .False.
+	          local_field_commit_success = .False.
+	          If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
+
+	          If(promoted_d1s_tail_local_field_transaction_selected) Then
+	             local_field_density_generation = gpu_state_density_generation()
+	             local_field_density_iteration = gpu_state_density_iteration()
+	             Call gpu_state_begin_local_field_publication(iiter, local_field_density_generation, &
+	                  local_field_density_iteration, c_nghl, local_field_generation, &
+	                  local_field_lineage, local_field_begin_success)
+	             If(.Not. local_field_begin_success) Then
+	                field_host_state_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+	                Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+	                     local_field_density_generation, &
+	                     Merge('cpu_field     ', 'no_valid_owner', field_host_state_valid), &
+	                     0_i8, field_host_state_valid, 'density_linked_field_begin_failed', &
+	                     field_fallback_must_stop)
+	                If(field_fallback_must_stop) Then
+	                   If(ierror_flag < Size(ierror_info)) Then
+	                      ierror_flag = ierror_flag + 1
+	                      ierror_info(ierror_flag) = 'STOP: GPU local-field transaction could not begin'
+	                   Else
+	                      ierror_flag = Max(ierror_flag, 1_ipr)
+	                   End If
+	                   Return
+	                End If
+	                Exit field_gpu_owner
+	             End If
+	             local_field_transaction_active = .True.
+	             Call gpu_runtime_audit_stage_event('local_field', iiter, 'both', &
+	                  local_field_generation, 'device_candidate', 0_i8, 'selected', .False., &
+	                  'density_linked_transaction_started', phase_name='producer_selection')
+	          End If
 
           gpu_scalars = 0.0_pr
           gpu_scalars(1) = Crho(0); gpu_scalars(2) = Crho(1)
@@ -16529,16 +19935,44 @@ Contains
           gpu_scalars(26) = Cnrho(0); gpu_scalars(27) = Cnrho(1)
           gpu_scalars(28) = Cjdr(0); gpu_scalars(29) = Cjdr(1)
 
+          field_failure_reason = ''
+          field_device_source_label = 'device_field_kernel'
+          field_launch_status = 0_C_Int
           Call gpu_state_sync_field_scalars(gpu_scalars, &
-               hfb312_d1s_compact_no_pair_field_active .Or. hfb768_force_family_compact_field_active)
-
-          If (.Not. C_Associated(d_vn_persist)) Then
-             Write(*,*) "[GPU_FATAL] Field persist pointers not allocated!"
-             Stop
+               hfb312_d1s_compact_no_pair_field_active .Or. hfb768_force_family_compact_field_active, &
+               success=field_scalars_sync_success)
+          If(.Not. field_scalars_sync_success) Then
+             field_failure_reason = 'field_scalar_publication_failed'
+          Else If(.Not. C_Associated(d_vn_persist)) Then
+             field_failure_reason = 'field_output_storage_missing'
+          End If
+	          If(Len_Trim(field_failure_reason) > 0) Then
+	             If(local_field_transaction_active) Then
+	                Call gpu_state_abort_local_field_publication(local_field_generation, local_field_lineage)
+	                local_field_transaction_active = .False.
+	             End If
+             field_host_state_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+             Call set_gogny_large_gpu_field_runtime_active(.False.)
+             Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+                  gpu_state_density_generation(), Merge('cpu_field     ', 'no_valid_owner', field_host_state_valid), &
+                  0_i8, field_host_state_valid, Trim(field_failure_reason), field_fallback_must_stop)
+             If(field_fallback_must_stop) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag), &
+                        '("STOP: checked GPU local-field setup failed at iteration ",i0)') iiter
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                Return
+             End If
+             block_wel_device_field_active = .False.
+             Exit field_gpu_owner
           End If
 
           If(hfb291_icou2_device_coulomb_active) Then
-             Call gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(c_nghl, d_field_scalars_persist, &
+             field_launch_status = gpu_field_skyrme_with_device_coulomb_zero_hartree_checked( &
+                  c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -16555,7 +19989,8 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else If(hfb290_icou2_zero_hartree_cache_active) Then
-             Call gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(c_nghl, d_field_scalars_persist, &
+             field_launch_status = gpu_field_skyrme_with_coulomb_cached_zero_hartree_checked( &
+                  c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -16572,7 +20007,8 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else If(hfb289_icou2_coulomb_cache_active) Then
-             Call gpu_launch_field_skyrme_with_coulomb_cached(c_nghl, d_field_scalars_persist, &
+             field_launch_status = gpu_launch_field_skyrme_with_coulomb_cached_checked( &
+                  c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -16589,7 +20025,7 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else If(hfb287_icou2_field_shadow_active .Or. hfb288_icou2_field_takeover_active) Then
-             Call gpu_launch_field_skyrme_with_coulomb(c_nghl, d_field_scalars_persist, &
+             field_launch_status = gpu_launch_field_skyrme_with_coulomb_checked(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -16605,7 +20041,8 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else If(hfb768_force_family_compact_field_active) Then
-             Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
+             field_launch_status = gpu_launch_field_skyrme_d1s_no_pair_compact_checked( &
+                  c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -16623,9 +20060,11 @@ Contains
           Else If(hfb919_small_nocoul_device_tur01_packet_active) Then
              Call gpu_state_build_d1s_no_pair_device_tur01_field(c_nghl, &
                   Real(hb0n * facECM, C_DOUBLE), Real(hb0p * facECM, C_DOUBLE), &
-                  Real(Crdj(0), C_DOUBLE), Real(Crdj(1), C_DOUBLE))
+                  Real(Crdj(0), C_DOUBLE), Real(Crdj(1), C_DOUBLE), success=field_tur01_success)
+             field_launch_status = Merge(1_C_Int, 0_C_Int, field_tur01_success)
           Else If(hfb312_d1s_compact_no_pair_field_active) Then
-             Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
+             field_launch_status = gpu_launch_field_skyrme_d1s_no_pair_compact_checked( &
+                  c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -16641,7 +20080,7 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else
-             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist, &
+             field_launch_status = gpu_launch_field_skyrme_checked(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -16658,27 +20097,51 @@ Contains
 	                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
 	          End If
 
-	          gogny_last_field_source_label = 'device_field_kernel'
+	          If(field_launch_status /= 1_C_Int) Then
+	             If(local_field_transaction_active) Then
+	                Call gpu_state_abort_local_field_publication(local_field_generation, local_field_lineage)
+	                local_field_transaction_active = .False.
+	             End If
+	             field_host_state_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+	             Call set_gogny_large_gpu_field_runtime_active(.False.)
+	             Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+	                  gpu_state_density_generation(), Merge('cpu_field     ', 'no_valid_owner', field_host_state_valid), &
+	                  0_i8, field_host_state_valid, 'field_kernel_launch_failed', field_fallback_must_stop)
+	             If(field_fallback_must_stop) Then
+	                If(ierror_flag < Size(ierror_info)) Then
+	                   ierror_flag = ierror_flag + 1
+	                   Write(ierror_info(ierror_flag), &
+	                        '("STOP: checked GPU local-field launch failed at iteration ",i0)') iiter
+	                Else
+	                   ierror_flag = Max(ierror_flag, 1_ipr)
+	                End If
+	                Return
+	             End If
+	             block_wel_device_field_active = .False.
+	             Exit field_gpu_owner
+	          End If
+
+	          field_device_source_label = 'device_field_kernel'
 	          If(hfb768_force_family_compact_field_active) Then
-	             gogny_last_field_source_label = 'device_force_family_compact_field'
+	             field_device_source_label = 'device_force_family_compact_field'
 	          Else If(hfb919_small_nocoul_device_tur01_packet_active) Then
-	             gogny_last_field_source_label = 'device_small_nocoul_tur01_packet_field'
+	             field_device_source_label = 'device_small_nocoul_tur01_packet_field'
 	          Else If(hfb312_d1s_compact_no_pair_field_active) Then
-	             gogny_last_field_source_label = 'device_d1s_compact_no_pair_field'
+	             field_device_source_label = 'device_d1s_compact_no_pair_field'
 	             If(hfb885_small_nocoul_full_device_field_active) &
-	                  gogny_last_field_source_label = 'device_small_nocoul_compact_field'
+	                  field_device_source_label = 'device_small_nocoul_compact_field'
 	             If(hfb842_icoum5_full_device_field_active) &
-	                  gogny_last_field_source_label = 'device_icoum5_compact_no_pair_field'
+	                  field_device_source_label = 'device_icoum5_compact_no_pair_field'
 	             If(hfb581_d1s_tail_mirror_none_field_active) &
-	                  gogny_last_field_source_label = 'device_tail_compact_no_pair_field'
+	                  field_device_source_label = 'device_tail_compact_no_pair_field'
 	          Else If(constrained_d1s_local_field_device_active) Then
-	             gogny_last_field_source_label = 'device_constrained_local_field'
+	             field_device_source_label = 'device_constrained_local_field'
 	          Else If(hfb291_icou2_device_coulomb_active) Then
-	             gogny_last_field_source_label = 'device_coulomb_zero_hartree_field'
+	             field_device_source_label = 'device_coulomb_zero_hartree_field'
 	          Else If(hfb290_icou2_zero_hartree_cache_active .Or. hfb289_icou2_coulomb_cache_active) Then
-	             gogny_last_field_source_label = 'device_coulomb_cached_field'
+	             field_device_source_label = 'device_coulomb_cached_field'
 	          Else If(hfb287_icou2_field_shadow_active .Or. hfb288_icou2_field_takeover_active) Then
-	             gogny_last_field_source_label = 'device_coulomb_field'
+	             field_device_source_label = 'device_coulomb_field'
 	          End If
 
 	          If(constrained_d1s_central_field_correction_apply_active) Then
@@ -16748,6 +20211,70 @@ Contains
 	             End If
 	             If(Allocated(constrained_central_field_correction)) Deallocate(constrained_central_field_correction)
 	          End If
+
+	          ! The launch status only proves successful enqueue.  Publish this
+	          ! field generation after the primary kernel and any constrained
+	          ! correction have completed on the default stream.
+	          field_commit_status = gpu_transaction_fault_launch_async_if_requested( &
+	               C_CHAR_'field.async_sync'//C_NULL_CHAR)
+	          If(field_commit_status == 1_C_Int) &
+	               field_commit_status = gpu_default_stream_synchronize_checked()
+	          If(field_commit_status /= 1_C_Int) Then
+	             If(local_field_transaction_active) Then
+	                Call gpu_state_abort_local_field_publication(local_field_generation, local_field_lineage)
+	                local_field_transaction_active = .False.
+	             End If
+	             field_host_state_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+	             Call set_gogny_large_gpu_field_runtime_active(.False.)
+	             Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+	                  gpu_state_density_generation(), Merge('cpu_field     ', 'no_valid_owner', field_host_state_valid), &
+	                  0_i8, field_host_state_valid, 'field_async_completion_failed', field_fallback_must_stop)
+	             If(field_fallback_must_stop) Then
+	                If(ierror_flag < Size(ierror_info)) Then
+	                   ierror_flag = ierror_flag + 1
+	                   Write(ierror_info(ierror_flag), &
+	                        '("STOP: GPU local-field completion failed at iteration ",i0)') iiter
+	                Else
+	                   ierror_flag = Max(ierror_flag, 1_ipr)
+	                End If
+	                Return
+	             End If
+	             block_wel_device_field_active = .False.
+	             Exit field_gpu_owner
+	          End If
+	          If(local_field_transaction_active) Then
+	             Call gpu_state_commit_local_field_publication(local_field_generation, local_field_lineage, &
+	                  iiter, local_field_density_generation, local_field_density_iteration, c_nghl, &
+	                  local_field_commit_success)
+	             If(local_field_commit_success) local_field_commit_success = &
+	                  gpu_state_local_field_publication_is_current(iiter, local_field_density_generation, &
+	                  local_field_density_iteration, c_nghl)
+	             If(.Not. local_field_commit_success) Then
+	                Call gpu_state_abort_local_field_publication(local_field_generation, local_field_lineage)
+	                local_field_transaction_active = .False.
+	                field_host_state_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+	                Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+	                     local_field_density_generation, &
+	                     Merge('cpu_field     ', 'no_valid_owner', field_host_state_valid), &
+	                     0_i8, field_host_state_valid, 'field_authority_commit_failed', field_fallback_must_stop)
+	                If(field_fallback_must_stop) Then
+	                   If(ierror_flag < Size(ierror_info)) Then
+	                      ierror_flag = ierror_flag + 1
+	                      ierror_info(ierror_flag) = 'STOP: GPU local-field authority commit failed'
+	                   Else
+	                      ierror_flag = Max(ierror_flag, 1_ipr)
+	                   End If
+	                   Return
+	                End If
+	                Exit field_gpu_owner
+	             End If
+	             local_field_transaction_active = .False.
+	             Call gpu_runtime_audit_stage_event('local_field', iiter, 'both', &
+	                  local_field_generation, 'device', 0_i8, 'committed', .False., &
+	                  'density_linked_field_publication_current', phase_name='producer_commit')
+	          End If
+	          gogny_last_field_source_label = Trim(field_device_source_label)
+	          field_gpu_transaction_success = .True.
 
 	          If(block_field_state_trace_active .And. block_wel_device_field_active) Then
              If(Allocated(gpu_field_shadow)) Deallocate(gpu_field_shadow)
@@ -16953,12 +20480,19 @@ Contains
              End Do
              hfb919_small_nocoul_device_tur01_packet_reported = .True.
           End If
-       End Block
-	       If(.Not. do_large_gogny_field_shadow) Then
-	          ! Skip CPU loop
-	          goto 7777
+	          If(local_field_transaction_active) &
+	               Call gpu_state_abort_local_field_publication(local_field_generation, local_field_lineage)
+	       End Block field_gpu_owner
+	       If(field_gpu_transaction_success) Then
+	          If(.Not. do_large_gogny_field_shadow) Then
+	             ! Skip CPU loop only after the checked device transaction commits.
+	             goto 7777
+	          Else
+	             gogny_last_field_source_label = 'host_field_cpu_loop_shadow'
+	          End If
 	       Else
-	          gogny_last_field_source_label = 'host_field_cpu_loop_shadow'
+	          ! Auto mode may reach here only with a complete host density mirror.
+	          gogny_last_field_source_label = 'host_field_cpu_loop_fallback'
 	       End If
 	    End If
 #endif
@@ -17804,16 +21338,20 @@ Contains
   !> This routine computes the mean field and pairing field of the HFB matrix in
   !> configuration space (=HO basis)
   !=======================================================================
-  Subroutine gamdel(WoodsSaxon,DoMixing)
+  Subroutine gamdel(WoodsSaxon,DoMixing,force_cpu_diagnostic)
     Use UNEDF, Only : finite_range,coulomb_gaussian,Crho,Cdrho,Ctau,CpV0,CpV1,CExPar,Crdr,Crdj,CJ,Cnrho,Cjdr, &
-                      sigma,use_TMR_pairing
-    Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl
-    Use HFBTHO_multipole_moments, Only : multLag, numberCons
+                      sigma,use_TMR_pairing,n_g,n_g_all
+    Use HFBTHO_Gauss, Only : ngh,ngl,nghl,nleg,xh,wh,xl,wl
+    Use HFBTHO_multipole_moments, Only : multLag, multLambda, numberCons
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
-    Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative, gamma_g_dir, gamma_g_exc, delta_g_dir
+    Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative, gamma_g_dir, gamma_g_exc, delta_g_dir, &
+                             gogny_constrained_restart_validation_policy
     Use HFBTHO_GPU, Only : gpu_matrix_column_stats_d2h, gpu_matrix_global_stats_d2h
     Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
+                                 load_gpu_owner_logical_env, &
+                                 gpu_workload_plan_cpu_is_selected, &
+                                 gpu_workload_plan_runtime_cpu_is_selected, &
                                  hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
                                  set_gogny_large_gpu_field_runtime_active, &
                                  gogny_broyden_shadow_history_active, gogny_broyden_shadow_in_range, &
@@ -17876,6 +21414,9 @@ Contains
 	                                 hfb862_icoum4_pretail_broyden_device_gamma_is_enabled, &
 	                                 hfb755_force_family_builtin_source_default_is_enabled, &
 	                                 force_cpu_densit_is_enabled, &
+	                                 hfb1027_pairing_regularization_densit_gpu_is_enabled, &
+	                                 hfb1030_skyrme_pack_gpu_is_enabled, &
+	                                 hfb1033_constrained_exact_field_owner_is_enabled, &
 	                                 hfb992_constrained_hfbdiag_qp_bridge_is_enabled, &
 	                                 hfb993_constrained_brin_tail_sync_is_enabled, &
 	                                 hfb994_constrained_lagrange_qp_bridge_is_enabled, &
@@ -17905,25 +21446,39 @@ Contains
                                  hfb294_icou2_gpu_vc_takeover_is_enabled, &
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb300_icou2_final_expect_is_enabled
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
-	                                 gpu_state_d1s_tur0_relation_stats, d_ro_persist, d_dj_persist, &
+	    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_brin_is_ready, &
+	                                 gpu_state_begin_brin_publication, gpu_state_commit_brin_publication, &
+	                                 gpu_state_abort_brin_publication, &
+	                                 gpu_state_brin_generation_matches, gpu_state_brin_generation, &
+	                                 gpu_state_brin_iteration, gpu_state_brin_stage, &
+	                                 gpu_brin_stage_pre_mix_input, gpu_brin_stage_post_mix_output, &
+	                                 gpu_state_mark_brout_dirty, gpu_state_begin_brout_publication, &
+	                                 gpu_state_commit_brout_publication, gpu_state_abort_brout_publication, &
+	                                 gpu_state_brout_generation_matches, &
+	                                 gpu_state_rkak_is_ready, &
+	                                 gpu_state_gogny_field_publication_is_current, &
+	                                 gpu_state_local_field_publication_is_current, &
+		                                 gpu_state_d1s_tur0_relation_stats, d_ro_persist, d_dj_persist, &
 	                                 d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
-	                                 gpu_state_density_buffers_ready
+	                                 gpu_state_density_buffers_ready, gpu_state_density_generation, &
+	                                 gpu_state_density_iteration, gpu_state_local_field_generation
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,ro,dj,wct_gogny,lambdaMax, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
 	                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
-		                       iLST,PNP_is_on,AMP_is_on,skyrme,icou,canonical_wavefunctions, &
+	                       npr_INI,basis_HFODD,nstate,localization_functions,fragment_properties, &
+	                       iLST,iproj_INI,PNP_is_on,AMP_is_on,skyrme,icou,canonical_wavefunctions, &
 		                       keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T, &
 	                       hb0n,hb0p,rho_c,pairing_regularization,pwi,ala,facECM,DO_FITT, &
-	                       collective_inertia,fission_fragments,bz,bp,nz,nr,nl,ntx
+	                       collective_inertia,fission_fragments,bz,bp,nz,nr,nl,ntx,ierror_flag,ierror_info
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use, Intrinsic :: Iso_C_Binding, Only : C_PTR, C_NULL_PTR, C_Associated, C_F_POINTER, C_INT
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
     logical, Intent(In) :: DoMixing !< -  Activates or deactivates the mixing of the fields between iterations
+    Logical, Intent(In), Optional :: force_cpu_diagnostic
 
     Integer(ipr) :: i,ih,il,ib,ibx,nd,nsa,nsb,nsab,lambda,iw
     Integer(ipr) :: ihil,laplus,im,JA,N1,N2,n12,i1,i2,i3
@@ -17938,6 +21493,17 @@ Contains
     Real(pr) :: vnhl,vrnhl,vznhl,vdnhl,vsnhl,vhbnhl,vSRFInhl,vSFIRnhl
     Real(pr) :: vSFIZnhl,vSZFInhl,vphl,vrphl,vzphl,vdphl,vsphl,vhbphl
     Real(pr) :: vSRFIphl,vSFIRphl,vSFIZphl,vSZFIphl,dvnhl,dvphl
+    Integer(ipr) :: pack_nb_owner, pack_nbx_owner, pack_kindhfb_owner
+    Integer(ipr), Pointer :: pack_id_owner(:), pack_ia_owner(:), pack_ns_owner(:), pack_allibro_owner(:)
+    Real(pr), Pointer :: pack_y_owner(:), pack_QHLA_owner(:,:), pack_FI1R_owner(:,:), &
+                        pack_FI1Z_owner(:,:), pack_FI2D_owner(:,:)
+    Real(pr), Pointer :: pack_vn_owner(:), pack_vrn_owner(:), pack_vzn_owner(:), pack_vdn_owner(:), &
+                        pack_vsn_owner(:), pack_vhbn_owner(:), pack_dvn_owner(:)
+    Real(pr), Pointer :: pack_vp_owner(:), pack_vrp_owner(:), pack_vzp_owner(:), pack_vdp_owner(:), &
+                        pack_vsp_owner(:), pack_vhbp_owner(:), pack_dvp_owner(:)
+    Real(pr), Pointer :: pack_vSRFIn_owner(:), pack_vSFIRn_owner(:), pack_vSFIZn_owner(:), pack_vSZFIn_owner(:)
+    Real(pr), Pointer :: pack_vSRFIp_owner(:), pack_vSFIRp_owner(:), pack_vSFIZp_owner(:), pack_vSZFIp_owner(:)
+    Real(pr), Pointer :: pack_rk_owner(:,:), pack_brout_owner(:)
     Integer(ipr) :: ibro
     Integer(ipr) :: ndxmax
     Parameter(ndxmax=(n00max+2)*(n00max+2)/4)
@@ -17946,12 +21512,25 @@ Contains
     integer(ipr) ::  t1,t2,countrate,countmax,audit_t0
     Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
     Logical :: used_cpu_pack_fallback
+    Logical :: hfb1030_downstream_host_frontier
+    Logical :: hfb1031_force_cpu_diagnostic
+    Logical :: hfb1033_brin_seed_active
+    Logical :: gogny_field_transaction_success
     Logical :: do_brpack_shadow
     Logical :: do_hfb361_local_pack_shadow
     Logical :: do_hfb362_field_state_trace
     Logical :: gogny_gpu_requested
     Logical :: brpack_gpu_large_enabled
     Logical :: allow_gpu_skyrme_pack
+    Logical :: initial_small_d1s_ws_cpu_pack_hybrid
+    Logical :: initial_small_d1s_ws_broyden_hybrid
+    Logical :: constrained_gogny_gpu_requested
+    Logical :: constrained_cpu_pack_gpu_field_bridge_active
+    Logical :: constrained_restart_env_requested
+    Logical :: constrained_restart_validation_eligible
+    Logical :: constrained_restart_validation_active
+    Logical :: constrained_restart_broyden_promoted
+    Logical :: promoted_field_pack_envelope, field_pack_optout_must_stop
     Logical :: fields_synced_for_pack
     Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
     Logical :: device_no_mixing_brin_copy
@@ -17973,6 +21552,8 @@ Contains
     Character(Len=48) :: gogny_field_source_label
     Integer(ipr) :: gogny_boundary_mirror_mode
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
+    Logical :: promoted_broyden_envelope, broyden_optout_must_stop
+    Logical :: broyden_host_state_valid, broyden_host_recovery_success
     Logical :: constrained_device_broyden_active
     Logical :: constrained_brin_tail_sync_active
     Logical :: do_gogny_broyden_shadow
@@ -17998,6 +21579,10 @@ Contains
     Logical :: thermal_broyden_device_gamma_active
     Logical :: compact_d1s_field_sync_active
     Logical :: compact_d1s_no_pair_field_sync_active
+    Logical :: promoted_small_nocoul_local_field_consumer
+    Logical :: promoted_icoum4_tail_local_field_consumer
+    Logical :: promoted_d1s_tail_local_field_consumer
+    Logical :: local_field_device_owner_current
     Logical :: compact_force_family_no_pair_field_sync_active
     Logical :: hfb642_host_pack_device_broyden_bridge
     Logical :: gogny_gpu_shadow_requested
@@ -18026,10 +21611,13 @@ Contains
     Logical :: hfb354_trace_requested, hfb354_trace_active
     Logical :: hfb371_trace_requested, hfb371_trace_active
     Character(Len=32) :: env_value
+    Character(Len=96) :: field_pack_fallback_reason, broyden_fallback_reason
+    Logical :: owner_env_value, owner_env_present
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
     Integer(ipr) :: hfb349_broyden_size
     Integer(ipr) :: hfb350_broyden_size
+    Integer(ipr) :: broyden_source_iteration, broyden_source_stage
     Integer(ipr) :: hfb354_broyden_size
     Integer(ipr) :: hfb371_broyden_size
     Integer(ipr) :: hfb354_points(6), hfb354_point_count
@@ -18067,10 +21655,46 @@ Contains
     Real(pr) :: hfb872_residual, hfb872_abs_residual, hfb872_max_abs_residual
     Real(pr) :: hfb872_device_stats(4,8)
     Logical :: hfb872_device_stats_valid
-    Character(1) :: bbroyden_shadow
+    Logical :: shadow_field_scalars_sync_success, shadow_field_fallback_must_stop
+	    Logical :: gpu_broyden_fallback_must_stop
+	    Integer(C_INT) :: gpu_broyden_status
+	    Integer(C_INT) :: brin_transaction_size
+	    Integer(i8) :: brin_transaction_generation, brin_transaction_lineage
+	    Integer(i8) :: broyden_fallback_generation, broyden_fallback_lineage
+	    Integer(i8) :: broyden_fallback_bytes
+	    Integer(i8) :: brin_host_sync_generation, brin_host_sync_lineage
+	    Integer(i8) :: brin_host_sync_bytes
+	    Integer(i8) :: brin_transaction_size_i8
+	    Logical :: brin_transaction_begin_success, brin_transaction_commit_success
+	    Logical :: brin_seed_success, brin_seed_must_stop
+	    Logical :: brin_host_sync_success, brin_host_sync_must_stop
+	    Integer(i8) :: brout_transaction_generation, brout_transaction_lineage
+	    Integer(C_INT) :: brout_transaction_extent, brout_transaction_capacity
+	    Integer(C_INT) :: constraint_append_status, brout_commit_status
+	    Logical :: brout_transaction_active, brout_transaction_begin_success
+	    Logical :: brout_transaction_commit_success, brout_storage_success
+	    Logical :: brout_device_owner, brout_fallback_must_stop, brout_mirror_success
+	    Character(1) :: bbroyden_shadow
     
     If(neck_constraints) Call QNFIND()
+    hfb1031_force_cpu_diagnostic = .False.
+    If(Present(force_cpu_diagnostic)) &
+         hfb1031_force_cpu_diagnostic = force_cpu_diagnostic
+    If(hfb1031_force_cpu_diagnostic .And. (WoodsSaxon .Or. DoMixing)) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            0_i8, 'no_valid_owner', 0_i8, 'error', .False., &
+            'hfb1031_terminal_marker_invalid', phase_name='diagnostic_activation')
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          ierror_info(ierror_flag) = 'STOP: HFB1031 terminal marker invalid'
+       Else
+          ierror_flag = Max(ierror_flag, 1_ipr)
+       End If
+       Return
+    End If
     used_cpu_pack_fallback = .False.
+    hfb1030_downstream_host_frontier = .False.
+    hfb1033_brin_seed_active = .False.
     fields_synced_for_pack = .False.
     gogny_field_source_label = gogny_last_field_source_label
     brout_d2h_for_cpu_mix = .False.
@@ -18088,9 +21712,47 @@ Contains
     hfb770_force_family_final_rkak_reuse_enabled_gamdel = .True.
     hfb771_force_family_final_brin_d2d_enabled = .True.
     allow_gogny_gpu_broyden = .False.
+    promoted_field_pack_envelope = .False.
+    field_pack_optout_must_stop = .False.
+    promoted_broyden_envelope = .False.
+    initial_small_d1s_ws_broyden_hybrid = .False.
+    constrained_gogny_gpu_requested = .True.
+    constrained_cpu_pack_gpu_field_bridge_active = .False.
+    constrained_restart_env_requested = .False.
+    constrained_restart_validation_eligible = .False.
+    constrained_restart_validation_active = .False.
+    constrained_restart_broyden_promoted = .False.
+    broyden_optout_must_stop = .False.
+    broyden_host_state_valid = .False.
+    broyden_host_recovery_success = .False.
+    broyden_fallback_generation = 0_i8
+    broyden_fallback_lineage = 0_i8
+    broyden_fallback_bytes = 0_i8
+    brin_host_sync_generation = 0_i8
+    brin_host_sync_lineage = 0_i8
+    brin_host_sync_bytes = 0_i8
+    brin_host_sync_success = .False.
+    brin_host_sync_must_stop = .False.
+    field_pack_fallback_reason = ''
+    broyden_fallback_reason = ''
     constrained_device_broyden_active = .False.
     constrained_brin_tail_sync_active = .False.
     gpu_broyden_used = .False.
+    gpu_broyden_status = 0_C_INT
+    gpu_broyden_fallback_must_stop = .False.
+    brout_transaction_generation = 0_i8
+    brout_transaction_lineage = 0_i8
+    brout_transaction_extent = 0_C_INT
+    brout_transaction_capacity = 0_C_INT
+    constraint_append_status = 0_C_INT
+    brout_commit_status = 0_C_INT
+    brout_transaction_active = .False.
+    brout_transaction_begin_success = .False.
+    brout_transaction_commit_success = .False.
+    brout_storage_success = .False.
+    brout_device_owner = .False.
+    brout_fallback_must_stop = .False.
+    brout_mirror_success = .False.
     do_gogny_broyden_shadow = .False.
     report_gogny_broyden_shadow = .False.
     read_wel_broyden_trace_active = .False.
@@ -18120,6 +21782,8 @@ Contains
     hfb707_tur_relation_stats_reported = .False.
     hfb707_tur_relation_stats = zero
     compact_force_family_no_pair_field_sync_active = .False.
+    promoted_small_nocoul_local_field_consumer = .False.
+    local_field_device_owner_current = .False.
     force_family_compact_field_omitted_max = zero
     gogny_gpu_shadow_requested = .False.
     hfb106_d1_device_field_requested = .False.
@@ -18290,139 +21954,110 @@ Contains
          (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And. &
          (CpV0(0) == zero) .And. (CpV0(1) == zero)
+    promoted_small_nocoul_local_field_consumer = finite_range .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+         hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+         compact_d1s_no_pair_field_sync_active .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    promoted_icoum4_tail_local_field_consumer = finite_range .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. (icou == -4) .And. &
+         hfb581_d1s_tail_mirror_none_active(iiter) .And. &
+         hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
+         compact_d1s_no_pair_field_sync_active .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    promoted_d1s_tail_local_field_consumer = &
+         promoted_small_nocoul_local_field_consumer .Or. &
+         promoted_icoum4_tail_local_field_consumer
+    local_field_device_owner_current = gogny_large_gpu_field_runtime_is_active()
+    If(promoted_d1s_tail_local_field_consumer .And. local_field_device_owner_current) Then
+       local_field_device_owner_current = gpu_state_local_field_publication_is_current(iiter, &
+            gpu_state_density_generation(), gpu_state_density_iteration(), Int(nghl, C_INT))
+       If(.Not. local_field_device_owner_current) Then
+          Block
+            Logical :: local_field_host_valid, local_field_must_stop
+            local_field_host_valid = get_densit_host_mirror_mode() == densit_host_mirror_full
+            Call set_gogny_large_gpu_field_runtime_active(.False.)
+            Call gpu_runtime_policy_report_stage_fallback('local_field_consumer', iiter, 'both', &
+                 gpu_state_local_field_generation(), &
+                 Merge('cpu_field_pack', 'no_valid_owner', local_field_host_valid), &
+                 0_i8, local_field_host_valid, 'density_linked_field_publication_stale', &
+                 local_field_must_stop)
+            If(local_field_must_stop) Then
+               If(ierror_flag < Size(ierror_info)) Then
+                  ierror_flag = ierror_flag + 1
+                  ierror_info(ierror_flag) = 'STOP: resident GPU local-field authority is stale'
+               Else
+                  ierror_flag = Max(ierror_flag, 1_ipr)
+               End If
+               Return
+            End If
+          End Block
+       Else
+          Call gpu_runtime_audit_stage_event('local_field_consumer', iiter, 'both', &
+               gpu_state_local_field_generation(), 'device', 0_i8, 'acquired', .False., &
+               'exact_density_linked_field_publication', phase_name='consumer_acquire')
+       End If
+    End If
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
     do_brpack_shadow = finite_range .And. &
          ((brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()) .Or. &
          do_hfb361_local_pack_shadow)
-    gogny_gpu_requested = .True.
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          gogny_gpu_requested = .False.
-       Case('1','t','T','y','Y')
-          gogny_gpu_requested = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_SHADOW', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          gogny_gpu_requested = .True.
-          gogny_gpu_shadow_requested = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU', .True., &
+         gogny_gpu_requested, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU_CONSTRAINED', .True., &
+         constrained_gogny_gpu_requested, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU_SHADOW', .False., &
+         gogny_gpu_shadow_requested, owner_env_present)
+    Call gogny_constrained_restart_validation_policy(constrained_restart_env_requested, &
+         constrained_restart_validation_eligible)
+    If(gogny_gpu_shadow_requested) gogny_gpu_requested = .True.
+
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1_DEVICE_FIELD', .False., &
+         owner_env_value, owner_env_present)
+    If(owner_env_value) Then
           hfb106_d1_device_field_requested = finite_range .And. Trim(skyrme) == 'D1' .And. icou == 0 .And. &
                (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
                (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
           If(hfb106_d1_device_field_requested) gogny_gpu_requested = .True.
-       End Select
     End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1P_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1P_DEVICE_FIELD', .False., &
+         owner_env_value, owner_env_present)
+    If(owner_env_value) Then
           hfb106_d1p_device_field_requested = finite_range .And. (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. &
                icou == 0 .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
                (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
                (.Not. projection_like_runtime)
           If(hfb106_d1p_device_field_requested) gogny_gpu_requested = .True.
-       End Select
     End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1N_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1N_DEVICE_FIELD', .False., &
+         owner_env_value, owner_env_present)
+    If(owner_env_value) Then
           hfb106_d1n_device_field_requested = finite_range .And. Trim(skyrme) == 'D1N' .And. icou == 0 .And. &
                (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
                (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
                (.Not. projection_like_runtime)
           If(hfb106_d1n_device_field_requested) gogny_gpu_requested = .True.
-       End Select
     End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', env_value, &
-         Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb768_force_family_field_shadow_requested_gamdel = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', env_value, &
-         Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb768_force_family_device_field_enabled_gamdel = .False.
-       Case('1','t','T','y','Y')
-          hfb768_force_family_device_field_enabled_gamdel = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', env_value, &
-         Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb769_force_family_mirror_none_enabled_gamdel = .False.
-       Case('1','t','T','y','Y')
-          hfb769_force_family_mirror_none_enabled_gamdel = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE', env_value, &
-         Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb770_force_family_final_rkak_reuse_enabled_gamdel = .False.
-       Case('1','t','T','y','Y')
-          hfb770_force_family_final_rkak_reuse_enabled_gamdel = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D', env_value, &
-         Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb771_force_family_final_brin_d2d_enabled = .False.
-       Case('1','t','T','y','Y')
-          hfb771_force_family_final_brin_d2d_enabled = .True.
-       End Select
-    End If
+    Call load_gpu_owner_logical_env('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', .False., &
+         hfb768_force_family_field_shadow_requested_gamdel, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', .True., &
+         hfb768_force_family_device_field_enabled_gamdel, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', .True., &
+         hfb769_force_family_mirror_none_enabled_gamdel, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE', .True., &
+         hfb770_force_family_final_rkak_reuse_enabled_gamdel, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB771_FORCE_FAMILY_FINAL_BRIN_D2D', .True., &
+         hfb771_force_family_final_brin_d2d_enabled, owner_env_present)
     If(hfb106_force_family_device_field_source_default_gamdel) Then
        Select Case(Trim(skyrme))
        Case('D1')
@@ -18752,18 +22387,86 @@ Contains
           Flush(iw)
        End Do
     End If
-    brpack_gpu_large_enabled = .True.
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_BRPACK_GPU_LARGE', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          brpack_gpu_large_enabled = .False.
-       Case('1','t','T','y','Y')
-          brpack_gpu_large_enabled = .True.
-       End Select
+    Call load_gpu_owner_logical_env('HFBTHO_BRPACK_GPU_LARGE', .True., &
+         brpack_gpu_large_enabled, owner_env_present)
+    If(.Not. gpu_runtime_policy_allows_gpu()) Then
+       gogny_gpu_requested = .False.
+       constrained_gogny_gpu_requested = .False.
+       gogny_gpu_shadow_requested = .False.
+       brpack_gpu_large_enabled = .False.
+    End If
+    constrained_restart_validation_active = constrained_restart_validation_eligible .And. &
+         gpu_runtime_policy_allows_gpu() .And. gogny_gpu_requested .And. &
+         constrained_gogny_gpu_requested .And. (.Not. gogny_gpu_shadow_requested) .And. &
+         (.Not. gpu_workload_plan_cpu_is_selected()) .And. &
+         (.Not. gpu_workload_plan_runtime_cpu_is_selected())
+    ! The source-default constrained D1S field is a deliberately hybrid
+    ! frontier: the local field, local pack, and Broyden update remain on the
+    ! host while the finite-range increment is produced on the device.  That
+    ! device producer must therefore extend a checked publication of the exact
+    ! CPU-packed brout; otherwise the CPU Broyden consumer cannot legally
+    ! acquire the finite-range result.  Keep this predicate aligned with the
+    ! narrow promoted envelope in gamdel_gogny.
+    constrained_cpu_pack_gpu_field_bridge_active = &
+         gpu_runtime_policy_allows_gpu() .And. gogny_gpu_requested .And. &
+         constrained_gogny_gpu_requested .And. &
+         (.Not. gogny_gpu_shadow_requested) .And. &
+         (.Not. gpu_workload_plan_cpu_is_selected()) .And. &
+         (.Not. gpu_workload_plan_runtime_cpu_is_selected()) .And. &
+         finite_range .And. (n00 > 12) .And. (numberCons == 1) .And. &
+         (multLambda(1) == 2) .And. (.Not. neck_constraints) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. &
+         (.Not. switch_on_temperature) .And. &
+         ((.Not. wel_file_read_attempted) .Or. constrained_restart_validation_active) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj_INI == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (debug_solver < 2)
+    ! HFB1033 consumes the complete resident nonlinear frontier, including the
+    ! current Broyden input.  The ordinary constrained CPU path deliberately
+    ! leaves brin on the host, so publish that exact host state transactionally
+    ! before any field-pack or finite-range device producer is selected.  This
+    ! is intentionally narrower than the source-default constrained field
+    ! bridge and does not enable any HFB992--HFB1016 owner.
+    hfb1033_brin_seed_active = &
+         hfb1033_constrained_exact_field_owner_is_enabled() .And. &
+         (.Not. WoodsSaxon) .And. gpu_runtime_policy_allows_gpu() .And. &
+         gogny_gpu_requested .And. constrained_gogny_gpu_requested .And. &
+         (.Not. gpu_workload_plan_cpu_is_selected()) .And. &
+         (.Not. gpu_workload_plan_runtime_cpu_is_selected()) .And. &
+         finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         (Trim(skyrme) == 'D1S') .And. (n_g == 2) .And. (n_g_all == 2) .And. &
+         (n00 == 14) .And. (npr_INI(1) == 86) .And. (npr_INI(2) == 66) .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. neck_constraints) .And. &
+         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (iLST == 0) .And. &
+         (iproj_INI == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+         (.Not. localization_functions) .And. (kindhfb >= 0) .And. &
+         (debug_solver < 2)
+    If(hfb1033_brin_seed_active .And. (.Not. gpu_state_brin_is_ready())) Then
+       Call gpu_brin_publish_host_transaction(brin, iiter, &
+            gpu_brin_stage_pre_mix_input, 'hfb1033.pre_field_brin', &
+            brin_seed_success, brin_seed_must_stop, brin_transaction_generation, &
+            brin_transaction_lineage)
+       If(.Not. brin_seed_success) Then
+          Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+               brin_transaction_generation, 'no_valid_owner', 0_i8, 'rejected', &
+               .False., 'hfb1033_checked_host_brin_seed_failed', &
+               phase_name='pre_field_seed', direction_name='H2D')
+          Error Stop 'HFB1033 checked host brin seed failed'
+       End If
+       Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+            brin_transaction_generation, 'device', Int(Size(brin), i8) * 8_i8, &
+            'committed', .False., 'hfb1033_checked_host_brin_seed', &
+            phase_name='pre_field_seed', direction_name='H2D')
     End If
     constrained_local_field_device_pack_unsafe_active = hfb998_constrained_local_field_device_is_enabled() .And. &
          hfb998_constrained_local_field_device_unsafe_ok_is_enabled() .And. &
@@ -18805,7 +22508,7 @@ Contains
          hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
          rkak_device_build_is_enabled() .And. brpack_gpu_large_enabled .And. &
          finite_range .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
-         (numberCons == 1) .And. (.Not. neck_constraints) .And. &
+         (numberCons == 1) .And. (.Not. neck_constraints) .And. (multLambda(1) == 2) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_no_tau) .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
@@ -18817,10 +22520,14 @@ Contains
          C_Associated(d_vn_persist) .And. (Trim(gogny_last_field_source_label) == 'device_constrained_local_field')
     constrained_local_field_device_pack_active = constrained_local_field_device_pack_unsafe_active .Or. &
          constrained_local_field_device_pack_repaired_active
+    If(.Not. gpu_runtime_policy_allows_gpu()) constrained_local_field_device_pack_active = .False.
 
     !----------------------------------------------
     ! START BLOCKS
     !----------------------------------------------
+    ! Host construction starts a new fixed-point lineage.  Revoke any prior
+    ! resident output vector before either the host or device producer runs.
+    Call gpu_state_mark_brout_dirty()
     brout=zero; ibro=0
     read_wel_upstream_trace_active = finite_range .And. wel_file_read_attempted .And. &
          read_wel_upstream_trace_in_range(iiter)
@@ -18870,7 +22577,19 @@ Contains
           Main_State%allibro(ib) = Main_State%allibro(ib-1) + (ID(ib-1)*(ID(ib-1)+1)/2)
        End Do
        Call Bind_Globals(Main_State)
-       If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
+       If(finite_range .Or. coulomb_gaussian) Then
+          Block
+            Logical :: constants_copy_success
+            Call gpu_copy_gogny_constants(constants_copy_success)
+            If(.Not. constants_copy_success) Then
+               If(ierror_flag < Size(ierror_info)) Then
+                  ierror_flag = ierror_flag + 1
+                  ierror_info(ierror_flag) = 'STOP: Gogny GPU constant publication failed in gamdel'
+               End If
+               Return
+            End If
+          End Block
+       End If
     End If
     
 #if(USE_GPU==1)
@@ -18879,10 +22598,13 @@ Contains
        Use Iso_C_Binding
        Use HFBTHO_GPU_State
        Use HFBTHO, Only: Main_State
-       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_launch_pack_skyrme_compensated, &
-            gpu_launch_pack_skyrme_cpu_order, gpu_trace_pack_skyrme_input, &
-            gpu_get_matrix_d2h, gpu_get_vector_segment_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
-            gpu_launch_field_skyrme, gpu_launch_field_skyrme_d1s_no_pair_compact, gpu_free
+       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme_checked, gpu_launch_pack_skyrme_compensated_checked, &
+            gpu_launch_pack_skyrme_cpu_order_checked, gpu_trace_pack_skyrme_input, &
+            gpu_get_matrix_d2h, gpu_get_matrix_d2h_checked, gpu_get_vector_segment_d2h, &
+            gpu_allocate_matrices, gpu_copy_matrix_h2d, &
+            gpu_launch_field_skyrme_checked, gpu_launch_field_skyrme_d1s_no_pair_compact_checked, &
+            gpu_default_stream_synchronize_checked, gpu_transaction_fault_should_fail, &
+            gpu_transaction_fault_launch_async_if_requested, gpu_free
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
        Integer(C_Int) :: c_parity_flag, c_kindhfb, c_rk_stride
@@ -18904,7 +22626,34 @@ Contains
        Logical :: hfb643_d1s_tail_cpu_order_pack_active, hfb704_d1s_tail_compensated_pack_active
        Logical :: hfb644_pack_trace_active, hfb644_pack_idx_valid, hfb644_device_rk_valid
        Logical :: hfb645_scan_active, hfb644_duplicate
-       Logical :: hfb106_force_family_geometry_seed_active
+       Logical :: hfb1030_requested, hfb1030_companion_eligible
+       Logical :: hfb1030_run15_base_envelope
+       Logical :: hfb1030_scientific_envelope, hfb1030_owner_active
+       Logical :: hfb1030_density_acquired, hfb1030_density_reacquired
+       Logical :: hfb1030_field_begin_success, hfb1030_field_sync_success
+       Logical :: hfb1030_field_commit_success, hfb1030_geometry_success
+       Logical :: hfb1030_basis_success, hfb1030_brout_storage_success
+       Logical :: hfb1030_host_tuple_valid, hfb1030_fallback_must_stop
+       Logical :: hfb1030_local_field_current, hfb1030_geometry_current
+       Logical :: hfb1030_basis_current, hfb1030_candidate_finite
+       Logical :: hfb1030_field_publication_inflight
+       Logical :: pack_capacity_success, pack_capacity_must_stop
+       Logical :: field_scalars_sync_success, field_arrays_sync_success, field_fallback_must_stop
+       Integer(C_Int) :: field_launch_status, field_commit_status
+       Logical :: pack_geometry_success, pack_geometry_host_valid, pack_geometry_tuple_host_valid
+       Logical :: pack_geometry_fallback_must_stop
+       Integer(i8) :: pack_geometry_generation_token, pack_geometry_attempt_generation_token
+       Integer(i8) :: hfb1030_density_generation, hfb1030_qp_generation
+       Integer(i8) :: hfb1030_qp_lineage, hfb1030_field_generation
+       Integer(i8) :: hfb1030_field_lineage, hfb1030_geometry_generation
+       Integer(i8) :: hfb1030_geometry_attempt_generation
+       Integer(i8) :: hfb1030_basis_generation, hfb1030_basis_attempt_generation
+       Integer(i8) :: hfb1030_density_generation_check, hfb1030_qp_generation_check
+       Integer(i8) :: hfb1030_qp_lineage_check, hfb1030_failure_generation
+       Integer(i8) :: hfb1030_transfer_bytes
+       Integer(C_Int) :: pack_launch_status, pack_commit_status
+       Integer(C_Int) :: hfb1030_pack_status, hfb1030_sync_status, hfb1030_d2h_status
+       Integer(ipr) :: hfb1030_qp_stage, hfb1030_qp_stage_check, hfb1030_alloc_stat
        Integer(ipr) :: hfb644_idx, hfb644_lane0, hfb644_local_idx, hfb644_ib, hfb644_nd
        Integer(ipr) :: hfb644_n1, hfb644_n2, hfb644_ja1, hfb644_ja2, hfb644_n12
        Integer(ipr) :: hfb644_points(24), hfb645_points(16), hfb644_point_count, hfb645_point_count
@@ -18913,6 +22662,8 @@ Contains
        Integer(C_Int) :: hfb644_rk_n_offset0, hfb644_rk_p_offset0
        Real(pr), Allocatable :: hfb644_vn(:), hfb644_vp(:), hfb644_vsn(:), hfb644_vsp(:)
        Real(pr), Allocatable :: hfb644_vhbn(:), hfb644_vhbp(:), hfb644_dvn(:), hfb644_dvp(:)
+       Real(pr), Allocatable :: hfb1030_brout_candidate(:)
+       Character(Len=96) :: hfb1030_failure_reason
        Real(pr) :: hfb644_device_brout(1), hfb644_device_rk_n(1), hfb644_device_rk_p(1)
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
@@ -18924,22 +22675,498 @@ Contains
        c_rk_stride = Int(Size(rk, 1), C_Int)
        c_ala2n = Real(ala2(1), C_Double)
        c_ala2p = Real(ala2(2), C_Double)
+       pack_geometry_generation_token = 0_i8
+       pack_geometry_attempt_generation_token = 0_i8
+       pack_launch_status = 0_C_Int
+       pack_commit_status = 0_C_Int
+       pack_geometry_tuple_host_valid = Size(QHLA_opt, 1) > 0 .And. Size(QHLA_opt, 2) == nghl .And. &
+            Size(y_opt) == nghl .And. Size(FI2D_opt, 1) == Size(QHLA_opt, 1) .And. &
+            Size(FI2D_opt, 2) == Size(QHLA_opt, 2) .And. &
+            Size(FI1Z_opt, 1) == Size(QHLA_opt, 1) .And. Size(FI1Z_opt, 2) == Size(QHLA_opt, 2) .And. &
+            Size(FI1R_opt, 1) == Size(QHLA_opt, 1) .And. Size(FI1R_opt, 2) == Size(QHLA_opt, 2)
+       ! A CPU local-pack fallback also needs the current host field tuple.  A
+       ! resident field owner may intentionally have skipped that mirror, so a
+       ! valid host geometry tuple alone is insufficient to authorize fallback.
+       pack_geometry_host_valid = pack_geometry_tuple_host_valid .And. &
+            (WoodsSaxon .Or. (.Not. gogny_large_gpu_field_runtime_is_active()))
        hfb643_d1s_tail_cpu_order_pack_active = .False.
        hfb704_d1s_tail_compensated_pack_active = .False.
-       hfb106_force_family_geometry_seed_active = &
-            (hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
-             hfb106_d1n_device_field_requested) .And. (iLST == 0)
        pack_trace_target_idx = 1_C_Int
        If(block_broyden_pair_point_trace_requested) &
             pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
-	       allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
+
+       ! HFB1030 is the first pure-Skyrme consumer of the resident local-pack
+       ! machinery.  It deliberately owns only the expensive run-000015 pack:
+       ! the CPU field producer and the downstream CPU Broyden/HFBdiag frontier
+       ! remain authoritative.  WEL/restart and the initial Woods-Saxon call are
+       ! declared hybrid phases, not failed GPU-owner attempts.
+       hfb1030_requested = hfb1030_skyrme_pack_gpu_is_enabled() .And. &
+            gpu_runtime_policy_allows_gpu() .And. &
+            (.Not. hfb1030_skyrme_pack_runtime_disabled)
+       hfb1030_companion_eligible = &
+            hfb1027_pairing_regularization_densit_gpu_is_enabled()
+       ! gamdel always packs the live configuration-space basis.  THO and
+       ! projection workflows are already excluded by projection_like_runtime,
+       ! so the expect()-local `basis` selector is neither visible nor needed
+       ! at this boundary.
+       hfb1030_run15_base_envelope = (n00 == 20) .And. &
+            (npr_INI(1) == 70) .And. (npr_INI(2) == 50) .And. &
+            (Trim(skyrme) == 'SLY4') .And. (.Not. finite_range) .And. &
+            (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+            pairing_regularization .And. (use_TMR_pairing == 0) .And. &
+            (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+            (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+            (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+            (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+            (.Not. localization_functions) .And. (kindhfb == 1) .And. &
+            (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
+            (nstate == 1771) .And. (ngh == 40) .And. (ngl == 40) .And. &
+            (nleg == 80)
+       hfb1030_scientific_envelope = hfb1030_run15_base_envelope .And. &
+            (.Not. wel_file_read_attempted)
+       hfb1030_owner_active = hfb1030_requested .And. hfb1030_companion_eligible .And. &
+            hfb1030_scientific_envelope .And. (.Not. WoodsSaxon)
+
+       If(hfb1030_requested .And. hfb1030_run15_base_envelope .And. &
+            wel_file_read_attempted) Then
+          Call gpu_runtime_policy_report_hybrid_control('field_pack', iiter, 'both', &
+               0_i8, 'cpu_field_pack', 0_i8, 'hfb1030_wel_restart_declared_hybrid')
+       Else If(hfb1030_requested .And. hfb1030_scientific_envelope .And. &
+            WoodsSaxon) Then
+          Call gpu_runtime_policy_report_hybrid_control('field_pack', iiter, 'both', &
+               0_i8, 'cpu_field_pack', 0_i8, 'hfb1030_initial_woods_saxon_declared_hybrid')
+       End If
+
+       ! Prove the complete CPU fallback tuple before either selecting the
+       ! device owner or rejecting a missing HFB1027 companion.  No AUTO-mode
+       ! owner transition is legal without this exact host proof.
+       hfb1030_host_tuple_valid = .False.
+       If(hfb1030_requested .And. hfb1030_scientific_envelope .And. &
+            (.Not. WoodsSaxon)) Then
+          hfb1030_host_tuple_valid = pack_geometry_tuple_host_valid .And. &
+               (Trim(gogny_last_field_source_label) == 'host_field_cpu_loop') .And. &
+               (nb > 0) .And. (nbx == nb) .And. (nhhdim > 0) .And. &
+               (nhhdim4 > 0) .And. (nhhdim <= Huge(0_ipr) / 4_ipr)
+          If(hfb1030_host_tuple_valid) Then
+             hfb1030_host_tuple_valid = All(IEEE_Is_Finite(y_opt)) .And. &
+                  All(IEEE_Is_Finite(QHLA_opt)) .And. &
+                  All(IEEE_Is_Finite(FI1R_opt)) .And. &
+                  All(IEEE_Is_Finite(FI1Z_opt)) .And. &
+                  All(IEEE_Is_Finite(FI2D_opt))
+          End If
+          If(hfb1030_host_tuple_valid) &
+               hfb1030_host_tuple_valid = nhhdim4 == 4_ipr * nhhdim
+          If(hfb1030_host_tuple_valid) Then
+             hfb1030_host_tuple_valid = Size(brout) >= nhhdim4 .And. &
+                  Size(id) >= nb .And. Size(ia) >= nb .And. &
+                  Size(allibro) >= nb
+          End If
+          If(hfb1030_host_tuple_valid) Then
+             hfb1030_host_tuple_valid = All(id(1:nb) > 0) .And. &
+                  All(ia(1:nb) >= 0) .And. &
+                  (Maxval(ia(1:nb) + id(1:nb)) <= Size(ns)) .And. &
+                  (Maxval(ia(1:nb) + id(1:nb)) <= Size(QHLA_opt, 1)) .And. &
+                  (allibro(1) == 0)
+          End If
+          If(hfb1030_host_tuple_valid) Then
+             Do ib = 2, nb
+                If(Int(allibro(ib), i8) /= Int(allibro(ib - 1), i8) + &
+                     Int(id(ib - 1), i8) * (Int(id(ib - 1), i8) + 1_i8) / 2_i8) Then
+                   hfb1030_host_tuple_valid = .False.
+                   Exit
+                End If
+             End Do
+          End If
+          If(hfb1030_host_tuple_valid) Then
+             hfb1030_host_tuple_valid = Int(allibro(nb), i8) + &
+                  Int(id(nb), i8) * (Int(id(nb), i8) + 1_i8) / 2_i8 == &
+                  Int(nhhdim, i8)
+          End If
+          If(hfb1030_host_tuple_valid) Then
+             hfb1030_host_tuple_valid = .Not. Any((/ Size(vn), Size(vp), &
+                  Size(dvn), Size(dvp), Size(vrn), Size(vrp), Size(vzn), Size(vzp), &
+                  Size(vdn), Size(vdp), Size(vsn), Size(vsp), Size(vhbn), Size(vhbp), &
+                  Size(vSZFIn), Size(vSFIZn), Size(vSRFIn), Size(vSFIRn), &
+                  Size(vSZFIp), Size(vSFIZp), Size(vSRFIp), Size(vSFIRp) /) /= nghl)
+          End If
+          If(hfb1030_host_tuple_valid) Then
+             hfb1030_host_tuple_valid = All(IEEE_Is_Finite(vn)) .And. &
+                  All(IEEE_Is_Finite(vp)) .And. All(IEEE_Is_Finite(dvn)) .And. &
+                  All(IEEE_Is_Finite(dvp)) .And. All(IEEE_Is_Finite(vrn)) .And. &
+                  All(IEEE_Is_Finite(vrp)) .And. All(IEEE_Is_Finite(vzn)) .And. &
+                  All(IEEE_Is_Finite(vzp)) .And. All(IEEE_Is_Finite(vdn)) .And. &
+                  All(IEEE_Is_Finite(vdp)) .And. All(IEEE_Is_Finite(vsn)) .And. &
+                  All(IEEE_Is_Finite(vsp)) .And. All(IEEE_Is_Finite(vhbn)) .And. &
+                  All(IEEE_Is_Finite(vhbp)) .And. All(IEEE_Is_Finite(vSZFIn)) .And. &
+                  All(IEEE_Is_Finite(vSFIZn)) .And. All(IEEE_Is_Finite(vSRFIn)) .And. &
+                  All(IEEE_Is_Finite(vSFIRn)) .And. All(IEEE_Is_Finite(vSZFIp)) .And. &
+                  All(IEEE_Is_Finite(vSFIZp)) .And. All(IEEE_Is_Finite(vSRFIp)) .And. &
+                  All(IEEE_Is_Finite(vSFIRp))
+          End If
+       End If
+
+       If(hfb1030_requested .And. hfb1030_scientific_envelope .And. &
+            (.Not. WoodsSaxon) .And. (.Not. hfb1030_companion_eligible)) Then
+          Call gpu_runtime_policy_report_stage_fallback('field_pack', iiter, 'both', &
+               0_i8, Merge('cpu_field_pack', 'no_valid_owner', hfb1030_host_tuple_valid), &
+               0_i8, hfb1030_host_tuple_valid, &
+               'hfb1030_hfb1027_companion_unavailable', hfb1030_fallback_must_stop, &
+               phase_name='skyrme_host_field_device_pack')
+          If(hfb1030_fallback_must_stop) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                ierror_info(ierror_flag) = 'STOP: HFB1030 requires HFB1027 density companion'
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
+          Call gpu_state_mark_local_field_dirty()
+          Call gpu_state_mark_brout_dirty()
+          brout_device_owner = .False.
+          fields_synced_for_pack = .False.
+          used_cpu_pack_fallback = .True.
+          Goto 7779
+       End If
+
+       If(hfb1030_owner_active) Then
+          hfb1030_density_generation = 0_i8
+          hfb1030_qp_generation = 0_i8
+          hfb1030_qp_lineage = 0_i8
+          hfb1030_qp_stage = -1_ipr
+          hfb1030_field_generation = 0_i8
+          hfb1030_field_lineage = 0_i8
+          hfb1030_geometry_generation = 0_i8
+          hfb1030_geometry_attempt_generation = 0_i8
+          hfb1030_basis_generation = 0_i8
+          hfb1030_basis_attempt_generation = 0_i8
+          hfb1030_failure_generation = 0_i8
+          hfb1030_transfer_bytes = 0_i8
+          hfb1030_failure_reason = ''
+          hfb1030_field_publication_inflight = .False.
+          hfb1030_density_acquired = .False.
+          hfb1030_density_reacquired = .False.
+          hfb1030_field_begin_success = .False.
+          hfb1030_field_sync_success = .False.
+          hfb1030_field_commit_success = .False.
+          hfb1030_geometry_success = .False.
+          hfb1030_basis_success = .False.
+          hfb1030_brout_storage_success = .False.
+          hfb1030_local_field_current = .False.
+          hfb1030_geometry_current = .False.
+          hfb1030_basis_current = .False.
+          hfb1030_candidate_finite = .False.
+          hfb1030_pack_status = 0_C_Int
+          hfb1030_sync_status = 0_C_Int
+          hfb1030_d2h_status = 0_C_Int
+          If(.Not. hfb1030_host_tuple_valid) Then
+             hfb1030_failure_reason = 'hfb1030_complete_host_pack_tuple_invalid'
+             Goto 7750
+          End If
+
+          Call gpu_state_acquire_density_publication(iiter, nghl, &
+               hfb1030_density_generation, hfb1030_qp_generation, &
+               hfb1030_qp_lineage, hfb1030_qp_stage, hfb1030_density_acquired)
+          If(.Not. hfb1030_density_acquired) Then
+             hfb1030_failure_reason = 'hfb1030_qp_bound_density_acquire_failed'
+             Goto 7750
+          End If
+          hfb1030_failure_generation = hfb1030_density_generation
+
+          Call gpu_state_begin_local_field_publication(iiter, &
+               hfb1030_density_generation, iiter, c_nghl, &
+               hfb1030_field_generation, hfb1030_field_lineage, &
+               hfb1030_field_begin_success)
+          hfb1030_field_publication_inflight = hfb1030_field_begin_success
+          If(.Not. hfb1030_field_begin_success) Then
+             hfb1030_failure_reason = 'hfb1030_local_field_begin_failed'
+             Goto 7750
+          End If
+          hfb1030_failure_generation = hfb1030_field_generation
+
+          Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+               vdn, vdp, vsn, vsp, vhbn, vhbp, &
+               vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp, &
+               success=hfb1030_field_sync_success)
+          If(.Not. hfb1030_field_sync_success) Then
+             hfb1030_failure_reason = 'hfb1030_checked_field_h2d_failed'
+             Goto 7750
+          End If
+
+          Call gpu_state_commit_local_field_publication(hfb1030_field_generation, &
+               hfb1030_field_lineage, iiter, hfb1030_density_generation, iiter, &
+               c_nghl, hfb1030_field_commit_success)
+          If(.Not. hfb1030_field_commit_success) Then
+             hfb1030_failure_reason = 'hfb1030_local_field_commit_failed'
+             Goto 7750
+          End If
+          hfb1030_field_publication_inflight = .False.
+          hfb1030_local_field_current = &
+               gpu_state_local_field_publication_is_current(iiter, &
+               hfb1030_density_generation, iiter, c_nghl) .And. &
+               (gpu_state_local_field_generation() == hfb1030_field_generation) .And. &
+               (gpu_state_local_field_lineage() == hfb1030_field_lineage)
+          If(.Not. hfb1030_local_field_current) Then
+             hfb1030_failure_reason = 'hfb1030_local_field_acquire_failed'
+             Goto 7750
+          End If
+
+          Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, &
+               FI1R_opt, y_opt, hfb1030_geometry_success, &
+               hfb1030_geometry_generation, hfb1030_geometry_attempt_generation)
+          If(hfb1030_geometry_attempt_generation > 0_i8) &
+               hfb1030_failure_generation = hfb1030_geometry_attempt_generation
+          If(.Not. hfb1030_geometry_success) Then
+             hfb1030_failure_reason = 'hfb1030_pack_geometry_transaction_failed'
+             Goto 7750
+          End If
+          hfb1030_failure_generation = hfb1030_geometry_generation
+          hfb1030_geometry_current = gpu_state_pack_geometry_generation_matches( &
+               hfb1030_geometry_generation, c_qhla_stride, &
+               Int(Size(QHLA_opt, 2), C_Int), c_nghl)
+          If(.Not. hfb1030_geometry_current) Then
+             hfb1030_failure_reason = 'hfb1030_pack_geometry_acquire_failed'
+             Goto 7750
+          End If
+
+          Call gpu_state_ensure_pack_basis_metadata(id, ia, ns, allibro, nb, nbx, &
+               nhhdim, hfb1030_geometry_generation, hfb1030_basis_success, &
+               hfb1030_basis_generation, hfb1030_basis_attempt_generation)
+          If(hfb1030_basis_attempt_generation > 0_i8) &
+               hfb1030_failure_generation = hfb1030_basis_attempt_generation
+          If(.Not. hfb1030_basis_success) Then
+             hfb1030_failure_reason = 'hfb1030_pack_basis_transaction_failed'
+             Goto 7750
+          End If
+          hfb1030_failure_generation = hfb1030_basis_generation
+          hfb1030_basis_current = gpu_state_pack_basis_generation_matches( &
+               hfb1030_basis_generation, hfb1030_geometry_generation, &
+               nb, nbx, nhhdim) .And. C_Associated(d_pack_id_persist) .And. &
+               C_Associated(d_pack_ia_persist) .And. C_Associated(d_pack_ns_persist) .And. &
+               C_Associated(d_pack_allibro_persist)
+          If(.Not. hfb1030_basis_current) Then
+             hfb1030_failure_reason = 'hfb1030_pack_basis_acquire_failed'
+             Goto 7750
+          End If
+
+          Allocate(hfb1030_brout_candidate(nhhdim4), Stat=hfb1030_alloc_stat)
+          If(hfb1030_alloc_stat /= 0) Then
+             hfb1030_failure_reason = 'hfb1030_host_candidate_allocation_failed'
+             Goto 7750
+          End If
+          Call gpu_brout_ensure_storage_capacity(Size(brout, Kind=i8), &
+               hfb1030_brout_storage_success)
+          If(.Not. hfb1030_brout_storage_success) Then
+             hfb1030_failure_reason = 'hfb1030_device_brout_storage_failed'
+             Goto 7750
+          End If
+
+          hfb1030_pack_status = gpu_launch_pack_skyrme_checked( &
+               c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+               d_pack_id_persist, d_pack_ia_persist, d_pack_ns_persist, &
+               d_pack_allibro_persist, d_y_opt_persist, &
+               c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+               d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+               d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+               d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+               d_vhbn_persist, d_vhbp_persist, &
+               d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+               d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+               Main_State%d_rk, Main_State%d_brout)
+          If(hfb1030_pack_status /= 1_C_Int) Then
+             hfb1030_failure_reason = 'hfb1030_checked_pack_launch_failed'
+             Goto 7750
+          End If
+          hfb1030_sync_status = gpu_transaction_fault_launch_async_if_requested( &
+               C_CHAR_'field_pack.async_sync'//C_NULL_CHAR)
+          If(hfb1030_sync_status == 1_C_Int) &
+               hfb1030_sync_status = gpu_default_stream_synchronize_checked()
+          If(hfb1030_sync_status /= 1_C_Int) Then
+             hfb1030_failure_reason = 'hfb1030_pack_async_completion_failed'
+             Goto 7750
+          End If
+
+          hfb1030_transfer_bytes = Int(nhhdim4, i8) * 8_i8
+          Call gpu_transfer_audit_begin(audit_t0)
+          If(gpu_transaction_fault_should_fail( &
+               C_CHAR_'field_pack.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+             hfb1030_d2h_status = 0_C_Int
+          Else
+             hfb1030_d2h_status = gpu_get_matrix_d2h_checked( &
+                  Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, &
+                  hfb1030_brout_candidate)
+          End If
+          If(hfb1030_d2h_status == 1_C_Int) Then
+             Call gpu_transfer_audit_end( &
+                  'hfb1030.skyrme_host_field_device_pack.brout', 'D2H', &
+                  hfb1030_transfer_bytes, audit_t0, success=.True.)
+          Else
+             Call gpu_transfer_audit_end( &
+                  'hfb1030.skyrme_host_field_device_pack.brout', 'D2H', &
+                  hfb1030_transfer_bytes, audit_t0, success=.False., &
+                  failure_reason='hfb1030_checked_brout_d2h_failed')
+             hfb1030_failure_reason = 'hfb1030_checked_brout_d2h_failed'
+             Goto 7750
+          End If
+
+          Call gpu_state_acquire_density_publication(iiter, nghl, &
+               hfb1030_density_generation_check, hfb1030_qp_generation_check, &
+               hfb1030_qp_lineage_check, hfb1030_qp_stage_check, &
+               hfb1030_density_reacquired)
+          hfb1030_density_reacquired = hfb1030_density_reacquired .And. &
+               (hfb1030_density_generation_check == hfb1030_density_generation) .And. &
+               (hfb1030_qp_generation_check == hfb1030_qp_generation) .And. &
+               (hfb1030_qp_lineage_check == hfb1030_qp_lineage) .And. &
+               (hfb1030_qp_stage_check == hfb1030_qp_stage)
+          If(.Not. hfb1030_density_reacquired) Then
+             hfb1030_failure_reason = 'hfb1030_density_qp_tuple_changed_after_pack'
+             Goto 7750
+          End If
+          hfb1030_local_field_current = &
+               gpu_state_local_field_publication_is_current(iiter, &
+               hfb1030_density_generation, iiter, c_nghl) .And. &
+               (gpu_state_local_field_generation() == hfb1030_field_generation) .And. &
+               (gpu_state_local_field_lineage() == hfb1030_field_lineage)
+          If(.Not. hfb1030_local_field_current) Then
+             hfb1030_failure_reason = 'hfb1030_local_field_token_changed_after_pack'
+             Goto 7750
+          End If
+          hfb1030_geometry_current = gpu_state_pack_geometry_generation_matches( &
+               hfb1030_geometry_generation, c_qhla_stride, &
+               Int(Size(QHLA_opt, 2), C_Int), c_nghl)
+          If(.Not. hfb1030_geometry_current) Then
+             hfb1030_failure_reason = 'hfb1030_geometry_token_changed_after_pack'
+             Goto 7750
+          End If
+          hfb1030_basis_current = gpu_state_pack_basis_generation_matches( &
+               hfb1030_basis_generation, hfb1030_geometry_generation, &
+               nb, nbx, nhhdim)
+          If(.Not. hfb1030_basis_current) Then
+             hfb1030_failure_reason = 'hfb1030_basis_token_changed_after_pack'
+             Goto 7750
+          End If
+          hfb1030_candidate_finite = All(IEEE_Is_Finite(hfb1030_brout_candidate))
+          If(.Not. hfb1030_candidate_finite) Then
+             hfb1030_failure_reason = 'hfb1030_nonfinite_brout_candidate'
+             Goto 7750
+          End If
+
+          ! Host publication is the final operation.  d_brout remains
+          ! unpublished scratch because the downstream frontier is CPU-owned.
+          brout(1:nhhdim4) = hfb1030_brout_candidate
+          Deallocate(hfb1030_brout_candidate)
+          fields_synced_for_pack = .True.
+          hfb1030_downstream_host_frontier = .True.
+          brout_device_owner = .False.
+          Call gpu_runtime_audit_stage_event('field_pack', iiter, 'both', &
+               hfb1030_field_generation, 'device', hfb1030_transfer_bytes, &
+               'committed', .False., 'hfb1030_checked_host_field_device_pack', &
+               phase_name='skyrme_host_field_device_pack', &
+               lineage=hfb1030_field_lineage)
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,3(a,i0,1x),a)') &
+                  '[HFB1030_SKYRME_PACK_GPU]', 'iter=', iiter, &
+                  'density_generation=', hfb1030_density_generation, &
+                  'field_generation=', hfb1030_field_generation, &
+                  'basis_generation=', hfb1030_basis_generation, &
+                  'source=host_field_device_pack_cpu_frontier'
+             Flush(iw)
+          End Do
+          Goto 7778
+
+7750      Continue
+          If(hfb1030_field_publication_inflight) Then
+             Call gpu_state_abort_local_field_publication(hfb1030_field_generation, &
+                  hfb1030_field_lineage)
+             hfb1030_field_publication_inflight = .False.
+          End If
+          Call gpu_state_mark_local_field_dirty()
+          Call gpu_state_mark_brout_dirty()
+          brout_device_owner = .False.
+          fields_synced_for_pack = .False.
+          hfb1030_skyrme_pack_runtime_disabled = .True.
+          If(Allocated(hfb1030_brout_candidate)) Deallocate(hfb1030_brout_candidate)
+          Call gpu_runtime_policy_report_stage_fallback('field_pack', iiter, 'both', &
+               hfb1030_failure_generation, &
+               Merge('cpu_field_pack', 'no_valid_owner', hfb1030_host_tuple_valid), &
+               0_i8, hfb1030_host_tuple_valid, Trim(hfb1030_failure_reason), &
+               hfb1030_fallback_must_stop, &
+               phase_name='skyrme_host_field_device_pack', &
+               lineage=hfb1030_field_lineage)
+          If(hfb1030_fallback_must_stop) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                ierror_info(ierror_flag) = 'STOP: HFB1030 field pack failed: '// &
+                     Trim(hfb1030_failure_reason)
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
+          used_cpu_pack_fallback = .True.
+          Goto 7779
+       End If
+
+       ! Source-promoted D1S field-pack envelope.  Runtime policy and owner
+       ! switches are deliberately excluded so required mode can diagnose an
+       ! explicit opt-out instead of silently entering the host pack loop.
+       promoted_field_pack_envelope = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+            (((n00 > 12) .And. (.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
+            ((n00 <= 12) .And. (((.Not. coulomb_gaussian) .And. &
+            (icou == 0 .Or. icou == 2)) .Or. (coulomb_gaussian .And. &
+            (icou == -4 .Or. icou == -5))))) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+            (numberCons == 0) .And. (.Not. neck_constraints) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+            (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+            (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (debug_solver < 2)
+       initial_small_d1s_ws_cpu_pack_hybrid = (iiter == 0) .And. WoodsSaxon .And. &
+            promoted_field_pack_envelope .And. (n00 <= 12) .And. &
+            (((.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
+            (coulomb_gaussian .And. (icou == -4))) .And. &
+            (.Not. force_cpu_densit_is_enabled()) .And. pack_geometry_host_valid
+	       allow_gpu_skyrme_pack = gpu_runtime_policy_allows_gpu() .And. finite_range .And. &
+		            gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
 	            ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
 	            ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_residual_broyden_requested) .And. &
 	            (numberCons == 0) .And. ((.Not. Any(nkblo_INI /= 0)) .Or. block_residual_broyden_requested) .And. &
 	            (.Not. projection_like_runtime)
-	       allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .Or. constrained_local_field_device_pack_active
+	       allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .Or. &
+	            (gpu_runtime_policy_allows_gpu() .And. constrained_local_field_device_pack_active)
+	       allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .And. (.Not. pack_geometry_start_seed_failed)
+	       allow_gpu_skyrme_pack = allow_gpu_skyrme_pack .And. &
+	            (.Not. hfb1031_force_cpu_diagnostic)
 
 	       If (((n00 > 12) .Or. finite_range) .And. (.Not. allow_gpu_skyrme_pack)) Then
+	          If(gpu_runtime_policy_allows_gpu() .And. promoted_field_pack_envelope .And. &
+	               (.Not. initial_small_d1s_ws_cpu_pack_hybrid)) Then
+	             If(.Not. gogny_gpu_requested) Then
+	                field_pack_fallback_reason = 'gogny_gpu_owner_optout'
+	             Else If(.Not. brpack_gpu_large_enabled) Then
+	                field_pack_fallback_reason = 'brpack_gpu_large_optout'
+	             Else If(pack_geometry_start_seed_failed) Then
+	                field_pack_fallback_reason = 'pack_geometry_seed_failed'
+	             Else
+	                field_pack_fallback_reason = 'field_pack_prerequisite_unavailable'
+	             End If
+	             Call gpu_runtime_policy_report_stage_fallback('field_pack', iiter, 'both', &
+	                  0_i8, Merge('cpu_field_pack', 'no_valid_owner', pack_geometry_host_valid), &
+	                  0_i8, pack_geometry_host_valid, Trim(field_pack_fallback_reason), &
+	                  field_pack_optout_must_stop, phase_name='owner_selection')
+	             If(field_pack_optout_must_stop) Then
+	                If(ierror_flag < Size(ierror_info)) Then
+	                   ierror_flag = ierror_flag + 1
+	                   Write(ierror_info(ierror_flag), &
+	                        '("STOP: promoted GPU field pack demoted at iteration ",i0)') iiter
+	                Else
+	                   ierror_flag = Max(ierror_flag, 1_ipr)
+	                End If
+	                Return
+	             End If
+	          End If
 	          used_cpu_pack_fallback = .True.
 	          goto 7779
 	       End If
@@ -18953,65 +23180,91 @@ Contains
        End If
        
        If((.Not. C_Associated(d_vn_persist)) .And. block_residual_broyden_requested) Then
-          Call gpu_state_ensure_capacity(nghl)
-       End If
-
-       If(finite_range .And. allow_gpu_skyrme_pack) Then
-          If(hfb106_force_family_geometry_seed_active .And. &
-             ((.Not. C_Associated(d_QHLA_persist)) .Or. (.Not. C_Associated(d_FI2D_persist)) .Or. &
-              (.Not. C_Associated(d_FI1Z_persist)) .Or. (.Not. C_Associated(d_FI1R_persist)) .Or. &
-              (.Not. C_Associated(d_y_opt_persist)))) Then
-             Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
-                  bz, bp, xh, wh, xl, wl, nz, nr, nl)
-          End If
-          Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt)
-       End If
-
-       If(block_residual_broyden_requested) Then
-          If(.Not. C_Associated(d_QHLA_persist)) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_allocate_matrices(Int(Size(QHLA_opt, 1), C_Int), Int(Size(QHLA_opt, 2), C_Int), d_QHLA_persist)
-             Call gpu_copy_matrix_h2d(Int(Size(QHLA_opt, 1), C_Int), Int(Size(QHLA_opt, 2), C_Int), QHLA_opt, d_QHLA_persist)
-             Call gpu_transfer_audit_end('hfb101.pack_geometry.qhla', 'H2D', Int(Size(QHLA_opt), i8) * 8_i8, audit_t0)
-          End If
-          If(.Not. C_Associated(d_FI2D_persist)) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_allocate_matrices(Int(Size(FI2D_opt, 1), C_Int), Int(Size(FI2D_opt, 2), C_Int), d_FI2D_persist)
-             Call gpu_copy_matrix_h2d(Int(Size(FI2D_opt, 1), C_Int), Int(Size(FI2D_opt, 2), C_Int), FI2D_opt, d_FI2D_persist)
-             Call gpu_transfer_audit_end('hfb101.pack_geometry.fi2d', 'H2D', Int(Size(FI2D_opt), i8) * 8_i8, audit_t0)
-          End If
-          If(.Not. C_Associated(d_FI1Z_persist)) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_allocate_matrices(Int(Size(FI1Z_opt, 1), C_Int), Int(Size(FI1Z_opt, 2), C_Int), d_FI1Z_persist)
-             Call gpu_copy_matrix_h2d(Int(Size(FI1Z_opt, 1), C_Int), Int(Size(FI1Z_opt, 2), C_Int), FI1Z_opt, d_FI1Z_persist)
-             Call gpu_transfer_audit_end('hfb101.pack_geometry.fi1z', 'H2D', Int(Size(FI1Z_opt), i8) * 8_i8, audit_t0)
-          End If
-          If(.Not. C_Associated(d_FI1R_persist)) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_allocate_matrices(Int(Size(FI1R_opt, 1), C_Int), Int(Size(FI1R_opt, 2), C_Int), d_FI1R_persist)
-             Call gpu_copy_matrix_h2d(Int(Size(FI1R_opt, 1), C_Int), Int(Size(FI1R_opt, 2), C_Int), FI1R_opt, d_FI1R_persist)
-             Call gpu_transfer_audit_end('hfb101.pack_geometry.fi1r', 'H2D', Int(Size(FI1R_opt), i8) * 8_i8, audit_t0)
-          End If
-          If(.Not. C_Associated(d_y_opt_persist)) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_allocate_matrices(c_nghl, 1_C_Int, d_y_opt_persist)
-             Call gpu_copy_matrix_h2d(c_nghl, 1_C_Int, y_opt, d_y_opt_persist)
-             Call gpu_transfer_audit_end('hfb101.pack_geometry.y', 'H2D', Int(Size(y_opt), i8) * 8_i8, audit_t0)
-          End If
-          If((.Not. C_Associated(d_QHLA_persist)) .Or. (.Not. C_Associated(d_FI2D_persist)) .Or. &
-               (.Not. C_Associated(d_FI1Z_persist)) .Or. (.Not. C_Associated(d_FI1R_persist)) .Or. &
-               (.Not. C_Associated(d_y_opt_persist))) Then
-             Do iw=lout,lfile
-                Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
-                     'fatal=blocking_wel_pack_geometry_device_buffers_missing'
-                Flush(iw)
-             End Do
-             Error Stop 'HFB-101 blocking WEL pack geometry buffers are not device-resident'
+          Call gpu_state_ensure_capacity(nghl, success=pack_capacity_success)
+          If(.Not. pack_capacity_success) Then
+             ! This blocking residual path is explicitly device-owned.  No
+             ! complete/current host-field publication is proven here, so an
+             ! allocation failure cannot be converted into a CPU pack without
+             ! risking a mixed-generation residual.
+             gogny_fields_device_authoritative = .False.
+             Call gpu_runtime_policy_report_stage_fallback('field_pack_state', iiter, &
+                  'both', 0_i8, 'no_valid_owner', 0_i8, .False., &
+                  'field_pack_capacity_allocation_failed', pack_capacity_must_stop)
+             If(pack_capacity_must_stop) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag), &
+                        '("STOP: GPU field/pack state allocation failed at iteration ",i0)') iiter
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                Return
+             End If
           End If
        End If
 
+       Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt, &
+            pack_geometry_success, pack_geometry_generation_token, &
+            attempt_generation=pack_geometry_attempt_generation_token)
+       pack_geometry_success = pack_geometry_success .And. &
+            gpu_state_pack_geometry_generation_matches(pack_geometry_generation_token, &
+            c_qhla_stride, Int(Size(QHLA_opt, 2), C_Int), c_nghl)
+       If(.Not. pack_geometry_success) Then
+          gogny_fields_device_authoritative = .False.
+          Call gpu_runtime_policy_report_stage_fallback('pack_geometry', iiter, 'both', &
+               Merge(pack_geometry_attempt_generation_token, pack_geometry_generation_token, &
+               pack_geometry_attempt_generation_token > 0_i8), &
+               Merge('cpu_pack_geometry', 'no_valid_owner   ', pack_geometry_host_valid), &
+               0_i8, pack_geometry_host_valid, 'pack_geometry_transaction_failed', &
+               pack_geometry_fallback_must_stop)
+          If(pack_geometry_fallback_must_stop) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag), &
+                     '("STOP: GPU pack-geometry transaction failed at iteration ",i0)') iiter
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
+          used_cpu_pack_fallback = .True.
+          goto 7779
+       End If
+
+       ! The first validated small-basis D1S pass (no Coulomb or the icou=-4
+       ! Coulomb-Gaussian workflow) intentionally packs the trajectory-sensitive
+       ! Woods-Saxon host seed before a resident field allocation exists.  This
+       ! is a declared, tiny hybrid-control step, not a failed heavyweight GPU
+       ! owner.  Keep the envelope exact so required mode remains fail-closed
+       ! for every later or unsupported missing field.
        ! Ensure persistent arrays are alive (Fallback to CPU on Iter 0 before Densit runs)
        If (.Not. C_Associated(d_vn_persist)) Then
+          If(initial_small_d1s_ws_cpu_pack_hybrid) Then
+             Call gpu_runtime_policy_report_hybrid_control('field_pack_state', iiter, 'both', &
+                  pack_geometry_generation_token, 'cpu_field_pack', 0_i8, &
+                  'initial_woods_saxon_cpu_pack')
+             used_cpu_pack_fallback = .True.
+             goto 7779
+          End If
+          ! Geometry is already a published transaction at this point.  A
+          ! missing field tuple must not silently demote a selected GPU pack,
+          ! especially when the resident field path skipped its host mirror.
+          gogny_fields_device_authoritative = .False.
+          Call gpu_runtime_policy_report_stage_fallback('field_pack_state', iiter, 'both', &
+               pack_geometry_generation_token, &
+               Merge('cpu_field_pack', 'no_valid_owner', pack_geometry_host_valid), &
+               0_i8, pack_geometry_host_valid, 'field_pack_storage_missing', &
+               field_fallback_must_stop)
+          If(field_fallback_must_stop) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag), &
+                     '("STOP: GPU field/pack storage missing at iteration ",i0)') iiter
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
@@ -19048,8 +23301,22 @@ Contains
              field_scalars(27) = Real(Cnrho(1), C_Double)
              field_scalars(28) = Real(Cjdr(0), C_Double)
              field_scalars(29) = Real(Cjdr(1), C_Double)
-             Call gpu_state_sync_field_scalars(field_scalars, .False.)
-             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist, &
+             Call gpu_state_sync_field_scalars(field_scalars, .False., success=field_scalars_sync_success)
+             If(.Not. field_scalars_sync_success) Then
+                gogny_fields_device_authoritative = .False.
+                Call gpu_runtime_policy_report_stage_fallback('field_pack_state', iiter, 'both', &
+                     gpu_state_density_generation(), 'no_valid_owner', 0_i8, .False., &
+                     'blocking_field_scalar_publication_failed', field_fallback_must_stop)
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag), &
+                        '("STOP: blocking GPU field scalar publication failed at iteration ",i0)') iiter
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                Return
+             End If
+             field_launch_status = gpu_launch_field_skyrme_checked(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -19064,6 +23331,27 @@ Contains
                   d_vhbn_persist, d_vhbp_persist, &
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+             field_commit_status = 0_C_Int
+             If(field_launch_status == 1_C_Int) Then
+                field_commit_status = gpu_transaction_fault_launch_async_if_requested( &
+                     C_CHAR_'field.async_sync'//C_NULL_CHAR)
+                If(field_commit_status == 1_C_Int) &
+                     field_commit_status = gpu_default_stream_synchronize_checked()
+             End If
+             If(field_launch_status /= 1_C_Int .Or. field_commit_status /= 1_C_Int) Then
+                gogny_fields_device_authoritative = .False.
+                Call gpu_runtime_policy_report_stage_fallback('field_pack_state', iiter, 'both', &
+                     gpu_state_density_generation(), 'no_valid_owner', 0_i8, .False., &
+                     'blocking_field_completion_failed', field_fallback_must_stop)
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag), &
+                        '("STOP: blocking GPU field completion failed at iteration ",i0)') iiter
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                Return
+             End If
              Call set_gogny_large_gpu_field_runtime_active(.True.)
              Do iw=lout,lfile
                 Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a)') '[HFB207_FIELD_BUFFER_OWNER]', &
@@ -19134,8 +23422,26 @@ Contains
              field_scalars(27) = Real(Cnrho(1), C_Double)
              field_scalars(28) = Real(Cjdr(0), C_Double)
              field_scalars(29) = Real(Cjdr(1), C_Double)
-             Call gpu_state_sync_field_scalars(field_scalars, .True.)
-             Call gpu_launch_field_skyrme_d1s_no_pair_compact(c_nghl, d_field_scalars_persist, &
+             Call gpu_state_sync_field_scalars(field_scalars, .True., success=field_scalars_sync_success)
+             If(.Not. field_scalars_sync_success) Then
+                Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+                     gpu_state_density_generation(), 'cpu_field_pack', 0_i8, .True., &
+                     'tail_field_scalar_publication_failed', field_fallback_must_stop)
+                If(field_fallback_must_stop) Then
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag), &
+                           '("STOP: tail GPU field scalar publication failed at iteration ",i0)') iiter
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
+                used_cpu_pack_fallback = .True.
+                goto 7779
+             End If
+             field_launch_status = gpu_launch_field_skyrme_d1s_no_pair_compact_checked( &
+                  c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -19150,6 +23456,30 @@ Contains
 	                  d_vhbn_persist, d_vhbp_persist, &
 	                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
 	                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+	             field_commit_status = 0_C_Int
+	             If(field_launch_status == 1_C_Int) Then
+	                field_commit_status = gpu_transaction_fault_launch_async_if_requested( &
+	                     C_CHAR_'field.async_sync'//C_NULL_CHAR)
+	                If(field_commit_status == 1_C_Int) &
+	                     field_commit_status = gpu_default_stream_synchronize_checked()
+	             End If
+	             If(field_launch_status /= 1_C_Int .Or. field_commit_status /= 1_C_Int) Then
+	                Call gpu_runtime_policy_report_stage_fallback('local_field', iiter, 'both', &
+	                     gpu_state_density_generation(), 'cpu_field_pack', 0_i8, .True., &
+	                     'tail_field_completion_failed', field_fallback_must_stop)
+	                If(field_fallback_must_stop) Then
+	                   If(ierror_flag < Size(ierror_info)) Then
+	                      ierror_flag = ierror_flag + 1
+	                      Write(ierror_info(ierror_flag), &
+	                           '("STOP: tail GPU field completion failed at iteration ",i0)') iiter
+	                   Else
+	                      ierror_flag = Max(ierror_flag, 1_ipr)
+	                   End If
+	                   Return
+	                End If
+	                used_cpu_pack_fallback = .True.
+	                goto 7779
+	             End If
 	             gogny_last_field_source_label = 'device_tail_prepack_field_refresh'
 	             If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
                 Block
@@ -19222,6 +23552,7 @@ Contains
 
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
             (.Not. block_residual_broyden_requested)) Then
+          field_arrays_sync_success = .False.
           compact_force_family_no_pair_field_sync_active = .False.
           force_family_compact_field_omitted_max = zero
           If(hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
@@ -19235,8 +23566,10 @@ Contains
           End If
 	          If(compact_force_family_no_pair_field_sync_active) Then
 	             Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, &
-	                  Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
-	             gogny_last_field_source_label = 'host_force_family_compact_field_h2d'
+	                  Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), &
+	                  success=field_arrays_sync_success)
+	             If(field_arrays_sync_success) &
+	                  gogny_last_field_source_label = 'host_force_family_compact_field_h2d'
 	          Else If(compact_d1s_no_pair_field_sync_active) Then
              hfb706_small_nocoul_tur0_relation_field_now = &
                   (hfb706_small_nocoul_tur0_relation_field_active(iiter) .Or. &
@@ -19282,9 +23615,28 @@ Contains
                 field_scalars(12) = Real(hb0p, C_Double)
                 field_scalars(14) = Real(sigma, C_Double)
 	                field_scalars(16) = Real(facECM, C_Double)
-	                Call gpu_state_sync_field_scalars(field_scalars, .True.)
-	                Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
-	                gogny_last_field_source_label = 'host_tur0_device_unpack'
+	                Call gpu_state_sync_field_scalars(field_scalars, .True., success=field_scalars_sync_success)
+	                If(.Not. field_scalars_sync_success) Then
+	                   Call gpu_runtime_policy_report_stage_fallback('field_pack_state', iiter, 'both', &
+	                        gpu_state_density_generation(), 'cpu_field_pack', 0_i8, .True., &
+	                        'tur0_unpack_scalar_publication_failed', field_fallback_must_stop)
+	                   If(field_fallback_must_stop) Then
+	                      If(ierror_flag < Size(ierror_info)) Then
+	                         ierror_flag = ierror_flag + 1
+	                         Write(ierror_info(ierror_flag), &
+	                              '("STOP: tUr0 field scalar publication failed at iteration ",i0)') iiter
+	                      Else
+	                         ierror_flag = Max(ierror_flag, 1_ipr)
+	                      End If
+	                      Return
+	                   End If
+	                   used_cpu_pack_fallback = .True.
+	                   goto 7779
+	                End If
+	                Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field( &
+	                     hfb659_field_tur0, Crdj(0), Crdj(1), success=field_arrays_sync_success)
+	                If(field_arrays_sync_success) &
+	                     gogny_last_field_source_label = 'host_tur0_device_unpack'
 	             Else If(hfb676_small_nocoul_rho_power_field_active) Then
                 field_scalars = 0.0_C_Double
                 field_scalars(1) = Real(Crho(0), C_Double)
@@ -19297,9 +23649,28 @@ Contains
                 field_scalars(12) = Real(hb0p, C_Double)
                 field_scalars(14) = Real(sigma, C_Double)
 	                field_scalars(16) = Real(facECM, C_Double)
-	                Call gpu_state_sync_field_scalars(field_scalars, .True.)
-	                Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
-	                gogny_last_field_source_label = 'host_rho_power_device_unpack'
+	                Call gpu_state_sync_field_scalars(field_scalars, .True., success=field_scalars_sync_success)
+	                If(.Not. field_scalars_sync_success) Then
+	                   Call gpu_runtime_policy_report_stage_fallback('field_pack_state', iiter, 'both', &
+	                        gpu_state_density_generation(), 'cpu_field_pack', 0_i8, .True., &
+	                        'rho_power_unpack_scalar_publication_failed', field_fallback_must_stop)
+	                   If(field_fallback_must_stop) Then
+	                      If(ierror_flag < Size(ierror_info)) Then
+	                         ierror_flag = ierror_flag + 1
+	                         Write(ierror_info(ierror_flag), &
+	                              '("STOP: rho-power field scalar publication failed at iteration ",i0)') iiter
+	                      Else
+	                         ierror_flag = Max(ierror_flag, 1_ipr)
+	                      End If
+	                      Return
+	                   End If
+	                   used_cpu_pack_fallback = .True.
+	                   goto 7779
+	                End If
+	                Call gpu_state_sync_d1s_compact_no_pair_rho_power_field( &
+	                     hfb676_field_rho0_sigma, Crdj(0), Crdj(1), success=field_arrays_sync_success)
+	                If(field_arrays_sync_success) &
+	                     gogny_last_field_source_label = 'host_rho_power_device_unpack'
                 If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
                    Block
                       Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
@@ -19325,8 +23696,10 @@ Contains
                 End If
 	             Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
 	                Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
-	                     vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
-	                gogny_last_field_source_label = 'host_tur01_compact_field_h2d'
+	                     vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True., &
+	                     success=field_arrays_sync_success)
+	                If(field_arrays_sync_success) &
+	                     gogny_last_field_source_label = 'host_tur01_compact_field_h2d'
                 If((.Not. hfb707_tur_relation_stats_reported) .And. &
                      hfb707_small_nocoul_tur_relation_stats_in_range(iiter)) Then
                    hfb707_tur_relation_stats = zero
@@ -19374,19 +23747,45 @@ Contains
                      hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .Or. &
                      hfb865_icoum4_exact_ro_only_spin_device_active(iiter))) .Or. &
 	                     (coulomb_gaussian .And. (icou == -5) .And. &
-	                     (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
-	                gogny_last_field_source_label = 'host_compact_no_pair_field_h2d'
+	                     (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))), &
+	                     success=field_arrays_sync_success)
+	                If(field_arrays_sync_success) &
+	                     gogny_last_field_source_label = 'host_compact_no_pair_field_h2d'
 	             End If
 	          Else If(compact_d1s_field_sync_active) Then
-	             Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
-	             gogny_last_field_source_label = 'host_compact_field_h2d'
+	             Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp, &
+	                  success=field_arrays_sync_success)
+	             If(field_arrays_sync_success) &
+	                  gogny_last_field_source_label = 'host_compact_field_h2d'
 	          Else
 	             Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
 	                  vdn, vdp, vsn, vsp, vhbn, vhbp, &
-	                  vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
-	             gogny_last_field_source_label = 'host_full_field_h2d'
+	                  vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp, &
+	                  success=field_arrays_sync_success)
+	             If(field_arrays_sync_success) &
+	                  gogny_last_field_source_label = 'host_full_field_h2d'
 	          End If
-          fields_synced_for_pack = .True.
+          If(.Not. field_arrays_sync_success) Then
+             gogny_fields_device_authoritative = .False.
+             Call gpu_runtime_policy_report_stage_fallback('field_pack_state', iiter, 'both', &
+                  gpu_state_density_generation(), &
+                  Merge('cpu_field_pack', 'no_valid_owner', pack_geometry_host_valid), &
+                  0_i8, pack_geometry_host_valid, 'host_field_upload_transaction_failed', &
+                  field_fallback_must_stop)
+             If(field_fallback_must_stop) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag), &
+                        '("STOP: GPU field upload transaction failed at iteration ",i0)') iiter
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                Return
+             End If
+             used_cpu_pack_fallback = .True.
+             Goto 7779
+          End If
+          fields_synced_for_pack = field_arrays_sync_success
        Else If(block_residual_broyden_requested) Then
           ! HFB-101 blocking/WEL keeps local fields device-authoritative; do not
           ! overwrite them with host mirrors before the device pack.
@@ -19624,8 +24023,39 @@ Contains
             hfb581_d1s_tail_mirror_none_active(iiter) .And. &
             hfb556_coulgauss_field_tail_cpu_active(iiter) .And. &
             gogny_large_gpu_field_runtime_is_active() .And. (.Not. block_residual_broyden_requested)
+
+       ! Begin one output-vector transaction before the first production
+       ! kernel can mutate d_brout.  It remains in flight across the Gogny
+       ! producer and constraint append, and is committed only at their common
+       ! final CUDA completion barrier below.
+       Call gpu_brout_ensure_storage_capacity(Size(brout, Kind=i8), brout_storage_success)
+       If(.Not. brout_storage_success) Then
+          Call gpu_brout_record_transaction_failure(iiter, 0_i8, pack_geometry_host_valid, &
+               'brout_storage_allocation_failed', brout_fallback_must_stop)
+          If(brout_fallback_must_stop) Return
+          used_cpu_pack_fallback = .True.
+          Goto 7779
+       End If
+       brout_transaction_extent = Int(Size(brout), C_INT)
+       brout_transaction_capacity = Int(gpu_brout_storage_capacity, C_INT)
+       Call gpu_state_begin_brout_publication(brout_transaction_extent, &
+            brout_transaction_capacity, iiter, Main_State%d_brout, &
+            brout_transaction_generation, brout_transaction_lineage, &
+            brout_transaction_begin_success)
+       brout_transaction_active = brout_transaction_begin_success
+       If(.Not. brout_transaction_begin_success) Then
+          Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+               pack_geometry_host_valid, 'brout_begin_failed', brout_fallback_must_stop)
+          If(brout_fallback_must_stop) Return
+          used_cpu_pack_fallback = .True.
+          Goto 7779
+       End If
+       Call gpu_runtime_audit_stage_event('field_pack', iiter, 'both', &
+            brout_transaction_generation, 'device_candidate', 0_i8, 'selected', .False., &
+            'brout_transaction_begun', phase_name='brout_transaction')
        If(hfb704_d1s_tail_compensated_pack_active) Then
-          Call gpu_launch_pack_skyrme_compensated(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+          pack_launch_status = gpu_launch_pack_skyrme_compensated_checked( &
+               c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
                Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
                c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
                d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
@@ -19636,13 +24066,15 @@ Contains
                d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
                Main_State%d_rk, Main_State%d_brout)
+          If(pack_launch_status /= 1_C_Int) Goto 7767
           Do iw=lout,lfile
              Write(iw,'(a,1x,a,i0,1x,a)') '[HFB704_D1S_TAIL_COMPENSATED_PACK]', &
                   'iter=', iiter, 'source=device_compensated_local_pack'
              Flush(iw)
           End Do
        Else If(hfb643_d1s_tail_cpu_order_pack_active) Then
-          Call gpu_launch_pack_skyrme_cpu_order(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+          pack_launch_status = gpu_launch_pack_skyrme_cpu_order_checked( &
+               c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
                Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
                c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
                d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
@@ -19653,6 +24085,7 @@ Contains
                d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
                Main_State%d_rk, Main_State%d_brout)
+          If(pack_launch_status /= 1_C_Int) Goto 7767
           Do iw=lout,lfile
              Write(iw,'(a,1x,a,i0,1x,a)') '[HFB643_D1S_TAIL_CPU_ORDER_PACK]', &
                   'iter=', iiter, 'source=device_cpu_order_local_pack'
@@ -19738,7 +24171,8 @@ Contains
           End If
        Else
           ! gpu_launch_pack_skyrme owns every local packed lane directly on this path.
-          Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+          pack_launch_status = gpu_launch_pack_skyrme_checked( &
+               c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
                Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
                c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
                d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
@@ -19749,8 +24183,97 @@ Contains
                d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
                Main_State%d_rk, Main_State%d_brout)
+          If(pack_launch_status /= 1_C_Int) Goto 7767
        End If
-       If(WoodsSaxon .And. finite_range) gogny_fields_device_authoritative = .True.
+       Goto 7768
+
+7767  Continue
+       ! A checked enqueue failure leaves the host geometry tuple intact, but
+       ! that tuple does not prove a complete canonical host field/RK/fixed-
+       ! point frontier.  It therefore cannot authorize a CPU brout fallback.
+       pack_geometry_host_valid = pack_geometry_tuple_host_valid .And. &
+            (WoodsSaxon .Or. (.Not. gogny_large_gpu_field_runtime_is_active()))
+       If(brout_transaction_active) Then
+          Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+               brout_transaction_lineage)
+          Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+               'brout_pack_launch_failed')
+          brout_transaction_active = .False.
+          Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+               .False., 'brout_pack_launch_failed', brout_fallback_must_stop)
+          If(brout_fallback_must_stop) Return
+       End If
+       gogny_fields_device_authoritative = .False.
+       Call gpu_runtime_policy_report_stage_fallback('pack_geometry', iiter, 'both', &
+            pack_geometry_generation_token, &
+            Merge('cpu_pack_geometry', 'no_valid_owner   ', pack_geometry_host_valid), &
+            0_i8, pack_geometry_host_valid, 'pack_geometry_launch_failed', &
+            pack_geometry_fallback_must_stop)
+       If(pack_geometry_fallback_must_stop) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag), &
+                  '("STOP: GPU pack kernel launch failed at iteration ",i0)') iiter
+          Else
+             ierror_flag = Max(ierror_flag, 1_ipr)
+          End If
+          Return
+       End If
+       used_cpu_pack_fallback = .True.
+       Goto 7779
+
+7768  Continue
+       ! Every pack producer is asynchronous.  The geometry generation and
+       ! output become consumable only after CUDA completion and an exact token
+       ! recheck; enqueue success alone is never an authority publication.
+       If(WoodsSaxon .And. finite_range) gogny_fields_device_authoritative = .False.
+       pack_commit_status = gpu_transaction_fault_launch_async_if_requested( &
+            C_CHAR_'pack_geometry.async_sync'//C_NULL_CHAR)
+       If(pack_commit_status == 1_C_Int) pack_commit_status = gpu_default_stream_synchronize_checked()
+       pack_geometry_success = pack_commit_status == 1_C_Int
+       If(pack_geometry_success) pack_geometry_success = &
+            gpu_state_pack_geometry_generation_matches(pack_geometry_generation_token, &
+            c_qhla_stride, Int(Size(QHLA_opt, 2), C_Int), c_nghl)
+       If(.Not. pack_geometry_success) Then
+          pack_geometry_host_valid = pack_geometry_tuple_host_valid .And. &
+               (WoodsSaxon .Or. (.Not. gogny_large_gpu_field_runtime_is_active()))
+          If(brout_transaction_active) Then
+             Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                  brout_transaction_lineage)
+             Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                  'brout_pack_async_completion_failed')
+             brout_transaction_active = .False.
+             Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                  .False., 'brout_pack_async_completion_failed', brout_fallback_must_stop)
+             Return
+          End If
+          gogny_fields_device_authoritative = .False.
+          If(pack_commit_status /= 1_C_Int) Then
+             Call gpu_runtime_policy_report_stage_fallback('pack_geometry', iiter, 'both', &
+                  pack_geometry_generation_token, &
+                  Merge('cpu_pack_geometry', 'no_valid_owner   ', pack_geometry_host_valid), &
+                  0_i8, pack_geometry_host_valid, 'pack_geometry_async_completion_failed', &
+                  pack_geometry_fallback_must_stop)
+          Else
+             Call gpu_runtime_policy_report_stage_fallback('pack_geometry', iiter, 'both', &
+                  pack_geometry_generation_token, &
+                  Merge('cpu_pack_geometry', 'no_valid_owner   ', pack_geometry_host_valid), &
+                  0_i8, pack_geometry_host_valid, 'pack_geometry_generation_changed', &
+                  pack_geometry_fallback_must_stop)
+          End If
+          If(pack_geometry_fallback_must_stop) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag), &
+                     '("STOP: GPU pack publication failed at iteration ",i0)') iiter
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
+          used_cpu_pack_fallback = .True.
+          Goto 7779
+       End If
        If(hfb314_timing_profile_is_enabled()) Then
           Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
           If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_local_pack_gpu_wall', iiter, &
@@ -19914,12 +24437,61 @@ Contains
          'host_before_local_pack', residual_point_trace_idx, fields_synced_for_pack, &
          gogny_fields_device_authoritative, gpu_state_brin_is_ready())
 
+    ! HFBTHO's field/basis arrays are THREADPRIVATE pointers.  Capture the
+    ! caller's associations once and share those aliases with the CPU pack
+    ! team; in particular every block must commit into the authoritative
+    ! caller-owned brout target.
+    pack_nb_owner = NB
+    pack_nbx_owner = nbx
+    pack_kindhfb_owner = kindhfb
+    pack_id_owner => ID
+    pack_ia_owner => ia
+    pack_ns_owner => NS
+    pack_allibro_owner => allibro
+    pack_y_owner => y_opt
+    pack_QHLA_owner => QHLA_opt
+    pack_FI1R_owner => FI1R_opt
+    pack_FI1Z_owner => FI1Z_opt
+    pack_FI2D_owner => FI2D_opt
+    pack_vn_owner => vn
+    pack_vrn_owner => vrn
+    pack_vzn_owner => vzn
+    pack_vdn_owner => vdn
+    pack_vsn_owner => vsn
+    pack_vhbn_owner => vhbn
+    pack_dvn_owner => dvn
+    pack_vp_owner => vp
+    pack_vrp_owner => vrp
+    pack_vzp_owner => vzp
+    pack_vdp_owner => vdp
+    pack_vsp_owner => vsp
+    pack_vhbp_owner => vhbp
+    pack_dvp_owner => dvp
+    pack_vSRFIn_owner => vSRFIn
+    pack_vSFIRn_owner => vSFIRn
+    pack_vSFIZn_owner => vSFIZn
+    pack_vSZFIn_owner => vSZFIn
+    pack_vSRFIp_owner => vSRFIp
+    pack_vSFIRp_owner => vSFIRp
+    pack_vSFIZp_owner => vSFIZp
+    pack_vSZFIp_owner => vSZFIp
+    pack_rk_owner => rk
+    pack_brout_owner => brout
+
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
     !$OMP& SHARED(nghl, &
     !$OMP&        NHHDIM2,NHHDIM3,NHHDIM4, &
-    !$OMP&        nhhdim,ala2,Parity) &
+    !$OMP&        nhhdim,ala2,Parity, &
+    !$OMP&        pack_nb_owner,pack_nbx_owner,pack_kindhfb_owner,pack_id_owner,pack_ia_owner, &
+    !$OMP&        pack_ns_owner,pack_allibro_owner,pack_y_owner,pack_QHLA_owner, &
+    !$OMP&        pack_FI1R_owner,pack_FI1Z_owner,pack_FI2D_owner, &
+    !$OMP&        pack_vn_owner,pack_vrn_owner,pack_vzn_owner,pack_vdn_owner,pack_vsn_owner,pack_vhbn_owner,pack_dvn_owner, &
+    !$OMP&        pack_vp_owner,pack_vrp_owner,pack_vzp_owner,pack_vdp_owner,pack_vsp_owner,pack_vhbp_owner,pack_dvp_owner, &
+    !$OMP&        pack_vSRFIn_owner,pack_vSFIRn_owner,pack_vSFIZn_owner,pack_vSZFIn_owner, &
+    !$OMP&        pack_vSRFIp_owner,pack_vSFIRp_owner,pack_vSFIZp_owner,pack_vSZFIp_owner, &
+    !$OMP&        pack_rk_owner,pack_brout_owner) &
     !$OMP& PRIVATE(I,ND,IB,IM,IBX,LAPLUS,XLAM,XLAP,XLAM2,IL,IH,IHIL,Y,Y2, &
     !$OMP&         XLAMY,XLAMY2,XLAP2,XLAPY,XLAPY2,XLAMPY,N1,JA,NSA,SSU,SSD, &
     !$OMP&         vnhl,vrnhl,vznhl,vdnhl,vsnhl,vhbnhl,dvnhl, &
@@ -19933,8 +24505,8 @@ Contains
      !$OMP&         FIDRN2,FIUZN2,FIDZN2,FIUN12,FIDN12,FIURN12,FIDRN12,FIUZN12,FIDZN12,VH,&
      !$OMP&         HBH,VDH,VSH,SRFIH,SFIRH,SFIZH,SZFIH,UN,UP,N12,QHLA)
     
-    Do ib=1,NB
-       ND=ID(ib); IM=ia(ib); ibx=ib+nbx
+    Do ib=1,pack_nb_owner
+       ND=pack_id_owner(ib); IM=pack_ia_owner(ib); ibx=ib+pack_nbx_owner
        If(Parity) Then
           LAPLUS=(ib+1)/2 !Yesp
        Else
@@ -19945,37 +24517,43 @@ Contains
        ! SUM OVER GAUSS INTEGRATION POINTS
        !----------------------------------------------
        Do ihil=1,nghl
-          y=y_opt(ihil); xlamy=xlam*y;     xlapy=xlap*y;   XLAMPY=XLAMY+XLAPY
+          y=pack_y_owner(ihil); xlamy=xlam*y;     xlapy=xlap*y;   XLAMPY=XLAMY+XLAPY
           y2=y*y;        xlamy2=xlam2*y2;  xlapy2=xlap2*y2
           ! Neutron mean field
-          vnhl=vn(ihil);         vrnhl=vrn(ihil);       vznhl=vzn(ihil);       vdnhl=vdn(ihil)
-          vsnhl=vsn(ihil);       vhbnhl=vhbn(ihil);     vSRFInhl=vSRFIn(IHIL); vSFIRnhl=vSFIRn(IHIL)
-          vSFIZnhl=vSFIZn(IHIL); vSZFInhl=vSZFIn(IHIL)
+          vnhl=pack_vn_owner(ihil);         vrnhl=pack_vrn_owner(ihil)
+          vznhl=pack_vzn_owner(ihil);       vdnhl=pack_vdn_owner(ihil)
+          vsnhl=pack_vsn_owner(ihil);       vhbnhl=pack_vhbn_owner(ihil)
+          vSRFInhl=pack_vSRFIn_owner(IHIL); vSFIRnhl=pack_vSFIRn_owner(IHIL)
+          vSFIZnhl=pack_vSFIZn_owner(IHIL); vSZFInhl=pack_vSZFIn_owner(IHIL)
           ! Proton mean field
-          vphl=vp(ihil);         vrphl=vrp(ihil);       vzphl=vzp(ihil);       vdphl=vdp(ihil)
-          vsphl=vsp(ihil);       vhbphl=vhbp(ihil);     vSRFIphl=vSRFIp(IHIL); vSFIRphl=vSFIRp(IHIL)
-          vSFIZphl=vSFIZp(IHIL); vSZFIphl=vSZFIp(IHIL)
+          vphl=pack_vp_owner(ihil);         vrphl=pack_vrp_owner(ihil)
+          vzphl=pack_vzp_owner(ihil);       vdphl=pack_vdp_owner(ihil)
+          vsphl=pack_vsp_owner(ihil);       vhbphl=pack_vhbp_owner(ihil)
+          vSRFIphl=pack_vSRFIp_owner(IHIL); vSFIRphl=pack_vSFIRp_owner(IHIL)
+          vSFIZphl=pack_vSFIZp_owner(IHIL); vSZFIphl=pack_vSZFIp_owner(IHIL)
           ! Pairing field (neutrons and protons)
-          dvnhl=dvn(ihil);       dvphl=dvp(ihil)
+          dvnhl=pack_dvn_owner(ihil);       dvphl=pack_dvp_owner(ihil)
 
           Do N1=1,ND
-             JA=IM+N1;               NSA=NS(JA);             SSU=Max(NSA,0);         SSD=Max(-NSA,0)
-             QHLA=QHLA_opt(JA,ihil); FI1R=FI1R_opt(JA,ihil); FI1Z=FI1Z_opt(JA,ihil); FI2D=FI2D_opt(JA,ihil)
+             JA=IM+N1;               NSA=pack_ns_owner(JA);             SSU=Max(NSA,0);         SSD=Max(-NSA,0)
+             QHLA=pack_QHLA_owner(JA,ihil); FI1R=pack_FI1R_owner(JA,ihil)
+             FI1Z=pack_FI1Z_owner(JA,ihil); FI2D=pack_FI2D_owner(JA,ihil)
              OMPFIU(N1)=QHLA*SSU;    OMPFIUR(N1)=fi1r*SSU
              OMPFIUZ(N1)=fi1z*SSU;   OMPFIUD2N(N1)=(FI2D-XLAMY2*QHLA)*SSU
              OMPFID(N1)=QHLA*SSD;    OMPFIDR(N1)=fi1r*SSD
              OMPFIDZ(N1)=fi1z*SSD;   OMPFIDD2N(N1)=(FI2D-XLAPY2*QHLA)*SSD
           End Do
 
-          i=allibro(ib)
+          i=pack_allibro_owner(ib)
           Do N1=1,ND
-             JA=IM+N1;               NSA=NS(JA)
+             JA=IM+N1;               NSA=pack_ns_owner(JA)
              FIUN1=OMPFIU(N1);       FIURN1=OMPFIUR(N1);
              FIUZN1=OMPFIUZ(N1);     FIUD2N1=OMPFIUD2N(N1)
              FIDN1=OMPFID(N1);       FIDRN1=OMPFIDR(N1);
              FIDZN1=OMPFIDZ(N1);     FIDD2N1=OMPFIDD2N(N1)
              Do N2=1,N1
-                I=I+1; i1=i+nhhdim; i2=i+nhhdim2; i3=i+nhhdim3; NSB=NS(N2+IM); NSAB=NSA+NSB
+                I=I+1; i1=i+nhhdim; i2=i+nhhdim2; i3=i+nhhdim3
+                NSB=pack_ns_owner(N2+IM); NSAB=NSA+NSB
                 If(NSAB /= 0) Then
                    If(NSB > 0) Then                                    !spin:UpUp
                       FIUN2    = OMPFIU(N2);    FIURN2 = OMPFIUR(N2)
@@ -19998,10 +24576,10 @@ Contains
                       vsh      =-SNABLARh*XLAPY
                       SFIZh    =-(vh+vh)*XLAPY ! =SFIZh (v103)
                    End If
-                   brout(i )=brout(i )+vSFIZnhl*SFIZh+vh*vnhl+SNABLARh*vrnhl+SNABLAZh*vznhl+vdh*vdnhl+vsh*vsnhl+hbh*vhbnhl
-                   brout(i1)=brout(i1)+vSFIZphl*SFIZh+vh*vphl+SNABLARh*vrphl+SNABLAZh*vzphl+vdh*vdphl+vsh*vsphl+hbh*vhbphl
-                   brout(i2)=brout(i2)+vh*dvnhl
-                   brout(i3)=brout(i3)+vh*dvphl
+                   pack_brout_owner(i )=pack_brout_owner(i )+vSFIZnhl*SFIZh+vh*vnhl+SNABLARh*vrnhl+SNABLAZh*vznhl+vdh*vdnhl+vsh*vsnhl+hbh*vhbnhl
+                   pack_brout_owner(i1)=pack_brout_owner(i1)+vSFIZphl*SFIZh+vh*vphl+SNABLARh*vrphl+SNABLAZh*vzphl+vdh*vdphl+vsh*vsphl+hbh*vhbphl
+                   pack_brout_owner(i2)=pack_brout_owner(i2)+vh*dvnhl
+                   pack_brout_owner(i3)=pack_brout_owner(i3)+vh*dvphl
                 Else
                    If(NSB > 0) Then                                                                !spin:DoUp
                       !vh=ZERO; hbh=ZERO; vdh=ZERO; SNABLARh=ZERO; SNABLAZh=ZERO; SFIZh=ZERO
@@ -20022,21 +24600,21 @@ Contains
                       SFIRh  = FIUN1*FIDN2*XLAMPY !=SFIRh(v103)
                       SZFIh  = FITW3+FITW4 !=SZFIh(v103)
                    End If
-                   brout(i )=brout(i )+vsh*vsnhl+vSRFInhl*SRFIh+vSFIRnhl*SFIRh+vSZFInhl*SZFIh
-                   brout(i1)=brout(i1)+vsh*vsphl+vSRFIphl*SRFIh+vSFIRphl*SFIRh+vSZFIphl*SZFIh
+                   pack_brout_owner(i )=pack_brout_owner(i )+vsh*vsnhl+vSRFInhl*SRFIh+vSFIRnhl*SFIRh+vSZFInhl*SZFIh
+                   pack_brout_owner(i1)=pack_brout_owner(i1)+vsh*vsphl+vSRFIphl*SRFIh+vSFIRphl*SFIRh+vSZFIphl*SZFIh
                 End If
                 !----------------------------------------------
                 ! LN PH PART
                 !----------------------------------------------
-                If(kindhfb < 0) Then
+                If(pack_kindhfb_owner < 0) Then
                    If(ihil == 1) Then
                       un=zero; up=zero;
                       If(N1 == N2) Then
                          un=-ala2(1); up=-ala2(2)
                       End If
                       n12=N1+(N2-1)*ND
-                      brout(i )=brout(i )+two*(ala2(1)*rk(n12,ib )+un)
-                      brout(i1)=brout(i1)+two*(ala2(2)*rk(n12,ibx)+up)
+                      pack_brout_owner(i )=pack_brout_owner(i )+two*(ala2(1)*pack_rk_owner(n12,ib )+un)
+                      pack_brout_owner(i1)=pack_brout_owner(i1)+two*(ala2(2)*pack_rk_owner(n12,ibx)+up)
                    End If
                 End If
              End Do !N2
@@ -20064,8 +24642,10 @@ Contains
     End If
 #if(USE_GPU==1)
 7778 continue
-    If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
+    If(gpu_runtime_policy_allows_gpu() .And. finite_range .And. &
+         ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
          (numberCons == 0) .And. do_brpack_shadow) Then
+       shadow_field_scalars_sync_success = .True.
        Block
           Use Iso_C_Binding
           Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays, gpu_state_sync_d1s_compact_field_arrays, &
@@ -20090,8 +24670,10 @@ Contains
              End If
 	             If(compact_force_family_no_pair_field_sync_active) Then
 	                Call gpu_state_sync_force_family_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp, &
-	                     Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)))
-	                gogny_last_field_source_label = 'host_force_family_compact_field_h2d'
+	                     Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), &
+	                     success=shadow_field_scalars_sync_success)
+	                If(shadow_field_scalars_sync_success) &
+	                     gogny_last_field_source_label = 'host_force_family_compact_field_h2d'
 	             Else If(compact_d1s_no_pair_field_sync_active) Then
                 hfb706_small_nocoul_tur0_relation_field_now = &
                      (hfb706_small_nocoul_tur0_relation_field_active(iiter) .Or. &
@@ -20137,9 +24719,15 @@ Contains
                    field_scalars(12) = Real(hb0p, C_Double)
                    field_scalars(14) = Real(sigma, C_Double)
 	                   field_scalars(16) = Real(facECM, C_Double)
-	                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
-	                   Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field(hfb659_field_tur0, Crdj(0), Crdj(1))
-	                   gogny_last_field_source_label = 'host_tur0_device_unpack'
+	                   Call gpu_state_sync_field_scalars(field_scalars, .True., &
+	                        success=shadow_field_scalars_sync_success)
+	                   If(shadow_field_scalars_sync_success) Then
+	                      Call gpu_state_sync_d1s_compact_no_pair_tur0_relation_field( &
+	                           hfb659_field_tur0, Crdj(0), Crdj(1), &
+	                           success=shadow_field_scalars_sync_success)
+	                      If(shadow_field_scalars_sync_success) &
+	                           gogny_last_field_source_label = 'host_tur0_device_unpack'
+	                   End If
 	                Else If(hfb676_small_nocoul_rho_power_field_active) Then
                    field_scalars = 0.0_C_Double
                    field_scalars(1) = Real(Crho(0), C_Double)
@@ -20152,10 +24740,17 @@ Contains
                    field_scalars(12) = Real(hb0p, C_Double)
                    field_scalars(14) = Real(sigma, C_Double)
 	                   field_scalars(16) = Real(facECM, C_Double)
-	                   Call gpu_state_sync_field_scalars(field_scalars, .True.)
-	                   Call gpu_state_sync_d1s_compact_no_pair_rho_power_field(hfb676_field_rho0_sigma, Crdj(0), Crdj(1))
-	                   gogny_last_field_source_label = 'host_rho_power_device_unpack'
-                   If(gogny_large_gpu_field_shadow_in_range(iiter)) Then
+	                   Call gpu_state_sync_field_scalars(field_scalars, .True., &
+	                        success=shadow_field_scalars_sync_success)
+	                   If(shadow_field_scalars_sync_success) Then
+	                      Call gpu_state_sync_d1s_compact_no_pair_rho_power_field( &
+	                           hfb676_field_rho0_sigma, Crdj(0), Crdj(1), &
+	                           success=shadow_field_scalars_sync_success)
+	                      If(shadow_field_scalars_sync_success) &
+	                           gogny_last_field_source_label = 'host_rho_power_device_unpack'
+	                   End If
+                   If(shadow_field_scalars_sync_success .And. &
+                        gogny_large_gpu_field_shadow_in_range(iiter)) Then
                       Block
                          Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
                          Use HFBTHO_GPU_State, Only : d_vn_persist, d_vp_persist, d_vsn_persist, d_vsp_persist, &
@@ -20180,8 +24775,10 @@ Contains
                    End If
 	                Else If(hfb659_field_tur_ready .And. Allocated(hfb659_field_tur0) .And. Size(hfb659_field_tur0) == nghl) Then
 	                   Call gpu_state_sync_d1s_compact_no_pair_field_arrays(hfb659_field_tur0, hfb659_field_tur1, &
-	                        vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True.)
-	                   gogny_last_field_source_label = 'host_tur01_compact_field_h2d'
+	                        vsn, vsp, vhbn, vhbp, Crdj(0), Crdj(1), ((.Not. coulomb_gaussian) .And. (icou == 0)), .True., &
+	                        success=shadow_field_scalars_sync_success)
+	                   If(shadow_field_scalars_sync_success) &
+	                        gogny_last_field_source_label = 'host_tur01_compact_field_h2d'
                    If((.Not. hfb707_tur_relation_stats_reported) .And. &
                         hfb707_small_nocoul_tur_relation_stats_in_range(iiter)) Then
                       hfb707_tur_relation_stats = zero
@@ -20229,28 +24826,57 @@ Contains
                         hfb827_icoum4_pretail_ro_only_spin_device_active(iiter) .Or. &
                         hfb865_icoum4_exact_ro_only_spin_device_active(iiter))) .Or. &
 	                        (coulomb_gaussian .And. (icou == -5) .And. &
-	                        (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))))
-	                   gogny_last_field_source_label = 'host_compact_no_pair_field_h2d'
+	                        (get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))), &
+	                        success=shadow_field_scalars_sync_success)
+	                   If(shadow_field_scalars_sync_success) &
+	                        gogny_last_field_source_label = 'host_compact_no_pair_field_h2d'
 	                End If
 	             Else If(compact_d1s_field_sync_active) Then
-	                Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
-	                gogny_last_field_source_label = 'host_compact_field_h2d'
+	                Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp, &
+	                     success=shadow_field_scalars_sync_success)
+	                If(shadow_field_scalars_sync_success) &
+	                     gogny_last_field_source_label = 'host_compact_field_h2d'
 	             Else
 	                Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
 	                     vdn, vdp, vsn, vsp, vhbn, vhbp, &
-	                     vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
-	                gogny_last_field_source_label = 'host_full_field_h2d'
+	                     vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp, &
+	                     success=shadow_field_scalars_sync_success)
+	                If(shadow_field_scalars_sync_success) &
+	                     gogny_last_field_source_label = 'host_full_field_h2d'
 	             End If
           End If
        End Block
-       Block
+       If(.Not. shadow_field_scalars_sync_success) Then
+          Call gpu_runtime_policy_report_stage_fallback('field_pack_shadow', iiter, 'both', &
+               gpu_state_density_generation(), 'cpu_field_pack', 0_i8, .True., &
+               'shadow_field_state_publication_failed', shadow_field_fallback_must_stop)
+          If(shadow_field_fallback_must_stop) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag), &
+                     '("STOP: shadow field scalar publication failed at iteration ",i0)') iiter
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
+       End If
+       If(shadow_field_scalars_sync_success) Then
+          Block
           Use Iso_C_Binding
-          Use HFBTHO_GPU, Only : gpu_zero_matrix, gpu_get_matrix_d2h, gpu_launch_pack_skyrme
+          Use HFBTHO_GPU, Only : gpu_zero_matrix_checked, gpu_get_matrix_d2h_checked, &
+               gpu_launch_pack_skyrme_checked, gpu_default_stream_synchronize_checked, &
+               gpu_transaction_fault_should_fail, gpu_transaction_fault_launch_async_if_requested
           Use HFBTHO_GPU_State
           Use HFBTHO, Only : Main_State
           Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
           Integer(C_Int) :: c_parity_flag, c_kindhfb, c_rk_stride
+          Integer(C_Int) :: shadow_pack_status, shadow_pack_commit_status
+          Integer(i8) :: shadow_pack_geometry_generation, shadow_pack_geometry_attempt_generation
           Real(C_Double) :: c_ala2n, c_ala2p
+          Logical :: shadow_pack_geometry_success, shadow_pack_geometry_host_valid
+          Logical :: shadow_pack_geometry_must_stop
+          Character(Len=64) :: shadow_pack_failure_reason
 
           c_nghl = Int(nghl, C_Int)
           c_nbx = Int(nbx, C_Int)
@@ -20262,30 +24888,126 @@ Contains
           c_rk_stride = Int(Size(rk, 1), C_Int)
           c_ala2n = Real(ala2(1), C_Double)
           c_ala2p = Real(ala2(2), C_Double)
+          shadow_pack_geometry_generation = 0_i8
+          shadow_pack_geometry_attempt_generation = 0_i8
+          shadow_pack_status = 0_C_Int
+          shadow_pack_commit_status = 0_C_Int
+          shadow_pack_failure_reason = ''
+          shadow_pack_geometry_host_valid = Size(QHLA_opt, 1) > 0 .And. Size(QHLA_opt, 2) == nghl .And. &
+               Size(y_opt) == nghl .And. Size(FI2D_opt, 1) == Size(QHLA_opt, 1) .And. &
+               Size(FI2D_opt, 2) == Size(QHLA_opt, 2) .And. &
+               Size(FI1Z_opt, 1) == Size(QHLA_opt, 1) .And. Size(FI1Z_opt, 2) == Size(QHLA_opt, 2) .And. &
+               Size(FI1R_opt, 1) == Size(QHLA_opt, 1) .And. Size(FI1R_opt, 2) == Size(QHLA_opt, 2) .And. &
+               Size(brout) >= nhhdim4 .And. &
+               (WoodsSaxon .Or. (.Not. gogny_large_gpu_field_runtime_is_active()))
 
+          Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt, &
+               shadow_pack_geometry_success, shadow_pack_geometry_generation, &
+               attempt_generation=shadow_pack_geometry_attempt_generation)
+          shadow_pack_geometry_success = shadow_pack_geometry_success .And. &
+               gpu_state_pack_geometry_generation_matches(shadow_pack_geometry_generation, &
+               c_qhla_stride, Int(Size(QHLA_opt, 2), C_Int), c_nghl)
+          If(.Not. shadow_pack_geometry_success) &
+               shadow_pack_failure_reason = 'shadow_pack_geometry_transaction_failed'
+
+          If(shadow_pack_geometry_success) Then
+             If(Allocated(brout_shadow)) Deallocate(brout_shadow)
+             Allocate(brout_shadow(Size(brout)))
+             brout_shadow = zero
+
+             shadow_pack_status = gpu_zero_matrix_checked(c_brout_size, 1_C_Int, Main_State%d_brout)
+             If(shadow_pack_status == 1_C_Int) Then
+                shadow_pack_status = gpu_launch_pack_skyrme_checked( &
+                     c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+                     Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+                     c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+                     d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+                     d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+                     d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+                     d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+                     d_vhbn_persist, d_vhbp_persist, &
+                     d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                     d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+                     Main_State%d_rk, Main_State%d_brout)
+             End If
+             If(shadow_pack_status /= 1_C_Int) Then
+                shadow_pack_geometry_success = .False.
+                shadow_pack_failure_reason = 'shadow_pack_geometry_launch_failed'
+             End If
+          End If
+
+          If(shadow_pack_geometry_success) Then
+             shadow_pack_commit_status = gpu_transaction_fault_launch_async_if_requested( &
+                  C_CHAR_'pack_geometry.async_sync'//C_NULL_CHAR)
+             If(shadow_pack_commit_status == 1_C_Int) &
+                  shadow_pack_commit_status = gpu_default_stream_synchronize_checked()
+             If(shadow_pack_commit_status /= 1_C_Int) Then
+                shadow_pack_geometry_success = .False.
+                shadow_pack_failure_reason = 'shadow_pack_geometry_async_completion_failed'
+             Else If(.Not. gpu_state_pack_geometry_generation_matches(shadow_pack_geometry_generation, &
+                  c_qhla_stride, Int(Size(QHLA_opt, 2), C_Int), c_nghl)) Then
+                shadow_pack_geometry_success = .False.
+                shadow_pack_failure_reason = 'shadow_pack_geometry_generation_changed'
+             End If
+          End If
+
+          If(shadow_pack_geometry_success) Then
+             shadow_pack_status = gpu_get_matrix_d2h_checked(c_brout_size, 1_C_Int, &
+                  Main_State%d_brout, brout_shadow)
+             If(shadow_pack_status /= 1_C_Int) Then
+                shadow_pack_geometry_success = .False.
+                shadow_pack_failure_reason = 'shadow_pack_geometry_d2h_failed'
+             Else If(.Not. gpu_state_pack_geometry_generation_matches(shadow_pack_geometry_generation, &
+                  c_qhla_stride, Int(Size(QHLA_opt, 2), C_Int), c_nghl)) Then
+                shadow_pack_geometry_success = .False.
+                shadow_pack_failure_reason = 'shadow_pack_geometry_generation_changed'
+             End If
+          End If
+
+          If(.Not. shadow_pack_geometry_success) Then
+             ! The diagnostic pack writes Main_State%d_brout in place.  Once
+             ! zero/enqueue/completion has failed, that storage can no longer
+             ! retain the authority established by the production pack.  A
+             ! complete host shadow is the only legal auto-mode recovery.
+             If(brout_transaction_active) Then
+                Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                     brout_transaction_lineage)
+                Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                     'brout_shadow_pack_failed')
+                brout_transaction_active = .False.
+                Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                     .False., 'brout_shadow_pack_failed', brout_fallback_must_stop)
+                If(Allocated(brout_shadow)) Deallocate(brout_shadow)
+                Return
+             End If
+             gogny_fields_device_authoritative = .False.
+             Call gpu_runtime_policy_report_stage_fallback('pack_geometry', iiter, 'both', &
+                  Merge(shadow_pack_geometry_attempt_generation, shadow_pack_geometry_generation, &
+                  shadow_pack_geometry_attempt_generation > 0_i8), &
+                  Merge('cpu_pack_geometry', 'no_valid_owner   ', shadow_pack_geometry_host_valid), &
+                  0_i8, shadow_pack_geometry_host_valid, Trim(shadow_pack_failure_reason), &
+                  shadow_pack_geometry_must_stop)
+             If(shadow_pack_geometry_must_stop) Then
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag), &
+                        '("STOP: GPU pack shadow transaction failed at iteration ",i0)') iiter
+                Else
+                   ierror_flag = Max(ierror_flag, 1_ipr)
+                End If
+                If(Allocated(brout_shadow)) Deallocate(brout_shadow)
+                Return
+             End If
+             used_cpu_pack_fallback = .True.
+          Else
+             Call brpack_shadow_report(iiter, brout(1:nhhdim4), brout_shadow(1:nhhdim4))
+             If(do_hfb361_local_pack_shadow) Call hfb361_local_pack_shadow_report(iiter, &
+                  brout(1:nhhdim4), brout_shadow(1:nhhdim4), fields_synced_for_pack, &
+                  gogny_fields_device_authoritative, gpu_state_brin_is_ready())
+          End If
           If(Allocated(brout_shadow)) Deallocate(brout_shadow)
-          Allocate(brout_shadow(Size(brout)))
-          brout_shadow = zero
-
-          Call gpu_zero_matrix(c_brout_size, 1_C_Int, Main_State%d_brout)
-          Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
-               Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
-               c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
-               d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
-               d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
-               d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
-               d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
-               d_vhbn_persist, d_vhbp_persist, &
-               d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
-               d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
-               Main_State%d_rk, Main_State%d_brout)
-          Call gpu_get_matrix_d2h(c_brout_size, 1_C_Int, Main_State%d_brout, brout_shadow)
-          Call brpack_shadow_report(iiter, brout(1:nhhdim4), brout_shadow(1:nhhdim4))
-          If(do_hfb361_local_pack_shadow) Call hfb361_local_pack_shadow_report(iiter, &
-               brout(1:nhhdim4), brout_shadow(1:nhhdim4), fields_synced_for_pack, &
-               gogny_fields_device_authoritative, gpu_state_brin_is_ready())
-          Deallocate(brout_shadow)
-       End Block
+          End Block
+       End If
     End If
 #endif
     If(finite_range .And. wel_file_read_attempted .And. &
@@ -20318,21 +25040,110 @@ Contains
        If(.not.WoodsSaxon) Then
 #if(USE_GPU==1)
           If(used_cpu_pack_fallback .And. finite_range .And. gogny_gpu_requested .And. &
-               ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
-               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) Then
+               (.Not. hfb1031_force_cpu_diagnostic) .And. &
+               ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. &
+               constrained_restart_validation_active) .And. &
+               ((numberCons == 0) .Or. constrained_cpu_pack_gpu_field_bridge_active) .And. &
+               (.Not. Any(nkblo_INI /= 0))) Then
              Block
                 Use Iso_C_Binding
-                Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d
+                Use HFBTHO_GPU, Only : gpu_allocate_matrices_checked, gpu_copy_matrix_h2d_checked, &
+                     gpu_default_stream_synchronize_checked, gpu_transaction_fault_should_fail, &
+                     gpu_transaction_fault_launch_async_if_requested, gpu_free
+                Use HFBTHO_GPU_State, Only : gpu_state_pack_geometry_generation, &
+                     gpu_state_begin_brout_publication, gpu_state_abort_brout_publication
                 Use HFBTHO, Only: Main_State
+                Type(C_PTR) :: replacement_brout
+                Integer(C_Int) :: brout_publish_status
+                Logical :: brout_publish_success, brout_publish_must_stop
 
-                If (.Not. C_Associated(Main_State%d_brout)) Then
-                   Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
+                ! Publish through fresh storage so a failed allocation/copy or
+                ! asynchronous completion cannot expose a partially restored
+                ! d_brout to the finite-range GPU consumer.  The pointer swap
+                ! is the commit and therefore occurs after the checked barrier.
+                replacement_brout = C_NULL_PTR
+                brout_publish_success = nhhdim4 > 0 .And. Size(brout) >= nhhdim4
+                brout_publish_status = 0_C_Int
+                If(brout_publish_success) Then
+                   If(gpu_transaction_fault_should_fail( &
+                        C_CHAR_'pack_geometry.allocation'//C_NULL_CHAR) == 0_C_Int) Then
+                      brout_publish_status = gpu_allocate_matrices_checked( &
+                           Int(Size(brout), C_Int), 1_C_Int, replacement_brout)
+                   End If
+                   brout_publish_success = brout_publish_status == 1_C_Int .And. &
+                        C_Associated(replacement_brout)
                 End If
-                ! gamdel_gogny only consumes the four packed HFB lanes here;
-                ! constraints are appended after the finite-range update.
-                Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_copy_matrix_h2d(Int(nhhdim4, C_Int), 1_C_Int, brout, Main_State%d_brout)
-                Call gpu_transfer_audit_end('gamdel.brout_cpu_prefinite', 'H2D', Int(nhhdim4, i8) * 8_i8, audit_t0)
+                If(brout_publish_success) Then
+                   brout_transaction_extent = Int(Size(brout), C_INT)
+                   brout_transaction_capacity = Int(Size(brout), C_INT)
+                   Call gpu_state_begin_brout_publication(brout_transaction_extent, &
+                        brout_transaction_capacity, iiter, replacement_brout, &
+                        brout_transaction_generation, brout_transaction_lineage, &
+                        brout_transaction_begin_success)
+                   brout_transaction_active = brout_transaction_begin_success
+                   brout_publish_success = brout_transaction_begin_success
+                   If(brout_transaction_begin_success) &
+                        Call gpu_runtime_audit_stage_event('field_pack', iiter, 'both', &
+                        brout_transaction_generation, 'host_pack_device_candidate', &
+                        Int(nhhdim4, i8) * 8_i8, 'selected', .False., &
+                        'cpu_pack_brout_transaction_begun', phase_name='brout_transaction')
+                End If
+                If(brout_publish_success) Then
+                   If(gpu_transaction_fault_should_fail( &
+                        C_CHAR_'pack_geometry.h2d'//C_NULL_CHAR) /= 0_C_Int) Then
+                      brout_publish_status = 0_C_Int
+                   Else
+                      Call gpu_transfer_audit_begin(audit_t0)
+                      brout_publish_status = gpu_copy_matrix_h2d_checked( &
+                           Int(nhhdim4, C_Int), 1_C_Int, brout, replacement_brout)
+                      If(brout_publish_status == 1_C_Int) &
+                           Call gpu_transfer_audit_end('gamdel.brout_cpu_prefinite', 'H2D', &
+                           Int(nhhdim4, i8) * 8_i8, audit_t0)
+                   End If
+                   brout_publish_success = brout_publish_status == 1_C_Int
+                End If
+                If(brout_publish_success) Then
+                   brout_publish_status = gpu_transaction_fault_launch_async_if_requested( &
+                        C_CHAR_'pack_geometry.async_sync'//C_NULL_CHAR)
+                   If(brout_publish_status == 1_C_Int) &
+                        brout_publish_status = gpu_default_stream_synchronize_checked()
+                   brout_publish_success = brout_publish_status == 1_C_Int
+                End If
+                If(.Not. brout_publish_success) Then
+                   If(brout_transaction_active) Then
+                      Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                           brout_transaction_lineage)
+                      Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                           'brout_cpu_prefinite_publication_failed')
+                      brout_transaction_active = .False.
+                   End If
+                   Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                        .False., 'brout_cpu_prefinite_publication_failed', &
+                        brout_fallback_must_stop)
+                   If(C_Associated(replacement_brout)) Call gpu_free(replacement_brout)
+                   replacement_brout = C_NULL_PTR
+                   gogny_fields_device_authoritative = .False.
+                   ! The host local pack remains valid, but the selected GPU
+                   ! finite-range consumer has no complete input publication.
+                   ! No CPU field-owner transition exists at this boundary, so
+                   ! every mode must fail closed rather than consume stale data.
+                   Call gpu_runtime_policy_report_stage_fallback('pack_geometry', iiter, 'both', &
+                        gpu_state_pack_geometry_generation(), 'no_valid_owner', &
+                        Int(nhhdim4, i8) * 8_i8, .False., &
+                        'cpu_pack_device_publication_failed', brout_publish_must_stop)
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag), &
+                           '("STOP: CPU pack device publication failed at iteration ",i0)') iiter
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
+                If(C_Associated(Main_State%d_brout)) Call gpu_free(Main_State%d_brout)
+                Main_State%d_brout = replacement_brout
+                replacement_brout = C_NULL_PTR
+                gpu_brout_storage_capacity = Int(Size(brout), i8)
              End Block
           End If
 #endif
@@ -20396,8 +25207,66 @@ Contains
              End If
 #endif
           End If
-          Call gamdel_gogny()
-          If(hfb642_host_pack_device_broyden_bridge .And. gogny_fields_device_authoritative .And. &
+          ! HFB1031 must enter the finite-range producer with a complete host
+          ! local-pack base and no in-flight d_brout transaction.  Both facts
+          ! are independently checked here even though owner selection above
+          ! deliberately suppresses the device pack and pre-field H2D bridge.
+          If(hfb1031_force_cpu_diagnostic .And. &
+               (brout_transaction_active .Or. (.Not. used_cpu_pack_fallback))) Then
+             If(brout_transaction_active) Then
+                Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                     brout_transaction_lineage)
+                Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                     'hfb1031_pre_field_brout_transaction_not_suppressed')
+                brout_transaction_active = .False.
+             End If
+             Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+                  brout_transaction_generation, 'no_valid_owner', 0_i8, 'error', &
+                  .False., 'hfb1031_pre_field_host_pack_invalid', &
+                  phase_name='diagnostic_activation')
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                ierror_info(ierror_flag) = 'STOP: HFB1031 pre-field host pack invalid'
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
+          If(hfb1031_force_cpu_diagnostic) Then
+             Call gamdel_gogny(gogny_field_transaction_success, &
+                  force_cpu_diagnostic=.True.)
+          Else
+             Call gamdel_gogny(gogny_field_transaction_success)
+          End If
+          If(.Not. gogny_field_transaction_success) Then
+             If(brout_transaction_active) Then
+                Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                     brout_transaction_lineage)
+                Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                     'brout_finite_range_producer_failed')
+                brout_transaction_active = .False.
+                Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                     .False., 'brout_finite_range_producer_failed', &
+                     brout_fallback_must_stop)
+             End If
+             gogny_fields_device_authoritative = .False.
+             Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                  'iter=', iiter, 'stage=gamdel_handoff status=rejected'
+             Call Flush(6)
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                ! ierror_info is Character(60).  The structured audit above
+                ! retains the full failure reason and iteration; keep this
+                ! legacy message bounded instead of overflowing an internal
+                ! formatted record.
+                ierror_info(ierror_flag) = 'STOP: finite-range Gogny field transaction failed'
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Return
+          End If
+          If(hfb642_host_pack_device_broyden_bridge .And. &
+               gpu_state_gogny_field_publication_is_current() .And. &
                gpu_state_brin_is_ready()) Then
              used_cpu_pack_fallback = .False.
              Do iw=lout,lfile
@@ -20508,6 +25377,27 @@ Contains
        wct_gogny = 0.0_pr
     End If
 
+#if(USE_GPU==1)
+    ! A successful HFB1033 shadow deliberately aborts the finite-range field
+    ! publication after proving the device tuple and packed brout exactly match
+    ! the CPU producer.  gamdel_gogny then completes that pristine CPU producer,
+    ! so retire the outer device candidate and continue with the complete host
+    ! brout.  Outside this one proven shadow continuation, an HFB1033 result is
+    ! required to retain current field authority and the normal transaction
+    ! checks below remain fail-closed.
+    If(brout_transaction_active .And. hfb1033_brin_seed_active .And. &
+         (.Not. gogny_fields_device_authoritative) .And. &
+         (.Not. gpu_state_gogny_field_publication_is_current())) Then
+       Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+            brout_transaction_lineage)
+       Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+            'hfb1033_successful_shadow_host_continuation')
+       brout_transaction_active = .False.
+       brout_device_owner = .False.
+       used_cpu_pack_fallback = .True.
+    End If
+#endif
+
     ! Lagrange parameters for the constraints
     Do lambda=1,lambdaMax
        brout(nhhdim4+lambda)=multLag(lambda)
@@ -20518,18 +25408,28 @@ Contains
     End If
     
 #if(USE_GPU==1)
-    ! Append constraints to the GPU brout array directly
+    ! Complete the single d_brout publication.  Constraint values are the
+    ! final producer; a checked, fault-aware stream barrier follows them and
+    ! only then may the exact allocation/extent/iteration token be committed.
     Block
        Use Iso_C_Binding
-       Use HFBTHO_GPU, Only: gpu_append_constraints_to_brout, gpu_get_matrix_d2h, gpu_copy_matrix_d2d
+	       Use HFBTHO_GPU, Only: gpu_append_constraints_to_brout_checked, &
+	            gpu_default_stream_synchronize_checked, &
+	            gpu_transaction_fault_launch_async_if_requested
        Use HFBTHO, Only: Main_State
        
-       Integer(C_Int) :: c_offset, c_n_const
-       Type(C_Ptr) :: d_const_ptr
+	       Integer(C_Int) :: c_offset, c_n_const
+	       Type(C_Ptr) :: d_const_ptr
        Real(pr), Target :: host_constraints(lambdaMax + 2)
-       
-       If(numberCons > 0 .And. gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
-            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+	       Logical :: brin_d2d_success
+	       Integer(i8) :: brin_d2d_generation, brin_d2d_lineage
+
+       constraint_append_status = 1_C_INT
+       If(brout_transaction_active .And. numberCons > 0 .And. &
+            gpu_state_gogny_field_publication_is_current() .And. &
+            C_Associated(Main_State%d_brout) .And. &
+            (.Not. switch_on_temperature) .And. &
+            ((.Not. wel_file_read_attempted) .Or. constrained_restart_validation_active) .And. &
             (.Not. Any(nkblo_INI /= 0))) Then
           c_offset = Int(nhhdim4, C_Int)
           If (neck_constraints) Then
@@ -20545,11 +25445,90 @@ Contains
           End If
           
           d_const_ptr = C_Loc(host_constraints(1))
-          Call gpu_append_constraints_to_brout(Main_State%d_brout, c_offset, c_n_const, d_const_ptr)
+          Call gpu_transfer_audit_begin(audit_t0)
+          constraint_append_status = gpu_append_constraints_to_brout_checked( &
+               Main_State%d_brout, Int(Size(brout), C_INT), c_offset, c_n_const, d_const_ptr)
+          If(constraint_append_status == 1_C_INT) &
+               Call gpu_transfer_audit_end('gamdel.brout_constraints', 'H2D', &
+               Int(c_n_const, i8) * 8_i8, audit_t0)
+          If(constraint_append_status /= 1_C_INT) Then
+             Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                  brout_transaction_lineage)
+             Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                  'brout_constraint_append_failed')
+             brout_transaction_active = .False.
+             Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                  .False., 'brout_constraint_append_failed', brout_fallback_must_stop)
+             If(brout_fallback_must_stop) Return
+             Return
+          End If
+       Else If(brout_transaction_active .And. numberCons > 0) Then
+          Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+               brout_transaction_lineage)
+          Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+               'brout_constraint_envelope_invalid')
+          brout_transaction_active = .False.
+          Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+               .False., 'brout_constraint_envelope_invalid', brout_fallback_must_stop)
+          Return
+       End If
+
+       If(brout_transaction_active) Then
+          brout_commit_status = 0_C_INT
+          If(gpu_transaction_fault_launch_async_if_requested( &
+               C_CHAR_'brout.async_sync'//C_NULL_CHAR) == 1_C_INT) Then
+             brout_commit_status = gpu_default_stream_synchronize_checked()
+          End If
+          If(brout_commit_status /= 1_C_INT) Then
+             Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                  brout_transaction_lineage)
+             Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                  'brout_async_completion_failed')
+             brout_transaction_active = .False.
+             Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                  .False., 'brout_async_completion_failed', brout_fallback_must_stop)
+             Return
+          End If
+          brout_transaction_commit_success = .False.
+          Call gpu_state_commit_brout_publication(brout_transaction_generation, &
+               brout_transaction_lineage, brout_transaction_extent, &
+               brout_transaction_capacity, iiter, Main_State%d_brout, &
+               brout_transaction_commit_success)
+          If(.Not. brout_transaction_commit_success) Then
+             Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                  brout_transaction_lineage)
+             Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                  'brout_commit_failed')
+             brout_transaction_active = .False.
+             Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                  .False., 'brout_commit_failed', brout_fallback_must_stop)
+             Return
+          End If
+          brout_transaction_active = .False.
+          brout_device_owner = gpu_brout_publication_is_compatible( &
+               brout_transaction_generation, brout_transaction_lineage, &
+               Size(brout, Kind=i8), iiter)
+          brout_device_owner = brout_device_owner .And. &
+               gpu_state_brout_generation_matches(brout_transaction_generation, &
+               brout_transaction_lineage, brout_transaction_extent, &
+               brout_transaction_capacity, iiter, Main_State%d_brout)
+          If(.Not. brout_device_owner) Then
+             Call gpu_state_abort_brout_publication(brout_transaction_generation, &
+                  brout_transaction_lineage)
+             Call gpu_brout_audit_field_pack_abort(iiter, brout_transaction_generation, &
+                  'brout_acquire_failed')
+             Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+                  .False., 'brout_acquire_failed', brout_fallback_must_stop)
+             Return
+          End If
+          Call gpu_runtime_audit_stage_event('field_pack', iiter, 'both', &
+               brout_transaction_generation, 'device', 0_i8, 'committed', .False., &
+               'brout_transaction_committed', phase_name='brout_transaction')
        End If
 
        device_no_mixing_brin_copy = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
-            gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
+            brout_device_owner .And. gpu_state_gogny_field_publication_is_current() .And. &
+            C_Associated(Main_State%d_brout) .And. &
             C_Associated(Main_State%d_brin) .And. (numberCons == 0) .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
             (.Not. projection_like_runtime) .And. finite_range .And. &
@@ -20623,7 +25602,8 @@ Contains
             (.Not. canonical_wavefunctions)
 
        device_no_mixing_final_canonical_device_brin = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
-            gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
+            brout_device_owner .And. gpu_state_gogny_field_publication_is_current() .And. &
+            C_Associated(Main_State%d_brout) .And. &
             C_Associated(Main_State%d_brin) .And. (numberCons == 0) .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
             (.Not. projection_like_runtime) .And. finite_range .And. &
@@ -20634,16 +25614,20 @@ Contains
             device_no_mixing_final_canonical_icoum5_brin)) .Or. &
             device_no_mixing_final_canonical_force_family_brin)
 
-       ! Resident promoted slices keep the final brin=brout no-mixing handoff
-       ! on device. Fallback/unpromoted paths retain the CPU mirror.
-       If(device_no_mixing_brin_copy) Then
-          Call gpu_copy_matrix_d2d(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
-          Call gpu_state_mark_brin_ready()
-       Else If(device_no_mixing_final_canonical_device_brin) Then
-	          ! Validated final canonical/reporting paths project ek/dk from
-	          ! device brin, so the full host brin mirror is not refreshed.
-          Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
-          Call gpu_state_mark_brin_ready()
+	       ! Resident promoted slices keep the final brin=brout no-mixing handoff
+	       ! on device. Fallback/unpromoted paths retain the CPU mirror.
+	       If(device_no_mixing_brin_copy) Then
+	          Call gpu_brin_publish_d2d_transaction(Main_State%d_brout, Size(brout, Kind=i8), &
+	               iiter, gpu_brin_stage_post_mix_output, brin_d2d_success, &
+	               brin_d2d_generation, brin_d2d_lineage)
+	          If(.Not. brin_d2d_success) Return
+	       Else If(device_no_mixing_final_canonical_device_brin) Then
+		          ! Validated final canonical/reporting paths project ek/dk from
+		          ! device brin, so the full host brin mirror is not refreshed.
+	          Call gpu_brin_publish_d2d_transaction(Main_State%d_brout, Size(brin, Kind=i8), &
+	               iiter, gpu_brin_stage_post_mix_output, brin_d2d_success, &
+	               brin_d2d_generation, brin_d2d_lineage)
+	          If(.Not. brin_d2d_success) Return
 	          If(device_no_mixing_final_canonical_hfb584_brin) Then
 	             Do iw=lout,lfile
 	                Write(iw,'(a,1x,a,i0,1x,a)') '[HFB584_D1S_TAIL_FINAL_BRIN_D2D]', &
@@ -20672,29 +25656,47 @@ Contains
                 Flush(iw)
              End Do
           End If
-       Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
-          Call gpu_transfer_audit_begin(audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
-          Call gpu_transfer_audit_end('gamdel.brout_no_mixing', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
-          brout_d2h_for_cpu_mix = .True.
+       Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
+            (.Not. hfb1030_downstream_host_frontier)) Then
+          Call gpu_brout_copy_to_host_transaction(brout, iiter, &
+               brout_transaction_generation, brout_transaction_lineage, &
+               'gamdel.brout_no_mixing', brout_mirror_success, &
+               brout_fallback_must_stop)
+          If(.Not. brout_mirror_success) Return
+          brout_d2h_for_cpu_mix = brout_mirror_success
        End If
     End Block
 
     If(used_cpu_pack_fallback .And. (.Not. finite_range) .And. (n00 <= 12) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. gogny_fields_device_authoritative)) Then
+         (.Not. Any(nkblo_INI /= 0))) Then
        Block
           Use Iso_C_Binding
-          Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d
+          Use HFBTHO_GPU, Only: gpu_copy_matrix_h2d_checked, &
+               gpu_default_stream_synchronize_checked
           Use HFBTHO, Only: Main_State
+          Integer(C_INT) :: fallback_copy_status
+          Logical :: fallback_storage_success, fallback_must_stop
 
-          If (.Not. C_Associated(Main_State%d_brout)) Then
-             Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
+          Call gpu_brout_ensure_storage_capacity(Size(brout, Kind=i8), &
+               fallback_storage_success)
+          fallback_copy_status = 0_C_INT
+          If(fallback_storage_success) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             fallback_copy_status = gpu_copy_matrix_h2d_checked( &
+                  Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+             If(fallback_copy_status == 1_C_INT) &
+                  fallback_copy_status = gpu_default_stream_synchronize_checked()
+             If(fallback_copy_status == 1_C_INT) &
+                  Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback', 'H2D', &
+                  Int(Size(brout), i8) * 8_i8, audit_t0)
           End If
-          Call gpu_transfer_audit_begin(audit_t0)
-          Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
-          Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback', 'H2D', Int(Size(brout), i8) * 8_i8, audit_t0)
+          If(fallback_copy_status /= 1_C_INT) Then
+             Call gpu_brout_record_transaction_failure(iiter, 0_i8, .True., &
+                  'brout_cpu_fallback_h2d_failed', fallback_must_stop)
+             If(fallback_must_stop) Return
+          End If
        End Block
     End If
 #endif
@@ -20772,24 +25774,36 @@ Contains
     ! BROYDEN/LINEAR MIXING
     !----------------------------------------------
 #if(USE_GPU==1)
-    constrained_device_broyden_active = finite_range .And. (numberCons > 0) .And. &
+    constrained_device_broyden_active = finite_range .And. (n00 > 12) .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. neck_constraints) .And. (debug_solver < 2) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
-         gogny_gpu_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
+         gogny_gpu_broyden_is_enabled() .And. brout_device_owner .And. &
+         gpu_state_gogny_field_publication_is_current() .And. &
          C_Associated(Main_State%d_brout) .And. (.Not. switch_on_temperature) .And. &
-         (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         ((.Not. wel_file_read_attempted) .Or. constrained_restart_validation_active) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
          (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
-         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled())
+         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+         (.Not. hfb1033_brin_seed_active)
     constrained_brin_tail_sync_active = constrained_device_broyden_active .And. &
          hfb993_constrained_brin_tail_sync_is_enabled() .And. &
          hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
          hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
          rkak_device_build_is_enabled() .And. (debug_solver < 2) .And. &
          C_Associated(Main_State%d_brin) .And. C_Associated(Main_State%d_rk) .And. &
-         C_Associated(Main_State%d_ak) .And. (.Not. rkak_shadow_all_is_enabled()) .And. &
+         C_Associated(Main_State%d_ak) .And. gpu_state_rkak_is_ready() .And. &
+         (.Not. rkak_shadow_all_is_enabled()) .And. &
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_rkak_shadow_is_enabled()) .And. &
          (.Not. qpvec_shadow_is_enabled())
+    If(.Not. gpu_runtime_policy_allows_gpu()) Then
+       constrained_device_broyden_active = .False.
+       constrained_brin_tail_sync_active = .False.
+       device_no_mixing_brin_copy = .False.
+       device_no_mixing_final_canonical_device_brin = .False.
+    End If
 #endif
     If(debug_solver >= 1) Call get_CPU_time('broyden',0)
     If(DoMixing) Then
@@ -20798,7 +25812,20 @@ Contains
        ! No need to copy brout from CPU since Phase 4 populates it entirely on the device.
        ! We DO NOT copy `brin` back from CPU either; it's maintained fully on the GPU by the kernel!
 
+       If(.Not. gpu_runtime_policy_allows_gpu()) Then
+          If(neck_constraints) Then
+             Call broyden_min(nhhdim4+lambdaMax+2,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
+          Else
+             Call broyden_min(nhhdim4+lambdaMax,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
+          End If
+          Call gpu_state_mark_brin_dirty()
+       Else
+
+       constrained_restart_broyden_promoted = DoMixing .And. &
+            constrained_restart_validation_eligible
+
        If((.Not. constrained_device_broyden_active) .And. &
+            (.Not. constrained_restart_broyden_promoted) .And. &
             (((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. gamdel_large_hfbdiag_enabled_local))) .Or. &
             (switch_on_temperature .And. (.Not. thermal_gogny_device_residency_active)) .Or. &
             wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0))) Then
@@ -20818,31 +25845,38 @@ Contains
              read_wel_trace_brout_before(:) = brout(1:read_wel_broyden_size)
              read_wel_trace_brin_before(:) = brin(1:read_wel_broyden_size)
           End If
-          read_wel_device_broyden_active = finite_range .And. wel_file_read_attempted .And. &
-               gogny_fields_device_authoritative .And. (.Not. used_cpu_pack_fallback) .And. &
-               (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
-               ((read_wel_device_broyden_is_enabled() .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
-               (block_residual_broyden_requested .And. Any(nkblo_INI /= 0)))
-          If(read_wel_device_broyden_active) Then
-             Block
-                Use Iso_C_Binding
-                Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, &
-                     gpu_broyden_update, gpu_broyden_point_trace_context, gpu_broyden_summary_trace_context, &
-                     gpu_broyden_residual_triplet_stats_d2h
+	          read_wel_device_broyden_active = finite_range .And. wel_file_read_attempted .And. &
+	               brout_device_owner .And. gpu_state_gogny_field_publication_is_current() .And. &
+	               (.Not. used_cpu_pack_fallback) .And. &
+	               (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+	               ((read_wel_device_broyden_is_enabled() .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
+	               (block_residual_broyden_requested .And. Any(nkblo_INI /= 0)))
+	          If(read_wel_device_broyden_active .And. (.Not. gpu_state_brin_is_ready())) Then
+	             Call gpu_brin_publish_host_transaction(brin, iiter, gpu_brin_stage_pre_mix_input, &
+	                  'gamdel.read_wel_device_broyden_seed', brin_seed_success, brin_seed_must_stop, &
+	                  brin_transaction_generation, brin_transaction_lineage)
+	             If(brin_seed_must_stop) Return
+	             If(.Not. brin_seed_success) read_wel_device_broyden_active = .False.
+	          End If
+	          If(read_wel_device_broyden_active) Then
+	             brin_transaction_size_i8 = Int(read_wel_broyden_size, i8)
+	             If(.Not. gpu_brin_publication_is_compatible(brin_transaction_size_i8)) Then
+	                Call gpu_state_mark_brin_dirty()
+	                Call gpu_brin_record_transaction_failure(iiter, 0_i8, .False., &
+	                     'read_wel_broyden_owner_invalid', gpu_broyden_fallback_must_stop)
+	                Return
+	             End If
+	             Block
+	                Use Iso_C_Binding
+	                Use HFBTHO_GPU, Only : gpu_get_matrix_d2h, &
+	                     gpu_broyden_update_checked, gpu_broyden_point_trace_context, gpu_broyden_summary_trace_context, &
+	                     gpu_broyden_residual_triplet_stats_d2h
                 Use HFBTHO, Only : Main_State
                 Character(Len=16) :: block_point_lane, block_point_branch
                 Logical :: block_point_found
                 Real(pr) :: hfb389_device_stats(21)
 
-                If (.Not. C_Associated(Main_State%d_brin)) Then
-                   Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-                End If
-                If (.Not. gpu_state_brin_is_ready()) Then
-                   Call gpu_transfer_audit_begin(audit_t0)
-                   Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-                   Call gpu_transfer_audit_end('gamdel.read_wel_device_broyden_seed', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
-                End If
-                If(block_residual_handoff_trace_active) Then
+	                If(block_residual_handoff_trace_active) Then
                    If(Allocated(block_trace_device_brin_before)) Deallocate(block_trace_device_brin_before)
                    Allocate(block_trace_device_brin_before(read_wel_broyden_size))
                    block_trace_device_brin_before(:) = zero
@@ -20961,26 +25995,63 @@ Contains
                    Call hfb389_broyden_residual_producer_stats_report(iiter, 'device_pre_broyden', 'gpu', &
                         read_wel_broyden_size, hfb389_device_stats)
                 End If
-                Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
-                If(neck_constraints) Then
-                   Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
-                        Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
-                Else
-                   Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
-                        Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
-                End If
-                Call gpu_broyden_device_gamma_context(0_C_Int)
-                Call gpu_broyden_point_trace_context(0_C_Int)
-                Call gpu_broyden_summary_trace_context(0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int)
+	                Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
+	                ! The checked endpoint is the publication barrier for d_brin.
+	                ! Once it begins, a failed update may have mutated both the
+	                ! vector and its device-resident history, so no host fallback
+	                ! owner is claimed.
+	                brin_transaction_size = Int(brin_transaction_size_i8, C_INT)
+	                Call gpu_state_begin_brin_publication(brin_transaction_size, iiter, &
+	                     gpu_brin_stage_post_mix_output, &
+	                     brin_transaction_generation, brin_transaction_lineage, brin_transaction_begin_success)
+	                If(brin_transaction_begin_success) &
+	                     Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+	                     brin_transaction_generation, 'device_candidate', 0_i8, 'selected', &
+	                     .False., 'read_wel_broyden_transaction_begun', &
+	                     phase_name='read_wel_update')
+	                gpu_broyden_status = 0_C_INT
+	                If(brin_transaction_begin_success .And. neck_constraints) Then
+	                   gpu_broyden_status = gpu_broyden_update_checked(Int(read_wel_broyden_size, C_Int), &
+	                        Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), &
+	                        Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+	                Else If(brin_transaction_begin_success) Then
+	                   gpu_broyden_status = gpu_broyden_update_checked(Int(read_wel_broyden_size, C_Int), &
+	                        Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), &
+	                        Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+	                End If
+	                Call gpu_broyden_device_gamma_context(0_C_Int)
+	                Call gpu_broyden_point_trace_context(0_C_Int)
+	                Call gpu_broyden_summary_trace_context(0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int)
+	                brin_transaction_commit_success = .False.
+	                If(gpu_broyden_status == 1_C_INT) Then
+	                   Call gpu_state_commit_brin_publication(brin_transaction_generation, &
+	                        brin_transaction_lineage, brin_transaction_size, iiter, &
+	                        gpu_brin_stage_post_mix_output, Main_State%d_brin, &
+	                        brin_transaction_commit_success)
+	                   If(brin_transaction_commit_success) &
+	                        brin_transaction_commit_success = gpu_state_brin_generation_matches( &
+	                        brin_transaction_generation, brin_transaction_lineage, &
+	                        brin_transaction_size, iiter, gpu_brin_stage_post_mix_output, Main_State%d_brin)
+	                End If
+	                If(gpu_broyden_status /= 1_C_INT .Or. (.Not. brin_transaction_commit_success)) Then
+	                   Call gpu_state_abort_brin_publication(brin_transaction_generation, brin_transaction_lineage)
+	                   Call gpu_brin_record_transaction_failure(iiter, brin_transaction_generation, .False., &
+	                        'read_wel_broyden_update_failed', gpu_broyden_fallback_must_stop)
+	                   Return
+	                End If
+                Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+                     brin_transaction_generation, 'device', 0_i8, 'committed', .False., &
+                     'read_wel_broyden_transaction_committed', phase_name='read_wel_update')
                 gpu_broyden_used = .True.
                 If((.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) Then
-                   Call gpu_transfer_audit_begin(audit_t0)
-                   Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brin, brin)
-                   Call gpu_transfer_audit_end('gamdel.read_wel_device_broyden_brin', 'D2H', &
-                        Int(read_wel_broyden_size, i8) * 8_i8, audit_t0)
+                   Call gpu_brin_copy_to_host_transaction(brin, iiter, &
+                        gpu_brin_stage_post_mix_output, &
+                        'gamdel.read_wel_device_broyden_brin', brin_host_sync_success, &
+                        brin_host_sync_must_stop, brin_host_sync_generation, &
+                        brin_host_sync_lineage, brin_host_sync_bytes)
+                   If(.Not. brin_host_sync_success) Return
                 End If
-                Call gpu_state_mark_brin_ready()
-                If(block_residual_handoff_trace_active) Then
+	                If(block_residual_handoff_trace_active) Then
                    If(Allocated(block_trace_device_brin_after)) Deallocate(block_trace_device_brin_after)
                    Allocate(block_trace_device_brin_after(read_wel_broyden_size))
                    block_trace_device_brin_after(:) = zero
@@ -21033,7 +26104,7 @@ Contains
              End Do
              Error Stop 'HFB-101 blocking WEL active residual/Broyden device ownership is not implemented'
           End If
-          If(gogny_fields_device_authoritative) Then
+          If(brout_device_owner .And. gpu_state_gogny_field_publication_is_current()) Then
              Block
                 Use Iso_C_Binding
                 Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
@@ -21047,11 +26118,13 @@ Contains
                    Call read_wel_broyden_trace_delta_report(iiter, 'pre_d2h', 'device_brout', 'host_brout', &
                         read_wel_trace_device_brout, read_wel_trace_brout_before)
                 End If
-                Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
-                Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback_mix', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
-                brout_d2h_for_cpu_mix = .True.
              End Block
+             Call gpu_brout_copy_to_host_transaction(brout, iiter, &
+                  brout_transaction_generation, brout_transaction_lineage, &
+                  'gamdel.brout_cpu_fallback_mix', brout_mirror_success, &
+                  brout_fallback_must_stop)
+             If(.Not. brout_mirror_success) Return
+             brout_d2h_for_cpu_mix = brout_mirror_success
           End If
           block_brin_cpu_entry_sync_active = block_brin_cpu_entry_sync_requested .And. &
                block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
@@ -21066,7 +26139,6 @@ Contains
              End If
              Block
                 Use Iso_C_Binding
-                Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
                 Use HFBTHO, Only : Main_State
 
                 Do iw=lout,lfile
@@ -21077,10 +26149,12 @@ Contains
                         C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready())
                 End Do
                 If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
-                   Call gpu_transfer_audit_begin(audit_t0)
-                   Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brin, brin)
-                   Call gpu_transfer_audit_end('gamdel.block_brin_cpu_entry_sync', 'D2H', &
-                        Int(read_wel_broyden_size, i8) * 8_i8, audit_t0)
+                   Call gpu_brin_copy_to_host_transaction(brin, iiter, &
+                        gpu_brin_stage_pre_mix_input, &
+                        'gamdel.block_brin_cpu_entry_sync', brin_host_sync_success, &
+                        brin_host_sync_must_stop, brin_host_sync_generation, &
+                        brin_host_sync_lineage, brin_host_sync_bytes)
+                   If(.Not. brin_host_sync_success) Return
                    Call gpu_state_mark_brin_dirty()
                 End If
              End Block
@@ -21172,33 +26246,127 @@ Contains
           goto 7780
        End If
 
-       allow_gogny_gpu_broyden = constrained_device_broyden_active .Or. &
-            (finite_range .And. gogny_gpu_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
-            (.Not. used_cpu_pack_fallback) .And. hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. gamdel_large_hfbdiag_enabled_local) .And. &
+	       promoted_broyden_envelope = DoMixing .And. finite_range .And. &
+	            (Trim(skyrme) == 'D1S') .And. &
+	            (((n00 > 12) .And. (.Not. coulomb_gaussian) .And. (icou == 0)) .Or. &
+	            ((n00 <= 12) .And. (((.Not. coulomb_gaussian) .And. &
+	            (icou == 0 .Or. icou == 2)) .Or. (coulomb_gaussian .And. &
+	            (icou == -4 .Or. icou == -5))))) .And. &
+	            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+	            (numberCons == 0) .And. (.Not. neck_constraints) .And. &
+	            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+	            (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+	            (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+	            (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (debug_solver < 2)
+	       promoted_broyden_envelope = promoted_broyden_envelope .Or. &
+	            constrained_restart_broyden_promoted
+	       allow_gogny_gpu_broyden = constrained_device_broyden_active .Or. &
+            (finite_range .And. gogny_gpu_broyden_is_enabled() .And. &
+            gpu_state_gogny_field_publication_is_current() .And. &
+            brout_device_owner .And. (.Not. used_cpu_pack_fallback) .And. hfbdiag_gpu_is_enabled() .And. &
+            ((n00 <= 12) .Or. gamdel_large_hfbdiag_enabled_local) .And. &
             ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
             (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
-            gpu_state_brin_is_ready())
+	            gpu_state_brin_is_ready())
+	       If(.Not. gpu_runtime_policy_allows_gpu()) allow_gogny_gpu_broyden = .False.
+	       If(constrained_device_broyden_active .And. allow_gogny_gpu_broyden .And. &
+	            (.Not. gpu_state_brin_is_ready())) Then
+	          Call gpu_brin_publish_host_transaction(brin, iiter, gpu_brin_stage_pre_mix_input, &
+	               'gamdel.constrained_brin_seed', &
+	               brin_seed_success, brin_seed_must_stop, brin_transaction_generation, &
+	               brin_transaction_lineage)
+	          If(brin_seed_must_stop) Return
+	          brin_h2d_after_cpu_mix = brin_seed_success
+	          If(.Not. brin_seed_success) allow_gogny_gpu_broyden = .False.
+	       End If
 
-       If(finite_range .And. allow_gogny_gpu_broyden) Then
-          If(constrained_device_broyden_active) Then
-             Block
-                Use Iso_C_Binding
-                Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_copy_matrix_h2d
+	       If(gpu_runtime_policy_allows_gpu() .And. promoted_broyden_envelope .And. &
+	            (.Not. allow_gogny_gpu_broyden)) Then
+	          broyden_host_state_valid = .Not. gpu_state_brin_is_ready()
+	          broyden_fallback_generation = 0_i8
+	          broyden_fallback_lineage = 0_i8
+	          broyden_fallback_bytes = 0_i8
+	          If(gpu_state_brin_is_ready()) Then
+	             broyden_source_iteration = gpu_state_brin_iteration()
+	             broyden_source_stage = gpu_state_brin_stage()
+	             If(.Not. ((broyden_source_stage == gpu_brin_stage_pre_mix_input .And. &
+	                  broyden_source_iteration == iiter) .Or. &
+	                  (iiter > 0 .And. broyden_source_stage == gpu_brin_stage_post_mix_output .And. &
+	                  broyden_source_iteration == iiter - 1))) Then
+	                Call gpu_brin_record_transaction_failure(iiter, &
+	                     gpu_state_brin_generation(), .False., &
+	                     'broyden_source_role_invalid', broyden_optout_must_stop)
+	                Return
+	             End If
+	             Call gpu_brin_copy_to_host_transaction(brin, broyden_source_iteration, &
+	                  broyden_source_stage, &
+	                  'gamdel.brin_cpu_fallback_recovery', broyden_host_recovery_success, &
+	                  broyden_optout_must_stop, broyden_fallback_generation, &
+	                  broyden_fallback_lineage, broyden_fallback_bytes, &
+	                  expected_vector_size=Merge(nhhdim4+lambdaMax+2, &
+	                  nhhdim4+lambdaMax, neck_constraints))
+	             If(.Not. broyden_host_recovery_success) Return
+	             broyden_host_state_valid = .True.
+	             ! The CPU update below is now the next value producer.
+	             Call gpu_state_mark_brin_dirty()
+	          End If
+	          broyden_host_state_valid = broyden_host_state_valid .And. &
+	               ((.Not. brout_device_owner) .Or. &
+	               gpu_brout_publication_is_compatible(brout_transaction_generation, &
+	               brout_transaction_lineage, Int(Merge(nhhdim4+lambdaMax+2, &
+	               nhhdim4+lambdaMax, neck_constraints), i8), iiter))
+	          ! The source-default small-D1S path intentionally starts from one
+	          ! host Woods-Saxon pack.  Its matching iteration-zero CPU mixing
+	          ! step is allowed only under that exact predicate and only after a
+	          ! complete host brin/brout owner has been proven above.  Every
+	          ! later prerequisite miss remains a promoted-stage fallback.
+	          initial_small_d1s_ws_broyden_hybrid = &
+	               initial_small_d1s_ws_cpu_pack_hybrid .And. used_cpu_pack_fallback .And. &
+	               broyden_host_state_valid
+	          If(initial_small_d1s_ws_broyden_hybrid) Then
+	             Call gpu_runtime_policy_report_hybrid_control('broyden', iiter, 'both', &
+	                  broyden_fallback_generation, 'cpu_brin', broyden_fallback_bytes, &
+	                  'initial_ws_cpu_pack_bootstrap')
+	          Else
+	             If(.Not. gogny_gpu_broyden_is_enabled()) Then
+	                broyden_fallback_reason = 'gogny_gpu_broyden_optout'
+	             Else If(.Not. hfbdiag_gpu_is_enabled()) Then
+	                broyden_fallback_reason = 'hfbdiag_gpu_owner_optout'
+	             Else If(force_cpu_densit_is_enabled()) Then
+	                broyden_fallback_reason = 'density_gpu_owner_optout'
+	             Else
+	                broyden_fallback_reason = 'broyden_prerequisite_unavailable'
+	             End If
+	             Call gpu_runtime_policy_report_stage_fallback('broyden', iiter, 'both', &
+	                  broyden_fallback_generation, &
+	                  Merge('cpu_brin      ', 'no_valid_owner', broyden_host_state_valid), &
+	                  broyden_fallback_bytes, broyden_host_state_valid, &
+	                  Trim(broyden_fallback_reason), broyden_optout_must_stop, &
+	                  phase_name='owner_selection')
+	             If(broyden_optout_must_stop) Then
+	                If(ierror_flag < Size(ierror_info)) Then
+	                   ierror_flag = ierror_flag + 1
+	                   Write(ierror_info(ierror_flag), &
+	                        '("STOP: promoted GPU Broyden demoted at iteration ",i0)') iiter
+	                Else
+	                   ierror_flag = Max(ierror_flag, 1_ipr)
+	                End If
+	                Return
+	             End If
+	          End If
+	       End If
 
-                If(.Not. C_Associated(Main_State%d_brin)) Then
-                   Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-                End If
-                If(.Not. gpu_state_brin_is_ready()) Then
-                   Call gpu_transfer_audit_begin(audit_t0)
-                   Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-                   Call gpu_transfer_audit_end('gamdel.constrained_brin_seed', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
-                   brin_h2d_after_cpu_mix = .True.
-                   Call gpu_state_mark_brin_ready()
-                End If
-             End Block
-          End If
-          If(hfb661_d1s_pre_broyden_sync_is_enabled() .And. hfb659_field_tur_ready) Then
+	       If(finite_range .And. allow_gogny_gpu_broyden) Then
+	          brin_transaction_size_i8 = Int(Merge(nhhdim4+lambdaMax+2, nhhdim4+lambdaMax, &
+	               neck_constraints), i8)
+	          If(.Not. gpu_brin_publication_is_compatible(brin_transaction_size_i8)) Then
+	             Call gpu_state_mark_brin_dirty()
+	             Call gpu_brin_record_transaction_failure(iiter, 0_i8, .False., &
+	                  'device_broyden_owner_invalid', gpu_broyden_fallback_must_stop)
+	             Return
+	          End If
+	          If(hfb661_d1s_pre_broyden_sync_is_enabled() .And. hfb659_field_tur_ready) Then
              Block
                 Use HFBTHO_GPU, Only : gpu_default_stream_synchronize
 
@@ -21303,15 +26471,50 @@ Contains
                      nhhdim4+lambdaMax, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
              End If
-          End If
-          Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
-          If(neck_constraints) Then
-             Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
-          Else
-             Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
-          End If
-          Call gpu_broyden_device_gamma_context(0_C_Int)
-          gpu_broyden_used = .True.
+	          End If
+	          Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
+	          brin_transaction_size = Int(brin_transaction_size_i8, C_INT)
+	          Call gpu_state_begin_brin_publication(brin_transaction_size, iiter, &
+	               gpu_brin_stage_post_mix_output, &
+	               brin_transaction_generation, brin_transaction_lineage, brin_transaction_begin_success)
+	          If(brin_transaction_begin_success) &
+	               Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+	               brin_transaction_generation, 'device_candidate', 0_i8, 'selected', &
+	               .False., 'finite_range_broyden_transaction_begun', &
+	               phase_name='finite_range_update')
+	          gpu_broyden_status = 0_C_INT
+	          If(brin_transaction_begin_success .And. neck_constraints) Then
+	             gpu_broyden_status = gpu_broyden_update_checked(Int(nhhdim4+lambdaMax+2, C_Int), &
+	                  Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), &
+	                  Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+	          Else If(brin_transaction_begin_success) Then
+	             gpu_broyden_status = gpu_broyden_update_checked(Int(nhhdim4+lambdaMax, C_Int), &
+	                  Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), &
+	                  Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+	          End If
+	          Call gpu_broyden_device_gamma_context(0_C_Int)
+	          brin_transaction_commit_success = .False.
+	          If(gpu_broyden_status == 1_C_INT) Then
+	             Call gpu_state_commit_brin_publication(brin_transaction_generation, &
+	                  brin_transaction_lineage, brin_transaction_size, iiter, &
+	                  gpu_brin_stage_post_mix_output, Main_State%d_brin, &
+	                  brin_transaction_commit_success)
+	             If(brin_transaction_commit_success) &
+	                  brin_transaction_commit_success = gpu_state_brin_generation_matches( &
+	                  brin_transaction_generation, brin_transaction_lineage, &
+	                  brin_transaction_size, iiter, gpu_brin_stage_post_mix_output, Main_State%d_brin)
+	          End If
+	          If(gpu_broyden_status /= 1_C_INT .Or. (.Not. brin_transaction_commit_success)) Then
+	             Call gpu_state_abort_brin_publication(brin_transaction_generation, brin_transaction_lineage)
+	             Call gpu_brin_record_transaction_failure(iiter, brin_transaction_generation, .False., &
+	                  'device_broyden_update_failed', gpu_broyden_fallback_must_stop)
+	             Return
+	          End If
+	          Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+	               brin_transaction_generation, 'device', 0_i8, 'committed', .False., &
+	               'finite_range_broyden_transaction_committed', &
+	               phase_name='finite_range_update')
+	          gpu_broyden_used = .True.
           If(hfb354_trace_active) Then
              Call hfb354_capture_device_points(Main_State%d_brin, hfb354_points, hfb354_point_count, &
                   hfb354_brin_post, hfb354_brin_post_valid)
@@ -21365,40 +26568,22 @@ Contains
           If(Allocated(broyden_shadow_vin)) Deallocate(broyden_shadow_vin)
 	          If(constrained_device_broyden_active) Then
              If(constrained_brin_tail_sync_active) Then
-                Block
-                   Use Iso_C_Binding
-                   Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
-
-                   Integer(C_Int) :: c_offset, c_n_const
-                   Real(pr) :: host_constraints(lambdaMax + 2)
-
-                   c_offset = Int(nhhdim4, C_Int)
-                   If(neck_constraints) Then
-                      c_n_const = Int(lambdaMax + 2, C_Int)
-                   Else
-                      c_n_const = Int(lambdaMax, C_Int)
-                   End If
-
-                   Call gpu_transfer_audit_begin(audit_t0)
-                   Call gpu_get_vector_segment_d2h(c_offset, c_n_const, Main_State%d_brin, host_constraints)
-                   Call gpu_transfer_audit_end('gamdel.constrained_brin_tail_after_broyden', &
-                        'D2H', Int(c_n_const, i8) * 8_i8, audit_t0)
-
-                   brin(nhhdim4+1:nhhdim4+lambdaMax) = host_constraints(1:lambdaMax)
-                   If(neck_constraints) Then
-                      brin(nhhdim4+lambdaMax+1) = host_constraints(lambdaMax+1)
-                      brin(nhhdim4+lambdaMax+2) = host_constraints(lambdaMax+2)
-                   End If
-                End Block
+                Call gpu_brin_copy_segment_to_host_transaction(brin, nhhdim4+1, &
+                     Merge(lambdaMax+2, lambdaMax, neck_constraints), iiter, &
+                     gpu_brin_stage_post_mix_output, &
+                     'gamdel.constrained_brin_tail_after_broyden', brin_host_sync_success, &
+                     brin_host_sync_must_stop, brin_host_sync_generation, &
+                     brin_host_sync_lineage, brin_host_sync_bytes)
              Else
-                Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
-                Call gpu_transfer_audit_end('gamdel.constrained_brin_after_broyden', &
-                     'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
+                Call gpu_brin_copy_to_host_transaction(brin, iiter, &
+                     gpu_brin_stage_post_mix_output, &
+                     'gamdel.constrained_brin_after_broyden', brin_host_sync_success, &
+                     brin_host_sync_must_stop, brin_host_sync_generation, &
+                     brin_host_sync_lineage, brin_host_sync_bytes)
              End If
+	             If(.Not. brin_host_sync_success) Return
 	          End If
-          Call gpu_state_mark_brin_ready()
-          If(hfb526_broyden_seed_update_trace_in_range(iiter)) Then
+	          If(hfb526_broyden_seed_update_trace_in_range(iiter)) Then
              If(neck_constraints) Then
                 Call hfb526_broyden_seed_update_trace_device(iiter, 'device_post_broyden_seed', &
                      nhhdim4+lambdaMax+2, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
@@ -21418,20 +26603,22 @@ Contains
           goto 7780
        End If
 
-       If(finite_range) Then
-          Block
-             Use Iso_C_Binding
-             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
-                  gpu_allocate_pinned_double, gpu_free_pinned_double
+	       If(finite_range) Then
+	          Block
+	             Use Iso_C_Binding
+	             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h, &
+	                  gpu_allocate_pinned_double, gpu_free_pinned_double
              Use HFBTHO, Only : Main_State
 
              ! CPU gamdel_gogny updates host brout directly.  Only pull brout from
              ! device when the Gogny field path made the device copy authoritative.
-             If(gogny_fields_device_authoritative) Then
-                Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
-                Call gpu_transfer_audit_end('gamdel.brout_cpu_mix', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
-                brout_d2h_for_cpu_mix = .True.
+             If(brout_device_owner .And. gpu_state_gogny_field_publication_is_current()) Then
+                Call gpu_brout_copy_to_host_transaction(brout, iiter, &
+                     brout_transaction_generation, brout_transaction_lineage, &
+                     'gamdel.brout_cpu_mix', brout_mirror_success, &
+                     brout_fallback_must_stop)
+                If(.Not. brout_mirror_success) Return
+                brout_d2h_for_cpu_mix = brout_mirror_success
              End If
 
              If(residual_point_trace_active) Call gogny_residual_point_trace_host(iiter, &
@@ -21519,34 +26706,64 @@ Contains
                      brin_h2d_after_cpu_mix, .False.)
              End If
 
-             If (.Not. C_Associated(Main_State%d_brin)) Then
-                Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+	             If(gpu_runtime_policy_allows_gpu()) Then
+	                If((gamdel_brin_cpu_mix_host_capacity < Size(brin)) .Or. &
+                       (.Not. Associated(gamdel_brin_cpu_mix_host))) Then
+                   If(C_Associated(gamdel_brin_cpu_mix_host_ptr)) Then
+                      Call gpu_free_pinned_double(gamdel_brin_cpu_mix_host_ptr)
+                      gamdel_brin_cpu_mix_host_ptr = C_NULL_PTR
+                   End If
+                   If(Allocated(gamdel_brin_cpu_mix_fallback)) Deallocate(gamdel_brin_cpu_mix_fallback)
+                   Nullify(gamdel_brin_cpu_mix_host)
+                   gamdel_brin_cpu_mix_host_capacity = 0
+                   Call gpu_allocate_pinned_double(Int(Size(brin), C_INT), gamdel_brin_cpu_mix_host_ptr)
+                   If(C_Associated(gamdel_brin_cpu_mix_host_ptr)) Then
+                      Call C_F_POINTER(gamdel_brin_cpu_mix_host_ptr, gamdel_brin_cpu_mix_host, [Size(brin)])
+                   Else
+                      Allocate(gamdel_brin_cpu_mix_fallback(Size(brin)))
+                      gamdel_brin_cpu_mix_host => gamdel_brin_cpu_mix_fallback
+                   End If
+                   gamdel_brin_cpu_mix_host_capacity = Size(brin)
+	                End If
+	                gamdel_brin_cpu_mix_host(1:Size(brin)) = brin
+	                Call gpu_brin_publish_host_transaction(gamdel_brin_cpu_mix_host(1:Size(brin)), iiter, &
+	                     gpu_brin_stage_post_mix_output, &
+	                     'gamdel.brin_cpu_mix', brin_seed_success, brin_seed_must_stop, &
+	                     brin_transaction_generation, brin_transaction_lineage)
+	                brin_h2d_after_cpu_mix = brin_seed_success
+	             Else
+	                ! A committed AUTO fallback (or mode=off) makes host brin
+	                ! authoritative.  Do not allocate pinned CUDA storage or
+	                ! upload the mixed vector after the one-way transition.
+	                Call gpu_state_mark_brin_dirty()
+	                brin_seed_success = .False.
+	                brin_seed_must_stop = .False.
+	                brin_transaction_generation = 0_i8
+	                brin_transaction_lineage = 0_i8
+	                brin_h2d_after_cpu_mix = .False.
+	             End If
+	          End Block
+	          If(initial_small_d1s_ws_broyden_hybrid .And. (.Not. brin_seed_success)) Then
+	             ! The checked host-to-device transaction aborts its generation
+	             ! before reporting this failure, so no stale device brin can be
+	             ! consumed.  Auto mode retains the complete mixed host brin and
+	             ! lets iter() perform a fresh checked seed before iteration 1;
+	             ! required mode is already marked terminal by the policy report.
+	             If(brin_seed_must_stop) Return
+	          End If
+	          If(brin_seed_must_stop) Return
+          If(initial_small_d1s_ws_broyden_hybrid .And. brin_seed_success) Then
+             If(.Not. gpu_brin_publication_is_compatible(Int(Size(brin), i8))) Then
+                Call gpu_brin_record_transaction_failure(iiter, brin_transaction_generation, &
+                     .False., 'initial_ws_bootstrap_publication_invalid', &
+                     gpu_broyden_fallback_must_stop)
+                Return
              End If
-             If((gamdel_brin_cpu_mix_host_capacity < Size(brin)) .Or. &
-                  (.Not. Associated(gamdel_brin_cpu_mix_host))) Then
-                If(C_Associated(gamdel_brin_cpu_mix_host_ptr)) Then
-                   Call gpu_free_pinned_double(gamdel_brin_cpu_mix_host_ptr)
-                   gamdel_brin_cpu_mix_host_ptr = C_NULL_PTR
-                End If
-                If(Allocated(gamdel_brin_cpu_mix_fallback)) Deallocate(gamdel_brin_cpu_mix_fallback)
-                Nullify(gamdel_brin_cpu_mix_host)
-                gamdel_brin_cpu_mix_host_capacity = 0
-                Call gpu_allocate_pinned_double(Int(Size(brin), C_INT), gamdel_brin_cpu_mix_host_ptr)
-                If(C_Associated(gamdel_brin_cpu_mix_host_ptr)) Then
-                   Call C_F_POINTER(gamdel_brin_cpu_mix_host_ptr, gamdel_brin_cpu_mix_host, [Size(brin)])
-                Else
-                   Allocate(gamdel_brin_cpu_mix_fallback(Size(brin)))
-                   gamdel_brin_cpu_mix_host => gamdel_brin_cpu_mix_fallback
-                End If
-                gamdel_brin_cpu_mix_host_capacity = Size(brin)
-             End If
-             gamdel_brin_cpu_mix_host(1:Size(brin)) = brin
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, gamdel_brin_cpu_mix_host, Main_State%d_brin)
-             Call gpu_transfer_audit_end('gamdel.brin_cpu_mix', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
-             brin_h2d_after_cpu_mix = .True.
-          End Block
-          Call gpu_state_mark_brin_ready()
+             Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+                  brin_transaction_generation, 'device', Int(Size(brin), i8) * 8_i8, &
+                  'committed', .False., 'initial_ws_cpu_pack_bootstrap_committed', &
+                  phase_name='bootstrap')
+          End If
           If(hfb350_trace_active .And. hfb350_broyden_size > 0) &
                Call hfb350_brin_seed_trace_device(iiter, 'cpu_broyden_h2d_post_brin_seed', &
                hfb350_broyden_size, .False., brin_h2d_after_cpu_mix, .False.)
@@ -21556,7 +26773,8 @@ Contains
           goto 7780
        End If
 
-       If((.Not. finite_range) .And. used_cpu_pack_fallback) Then
+       If((.Not. finite_range) .And. &
+            (used_cpu_pack_fallback .Or. hfb1030_downstream_host_frontier)) Then
           If(neck_constraints) Then
              Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
           Else
@@ -21564,50 +26782,83 @@ Contains
           End If
           Call gpu_state_mark_brin_dirty()
           goto 7780
-       End If
-       
-       Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
-       If(neck_constraints) Then
-          Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
-       Else
-          Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
-       End If
-       Call gpu_broyden_device_gamma_context(0_C_Int)
+	       End If
+
+	       brin_transaction_size_i8 = Int(Merge(nhhdim4+lambdaMax+2, nhhdim4+lambdaMax, &
+	            neck_constraints), i8)
+	       If((.Not. brout_device_owner) .Or. &
+	            (.Not. gpu_brout_publication_is_compatible(brout_transaction_generation, &
+	            brout_transaction_lineage, brin_transaction_size_i8, iiter))) Then
+	          Call gpu_brout_record_transaction_failure(iiter, brout_transaction_generation, &
+	               .False., 'broyden_brout_owner_invalid', brout_fallback_must_stop)
+	          Return
+	       End If
+	       If(.Not. gpu_brin_publication_is_compatible(brin_transaction_size_i8)) Then
+	          Call gpu_state_mark_brin_dirty()
+	          Call gpu_brin_record_transaction_failure(iiter, 0_i8, .False., &
+	               'broyden_owner_invalid', gpu_broyden_fallback_must_stop)
+	          Return
+	       End If
+	       Call gpu_broyden_device_gamma_context(Merge(1_C_Int, 0_C_Int, thermal_broyden_device_gamma_active))
+	       brin_transaction_size = Int(brin_transaction_size_i8, C_INT)
+	       Call gpu_state_begin_brin_publication(brin_transaction_size, iiter, &
+	            gpu_brin_stage_post_mix_output, &
+	            brin_transaction_generation, brin_transaction_lineage, brin_transaction_begin_success)
+	       If(brin_transaction_begin_success) &
+	            Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+	            brin_transaction_generation, 'device_candidate', 0_i8, 'selected', &
+	            .False., 'general_broyden_transaction_begun', &
+	            phase_name='general_update')
+	       gpu_broyden_status = 0_C_INT
+	       If(brin_transaction_begin_success .And. neck_constraints) Then
+	          gpu_broyden_status = gpu_broyden_update_checked(Int(nhhdim4+lambdaMax+2, C_Int), &
+	               Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), &
+	               Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+	       Else If(brin_transaction_begin_success) Then
+	          gpu_broyden_status = gpu_broyden_update_checked(Int(nhhdim4+lambdaMax, C_Int), &
+	               Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), &
+	               Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+	       End If
+	       Call gpu_broyden_device_gamma_context(0_C_Int)
+	       brin_transaction_commit_success = .False.
+	       If(gpu_broyden_status == 1_C_INT) Then
+	          Call gpu_state_commit_brin_publication(brin_transaction_generation, brin_transaction_lineage, &
+	               brin_transaction_size, iiter, gpu_brin_stage_post_mix_output, Main_State%d_brin, &
+	               brin_transaction_commit_success)
+	          If(brin_transaction_commit_success) &
+	               brin_transaction_commit_success = gpu_state_brin_generation_matches( &
+	               brin_transaction_generation, brin_transaction_lineage, &
+	               brin_transaction_size, iiter, gpu_brin_stage_post_mix_output, Main_State%d_brin)
+	       End If
+	       If(gpu_broyden_status /= 1_C_INT .Or. (.Not. brin_transaction_commit_success)) Then
+	          Call gpu_state_abort_brin_publication(brin_transaction_generation, brin_transaction_lineage)
+	          Call gpu_brin_record_transaction_failure(iiter, brin_transaction_generation, .False., &
+	               'broyden_update_failed', gpu_broyden_fallback_must_stop)
+	          Return
+	       End If
+	       Call gpu_runtime_audit_stage_event('broyden', iiter, 'both', &
+	            brin_transaction_generation, 'device', 0_i8, 'committed', .False., &
+	            'general_broyden_transaction_committed', phase_name='general_update')
 
        If(debug_solver >= 2) Then
-          Call gpu_transfer_audit_begin(audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
-          Call gpu_transfer_audit_end('gamdel.brin_after_broyden', 'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
+          Call gpu_brin_copy_to_host_transaction(brin, iiter, gpu_brin_stage_post_mix_output, &
+               'gamdel.brin_after_broyden', brin_host_sync_success, &
+               brin_host_sync_must_stop, brin_host_sync_generation, &
+               brin_host_sync_lineage, brin_host_sync_bytes)
+          If(.Not. brin_host_sync_success) Return
        Else
           If(numberCons > 0) Then
-             Block
-                Use Iso_C_Binding
-                Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
-
-                Integer(C_Int) :: c_offset, c_n_const
-                Real(pr) :: host_constraints(lambdaMax + 2)
-
-                c_offset = Int(nhhdim4, C_Int)
-                If(neck_constraints) Then
-                   c_n_const = Int(lambdaMax + 2, C_Int)
-                Else
-                   c_n_const = Int(lambdaMax, C_Int)
-                End If
-
-                Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_get_vector_segment_d2h(c_offset, c_n_const, Main_State%d_brin, host_constraints)
-                Call gpu_transfer_audit_end('gamdel.brin_constraints', 'D2H', Int(c_n_const, i8) * 8_i8, audit_t0)
-
-                brin(nhhdim4+1:nhhdim4+lambdaMax) = host_constraints(1:lambdaMax)
-                If(neck_constraints) Then
-                   brin(nhhdim4+lambdaMax+1) = host_constraints(lambdaMax+1)
-                   brin(nhhdim4+lambdaMax+2) = host_constraints(lambdaMax+2)
-                End If
-             End Block
+             Call gpu_brin_copy_segment_to_host_transaction(brin, nhhdim4+1, &
+                  Merge(lambdaMax+2, lambdaMax, neck_constraints), iiter, &
+                  gpu_brin_stage_post_mix_output, &
+                  'gamdel.brin_constraints', brin_host_sync_success, &
+                  brin_host_sync_must_stop, brin_host_sync_generation, &
+                  brin_host_sync_lineage, brin_host_sync_bytes)
+             If(.Not. brin_host_sync_success) Return
           End If
        End If
-       Call gpu_state_mark_brin_ready()
 7780   continue
+       End If
 #else
 	       If(neck_constraints) Then
 	          Call broyden_min(nhhdim4+lambdaMax+2,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
@@ -21618,22 +26869,19 @@ Contains
 	    Else
 	       bbroyden='N'
 	       If(device_no_mixing_brin_copy) Then
-	          Call gpu_state_mark_brin_ready()
+	          Continue
 	       Else If(device_no_mixing_final_canonical_device_brin) Then
-	          Call gpu_state_mark_brin_ready()
+	          Continue
 	       Else
-	       If(gogny_fields_device_authoritative .And. (.Not. brout_d2h_for_cpu_mix)) Then
-	          Block
-	             Use Iso_C_Binding
-	             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
-	             Use HFBTHO, Only : Main_State
-
-		             Call gpu_transfer_audit_begin(audit_t0)
-		             Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
-		             Call gpu_transfer_audit_end('gamdel.brout_no_mixing_fallback', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
-		             brout_d2h_for_cpu_mix = .True.
-		          End Block
-		       End If
+	       If(brout_device_owner .And. gpu_state_gogny_field_publication_is_current() .And. &
+	            (.Not. brout_d2h_for_cpu_mix)) Then
+	          Call gpu_brout_copy_to_host_transaction(brout, iiter, &
+	               brout_transaction_generation, brout_transaction_lineage, &
+	               'gamdel.brout_no_mixing_fallback', brout_mirror_success, &
+	               brout_fallback_must_stop)
+	          If(.Not. brout_mirror_success) Return
+	          brout_d2h_for_cpu_mix = brout_mirror_success
+	       End If
 	          brin=brout
 	          Call gpu_state_mark_brin_dirty()
 	       End If
@@ -21660,7 +26908,9 @@ Contains
 	            'pack_fallback=', Trim(Merge('yes', 'no ', used_cpu_pack_fallback)), &
 	            'brout_d2h_for_cpu_mix=', Trim(Merge('yes', 'no ', brout_d2h_for_cpu_mix)), &
 	            'brin_h2d_after_cpu_mix=', Trim(Merge('yes', 'no ', brin_h2d_after_cpu_mix)), &
-	            'broyden=', Trim(Merge('gpu', 'cpu', gpu_broyden_used .Or. ((.Not. finite_range) .And. (.Not. used_cpu_pack_fallback))))
+	            'broyden=', Trim(Merge('gpu', 'cpu', gpu_broyden_used .Or. &
+	            ((.Not. finite_range) .And. (.Not. used_cpu_pack_fallback) .And. &
+	            (.Not. hfb1030_downstream_host_frontier))))
 	       Call Flush(6)
 	    End If
 
@@ -28764,6 +34014,333 @@ Contains
     End If
 
   End Subroutine broyden_min_shadow
+
+  Logical Function constrained_qp_eval_recovery_layout_is_valid(kqp, reqp, active_count)
+    Integer(ipr), Intent(In) :: kqp(:)
+    Real(pr), Intent(In) :: reqp(:)
+    Integer(ipr), Intent(In), Optional :: active_count
+
+    Integer(ipr) :: idx, count
+
+    constrained_qp_eval_recovery_layout_is_valid = .False.
+    count = Size(reqp)
+    If(Present(active_count)) count = active_count
+    If(count <= 0 .Or. Size(reqp) < count .Or. Size(kqp) < count) Return
+    Do idx = 1, count
+       If(kqp(idx) /= idx) Return
+    End Do
+    constrained_qp_eval_recovery_layout_is_valid = .True.
+  End Function constrained_qp_eval_recovery_layout_is_valid
+
+  Subroutine recover_constrained_qp_host_mirror(consumer, success, transferred_bytes, &
+       qp_generation, qp_lineage, qp_stage)
+#if(USE_GPU==1)
+    Use HFBTHO, Only : RVqpN, RUqpN, RVqpP, RUqpP, KpwiN, KpwiP, kd, nb, iiter, &
+                       ierror_flag, ierror_info
+    Use HFBTHO_GPU, Only : gpu_get_matrix_d2h_checked, gpu_default_stream_synchronize_checked
+    Use HFBTHO_GPU_State, Only : gpu_state_qp_host_mirror_matches, &
+                                 gpu_state_qp_device_mirror_matches, &
+                                 gpu_state_commit_qp_host_mirror_components, &
+                                 gpu_qp_component_amplitudes, gpu_qp_component_structure, &
+                                 gpu_qp_component_temperature, gpu_qp_component_density_inputs, &
+                                 gpu_qp_layout_block_full_active_metadata, &
+                                 d_RVqpN_persist, d_RUqpN_persist, &
+                                 d_RVqpP_persist, d_RUqpP_persist
+    Use HFBTHO_utilities, Only : gpu_transfer_audit_begin, gpu_transfer_audit_end, i8
+#endif
+
+    Character(Len=*), Intent(In) :: consumer
+    Logical, Intent(Out) :: success
+    Integer(i8), Intent(Out), Optional :: transferred_bytes
+    Integer(i8), Intent(In), Optional :: qp_generation, qp_lineage
+    Integer(ipr), Intent(In), Optional :: qp_stage
+#if(USE_GPU==1)
+
+    Integer(ipr) :: audit_t0
+    Integer(C_Int) :: rv_n_status, ru_n_status, rv_p_status, ru_p_status, sync_status
+    Integer(C_Int) :: rv_copy_status, ru_copy_status
+    Integer(C_Int) :: active_n, active_p
+    Integer(i8) :: recovered_bytes
+    Real(pr), Allocatable :: staged_rv_n(:), staged_ru_n(:), staged_rv_p(:), staged_ru_p(:)
+    Logical :: need_n, need_p, prevalidated_n, prevalidated_p
+    Logical :: recovered_n, recovered_p, publish_n, publish_p
+    Logical :: host_complete_n, host_complete_p
+
+    success = .False.
+    recovered_bytes = 0_i8
+    If(Present(transferred_bytes)) transferred_bytes = 0_i8
+    If((.Not. Present(qp_generation)) .Or. (.Not. Present(qp_lineage)) .Or. &
+         (.Not. Present(qp_stage))) Go To 900
+    If(qp_generation <= 0_i8 .Or. qp_lineage <= 0_i8) Go To 900
+    If(Size(RVqpN) <= 0 .Or. Size(RUqpN) /= Size(RVqpN) .Or. &
+         Size(KpwiN) <= 0 .Or. Size(RVqpP) <= 0 .Or. &
+         Size(RUqpP) /= Size(RVqpP) .Or. Size(KpwiP) <= 0) Go To 900
+    active_n = Int(Sum(kd(1:nb,1)), C_Int)
+    active_p = Int(Sum(kd(1:nb,2)), C_Int)
+    If(active_n <= 0_C_Int .Or. active_p <= 0_C_Int) Go To 900
+
+    need_n = constrained_qp_host_mirror_skipped(1)
+    need_p = constrained_qp_host_mirror_skipped(2)
+    host_complete_n = gpu_state_qp_host_mirror_matches(1, qp_generation, &
+         gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+         expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+         expected_uv_count=Int(Size(RVqpN), C_Int), expected_qp_count=Int(Size(KpwiN), C_Int), &
+         exact_active_count=active_n)
+    host_complete_p = gpu_state_qp_host_mirror_matches(2, qp_generation, &
+         gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+         expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+         expected_uv_count=Int(Size(RVqpP), C_Int), expected_qp_count=Int(Size(KpwiP), C_Int), &
+         exact_active_count=active_p)
+    If(.Not. Any(constrained_qp_host_mirror_skipped)) Then
+       success = host_complete_n .And. host_complete_p
+       If(.Not. success) Go To 900
+       Return
+    End If
+    If(need_n .And. host_complete_n) need_n = .False.
+    If(need_p .And. host_complete_p) need_p = .False.
+
+    prevalidated_n = host_complete_n
+    If(need_n) Then
+       prevalidated_n = C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
+            gpu_state_qp_device_mirror_matches(1, qp_generation, gpu_qp_component_amplitudes, &
+            required_layout=gpu_qp_layout_block_full_active_metadata, expected_lineage=qp_lineage, &
+            expected_iteration=iiter, expected_stage=qp_stage, &
+            expected_uv_count=Int(Size(RVqpN), C_Int), expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=active_n) .And. &
+            gpu_state_qp_host_mirror_matches(1, qp_generation, &
+            gpu_qp_component_structure + gpu_qp_component_temperature, &
+            required_layout=gpu_qp_layout_block_full_active_metadata, expected_lineage=qp_lineage, &
+            expected_iteration=iiter, expected_stage=qp_stage, &
+            expected_uv_count=Int(Size(RVqpN), C_Int), expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=active_n)
+    End If
+    prevalidated_p = host_complete_p
+    If(need_p) Then
+       prevalidated_p = C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist) .And. &
+            gpu_state_qp_device_mirror_matches(2, qp_generation, gpu_qp_component_amplitudes, &
+            required_layout=gpu_qp_layout_block_full_active_metadata, expected_lineage=qp_lineage, &
+            expected_iteration=iiter, expected_stage=qp_stage, &
+            expected_uv_count=Int(Size(RVqpP), C_Int), expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=active_p) .And. &
+            gpu_state_qp_host_mirror_matches(2, qp_generation, &
+            gpu_qp_component_structure + gpu_qp_component_temperature, &
+            required_layout=gpu_qp_layout_block_full_active_metadata, expected_lineage=qp_lineage, &
+            expected_iteration=iiter, expected_stage=qp_stage, &
+            expected_uv_count=Int(Size(RVqpP), C_Int), expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=active_p)
+    End If
+    If(.Not. (prevalidated_n .And. prevalidated_p)) Go To 900
+
+    rv_n_status = 1_C_Int
+    ru_n_status = 1_C_Int
+    rv_p_status = 1_C_Int
+    ru_p_status = 1_C_Int
+    rv_copy_status = 1_C_Int
+    ru_copy_status = 1_C_Int
+    If(need_n) Then
+       Allocate(staged_rv_n(Size(RVqpN)), staged_ru_n(Size(RUqpN)))
+       Call gpu_transfer_audit_begin(audit_t0)
+       If(gpu_transaction_fault_should_fail(C_CHAR_'qp.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+          rv_n_status = 0_C_Int
+       Else
+          rv_n_status = gpu_get_matrix_d2h_checked(Int(Size(RVqpN), C_Int), 1_C_Int, &
+               d_RVqpN_persist, staged_rv_n)
+       End If
+       rv_copy_status = rv_n_status
+       If(rv_n_status == 1_C_Int) Then
+          Call gpu_transfer_audit_end('hfb996.host_recovery.RVqpN', 'D2H', &
+               Int(Size(RVqpN), i8) * 8_i8, audit_t0)
+          recovered_bytes = recovered_bytes + Int(Size(RVqpN), i8) * 8_i8
+       End If
+       Call gpu_transfer_audit_begin(audit_t0)
+       If(gpu_transaction_fault_should_fail(C_CHAR_'qp.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+          ru_n_status = 0_C_Int
+       Else
+          ru_n_status = gpu_get_matrix_d2h_checked(Int(Size(RUqpN), C_Int), 1_C_Int, &
+               d_RUqpN_persist, staged_ru_n)
+       End If
+       ru_copy_status = ru_n_status
+       If(ru_n_status == 1_C_Int) Then
+          Call gpu_transfer_audit_end('hfb996.host_recovery.RUqpN', 'D2H', &
+               Int(Size(RUqpN), i8) * 8_i8, audit_t0)
+          recovered_bytes = recovered_bytes + Int(Size(RUqpN), i8) * 8_i8
+       End If
+    End If
+    If(need_p) Then
+       Allocate(staged_rv_p(Size(RVqpP)), staged_ru_p(Size(RUqpP)))
+       Call gpu_transfer_audit_begin(audit_t0)
+       If(gpu_transaction_fault_should_fail(C_CHAR_'qp.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+          rv_p_status = 0_C_Int
+       Else
+          rv_p_status = gpu_get_matrix_d2h_checked(Int(Size(RVqpP), C_Int), 1_C_Int, &
+               d_RVqpP_persist, staged_rv_p)
+       End If
+       rv_copy_status = rv_p_status
+       If(rv_p_status == 1_C_Int) Then
+          Call gpu_transfer_audit_end('hfb996.host_recovery.RVqpP', 'D2H', &
+               Int(Size(RVqpP), i8) * 8_i8, audit_t0)
+          recovered_bytes = recovered_bytes + Int(Size(RVqpP), i8) * 8_i8
+       End If
+       Call gpu_transfer_audit_begin(audit_t0)
+       If(gpu_transaction_fault_should_fail(C_CHAR_'qp.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+          ru_p_status = 0_C_Int
+       Else
+          ru_p_status = gpu_get_matrix_d2h_checked(Int(Size(RUqpP), C_Int), 1_C_Int, &
+               d_RUqpP_persist, staged_ru_p)
+       End If
+       ru_copy_status = ru_p_status
+       If(ru_p_status == 1_C_Int) Then
+          Call gpu_transfer_audit_end('hfb996.host_recovery.RUqpP', 'D2H', &
+               Int(Size(RUqpP), i8) * 8_i8, audit_t0)
+          recovered_bytes = recovered_bytes + Int(Size(RUqpP), i8) * 8_i8
+       End If
+    End If
+
+    If(rv_n_status /= 1_C_Int .Or. ru_n_status /= 1_C_Int .Or. &
+         rv_p_status /= 1_C_Int .Or. ru_p_status /= 1_C_Int) Go To 900
+    sync_status = gpu_default_stream_synchronize_checked()
+    If(sync_status /= 1_C_Int) Go To 900
+
+    ! Revalidate the exact committed owner after all copies and before any
+    ! authoritative host array or component mask is changed.
+    If(need_n) Then
+       prevalidated_n = gpu_state_qp_device_mirror_matches(1, qp_generation, &
+            gpu_qp_component_amplitudes, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+            expected_uv_count=Int(Size(RVqpN), C_Int), expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=active_n)
+    End If
+    If(need_p) Then
+       prevalidated_p = gpu_state_qp_device_mirror_matches(2, qp_generation, &
+            gpu_qp_component_amplitudes, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+            expected_uv_count=Int(Size(RVqpP), C_Int), expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=active_p)
+    End If
+    If(.Not. (prevalidated_n .And. prevalidated_p)) Go To 900
+
+    If(need_n) Then
+       RVqpN = staged_rv_n
+       RUqpN = staged_ru_n
+       Call gpu_state_commit_qp_host_mirror_components(1, qp_generation, qp_lineage, &
+            iiter, qp_stage, gpu_qp_component_amplitudes, &
+            gpu_qp_layout_block_full_active_metadata, Int(Size(RVqpN), C_Int), &
+            Int(Size(KpwiN), C_Int), active_n, publish_n)
+    Else
+       publish_n = host_complete_n
+    End If
+    If(need_p) Then
+       RVqpP = staged_rv_p
+       RUqpP = staged_ru_p
+       Call gpu_state_commit_qp_host_mirror_components(2, qp_generation, qp_lineage, &
+            iiter, qp_stage, gpu_qp_component_amplitudes, &
+            gpu_qp_layout_block_full_active_metadata, Int(Size(RVqpP), C_Int), &
+            Int(Size(KpwiP), C_Int), active_p, publish_p)
+    Else
+       publish_p = host_complete_p
+    End If
+    recovered_n = publish_n .And. gpu_state_qp_host_mirror_matches(1, qp_generation, &
+         gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+         expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+         expected_uv_count=Int(Size(RVqpN), C_Int), expected_qp_count=Int(Size(KpwiN), C_Int), &
+         exact_active_count=active_n)
+    recovered_p = publish_p .And. gpu_state_qp_host_mirror_matches(2, qp_generation, &
+         gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+         expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+         expected_uv_count=Int(Size(RVqpP), C_Int), expected_qp_count=Int(Size(KpwiP), C_Int), &
+         exact_active_count=active_p)
+    success = recovered_n .And. recovered_p
+    If(success) Then
+       constrained_qp_host_mirror_skipped = .False.
+       Write(*,'(a,1x,a,a)') '[HFB996_CONSTRAINED_QP_MIRROR_RECOVERY]', &
+            'consumer=', Trim(consumer)
+       Call Flush(6)
+       If(Present(transferred_bytes)) transferred_bytes = recovered_bytes
+       Return
+    End If
+
+900 Continue
+    ! No failed copy or stale-token path changes a host array, publication
+    ! mask, or skip flag.  Without an already exact host owner, CPU recovery
+    ! is impossible and must stop rather than consume a mixed mirror.
+    recovered_n = .False.
+    recovered_p = .False.
+    If(Present(qp_generation) .And. Present(qp_lineage) .And. Present(qp_stage)) Then
+       If(qp_generation > 0_i8 .And. qp_lineage > 0_i8 .And. &
+            Size(KpwiN) > 0 .And. Size(KpwiP) > 0) Then
+          active_n = Int(Sum(kd(1:nb,1)), C_Int)
+          active_p = Int(Sum(kd(1:nb,2)), C_Int)
+          recovered_n = gpu_state_qp_host_mirror_matches(1, qp_generation, &
+               gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+               expected_uv_count=Int(Size(RVqpN), C_Int), expected_qp_count=Int(Size(KpwiN), C_Int), &
+               exact_active_count=active_n)
+          recovered_p = gpu_state_qp_host_mirror_matches(2, qp_generation, &
+               gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_lineage, expected_iteration=iiter, expected_stage=qp_stage, &
+               expected_uv_count=Int(Size(RVqpP), C_Int), expected_qp_count=Int(Size(KpwiP), C_Int), &
+               exact_active_count=active_p)
+       End If
+    End If
+    success = recovered_n .And. recovered_p
+    If(success) constrained_qp_host_mirror_skipped = .False.
+    If(.Not. success) Then
+       Write(*,'(a,1x,a,a,2(1x,a,l1))') '[HFB996_CONSTRAINED_QP_MIRROR_RECOVERY_FAILED]', &
+            'consumer=', Trim(consumer), 'neutron=', recovered_n, 'proton=', recovered_p
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          ! ierror_info entries are fixed at 60 characters.  Assignment
+          ! truncates safely, unlike an internal formatted WRITE whose long
+          ! consumer/reason text raises an end-of-record exception.
+          ierror_info(ierror_flag) = &
+               'STOP: incomplete QP host recovery: '//Trim(consumer)
+       End If
+    End If
+    If(Present(transferred_bytes)) transferred_bytes = recovered_bytes
+#else
+    success = .True.
+    If(Present(transferred_bytes)) transferred_bytes = 0_i8
+#endif
+  End Subroutine recover_constrained_qp_host_mirror
+
+  !=======================================================================
+  !> Emit one fail-closed structured error for a density generation that can
+  !> no longer be completed or safely recomputed at the current expect stage.
+  !=======================================================================
+  Subroutine report_density_transaction_error(iteration, generation, reason)
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: generation
+    Character(Len=*), Intent(In) :: reason
+    Logical :: must_stop
+
+    Call gpu_runtime_policy_report_stage_fallback('density', iteration, 'both', &
+         generation, 'no_valid_owner', 0_i8, .False., Trim(reason), must_stop)
+  End Subroutine report_density_transaction_error
+
+  !=======================================================================
+  !> Abort an exact deferred density generation before an early expect()
+  !> return.  Deep expect failures cannot safely restart CPU densit in place.
+  !=======================================================================
+  Subroutine cancel_deferred_density_after_error(iteration, expected_generation, reason)
+#if(USE_GPU==1)
+    Use HFBTHO_Densit_GPU, Only : cancel_densit_gpu_deferred_norm
+#endif
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: expected_generation
+    Character(Len=*), Intent(In) :: reason
+#if(USE_GPU==1)
+    Logical :: cancelled
+    Character(Len=96) :: cancel_reason
+
+    If(expected_generation <= 0_i8) Return
+    Call cancel_densit_gpu_deferred_norm(expected_generation, success=cancelled, &
+         failure_reason=cancel_reason)
+    If(cancelled .Or. Index(Trim(cancel_reason), 'deferred_') == 1) &
+         Call report_density_transaction_error(iteration, expected_generation, &
+         Trim(reason)//';'//Trim(cancel_reason))
+#endif
+  End Subroutine cancel_deferred_density_after_error
+
   !=======================================================================
   !> This routine computes expectation values of a number of observables.
   !=======================================================================
@@ -28775,6 +34352,7 @@ Contains
 #ifdef USE_GPU
     Use HFBTHO_Densit_GPU, Only: compute_densit_gpu, densit_gpu_deferred_norm_pending, &
                                  complete_densit_gpu_deferred_norm_from_sums, &
+                                 cancel_densit_gpu_deferred_norm, &
                                  densit_gpu_compact_kinetic_pending, consume_densit_gpu_compact_kinetic
     Use Iso_C_Binding, Only : C_Int
 #endif
@@ -28783,11 +34361,21 @@ Contains
     ! (HFBTHO_Densit_GPU.mod is always built now).
     Use HFBTHO_Densit_GPU, Only : densit_gpu_deferred_norm_pending, &
                                   complete_densit_gpu_deferred_norm_from_sums
-    Use HFBTHO_GPU_State, Only : gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
-                                 gpu_state_qp_buffers_ready, gpu_state_brin_is_ready, gpu_state_rkak_is_ready
-    Use HFBTHO_utilities, Only : expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
+    Use HFBTHO_GPU_State, Only : gpu_state_acquire_qp_publication, &
+                                 gpu_state_qp_host_mirror_matches, gpu_state_qp_device_mirror_matches, &
+                                 gpu_qp_species_neutron, gpu_qp_species_proton, &
+                                 gpu_qp_component_core, gpu_qp_component_all, &
+                                 gpu_qp_component_density_inputs, &
+                                 gpu_qp_layout_block_full_active_metadata, &
+                                 gpu_qp_stage_iteration, gpu_qp_stage_final, &
+                                 gpu_state_brin_is_ready, gpu_state_rkak_is_ready, &
+                                 gpu_state_gogny_field_publication_is_current, &
+                                 d_RVqpN_persist, d_RUqpN_persist, d_RVqpP_persist, d_RUqpP_persist, &
+                                 d_qp_evalN_persist, d_qp_evalP_persist
+    Use HFBTHO_utilities, Only : load_gpu_owner_logical_env, &
+                                 expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
                                  expect_shadow_report_local_edf, expect_shadow_report_coulomb, &
-                                 expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
+                                 force_cpu_densit_is_enabled, &
                                  set_densit_host_mirror_mode, get_densit_host_mirror_mode, &
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, &
                                  densit_host_mirror_ro_dro, densit_host_mirror_d1s_local, &
@@ -28851,14 +34439,20 @@ Contains
 	                                 hfb995_constrained_densit_gpu_bridge_is_enabled, &
 	                                 hfb996_constrained_qp_mirror_skip_is_enabled, &
 	                                 hfb997_constrained_full_density_mirror_bulk_is_enabled, &
+	                                 hfb1001_constrained_qp_eval_mirror_skip_is_enabled, &
 	                                 hfb1002_constrained_lagrange_result_batch_is_enabled, &
 	                                 hfb1005_constrained_local_density_mirror_is_enabled, &
 	                                 hfb1006_constrained_density_kinetic_packet_is_enabled, &
 	                                 hfb1007_constrained_finite_range_jx_packet_is_enabled, &
-	                                 hfb1016_constrained_finite_range_jx_csr_is_enabled
+	                                 hfb1016_constrained_finite_range_jx_csr_is_enabled, &
+	                                 hfb1025_constrained_densit_recovery_inject_is_enabled, &
+	                                 hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled, &
+	                                 hfb1027_pairing_regularization_densit_gpu_is_enabled, &
+	                                 hfb1028_finite_temperature_densit_gpu_is_enabled, &
+	                                 hfb1029_icou2_coulomb_gpu_is_enabled
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
-    Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons, &
+    Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons,multLambda, &
                                          constrained_device_jx_packet_reset, constrained_device_jx_packet_capture, &
                                          ensure_jx_tot_c_cache, jx_tot_c_cache_ready, jx_tot_cache_nnz, &
                                          jx_tot_cache_row0_c, jx_tot_cache_col0_c, jx_tot_cache_val_c, &
@@ -28869,8 +34463,9 @@ Contains
     Use HFBTHO_fission_fragments, Only : QNFIND,center_of_mass,wave_localization,average_J_in_fragments,print_moments, &
                                          QLMFRA,Z_NECK,CENLEF,CENRIG,QLMTOT,QLMPRO,qp_occupation
     Use HFBTHO_Gogny, Only : trace_product,trace_product_2,gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir, &
-                             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
-    Use HFBTHO, Only : Main_State, nb, nbx, ndx, ierror_flag,ierror_info,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
+                             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+                             gamdel_gogny, gogny_fields_device_authoritative
+    Use HFBTHO, Only : Main_State, nb, nbx, ndx, kd, ierror_flag,ierror_info,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
                        efit_rhonablaJ,efit_JJ,efitV0,dfitV0,efV_0,icou,cou,vc,cex,rho_c,rk,ak,npr, &
                        aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,pairing_regularization, &
                        geff_inv,rms,q2,ept,frept,coept,del,frdel,codel,ehfb,itmin,itmax,entropy,iLST1,iLST,pwi, &
@@ -28879,8 +34474,9 @@ Contains
                        SQUJ,CRAN,ERIGHFB,iasswrong,bloblo,keyblo,skyrme,tz,b0,bz,bp,ala,hb0n,hb0p, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,eresl,debug_solver,fission_fragments, &
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
-                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on,Parity, &
-                       neck_constraints, chargee2
+	                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,temper,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on,Parity, &
+	                       neck_constraints,chargee2,npr_INI,nstate,basis_HFODD,canonical_wavefunctions, &
+	                       localization_functions,fragment_properties
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
@@ -28940,6 +34536,7 @@ Contains
     Logical :: large_gogny_final_expect_active
     Logical :: large_d1s_nocoul_expect_source_default
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
+    Logical :: rkak_host_publish_success, gogny_final_field_success
     Logical :: non_d1s_builtin_force_cpu_boundary
     Logical :: hfb753_force_family_iter_j_source_default
     Logical :: hfb755_force_family_builtin_family
@@ -28962,23 +34559,57 @@ Contains
     Logical :: hfb769_force_family_mirror_none_active
     Logical :: hfb770_force_family_final_rkak_reuse_enabled
     Logical :: hfb770_force_family_final_rkak_reuse_active
+    Logical :: owner_env_value, owner_env_present
     Logical :: constrained_d1s_densit_gpu_bridge_active
+    Logical :: hfb1026_constrained_cpu_hfbdiag_densit_gpu_active
+    Logical :: hfb1027_requested, hfb1027_scientific_envelope
+    Logical :: hfb1027_host_qp_exact, hfb1027_cpu_qp_root_exact
+    Logical :: hfb1027_pairing_regularization_densit_gpu_active
+    Logical :: hfb1027_rejection_must_stop
+    Logical :: hfb1028_requested, hfb1028_scientific_envelope
+    Logical :: hfb1028_host_qp_exact, hfb1028_cpu_qp_root_exact
+    Logical :: hfb1028_finite_temperature_densit_gpu_active
+    Logical :: hfb1028_rejection_must_stop
+    Logical :: hfb1029_requested, hfb1029_scientific_envelope
+    Logical :: hfb1029_icou2_coulomb_gpu_active
+    Logical :: hfb1029_density_root_exact, hfb1029_host_density_valid
+    Logical :: hfb1029_fallback_must_stop, hfb1029_cpu_density_current
+    Logical, Save :: hfb1029_runtime_disabled = .False.
+    Logical :: hfb1025_constrained_densit_recovery_inject_active
     Logical :: constrained_d1s_local_density_mirror_active
     Logical :: constrained_finite_range_jx_packet_active
     Logical :: constrained_finite_range_jx_csr_active
     Logical :: compact_density_kinetic_success
+    Logical :: compact_density_kinetic_generation_mismatch
+    Logical :: density_mesh_publication_success
+    Logical :: qp_host_recovery_success
+    Logical :: density_host_qp_valid, density_fallback_must_stop
+    Logical :: promoted_density_envelope, density_optout_must_stop
+    Logical :: qp_publication_acquired
+    Logical :: qp_device_all_exact(2), qp_device_density_exact(2)
+    Logical :: qp_host_core_exact(2), qp_host_density_exact(2)
     Logical :: density_norm_deferred_success, expect_fused_deferred_active, expect_fused_reductions_active
     Logical :: expect_multipole_gpu_ready
+    Integer(i8) :: density_attempt_generation, density_fallback_bytes
+    Integer(i8) :: qp_publication_generation, qp_publication_lineage
+    Integer(C_Int) :: qp_required_species_mask, qp_active_count(2)
+    Integer(ipr) :: qp_expected_stage
     Character(Len=32) :: hfb106_env_value
     Character(Len=48) :: hfb106_final_rkak_label
     Character(Len=48) :: hfb106_final_rkak_source
+    Character(Len=32) :: density_fallback_owner
+    Character(Len=64) :: density_audit_phase_name
+    Character(Len=128) :: density_failure_reason, density_deferred_failure_reason
+    Character(Len=128) :: hfb1027_rejection_reason
+    Character(Len=128) :: hfb1028_rejection_reason
     ! Declared unconditionally so the (runtime-gated, never-taken in CPU builds)
     ! GPU expect/deferred-packet unpacking code still compiles under USE_GPU=0.
-    Logical, Save :: densit_gpu_runtime_disabled = .False.
     Logical, Save :: hfb293_icou2_vc_shadow_done = .False.
     Real(C_Double) :: expect_basic_deferred_packet(14)
     Real(C_Double) :: expect_fused_deferred_packet(37 + 2*(lambdaMax+1))
     Integer(C_Int) :: density_norm_deferred_status
+    Integer(C_Int) :: hfb1029_status, hfb1029_cache_rebuilt, hfb1029_source_mode
+    Character(Len=128) :: hfb1029_failure_reason
 
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
@@ -29010,7 +34641,7 @@ Contains
     ! self-consistent iteration. Keep historical behavior by default; allow an
     ! explicit validation/performance opt-in to compute it only in final/report
     ! expect() calls.
-    If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.
+    If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr) .And. (numberCons == 0)) average_J = .False.
     If(large_d1s_nocoul_expect_source_default .And. (.Not. lpr)) average_J = .False.
     If(hfb753_force_family_iter_j_source_default .And. (.Not. lpr)) average_J = .False.
     If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
@@ -29052,7 +34683,147 @@ Contains
     Else
        basis = 1
     End If
+    qp_publication_generation = 0_i8
+    qp_publication_lineage = 0_i8
+    qp_publication_acquired = .False.
+    qp_required_species_mask = 0_C_Int
+    qp_expected_stage = Merge(gpu_qp_stage_final, gpu_qp_stage_iteration, lpr)
+    qp_active_count = 0_C_Int
+    qp_device_all_exact = .False.
+    qp_device_density_exact = .False.
+    qp_host_core_exact = .False.
+    qp_host_density_exact = .False.
+#if(USE_GPU==1)
+    If(itmin <= 1 .And. itmax >= 1) &
+         qp_required_species_mask = IOr(qp_required_species_mask, gpu_qp_species_neutron)
+    If(itmin <= 2 .And. itmax >= 2) &
+         qp_required_species_mask = IOr(qp_required_species_mask, gpu_qp_species_proton)
+    Call gpu_state_acquire_qp_publication(qp_required_species_mask, iiter, qp_expected_stage, &
+         qp_publication_generation, qp_publication_lineage, qp_publication_acquired)
+    If(qp_publication_acquired) Then
+       qp_active_count(1) = Int(Sum(kd(1:nb,1)), C_Int)
+       qp_active_count(2) = Int(Sum(kd(1:nb,2)), C_Int)
+       If(IAnd(qp_required_species_mask, gpu_qp_species_neutron) /= 0_C_Int) Then
+          qp_device_all_exact(1) = gpu_state_qp_device_mirror_matches(1, qp_publication_generation, &
+               gpu_qp_component_all, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpN), C_Int), &
+               expected_qp_count=Int(Size(KpwiN), C_Int), exact_active_count=qp_active_count(1))
+          qp_device_density_exact(1) = gpu_state_qp_device_mirror_matches(1, qp_publication_generation, &
+               gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpN), C_Int), &
+               expected_qp_count=Int(Size(KpwiN), C_Int), exact_active_count=qp_active_count(1))
+          qp_host_core_exact(1) = gpu_state_qp_host_mirror_matches(1, qp_publication_generation, &
+               gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpN), C_Int), &
+               expected_qp_count=Int(Size(KpwiN), C_Int), exact_active_count=qp_active_count(1))
+          qp_host_density_exact(1) = gpu_state_qp_host_mirror_matches(1, qp_publication_generation, &
+               gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpN), C_Int), &
+               expected_qp_count=Int(Size(KpwiN), C_Int), exact_active_count=qp_active_count(1))
+       End If
+       If(IAnd(qp_required_species_mask, gpu_qp_species_proton) /= 0_C_Int) Then
+          qp_device_all_exact(2) = gpu_state_qp_device_mirror_matches(2, qp_publication_generation, &
+               gpu_qp_component_all, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpP), C_Int), &
+               expected_qp_count=Int(Size(KpwiP), C_Int), exact_active_count=qp_active_count(2))
+          qp_device_density_exact(2) = gpu_state_qp_device_mirror_matches(2, qp_publication_generation, &
+               gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpP), C_Int), &
+               expected_qp_count=Int(Size(KpwiP), C_Int), exact_active_count=qp_active_count(2))
+          qp_host_core_exact(2) = gpu_state_qp_host_mirror_matches(2, qp_publication_generation, &
+               gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpP), C_Int), &
+               expected_qp_count=Int(Size(KpwiP), C_Int), exact_active_count=qp_active_count(2))
+          qp_host_density_exact(2) = gpu_state_qp_host_mirror_matches(2, qp_publication_generation, &
+               gpu_qp_component_density_inputs, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=qp_publication_lineage, expected_iteration=iiter, &
+               expected_stage=qp_expected_stage, expected_uv_count=Int(Size(RVqpP), C_Int), &
+               expected_qp_count=Int(Size(KpwiP), C_Int), exact_active_count=qp_active_count(2))
+       End If
+    End If
+#endif
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    hfb1027_requested = hfb1027_pairing_regularization_densit_gpu_is_enabled()
+    hfb1027_scientific_envelope = (basis == 1) .And. (n00 == 20) .And. &
+         (npr_INI(1) == 70) .And. (npr_INI(2) == 50) .And. &
+         (Trim(skyrme) == 'SLY4') .And. (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+         pairing_regularization .And. (use_TMR_pairing == 0) .And. &
+         (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+         (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. canonical_wavefunctions) .And. &
+         (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
+         (.Not. fission_fragments) .And. (.Not. fragment_properties) .And. &
+         (.Not. localization_functions) .And. (kindhfb == 1) .And. &
+         (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
+         (nstate == 1771) .And. (ngh == 40) .And. (ngl == 40) .And. &
+         (nleg == 80)
+    hfb1027_host_qp_exact = qp_publication_acquired .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
+         qp_host_density_exact(1)) .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_INT) .Or. &
+         qp_host_density_exact(2))
+    hfb1027_cpu_qp_root_exact = hfb1027_host_qp_exact .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
+         (.Not. qp_device_density_exact(1))) .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_INT) .Or. &
+         (.Not. qp_device_density_exact(2)))
+    hfb1027_pairing_regularization_densit_gpu_active = hfb1027_requested .And. &
+         hfb1027_scientific_envelope .And. hfb1027_cpu_qp_root_exact .And. &
+         densit_gpu_large_is_enabled() .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+         gpu_runtime_policy_allows_gpu() .And. (.Not. densit_gpu_runtime_disabled)
+    hfb1028_requested = hfb1028_finite_temperature_densit_gpu_is_enabled()
+    hfb1028_scientific_envelope = (basis == 1) .And. (n00 == 12) .And. &
+         (npr_INI(1) == 26) .And. (npr_INI(2) == 24) .And. &
+         (Trim(skyrme) == 'SLY4') .And. (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         switch_on_temperature .And. (Abs(temper - 1.5_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV0(0) + 300.0_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV0(1) + 300.0_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV1(0) - 0.5_pr) <= 1.0e-12_pr) .And. &
+         (Abs(CpV1(1) - 0.5_pr) <= 1.0e-12_pr) .And. &
+         (numberCons == 0) .And. (.Not. neck_constraints) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. canonical_wavefunctions) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (.Not. fragment_properties) .And. (.Not. localization_functions) .And. &
+         (kindhfb == 1) .And. (debug_solver < 2) .And. basis_HFODD .And. Parity .And. &
+         (nstate == 455) .And. (ngh == 40) .And. (ngl == 40) .And. &
+         (nleg == 80)
+    hfb1028_host_qp_exact = qp_publication_acquired .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
+         qp_host_density_exact(1)) .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_INT) .Or. &
+         qp_host_density_exact(2))
+    hfb1028_cpu_qp_root_exact = hfb1028_host_qp_exact .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_INT) .Or. &
+         (.Not. qp_device_density_exact(1))) .And. &
+         ((IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_INT) .Or. &
+         (.Not. qp_device_density_exact(2)))
+    hfb1028_finite_temperature_densit_gpu_active = hfb1028_requested .And. &
+         hfb1028_scientific_envelope .And. hfb1028_cpu_qp_root_exact .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. gpu_runtime_policy_allows_gpu() .And. &
+         (.Not. densit_gpu_runtime_disabled)
+    hfb1029_requested = hfb1029_icou2_coulomb_gpu_is_enabled()
+    hfb1029_scientific_envelope = hfb1027_scientific_envelope .Or. &
+         hfb1028_scientific_envelope
+    hfb1029_source_mode = 0_C_Int
+    If(hfb1027_scientific_envelope) hfb1029_source_mode = 1027_C_Int
+    If(hfb1028_scientific_envelope) hfb1029_source_mode = 1028_C_Int
+    hfb1029_icou2_coulomb_gpu_active = hfb1029_requested .And. &
+         hfb1029_scientific_envelope .And. &
+         (hfb1027_pairing_regularization_densit_gpu_active .Or. &
+          hfb1028_finite_temperature_densit_gpu_active) .And. &
+         gpu_runtime_policy_allows_gpu() .And. (.Not. densit_gpu_runtime_disabled) .And. &
+         (.Not. hfb1029_runtime_disabled)
     non_d1s_builtin_force_cpu_boundary = finite_range .And. (Trim(skyrme) /= 'D1S') .And. &
          (.Not. wel_file_read_attempted) .And. (.Not. hfb742_force_family_trajectory_probe_is_enabled()) .And. &
          (.Not. hfb755_force_family_chain_source_default)
@@ -29083,18 +34854,47 @@ Contains
          hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. &
          rkak_device_build_is_enabled() .And. basis == 1 .And. (.Not. lpr) .And. &
          finite_range .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
-         (numberCons == 1) .And. (.Not. neck_constraints) .And. (Trim(skyrme) == 'D1S') .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. neck_constraints) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. DO_FITT) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
-         (.Not. force_cpu_densit_is_enabled()) .And. gogny_fields_device_authoritative .And. &
+         (.Not. force_cpu_densit_is_enabled()) .And. &
+         gpu_state_gogny_field_publication_is_current() .And. &
          C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready() .And. &
          C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
-         gpu_state_rkak_is_ready() .And. gpu_state_qp_buffers_ready() .And. &
-         gpu_state_qp_is_ready(1) .And. gpu_state_qp_is_ready(2) .And. &
-         gpu_state_qp_scalar_metadata_is_ready(1) .And. gpu_state_qp_scalar_metadata_is_ready(2)
+         gpu_state_rkak_is_ready() .And. qp_publication_acquired .And. &
+         (IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_Int .Or. &
+         qp_device_all_exact(1)) .And. &
+         (IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_Int .Or. &
+         qp_device_all_exact(2))
+    hfb1026_constrained_cpu_hfbdiag_densit_gpu_active = &
+         hfb1026_constrained_cpu_hfbdiag_densit_gpu_is_enabled() .And. &
+         (.Not. hfb992_constrained_hfbdiag_qp_bridge_is_enabled()) .And. &
+         (.Not. hfb994_constrained_lagrange_qp_bridge_is_enabled()) .And. &
+         (.Not. hfb995_constrained_densit_gpu_bridge_is_enabled()) .And. &
+         (.Not. hfb996_constrained_qp_mirror_skip_is_enabled()) .And. &
+         basis == 1 .And. (.Not. lpr) .And. (iiter > 1) .And. &
+         finite_range .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. neck_constraints) .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. DO_FITT) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
+         gpu_state_gogny_field_publication_is_current() .And. &
+         C_Associated(Main_State%d_brin) .And. &
+         gpu_state_brin_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
+         C_Associated(Main_State%d_ak) .And. gpu_state_rkak_is_ready() .And. &
+         qp_publication_acquired .And. &
+         (IAnd(qp_required_species_mask, gpu_qp_species_neutron) == 0_C_Int .Or. &
+         qp_host_core_exact(1)) .And. &
+         (IAnd(qp_required_species_mask, gpu_qp_species_proton) == 0_C_Int .Or. &
+         qp_host_core_exact(2))
     constrained_d1s_local_density_mirror_active = constrained_d1s_densit_gpu_bridge_active .And. &
          hfb1005_constrained_local_density_mirror_is_enabled() .And. &
          hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
@@ -29114,19 +34914,38 @@ Contains
          hfb995_constrained_densit_gpu_bridge_is_enabled() .And. &
          finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
          (.Not. coulomb_gaussian) .And. (n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
-         (numberCons == 1) .And. (.Not. neck_constraints) .And. (.Not. switch_on_temperature) .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. neck_constraints) .And. (.Not. switch_on_temperature) .And. &
          (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
          (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (.Not. collective_inertia) .And. &
          (.Not. fission_fragments) .And. (kindhfb >= 0) .And. average_J .And. &
-         (.Not. expect_trace_enabled) .And. gogny_fields_device_authoritative .And. &
+         (.Not. expect_trace_enabled) .And. &
+         gpu_state_gogny_field_publication_is_current() .And. &
          C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. gpu_state_rkak_is_ready()
     constrained_finite_range_jx_csr_active = constrained_finite_range_jx_packet_active .And. &
          hfb1016_constrained_finite_range_jx_csr_is_enabled()
     densit_gpu_success = .False.
+    hfb1029_cpu_density_current = .False.
+    hfb1029_density_root_exact = .False.
+    hfb1029_host_density_valid = .False.
+    hfb1029_fallback_must_stop = .False.
+    hfb1029_status = 0_C_Int
+    hfb1029_cache_rebuilt = 0_C_Int
+    hfb1029_failure_reason = ''
+    density_attempt_generation = 0_i8
+    density_failure_reason = ''
+    density_audit_phase_name = 'density'
+    If(hfb1027_pairing_regularization_densit_gpu_active) &
+         density_audit_phase_name = 'pairing_regularization_density'
+    If(hfb1028_finite_temperature_densit_gpu_active) &
+         density_audit_phase_name = 'finite_temperature_density'
+    density_deferred_failure_reason = ''
     density_norm_deferred_success = .False.
     density_norm_deferred_sums = zero
     compact_density_kinetic_success = .False.
+    compact_density_kinetic_generation_mismatch = .False.
+    density_mesh_publication_success = .True.
     compact_density_kinetic_gpu = zero
 #ifdef USE_GPU
     density_norm_deferred_status = 0_C_Int
@@ -29193,55 +35012,37 @@ Contains
     hfb106_d1_expect_trace_active = hfb106_d1_expect_trace_active .Or. &
          (hfb106_d1n_expect_trace_requested .And. finite_range .And. Trim(skyrme) == 'D1N' .And. &
          (icou == 0) .And. (basis == 1))
-    hfb106_env_value = ''
-    hfb106_env_length = 0
-    hfb106_env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1_DEVICE_FIELD', hfb106_env_value, &
-         Length=hfb106_env_length, Status=hfb106_env_status)
-    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
-       Select Case(hfb106_env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb106_d1_device_field_requested_expect = finite_range .And. Trim(skyrme) == 'D1' .And. &
-               (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
-               (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
-               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
-          hfb106_d1_final_field_refresh_active = lpr .And. hfb106_d1_device_field_requested_expect
-       End Select
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1_DEVICE_FIELD', .False., &
+         owner_env_value, owner_env_present)
+    If(owner_env_value) Then
+       hfb106_d1_device_field_requested_expect = finite_range .And. Trim(skyrme) == 'D1' .And. &
+            (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+       hfb106_d1_final_field_refresh_active = lpr .And. hfb106_d1_device_field_requested_expect
     End If
-    hfb106_env_value = ''
-    hfb106_env_length = 0
-    hfb106_env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1P_DEVICE_FIELD', hfb106_env_value, &
-         Length=hfb106_env_length, Status=hfb106_env_status)
-    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
-       Select Case(hfb106_env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb106_d1p_device_field_requested_expect = finite_range .And. &
-               (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. (icou == 0) .And. &
-               (basis == 1) .And. (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
-               (numberCons == 0) .And. (.Not. switch_on_temperature) .And. &
-               (.Not. projection_like_runtime)
-          hfb106_d1p_final_field_requested = lpr .And. hfb106_d1p_device_field_requested_expect
-       End Select
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1P_DEVICE_FIELD', .False., &
+         owner_env_value, owner_env_present)
+    If(owner_env_value) Then
+       hfb106_d1p_device_field_requested_expect = finite_range .And. &
+            (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. (icou == 0) .And. &
+            (basis == 1) .And. (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+            (numberCons == 0) .And. (.Not. switch_on_temperature) .And. &
+            (.Not. projection_like_runtime)
+       hfb106_d1p_final_field_requested = lpr .And. hfb106_d1p_device_field_requested_expect
     End If
     If(hfb106_d1p_final_field_requested) Then
        hfb106_d1_final_field_refresh_active = .True.
        hfb106_final_rkak_label = 'hfb106.d1p.final_expect_rkak'
     End If
-    hfb106_env_value = ''
-    hfb106_env_length = 0
-    hfb106_env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1N_DEVICE_FIELD', hfb106_env_value, &
-         Length=hfb106_env_length, Status=hfb106_env_status)
-    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
-       Select Case(hfb106_env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb106_d1n_device_field_requested_expect = finite_range .And. Trim(skyrme) == 'D1N' .And. &
-               (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
-               (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
-               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
-          hfb106_d1n_final_field_requested = lpr .And. hfb106_d1n_device_field_requested_expect
-       End Select
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1N_DEVICE_FIELD', .False., &
+         owner_env_value, owner_env_present)
+    If(owner_env_value) Then
+       hfb106_d1n_device_field_requested_expect = finite_range .And. Trim(skyrme) == 'D1N' .And. &
+            (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
+            (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+       hfb106_d1n_final_field_requested = lpr .And. hfb106_d1n_device_field_requested_expect
     End If
     If(hfb106_d1n_final_field_requested) Then
        hfb106_d1_final_field_refresh_active = .True.
@@ -29266,63 +35067,22 @@ Contains
           hfb106_final_rkak_label = 'hfb106.d1n.final_expect_rkak'
        End Select
     End If
-    hfb106_env_value = ''
-    hfb106_env_length = 0
-    hfb106_env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', hfb106_env_value, &
-         Length=hfb106_env_length, Status=hfb106_env_status)
-    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
-       Select Case(hfb106_env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb768_force_family_field_shadow_requested_expect = .True.
-       End Select
-    End If
-    hfb106_env_value = ''
-    hfb106_env_length = 0
-    hfb106_env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', hfb106_env_value, &
-         Length=hfb106_env_length, Status=hfb106_env_status)
-    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
-       Select Case(hfb106_env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb768_force_family_device_field_enabled_expect = .False.
-       Case('1','t','T','y','Y')
-          hfb768_force_family_device_field_enabled_expect = .True.
-       End Select
-    End If
-    hfb106_env_value = ''
-    hfb106_env_length = 0
-    hfb106_env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', hfb106_env_value, &
-         Length=hfb106_env_length, Status=hfb106_env_status)
-    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
-       Select Case(hfb106_env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb769_force_family_mirror_none_enabled = .False.
-       Case('1','t','T','y','Y')
-          hfb769_force_family_mirror_none_enabled = .True.
-       End Select
-    End If
-    hfb106_env_value = ''
-    hfb106_env_length = 0
-    hfb106_env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE', hfb106_env_value, &
-         Length=hfb106_env_length, Status=hfb106_env_status)
-    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
-       Select Case(hfb106_env_value(1:1))
-       Case('0','f','F','n','N')
-          hfb770_force_family_final_rkak_reuse_enabled = .False.
-       Case('1','t','T','y','Y')
-          hfb770_force_family_final_rkak_reuse_enabled = .True.
-       End Select
-    End If
+    Call load_gpu_owner_logical_env('HFBTHO_HFB768_FORCE_FAMILY_FIELD_SHADOW', .False., &
+         hfb768_force_family_field_shadow_requested_expect, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB768_FORCE_FAMILY_DEVICE_FIELD', .True., &
+         hfb768_force_family_device_field_enabled_expect, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB769_FORCE_FAMILY_MIRROR_NONE', .True., &
+         hfb769_force_family_mirror_none_enabled, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_HFB770_FORCE_FAMILY_FINAL_RKAK_REUSE', .True., &
+         hfb770_force_family_final_rkak_reuse_enabled, owner_env_present)
     hfb106_force_family_device_field_requested_expect = hfb106_d1_device_field_requested_expect .Or. &
          hfb106_d1p_device_field_requested_expect .Or. hfb106_d1n_device_field_requested_expect
-    gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
-                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
-                                 (numberCons == 0) .And. &
-                                 (.Not. Any(nkblo_INI /= 0)) .And. &
-                                 (.Not. finite_range) .And. (.Not. projection_like_runtime) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
+    ! The legacy generic Skyrme expectation takeover has no effective-term
+    ! mask (for example use_j2terms) and therefore cannot yet reproduce every
+    ! functional represented by the CPU U-couplings.  Keep it fail-closed in
+    ! lockstep with the generic field owner above.  The explicitly guarded
+    ! finite-range owners below remain eligible.
+    gpu_expect_takeover_active = .False.
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. &
                                  (thermal_hfbdiag_densit_gpu_active .And. &
                                  (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
@@ -29344,7 +35104,8 @@ Contains
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
     small_gogny_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
-                                 hfb113_small_gogny_expect_is_enabled() .And. gogny_fields_device_authoritative .And. &
+                                 hfb113_small_gogny_expect_is_enabled() .And. &
+                                 gpu_state_gogny_field_publication_is_current() .And. &
                                  (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
@@ -29352,7 +35113,8 @@ Contains
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
                                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
                                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
-                                 gogny_fields_device_authoritative .And. (.Not. pairing_regularization) .And. &
+                                 gpu_state_gogny_field_publication_is_current() .And. &
+                                 (.Not. pairing_regularization) .And. &
                                  (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -29367,7 +35129,8 @@ Contains
                                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
                                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
                                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-                                 gogny_fields_device_authoritative .And. (.Not. pairing_regularization) .And. &
+                                 gpu_state_gogny_field_publication_is_current() .And. &
+                                 (.Not. pairing_regularization) .And. &
                                  (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -29388,7 +35151,8 @@ Contains
     small_nocoul_expect_mirror_none_active = small_nocoul_expect_mirror_none_active .Or. small_nocoul_final_expect_active
     icou2_expect_scalar_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
-                                 hfb286_icou2_expect_scalar_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
+                                 hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+                                 gpu_state_gogny_field_publication_is_current() .And. &
                                  (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -29402,7 +35166,8 @@ Contains
                                  hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
                                  hfb291_icou2_device_coulomb_is_enabled() .And. &
                                  hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
-                                 (.Not. gogny_fields_device_authoritative) .And. (iiter == 1) .And. (nleg >= 0) .And. &
+                                 (.Not. gpu_state_gogny_field_publication_is_current()) .And. &
+                                 (iiter == 1) .And. (nleg >= 0) .And. &
                                  (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -29509,7 +35274,8 @@ Contains
     If(hfb885_small_nocoul_full_device_density_active) average_J = .False.
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
-                                 hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
+                                 hfb288_icou2_field_takeover_is_enabled() .And. &
+                                 gpu_state_gogny_field_publication_is_current() .And. &
                                  (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
@@ -29533,7 +35299,8 @@ Contains
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
                                  hfb659_ro_only_spin_device_requested .And. &
                                  hfb653_d1s_spin_orbit_device_unpack_is_enabled() .And. &
-                                 gogny_fields_device_authoritative .And. (.Not. pairing_regularization) .And. &
+                                 gpu_state_gogny_field_publication_is_current() .And. &
+                                 (.Not. pairing_regularization) .And. &
                                  (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -29545,18 +35312,82 @@ Contains
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. hfb769_force_family_mirror_none_active
 #ifndef USE_GPU
-    ! CPU-only build: the GPU expect kernels are no-op stubs, so the device expect
-    ! outputs (expect_basic_gpu/expect_local_edf_gpu/expect_pairing_gpu/...) are zero
-    ! and the device densit host-mirror dispatch (28952) would select a partial mode.
-    ! The finite-range (.Or.) terms above still flip this .True. because they do not
-    ! test USE_GPU, which routes the CPU binary into the device expect branch (29302)
-    ! and reads zero kinetic/volume/surface/spin-orbit energies. Force the host expect
-    ! + full-density path so those local energies are actually computed on the CPU.
+    ! CPU-only build: environment opt-ins and source-default predicates are
+    ! evaluated in common code above, but none may establish device ownership.
+    ! Clamp every derived device component before mirror selection/dispatch so a
+    ! hostile ambient environment cannot suppress a CPU observable, select a
+    ! partial/no host mirror, or emit a false GPU-ownership marker.
+    average_J = .True.
     gpu_expect_takeover_active = .False.
     large_gogny_expect_takeover_active = .False.
     small_gogny_expect_takeover_active = .False.
+    small_nocoul_expect_ro_mirror_active = .False.
+    small_nocoul_expect_mirror_none_active = .False.
+    small_nocoul_final_expect_active = .False.
+    small_nocoul_final_expect_source_default = .False.
+    icou2_expect_scalar_takeover_active = .False.
+    icou2_field_takeover_active = .False.
+    icou2_coulomb_cache_active = .False.
+    icou2_zero_hartree_cache_active = .False.
+    icou2_device_coulomb_active = .False.
+    icou2_gpu_vc_takeover_active = .False.
+    icou2_bootstrap_device_coulomb_active = .False.
+    icou2_final_expect_active = .False.
+    coulg_expect_takeover_active = .False.
+    coulg_full_device_density_active = .False.
+    hfb842_icoum5_full_device_density_active = .False.
+    hfb885_small_nocoul_full_device_density_active = .False.
+    coulg_d1s_local_density_mirror_active = .False.
+    d1s_nocoul_local_density_mirror_active = .False.
+    coulg_d1s_no_tau_kinetic_active = .False.
+    d1s_nocoul_no_tau_kinetic_active = .False.
+    hfb659_ro_only_spin_device_requested = .False.
+    hfb659_ro_only_spin_device_active = .False.
+    hfb671_small_nocoul_ro_only_spin_default_active = .False.
+    large_gogny_final_expect_active = .False.
+    large_d1s_nocoul_expect_source_default = .False.
+    hfb753_force_family_iter_j_source_default = .False.
+    hfb755_force_family_chain_source_default = .False.
+    thermal_hfbdiag_densit_gpu_active = .False.
+    read_wel_full_device_loop_active = .False.
+    block_wel_device_densit_active = .False.
+    block_wel_device_expect_active = .False.
+    hfb106_d1_expect_trace_active = .False.
+    hfb106_d1_final_field_refresh_active = .False.
+    hfb106_d1p_final_field_requested = .False.
+    hfb106_d1n_final_field_requested = .False.
+    hfb106_d1_device_field_requested_expect = .False.
+    hfb106_d1p_device_field_requested_expect = .False.
+    hfb106_d1n_device_field_requested_expect = .False.
+    hfb106_force_family_device_field_requested_expect = .False.
+    hfb106_force_family_device_field_source_default_expect = .False.
+    force_family_ro_dj_density_active = .False.
+    hfb768_force_family_device_field_enabled_expect = .False.
+    hfb768_force_family_field_shadow_requested_expect = .False.
+    hfb769_force_family_mirror_none_enabled = .False.
+    hfb769_force_family_mirror_none_active = .False.
+    hfb770_force_family_final_rkak_reuse_enabled = .False.
+    hfb770_force_family_final_rkak_reuse_active = .False.
     constrained_d1s_densit_gpu_bridge_active = .False.
+    hfb1026_constrained_cpu_hfbdiag_densit_gpu_active = .False.
+    hfb1027_requested = .False.
+    hfb1027_scientific_envelope = .False.
+    hfb1027_host_qp_exact = .False.
+    hfb1027_cpu_qp_root_exact = .False.
+    hfb1027_pairing_regularization_densit_gpu_active = .False.
+    hfb1028_requested = .False.
+    hfb1028_scientific_envelope = .False.
+    hfb1028_host_qp_exact = .False.
+    hfb1028_cpu_qp_root_exact = .False.
+    hfb1028_finite_temperature_densit_gpu_active = .False.
+    hfb1029_requested = .False.
+    hfb1029_scientific_envelope = .False.
+    hfb1029_icou2_coulomb_gpu_active = .False.
+    hfb1029_source_mode = 0_C_Int
     constrained_d1s_local_density_mirror_active = .False.
+    constrained_finite_range_jx_packet_active = .False.
+    constrained_finite_range_jx_csr_active = .False.
+    hfb1025_constrained_densit_recovery_inject_active = .False.
 #endif
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
@@ -29567,9 +35398,86 @@ Contains
                                  (.Not. densit_gpu_runtime_disabled)
     constrained_d1s_densit_gpu_bridge_active = constrained_d1s_densit_gpu_bridge_active .And. &
                                  (.Not. densit_gpu_runtime_disabled)
+    hfb1026_constrained_cpu_hfbdiag_densit_gpu_active = &
+                                 hfb1026_constrained_cpu_hfbdiag_densit_gpu_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
+    hfb1027_pairing_regularization_densit_gpu_active = &
+                                 hfb1027_pairing_regularization_densit_gpu_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
+    hfb1028_finite_temperature_densit_gpu_active = &
+                                 hfb1028_finite_temperature_densit_gpu_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled)
+    hfb1029_icou2_coulomb_gpu_active = &
+                                 hfb1029_icou2_coulomb_gpu_active .And. &
+                                 (.Not. densit_gpu_runtime_disabled) .And. &
+                                 (.Not. hfb1029_runtime_disabled)
     constrained_d1s_local_density_mirror_active = constrained_d1s_local_density_mirror_active .And. &
                                  (.Not. densit_gpu_runtime_disabled)
 #endif
+    If(hfb1027_requested .And. gpu_runtime_policy_allows_gpu() .And. &
+         (.Not. densit_gpu_runtime_disabled) .And. &
+         (.Not. hfb1027_pairing_regularization_densit_gpu_active)) Then
+       If(.Not. hfb1027_scientific_envelope) Then
+          hfb1027_rejection_reason = 'hfb1027_scientific_envelope_rejected'
+       Else If(.Not. densit_gpu_large_is_enabled()) Then
+          hfb1027_rejection_reason = 'hfb1027_large_density_disabled'
+       Else If(force_cpu_densit_is_enabled()) Then
+          hfb1027_rejection_reason = 'hfb1027_force_cpu_densit_enabled'
+       Else If(.Not. hfb1027_host_qp_exact) Then
+          hfb1027_rejection_reason = 'hfb1027_current_host_qp_root_missing'
+       Else If(.Not. hfb1027_cpu_qp_root_exact) Then
+          hfb1027_rejection_reason = 'hfb1027_cpu_hfbdiag_root_contract_rejected'
+       Else
+          hfb1027_rejection_reason = 'hfb1027_owner_activation_rejected'
+       End If
+       density_fallback_owner = Merge('cpu_density     ', 'no_valid_owner  ', &
+            hfb1027_host_qp_exact)
+       Call gpu_runtime_policy_report_stage_fallback('density', iiter, 'both', &
+            qp_publication_generation, Trim(density_fallback_owner), 0_i8, &
+            hfb1027_host_qp_exact, Trim(hfb1027_rejection_reason), &
+            hfb1027_rejection_must_stop, phase_name='pairing_regularization_density')
+       If(hfb1027_rejection_must_stop) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(2a)') 'STOP: HFB1027: ', &
+                  Trim(hfb1027_rejection_reason)
+          Else
+             ierror_flag = Max(ierror_flag, 1_ipr)
+          End If
+          Return
+       End If
+    End If
+    If(hfb1028_requested .And. gpu_runtime_policy_allows_gpu() .And. &
+         (.Not. densit_gpu_runtime_disabled) .And. &
+         (.Not. hfb1028_finite_temperature_densit_gpu_active)) Then
+       If(.Not. hfb1028_scientific_envelope) Then
+          hfb1028_rejection_reason = 'hfb1028_scientific_envelope_rejected'
+       Else If(force_cpu_densit_is_enabled()) Then
+          hfb1028_rejection_reason = 'hfb1028_force_cpu_densit_enabled'
+       Else If(.Not. hfb1028_host_qp_exact) Then
+          hfb1028_rejection_reason = 'hfb1028_current_host_qp_ft_root_missing'
+       Else If(.Not. hfb1028_cpu_qp_root_exact) Then
+          hfb1028_rejection_reason = 'hfb1028_cpu_hfbdiag_root_contract_rejected'
+       Else
+          hfb1028_rejection_reason = 'hfb1028_owner_activation_rejected'
+       End If
+       density_fallback_owner = Merge('cpu_density     ', 'no_valid_owner  ', &
+            hfb1028_host_qp_exact)
+       Call gpu_runtime_policy_report_stage_fallback('density', iiter, 'both', &
+            qp_publication_generation, Trim(density_fallback_owner), 0_i8, &
+            hfb1028_host_qp_exact, Trim(hfb1028_rejection_reason), &
+            hfb1028_rejection_must_stop, phase_name='finite_temperature_density')
+       If(hfb1028_rejection_must_stop) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(2a)') 'STOP: HFB1028: ', &
+                  Trim(hfb1028_rejection_reason)
+          Else
+             ierror_flag = Max(ierror_flag, 1_ipr)
+          End If
+          Return
+       End If
+    End If
     hfb770_force_family_final_rkak_reuse_active = hfb770_force_family_final_rkak_reuse_enabled .And. &
                                  hfb106_d1_final_field_refresh_active .And. &
                                  hfb769_force_family_mirror_none_active
@@ -29716,6 +35624,21 @@ Contains
        ! while replacing the HFB-997 full density mirror with the accepted
        ! D1S local no-tau ro/dj mirror contract.
        Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
+    Else If(hfb1028_finite_temperature_densit_gpu_active) Then
+       ! HFB1028 changes only the thermal density producer.  The complete
+       ! normalized host packet is restored before the CPU SLY4, icou=2,
+       ! Broyden, entropy/free-energy, and observable consumers execute.
+       Call set_densit_host_mirror_mode(densit_host_mirror_full)
+    Else If(hfb1027_pairing_regularization_densit_gpu_active) Then
+       ! HFB1027 changes only the density producer.  The complete normalized
+       ! host density packet is restored before CPU Skyrme, Coulomb, pairing-
+       ! regularization, Broyden, and observable consumers execute.
+       Call set_densit_host_mirror_mode(densit_host_mirror_full)
+    Else If(hfb1026_constrained_cpu_hfbdiag_densit_gpu_active) Then
+       ! HFB1026 changes only the density consumer.  CPU hfbdiag/getLagrange
+       ! remain authoritative, and the full historical host density packet is
+       ! restored before any CPU field or observable consumer runs.
+       Call set_densit_host_mirror_mode(densit_host_mirror_full)
     Else If(constrained_d1s_densit_gpu_bridge_active) Then
        ! HFB-995 only moves the constrained QP-consuming density construction
        ! onto resident device QP vectors; CPU expect scalars still receive the
@@ -29736,6 +35659,16 @@ Contains
     Else
        Call set_densit_host_mirror_mode(densit_host_mirror_full)
     End If
+#ifdef USE_GPU
+    If(.Not. gpu_runtime_policy_allows_gpu()) &
+         Call set_densit_host_mirror_mode(densit_host_mirror_full)
+#endif
+#ifndef USE_GPU
+    ! Final assertion at the ownership boundary: even if a new device-derived
+    ! policy is added to the dispatch above, a CPU build always publishes the
+    ! complete host density packet.
+    Call set_densit_host_mirror_mode(densit_host_mirror_full)
+#endif
     If(hfb769_force_family_mirror_none_active .And. &
          (get_densit_host_mirror_mode() == densit_host_mirror_none)) Then
        Do iw=lout,lfile
@@ -29772,7 +35705,7 @@ Contains
          (coulg_d1s_no_tau_kinetic_active .And. &
          get_densit_host_mirror_mode() == densit_host_mirror_d1s_local_ro_only_spin_device))
 #ifdef USE_GPU
-    If(basis == 1 .And. (.Not. lpr) .And. finite_range .And. &
+    If(gpu_runtime_policy_allows_gpu() .And. basis == 1 .And. (.Not. lpr) .And. finite_range .And. &
          (n00 <= 12) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (((Trim(skyrme) == 'D1S') .And. &
@@ -29809,13 +35742,59 @@ Contains
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RVqpP', RVqpP)
        Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RUqpP', RUqpP)
     End If
+    ! FORCE_CPU_DENSIT is a heavyweight-owner opt-out inside the promoted D1S
+    ! envelope.  Report it only when GPU execution is active; mode=off remains
+    ! an ordinary CPU run.  The CPU owner is legal only with exact same-root QP
+    ! host inputs for every active species.
+    promoted_density_envelope = (basis == 1) .And. finite_range .And. &
+         (Trim(skyrme) == 'D1S') .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (debug_solver < 2) .And. &
+         (((n00 <= 12) .And. &
+         ((coulomb_gaussian .And. (icou == -5 .Or. icou == -4)) .Or. &
+         ((.Not. coulomb_gaussian) .And. (icou == 0 .Or. icou == 1 .Or. icou == 2)))) .Or. &
+         ((n00 > 12) .And. densit_gpu_large_is_enabled() .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0)))
+    If(gpu_runtime_policy_allows_gpu() .And. promoted_density_envelope .And. &
+         force_cpu_densit_is_enabled()) Then
+       density_host_qp_valid = qp_publication_acquired .And. &
+            ((tz(1) <= zero) .Or. qp_host_density_exact(1)) .And. &
+            ((tz(2) <= zero) .Or. qp_host_density_exact(2))
+       density_fallback_owner = Merge('cpu_density     ', 'no_valid_owner  ', &
+            density_host_qp_valid)
+       Call gpu_runtime_policy_report_stage_fallback('density', iiter, 'both', &
+            qp_publication_generation, Trim(density_fallback_owner), 0_i8, &
+            density_host_qp_valid, 'force_cpu_densit_explicitly_enabled', &
+            density_optout_must_stop)
+       If(density_optout_must_stop) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             ierror_info(ierror_flag) = 'STOP: required GPU density owner was explicitly disabled'
+          Else
+             ierror_flag = Max(ierror_flag, 1_ipr)
+          End If
+          Return
+       End If
+    End If
 #ifdef USE_GPU
     If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. &
-       ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_densit_gpu_active) .And. &
+       ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_densit_gpu_active .Or. &
+       hfb1028_finite_temperature_densit_gpu_active) .And. &
        ((((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
-         (((numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
-         constrained_d1s_densit_gpu_bridge_active)) .Or. block_wel_device_densit_active) .And. &
-         (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. &
+	         (((numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
+	         constrained_d1s_densit_gpu_bridge_active .Or. &
+	         hfb1026_constrained_cpu_hfbdiag_densit_gpu_active)) .Or. &
+	         hfb1027_pairing_regularization_densit_gpu_active .Or. &
+	         hfb1028_finite_temperature_densit_gpu_active .Or. &
+	         block_wel_device_densit_active) .And. &
+	         (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. &
+	         ((.Not. pairing_regularization) .Or. &
+	         hfb1027_pairing_regularization_densit_gpu_active) .And. &
+	         (use_TMR_pairing == 0) .And. (kindhfb >= 0) .And. &
          (.Not. non_d1s_builtin_force_cpu_boundary) .And. &
          (.Not. (finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1))) .And. (.Not. densit_gpu_runtime_disabled)) Then
        ! PRODUCTION MODE: GPU Densit Only
@@ -29830,34 +35809,139 @@ Contains
              Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_seed_mesh_arrays_from_gauss
 
              If(.Not. gpu_state_mesh_is_ready()) Then
-                Call gpu_state_seed_mesh_arrays_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, wh, xl, wl)
+                Call gpu_state_seed_mesh_arrays_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), &
+                     bz, bp, xh, wh, xl, wl, success=density_mesh_publication_success)
              End If
           End Block
        End If
-       Call compute_densit_gpu(densit_gpu_success)
+       hfb1025_constrained_densit_recovery_inject_active = .False.
+       If(hfb1025_constrained_densit_recovery_inject_is_enabled() .And. &
+            (.Not. hfb1025_constrained_densit_recovery_inject_fired)) Then
+          ! Keep every O(nqp) layout check behind the explicit default-off
+          ! request.  Fortran does not guarantee short-circuit evaluation.
+          hfb1025_constrained_densit_recovery_inject_active = &
+               (iiter > 1) .And. constrained_d1s_densit_gpu_bridge_active .And. (.Not. lpr) .And. &
+               hfb996_constrained_qp_mirror_skip_is_enabled() .And. &
+               hfb1001_constrained_qp_eval_mirror_skip_is_enabled() .And. &
+               hfb1002_constrained_lagrange_result_batch_is_enabled() .And. &
+               All(constrained_qp_host_mirror_skipped) .And. &
+               All(constrained_qp_eval_host_mirror_skipped) .And. &
+               C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
+               C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist) .And. &
+               C_Associated(d_qp_evalN_persist) .And. C_Associated(d_qp_evalP_persist) .And. &
+               qp_publication_acquired .And. qp_device_all_exact(1) .And. &
+               qp_device_all_exact(2) .And. &
+               constrained_qp_eval_recovery_layout_is_valid(KqpN, REqpN, &
+               Int(qp_active_count(1), ipr)) .And. &
+               constrained_qp_eval_recovery_layout_is_valid(KqpP, REqpP, &
+               Int(qp_active_count(2), ipr)) .And. &
+               (get_densit_host_mirror_mode() == densit_host_mirror_full) .And. &
+               (Size(RVqpN) > 0) .And. (Size(RUqpN) == Size(RVqpN)) .And. &
+               (Size(RVqpP) > 0) .And. (Size(RUqpP) == Size(RVqpP)) .And. (ierror_flag == 0)
+       End If
+       If(hfb1025_constrained_densit_recovery_inject_active) &
+            hfb1025_constrained_densit_recovery_inject_fired = .True.
+       If(.Not. density_mesh_publication_success) Then
+          densit_gpu_success = .False.
+          density_failure_reason = 'pre_density_mesh_publication_failed'
+       Else If(hfb1025_constrained_densit_recovery_inject_active) Then
+	          Call compute_densit_gpu(densit_gpu_success, qp_publication_generation, &
+	               qp_publication_lineage, qp_expected_stage, &
+	               inject_soft_failure=hfb1025_constrained_densit_recovery_inject_active, &
+	               attempt_generation=density_attempt_generation, failure_reason=density_failure_reason, &
+	               hfb1027_owner_active=hfb1027_pairing_regularization_densit_gpu_active, &
+	               hfb1028_owner_active=hfb1028_finite_temperature_densit_gpu_active, &
+	               audit_phase_name=Trim(density_audit_phase_name))
+       Else
+          ! Preserve the ordinary source-default call path byte-for-byte when
+          ! the default-off recovery probe is not active.
+	          Call compute_densit_gpu(densit_gpu_success, qp_publication_generation, &
+	               qp_publication_lineage, qp_expected_stage, &
+	               attempt_generation=density_attempt_generation, &
+	               failure_reason=density_failure_reason, &
+	               hfb1027_owner_active=hfb1027_pairing_regularization_densit_gpu_active, &
+	               hfb1028_owner_active=hfb1028_finite_temperature_densit_gpu_active, &
+	               audit_phase_name=Trim(density_audit_phase_name))
+       End If
        If(expect_trace_enabled) Then
           Call system_clock(expect_t2,expect_rate,expect_countmax)
           Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_gpu_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
           Call Flush(6)
        End If
-       If(ierror_flag /= 0) Return
        If(.Not. densit_gpu_success) Then
           densit_gpu_runtime_disabled = .True.
           gpu_expect_takeover_active = .False.
+
+          ! CPU densit() is a valid recovery owner only when every active
+          ! species has complete same-iteration host quasiparticle inputs.
+          ! A previous or partially copied host density is never sufficient:
+          ! densit() reconstructs the density from QP amplitudes.
+          density_host_qp_valid = qp_publication_acquired .And. &
+               ((tz(1) <= zero) .Or. qp_host_density_exact(1)) .And. &
+               ((tz(2) <= zero) .Or. qp_host_density_exact(2))
+          density_fallback_bytes = 0_i8
+          qp_host_recovery_success = density_host_qp_valid
+
+          ! HFB996 has a narrow, checked zero-temperature RV/RU recovery.
+          ! Other device-owned QP producers (thermal, blocking, and generic
+          ! metadata-only HFBdiag) must fail closed until complete staged
+          ! recovery, including occupations/layout metadata, exists.
+          If((.Not. density_host_qp_valid) .And. (.Not. gpu_runtime_policy_requires_gpu()) .And. &
+               constrained_d1s_densit_gpu_bridge_active .And. &
+               Any(constrained_qp_host_mirror_skipped)) Then
+             Call recover_constrained_qp_host_mirror('cpu_densit_fallback', qp_host_recovery_success, &
+                  transferred_bytes=density_fallback_bytes, qp_generation=qp_publication_generation, &
+                  qp_lineage=qp_publication_lineage, qp_stage=qp_expected_stage)
+             density_host_qp_valid = qp_host_recovery_success
+          End If
+
+          If(ierror_flag /= 0) density_host_qp_valid = .False.
+          If(Len_Trim(density_failure_reason) == 0) density_failure_reason = 'unknown_density_failure'
+          If(.Not. density_host_qp_valid) Then
+             density_fallback_owner = 'no_valid_owner'
+             If(Index(density_failure_reason, 'qp_host_recovery') == 0) &
+                  density_failure_reason = Trim(density_failure_reason)//';qp_host_recovery_unavailable'
+          Else
+             density_fallback_owner = 'cpu_density'
+          End If
+          Call gpu_runtime_policy_report_stage_fallback('density', iiter, 'both', &
+               density_attempt_generation, Trim(density_fallback_owner), density_fallback_bytes, &
+               density_host_qp_valid, Trim(density_failure_reason), density_fallback_must_stop, &
+               phase_name=Trim(density_audit_phase_name))
+
+          If(density_fallback_must_stop) Then
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,i0,2a)') &
+                     'STOP: GPU density transaction failed at iteration ', iiter, ': ', &
+                     Trim(density_failure_reason)
+             End If
+             Return
+          End If
+
           Call set_densit_host_mirror_mode(densit_host_mirror_full)
           Write(*,'(A,I0,A)') '[GPU_DENSIT_FALLBACK] switching to CPU density for remaining run at iteration ', iiter, &
-               ' after GPU density setup/normalization failure'
+               ' after checked GPU density transaction failure'
           If(expect_trace_enabled) Then
              Call system_clock(expect_t1,expect_rate,expect_countmax)
              Write(*,'(a)') '[EXPECT_TRACE] densit_cpu_fallback_start'
              Call Flush(6)
           End If
           Call densit()
+          If(ierror_flag /= 0) Then
+             Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+                  'cpu_density_fallback_failed')
+             Return
+          End If
+          hfb1029_cpu_density_current = .True.
           If(expect_trace_enabled) Then
              Call system_clock(expect_t2,expect_rate,expect_countmax)
              Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_cpu_fallback_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
              Call Flush(6)
           End If
+       Else If(ierror_flag /= 0) Then
+          Call cancel_deferred_density_after_error(iiter, density_attempt_generation, 'post_density_ierror')
+          Return
        End If
        If(densit_gpu_success .And. constrained_d1s_densit_gpu_bridge_active) Then
           Write(*,'(a,1x,a,i0,1x,a,i0,1x,a)') '[HFB995_CONSTRAINED_DENSIT_GPU_BRIDGE]', &
@@ -29871,7 +35955,64 @@ Contains
              Flush(iw)
           End Do
        End If
-       If(densit_gpu_success) Then
+	       If(densit_gpu_success .And. hfb1026_constrained_cpu_hfbdiag_densit_gpu_active) Then
+          Write(*,'(a,1x,3(a,i0,1x),a)') '[HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU]', &
+               'iter=', iiter, 'epoch=', iiter, 'mirror_mode=', get_densit_host_mirror_mode(), &
+               'source=checked_same_iteration_cpu_hfbdiag_qp'
+          Call Flush(6)
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,3(a,i0,1x),a)') '[HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU]', &
+                  'iter=', iiter, 'epoch=', iiter, 'mirror_mode=', get_densit_host_mirror_mode(), &
+                  'source=checked_same_iteration_cpu_hfbdiag_qp'
+             Flush(iw)
+	          End Do
+	       End If
+	       If(densit_gpu_success .And. hfb1027_pairing_regularization_densit_gpu_active) Then
+	          Write(*,'(a,1x,5(a,i0,1x),a,l1,1x,a)') &
+	               '[HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU]', &
+	               'iter=', iiter, 'qp_generation=', qp_publication_generation, &
+	               'qp_lineage=', qp_publication_lineage, &
+	               'density_generation=', density_attempt_generation, &
+	               'mirror_mode=', get_densit_host_mirror_mode(), &
+	               'wel_attempted=', wel_file_read_attempted, &
+	               'source=checked_current_cpu_hfbdiag_qp_full_density'
+	          Call Flush(6)
+	          Do iw=lout,lfile
+	             Write(iw,'(a,1x,5(a,i0,1x),a,l1,1x,a)') &
+	                  '[HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU]', &
+	                  'iter=', iiter, 'qp_generation=', qp_publication_generation, &
+	                  'qp_lineage=', qp_publication_lineage, &
+	                  'density_generation=', density_attempt_generation, &
+	                  'mirror_mode=', get_densit_host_mirror_mode(), &
+	                  'wel_attempted=', wel_file_read_attempted, &
+	                  'source=checked_current_cpu_hfbdiag_qp_full_density'
+	             Flush(iw)
+	          End Do
+	       End If
+	       If(densit_gpu_success .And. hfb1028_finite_temperature_densit_gpu_active) Then
+	          Write(*,'(a,1x,5(a,i0,1x),a,es13.5,1x,a,l1,1x,a)') &
+	               '[HFB1028_FINITE_TEMPERATURE_DENSIT_GPU]', &
+	               'iter=', iiter, 'qp_generation=', qp_publication_generation, &
+	               'qp_lineage=', qp_publication_lineage, &
+	               'density_generation=', density_attempt_generation, &
+	               'mirror_mode=', get_densit_host_mirror_mode(), &
+	               'temperature=', temper, 'wel_attempted=', wel_file_read_attempted, &
+	               'source=checked_current_cpu_hfbdiag_qp_ft_full_density'
+	          Call Flush(6)
+	          Do iw=lout,lfile
+	             Write(iw,'(a,1x,5(a,i0,1x),a,es13.5,1x,a,l1,1x,a)') &
+	                  '[HFB1028_FINITE_TEMPERATURE_DENSIT_GPU]', &
+	                  'iter=', iiter, 'qp_generation=', qp_publication_generation, &
+	                  'qp_lineage=', qp_publication_lineage, &
+	                  'density_generation=', density_attempt_generation, &
+	                  'mirror_mode=', get_densit_host_mirror_mode(), &
+	                  'temperature=', temper, 'wel_attempted=', wel_file_read_attempted, &
+	                  'source=checked_current_cpu_hfbdiag_qp_ft_full_density'
+	             Flush(iw)
+	          End Do
+	       End If
+	       If(densit_gpu_success) Then
+          density_mesh_publication_success = .True.
           Block
              Use Iso_C_Binding, Only : C_Int
              Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_sync_mesh_arrays, &
@@ -29889,17 +36030,149 @@ Contains
                         (ext_field_iso1(ihli) == zero)
                 End Do
                 If(ext_fields_zero) Then
-                   Call gpu_state_seed_mesh_arrays_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, wh, xl, wl)
+                   Call gpu_state_seed_mesh_arrays_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), &
+                        bz, bp, xh, wh, xl, wl, success=density_mesh_publication_success)
                 Else
-                   Call gpu_state_sync_mesh_arrays(wdcori, wdcor, fh, fl, ext_field_iso0, ext_field_iso1)
+                   Call gpu_state_sync_mesh_arrays(wdcori, wdcor, fh, fl, ext_field_iso0, ext_field_iso1, &
+                        success=density_mesh_publication_success)
                 End If
                 Deallocate(ext_field_iso0, ext_field_iso1)
              End If
           End Block
+          If(.Not. density_mesh_publication_success) Then
+             Call gpu_runtime_policy_report_stage_fallback('density_mesh', iiter, 'both', &
+                  density_attempt_generation, 'no_valid_owner', 0_i8, .False., &
+                  'post_density_mesh_publication_failed', density_fallback_must_stop)
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag), &
+                     '("STOP: checked density-mesh publication failed at iteration ",i0)') iiter
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+                  'post_density_mesh_publication_failed')
+             Return
+          End If
        End If
        ! Calculate Coulomb Field
        If(icou > 0 .Or. icou == -2) Then
-          If(icou2_device_coulomb_active) Then
+          If(hfb1029_requested .And. gpu_runtime_policy_allows_gpu() .And. &
+               (.Not. hfb1029_runtime_disabled)) Then
+             Block
+                Use Iso_C_Binding, Only : C_Associated, C_Double, C_Int, C_Long_Long
+                Use HFBTHO_GPU_State, Only : d_ro_persist, &
+                     gpu_state_density_publication_is_current
+                Use HFBTHO_GPU, Only : gpu_hfb1029_icou2_coulomb_checked
+
+                hfb1029_host_density_valid = (ierror_flag == 0) .And. &
+                     (get_densit_host_mirror_mode() == densit_host_mirror_full) .And. &
+                     (densit_gpu_success .Or. hfb1029_cpu_density_current)
+                hfb1029_density_root_exact = hfb1029_icou2_coulomb_gpu_active .And. &
+                     densit_gpu_success .And. (density_attempt_generation > 0_i8) .And. &
+                     qp_publication_acquired .And. (qp_publication_generation > 0_i8) .And. &
+                     (qp_publication_lineage > 0_i8) .And. C_Associated(d_ro_persist) .And. &
+                     gpu_state_density_publication_is_current(density_attempt_generation, &
+                     iiter, Int(nghl, C_Int), &
+                     expected_qp_generation=qp_publication_generation, &
+                     expected_qp_lineage=qp_publication_lineage, &
+                     expected_qp_stage=qp_expected_stage)
+
+                If(hfb1029_density_root_exact) Then
+                   hfb1029_status = gpu_hfb1029_icou2_coulomb_checked( &
+                        Int(nghl, C_Int), Int(nleg, C_Int), &
+                        Merge(1_C_Int, 0_C_Int, Parity), hfb1029_source_mode, &
+                        Real(chargee2, C_Double), xleg, wleg, fh, fl, wdcor, &
+                        d_ro_persist, Int(density_attempt_generation, C_Long_Long), &
+                        Int(qp_publication_lineage, C_Long_Long), cou, &
+                        hfb1029_cache_rebuilt)
+                   If(hfb1029_status == 1_C_Int) Then
+                      Call gpu_runtime_audit_stage_event('coulomb', iiter, 'proton', &
+                           density_attempt_generation, 'device', Int(nghl, i8)*8_i8, &
+                           'committed', .False., 'hfb1029_transaction_committed', &
+                           phase_name='skyrme_icou2_coulomb', &
+                           lineage=qp_publication_lineage)
+                      Write(*,'(a,1x,4(a,i0,1x),a)') '[HFB1029_ICOUP2_COULOMB_GPU]', &
+                           'iter=', iiter, 'density_generation=', density_attempt_generation, &
+                           'density_lineage=', qp_publication_lineage, &
+                           'vc_cache_rebuilt=', Int(hfb1029_cache_rebuilt, ipr), &
+                           'source=resident_proton_density_checked_vc'
+                      Call Flush(6)
+                      Do iw=lout,lfile
+                         Write(iw,'(a,1x,4(a,i0,1x),a)') &
+                              '[HFB1029_ICOUP2_COULOMB_GPU]', &
+                              'iter=', iiter, &
+                              'density_generation=', density_attempt_generation, &
+                              'density_lineage=', qp_publication_lineage, &
+                              'vc_cache_rebuilt=', Int(hfb1029_cache_rebuilt, ipr), &
+                              'source=resident_proton_density_checked_vc'
+                         Flush(iw)
+                      End Do
+                   Else
+                      Select Case(hfb1029_status)
+                      Case(-1_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_invalid_input_or_root'
+                         hfb1029_host_density_valid = .False.
+                      Case(-2_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_allocation_failed'
+                      Case(-3_C_Int,-4_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_h2d_failed'
+                      Case(-5_C_Int,-7_C_Int,-10_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_kernel_launch_failed'
+                      Case(-6_C_Int,-9_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_memset_failed'
+                      Case(-8_C_Int,-11_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_async_completion_failed'
+                      Case(-12_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_cou_d2h_failed'
+                      Case(-13_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_cou_d2h_completion_failed'
+                      Case(-14_C_Int)
+                         hfb1029_failure_reason = 'hfb1029_nonfinite_device_cou'
+                      Case Default
+                         Write(hfb1029_failure_reason,'(a,i0)') &
+                              'hfb1029_unknown_status_', Int(hfb1029_status, ipr)
+                      End Select
+                   End If
+                Else If(.Not. hfb1029_scientific_envelope) Then
+                   hfb1029_failure_reason = 'hfb1029_scientific_envelope_rejected'
+                Else If(.Not. (hfb1027_pairing_regularization_densit_gpu_active .Or. &
+                     hfb1028_finite_temperature_densit_gpu_active)) Then
+                   hfb1029_failure_reason = 'hfb1029_companion_density_owner_missing'
+                Else
+                   hfb1029_failure_reason = 'hfb1029_current_density_root_missing'
+                End If
+
+                If(hfb1029_status /= 1_C_Int .Or. (.Not. hfb1029_density_root_exact)) Then
+                   density_fallback_owner = Merge('cpu_coulomb     ', 'no_valid_owner  ', &
+                        hfb1029_host_density_valid)
+                   Call gpu_runtime_policy_report_stage_fallback('coulomb', iiter, &
+                        'proton', density_attempt_generation, &
+                        Trim(density_fallback_owner), 0_i8, &
+                        hfb1029_host_density_valid, Trim(hfb1029_failure_reason), &
+                        hfb1029_fallback_must_stop, &
+                        phase_name='skyrme_icou2_coulomb', &
+                        lineage=qp_publication_lineage)
+                   If(hfb1029_fallback_must_stop) Then
+                      If(ierror_flag < Size(ierror_info)) Then
+                         ierror_flag = ierror_flag + 1
+                         Write(ierror_info(ierror_flag),'(a,i0,2a)') &
+                              'STOP: HFB1029 Coulomb transaction failed at iteration ', &
+                              iiter, ': ', Trim(hfb1029_failure_reason)
+                      Else
+                         ierror_flag = Max(ierror_flag, 1_ipr)
+                      End If
+                      Return
+                   End If
+                   hfb1029_runtime_disabled = .True.
+                   If(nleg < 0) Then
+                      Call coulom1()
+                   Else
+                      Call coulom()
+                   End If
+                End If
+             End Block
+          Else If(icou2_device_coulomb_active) Then
              Block
                 Use Iso_C_Binding, Only : C_Double, C_Int
                 Use HFBTHO_GPU_State, Only : d_ro_persist, d_fh_persist, d_fl_persist, d_wdcor_persist
@@ -29979,7 +36252,16 @@ Contains
           Write(*,'(a)') '[EXPECT_TRACE] densit_cpu_start'
           Call Flush(6)
        End If
+       Call recover_constrained_qp_host_mirror('cpu_densit', qp_host_recovery_success, &
+            qp_generation=qp_publication_generation, qp_lineage=qp_publication_lineage, &
+            qp_stage=qp_expected_stage)
+       If(.Not. qp_host_recovery_success) Then
+          Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+               'cpu_density_qp_recovery_failed')
+          Return
+       End If
        Call densit()
+       If(ierror_flag == 0) hfb1029_cpu_density_current = .True.
        If(expect_trace_enabled) Then
           Call system_clock(expect_t2,expect_rate,expect_countmax)
           Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_cpu_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
@@ -30014,7 +36296,10 @@ Contains
        Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'srfi', srfi)
        Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'sfir', sfir)
     End If
-    If(ierror_flag /= 0) Return
+    If(ierror_flag /= 0) Then
+       Call cancel_deferred_density_after_error(iiter, density_attempt_generation, 'post_density_ierror')
+       Return
+    End If
 
 #if(USE_GPU==1)
     If(hfb106_d1_final_field_refresh_active) Then
@@ -30028,6 +36313,7 @@ Contains
           hfb770_final_rkak_reused = hfb770_force_family_final_rkak_reuse_active .And. &
                gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. &
                C_Associated(Main_State%d_ak)
+          rkak_host_publish_success = hfb770_final_rkak_reused
           If(hfb770_final_rkak_reused) Then
              hfb106_final_rkak_source = 'resident_final_rkak'
              Write(*,'(a,1x,a,i0,1x,a,a,1x,a,1x,a,l1)') &
@@ -30036,10 +36322,46 @@ Contains
                   'rkak_ready=', gpu_state_rkak_is_ready()
           Else
              Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
-                  Trim(hfb106_final_rkak_label))
+                  Trim(hfb106_final_rkak_label), success=rkak_host_publish_success, &
+                  producing_iteration=iiter, producing_stage=gpu_rkak_stage_expect)
           End If
-          gogny_fields_device_authoritative = C_Associated(d_gamma_g_dir) .And. &
-               C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir)
+          If(.Not. rkak_host_publish_success) Then
+             Write(*,'(a,1x,a,i0,1x,a)') '[GPU_RKAK_PUBLICATION_FAILED]', &
+                  'iter=', iiter, 'source=expect_final_field status=rejected'
+             Call Flush(6)
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag), &
+                     '("STOP: checked final-field rk/ak publication failed at iteration ",i0)') iiter
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+                  'final_field_publication_failed')
+             Return
+          End If
+          ! The output pointers may survive from an older iteration.  Rebuild
+          ! the finite-range fields from the just-published rk/ak generation;
+          ! gamdel_gogny commits authority only after its checked completion
+          ! synchronization.
+          gogny_fields_device_authoritative = .False.
+          Call gamdel_gogny(gogny_final_field_success)
+          If((.Not. gogny_final_field_success) .Or. (.Not. gogny_fields_device_authoritative)) Then
+             gogny_fields_device_authoritative = .False.
+             Write(*,'(a,1x,a,i0,1x,a)') '[GPU_GOGNY_FIELD_PUBLICATION_FAILED]', &
+                  'iter=', iiter, 'source=expect_final_field status=rejected'
+             Call Flush(6)
+             If(ierror_flag < Size(ierror_info)) Then
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag), &
+                     '("STOP: checked final Gogny-field publication failed at iteration ",i0)') iiter
+             Else
+                ierror_flag = Max(ierror_flag, 1_ipr)
+             End If
+             Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+                  'final_gogny_field_publication_failed')
+             Return
+          End If
           If(hfb106_d1p_final_field_requested) Then
              Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,l1)') '[HFB106_D1P_FINAL_FIELD]', 'iter=', iiter, &
                   'force=', Trim(skyrme), 'source=', Trim(hfb106_final_rkak_source), &
@@ -30054,9 +36376,25 @@ Contains
           End If
           Call Flush(6)
        End Block
-       If(ierror_flag /= 0) Return
+       If(ierror_flag /= 0) Then
+          Call cancel_deferred_density_after_error(iiter, density_attempt_generation, 'final_field_ierror')
+          Return
+       End If
     End If
 #endif
+
+    If(densit_gpu_deferred_norm_pending() .And. (.Not. gpu_expect_takeover_active)) Then
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          Write(ierror_info(ierror_flag), &
+               '("STOP: deferred GPU density has no device expectation owner at iteration ",i0)') iiter
+       Else
+          ierror_flag = Max(ierror_flag, 1_ipr)
+       End If
+       Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+            'deferred_density_without_expect_owner')
+       Return
+    End If
 
     If(debug_solver == 1) Call get_CPU_time('expect',0)
 
@@ -30180,12 +36518,20 @@ Contains
           trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)
           trace_do_exc = Merge(1_C_Int, 0_C_Int, icou == -2 .Or. icou <= -4)
           If((expect_fused_deferred_active .Or. expect_fused_reductions_active) .And. finite_range .And. &
-               gogny_fields_device_authoritative .And. (.Not. expect_trace_enabled) .And. &
+               gpu_state_gogny_field_publication_is_current() .And. &
+               (.Not. expect_trace_enabled) .And. &
                C_Associated(Main_State%d_id) .And. C_Associated(d_gamma_g_dir) .And. &
-               C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir)) Then
+             C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir)) Then
              If(.Not. gpu_state_rkak_is_ready()) Then
+                rkak_host_publish_success = .False.
                 Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
-                     'expect_fused_fr_trace_tail')
+                     'expect_fused_fr_trace_tail', success=rkak_host_publish_success, &
+                     producing_iteration=iiter, producing_stage=gpu_rkak_stage_expect)
+                If(.Not. rkak_host_publish_success) Then
+                   Write(*,'(a,1x,a,i0,1x,a)') '[GPU_RKAK_PUBLICATION_FAILED]', &
+                        'iter=', iiter, 'source=expect_fused_fr_trace_tail host_authoritative=true'
+                   Call Flush(6)
+                End If
              End If
              If(gpu_state_rkak_is_ready() .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)) Then
                 If(coulomb_gaussian .And. ((icou == -4) .Or. (icou == -5)) .And. &
@@ -30209,6 +36555,7 @@ Contains
                   trace_tail_mode, Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), trace_do_dir, trace_do_exc, &
                   Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, &
                   d_coulf_d_dir, Main_State%d_rk, Main_State%d_ak, &
+                  Int(density_attempt_generation, C_Long_Long), &
                   expect_fused_deferred_packet, density_norm_deferred_status)
              If(density_norm_deferred_status /= 0_C_Int) Then
                 If(ierror_flag < Size(ierror_info)) Then
@@ -30216,6 +36563,8 @@ Contains
                    Write(ierror_info(ierror_flag),'("STOP: fused GPU no-Coul expect/deferred packet failed status=",i0)') &
                         Int(density_norm_deferred_status, Kind=ipr)
                 End If
+                Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+                     'fused_deferred_packet_failed')
                 Return
              End If
              expect_basic_gpu = Real(expect_fused_deferred_packet(1:10), Kind=pr)
@@ -30240,12 +36589,18 @@ Contains
                 End If
                 gogny_finite_coulomb_trace_ready = .True.
              End If
-             Call complete_densit_gpu_deferred_norm_from_sums(density_norm_deferred_sums, density_norm_deferred_success)
+             density_deferred_failure_reason = ''
+             Call complete_densit_gpu_deferred_norm_from_sums(density_norm_deferred_sums, &
+                  density_attempt_generation, density_norm_deferred_success, &
+                  failure_reason=density_deferred_failure_reason)
              If(.Not. density_norm_deferred_success) Then
                 If(ierror_flag < Size(ierror_info)) Then
                    ierror_flag = ierror_flag + 1
-                   Write(ierror_info(ierror_flag),'("STOP: fused GPU no-Coul deferred density normalization host publish failed")')
+                   ierror_info(ierror_flag) = 'STOP: deferred GPU density normalization publish failed'
                 End If
+                If(density_attempt_generation > 0_i8) &
+                     Call report_density_transaction_error(iiter, density_attempt_generation, &
+                     Trim(density_deferred_failure_reason))
                 Return
              End If
              expect_multipole_gpu_ready = .True.
@@ -30268,6 +36623,8 @@ Contains
                    Write(ierror_info(ierror_flag),'("STOP: fused GPU no-Coul expect packet failed status=",i0)') &
                         Int(density_norm_deferred_status, Kind=ipr)
                 End If
+                Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+                     'fused_expect_packet_failed')
                 Return
              End If
              expect_basic_gpu = Real(expect_fused_deferred_packet(1:10), Kind=pr)
@@ -30296,7 +36653,8 @@ Contains
              expect_basic_deferred_packet = 0.0_C_Double
              Call gpu_expect_basic_reductions_with_deferred_norm(Int(nghl, C_Int), d_ro_persist, d_tau_persist, &
                   d_wdcor_persist, d_fh_persist, d_fl_persist, Real(hb0n, C_Double), &
-                  Real(hb0p, C_Double), Real(facECM, C_Double), expect_basic_deferred_packet, &
+                  Real(hb0p, C_Double), Real(facECM, C_Double), &
+                  Int(density_attempt_generation, C_Long_Long), expect_basic_deferred_packet, &
                   density_norm_deferred_status)
              If(density_norm_deferred_status /= 0_C_Int) Then
                 If(ierror_flag < Size(ierror_info)) Then
@@ -30304,16 +36662,24 @@ Contains
                    Write(ierror_info(ierror_flag),'("STOP: fused GPU expect/deferred density normalization D2H failed status=",i0)') &
                         Int(density_norm_deferred_status, Kind=ipr)
                 End If
+                Call cancel_deferred_density_after_error(iiter, density_attempt_generation, &
+                     'deferred_expect_d2h_failed')
                 Return
              End If
              expect_basic_gpu = Real(expect_basic_deferred_packet(1:10), Kind=pr)
              density_norm_deferred_sums = Real(expect_basic_deferred_packet(11:14), Kind=pr)
-             Call complete_densit_gpu_deferred_norm_from_sums(density_norm_deferred_sums, density_norm_deferred_success)
+             density_deferred_failure_reason = ''
+             Call complete_densit_gpu_deferred_norm_from_sums(density_norm_deferred_sums, &
+                  density_attempt_generation, density_norm_deferred_success, &
+                  failure_reason=density_deferred_failure_reason)
              If(.Not. density_norm_deferred_success) Then
                 If(ierror_flag < Size(ierror_info)) Then
                    ierror_flag = ierror_flag + 1
                    Write(ierror_info(ierror_flag),'("STOP: deferred GPU density normalization host publish failed")')
                 End If
+                If(density_attempt_generation > 0_i8) &
+                     Call report_density_transaction_error(iiter, density_attempt_generation, &
+                     Trim(density_deferred_failure_reason))
                 Return
              End If
           Else
@@ -30381,8 +36747,15 @@ Contains
        E_EXT_FIELD = expect_ro_scalar_gpu(1)
        tempE_Crho0 = expect_ro_scalar_gpu(2)
        tempREARR = expect_ro_scalar_gpu(3)
-       ecodi = expect_coulomb_gpu(1)
-       ecoex = expect_coulomb_gpu(2)
+       ! A fused finite-range/Gaussian-Coulomb trace tail may already own
+       ! ecodi/ecoex.  For negative Gaussian-Coulomb modes the coordinate-space
+       ! packet above intentionally returns zero, so it must not overwrite the
+       ! resident trace result before both later trace stages observe the ready
+       ! flag and skip their duplicate reductions.
+       If((.Not. gogny_finite_coulomb_trace_ready) .Or. (.Not. coulomb_gaussian)) Then
+          ecodi = expect_coulomb_gpu(1)
+          ecoex = expect_coulomb_gpu(2)
+       End If
        E_HARTREE_DIR = expect_coulomb_gpu(3)
     Else
     Do ihli=1,nghl
@@ -30512,13 +36885,29 @@ Contains
     End Do !ihli
     End If
 #ifdef USE_GPU
-    If((.Not. gpu_expect_takeover_active) .And. &
+    If((.Not. gpu_expect_takeover_active) .And. densit_gpu_success .And. &
          (coulg_d1s_no_tau_kinetic_active .Or. d1s_nocoul_no_tau_kinetic_active .Or. &
-         (force_family_ro_dj_density_active .And. densit_gpu_success))) Then
+         force_family_ro_dj_density_active)) Then
        If(densit_gpu_compact_kinetic_pending()) Then
-          Call consume_densit_gpu_compact_kinetic(compact_density_kinetic_gpu, compact_density_kinetic_success)
+          Call consume_densit_gpu_compact_kinetic(compact_density_kinetic_gpu, &
+               density_attempt_generation, compact_density_kinetic_success, &
+               generation_mismatch=compact_density_kinetic_generation_mismatch)
        Else
           compact_density_kinetic_success = .False.
+          compact_density_kinetic_generation_mismatch = .False.
+       End If
+       If(compact_density_kinetic_generation_mismatch) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag), &
+                  '("STOP: compact GPU density kinetic packet generation mismatch")')
+          Else
+             ierror_flag = Max(ierror_flag, 1_ipr)
+          End If
+          If(density_attempt_generation > 0_i8) &
+               Call report_density_transaction_error(iiter, density_attempt_generation, &
+               'compact_density_generation_mismatch')
+          Return
        End If
        If(compact_density_kinetic_success) Then
           EKIN_N = compact_density_kinetic_gpu(1)
@@ -30589,7 +36978,8 @@ Contains
 #if(USE_GPU==1)
        If(gogny_finite_coulomb_trace_ready) Then
           Continue
-       Else If(gogny_fields_device_authoritative .And. coulomb_gaussian .And. (.Not. expect_trace_enabled)) Then
+       Else If(gpu_state_gogny_field_publication_is_current() .And. &
+            coulomb_gaussian .And. (.Not. expect_trace_enabled)) Then
           Block
              Use Iso_C_Binding
              Use HFBTHO_GPU_State
@@ -30599,7 +36989,23 @@ Contains
              Real(C_Double) :: trace_vals(12)
 
              If(.Not. gpu_state_rkak_is_ready()) Then
-                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_fr_coul_g')
+                rkak_host_publish_success = .False.
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
+                     'expect_fr_coul_g', success=rkak_host_publish_success, &
+                     producing_iteration=iiter, producing_stage=gpu_rkak_stage_expect)
+                If(.Not. rkak_host_publish_success) Then
+                   Write(*,'(a,1x,a,i0,1x,a)') '[GPU_RKAK_PUBLICATION_FAILED]', &
+                        'iter=', iiter, 'source=expect_fr_coul_g status=rejected'
+                   Call Flush(6)
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag), &
+                           '("STOP: checked finite-Coulomb trace rk/ak publication failed at iteration ",i0)') iiter
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
              End If
 
              coul_trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)
@@ -30623,7 +37029,7 @@ Contains
              cdelkap2 = Real(trace_vals(12), pr)
              gogny_finite_coulomb_trace_ready = .True.
           End Block
-       Else If(gogny_fields_device_authoritative) Then
+       Else If(gpu_state_gogny_field_publication_is_current()) Then
           Block
              Use Iso_C_Binding
              Use HFBTHO_GPU_State
@@ -30632,11 +37038,28 @@ Contains
 
              Real(C_Double) :: fr_trace_vals(6)
              Real(C_Double) :: fr_jx_trace_vals(10)
-             Integer(C_Int) :: fr_jx_packet_info
-             Logical :: fr_jx_packet_success
+             Integer(C_Int) :: fr_jx_packet_info, fr_trace_status
+             Logical :: fr_jx_packet_success, fr_trace_must_stop
+             Character(Len=96) :: fr_trace_failure_reason
 
              If(.Not. gpu_state_rkak_is_ready()) Then
-                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_fr')
+                rkak_host_publish_success = .False.
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
+                     'expect_fr', success=rkak_host_publish_success, &
+                     producing_iteration=iiter, producing_stage=gpu_rkak_stage_expect)
+                If(.Not. rkak_host_publish_success) Then
+                   Write(*,'(a,1x,a,i0,1x,a)') '[GPU_RKAK_PUBLICATION_FAILED]', &
+                        'iter=', iiter, 'source=expect_fr status=rejected'
+                   Call Flush(6)
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag), &
+                           '("STOP: checked finite-range trace rk/ak publication failed at iteration ",i0)') iiter
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
              End If
 
              fr_jx_packet_success = .False.
@@ -30647,6 +37070,7 @@ Contains
                 If(jx_tot_c_cache_ready) Then
                    Call gpu_launch_gogny_finite_range_jx_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
                         Int(Size(rk, 1), C_Int), Int(Size(rk, 1), C_Int), Int(jx_tot_cache_nnz, C_Int), &
+                        Merge(1_C_Int, 0_C_Int, constrained_finite_range_jx_csr_active), &
                         Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, Main_State%d_rk, Main_State%d_ak, &
                         jx_tot_cache_row0_c, jx_tot_cache_col0_c, jx_tot_cache_val_c, &
                         jx_tot_cache_id_c, jx_tot_cache_ia_c, fr_jx_trace_vals, fr_jx_packet_info)
@@ -30665,9 +37089,52 @@ Contains
                 End If
                 Call Flush(6)
              Else
+                fr_trace_vals = 0.0_C_DOUBLE
+                fr_trace_status = -1_C_Int
                 Call gpu_launch_gogny_finite_range_traces(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
                      Main_State%d_id, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, Main_State%d_rk, Main_State%d_ak, &
-                     fr_trace_vals)
+                     fr_trace_vals, fr_trace_status)
+                If(fr_trace_status /= 0_C_Int) Then
+                   Select Case(fr_trace_status)
+                   Case(-1_C_Int)
+                      fr_trace_failure_reason = 'checked_finite_range_trace_invalid_arguments'
+                   Case(-2_C_Int)
+                      fr_trace_failure_reason = 'checked_finite_range_trace_allocation_failed'
+                   Case(-3_C_Int)
+                      fr_trace_failure_reason = 'checked_finite_range_trace_memset_failed'
+                   Case(-4_C_Int)
+                      fr_trace_failure_reason = 'checked_finite_range_trace_producer_launch_failed'
+                   Case(-5_C_Int)
+                      fr_trace_failure_reason = 'checked_finite_range_trace_finalizer_launch_failed'
+                   Case(-6_C_Int)
+                      fr_trace_failure_reason = 'checked_finite_range_trace_d2h_failed'
+                   Case Default
+                      fr_trace_failure_reason = 'checked_finite_range_trace_unknown_failure'
+                   End Select
+                   ! The current path proves only resident field and rk/ak
+                   ! authority.  It does not prove complete current host
+                   ! mirrors for a coherent CPU retry, so every mode must
+                   ! terminate instead of consuming the initialized zeros.
+                   Call gpu_runtime_policy_report_stage_fallback('finite_range_trace', &
+                        iiter, 'both', gpu_state_gogny_field_generation(), &
+                        'no_valid_owner', 0_i8, .False., &
+                        Trim(fr_trace_failure_reason), fr_trace_must_stop, &
+                        phase_name='expect')
+                   Write(*,'(a,1x,a,i0,1x,a,i0,1x,a)') &
+                        '[GPU_FINITE_RANGE_TRACE_FAILED]', 'iter=', iiter, &
+                        'status=', Int(fr_trace_status, ipr), &
+                        'authority=no_valid_owner'
+                   Call Flush(6)
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag), &
+                           '("STOP: GPU finite-range trace failed i=",i0," status=",i0)') &
+                           iiter, Int(fr_trace_status, ipr)
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
              End If
              e_gamma_fr_dir = Real(fr_trace_vals(1), pr) * 0.5_pr
              e_gamma_fr_exc = Real(fr_trace_vals(2), pr) * 0.5_pr
@@ -30813,7 +37280,7 @@ Contains
 #if(USE_GPU==1)
        If(gogny_finite_coulomb_trace_ready) Then
           Continue
-       Else If(gogny_fields_device_authoritative) Then
+       Else If(gpu_state_gogny_field_publication_is_current()) Then
           Block
              Use Iso_C_Binding
              Use HFBTHO_GPU_State
@@ -30823,7 +37290,23 @@ Contains
              Real(C_Double) :: coul_trace_vals(6)
 
              If(.Not. gpu_state_rkak_is_ready()) Then
-                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_coul_g')
+                rkak_host_publish_success = .False.
+                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
+                     'expect_coul_g', success=rkak_host_publish_success, &
+                     producing_iteration=iiter, producing_stage=gpu_rkak_stage_expect)
+                If(.Not. rkak_host_publish_success) Then
+                   Write(*,'(a,1x,a,i0,1x,a)') '[GPU_RKAK_PUBLICATION_FAILED]', &
+                        'iter=', iiter, 'source=expect_coul_g status=rejected'
+                   Call Flush(6)
+                   If(ierror_flag < Size(ierror_info)) Then
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag), &
+                           '("STOP: checked Coulomb trace rk/ak publication failed at iteration ",i0)') iiter
+                   Else
+                      ierror_flag = Max(ierror_flag, 1_ipr)
+                   End If
+                   Return
+                End If
              End If
 
              coul_trace_do_dir = Merge(1_C_Int, 0_C_Int, icou == -1 .Or. icou <= -3)
@@ -31472,20 +37955,27 @@ Contains
   !=======================================================================
   Subroutine getLagrange(ite)
     Use HFBTHO_multipole_moments, Only : moments_computeField,numberCons,multLambda,multRequested,qmoment,multLag
-    Use HFBTHO_fission_fragments, Only : neck_computeField
+    Use HFBTHO_fission_fragments, Only : neck_computeField, AN_VAL, Z_NECK
     Use, Intrinsic :: ISO_C_BINDING
 #if(USE_GPU==1)
     Use UNEDF, Only : finite_range, coulomb_gaussian, use_TMR_pairing
-    Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
 	    Use HFBTHO_GPU, Only : gpu_constrained_lagrange_correlation_one, &
 		                            gpu_constrained_lagrange_correlation_one_device_metadata, &
 			                            gpu_constrained_lagrange_correlation_one_cached_field_metadata, &
-			                            gpu_constrained_lagrange_field_cache_reset, &
-			                            gpu_constrained_lagrange_result_batch_reset, &
-			                            gpu_lagrange_cached_field_batch_result, &
-			                            gpu_constrained_lagrange_result_batch_d2h, gpu_get_matrix_d2h
-    Use HFBTHO_GPU_State, Only : gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
+	                            gpu_constrained_lagrange_field_cache_reset, &
+	                            gpu_constrained_lagrange_result_batch_reset, &
+	                            gpu_lagrange_cached_field_batch_result, &
+	                            gpu_constrained_lagrange_result_batch_d2h, gpu_get_matrix_d2h_checked, &
+	                            gpu_default_stream_synchronize_checked
+    Use HFBTHO_GPU_State, Only : gpu_state_acquire_qp_publication, &
+	                                 gpu_state_qp_host_mirror_matches, &
+	                                 gpu_state_qp_device_mirror_matches, &
+	                                 gpu_state_commit_qp_host_mirror_components, &
+	                                 gpu_qp_species_both, gpu_qp_component_core, gpu_qp_component_all, &
+	                                 gpu_qp_component_eigenvalues, gpu_qp_layout_block_full_active_metadata, &
+	                                 gpu_qp_stage_iteration, &
 	                                 gpu_state_brin_is_ready, gpu_state_density_buffers_ready, &
+	                                 gpu_state_gogny_field_publication_is_current, &
 	                                 d_vn_persist, d_RVqpN_persist, d_RVqpP_persist, &
 	                                 d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, &
@@ -31509,7 +37999,7 @@ Contains
                        switch_on_temperature,KqpN,REqpN,KpwiN,RVqpN,RUqpN,fn_T,KqpP,REqpP,KpwiP,RVqpP,RUqpP,fp_T, &
                        xmix,neckLag,nbroyden,temper,skyrme,icou,wel_file_read_attempted,nkblo_INI,PNP_is_on, &
                        AMP_is_on,pairing_regularization,DO_FITT,collective_inertia,fission_fragments,kindhfb, &
-	                       iLST,neck_constraints,Main_State,mini
+	                       iLST,neck_constraints,Main_State,mini,iiter,ierror_flag,ierror_info,ns,QHLA_opt,bz
 
     Integer(ipr), Intent(In) :: ite !< - Current iteration number
 
@@ -31520,15 +38010,20 @@ Contains
     Integer(ipr), allocatable :: ipivot(:),iftN(:),iftP(:)
 		    Integer(C_Int) :: lagrange_status
 		    Integer(C_Int) :: lagrange_batch_status
+	    Integer(C_Int) :: lagrange_recovery_status, lagrange_recovery_status_n, lagrange_recovery_status_p
+	    Integer(C_Int) :: lagrange_recovery_sync_status
 		    Integer(ipr) :: lagrange_audit_t0
 		    Integer(ipr) :: lagrange_result_slots
 		    Integer(ipr) :: lagrange_result_slot
-		    Integer(C_Int), Allocatable :: kpwi_block(:)
+	    Integer(C_Int), Allocatable :: kpwi_block(:)
+	    Integer(C_Int) :: lagrange_qp_active_count(2)
+	    Integer(i8) :: lagrange_qp_generation, lagrange_qp_lineage
     Real(pr) :: minu,hla,t_term,temp_k,temp_l,result,brakev,epsilo
 	    Real(pr) :: lagrange_block_result
 	    Real(C_Double), Allocatable :: lagrange_block_results(:)
     Real(pr), Allocatable :: multMatElems(:),gaussian_neck(:)
     Real(pr), allocatable :: EqpN(:),EqpP(:)
+	    Real(pr), Allocatable :: staged_EqpN(:), staged_EqpP(:)
     Real(pr), allocatable :: vecold(:),qmultt(:),veclam(:),vector_constraints(:)
     Real(pr), allocatable :: cnsorg(:,:),cnsmat(:,:,:),cnsvec(:)
     Real(pr), allocatable :: fn12pl(:,:,:),fp12pl(:,:,:)
@@ -31538,7 +38033,11 @@ Contains
 	    Logical :: constrained_lagrange_qp_bridge_requested, constrained_lagrange_qp_bridge_active, &
 	               constrained_lagrange_qp_bridge_started, constrained_lagrange_device_metadata_active, &
 	               constrained_lagrange_field_cache_active, constrained_lagrange_result_batch_active, &
-	               projection_like_runtime
+	               projection_like_runtime, lagrange_host_recovery_success, &
+	               eval_recovered_n, eval_recovered_p, eval_recovery_requested, &
+	               eval_recovery_layout_n, eval_recovery_layout_p, eval_generation_success, &
+	               lagrange_qp_acquired, lagrange_device_all_n, lagrange_device_all_p, &
+	               lagrange_host_core_n, lagrange_host_core_p, eval_publish_n, eval_publish_p
 
     If(debug_solver == 1) Call get_CPU_time('getLagrange',0)
 
@@ -31546,6 +38045,7 @@ Contains
     epsilo=1.E-14_pr
 	    lagrange_status = 0_C_INT
 		    lagrange_batch_status = 0_C_INT
+		    lagrange_recovery_status = 0_C_INT
 		    lagrange_result_slots = 0
 		    lagrange_result_slot = 0
 		    lagrange_block_result = zero
@@ -31593,13 +38093,51 @@ Contains
 
 #if(USE_GPU==1)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    lagrange_qp_generation = 0_i8
+    lagrange_qp_lineage = 0_i8
+    lagrange_qp_acquired = .False.
+    lagrange_device_all_n = .False.
+    lagrange_device_all_p = .False.
+    lagrange_host_core_n = .False.
+    lagrange_host_core_p = .False.
+    lagrange_qp_active_count(1) = Int(Sum(kd(1:nb,1)), C_Int)
+    lagrange_qp_active_count(2) = Int(Sum(kd(1:nb,2)), C_Int)
+    Call gpu_state_acquire_qp_publication(gpu_qp_species_both, iiter, &
+         gpu_qp_stage_iteration, lagrange_qp_generation, lagrange_qp_lineage, &
+         lagrange_qp_acquired)
+    If(lagrange_qp_acquired) Then
+       lagrange_device_all_n = gpu_state_qp_device_mirror_matches(1, lagrange_qp_generation, &
+            gpu_qp_component_all, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN), C_Int), &
+            expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=lagrange_qp_active_count(1))
+       lagrange_device_all_p = gpu_state_qp_device_mirror_matches(2, lagrange_qp_generation, &
+            gpu_qp_component_all, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP), C_Int), &
+            expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=lagrange_qp_active_count(2))
+       lagrange_host_core_n = gpu_state_qp_host_mirror_matches(1, lagrange_qp_generation, &
+            gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN), C_Int), &
+            expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=lagrange_qp_active_count(1))
+       lagrange_host_core_p = gpu_state_qp_host_mirror_matches(2, lagrange_qp_generation, &
+            gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP), C_Int), &
+            expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=lagrange_qp_active_count(2))
+    End If
     constrained_lagrange_qp_bridge_requested = &
          hfb994_constrained_lagrange_qp_bridge_is_enabled() .And. &
          hfb992_constrained_hfbdiag_qp_bridge_is_enabled() .And. &
 	         hfb993_constrained_brin_tail_sync_is_enabled() .And. &
 	         hfbdiag_gpu_is_enabled() .And. qpvec_device_sync_is_enabled() .And. rkak_device_build_is_enabled() .And. &
 	         gpu_state_density_buffers_ready() .And. C_Associated(d_vn_persist) .And. &
-	         finite_range .And. (numberCons == 1) .And. (multLambda(1) >= 1) .And. &
+	         finite_range .And. (numberCons == 1) .And. (multLambda(1) == 2) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
          (.Not. switch_on_temperature) .And. (.Not. neck_constraints) .And. &
          (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -31608,13 +38146,13 @@ Contains
          (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. rkak_shadow_all_is_enabled()) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
          (.Not. metadata_rkak_shadow_is_enabled()) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
-         gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brin) .And. &
+         gpu_state_gogny_field_publication_is_current() .And. &
+         C_Associated(Main_State%d_brin) .And. &
          gpu_state_brin_is_ready() .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
     constrained_lagrange_qp_bridge_active = constrained_lagrange_qp_bridge_requested .And. &
          C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
          C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist) .And. &
-         gpu_state_qp_is_ready(1) .And. gpu_state_qp_is_ready(2) .And. &
-         gpu_state_qp_scalar_metadata_is_ready(1) .And. gpu_state_qp_scalar_metadata_is_ready(2)
+         lagrange_qp_acquired .And. lagrange_device_all_n .And. lagrange_device_all_p
     constrained_lagrange_device_metadata_active = constrained_lagrange_qp_bridge_active .And. &
          hfb999_constrained_lagrange_device_metadata_is_enabled() .And. &
          hfb997_constrained_full_density_mirror_bulk_is_enabled() .And. &
@@ -31792,30 +38330,185 @@ Contains
 	       End If
 	    End If
 
-    If(constrained_lagrange_qp_bridge_requested .And. (.Not. constrained_lagrange_qp_bridge_active)) Then
-       If(C_Associated(d_RVqpN_persist) .And. C_Associated(d_RUqpN_persist) .And. &
-            gpu_state_qp_is_ready(1)) Then
-          Call gpu_transfer_audit_begin(lagrange_audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(RVqpN), C_Int), 1_C_Int, d_RVqpN_persist, RVqpN)
-          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RVqpN', 'D2H', &
-               Int(Size(RVqpN), i8) * 8_i8, lagrange_audit_t0)
-          Call gpu_transfer_audit_begin(lagrange_audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(RUqpN), C_Int), 1_C_Int, d_RUqpN_persist, RUqpN)
-          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RUqpN', 'D2H', &
-               Int(Size(RUqpN), i8) * 8_i8, lagrange_audit_t0)
+    If((constrained_lagrange_qp_bridge_requested .Or. Any(constrained_qp_host_mirror_skipped) .Or. &
+         Any(constrained_qp_eval_host_mirror_skipped)) .And. &
+         (.Not. constrained_lagrange_qp_bridge_active)) Then
+       Call recover_constrained_qp_host_mirror('cpu_getLagrange', lagrange_host_recovery_success, &
+            qp_generation=lagrange_qp_generation, qp_lineage=lagrange_qp_lineage, &
+            qp_stage=gpu_qp_stage_iteration)
+       If(.Not. lagrange_host_recovery_success) Return
+
+       eval_recovery_requested = Any(constrained_qp_eval_host_mirror_skipped)
+       eval_recovery_layout_n = constrained_qp_eval_recovery_layout_is_valid(KqpN, REqpN, &
+            Int(lagrange_qp_active_count(1), ipr))
+       eval_recovery_layout_p = constrained_qp_eval_recovery_layout_is_valid(KqpP, REqpP, &
+            Int(lagrange_qp_active_count(2), ipr))
+       If(eval_recovery_requested .And. .Not. (eval_recovery_layout_n .And. eval_recovery_layout_p)) Then
+          Write(*,'(a,2(1x,a,l1),2(1x,a,i0))') &
+               '[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_RECOVERY_GUARD]', &
+               'neutron_layout=', eval_recovery_layout_n, 'proton_layout=', eval_recovery_layout_p, &
+               'neutron_active=', lagrange_qp_active_count(1), &
+               'proton_active=', lagrange_qp_active_count(2)
+          Call Flush(6)
        End If
-       If(C_Associated(d_RVqpP_persist) .And. C_Associated(d_RUqpP_persist) .And. &
-            gpu_state_qp_is_ready(2)) Then
+       eval_recovered_n = gpu_state_qp_host_mirror_matches(1, lagrange_qp_generation, &
+            gpu_qp_component_eigenvalues, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN), C_Int), &
+            expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=lagrange_qp_active_count(1))
+       eval_recovered_p = gpu_state_qp_host_mirror_matches(2, lagrange_qp_generation, &
+            gpu_qp_component_eigenvalues, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP), C_Int), &
+            expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=lagrange_qp_active_count(2))
+       If(constrained_qp_eval_host_mirror_skipped(1)) Then
+          eval_recovered_n = eval_recovery_layout_n .And. C_Associated(d_qp_evalN_persist) .And. &
+               gpu_state_qp_device_mirror_matches(1, lagrange_qp_generation, &
+               gpu_qp_component_eigenvalues, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+               expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN), C_Int), &
+               expected_qp_count=Int(Size(KpwiN), C_Int), &
+               exact_active_count=lagrange_qp_active_count(1))
+       End If
+       If(constrained_qp_eval_host_mirror_skipped(2)) Then
+          eval_recovered_p = eval_recovery_layout_p .And. C_Associated(d_qp_evalP_persist) .And. &
+               gpu_state_qp_device_mirror_matches(2, lagrange_qp_generation, &
+               gpu_qp_component_eigenvalues, required_layout=gpu_qp_layout_block_full_active_metadata, &
+               expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+               expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP), C_Int), &
+               expected_qp_count=Int(Size(KpwiP), C_Int), &
+               exact_active_count=lagrange_qp_active_count(2))
+       End If
+       If(.Not. (eval_recovered_n .And. eval_recovered_p)) Go To 810
+
+       lagrange_recovery_status_n = 1_C_Int
+       lagrange_recovery_status_p = 1_C_Int
+       If(constrained_qp_eval_host_mirror_skipped(1)) Then
+          Allocate(staged_EqpN(lagrange_qp_active_count(1)))
           Call gpu_transfer_audit_begin(lagrange_audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(RVqpP), C_Int), 1_C_Int, d_RVqpP_persist, RVqpP)
-          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RVqpP', 'D2H', &
-               Int(Size(RVqpP), i8) * 8_i8, lagrange_audit_t0)
+          If(gpu_transaction_fault_should_fail(C_CHAR_'qp.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+             lagrange_recovery_status_n = 0_C_Int
+          Else
+             lagrange_recovery_status_n = gpu_get_matrix_d2h_checked( &
+                  lagrange_qp_active_count(1), 1_C_Int, d_qp_evalN_persist, staged_EqpN)
+          End If
+          If(lagrange_recovery_status_n == 1_C_Int) Then
+             Call gpu_transfer_audit_end('hfb1001.lagrange_recovery.REqpN', 'D2H', &
+                  Int(lagrange_qp_active_count(1), i8) * 8_i8, lagrange_audit_t0)
+          End If
+       End If
+       If(constrained_qp_eval_host_mirror_skipped(2)) Then
+          Allocate(staged_EqpP(lagrange_qp_active_count(2)))
           Call gpu_transfer_audit_begin(lagrange_audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(RUqpP), C_Int), 1_C_Int, d_RUqpP_persist, RUqpP)
-          Call gpu_transfer_audit_end('hfb994.lagrange_recovery.RUqpP', 'D2H', &
-               Int(Size(RUqpP), i8) * 8_i8, lagrange_audit_t0)
+          If(gpu_transaction_fault_should_fail(C_CHAR_'qp.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+             lagrange_recovery_status_p = 0_C_Int
+          Else
+             lagrange_recovery_status_p = gpu_get_matrix_d2h_checked( &
+                  lagrange_qp_active_count(2), 1_C_Int, d_qp_evalP_persist, staged_EqpP)
+          End If
+          If(lagrange_recovery_status_p == 1_C_Int) Then
+             Call gpu_transfer_audit_end('hfb1001.lagrange_recovery.REqpP', 'D2H', &
+                  Int(lagrange_qp_active_count(2), i8) * 8_i8, lagrange_audit_t0)
+          End If
+       End If
+       If(lagrange_recovery_status_n /= 1_C_Int .Or. lagrange_recovery_status_p /= 1_C_Int) Go To 810
+       lagrange_recovery_sync_status = gpu_default_stream_synchronize_checked()
+       If(lagrange_recovery_sync_status /= 1_C_Int) Go To 810
+
+       ! Revalidate both device sources before changing either host array.
+       If(constrained_qp_eval_host_mirror_skipped(1)) &
+            eval_recovered_n = gpu_state_qp_device_mirror_matches(1, lagrange_qp_generation, &
+            gpu_qp_component_eigenvalues, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN), C_Int), &
+            expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=lagrange_qp_active_count(1))
+       If(constrained_qp_eval_host_mirror_skipped(2)) &
+            eval_recovered_p = gpu_state_qp_device_mirror_matches(2, lagrange_qp_generation, &
+            gpu_qp_component_eigenvalues, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP), C_Int), &
+            expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=lagrange_qp_active_count(2))
+       If(.Not. (eval_recovered_n .And. eval_recovered_p)) Go To 810
+
+       eval_publish_n = eval_recovered_n
+       eval_publish_p = eval_recovered_p
+       If(constrained_qp_eval_host_mirror_skipped(1)) Then
+          REqpN(1:lagrange_qp_active_count(1)) = staged_EqpN
+          Call gpu_state_commit_qp_host_mirror_components(1, lagrange_qp_generation, &
+               lagrange_qp_lineage, iiter, gpu_qp_stage_iteration, gpu_qp_component_eigenvalues, &
+               gpu_qp_layout_block_full_active_metadata, Int(Size(RVqpN), C_Int), &
+               Int(Size(KpwiN), C_Int), lagrange_qp_active_count(1), eval_publish_n)
+       End If
+       If(constrained_qp_eval_host_mirror_skipped(2)) Then
+          REqpP(1:lagrange_qp_active_count(2)) = staged_EqpP
+          Call gpu_state_commit_qp_host_mirror_components(2, lagrange_qp_generation, &
+               lagrange_qp_lineage, iiter, gpu_qp_stage_iteration, gpu_qp_component_eigenvalues, &
+               gpu_qp_layout_block_full_active_metadata, Int(Size(RVqpP), C_Int), &
+               Int(Size(KpwiP), C_Int), lagrange_qp_active_count(2), eval_publish_p)
+       End If
+       eval_recovered_n = eval_publish_n .And. gpu_state_qp_host_mirror_matches(1, &
+            lagrange_qp_generation, gpu_qp_component_core, &
+            required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN), C_Int), &
+            expected_qp_count=Int(Size(KpwiN), C_Int), &
+            exact_active_count=lagrange_qp_active_count(1))
+       eval_recovered_p = eval_publish_p .And. gpu_state_qp_host_mirror_matches(2, &
+            lagrange_qp_generation, gpu_qp_component_core, &
+            required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP), C_Int), &
+            expected_qp_count=Int(Size(KpwiP), C_Int), &
+            exact_active_count=lagrange_qp_active_count(2))
+       If(.Not. (eval_recovered_n .And. eval_recovered_p)) Go To 810
+       constrained_qp_eval_host_mirror_skipped = .False.
+       lagrange_host_core_n = eval_recovered_n
+       lagrange_host_core_p = eval_recovered_p
+       If(eval_recovery_requested) Then
+          Write(*,'(a,1x,a)') '[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_RECOVERY]', &
+               'consumer=cpu_getLagrange'
+          Call Flush(6)
        End If
        If(constrained_lagrange_qp_bridge_started) cnsmat = zero
+       Go To 820
+
+810    Continue
+       ! Staged-copy failures happen before host assignment/publication.  The
+       ! exact host-core recheck permits continued CPU ownership only if it was
+       ! already complete; otherwise getLagrange must fail closed.
+       lagrange_host_core_n = gpu_state_qp_host_mirror_matches(1, lagrange_qp_generation, &
+            gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpN), C_Int), &
+            expected_qp_count=Int(Size(KpwiN), C_Int), exact_active_count=lagrange_qp_active_count(1))
+       lagrange_host_core_p = gpu_state_qp_host_mirror_matches(2, lagrange_qp_generation, &
+            gpu_qp_component_core, required_layout=gpu_qp_layout_block_full_active_metadata, &
+            expected_lineage=lagrange_qp_lineage, expected_iteration=iiter, &
+            expected_stage=gpu_qp_stage_iteration, expected_uv_count=Int(Size(RVqpP), C_Int), &
+            expected_qp_count=Int(Size(KpwiP), C_Int), exact_active_count=lagrange_qp_active_count(2))
+       If(.Not. (lagrange_host_core_n .And. lagrange_host_core_p)) Then
+          Write(*,'(a,2(1x,a,l1))') '[HFB1001_CONSTRAINED_QP_EVAL_MIRROR_RECOVERY_FAILED]', &
+               'neutron=', lagrange_host_core_n, 'proton=', lagrange_host_core_p
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             ierror_info(ierror_flag) = 'STOP: incomplete constrained QP-energy host-mirror recovery for getLagrange'
+          End If
+          Return
+       End If
+820    Continue
+    End If
+
+    If((.Not. constrained_lagrange_qp_bridge_active) .And. &
+         (.Not. (lagrange_host_core_n .And. lagrange_host_core_p))) Then
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          ierror_info(ierror_flag) = 'STOP: CPU getLagrange requires exact committed QP host-core ownership'
+       End If
+       Return
     End If
 #endif
 
@@ -31827,7 +38520,9 @@ Contains
     !$OMP&        numberCons,epsilo,temper,multLambda,minu,cnsmat,switch_on_temperature) &
     !$OMP& PRIVATE(bb,ib,it,nd,nd2,nhfb,i0,m,Umatr,Vmatr,k,kk,kkk,n1,icons,lambda, &
     !$OMP&         multMatElems,dblmul,j,n2,hla,gaussian_neck,l,ll,temp_k,temp_l,t_term,result, &
-    !$OMP&         doubln,fn12pl,fn11pl,EqpN,iftN,i_uvN,dsum_n,doublp,fp12pl,fp11pl,EqpP,iftP,i_uvP,dsum_p)
+    !$OMP&         doubln,fn12pl,fn11pl,EqpN,iftN,i_uvN,dsum_n,doublp,fp12pl,fp11pl,EqpP,iftP,i_uvP,dsum_p) &
+    !$OMP& COPYIN(nb,nbx,id,ia,kd,ka,ns,QHLA_opt,bz,KqpN,REqpN,KpwiN,RVqpN,RUqpN, &
+    !$OMP&        KqpP,REqpP,KpwiP,RVqpP,RUqpP,AN_VAL,Z_NECK)
     Do bb=0,2*NB-1
        it = bb/NB + 1
        ib = Mod(bb,NB)+1

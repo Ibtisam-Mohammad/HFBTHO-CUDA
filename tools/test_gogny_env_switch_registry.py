@@ -4,8 +4,14 @@
 from __future__ import annotations
 
 import json
+import sys
 import unittest
 from pathlib import Path
+
+
+TOOLS = Path(__file__).resolve().parent
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
 
 import gogny_truth_set
 
@@ -34,7 +40,11 @@ MODES = (
     "gpu-large-device-expect-trace",
     "cpu-gogny",
 )
-STABLE_CORE_EXTRA_ENV_ALLOWED = {"promoted-branch-limited", "promoted-large-limited"}
+STABLE_CORE_EXTRA_ENV_ALLOWED = {
+    "promoted-branch-limited",
+    "promoted-large-limited",
+    "fallback-safety-control",
+}
 PREFLIGHT_AUDIT_EXTRA_ENV_ALLOWED = {"experimental-opt-in", "stable-expect-runtime-gated"}
 
 
@@ -116,6 +126,88 @@ class GognyEnvSwitchRegistryTests(unittest.TestCase):
             plan = gogny_truth_set.resolve_campaign_plan(case, "stable-core", self.catalog)
             stable_core_emitted.update(key for key, _ in plan.extra_env)
         self.assertEqual((candidate_only & stable_core_emitted) - preflight_audit_keys, set())
+
+    def test_hfb1023_owner_is_manual_validation_only(self) -> None:
+        name = "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER"
+        self.assertEqual(self.switches[name]["status"], "experimental-opt-in")
+        self.assertEqual(self.switches[name]["owner"], "manual_validation_env")
+        emitted: set[str] = set()
+        for mode in MODES:
+            emitted.update(gogny_truth_set.mode_env(mode))
+        for keys in self.planned_env_keys().values():
+            emitted.update(keys)
+        self.assertNotIn(name, emitted)
+
+    def test_hfb1024_owner_is_manual_validation_only(self) -> None:
+        name = "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER"
+        self.assertEqual(self.switches[name]["status"], "experimental-opt-in")
+        self.assertEqual(self.switches[name]["owner"], "manual_validation_env")
+        emitted: set[str] = set()
+        for mode in MODES:
+            emitted.update(gogny_truth_set.mode_env(mode))
+        for keys in self.planned_env_keys().values():
+            emitted.update(keys)
+        self.assertNotIn(name, emitted)
+
+    def test_hfb1025_failure_injection_is_unsafe_manual_validation_only(self) -> None:
+        name = "HFBTHO_HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT"
+        self.assertEqual(self.switches[name]["status"], "unsafe-probe")
+        self.assertEqual(self.switches[name]["owner"], "manual_validation_env")
+        self.assertIn("numberCons=1, lambda=2", self.switches[name]["note"])
+        emitted: set[str] = set()
+        for mode in MODES:
+            emitted.update(gogny_truth_set.mode_env(mode))
+        for keys in self.planned_env_keys().values():
+            emitted.update(keys)
+        self.assertNotIn(name, emitted)
+
+    def test_hfb1026_hybrid_owner_is_manual_validation_only(self) -> None:
+        name = "HFBTHO_HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU"
+        spec = self.switches[name]
+        self.assertEqual(spec["status"], "experimental-opt-in")
+        self.assertEqual(spec["owner"], "manual_validation_env")
+        for phrase in (
+            "numberCons=1, lambda=2",
+            "CPU hfbdiag",
+            "CPU getLagrange",
+            "same-iteration host-QP publish epoch",
+            "full GPU density mirror",
+            "never be emitted",
+            "source default",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, spec["note"])
+
+        emitted: set[str] = set()
+        for mode in MODES:
+            emitted.update(gogny_truth_set.mode_env(mode))
+        for keys in self.planned_env_keys().values():
+            emitted.update(keys)
+        self.assertNotIn(name, emitted)
+
+    def test_constrained_restart_owner_is_manual_validation_only(self) -> None:
+        name = "HFBTHO_GOGNY_GPU_CONSTRAINED_RESTART"
+        spec = self.switches[name]
+        self.assertEqual(spec["status"], "experimental-opt-in")
+        self.assertEqual(spec["owner"], "manual_validation_env")
+        for phrase in (
+            "Default-off",
+            "single-rank",
+            "version-5 WEL fingerprint",
+            "numberCons=1, lambda=2",
+            "CPU hfbdiag and density remain authoritative",
+            "never be emitted",
+            "production promotion evidence",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, spec["note"])
+
+        emitted: set[str] = set()
+        for mode in MODES:
+            emitted.update(gogny_truth_set.mode_env(mode))
+        for keys in self.planned_env_keys().values():
+            emitted.update(keys)
+        self.assertNotIn(name, emitted)
 
 
 if __name__ == "__main__":

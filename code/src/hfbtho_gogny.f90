@@ -132,28 +132,33 @@ Module HFBTHO_Gogny
 
   Implicit None
 
-  Public allocate_fr,gamdel_gogny,gogny_matrix_elements,zindex,rindex,trace_product,trace_product_2,gpu_copy_gogny_constants
+  Public allocate_fr,gamdel_gogny,gogny_matrix_elements,zindex,rindex,trace_product,trace_product_2,gpu_copy_gogny_constants, &
+         gpu_ensure_gogny_zrho_workspace,gogny_constrained_restart_validation_policy, &
+         gogny_expected_matrix_element_counts
 
   Private CalculateVzGogny,CalculateVrGogny,calculateTz,calculateTr,TrCoefficient,TrSumTerms,calculateCpolar2cartesian, &
           calculateME1D,MatrixElement_z,Ibarz,radial_matrix_elements,MatrixElement_r,Ibarr,factrl,HyperGeom2F1,binomialco, &
-          upperfactrl,calculate_Zblock,calculate_Nblock,l_block,bdiag_trace,bdiag_print,test_HOWF_gauss,MatrixElement_zZR, &
+          upperfactrl,calculate_Zblock,calculate_Nblock,l_block,zindex_owner,rindex_owner, &
+          bdiag_trace,bdiag_print,test_HOWF_gauss,MatrixElement_zZR, &
           MatrixElement_rZR,N_radial,N_axial,LaguerreL,GaussLaguerreWX,HermiteH
+  Private report_gogny_field_failure_if_selected, report_gogny_field_transfer_failure_if_selected, &
+          ensure_gogny_host_rkak_current, report_gogny_cpu_fallback, report_gogny_shadow_failure
 
   ! Public variables
   Integer(ipr), Public, Save :: NumVz !< Number of matrix elements in the z-direction
   Integer(ipr), Public, Save :: NumVr !< Number of matrix elements in the perpendicular direction
-  Integer(ipr), Public, Allocatable, Save :: ib_zrls(:,:,:,:) !<
-  Integer(ipr), Public, Allocatable, Save :: i_zrls(:,:,:,:)
-  Real(pr), Public, Allocatable, Save :: VzGogny(:,:) !< Matrix elements of the Gogny force in the z-direction
+  Integer(ipr), Public, Allocatable, Target, Save :: ib_zrls(:,:,:,:) !<
+  Integer(ipr), Public, Allocatable, Target, Save :: i_zrls(:,:,:,:)
+  Real(pr), Public, Allocatable, Target, Save :: VzGogny(:,:) !< Matrix elements of the Gogny force in the z-direction
                                                       !< \f$ \langle n_z m_z | \hat{V} | n'_z m'_z \rangle \f$
-  Real(pr), Public, Allocatable, Save :: VrGogny(:,:) !< Matrix elements of the Gogny force in the perpendicular direction
+  Real(pr), Public, Allocatable, Target, Save :: VrGogny(:,:) !< Matrix elements of the Gogny force in the perpendicular direction
                                                       !< \f$ \langle n_r \Lambda_n m_r \Lambda_m | \hat{V} | n'_r \Lambda'_n m'_r \Lambda'_m \rangle \f$
-  Real(pr), Public, Allocatable, Save :: gamma_g_dir(:,:) !< Matrix of the direct part of the mean field \f$ \Gamma^{(\mathrm{dir.})}_{nm} \f$ for the Gogny force
-  Real(pr), Public, Allocatable, Save :: gamma_g_exc(:,:) !< Matrix of the exchange part of the mean field \f$ \Gamma^{(\mathrm{exc.})}_{nm} \f$ for the Gogny force
-  Real(pr), Public, Allocatable, Save :: delta_g_dir(:,:) !< Matrix of the pairing field \f$ \Delta_{nm} \f$ for the Gogny force
-  Real(pr), Public, Allocatable, Save :: coulf_g_dir(:,:) !< Matrix of the direct part of the mean field \f$ \Gamma^{(\mathrm{dir.})}_{nm} \f$ for the Coulomb force
-  Real(pr), Public, Allocatable, Save :: coulf_g_exc(:,:) !< Matrix of the exchange part of the mean field \f$ \Gamma^{(\mathrm{exc.})}_{nm} \f$ for the Coulomb force
-  Real(pr), Public, Allocatable, Save :: coulf_d_dir(:,:) !< Matrix of the pairing field \f$ \Delta_{nm} \f$ for the Coulomb force
+  Real(pr), Public, Allocatable, Target, Save :: gamma_g_dir(:,:) !< Matrix of the direct part of the mean field \f$ \Gamma^{(\mathrm{dir.})}_{nm} \f$ for the Gogny force
+  Real(pr), Public, Allocatable, Target, Save :: gamma_g_exc(:,:) !< Matrix of the exchange part of the mean field \f$ \Gamma^{(\mathrm{exc.})}_{nm} \f$ for the Gogny force
+  Real(pr), Public, Allocatable, Target, Save :: delta_g_dir(:,:) !< Matrix of the pairing field \f$ \Delta_{nm} \f$ for the Gogny force
+  Real(pr), Public, Allocatable, Target, Save :: coulf_g_dir(:,:) !< Matrix of the direct part of the mean field \f$ \Gamma^{(\mathrm{dir.})}_{nm} \f$ for the Coulomb force
+  Real(pr), Public, Allocatable, Target, Save :: coulf_g_exc(:,:) !< Matrix of the exchange part of the mean field \f$ \Gamma^{(\mathrm{exc.})}_{nm} \f$ for the Coulomb force
+  Real(pr), Public, Allocatable, Target, Save :: coulf_d_dir(:,:) !< Matrix of the pairing field \f$ \Delta_{nm} \f$ for the Coulomb force
   Logical, Public, Save :: gogny_fields_device_authoritative = .False.
   
   Integer, Public, Allocatable, Save :: exc_count(:,:)  !< [DEBUG] Counter for Exchange term contributions
@@ -190,11 +195,12 @@ Module HFBTHO_Gogny
   Integer(ipr), Private, Save :: gogny_gpu_constants_nbx = -1
   Integer(ipr), Private, Save :: gogny_gpu_constants_ntx = -1
   Integer(ipr), Private, Save :: gogny_gpu_constants_nttx = -1
+  Integer(i8), Private, Save :: gogny_field_audit_attempt_counter = 0_i8
   Logical, Private, Save :: block_residual_broyden_constants_reseeded = .False.
 
   ! Private variables
-  Integer(ipr), Private, Allocatable, Save :: Zblock(:,:,:,:) !< Indices corresponding to non-zero and different axial matrix elements
-  Integer(ipr), Private, Allocatable, Save :: NBlock(:,:,:,:,:,:) !< Indices corresponding to non-zero and different radial matrix elements
+  Integer(ipr), Private, Allocatable, Target, Save :: Zblock(:,:,:,:) !< Indices corresponding to non-zero and different axial matrix elements
+  Integer(ipr), Private, Allocatable, Target, Save :: NBlock(:,:,:,:,:,:) !< Indices corresponding to non-zero and different radial matrix elements
   Real(pr), Private, Allocatable, Save :: T_z(:,:,:) !< \f$ T_{n_1 n_2}^n \f$= Tz(n1,n2,n) coefficients of the axial Gogny expansion
   Real(pr), Private, Allocatable, Save :: T_r(:,:,:,:,:) !< \f$ T_{n_1,k_1,n_2,k_2}^{n,k1+k2}\f$ = Tr(n1,k1,n2,k2,n) coefficients of the radial Gogny expansion
   Real(pr), Private, Allocatable, Save :: Cp2c(:,:,:) !< \f$ C^{n_r k}_{n_y}\f$= Cp2c(nr,k,ny) coefficients of the radial to cartesian
@@ -202,6 +208,8 @@ Module HFBTHO_Gogny
   Real(pr), Private, Allocatable, Save :: ME1D(:,:,:,:,:) !< Two body potential matrix elements in one dimension
                                                                !< \f$ \langle n_1 n_2|\hat{V}|n_3 n_4\rangle \f$ = ME1D(n1,n2,n3,n4)
   Real(pr), Private, Allocatable, Save :: Vr_ig(:)
+  Integer(ipr), Private, Save :: gogny_zblock_basis_n = -1_ipr
+  Integer(ipr), Private, Save :: gogny_nblock_basis_n = -1_ipr
   !$OMP THREADPRIVATE(NumVz, NumVr)
   !$OMP THREADPRIVATE(ib_zrls,i_zrls)
 
@@ -211,21 +219,32 @@ Module HFBTHO_Gogny
   !$OMP THREADPRIVATE(Vz_Gogny,Vr_Gogny)
 #endif
   !$OMP THREADPRIVATE(matrix_elements_calculated)
-  !$OMP THREADPRIVATE(Zblock,NBlock,T_z,T_r,Cp2c,ME1D)
+  !$OMP THREADPRIVATE(Zblock,NBlock,T_z,T_r,Cp2c,ME1D,gogny_zblock_basis_n,gogny_nblock_basis_n)
   
 !$omp threadprivate(Vr_ig)
 Contains
   !======================================================================
   !> This routine allocates arrays related to finite-range potentials.
   !======================================================================
-  Subroutine allocate_fr()
+  Subroutine allocate_fr(success)
     Use HFBTHO, Only : ndx,nbx,nz,nr,nl,ns,id,ia,allibro,Main_State
     Use UNEDF, Only : n_g, n_g_all, V_g_coul
-#if(USE_GPU==1)
-    Use HFBTHO_GPU, Only: gpu_allocate_integers, gpu_copy_integers_h2d, gpu_free
-#endif
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_gogny_fields_dirty
+    Logical, Intent(Out) :: success
     Integer(i8) :: gpu_mem_bytes
     Real(pr) :: gpu_mem_mib
+#if(USE_GPU==1)
+    Integer(C_Int) :: allocation_status
+    Logical :: allocation_ok
+    Type(C_Ptr) :: next_gamma_g_dir, next_gamma_g_exc, next_delta_g_dir
+    Type(C_Ptr) :: next_coulf_g_dir, next_coulf_g_exc, next_coulf_d_dir
+#endif
+
+    success = .False.
+    ! Allocation replaces both host and device members of the finite-range
+    ! field tuple.  Revoke the prior publication before touching either side.
+    Call gpu_state_mark_gogny_fields_dirty()
+    gogny_fields_device_authoritative = .False.
 
     If(Allocated(gamma_g_dir)) Deallocate(gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir,exc_count)
     Allocate(gamma_g_dir(ndx**2,2*nbx),gamma_g_exc(ndx**2,2*nbx),delta_g_dir(ndx**2,2*nbx),coulf_g_dir(ndx**2,2*nbx), &
@@ -234,30 +253,120 @@ Contains
     
 
     ! GPU Allocation
-#if defined(USE_GPU)
-    If(C_Associated(d_gamma_g_dir)) Call gpu_free(d_gamma_g_dir)
-    If(C_Associated(d_gamma_g_exc)) Call gpu_free(d_gamma_g_exc)
-    If(C_Associated(d_delta_g_dir)) Call gpu_free(d_delta_g_dir)
-    If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
-    If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
-    If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
-    ! d_V_g_coul free removed
+#if(USE_GPU==1)
+    If(gpu_runtime_policy_allows_gpu()) Then
+       next_gamma_g_dir = C_NULL_PTR
+       next_gamma_g_exc = C_NULL_PTR
+       next_delta_g_dir = C_NULL_PTR
+       next_coulf_g_dir = C_NULL_PTR
+       next_coulf_g_exc = C_NULL_PTR
+       next_coulf_d_dir = C_NULL_PTR
+       allocation_ok = .True.
 
-    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_dir)
-    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_exc)
-    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_delta_g_dir)
-    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_dir)
-    ! GPU Allocation for Gamma/Delta fields
-    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
-    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_d_dir)
-    If(gogny_residency_trace_is_enabled()) Then
-       gpu_mem_bytes = Int(ndx, i8) * Int(ndx, i8) * Int(2*nbx, i8) * 6_i8 * 8_i8
-       gpu_mem_mib = Real(gpu_mem_bytes, Kind=pr) / (1024.0_pr * 1024.0_pr)
-       Write(*,'(a,1x,a,a,2(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
-            'owner=', 'finite_range_fields', 'ndx=', Int(ndx, i8), 'nbx=', Int(nbx, i8), &
-            'bytes=', gpu_mem_bytes, 'mib=', gpu_mem_mib
-       Call Flush(6)
+       If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Then
+          allocation_status = 0_C_Int
+       Else
+          allocation_status = gpu_allocate_matrices_checked( &
+               Int(ndx**2, C_Int), Int(2*nbx, C_Int), next_gamma_g_dir)
+       End If
+       allocation_ok = allocation_ok .And. (allocation_status == 1_C_Int)
+       If(allocation_ok) Then
+          If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Then
+             allocation_status = 0_C_Int
+          Else
+             allocation_status = gpu_allocate_matrices_checked( &
+                  Int(ndx**2, C_Int), Int(2*nbx, C_Int), next_gamma_g_exc)
+          End If
+       End If
+       allocation_ok = allocation_ok .And. (allocation_status == 1_C_Int)
+       If(allocation_ok) Then
+          If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Then
+             allocation_status = 0_C_Int
+          Else
+             allocation_status = gpu_allocate_matrices_checked( &
+                  Int(ndx**2, C_Int), Int(2*nbx, C_Int), next_delta_g_dir)
+          End If
+       End If
+       allocation_ok = allocation_ok .And. (allocation_status == 1_C_Int)
+       If(allocation_ok) Then
+          If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Then
+             allocation_status = 0_C_Int
+          Else
+             allocation_status = gpu_allocate_matrices_checked( &
+                  Int(ndx**2, C_Int), Int(2*nbx, C_Int), next_coulf_g_dir)
+          End If
+       End If
+       allocation_ok = allocation_ok .And. (allocation_status == 1_C_Int)
+       If(allocation_ok) Then
+          If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Then
+             allocation_status = 0_C_Int
+          Else
+             allocation_status = gpu_allocate_matrices_checked( &
+                  Int(ndx**2, C_Int), Int(2*nbx, C_Int), next_coulf_g_exc)
+          End If
+       End If
+       allocation_ok = allocation_ok .And. (allocation_status == 1_C_Int)
+       If(allocation_ok) Then
+          If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Then
+             allocation_status = 0_C_Int
+          Else
+             allocation_status = gpu_allocate_matrices_checked( &
+                  Int(ndx**2, C_Int), Int(2*nbx, C_Int), next_coulf_d_dir)
+          End If
+       End If
+       allocation_ok = allocation_ok .And. (allocation_status == 1_C_Int)
+
+       If(allocation_ok) Then
+          If(C_Associated(d_gamma_g_dir)) Call gpu_free(d_gamma_g_dir)
+          If(C_Associated(d_gamma_g_exc)) Call gpu_free(d_gamma_g_exc)
+          If(C_Associated(d_delta_g_dir)) Call gpu_free(d_delta_g_dir)
+          If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
+          If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
+          If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
+          d_gamma_g_dir = next_gamma_g_dir
+          d_gamma_g_exc = next_gamma_g_exc
+          d_delta_g_dir = next_delta_g_dir
+          d_coulf_g_dir = next_coulf_g_dir
+          d_coulf_g_exc = next_coulf_g_exc
+          d_coulf_d_dir = next_coulf_d_dir
+          success = .True.
+       Else
+          If(C_Associated(next_gamma_g_dir)) Call gpu_free(next_gamma_g_dir)
+          If(C_Associated(next_gamma_g_exc)) Call gpu_free(next_gamma_g_exc)
+          If(C_Associated(next_delta_g_dir)) Call gpu_free(next_delta_g_dir)
+          If(C_Associated(next_coulf_g_dir)) Call gpu_free(next_coulf_g_dir)
+          If(C_Associated(next_coulf_g_exc)) Call gpu_free(next_coulf_g_exc)
+          If(C_Associated(next_coulf_d_dir)) Call gpu_free(next_coulf_d_dir)
+          If(C_Associated(d_gamma_g_dir)) Call gpu_free(d_gamma_g_dir)
+          If(C_Associated(d_gamma_g_exc)) Call gpu_free(d_gamma_g_exc)
+          If(C_Associated(d_delta_g_dir)) Call gpu_free(d_delta_g_dir)
+          If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
+          If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
+          If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
+          d_gamma_g_dir = C_NULL_PTR
+          d_gamma_g_exc = C_NULL_PTR
+          d_delta_g_dir = C_NULL_PTR
+          d_coulf_g_dir = C_NULL_PTR
+          d_coulf_g_exc = C_NULL_PTR
+          d_coulf_d_dir = C_NULL_PTR
+          Write(*,'(a)') '[GPU_ERROR] finite-range field allocation transaction rejected'
+          Call Flush(6)
+       End If
+       If(success .And. gogny_residency_trace_is_enabled()) Then
+          gpu_mem_bytes = Int(ndx, i8) * Int(ndx, i8) * Int(2*nbx, i8) * 6_i8 * 8_i8
+          gpu_mem_mib = Real(gpu_mem_bytes, Kind=pr) / (1024.0_pr * 1024.0_pr)
+          Write(*,'(a,1x,a,a,2(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
+               'owner=', 'finite_range_fields', 'ndx=', Int(ndx, i8), 'nbx=', Int(nbx, i8), &
+               'bytes=', gpu_mem_bytes, 'mib=', gpu_mem_mib
+          Call Flush(6)
+       End If
+    Else
+       ! Runtime policy-off retains the complete host state and never publishes
+       ! device ownership, even if stale device pointers exist from an embedder.
+       success = .True.
     End If
+#else
+    success = .True.
 #endif
 
     ! GPU Coulomb Potential (1D Array)
@@ -278,6 +387,12 @@ Contains
 #if(USE_GPU==1)
     gogny_gpu_constants_copied_revision = -1
     nzx_on_gpu = -1
+    gogny_gpu_constants_nzx = -1
+    gogny_gpu_constants_nrx = -1
+    gogny_gpu_constants_nlx = -1
+    gogny_gpu_constants_nbx = -1
+    gogny_gpu_constants_ntx = -1
+    gogny_gpu_constants_nttx = -1
 #endif
 
 #if(USE_GPU==1)
@@ -285,6 +400,477 @@ Contains
 #endif
 
   End Subroutine allocate_fr
+
+  !=======================================================================
+  !> Ensure that the active state owns a finite-range Zrho workspace whose
+  !> checked capacity covers the exact active dimensional requirement.
+  !=======================================================================
+  Subroutine gpu_ensure_gogny_zrho_workspace(success, required_elements, allow_fault_injection)
+    Use UNEDF, Only : n_g_all
+    Use HFBTHO, Only : nrx,nox,Main_State,iiter
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_gogny_fields_dirty
+    Use Iso_C_Binding
+
+    Logical, Intent(Out) :: success
+    Integer(i8), Intent(Out) :: required_elements
+    Logical, Intent(In), Optional :: allow_fault_injection
+#if(USE_GPU==1)
+    Integer(ipr) :: factor_index
+    Integer(C_Int) :: operation_status
+    Integer(i8) :: workspace_bytes, element_bytes
+    Integer(i8) :: size_factors(5)
+    Logical :: size_valid, workspace_reusable, publication_revoked, fault_injection_enabled
+    Logical :: inject_allocation_failure
+    Character(Len=40) :: size_rejection_reason
+    Type(C_Ptr) :: replacement
+#endif
+
+    success = .False.
+    required_elements = 0_i8
+#if(USE_GPU==1)
+    publication_revoked = .False.
+    fault_injection_enabled = .True.
+    If(Present(allow_fault_injection)) fault_injection_enabled = allow_fault_injection
+    If(.Not. gpu_runtime_policy_allows_gpu()) Then
+       ! There is no device owner to ensure while runtime policy is off.
+       Return
+    End If
+
+    ! Exact required elements: 6*n_g_all*(nrx+1)^2*4*(nox+2).
+    ! Every factor is widened before addition or multiplication.
+    required_elements = 6_i8
+    workspace_bytes = 0_i8
+    element_bytes = Int(C_Sizeof(0.0_C_Double), i8)
+    size_valid = n_g_all > 0 .And. nrx >= 0 .And. nox >= 0
+    size_rejection_reason = 'invalid_dimensions'
+    size_factors(1) = Int(n_g_all, i8)
+    size_factors(2) = Int(nrx, i8) + 1_i8
+    size_factors(3) = Int(nrx, i8) + 1_i8
+    size_factors(4) = 4_i8
+    size_factors(5) = Int(nox, i8) + 2_i8
+    If(size_valid) Then
+       Do factor_index = 1, Size(size_factors)
+          If(size_factors(factor_index) <= 0_i8) Then
+             size_valid = .False.
+             size_rejection_reason = 'invalid_size_factor'
+             Exit
+          End If
+          If(required_elements > Huge(required_elements) / size_factors(factor_index)) Then
+             size_valid = .False.
+             size_rejection_reason = 'element_count_overflow'
+             Exit
+          End If
+          required_elements = required_elements * size_factors(factor_index)
+       End Do
+    End If
+    If(size_valid) Then
+       If(required_elements > Int(Huge(0_C_Int), i8)) Then
+          size_valid = .False.
+          size_rejection_reason = 'c_int_capacity_overflow'
+       End If
+    End If
+    If(size_valid) Then
+       If(element_bytes <= 0_i8) Then
+          size_valid = .False.
+          size_rejection_reason = 'invalid_element_size'
+       Else If(required_elements > Huge(workspace_bytes) / element_bytes) Then
+          size_valid = .False.
+          size_rejection_reason = 'byte_size_overflow'
+       Else
+          workspace_bytes = required_elements * element_bytes
+       End If
+    End If
+
+    ! An unassociated pointer can never carry a live publication.  Revoke any
+    ! stale metadata left by an external owner before deciding how to proceed.
+    If(.Not. C_Associated(Main_State%d_work_zrho)) Then
+       Call gpu_state_mark_gogny_fields_dirty()
+       publication_revoked = .True.
+       gogny_fields_device_authoritative = .False.
+       Main_State%d_work_zrho_capacity = 0_i8
+       Main_State%d_work_zrho_nrx = -1_ipr
+       Main_State%d_work_zrho_nox = -1_ipr
+       Main_State%d_work_zrho_n_g_all = -1_ipr
+    End If
+    If(.Not. size_valid) Then
+       If(.Not. publication_revoked) Call gpu_state_mark_gogny_fields_dirty()
+       gogny_fields_device_authoritative = .False.
+       Write(*,'(a,1x,a,i0,1x,a,1x,a,a,3(1x,a,i0))') &
+            '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', 'iter=', iiter, &
+            'stage=work_size status=rejected', 'reason=', Trim(size_rejection_reason), &
+            'n_g_all=', n_g_all, 'nrx=', nrx, 'nox=', nox
+       Call Flush(6)
+       required_elements = 0_i8
+       Return
+    End If
+
+    workspace_reusable = C_Associated(Main_State%d_work_zrho) .And. &
+         Main_State%d_work_zrho_capacity >= required_elements .And. &
+         Main_State%d_work_zrho_nrx == nrx .And. Main_State%d_work_zrho_nox == nox .And. &
+         Main_State%d_work_zrho_n_g_all == n_g_all
+    If(workspace_reusable) Then
+       success = .True.
+       Return
+    End If
+
+    ! The active dimensions do not have a valid workspace publication.  Revoke
+    ! field authority before attempting replacement, but keep the old workspace
+    ! allocation and its truthful fingerprint intact until a replacement commits.
+    If(.Not. publication_revoked) Call gpu_state_mark_gogny_fields_dirty()
+    gogny_fields_device_authoritative = .False.
+    replacement = C_NULL_PTR
+    inject_allocation_failure = .False.
+    If(fault_injection_enabled) Then
+       inject_allocation_failure = &
+            gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int
+    End If
+    If(inject_allocation_failure) Then
+       operation_status = 0_C_Int
+    Else
+       operation_status = gpu_allocate_matrices_checked(1_C_Int, &
+            Int(required_elements, C_Int), replacement)
+    End If
+    If(operation_status == 1_C_Int .And. C_Associated(replacement)) Then
+       operation_status = gpu_default_stream_synchronize_checked()
+    End If
+    If(operation_status /= 1_C_Int .Or. (.Not. C_Associated(replacement))) Then
+       If(C_Associated(replacement)) Call gpu_free(replacement)
+       replacement = C_NULL_PTR
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+            'iter=', iiter, 'stage=work_allocation status=rejected reason=checked_replacement_failed'
+       Call Flush(6)
+       Return
+    End If
+
+    ! gpu_free has a void ABI, so reclamation of the superseded allocation
+    ! cannot itself be checked.  Allocation and initialization of the new owner
+    ! have completed successfully before the publication below.
+    If(C_Associated(Main_State%d_work_zrho)) Call gpu_free(Main_State%d_work_zrho)
+    Main_State%d_work_zrho = C_NULL_PTR
+    Main_State%d_work_zrho_capacity = 0_i8
+    Main_State%d_work_zrho_nrx = -1_ipr
+    Main_State%d_work_zrho_nox = -1_ipr
+    Main_State%d_work_zrho_n_g_all = -1_ipr
+    Main_State%d_work_zrho = replacement
+    replacement = C_NULL_PTR
+    Main_State%d_work_zrho_capacity = required_elements
+    Main_State%d_work_zrho_nrx = nrx
+    Main_State%d_work_zrho_nox = nox
+    Main_State%d_work_zrho_n_g_all = n_g_all
+    success = .True.
+
+    If(gogny_residency_trace_is_enabled()) Then
+       Block
+         Real(pr) :: gpu_mem_mib
+         gpu_mem_mib = Real(workspace_bytes, Kind=pr) / (1024.0_pr * 1024.0_pr)
+         Write(*,'(a,1x,a,a,3(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
+              'owner=', 'finite_range_zrho_work', 'n_g_all=', Int(n_g_all, i8), 'nrx=', Int(nrx, i8), &
+              'nox=', Int(nox, i8), 'bytes=', workspace_bytes, 'mib=', gpu_mem_mib
+         Call Flush(6)
+       End Block
+    End If
+#else
+    ! ABI-compatible CPU no-op: no device workspace is required.
+    success = .True.
+#endif
+  End Subroutine gpu_ensure_gogny_zrho_workspace
+
+  !=======================================================================
+  !> Emit one fail-closed production-field event without making diagnostic
+  !> and validation-only device paths look like promoted fallbacks.
+  !=======================================================================
+  Subroutine report_gogny_field_failure_if_selected( &
+       selected, production_selected, iteration, attempt_generation, reason)
+    Use HFBTHO_utilities, Only : gpu_runtime_policy_report_stage_fallback, &
+         gpu_runtime_audit_stage_event
+
+    Logical, Intent(In) :: selected, production_selected
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: attempt_generation
+    Character(Len=*), Intent(In) :: reason
+    Logical :: must_stop
+
+    If(.Not. selected) Return
+    If(production_selected) Then
+       Call gpu_runtime_policy_report_stage_fallback('finite_range_field', iteration, 'both', &
+            attempt_generation, 'no_valid_owner', 0_i8, .False., reason, must_stop)
+    Else
+       Call gpu_runtime_audit_stage_event('finite_range_field', iteration, 'both', &
+            attempt_generation, 'no_valid_owner', 0_i8, 'error', .False., reason, &
+            phase_name='validation_terminal')
+    End If
+  End Subroutine report_gogny_field_failure_if_selected
+
+  !=======================================================================
+  !> Transfer faults have known phase/direction metadata and are already
+  !> terminal after field publication begins, so record them directly.
+  !=======================================================================
+  Subroutine report_gogny_field_transfer_failure_if_selected( &
+       selected, production_selected, iteration, attempt_generation, reason, phase_name, direction_name)
+    Use HFBTHO_utilities, Only : gpu_runtime_audit_stage_event
+
+    Logical, Intent(In) :: selected, production_selected
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: attempt_generation
+    Character(Len=*), Intent(In) :: reason, phase_name, direction_name
+
+    If(.Not. selected) Return
+    Call gpu_runtime_audit_stage_event('finite_range_field', iteration, 'both', &
+         attempt_generation, 'no_valid_owner', 0_i8, 'error', production_selected, reason, &
+         phase_name=phase_name, direction_name=direction_name)
+  End Subroutine report_gogny_field_transfer_failure_if_selected
+
+  !=======================================================================
+  !> Prove that both host rk/ak arrays belong to the current iteration.  A
+  !> host tuple is usable only when the aggregate host producer published an
+  !> exact token, or when an exact committed device token is recovered by the
+  !> checked D2H bridge and revalidated after completion.
+  !=======================================================================
+  Subroutine ensure_gogny_host_rkak_current(h_rk, h_ak, expected_iteration, &
+       allow_recovery, valid, recovered, generation, lineage_epoch, &
+       transferred_bytes, failure_reason)
+    Use HFBTHO_GPU_State, Only : gpu_state_rkak_host_authority_matches, &
+         gpu_state_rkak_is_ready, gpu_state_rkak_generation, &
+         gpu_state_rkak_lineage, gpu_state_rkak_iteration, &
+         gpu_state_rkak_stage, gpu_state_rkak_rows, gpu_state_rkak_cols, &
+         gpu_state_rkak_host_mirror_matches, &
+         gpu_state_recover_rkak_host_mirror
+    Use, Intrinsic :: Iso_C_Binding, Only : C_INT
+
+    Real(pr), Intent(InOut) :: h_rk(:,:), h_ak(:,:)
+    Integer(ipr), Intent(In) :: expected_iteration
+    Logical, Intent(In) :: allow_recovery
+    Logical, Intent(Out) :: valid, recovered
+    Integer(i8), Intent(Out) :: generation, lineage_epoch, transferred_bytes
+    Character(Len=*), Intent(Out) :: failure_reason
+
+    Integer(C_INT) :: rows, cols, device_rows, device_cols
+    Integer(ipr) :: candidate_stage, device_iteration, device_stage
+    Integer(i8) :: snapshot_generation, snapshot_lineage
+    Logical :: recovery_success
+    Character(Len=128) :: recovery_reason
+
+    valid = .False.
+    recovered = .False.
+    generation = 0_i8
+    lineage_epoch = 0_i8
+    transferred_bytes = 0_i8
+    failure_reason = 'host_rkak_extent_invalid'
+
+    If(Size(h_rk, 1, Kind=i8) <= 0_i8 .Or. &
+         Size(h_rk, 2, Kind=i8) <= 0_i8) Return
+    If(Size(h_ak, 1, Kind=i8) /= Size(h_rk, 1, Kind=i8) .Or. &
+         Size(h_ak, 2, Kind=i8) /= Size(h_rk, 2, Kind=i8)) Return
+    If(Size(h_rk, 1, Kind=i8) > Int(Huge(0_C_INT), i8) .Or. &
+         Size(h_rk, 2, Kind=i8) > Int(Huge(0_C_INT), i8)) Return
+    rows = Int(Size(h_rk, 1, Kind=i8), C_INT)
+    cols = Int(Size(h_rk, 2, Kind=i8), C_INT)
+
+    ! HFBTHO currently publishes iteration, final-canonical, and final-field
+    ! expectation rk/ak stages as 0, 1, and 2.  Accept one only with the exact
+    ! iteration and extents; an in-flight or partial publication never matches.
+    Do candidate_stage = 0_ipr, 2_ipr
+       If(gpu_state_rkak_host_authority_matches(expected_iteration, &
+            candidate_stage, rows, cols)) Then
+          valid = .True.
+          failure_reason = 'none'
+          Return
+       End If
+    End Do
+
+    If(.Not. allow_recovery) Then
+       failure_reason = 'host_rkak_authority_unavailable'
+       Return
+    End If
+    If(.Not. gpu_state_rkak_is_ready()) Then
+       failure_reason = 'rkak_device_publication_unavailable'
+       Return
+    End If
+
+    snapshot_generation = gpu_state_rkak_generation()
+    snapshot_lineage = gpu_state_rkak_lineage()
+    device_iteration = gpu_state_rkak_iteration()
+    device_stage = gpu_state_rkak_stage()
+    device_rows = gpu_state_rkak_rows()
+    device_cols = gpu_state_rkak_cols()
+    If(snapshot_generation <= 0_i8 .Or. snapshot_lineage <= 0_i8 .Or. &
+         device_iteration /= expected_iteration .Or. &
+         (device_stage < 0_ipr .Or. device_stage > 2_ipr) .Or. &
+         device_rows /= rows .Or. device_cols /= cols) Then
+       failure_reason = 'rkak_device_token_mismatch'
+       Return
+    End If
+
+    recovery_reason = 'rkak_recovery_not_attempted'
+    Call gpu_state_recover_rkak_host_mirror(h_rk, h_ak, device_iteration, &
+         device_stage, recovery_success, generation, lineage_epoch, &
+         transferred_bytes, recovery_reason)
+    If(.Not. recovery_success) Then
+       generation = 0_i8
+       lineage_epoch = 0_i8
+       transferred_bytes = 0_i8
+       failure_reason = Trim(recovery_reason)
+       Return
+    End If
+
+    ! The recovery routine revalidates internally; retain an independent
+    ! consumer-side check so a future bridge cannot weaken this boundary.
+    If(generation /= snapshot_generation .Or. lineage_epoch /= snapshot_lineage .Or. &
+         (.Not. gpu_state_rkak_host_authority_matches(expected_iteration, &
+         device_stage, rows, cols)) .Or. &
+         (.Not. gpu_state_rkak_host_mirror_matches(snapshot_generation, &
+         snapshot_lineage, expected_iteration, device_stage, rows, cols))) Then
+       generation = 0_i8
+       lineage_epoch = 0_i8
+       transferred_bytes = 0_i8
+       failure_reason = 'rkak_recovery_postcondition_failed'
+       Return
+    End If
+
+    valid = .True.
+    recovered = .True.
+    failure_reason = 'none'
+  End Subroutine ensure_gogny_host_rkak_current
+
+  !=======================================================================
+  !> Report a CPU substitution only after proving its exact rk/ak source.
+  !> Required-mode behavior remains centralized in the runtime policy.
+  !=======================================================================
+  Subroutine report_gogny_cpu_fallback(h_rk, h_ak, iteration, &
+       attempt_generation, base_reason, must_stop, host_valid)
+    Use HFBTHO_utilities, Only : gpu_runtime_policy_requires_gpu, &
+         gpu_runtime_policy_report_stage_fallback, gpu_runtime_audit_stage_event
+
+    Real(pr), Intent(InOut) :: h_rk(:,:), h_ak(:,:)
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: attempt_generation
+    Character(Len=*), Intent(In) :: base_reason
+    Logical, Intent(Out) :: must_stop, host_valid
+
+    Logical :: recovered
+    Integer(i8) :: source_generation, source_lineage, recovery_bytes
+    Character(Len=128) :: freshness_reason
+    Character(Len=256) :: reported_reason
+    Character(Len=16) :: owner
+
+    Call ensure_gogny_host_rkak_current(h_rk, h_ak, iteration, &
+         .Not. gpu_runtime_policy_requires_gpu(), host_valid, recovered, &
+         source_generation, source_lineage, recovery_bytes, freshness_reason)
+    If(recovered) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iteration, &
+            'both', attempt_generation, 'host', recovery_bytes, 'recovered', &
+            .False., 'exact_rkak_d2h_recovery', &
+            phase_name='fallback_source_recovery', direction_name='D2H')
+    End If
+
+    If(host_valid) Then
+       owner = 'host'
+       reported_reason = Trim(base_reason)
+    Else
+       owner = 'no_valid_owner'
+       reported_reason = Trim(base_reason)//':'//Trim(freshness_reason)
+    End If
+    Call gpu_runtime_policy_report_stage_fallback('finite_range_field', &
+         iteration, 'both', attempt_generation, Trim(owner), 0_i8, host_valid, &
+         Trim(reported_reason), must_stop, phase_name='producer_selection')
+  End Subroutine report_gogny_cpu_fallback
+
+  !=======================================================================
+  !> Close a failed shadow-device attempt truthfully.  CPU calculation may
+  !> resume only with an exact current host source; otherwise this invocation
+  !> returns failed instead of silently consuming a stale mirror.
+  !=======================================================================
+  Subroutine report_gogny_shadow_failure(h_rk, h_ak, iteration, &
+       attempt_generation, device_reason, cpu_continue, force_failure, terminal_phase_name)
+    Use HFBTHO_utilities, Only : gpu_runtime_audit_stage_event, &
+         gpu_runtime_policy_requires_gpu
+
+    Real(pr), Intent(InOut) :: h_rk(:,:), h_ak(:,:)
+    Integer(ipr), Intent(In) :: iteration
+    Integer(i8), Intent(In) :: attempt_generation
+    Character(Len=*), Intent(In) :: device_reason
+    Logical, Intent(Out) :: cpu_continue
+    Logical, Intent(In), Optional :: force_failure
+    Character(Len=*), Intent(In), Optional :: terminal_phase_name
+
+    Logical :: host_valid, recovered, failure_required
+    Integer(i8) :: source_generation, source_lineage, recovery_bytes
+    Character(Len=128) :: freshness_reason
+    Character(Len=256) :: terminal_reason
+    Character(Len=32) :: terminal_phase
+
+    failure_required = gpu_runtime_policy_requires_gpu()
+    If(Present(force_failure)) failure_required = failure_required .Or. force_failure
+    terminal_phase = 'shadow_terminal'
+    If(Present(terminal_phase_name)) terminal_phase = terminal_phase_name
+    Call ensure_gogny_host_rkak_current(h_rk, h_ak, iteration, .True., &
+         host_valid, recovered, source_generation, source_lineage, &
+         recovery_bytes, freshness_reason)
+    If(recovered) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iteration, &
+            'both', attempt_generation, 'host', recovery_bytes, 'recovered', &
+            .False., 'exact_rkak_d2h_recovery', &
+            phase_name='shadow_source_recovery', direction_name='D2H')
+    End If
+
+    If(host_valid .And. (.Not. failure_required)) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iteration, &
+            'both', attempt_generation, 'host', 0_i8, 'fallback', .True., &
+            Trim(device_reason), phase_name=Trim(terminal_phase))
+       cpu_continue = .True.
+    Else If(host_valid) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iteration, &
+            'both', attempt_generation, 'host', 0_i8, 'error', .False., &
+            Trim(device_reason), phase_name=Trim(terminal_phase))
+       cpu_continue = .False.
+    Else
+       terminal_reason = Trim(device_reason)//':'//Trim(freshness_reason)
+       Call gpu_runtime_audit_stage_event('finite_range_field', iteration, &
+            'both', attempt_generation, 'no_valid_owner', 0_i8, 'error', &
+            .False., Trim(terminal_reason), phase_name=Trim(terminal_phase))
+       Write(*,'(a,1x,a,i0,1x,a,a)') &
+            '[GPU_ERROR] [GOGNY_SHADOW_TERMINAL]', 'iter=', iteration, &
+            'reason=', Trim(terminal_reason)
+       Call Flush(6)
+       cpu_continue = .False.
+    End If
+  End Subroutine report_gogny_shadow_failure
+
+  !=======================================================================
+  !> Return the explicit request and exact live eligibility of the narrow
+  !> constrained D1S restart validation owner.
+  !=======================================================================
+  Subroutine gogny_constrained_restart_validation_policy(env_requested, validation_active)
+    Use UNEDF, Only : finite_range,coulomb_gaussian,use_TMR_pairing
+    Use HFBTHO_multipole_moments, Only : numberCons,multLambda
+    Use HFBTHO, Only : HFB_cores,wel_file_read_attempted,wel_constrained_restart_fingerprint_generation, &
+                       skyrme,icou,n00,neck_constraints,nkblo_INI,switch_on_temperature, &
+                       pairing_regularization,DO_FITT,iLST,iproj_INI,PNP_is_on,AMP_is_on, &
+                       collective_inertia,fission_fragments,kindhfb,debug_solver
+
+    Logical, Intent(Out) :: env_requested
+    Logical, Intent(Out) :: validation_active
+    Logical :: env_present
+
+    ! This is deliberately a validation-only policy.  The WEL reader publishes
+    ! its generation only after an exact, complete v5 checkpoint fingerprint;
+    ! the live envelope below prevents a later runtime mutation from widening
+    ! that publication.  Keeping this predicate in one procedure makes field,
+    ! pack, Broyden, and residency reporting use the same ownership contract.
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU_CONSTRAINED_RESTART', .False., &
+         env_requested, env_present)
+    validation_active = env_requested .And. wel_file_read_attempted .And. &
+         (wel_constrained_restart_fingerprint_generation > 0_i8) .And. &
+         (HFB_cores == 1) .And. finite_range .And. (.Not. coulomb_gaussian) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (n00 > 12) .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. &
+         (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (kindhfb >= 0) .And. (debug_solver < 2)
+  End Subroutine gogny_constrained_restart_validation_policy
   !=======================================================================
   !> This routine calculates the HFB fields \f$ \Gamma \f$ and \f$ \Delta \f$ for a finite-range
   !> Gogny-type potential using the axial and radial components of the two-body potential matrix
@@ -302,7 +888,7 @@ Contains
   !> combination of quantum numbers. This mode of course requires a larger computation time and is
   !> only used when debugging the calculation of the fields.
   !=======================================================================
-  Subroutine gamdel_gogny()
+  Subroutine gamdel_gogny(success, force_cpu_diagnostic)
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use UNEDF, Only: e2charg,force_is_dme,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul,n_g_coul,set_all_gaussians, &
          finite_range,coulomb_gaussian,use_TMR_pairing
@@ -310,9 +896,17 @@ Contains
     Use HFBTHO_GPU
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready, gpu_state_sync_rkak_host_to_device, &
+         gpu_state_rkak_generation, gpu_state_rkak_lineage, gpu_state_rkak_stage, &
+         gpu_state_rkak_iteration, gpu_state_rkak_rows, gpu_state_rkak_cols, &
+         gpu_state_rkak_host_authority_matches, &
+         gpu_state_brin_is_ready, &
+         gpu_state_begin_gogny_field_publication, gpu_state_commit_gogny_field_publication, &
+         gpu_state_abort_gogny_field_publication, gpu_state_mark_gogny_fields_dirty, &
+         gpu_state_gogny_field_publication_is_current, &
          gpu_state_density_buffers_ready, d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist
     Use Iso_C_Binding
-    Use HFBTHO_multipole_moments, Only : numberCons
+    Use HFBTHO_multipole_moments, Only : numberCons, multLambda
+    Use HFBTHO_PNP, Only : iproj
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_utilities, Only : read_wel_upstream_trace_in_range, read_wel_feedback_trace_in_range, &
          read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_matrix_delta_report, &
@@ -323,10 +917,19 @@ Contains
          gogny_small_nocoul_compact_field_runtime_is_active, &
          gogny_large_gpu_field_runtime_is_active, &
          hfb755_force_family_builtin_source_default_is_enabled, force_cpu_densit_is_enabled
+    Use HFBTHO_utilities, Only : gpu_runtime_policy_allows_gpu, gpu_runtime_policy_requires_gpu, &
+         gpu_runtime_policy_report_stage_fallback, gpu_runtime_policy_snapshot, &
+         gpu_runtime_audit_stage_event, gpu_workload_plan_cpu_is_selected, &
+         gpu_workload_plan_runtime_cpu_is_selected, &
+         hfb1033_constrained_exact_field_owner_is_enabled, HFBTHO_GPU_MODE_OFF
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
-                       ro,tau,dro,dj,aka,n00,switch_on_temperature,pairing_regularization,DO_FITT, &
-                       iLST,iproj_INI,PNP_is_on,AMP_is_on,collective_inertia,fission_fragments,kindhfb,debug_solver
+                       ro,tau,dro,dj,aka,n00,npr_INI,switch_on_temperature,pairing_regularization,DO_FITT, &
+                       iLST,iproj_INI,PNP_is_on,AMP_is_on,collective_inertia,fission_fragments,kindhfb, &
+                       fragment_properties,localization_functions,debug_solver,neck_constraints
+
+    Logical, Intent(Out) :: success
+    Logical, Intent(In), Optional :: force_cpu_diagnostic
                        
     ! Debug Temp Array
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
@@ -360,16 +963,50 @@ Contains
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
     Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested, hfb106_d1n_device_field_requested
+    Logical :: hfb106_d1_device_field_manual, hfb106_d1p_device_field_manual, hfb106_d1n_device_field_manual
     Logical :: hfb755_force_family_builtin_family
     Logical :: hfb755_force_family_chain_source_default_gogny
     Logical :: hfb106_force_family_device_field_source_default_gogny
     Logical :: block_residual_broyden_field_requested
     Logical :: block_gamdel_producer_trace_requested
     Logical :: block_gamdel_producer_trace_active
+    Logical :: hfb1023_owner_requested, hfb1024_owner_requested
+    Logical :: hfb1023_owner_env_valid, hfb1024_owner_env_valid
+    Logical :: hfb1033_owner_requested, hfb1033_owner_active
+    Logical :: hfb1033_run009_scientific_envelope, hfb1033_scratch_envelope
+    Logical :: hfb1033_resident_frontier_valid, hfb1033_wel_declared_noop
+    Logical :: hfb1033_request_rejected, hfb1033_cuda_transaction_started
+    Logical :: hfb1033_rkak_resident_valid, hfb1033_rkak_bootstrap_selected
+    Logical :: rkak_transaction_success
+    Logical :: field_allocation_success, constants_copy_success, gogny_field_fallback_must_stop
     Logical :: needs_host_zrho_work
     Logical :: debug_gogny_sums
     Logical :: allow_gpu_constrained
     Logical :: constrained_gpu_default_ok
+    Logical :: constrained_gpu_restart_requested
+    Logical :: constrained_gpu_restart_validation_ok
+    Logical :: gogny_promoted_unconstrained_envelope
+    Logical :: gogny_promoted_production_envelope
+    Logical :: gogny_field_production_selected
+    Logical :: gogny_field_validation_selected, gogny_field_device_audit_selected
+    Logical :: gogny_field_shadow_selected, gogny_shadow_failure_pending
+    Logical :: gogny_shadow_cpu_continue
+    Logical :: gogny_field_validation_requested
+    Logical :: gogny_host_rkak_valid
+    Logical :: hfb1031_force_cpu_diagnostic, hfb1031_marker_envelope
+    Logical :: gogny_gpu_env_opt_out, gogny_constrained_env_opt_out
+    Logical :: owner_env_value, owner_env_present
+    Logical :: gpu_policy_valid, gpu_policy_build_gpu, gpu_policy_backend_known
+    Logical :: gpu_policy_backend_available, gpu_policy_backend_selected
+    Logical :: gpu_mode_explicitly_off
+    Logical :: gpu_workload_cpu_owner_planned
+    Logical :: gpu_workload_runtime_cpu_owner
+    Integer(C_Int) :: gpu_policy_requested_mode, gpu_policy_effective_mode
+    Integer(C_Int) :: hfb1033_reset_status
+    Character(Len=128) :: gpu_policy_reason
+    Character(Len=128) :: gogny_field_audit_mapping_reason
+    Character(Len=128) :: gogny_shadow_failure_reason
+    Character(Len=128) :: hfb1033_rejection_reason
     Logical :: gpu_stage_trace_enabled
           Logical :: hfb345_trace_active
           Logical :: hfb353_trace_active
@@ -379,13 +1016,22 @@ Contains
     Logical :: hfb375_trace_active
     Logical :: hfb378_trace_active
     Integer(ipr) :: gogny_gpu_shadow_iteration
+    Integer(ipr) :: hfb1033_rkak_host_stage
     Integer(ipr) :: hfb345_trace_idx
     Integer(ipr) :: hfb353_points(6), hfb353_point_count
     Integer(ipr) :: hfb374_trace_idx
     Integer(ipr) :: hfb375_trace_idx
           Integer(ipr) :: i1,i2,i3
     Integer(C_Int) :: c_map_zmax, c_map_rmax, c_map_lmax
-    Integer(C_Int) :: gpu_stage_ierr
+    Integer(C_Int) :: gpu_stage_ierr, gogny_pack_status, gogny_sync_status, allocation_status
+    Integer(i8) :: zrho_required_elements
+    Integer(i8) :: gogny_field_generation, gogny_field_lineage, gogny_field_attempt_generation
+    Integer(i8) :: gogny_field_rkak_generation, gogny_field_rkak_lineage
+    Integer(i8) :: restart_rehydrate_bytes
+    Integer(ipr) :: gogny_field_producing_stage
+    Logical :: zrho_workspace_success
+    Logical :: gogny_field_begin_success, gogny_field_commit_success
+    Logical :: gogny_field_transaction_active
     Integer(ipr) :: nlb,nld,nzac
     Integer(ipr) :: iz_abcd,iz_abdc,iz_acbd
     Integer(ipr) :: ir_abcd,ir_abdc,ir_acbd
@@ -405,6 +1051,11 @@ Contains
     Real(pr), Allocatable :: Zrho_p_exc(:,:,:,:,:,:)
     Real(pr), Allocatable :: Zkap_n_dir(:,:,:,:,:,:)
     Real(pr), Allocatable :: Zkap_p_dir(:,:,:,:,:,:)
+    Integer(ipr), Pointer :: ib_zrls_owner(:,:,:,:), i_zrls_owner(:,:,:,:)
+    Integer(ipr), Pointer :: ZBlock_owner(:,:,:,:), NBlock_owner(:,:,:,:,:,:)
+    Real(pr), Pointer :: VzGogny_owner(:,:), VrGogny_owner(:,:)
+    Real(pr), Pointer :: gamma_g_dir_owner(:,:), gamma_g_exc_owner(:,:), delta_g_dir_owner(:,:)
+    Real(pr), Pointer :: coulf_g_dir_owner(:,:), coulf_g_exc_owner(:,:), coulf_d_dir_owner(:,:)
     Real(pr) :: zrho_nd,zrho_pd,zrho_ne,zrho_pe,zkap_n,zkap_p
     Integer(ipr) :: ra,za,sa,na,ida,ima,ibax
     Integer(ipr) :: rb,zb,sb,nb,idb,imb,ibbx
@@ -430,6 +1081,10 @@ Contains
        Stop
     End If
 
+    ! Any new field attempt supersedes the prior materialized publication.
+    ! CPU and shadow attempts remain host-owned; a production GPU attempt
+    ! receives a fresh token only immediately before its first device write.
+    Call gpu_state_mark_gogny_fields_dirty()
     gamma_g_dir = zero
     gamma_g_exc = zero
     delta_g_dir = zero
@@ -437,7 +1092,31 @@ Contains
     coulf_g_exc = zero
     coulf_d_dir = zero
     gogny_fields_device_authoritative = .False.
-    use_gpu_gogny_path = .True.
+    gogny_field_generation = 0_i8
+    gogny_field_lineage = 0_i8
+    gogny_field_rkak_generation = 0_i8
+    gogny_field_rkak_lineage = 0_i8
+    gogny_field_producing_stage = -1_ipr
+    gogny_field_begin_success = .False.
+    gogny_field_commit_success = .False.
+    gogny_field_transaction_active = .False.
+    success = .False.
+    hfb1031_force_cpu_diagnostic = .False.
+    If(Present(force_cpu_diagnostic)) &
+         hfb1031_force_cpu_diagnostic = force_cpu_diagnostic
+    hfb1031_marker_envelope = .False.
+    use_gpu_gogny_path = gpu_runtime_policy_allows_gpu()
+    Call gpu_runtime_policy_snapshot(gpu_policy_requested_mode, gpu_policy_effective_mode, &
+         gpu_policy_valid, gpu_policy_build_gpu, gpu_policy_backend_known, &
+         gpu_policy_backend_available, gpu_policy_backend_selected, gpu_policy_reason)
+    gpu_mode_explicitly_off = gpu_policy_valid .And. &
+         (gpu_policy_requested_mode == HFBTHO_GPU_MODE_OFF)
+    gpu_workload_cpu_owner_planned = gpu_workload_plan_cpu_is_selected()
+    gpu_workload_runtime_cpu_owner = gpu_workload_plan_runtime_cpu_is_selected()
+!$OMP CRITICAL(hfbtho_gogny_field_audit_attempt_lock)
+    gogny_field_audit_attempt_counter = gogny_field_audit_attempt_counter + 1_i8
+    gogny_field_attempt_generation = gogny_field_audit_attempt_counter
+!$OMP END CRITICAL(hfbtho_gogny_field_audit_attempt_lock)
     gogny_gpu_shadow = .False.
     gogny_gpu_shadow_ready = .False.
     read_wel_case = wel_file_read_attempted .Or. Trim(skyrme) == 'READ'
@@ -450,6 +1129,9 @@ Contains
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
     hfb106_d1n_device_field_requested = .False.
+    hfb106_d1_device_field_manual = .False.
+    hfb106_d1p_device_field_manual = .False.
+    hfb106_d1n_device_field_manual = .False.
     hfb755_force_family_builtin_family = .False.
     hfb755_force_family_chain_source_default_gogny = .False.
     hfb106_force_family_device_field_source_default_gogny = .False.
@@ -471,51 +1153,156 @@ Contains
     block_residual_broyden_field_requested = .False.
     block_gamdel_producer_trace_requested = .False.
     block_gamdel_producer_trace_active = .False.
+    hfb1023_owner_requested = .False.
+    hfb1024_owner_requested = .False.
+    hfb1023_owner_env_valid = .True.
+    hfb1024_owner_env_valid = .True.
+    hfb1033_owner_requested = hfb1033_constrained_exact_field_owner_is_enabled()
+    hfb1033_owner_active = .False.
+    hfb1033_run009_scientific_envelope = .False.
+    hfb1033_scratch_envelope = .False.
+    hfb1033_resident_frontier_valid = .False.
+    hfb1033_wel_declared_noop = .False.
+    hfb1033_request_rejected = .False.
+    hfb1033_cuda_transaction_started = .False.
+    hfb1033_rkak_resident_valid = .False.
+    hfb1033_rkak_bootstrap_selected = .False.
+    hfb1033_rkak_host_stage = -1_ipr
+    hfb1033_rejection_reason = 'none'
+    gogny_promoted_unconstrained_envelope = .False.
+    gogny_promoted_production_envelope = .False.
+    constrained_gpu_restart_requested = .False.
+    constrained_gpu_restart_validation_ok = .False.
+    restart_rehydrate_bytes = 0_i8
+    gogny_field_production_selected = .False.
+    gogny_field_validation_selected = .False.
+    gogny_field_device_audit_selected = .False.
+    gogny_field_shadow_selected = .False.
+    gogny_shadow_failure_pending = .False.
+    gogny_shadow_cpu_continue = .False.
+    gogny_field_validation_requested = .False.
+    gogny_host_rkak_valid = .False.
+    gogny_shadow_failure_reason = 'none'
+    gogny_gpu_env_opt_out = .False.
+    gogny_constrained_env_opt_out = .False.
     env_value = ''
     env_length = 0
     env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N')
-          use_gpu_gogny_path = .False.
-       Case('1','t','T','y','Y')
+    Call Get_Environment_Variable('HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0 .And. env_length <= Len(env_value)) Then
+       Call apply_logical_env_value(env_value(1:env_length), &
+            hfb1023_owner_requested, hfb1023_owner_env_valid)
+    Else If(env_status /= 1) Then
+       hfb1023_owner_env_valid = .False.
+    End If
+    If(.Not. hfb1023_owner_env_valid) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER]', &
+            'iter=', iiter, 'mode=owner status=rejected reason=malformed_environment_value'
+       Call Flush(6)
+       Error Stop 'invalid HFB1023 phase2 term-order owner request'
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0 .And. env_length <= Len(env_value)) Then
+       Call apply_logical_env_value(env_value(1:env_length), &
+            hfb1024_owner_requested, hfb1024_owner_env_valid)
+    Else If(env_status /= 1) Then
+       hfb1024_owner_env_valid = .False.
+    End If
+    If(.Not. hfb1024_owner_env_valid) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER]', &
+            'iter=', iiter, 'mode=owner status=rejected reason=malformed_environment_value'
+       Call Flush(6)
+       Error Stop 'invalid HFB1024 phase2 kind2 zero-direct owner request'
+    End If
+    If(hfb1023_owner_requested .And. hfb1024_owner_requested) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER]', &
+            'iter=', iiter, 'mode=owner status=rejected reason=competing_owner'
+       Call Flush(6)
+       Error Stop 'conflicting phase2 owner requests failed closed'
+    End If
+    If(hfb1033_owner_requested .And. &
+         (hfb1023_owner_requested .Or. hfb1024_owner_requested)) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'no_valid_owner', 0_i8, 'error', &
+            .False., 'hfb1033_competing_partial_field_owner', &
+            phase_name='owner_rejection')
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER]', &
+            'iter=', iiter, 'status=rejected reason=competing_partial_field_owner'
+       Call Flush(6)
+       Error Stop 'HFB1033 exact finite-range owner conflict failed closed'
+    End If
+#if !defined(USE_GPU)
+    If(hfb1023_owner_requested) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER]', &
+            'iter=', iiter, 'mode=owner status=rejected reason=gpu_build_unavailable'
+       Call Flush(6)
+       Error Stop 'HFB1023 phase2 term-order owner failed closed'
+    End If
+    If(hfb1024_owner_requested) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER]', &
+            'iter=', iiter, 'mode=owner status=rejected reason=gpu_build_unavailable'
+       Call Flush(6)
+       Error Stop 'HFB1024 phase2 kind2 zero-direct owner failed closed'
+    End If
+#endif
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU', .True., &
+         owner_env_value, owner_env_present)
+    If(owner_env_present) Then
+       If(owner_env_value) Then
+          gogny_gpu_env_opt_out = .False.
           use_gpu_gogny_path = .True.
-       End Select
+       Else
+          gogny_gpu_env_opt_out = .True.
+          use_gpu_gogny_path = .False.
+       End If
     End If
     If(wel_file_read_attempted) use_gpu_gogny_path = .False.
-    ! Phase 4e: plain D1S constrained runs now use the resident GPU Gogny
-    ! FIELD by default. The constraint enters through the s.p. Hamiltonian /
-    ! Lagrange terms and the brout tail, not the finite-range two-body field.
-    ! Keep collective/fission, temperature, projection, blocking, restart, and
-    ! non-D1S force-family workflows on their existing conservative boundaries.
-    constrained_gpu_default_ok = Trim(skyrme) == 'D1S' .And. icou == 0 .And. &
+    ! Phase 4e: the validated single-quadrupole D1S constrained path uses the
+    ! resident GPU Gogny FIELD by default.  Constraint cardinality alone is not
+    ! an ownership proof: the lambda=4 boundary case follows a different CPU
+    ! trajectory, so every other multipole remains CPU-owned.  The constraint
+    ! enters through the s.p. Hamiltonian/Lagrange terms and the brout tail, not
+    ! the finite-range two-body field.  Keep collective/fission, temperature,
+    ! projection, blocking, and non-D1S force-family workflows on their
+    ! existing conservative boundaries.  Restart remains conservative unless
+    ! the separate exact-v5 validation owner below is explicitly requested.
+    constrained_gpu_default_ok = finite_range .And. (.Not. coulomb_gaussian) .And. &
+         Trim(skyrme) == 'D1S' .And. icou == 0 .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. neck_constraints) .And. (n00 > 12) .And. &
          (.Not. read_wel_case) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. switch_on_temperature) .And. (.Not. pairing_regularization) .And. &
          (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. &
-         (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (iproj_INI == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
          (kindhfb >= 0) .And. (debug_solver < 2)
+    Call gogny_constrained_restart_validation_policy(constrained_gpu_restart_requested, &
+         constrained_gpu_restart_validation_ok)
     allow_gpu_constrained = constrained_gpu_default_ok
-    env_value = ''; env_length = 0; env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_CONSTRAINED', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('0','f','F','n','N'); allow_gpu_constrained = .False.
-       Case('1','t','T','y','Y'); allow_gpu_constrained = .True.
-       End Select
+    allow_gpu_constrained = allow_gpu_constrained .Or. constrained_gpu_restart_validation_ok
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU_CONSTRAINED', .True., &
+         owner_env_value, owner_env_present)
+    If(owner_env_present) Then
+       If(owner_env_value) Then
+          gogny_constrained_env_opt_out = .False.
+          allow_gpu_constrained = constrained_gpu_default_ok
+          allow_gpu_constrained = allow_gpu_constrained .Or. constrained_gpu_restart_validation_ok
+       Else
+          gogny_constrained_env_opt_out = .True.
+          allow_gpu_constrained = .False.
+       End If
     End If
+    If(constrained_gpu_restart_validation_ok .And. (.Not. gogny_gpu_env_opt_out)) &
+         use_gpu_gogny_path = .True.
     If(numberCons > 0 .And. .Not. allow_gpu_constrained) use_gpu_gogny_path = .False.
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_SHADOW', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          gogny_gpu_shadow = .True.
-       End Select
-    End If
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_GPU_SHADOW', .False., &
+         gogny_gpu_shadow, owner_env_present)
     gogny_gpu_shadow_iteration = -1_ipr
     env_value = ''
     env_length = 0
@@ -526,26 +1313,10 @@ Contains
        Read(env_value(1:env_length), *, Iostat=read_status) gogny_gpu_shadow_iteration
        If(read_status == 0 .And. gogny_gpu_shadow_iteration == iiter) gogny_gpu_shadow = .True.
     End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_READ_WEL_SHADOW', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          read_wel_shadow_enabled = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          read_wel_device_field_enabled = .True.
-       End Select
-    End If
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_READ_WEL_SHADOW', .False., &
+         read_wel_shadow_enabled, owner_env_present)
+    Call load_gpu_owner_logical_env('HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD', .False., &
+         read_wel_device_field_enabled, owner_env_present)
     If(read_wel_case .And. gogny_gpu_shadow) Then
        read_wel_shadow_matrix_ready = matrix_elements_calculated .Or. &
             (Allocated(VzGogny) .And. Allocated(VrGogny) .And. Allocated(Zblock) .And. Allocated(NBlock))
@@ -587,16 +1358,8 @@ Contains
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled()
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          block_gamdel_producer_trace_requested = .True.
-       End Select
-    End If
+    Call load_gpu_owner_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE', .False., &
+         block_gamdel_producer_trace_requested, owner_env_present)
     block_gamdel_producer_trace_active = block_residual_broyden_field_requested .And. &
          block_gamdel_producer_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
     If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
@@ -606,39 +1369,21 @@ Contains
        Call Flush(6)
        use_gpu_gogny_path = .False.
     End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb106_d1_device_field_requested = Trim(skyrme) == 'D1' .And. icou == 0 .And. &
-               (.Not. read_wel_case) .And. numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1P_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb106_d1p_device_field_requested = (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. &
-               icou == 0 .And. (.Not. read_wel_case) .And. numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_HFB106_D1N_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          hfb106_d1n_device_field_requested = Trim(skyrme) == 'D1N' .And. icou == 0 .And. &
-               (.Not. read_wel_case) .And. numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
-       End Select
-    End If
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1_DEVICE_FIELD', .False., &
+         hfb106_d1_device_field_manual, owner_env_present)
+    hfb106_d1_device_field_requested = hfb106_d1_device_field_manual .And. &
+         Trim(skyrme) == 'D1' .And. icou == 0 .And. (.Not. read_wel_case) .And. &
+         numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1P_DEVICE_FIELD', .False., &
+         hfb106_d1p_device_field_manual, owner_env_present)
+    hfb106_d1p_device_field_requested = hfb106_d1p_device_field_manual .And. &
+         (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. icou == 0 .And. &
+         (.Not. read_wel_case) .And. numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
+    Call load_gpu_owner_logical_env('HFBTHO_HFB106_D1N_DEVICE_FIELD', .False., &
+         hfb106_d1n_device_field_manual, owner_env_present)
+    hfb106_d1n_device_field_requested = hfb106_d1n_device_field_manual .And. &
+         Trim(skyrme) == 'D1N' .And. icou == 0 .And. (.Not. read_wel_case) .And. &
+         numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
     hfb755_force_family_builtin_family = (Trim(skyrme) == 'D1') .Or. &
          (Trim(skyrme) == 'D1p') .Or. (Trim(skyrme) == 'D1P') .Or. (Trim(skyrme) == 'D1N')
     hfb755_force_family_chain_source_default_gogny = hfb755_force_family_builtin_source_default_is_enabled() .And. &
@@ -647,19 +1392,19 @@ Contains
          (.Not. read_wel_case) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. switch_on_temperature) .And. (.Not. pairing_regularization) .And. &
          (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. &
-         (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (iproj_INI == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
          (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. (debug_solver < 2)
+    ! HFB755 must not silently promote D1/D1p/D1N.  Its utility switch is
+    ! default-off, so an enabled chain is an explicit validation request and
+    ! is audited below as such; it cannot enter the D1S production envelope.
     hfb106_force_family_device_field_source_default_gogny = hfb755_force_family_chain_source_default_gogny
     If(hfb106_force_family_device_field_source_default_gogny) Then
-       Select Case(Trim(skyrme))
-       Case('D1')
-          hfb106_d1_device_field_requested = .True.
-       Case('D1p','D1P')
-          hfb106_d1p_device_field_requested = .True.
-       Case('D1N')
-          hfb106_d1n_device_field_requested = .True.
-       End Select
+       use_gpu_gogny_path = .True.
+       Write(*,'(a,1x,a,i0,1x,a,a)') '[HFB755_FORCE_FAMILY_DEVICE_FIELD]', &
+            'iter=', iiter, 'force=', Trim(skyrme)
+       Call Flush(6)
     End If
     If(hfb106_d1_device_field_requested) Then
        use_gpu_gogny_path = .True.
@@ -679,10 +1424,15 @@ Contains
             'force=', Trim(skyrme)
        Call Flush(6)
     End If
+    gogny_field_validation_requested = read_wel_device_field_enabled .Or. &
+         hfb106_force_family_device_field_source_default_gogny .Or. &
+         hfb106_d1_device_field_requested .Or. hfb106_d1p_device_field_requested .Or. &
+         hfb106_d1n_device_field_requested
     ! The production finite-range GPU path has D1S validation evidence only.
     ! Other Gogny force families may still be shadowed for diagnostics, but
     ! must not become authoritative until they have their own CPU/GPU gates.
     If(Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow) .And. (.Not. read_wel_device_field_enabled) .And. &
+         (.Not. hfb755_force_family_chain_source_default_gogny) .And. &
          (.Not. hfb106_d1_device_field_requested) .And. (.Not. hfb106_d1p_device_field_requested) .And. &
          (.Not. hfb106_d1n_device_field_requested)) &
        use_gpu_gogny_path = .False.
@@ -701,6 +1451,280 @@ Contains
     ! Keep the remaining negative branches CPU-owned until their trajectory
     ! drift is localized; shadow mode may still exercise the device branch.
     If((icou == -3 .Or. icou == -2 .Or. icou == -1) .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
+    If(.Not. gpu_runtime_policy_allows_gpu()) use_gpu_gogny_path = .False.
+
+    ! This is the production/promotion boundary, not a statement that every
+    ! device-field diagnostic or historical opt-in is scientifically owned by
+    ! the GPU.  Keep it aligned with the validated even-even D1S ground-state
+    ! envelope and the existing narrow constrained D1S envelope above.
+    gogny_promoted_unconstrained_envelope = finite_range .And. Trim(skyrme) == 'D1S' .And. &
+         (numberCons == 0) .And. (.Not. neck_constraints) .And. (.Not. read_wel_case) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         (iLST == 0) .And. (iproj_INI == 0) .And. (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+         (debug_solver < 2) .And. &
+         (icou == -5 .Or. icou == -4 .Or. icou == 0 .Or. icou == 1 .Or. icou == 2)
+    gogny_promoted_production_envelope = constrained_gpu_default_ok .Or. &
+         constrained_gpu_restart_validation_ok .Or. &
+         gogny_promoted_unconstrained_envelope
+
+    ! HFB1033 is a validation-only whole-field owner for the exact scratch
+    ! run-000009 case.  Its CUDA selector controls phase 1, phase 2, and the
+    ! brout pack together, so reject the request before any device producer if
+    ! either the scientific envelope or the resident nonlinear frontier is
+    ! incomplete.  Storage for the field tuple may still be transactionally
+    ! allocated below; value authority requires the exact rk/ak publication and
+    ! the already-resident Broyden/local-pack frontier here.
+    hfb1033_run009_scientific_envelope = finite_range .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         ((Trim(skyrme) == 'D1S') .Or. read_wel_case) .And. &
+         (n_g == 2) .And. (n_g_all == 2) .And. &
+         (n00 == 14) .And. (npr_INI(1) == 86) .And. (npr_INI(2) == 66) .And. &
+         (numberCons == 1) .And. (multLambda(1) == 2) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. neck_constraints) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. (iLST == 0) .And. &
+         (iproj_INI == 0) .And. (iproj == 0) .And. &
+         (PNP_is_on <= 0) .And. (AMP_is_on <= 0) .And. &
+         (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+         (.Not. fragment_properties) .And. (.Not. localization_functions) .And. &
+         (kindhfb >= 0) .And. (debug_solver < 2)
+    hfb1033_wel_declared_noop = hfb1033_owner_requested .And. &
+         hfb1033_run009_scientific_envelope .And. read_wel_case
+    hfb1033_scratch_envelope = hfb1033_run009_scientific_envelope .And. &
+         (Trim(skyrme) == 'D1S') .And. (.Not. read_wel_case) .And. &
+         gpu_runtime_policy_allows_gpu() .And. (.Not. gpu_mode_explicitly_off) .And. &
+         (.Not. gpu_workload_cpu_owner_planned) .And. &
+         (.Not. gpu_workload_runtime_cpu_owner) .And. &
+         ((.Not. gogny_gpu_shadow) .Or. (.Not. gpu_runtime_policy_requires_gpu())) .And. &
+         (.Not. gogny_gpu_env_opt_out) .And. &
+         (.Not. gogny_constrained_env_opt_out) .And. &
+         (.Not. hfb1031_force_cpu_diagnostic)
+    hfb1033_rkak_resident_valid = gpu_state_rkak_is_ready() .And. &
+         (gpu_state_rkak_iteration() == iiter) .And. &
+         (gpu_state_rkak_rows() == Int(Size(rk, 1), C_Int)) .And. &
+         (gpu_state_rkak_cols() == Int(Size(rk, 2), C_Int))
+    If(.Not. gpu_state_rkak_is_ready()) Then
+       If(gpu_state_rkak_host_authority_matches(iiter, 0_ipr, &
+            Int(Size(rk, 1), C_Int), Int(Size(rk, 2), C_Int))) Then
+          hfb1033_rkak_host_stage = 0_ipr
+       Else If(gpu_state_rkak_host_authority_matches(iiter, 1_ipr, &
+            Int(Size(rk, 1), C_Int), Int(Size(rk, 2), C_Int))) Then
+          hfb1033_rkak_host_stage = 1_ipr
+       Else If(gpu_state_rkak_host_authority_matches(iiter, 2_ipr, &
+            Int(Size(rk, 1), C_Int), Int(Size(rk, 2), C_Int))) Then
+          hfb1033_rkak_host_stage = 2_ipr
+       End If
+    End If
+    hfb1033_rkak_bootstrap_selected = hfb1033_rkak_host_stage >= 0_ipr
+    hfb1033_resident_frontier_valid = hfb1033_scratch_envelope .And. &
+         (hfb1033_rkak_resident_valid .Or. hfb1033_rkak_bootstrap_selected) .And. &
+         C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+         gpu_state_brin_is_ready() .And. C_Associated(Main_State%d_brin) .And. &
+         C_Associated(Main_State%d_brout)
+    If(hfb1033_owner_requested .And. (.Not. hfb1033_wel_declared_noop)) Then
+       If(.Not. hfb1033_run009_scientific_envelope) Then
+          hfb1033_request_rejected = .True.
+          hfb1033_rejection_reason = 'hfb1033_outside_exact_run009_scientific_envelope'
+       Else If(.Not. hfb1033_scratch_envelope) Then
+          hfb1033_request_rejected = .True.
+          hfb1033_rejection_reason = 'hfb1033_scratch_runtime_envelope_unavailable'
+       Else If(.Not. (hfb1033_rkak_resident_valid .Or. &
+            hfb1033_rkak_bootstrap_selected)) Then
+          hfb1033_request_rejected = .True.
+          hfb1033_rejection_reason = 'hfb1033_rkak_authority_unavailable'
+       Else If((.Not. C_Associated(Main_State%d_rk)) .Or. &
+            (.Not. C_Associated(Main_State%d_ak))) Then
+          hfb1033_request_rejected = .True.
+          hfb1033_rejection_reason = 'hfb1033_rkak_device_storage_unavailable'
+       Else If(.Not. gpu_state_brin_is_ready()) Then
+          hfb1033_request_rejected = .True.
+          hfb1033_rejection_reason = 'hfb1033_brin_authority_unavailable'
+       Else If((.Not. C_Associated(Main_State%d_brin)) .Or. &
+            (.Not. C_Associated(Main_State%d_brout))) Then
+          hfb1033_request_rejected = .True.
+          hfb1033_rejection_reason = 'hfb1033_broyden_device_storage_unavailable'
+       Else If(.Not. hfb1033_resident_frontier_valid) Then
+          hfb1033_request_rejected = .True.
+          hfb1033_rejection_reason = 'hfb1033_resident_frontier_contract_inconsistent'
+       Else
+          hfb1033_owner_active = .True.
+          use_gpu_gogny_path = .True.
+       End If
+    End If
+
+    ! Revalidate the optional marker at the producer boundary.  The iterative
+    ! driver owns terminal/no-history semantics; this independent check owns
+    ! the complete live scientific and runtime envelope visible here.
+    hfb1031_marker_envelope = constrained_gpu_default_ok .And. &
+         (n00 == 14) .And. (npr_INI(1) == 86) .And. (npr_INI(2) == 66) .And. &
+         (.Not. read_wel_case) .And. (.Not. fragment_properties) .And. &
+         (.Not. localization_functions) .And. gpu_runtime_policy_allows_gpu()
+    If(hfb1031_force_cpu_diagnostic .And. (.Not. hfb1031_marker_envelope)) Then
+       use_gpu_gogny_path = .False.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'no_valid_owner', 0_i8, 'error', &
+            .False., 'hfb1031_diagnostic_activation_envelope_changed', &
+            phase_name='diagnostic_activation')
+       Return
+    End If
+
+    ! Reapply explicit opt-outs after every diagnostic and force-family
+    ! selector.  Several validation-only selectors above can request a device
+    ! path, but none may override the user's final CPU-owner choice.
+    If(gogny_gpu_env_opt_out) use_gpu_gogny_path = .False.
+    If(gogny_constrained_env_opt_out .And. numberCons > 0) use_gpu_gogny_path = .False.
+
+    ! Every invocation has a unique audit attempt identity, even when two
+    ! Gogny producers run in the same HFB iteration.  Runtime mode=off is a
+    ! deliberate CPU owner, not a fallback.  All other CPU substitutions are
+    ! explicit, and validation-only device requests remain distinguishable
+    ! from promoted production ownership.
+    If(hfb1031_force_cpu_diagnostic) Then
+       use_gpu_gogny_path = .False.
+       Call report_gogny_cpu_fallback(rk, ak, iiter, &
+            gogny_field_attempt_generation, &
+            'hfb1031_terminal_no_mixing_cpu_diagnostic', &
+            gogny_field_fallback_must_stop, gogny_host_rkak_valid)
+       If(gogny_field_fallback_must_stop) Return
+    Else If(hfb1033_wel_declared_noop) Then
+       use_gpu_gogny_path = .False.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'host', 0_i8, 'unsupported', .False., &
+            'hfb1033_wel_restart_declared_noop', phase_name='producer_selection')
+    Else If(hfb1033_request_rejected) Then
+       use_gpu_gogny_path = .False.
+       ! The caller may already own an in-flight resident brout transaction.
+       ! A host-only finite-range retry cannot update that device publication,
+       ! so even a pre-selection rejection must fail closed.  WEL pass two is
+       ! the sole exception and is handled as the explicit no-op above.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'no_valid_owner', 0_i8, 'rejected', &
+            .False., Trim(hfb1033_rejection_reason), &
+            phase_name='owner_rejection')
+       Error Stop 'HFB1033 exact field request rejected before device selection'
+    Else If(hfb1033_owner_active) Then
+       ! This selection is one indivisible candidate.  CUDA must accept both
+       ! finite-range phases, the checked brout pack must accept its exact
+       ! grouping, and the common field transaction must commit before any
+       ! HFB1033 result becomes authoritative.
+       use_gpu_gogny_path = .True.
+       gogny_field_validation_selected = .True.
+       ! Selection crosses the outer resident-brout fail-stop boundary.  The
+       ! exact pack updates d_brout in place, so no later error may re-enter a
+       ! CPU producer.  The shadow marker is retained only to let a completely
+       ! successful same-input comparison fall through to its pristine host
+       ! brout base.
+       gogny_field_shadow_selected = .True.
+       hfb1033_cuda_transaction_started = .True.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'device_exact_candidate', 0_i8, &
+            'selected', .False., 'hfb1033_phase1_phase2_pack_transaction', &
+            phase_name='producer_selection')
+       If(hfb1033_rkak_bootstrap_selected) Then
+          Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+               gogny_field_attempt_generation, 'host_rkak', &
+               Int(Size(rk) + Size(ak), i8) * 8_i8, 'selected', .False., &
+               'hfb1033_checked_host_rkak_bootstrap', phase_name='rkak_bootstrap', &
+               direction_name='H2D')
+       End If
+    Else If(gpu_mode_explicitly_off) Then
+       use_gpu_gogny_path = .False.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'host', 0_i8, 'disabled', .False., &
+            'gpu_mode_off', phase_name='producer_selection')
+    Else If(gpu_workload_cpu_owner_planned) Then
+       ! This producer belongs to the topology-selected coherent CPU frontier;
+       ! no CUDA producer was selected or attempted, so this is not fallback.
+       use_gpu_gogny_path = .False.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'host', 0_i8, 'planned_cpu', .False., &
+            'workload_planned_cpu_frontier', phase_name='producer_selection')
+    Else If(gpu_workload_runtime_cpu_owner) Then
+       ! A prior recoverable GPU-stage failure already moved the complete
+       ! nonlinear frontier to CPU.  Continue with the normal host producer
+       ! without reporting a fresh fallback on every field evaluation.
+       use_gpu_gogny_path = .False.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'host', 0_i8, 'runtime_cpu', .False., &
+            'runtime_stage_auto_cpu_fallback', phase_name='producer_selection')
+    Else If(gogny_promoted_production_envelope .And. gogny_gpu_env_opt_out) Then
+       use_gpu_gogny_path = .False.
+       Call report_gogny_cpu_fallback(rk, ak, iiter, gogny_field_attempt_generation, &
+            'gogny_gpu_explicitly_disabled', gogny_field_fallback_must_stop, &
+            gogny_host_rkak_valid)
+       If(gogny_field_fallback_must_stop) Return
+    Else If((constrained_gpu_default_ok .Or. constrained_gpu_restart_validation_ok) .And. &
+         gogny_constrained_env_opt_out) Then
+       use_gpu_gogny_path = .False.
+       Call report_gogny_cpu_fallback(rk, ak, iiter, gogny_field_attempt_generation, &
+            'constrained_gogny_gpu_explicitly_disabled', &
+            gogny_field_fallback_must_stop, gogny_host_rkak_valid)
+       If(gogny_field_fallback_must_stop) Return
+    Else If(constrained_gpu_restart_requested .And. wel_file_read_attempted .And. &
+         (.Not. constrained_gpu_restart_validation_ok)) Then
+       use_gpu_gogny_path = .False.
+       Call report_gogny_cpu_fallback(rk, ak, iiter, gogny_field_attempt_generation, &
+            'restart_fingerprint_or_envelope_unavailable', &
+            gogny_field_fallback_must_stop, gogny_host_rkak_valid)
+       If(gogny_field_fallback_must_stop) Return
+    Else If(gogny_gpu_shadow) Then
+       ! Shadow execution may inspect device results in auto mode, but the CPU
+       ! remains the scientific owner.  Required mode therefore stops here.
+       Call report_gogny_cpu_fallback(rk, ak, iiter, gogny_field_attempt_generation, &
+            'diagnostic_shadow_cpu_owner', gogny_field_fallback_must_stop, &
+            gogny_host_rkak_valid)
+       If(gogny_field_fallback_must_stop) Return
+       gogny_field_shadow_selected = use_gpu_gogny_path
+    Else If(.Not. gogny_promoted_production_envelope) Then
+       If(use_gpu_gogny_path .And. gogny_field_validation_requested) Then
+          If(gpu_runtime_policy_requires_gpu()) Then
+             Call gpu_runtime_policy_report_stage_fallback('finite_range_field', iiter, 'both', &
+                  gogny_field_attempt_generation, 'validation_only', 0_i8, .False., &
+                  'validation_only_device_path_not_promoted', gogny_field_fallback_must_stop)
+             If(gogny_field_fallback_must_stop) Return
+          Else
+             gogny_field_validation_selected = .True.
+             Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+                  gogny_field_attempt_generation, 'device_validation_candidate', 0_i8, &
+                  'selected', .False., 'explicit_validation_device_path', &
+                  phase_name='validation_selection')
+          End If
+       Else
+          use_gpu_gogny_path = .False.
+          Call report_gogny_cpu_fallback(rk, ak, iiter, gogny_field_attempt_generation, &
+               'outside_promoted_production_envelope', gogny_field_fallback_must_stop, &
+               gogny_host_rkak_valid)
+          If(gogny_field_fallback_must_stop) Return
+       End If
+    Else If(use_gpu_gogny_path) Then
+       gogny_field_production_selected = .True.
+       If(constrained_gpu_restart_validation_ok) Then
+          Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+               gogny_field_attempt_generation, &
+               'device_candidate', 0_i8, 'selected', .False., &
+               'constrained_restart_validation_owner', phase_name='producer_selection')
+       Else
+          Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+               gogny_field_attempt_generation, &
+               'device_candidate', 0_i8, 'selected', .False., 'promoted_production_envelope', &
+               phase_name='producer_selection')
+       End If
+    Else
+       ! A CPU substitution is legal only after the exact host rk/ak owner has
+       ! been reacquired.  Required mode still rejects this promoted boundary.
+       Call report_gogny_cpu_fallback(rk, ak, iiter, gogny_field_attempt_generation, &
+            'promoted_field_selected_path_unavailable', &
+            gogny_field_fallback_must_stop, gogny_host_rkak_valid)
+       If(gogny_field_fallback_must_stop) Return
+    End If
+    ! Keep the runtime policy as the final authority after every validation
+    ! and production selector.  No later selector may re-enable CUDA in
+    ! HFBTHO_GPU_MODE=off.
+    If(.Not. gpu_runtime_policy_allows_gpu()) use_gpu_gogny_path = .False.
+    gogny_field_device_audit_selected = gogny_field_production_selected .Or. &
+         gogny_field_validation_selected
     debug_gogny_sums = .False.
     gpu_stage_trace_enabled = gpu_stage_error_trace_is_enabled()
     env_value = ''
@@ -868,7 +1892,7 @@ Contains
        Call Flush(6)
     End If
     needs_host_zrho_work = (.Not. use_gpu_gogny_path) .Or. gogny_gpu_shadow .Or. read_wel_upstream_trace_active .Or. &
-         (.Not. C_Associated(Main_State%d_rk))
+         (.Not. C_Associated(Main_State%d_rk)) .Or. (.Not. C_Associated(Main_State%d_ak))
     If(needs_host_zrho_work) Then
        Allocate(Zrho_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
                 Zrho_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
@@ -880,10 +1904,37 @@ Contains
     ! Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
     ! [AUDIT] GPU Offload switch
 #if defined(USE_GPU)
+    If(hfb1023_owner_requested .And. (.Not. use_gpu_gogny_path)) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER]', &
+            'iter=', iiter, 'mode=owner status=rejected reason=gpu_field_path_unavailable'
+       Call Flush(6)
+       Error Stop 'HFB1023 phase2 term-order owner failed closed'
+    End If
+    If(hfb1024_owner_requested .And. (.Not. use_gpu_gogny_path)) Then
+       Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER]', &
+            'iter=', iiter, 'mode=owner status=rejected reason=gpu_field_path_unavailable'
+       Call Flush(6)
+       Error Stop 'HFB1024 phase2 kind2 zero-direct owner failed closed'
+    End If
     If(use_gpu_gogny_path) Then
-    ! [EMERGENCY FIX] If d_gamma lost, re-allocate
-       If (.not. C_Associated(d_gamma_g_dir)) Then
-           Call allocate_fr()
+    ! If any member of the finite-range field tuple is missing, replace the
+    ! complete tuple.  A single associated pointer is not an ownership proof.
+       If ((.Not. C_Associated(d_gamma_g_dir)) .Or. (.Not. C_Associated(d_gamma_g_exc)) .Or. &
+            (.Not. C_Associated(d_delta_g_dir)) .Or. (.Not. C_Associated(d_coulf_g_dir)) .Or. &
+            (.Not. C_Associated(d_coulf_g_exc)) .Or. (.Not. C_Associated(d_coulf_d_dir))) Then
+           Call allocate_fr(field_allocation_success)
+           If(.Not. field_allocation_success) Then
+              Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                   gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                   'finite_range_field_tuple_allocation_failed')
+              If(gogny_field_shadow_selected) Then
+                 gogny_shadow_failure_pending = .True.
+                 gogny_shadow_failure_reason = 'finite_range_field_tuple_allocation_failed'
+                 Goto 8998
+              Else
+                 Return
+              End If
+           End If
            If(read_wel_case .And. (read_wel_shadow_enabled .Or. read_wel_device_field_enabled) .And. &
                 read_wel_shadow_matrix_ready) Then
               matrix_elements_calculated = .True.
@@ -892,7 +1943,71 @@ Contains
            End If
        End If
 
-       If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
+       If ((.Not. C_Associated(Main_State%d_rk)) .Or. (.Not. C_Associated(Main_State%d_ak))) Then
+          ! A selected field owner may arrive after an upstream device-only
+          ! brout publication, so the mere presence of host rk/ak arrays is not
+          ! proof that a complete CPU fallback state still exists.
+          Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+               gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+               'resident_rkak_tuple_unavailable')
+          If(hfb1033_owner_active .Or. gogny_field_shadow_selected) Then
+             gogny_shadow_failure_pending = .True.
+             gogny_shadow_failure_reason = 'resident_rkak_tuple_unavailable'
+             Goto 8998
+          End If
+          If(gogny_field_device_audit_selected) Return
+       End If
+
+       If(hfb1033_owner_active .And. &
+            ((.Not. C_Associated(Main_State%d_rk)) .Or. &
+             (.Not. C_Associated(Main_State%d_ak)) .Or. &
+             (.Not. C_Associated(Main_State%d_brin)) .Or. &
+             (.Not. C_Associated(Main_State%d_brout)) .Or. &
+             (.Not. C_Associated(d_gamma_g_dir)) .Or. &
+             (.Not. C_Associated(d_gamma_g_exc)) .Or. &
+             (.Not. C_Associated(d_delta_g_dir)) .Or. &
+             (.Not. C_Associated(d_coulf_g_dir)) .Or. &
+             (.Not. C_Associated(d_coulf_g_exc)) .Or. &
+             (.Not. C_Associated(d_coulf_d_dir)))) Then
+          Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+               gogny_field_attempt_generation, 'no_valid_owner', 0_i8, 'rejected', &
+               .False., 'hfb1033_complete_field_frontier_pointer_rejected', &
+               phase_name='owner_rejection')
+          gogny_shadow_failure_pending = .True.
+          gogny_shadow_failure_reason = 'hfb1033_complete_field_frontier_pointer_rejected'
+          Goto 8998
+       End If
+
+       If(hfb1023_owner_requested .And. &
+            ((.Not. C_Associated(Main_State%d_rk)) .Or. &
+             (.Not. C_Associated(Main_State%d_ak)) .Or. &
+             (.Not. C_Associated(d_gamma_g_dir)) .Or. &
+             (.Not. C_Associated(d_gamma_g_exc)) .Or. &
+             (.Not. C_Associated(d_delta_g_dir)))) Then
+          Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER]', &
+               'iter=', iiter, 'mode=owner status=rejected reason=gpu_field_device_pointers_unavailable'
+          Call Flush(6)
+          If(gogny_field_shadow_selected) Call report_gogny_shadow_failure( &
+               rk, ak, iiter, gogny_field_attempt_generation, &
+               'finite_range_explicit_owner_pointer_rejected', &
+               gogny_shadow_cpu_continue, force_failure=.True.)
+          Error Stop 'HFB1023 phase2 term-order owner failed closed'
+       End If
+       If(hfb1024_owner_requested .And. &
+            ((.Not. C_Associated(Main_State%d_rk)) .Or. (.Not. C_Associated(d_gamma_g_dir)))) Then
+          Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER]', &
+               'iter=', iiter, 'mode=owner status=rejected reason=gpu_field_device_pointers_unavailable'
+          Call Flush(6)
+          If(gogny_field_shadow_selected) Call report_gogny_shadow_failure( &
+               rk, ak, iiter, gogny_field_attempt_generation, &
+               'finite_range_explicit_owner_pointer_rejected', &
+               gogny_shadow_cpu_continue, force_failure=.True.)
+          Error Stop 'HFB1024 phase2 kind2 zero-direct owner failed closed'
+       End If
+       If (C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+            C_Associated(d_gamma_g_dir) .And. C_Associated(d_gamma_g_exc) .And. &
+            C_Associated(d_delta_g_dir) .And. C_Associated(d_coulf_g_dir) .And. &
+            C_Associated(d_coulf_g_exc) .And. C_Associated(d_coulf_d_dir)) Then
        If(gpu_stage_trace_enabled) Then
           Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
           Call gpu_stage_error_report(iiter, 'gamdel_gogny.pre_launch', Int(gpu_stage_ierr, ipr))
@@ -900,27 +2015,6 @@ Contains
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
        
-       ! Lazy Alloc d_work_zrho
-       If(.not. C_Associated(Main_State%d_work_zrho)) Then
-          ! Size: n_g_all * (nrx+1)^2 * 4 (mix terms) * (nox+2) * 6 (components)
-          ! 6 components: Zrho_n_dir, p_dir, n_exc, p_exc, Zkap_n, p
-          ! Dimensions: (n_g_all, nrx+1, nrx+1, 2, 2, nox+2)
-          ! Total Elements = n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6
-          Call gpu_allocate_matrices(Int(1, C_Int), Int(n_g_all * (nrx+1)**2 * 4 * (nox+2) * 6, C_Int), Main_State%d_work_zrho)
-          If(gogny_residency_trace_is_enabled()) Then
-             Block
-               Integer(i8) :: gpu_mem_bytes
-               Real(pr) :: gpu_mem_mib
-               gpu_mem_bytes = Int(n_g_all, i8) * Int((nrx+1)**2, i8) * 4_i8 * Int(nox+2, i8) * 6_i8 * 8_i8
-               gpu_mem_mib = Real(gpu_mem_bytes, Kind=pr) / (1024.0_pr * 1024.0_pr)
-               Write(*,'(a,1x,a,a,3(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
-                    'owner=', 'finite_range_zrho_work', 'n_g_all=', Int(n_g_all, i8), 'nrx=', Int(nrx, i8), &
-                    'nox=', Int(nox, i8), 'bytes=', gpu_mem_bytes, 'mib=', gpu_mem_mib
-               Call Flush(6)
-             End Block
-          End If
-       End If
-
        ! [FIX] Robust Check for Stale Constants
        ! Ensure update runs at least once here (to fix initialization timing issues)
        ! And re-runs if Basis Size (nzx) changes.
@@ -930,12 +2024,27 @@ Contains
           End If
           If(read_wel_case .And. (read_wel_shadow_enabled .Or. read_wel_device_field_enabled)) Then
              matrix_elements_calculated = .True.
-             Call gpu_copy_gogny_constants()
              Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL finite-range constants copied from existing host matrix state'
              Call Flush(6)
           Else
              Call gogny_matrix_elements()
-             Call gpu_copy_gogny_constants()
+          End If
+       End If
+       ! This checked helper is intentionally called on every producer entry.
+       ! It is a cheap fingerprint match when the cache is current and is the
+       ! sole transactional replacement path when any revision or basis
+       ! dimension changed.
+       Call gpu_copy_gogny_constants(constants_copy_success)
+       If(.Not. constants_copy_success) Then
+          Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+               gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+               'finite_range_constants_transaction_failed')
+          If(gogny_field_shadow_selected) Then
+             gogny_shadow_failure_pending = .True.
+             gogny_shadow_failure_reason = 'finite_range_constants_transaction_failed'
+             Goto 8998
+          Else
+             Return
           End If
        End If
 
@@ -947,17 +2056,85 @@ Contains
        End If
        Block
          Integer(C_Int) :: gogny_force_cache_status
-         gogny_force_cache_status = gpu_prepare_gogny_force_constants(Int(n_g, C_Int), Int(n_g_all, C_Int), &
-              V_g_coul, W_g, B_g, H_g, M_g)
+         If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.h2d'//C_NULL_CHAR) /= 0_C_Int) Then
+            gogny_force_cache_status = 0_C_Int
+         Else
+            gogny_force_cache_status = gpu_prepare_gogny_force_constants(Int(n_g, C_Int), Int(n_g_all, C_Int), &
+                 V_g_coul, W_g, B_g, H_g, M_g)
+         End If
          If(gogny_force_cache_status == 0_C_Int) Then
-            Write(*,'(a)') '[GPU_ERROR] gamdel_gogny could not preseed Gogny force constants'
+            Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                 gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                 'finite_range_force_cache_prepare_failed')
+            Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                 'iter=', iiter, 'stage=force_cache status=rejected'
             Call Flush(6)
+            If(gogny_field_shadow_selected) Then
+               gogny_shadow_failure_pending = .True.
+               gogny_shadow_failure_reason = 'finite_range_force_cache_prepare_failed'
+               Goto 8998
+            Else
+               Return
+            End If
          End If
        End Block
         
        ! 1. Ensure current density matrices are already resident on the device.
        If (.Not. gpu_state_rkak_is_ready()) Then
-          Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, 'gamdel_fallback')
+          If(constrained_gpu_restart_validation_ok) Then
+             restart_rehydrate_bytes = Int(Size(rk) + Size(ak), i8) * 8_i8
+             Call gpu_runtime_audit_stage_event('restart_rehydrate', iiter, 'both', &
+                  gogny_field_attempt_generation, 'host_rkak', restart_rehydrate_bytes, &
+                  'selected', .False., 'checked_restart_frontier_rkak', &
+                  phase_name='rkak_h2d', direction_name='H2D')
+          End If
+          rkak_transaction_success = .False.
+          If(constrained_gpu_restart_validation_ok) Then
+             Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, &
+                  'wel.constrained_restart_rehydrate', success=rkak_transaction_success, &
+                  producing_iteration=iiter, producing_stage=0_ipr)
+          Else If(hfb1033_owner_active) Then
+             Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, &
+                  'hfb1033.exact_field_rkak', success=rkak_transaction_success, &
+                  producing_iteration=iiter, producing_stage=hfb1033_rkak_host_stage)
+          Else
+             Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, &
+                  'gamdel_fallback', success=rkak_transaction_success, &
+                  producing_iteration=iiter, producing_stage=0_ipr)
+          End If
+          If(hfb1033_owner_active .And. rkak_transaction_success) Then
+             rkak_transaction_success = gpu_state_rkak_is_ready() .And. &
+                  (gpu_state_rkak_iteration() == iiter) .And. &
+                  (gpu_state_rkak_stage() == hfb1033_rkak_host_stage) .And. &
+                  (gpu_state_rkak_rows() == Int(Size(rk, 1), C_Int)) .And. &
+                  (gpu_state_rkak_cols() == Int(Size(rk, 2), C_Int))
+          End If
+          If(.Not. rkak_transaction_success) Then
+             If(constrained_gpu_restart_validation_ok) Then
+                Call gpu_runtime_audit_stage_event('restart_rehydrate', iiter, 'both', &
+                     gogny_field_attempt_generation, 'no_valid_owner', 0_i8, 'aborted', .False., &
+                     'rkak_publication_failed', phase_name='rkak_h2d', direction_name='H2D')
+             End If
+             Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                  gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                  'finite_range_rkak_publication_failed')
+             Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                  'iter=', iiter, 'stage=rkak_h2d status=rejected'
+             Call Flush(6)
+             If(gogny_field_shadow_selected) Then
+                gogny_shadow_failure_pending = .True.
+                gogny_shadow_failure_reason = 'finite_range_rkak_publication_failed'
+                Goto 8998
+             Else
+                Return
+             End If
+          End If
+          If(constrained_gpu_restart_validation_ok) Then
+             Call gpu_runtime_audit_stage_event('restart_rehydrate', iiter, 'both', &
+                  gogny_field_attempt_generation, 'device', restart_rehydrate_bytes, &
+                  'committed', .False., 'checked_rkak_publication', &
+                  phase_name='rkak_h2d', direction_name='H2D')
+          End If
        End If
        If(hfb378_trace_active) Then
           Call hfb378_gogny_input_global_report_host(iiter, 'device_pre_gogny', 'host_main_state', &
@@ -965,21 +2142,106 @@ Contains
           Call hfb378_gogny_input_global_report_device(iiter, 'device_pre_gogny')
        End If
 
+       ! Constants reseeding is allowed to invalidate and release this workspace,
+       ! so ensure its checked owner only after that boundary.  The helper reports
+       ! stage=work_allocation status=rejected and preserves a prior matching owner
+       ! if replacement cannot commit.
+       Call gpu_ensure_gogny_zrho_workspace(zrho_workspace_success, zrho_required_elements)
+       If(.Not. zrho_workspace_success) Then
+          Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+               gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+               'finite_range_zrho_workspace_failed')
+          If(gogny_field_shadow_selected) Then
+             gogny_shadow_failure_pending = .True.
+             gogny_shadow_failure_reason = 'finite_range_zrho_workspace_failed'
+             Goto 8998
+          Else
+             Return
+          End If
+       End If
+
+       ! Capture the exact source publication only after every cache and
+       ! workspace mutation boundary has completed.  Begin revokes any prior
+       ! field token before the first output memset/kernel can run.
+       gogny_field_rkak_generation = gpu_state_rkak_generation()
+       gogny_field_rkak_lineage = gpu_state_rkak_lineage()
+       gogny_field_producing_stage = gpu_state_rkak_stage()
+       Call gpu_state_begin_gogny_field_publication(iiter, gogny_field_producing_stage, &
+            gogny_field_rkak_generation, gogny_field_rkak_lineage, &
+            Main_State%d_rk, Main_State%d_ak, &
+            Int(Size(gamma_g_dir,1), C_Int), Int(Size(gamma_g_dir,2), C_Int), &
+            zrho_required_elements, Main_State%d_work_zrho_capacity, &
+            gogny_gpu_constants_host_revision, nzx, nrx, nlx, nbx, ntx, nttx, n_g_all, icou, &
+            d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+            d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, Main_State%d_work_zrho, &
+            gogny_field_generation, gogny_field_lineage, gogny_field_begin_success)
+       If(.Not. gogny_field_begin_success) Then
+          Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+               gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+               'field_transaction_begin_rejected')
+          If(gogny_field_shadow_selected) Then
+             gogny_shadow_failure_pending = .True.
+             gogny_shadow_failure_reason = 'field_transaction_begin_rejected'
+             Goto 8998
+          Else
+             Return
+          End If
+       End If
+       gogny_field_transaction_active = .True.
+       Write(gogny_field_audit_mapping_reason,'(a,i0,a,i0)') &
+            'state_generation=', gogny_field_generation, ',state_lineage=', gogny_field_lineage
+       If(gogny_field_device_audit_selected) Then
+          If(hfb1033_owner_active) Then
+             Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+                  gogny_field_attempt_generation, 'device_exact_candidate', &
+                  0_i8, 'mapped', .False., &
+                  'hfb1033_'//Trim(gogny_field_audit_mapping_reason), &
+                  phase_name='producer_transaction')
+          Else
+             Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+                  gogny_field_attempt_generation, &
+                  Merge('device_candidate           ', 'device_validation_candidate', &
+                       gogny_field_production_selected), &
+                  0_i8, 'mapped', .False., Trim(gogny_field_audit_mapping_reason), &
+                  phase_name='producer_transaction')
+          End If
+       End If
+
        ! 2. Zero Output Arrays on GPU
        If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
        Block
-         Integer(C_Int) :: n_rows, n_cols, zrho_sz, safe_nox
+         Integer(C_Int) :: n_rows, n_cols, zrho_sz, gogny_zero_status
          n_rows = Int(Size(gamma_g_dir,1), C_Int)
          n_cols = Int(Size(gamma_g_dir,2), C_Int)
-         safe_nox = Int(Max(nox, 10), C_Int) ! Ensure bound covers access
-         zrho_sz = Int(n_g_all * (nrx+1)**2 * 4 * (safe_nox+2), C_Int)
+         zrho_sz = Int(zrho_required_elements, C_Int)
          ! Basis quantum numbers are now treated as persistent Gogny constants.
          ! gpu_copy_gogny_constants() refreshes them on first use and whenever the
          ! active basis changes, so they do not need to be re-uploaded here.
 
     
-         Call gpu_zero_gogny_fields(n_rows * n_cols, zrho_sz, Main_State%d_work_zrho, &
-              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir)
+         If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.launch'//C_NULL_CHAR) /= 0_C_Int) Then
+            gogny_zero_status = 0_C_Int
+         Else
+            gogny_zero_status = gpu_zero_gogny_fields_checked(n_rows * n_cols, zrho_sz, Main_State%d_work_zrho, &
+                 d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir)
+         End If
+         If(gogny_zero_status /= 1_C_Int) Then
+            Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                 gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                 'finite_range_zero_failed')
+            Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                 'iter=', iiter, 'stage=zero_fields status=rejected'
+            Call Flush(6)
+            Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+            gogny_field_transaction_active = .False.
+            If(gogny_field_shadow_selected) Then
+               gogny_shadow_failure_pending = .True.
+               gogny_shadow_failure_reason = 'finite_range_zero_failed'
+               Goto 8998
+            Else
+               Return
+            End If
+         End If
          If(gpu_stage_trace_enabled) Then
             Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
             Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_zero', Int(gpu_stage_ierr, ipr))
@@ -1010,15 +2272,20 @@ Contains
             ! [FIX] Use explicit variable for C_Long_Long value passing
             Block
               Integer(C_Long_Long) :: vr_idx_val
-              Integer(C_Int) :: deterministic_gogny_override
+              Integer(C_Int) :: deterministic_gogny_override, hfb1023_owner_status, &
+                   hfb1024_owner_status, gogny_launch_status
               vr_idx_val = Int(NumVr + 1, C_Long_Long) * Int(n_g_all, C_Long_Long)
               deterministic_gogny_override = Merge(1_C_Int, 0_C_Int, &
                    gogny_small_nocoul_compact_field_runtime_is_active())
+              hfb1023_owner_status = Merge(-1_C_Int, 0_C_Int, hfb1023_owner_requested)
+              hfb1024_owner_status = Merge(-1_C_Int, 0_C_Int, hfb1024_owner_requested)
+              gogny_launch_status = 0_C_Int
               
               Call hfb328_report_phase2_traversal_census(Int(iiter, ipr), &
                    Int(n_rlx_cutoff, ipr), Int(n_g_all, ipr))
               If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
-              Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
+              If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.launch'//C_NULL_CHAR) == 0_C_Int) Then
+                 Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
                                            Int(nzx, C_Int), Int(nrx, C_Int), c_map_zmax, c_map_rmax, c_map_lmax, Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
                                            Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
                                            Int(Size(Main_State%rk, 1), C_Int), &
@@ -1034,7 +2301,63 @@ Contains
                                            Main_State%d_ns, Main_State%d_allibro, &
                                            vr_idx_val, &
                                            icou, e2charg, V_g_coul, &
-                                           W_g, B_g, H_g, M_g, deterministic_gogny_override)
+                                           W_g, B_g, H_g, M_g, &
+                                           Merge(1_C_Int, 0_C_Int, hfb1033_owner_active), &
+                                           deterministic_gogny_override, &
+                                           hfb1023_owner_status, hfb1024_owner_status, gogny_launch_status)
+              End If
+              If(hfb1023_owner_status < 0_C_Int) Then
+                 Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                      gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                      'finite_range_phase2_termorder_owner_rejected')
+                 Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                 gogny_field_transaction_active = .False.
+                 If(gogny_field_shadow_selected) Then
+                    gogny_shadow_failure_reason = 'finite_range_phase2_termorder_owner_rejected'
+                    Call report_gogny_shadow_failure(rk, ak, iiter, &
+                         gogny_field_attempt_generation, Trim(gogny_shadow_failure_reason), &
+                         gogny_shadow_cpu_continue, force_failure=.True.)
+                 End If
+                 Error Stop 'HFB1023 phase2 term-order owner failed closed'
+              End If
+              If(hfb1024_owner_status < 0_C_Int) Then
+                 Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                      gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                      'finite_range_phase2_zero_direct_owner_rejected')
+                 Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                 gogny_field_transaction_active = .False.
+                 If(gogny_field_shadow_selected) Then
+                    gogny_shadow_failure_reason = 'finite_range_phase2_zero_direct_owner_rejected'
+                    Call report_gogny_shadow_failure(rk, ak, iiter, &
+                         gogny_field_attempt_generation, Trim(gogny_shadow_failure_reason), &
+                         gogny_shadow_cpu_continue, force_failure=.True.)
+                 End If
+                 Error Stop 'HFB1024 phase2 kind2 zero-direct owner failed closed'
+              End If
+              If(hfb1033_owner_active) Then
+                 hfb1033_rejection_reason = 'hfb1033_phase1_phase2_owner_rejected'
+              Else
+                 hfb1033_rejection_reason = 'finite_range_kernel_launch_failed'
+              End If
+              If(gogny_launch_status /= 1_C_Int) Then
+                 Call report_gogny_field_failure_if_selected( &
+                      gogny_field_device_audit_selected, &
+                      gogny_field_production_selected, iiter, &
+                      gogny_field_attempt_generation, &
+                      Trim(hfb1033_rejection_reason))
+                 Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                      'iter=', iiter, 'stage=finite_range_launch status=rejected'
+                 Call Flush(6)
+                 Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                 gogny_field_transaction_active = .False.
+                 If(gogny_field_shadow_selected) Then
+                    gogny_shadow_failure_pending = .True.
+                    gogny_shadow_failure_reason = Trim(hfb1033_rejection_reason)
+                    Goto 8998
+                 Else
+                    Return
+                 End If
+              End If
               If(hfb314_timing_profile_is_enabled()) Then
                  Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
                  If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_kernel_enqueue_wall', iiter, &
@@ -1047,6 +2370,20 @@ Contains
               If(debug_gogny_sums) Then
                  ! Debug-only (HFBTHO_DEBUG_GOGNY_SUMS): pull the device Gogny fields to host and
                  ! print sums matching the CPU labels, to localize the CPU-path finite-range bug.
+                 If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+                    Call report_gogny_field_transfer_failure_if_selected(gogny_field_device_audit_selected, &
+                         gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                         'finite_range_debug_d2h_failed', 'diagnostic_copy', 'D2H')
+                    Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                    gogny_field_transaction_active = .False.
+                    If(gogny_field_shadow_selected) Then
+                       gogny_shadow_failure_pending = .True.
+                       gogny_shadow_failure_reason = 'finite_range_debug_d2h_failed'
+                       Goto 8998
+                    Else
+                       Return
+                    End If
+                 End If
                  Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir,1),C_Int),Int(Size(gamma_g_dir,2),C_Int),d_gamma_g_dir,gamma_g_dir)
                  Call gpu_get_matrix_d2h(Int(Size(gamma_g_exc,1),C_Int),Int(Size(gamma_g_exc,2),C_Int),d_gamma_g_exc,gamma_g_exc)
                  Call gpu_get_matrix_d2h(Int(Size(delta_g_dir,1),C_Int),Int(Size(delta_g_dir,2),C_Int),d_delta_g_dir,delta_g_dir)
@@ -1075,22 +2412,96 @@ Contains
           ! their device-local pack authoritative here.
           If(gogny_gpu_shadow .Or. read_wel_device_field_enabled .Or. numberCons > 0) Then
              If(.Not. C_Associated(Main_State%d_brout)) Then
-                Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
+                If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Then
+                   allocation_status = 0_C_Int
+                Else
+                   allocation_status = gpu_allocate_matrices_checked( &
+                        Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
+                End If
+                If(allocation_status /= 1_C_Int .Or. (.Not. C_Associated(Main_State%d_brout))) Then
+                   Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                        gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                        'finite_range_brout_allocation_failed')
+                   Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                        'iter=', iiter, 'stage=brout_allocation status=rejected'
+                   Call Flush(6)
+                   Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                   gogny_field_transaction_active = .False.
+                   If(gogny_field_shadow_selected) Then
+                      gogny_shadow_failure_pending = .True.
+                      gogny_shadow_failure_reason = 'finite_range_brout_allocation_failed'
+                      Goto 8998
+                   Else
+                      Return
+                   End If
+                End If
              End If
              If(gogny_gpu_shadow .Or. ((.Not. read_wel_full_device_loop_active) .And. &
                   (.Not. block_residual_broyden_field_requested) .And. &
                   (.Not. gogny_large_gpu_field_runtime_is_active()))) Then
-                Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+                If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.h2d'//C_NULL_CHAR) /= 0_C_Int) Then
+                   gogny_pack_status = 0_C_Int
+                Else
+                   gogny_pack_status = gpu_copy_matrix_h2d_checked( &
+                        Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+                End If
+                If(gogny_pack_status /= 1_C_Int) Then
+                   Call report_gogny_field_transfer_failure_if_selected(gogny_field_device_audit_selected, &
+                        gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                        'finite_range_brout_h2d_failed', 'brout_seed', 'H2D')
+                   Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                        'iter=', iiter, 'stage=brout_h2d status=rejected'
+                   Call Flush(6)
+                   Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                   gogny_field_transaction_active = .False.
+                   If(gogny_field_shadow_selected) Then
+                      gogny_shadow_failure_pending = .True.
+                      gogny_shadow_failure_reason = 'finite_range_brout_h2d_failed'
+                      Goto 8998
+                   Else
+                      Return
+                   End If
+                End If
              End If
           End If
 
           If(read_wel_upstream_trace_active) Then
+             If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+                Call report_gogny_field_transfer_failure_if_selected(gogny_field_device_audit_selected, &
+                     gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                     'finite_range_read_wel_diagnostic_d2h_failed', &
+                     'diagnostic_copy', 'D2H')
+                Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                gogny_field_transaction_active = .False.
+                If(gogny_field_shadow_selected) Then
+                   gogny_shadow_failure_pending = .True.
+                   gogny_shadow_failure_reason = 'finite_range_read_wel_diagnostic_d2h_failed'
+                   Goto 8998
+                Else
+                   Return
+                End If
+             End If
              Allocate(brout_host_base(Size(brout)))
              Allocate(brout_gpu_base(Size(brout)))
              brout_host_base(:) = brout(:)
              Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout_gpu_base)
           End If
           If(block_gamdel_producer_trace_active) Then
+             If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+                Call report_gogny_field_transfer_failure_if_selected(gogny_field_device_audit_selected, &
+                     gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                     'finite_range_block_diagnostic_d2h_failed', &
+                     'diagnostic_copy', 'D2H')
+                Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                gogny_field_transaction_active = .False.
+                If(gogny_field_shadow_selected) Then
+                   gogny_shadow_failure_pending = .True.
+                   gogny_shadow_failure_reason = 'finite_range_block_diagnostic_d2h_failed'
+                   Goto 8998
+                Else
+                   Return
+                End If
+             End If
              Allocate(block_gamdel_brout_base(Size(brout)))
              Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, block_gamdel_brout_base)
           End If
@@ -1105,13 +2516,48 @@ Contains
           
           ! [PHASE 3B] Execute GPU Packing
           If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
-          Call gpu_pack_brout(Int(ntx,C_Int), Int(nbx,C_Int), Int(ndx,C_Int), Int(nhhdim,C_Int), &
-             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
-             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
-             Main_State%d_brout, Int(Size(brout),C_Int), &
-             Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
-             d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
-             c_map_zmax, c_map_rmax, c_map_lmax, Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
+          If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.launch'//C_NULL_CHAR) /= 0_C_Int) Then
+             gogny_pack_status = 0_C_Int
+          Else
+             gogny_pack_status = gpu_pack_brout_checked(Int(ntx,C_Int), Int(nbx,C_Int), Int(ndx,C_Int), &
+                Int(nhhdim,C_Int), &
+                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+                d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+                Main_State%d_brout, Int(Size(brout),C_Int), &
+                Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
+                d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
+                c_map_zmax, c_map_rmax, c_map_lmax, Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int), &
+                Merge(1_C_Int, 0_C_Int, hfb1033_owner_active), Int(iiter,C_Int))
+          End If
+          If(gogny_pack_status /= 1_C_Int) Then
+             If(hfb1033_owner_active) Then
+                hfb1033_rejection_reason = 'hfb1033_exact_brout_pack_rejected'
+                Call report_gogny_field_failure_if_selected( &
+                     gogny_field_device_audit_selected, &
+                     gogny_field_production_selected, iiter, &
+                     gogny_field_attempt_generation, &
+                     Trim(hfb1033_rejection_reason))
+             Else
+                hfb1033_rejection_reason = 'finite_range_brout_pack_failed'
+                Call report_gogny_field_failure_if_selected( &
+                     gogny_field_device_audit_selected, &
+                     gogny_field_production_selected, iiter, &
+                     gogny_field_attempt_generation, &
+                     'finite_range_brout_pack_failed')
+             End If
+             Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                  'iter=', iiter, 'stage=brout_pack status=rejected'
+             Call Flush(6)
+             Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+             gogny_field_transaction_active = .False.
+             If(gogny_field_shadow_selected) Then
+                gogny_shadow_failure_pending = .True.
+                gogny_shadow_failure_reason = Trim(hfb1033_rejection_reason)
+                Goto 8998
+             Else
+                Return
+             End If
+          End If
           If(hfb314_timing_profile_is_enabled()) Then
              Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
              If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_pack_enqueue_wall', iiter, &
@@ -1134,6 +2580,21 @@ Contains
           End If
              
           If(gogny_gpu_shadow .Or. read_wel_upstream_trace_active) Then
+             If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
+                Call report_gogny_field_transfer_failure_if_selected(gogny_field_device_audit_selected, &
+                     gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                     'finite_range_shadow_diagnostic_d2h_failed', &
+                     'diagnostic_copy', 'D2H')
+                Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                gogny_field_transaction_active = .False.
+                If(gogny_field_shadow_selected) Then
+                   gogny_shadow_failure_pending = .True.
+                   gogny_shadow_failure_reason = 'finite_range_shadow_diagnostic_d2h_failed'
+                   Goto 8998
+                Else
+                   Return
+                End If
+             End If
              Allocate(gamma_gpu_dir(Size(gamma_g_dir,1), Size(gamma_g_dir,2)))
              Allocate(gamma_gpu_exc(Size(gamma_g_exc,1), Size(gamma_g_exc,2)))
              Allocate(delta_gpu_dir(Size(delta_g_dir,1), Size(delta_g_dir,2)))
@@ -1168,25 +2629,207 @@ Contains
              Deallocate(block_gamdel_brout_base, block_gamdel_brout_after)
           End If
 
-          ! The packed Gogny contribution stays device-resident on the normal GPU
-          ! mixing path. Host brout is only refreshed later if a no-mixing
-          ! fallback explicitly needs the CPU vector.
-          gogny_fields_device_authoritative = .Not. gogny_gpu_shadow
+          ! Commit device ownership only after every producer kernel, including
+          ! the brout pack, has completed successfully.  Until this point the
+          ! invalidation at subroutine entry remains authoritative.
+          If(gpu_transaction_fault_launch_async_if_requested( &
+               C_CHAR_'gogny.field_async_sync'//C_NULL_CHAR) /= 1_C_Int) Then
+             gogny_sync_status = 0_C_Int
+          Else
+             gogny_sync_status = gpu_default_stream_synchronize_checked()
+          End If
+          If(gogny_sync_status /= 1_C_Int) Then
+             Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                  gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                  'finite_range_field_async_completion_failed')
+             Write(*,'(a,1x,a,i0,1x,a)') '[GPU_ERROR] [GOGNY_FIELD_TRANSACTION]', &
+                  'iter=', iiter, 'stage=commit_sync status=rejected'
+             Call Flush(6)
+             Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+             gogny_field_transaction_active = .False.
+             If(gogny_field_shadow_selected) Then
+                gogny_shadow_failure_pending = .True.
+                gogny_shadow_failure_reason = 'finite_range_field_async_completion_failed'
+                Goto 8998
+             Else
+                Return
+             End If
+          End If
+          If(gogny_gpu_shadow) Then
+             ! Validation shadows may inspect device results but never become
+             ! an authoritative scientific owner.
+             Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+             gogny_field_transaction_active = .False.
+             gogny_fields_device_authoritative = .False.
+             If(hfb1033_owner_active) hfb1033_cuda_transaction_started = .False.
+          Else
+             Call gpu_state_commit_gogny_field_publication( &
+                  gogny_field_generation, gogny_field_lineage, &
+                  iiter, gogny_field_producing_stage, &
+                  gogny_field_rkak_generation, gogny_field_rkak_lineage, &
+                  Main_State%d_rk, Main_State%d_ak, &
+                  Int(Size(gamma_g_dir,1), C_Int), Int(Size(gamma_g_dir,2), C_Int), &
+                  zrho_required_elements, Main_State%d_work_zrho_capacity, &
+                  gogny_gpu_constants_host_revision, nzx, nrx, nlx, nbx, ntx, nttx, n_g_all, icou, &
+                  d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+                  d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, Main_State%d_work_zrho, &
+                  gogny_field_commit_success)
+             If(.Not. gogny_field_commit_success) Then
+                Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+                gogny_field_transaction_active = .False.
+                Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                     gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                     'field_transaction_commit_rejected')
+                If(gogny_field_shadow_selected) Then
+                   gogny_shadow_failure_pending = .True.
+                   gogny_shadow_failure_reason = 'field_transaction_commit_rejected'
+                   Goto 8998
+                Else
+                   Return
+                End If
+             End If
+             gogny_field_transaction_active = .False.
+             gogny_fields_device_authoritative = gpu_state_gogny_field_publication_is_current()
+             If(.Not. gogny_fields_device_authoritative) Then
+                Call gpu_state_mark_gogny_fields_dirty()
+                Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+                     gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+                     'field_publication_post_commit_validation_failed')
+                If(gogny_field_shadow_selected) Then
+                   gogny_shadow_failure_pending = .True.
+                   gogny_shadow_failure_reason = 'field_publication_post_commit_validation_failed'
+                   Goto 8998
+                Else
+                   Return
+                End If
+             End If
+             If(hfb1033_owner_active) hfb1033_cuda_transaction_started = .False.
+             If(hfb1033_owner_active) Then
+                Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+                     gogny_field_attempt_generation, 'device_exact', 0_i8, 'committed', .False., &
+                     'hfb1033_phase1_phase2_pack_transaction_committed', &
+                     phase_name='producer_commit')
+             Else If(gogny_field_production_selected) Then
+                Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+                     gogny_field_attempt_generation, 'device', 0_i8, 'committed', .False., &
+                     'field_transaction_committed', phase_name='producer_commit')
+             Else If(gogny_field_validation_selected) Then
+                Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+                     gogny_field_attempt_generation, 'device_validation', 0_i8, 'committed', .False., &
+                     'validation_field_transaction_committed', phase_name='validation_commit')
+             End If
+          End If
        ! ------------------------------------------
 #if(USE_GPU==1)
         If((.Not. gogny_gpu_shadow) .And. (.Not. read_wel_upstream_trace_active)) goto 9999
 #endif
     End If
     End If
+8998 Continue
+    If(hfb1033_cuda_transaction_started) Then
+       ! The exact pack mutates the resident brout buffer in place.  Once this
+       ! owner is selected there is no certified way to prove that every outer
+       ! resident-brout generation is still restorable for an AUTO retry.
+       ! Revoke CUDA's pending publication and fail closed; only a fully
+       ! successful Fortran shadow may continue into the ordinary CPU producer.
+       If(gogny_field_transaction_active) Then
+          Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+          gogny_field_transaction_active = .False.
+       End If
+       gogny_fields_device_authoritative = .False.
+       hfb1033_reset_status = gpu_hfb1033_exact_field_transaction_reset_checked()
+       If(hfb1033_reset_status /= 1_C_Int) Then
+          Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+               gogny_field_attempt_generation, 'no_valid_owner', 0_i8, 'error', &
+               .False., 'hfb1033_pending_transaction_reset_failed', &
+               phase_name='owner_rejection')
+          Error Stop 'HFB1033 pending CUDA transaction reset failed closed'
+       End If
+       hfb1033_cuda_transaction_started = .False.
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'no_valid_owner', 0_i8, 'rejected', &
+            .False., Trim(gogny_shadow_failure_reason)//'_device_transaction_revoked', &
+            phase_name='owner_rejection')
+       Error Stop 'HFB1033 exact field transaction failed closed after device start'
+    End If
+    If(gogny_shadow_failure_pending) Then
+       If(gogny_field_transaction_active) Then
+          Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+          gogny_field_transaction_active = .False.
+       End If
+       gogny_fields_device_authoritative = .False.
+       If(hfb1033_owner_active) Then
+          Call report_gogny_shadow_failure(rk, ak, iiter, gogny_field_attempt_generation, &
+               Trim(gogny_shadow_failure_reason), gogny_shadow_cpu_continue, &
+               terminal_phase_name='owner_rejection')
+       Else
+          Call report_gogny_shadow_failure(rk, ak, iiter, gogny_field_attempt_generation, &
+               Trim(gogny_shadow_failure_reason), gogny_shadow_cpu_continue)
+       End If
+       If(.Not. gogny_shadow_cpu_continue) Return
+
+       ! Device diagnostics never mutate the host brout base.  Revoke every
+       ! partial diagnostic field and run the ordinary CPU producer from the
+       ! exact host rk/ak owner reacquired by report_gogny_shadow_failure().
+       gamma_g_dir = zero
+       gamma_g_exc = zero
+       delta_g_dir = zero
+       coulf_g_dir = zero
+       coulf_g_exc = zero
+       coulf_d_dir = zero
+       gogny_gpu_shadow = .False.
+       gogny_gpu_shadow_ready = .False.
+       gogny_field_shadow_selected = .False.
+       use_gpu_gogny_path = .False.
+       gogny_shadow_failure_pending = .False.
+    End If
+    If(gogny_field_transaction_active .And. gogny_field_shadow_selected) Then
+       gogny_shadow_failure_pending = .True.
+       gogny_shadow_failure_reason = 'finite_range_transaction_unwound_without_commit'
+       Goto 8998
+    End If
+    If(gogny_field_transaction_active) Then
+       ! Defensive catch-all: no control path may leave an in-flight field
+       ! token live, even if a future diagnostic branch bypasses the explicit
+       ! failure handlers above.
+       Call report_gogny_field_failure_if_selected(gogny_field_device_audit_selected, &
+            gogny_field_production_selected, iiter, gogny_field_attempt_generation, &
+            'finite_range_transaction_unwound_without_commit')
+       Call gpu_state_abort_gogny_field_publication(gogny_field_generation, gogny_field_lineage)
+       gogny_field_transaction_active = .False.
+       gogny_fields_device_authoritative = .False.
+       Return
+    End If
 #endif
     
 
 
 #if(GOGNY_SYMMETRIES==1)
+    ! Capture the caller thread's allocatable targets before forming either
+    ! CPU team.  The aliases are ordinary shared pointers, so workers read the
+    ! one matrix-element/cache publication and commit fields to the caller's
+    ! authoritative output tuple rather than their THREADPRIVATE allocatables.
+    ib_zrls_owner => ib_zrls
+    i_zrls_owner => i_zrls
+    ZBlock_owner => ZBlock
+    NBlock_owner => NBlock
+    VzGogny_owner => VzGogny
+    VrGogny_owner => VrGogny
+    gamma_g_dir_owner => gamma_g_dir
+    gamma_g_exc_owner => gamma_g_exc
+    delta_g_dir_owner => delta_g_dir
+    coulf_g_dir_owner => coulf_g_dir
+    coulf_g_exc_owner => coulf_g_exc
+    coulf_d_dir_owner => coulf_d_dir
     n_rlx = Max(Max(2*nrx,nlx), nox+1)
     If(.not.force_is_dme) Then
        !$OMP Parallel &
-       !$OMP& SHARED(e2charg, n_rlx, exc_count) &
+       !$OMP& SHARED(e2charg,n_rlx,exc_count,nhhdim,nhhdim2,nhhdim3, &
+       !$OMP&        ib_zrls_owner,i_zrls_owner,ZBlock_owner,NBlock_owner,VzGogny_owner,VrGogny_owner, &
+       !$OMP&        gamma_g_dir_owner,gamma_g_exc_owner,delta_g_dir_owner, &
+       !$OMP&        coulf_g_dir_owner,coulf_g_exc_owner,coulf_d_dir_owner) &
+       !$OMP& COPYIN(nrx,nlx,nbx,nzx,nttx,nox,ntx,nrlx,id,ia,rk,ak,nz,nr,nl,ns, &
+       !$OMP&        nrr,nll,nss,noo,nzzx,nzz,allibro,brout,icou,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul) &
        !$OMP& PRIVATE(nzac,Zrho_n_dir,Zrho_p_dir,Zrho_n_exc,Zrho_p_exc,&
        !$OMP&         Zkap_n_dir,Zkap_p_dir,zc,za,itb,rb,lb,sb,npb,nlb,itd,npd,&
        !$OMP&         rd,ld,sd,nld,izb,zb,ibb,idb,imb,ibbx,jb,nb,izd,zd,ibd,jd,&
@@ -1220,17 +2863,17 @@ Contains
                 nld = mod(npd-ld+1,2)
                 Do izb = 1,nzzx(itb)
                    zb = nzz(itb,izb)
-                   ibb = ib_zrls(zb,rb,lb,(sb+1)/2)
+                   ibb = ib_zrls_owner(zb,rb,lb,(sb+1)/2)
                    idb = id(ibb)
                    imb=ia(ibb); ibbx=ibb+nbx
-                   jb = i_zrls(zb,rb,lb,(sb+1)/2)
+                   jb = i_zrls_owner(zb,rb,lb,(sb+1)/2)
                    nb = jb-imb
                    Do izd = 1,nzzx(itd)
                       zd = nzz(itd,izd)
                       If(mod(za+zb+zc+zd,2) /= 0) Cycle
-                      ibd = ib_zrls(zd,rd,ld,(sd+1)/2)
+                      ibd = ib_zrls_owner(zd,rd,ld,(sd+1)/2)
                       If(ibb /= ibd) Cycle
-                      jd = i_zrls(zd,rd,ld,(sd+1)/2)
+                      jd = i_zrls_owner(zd,rd,ld,(sd+1)/2)
                       imd=ia(ibd)
                       nd = jd - imd
                       ndb = nd + (nb-1)*idb
@@ -1239,32 +2882,32 @@ Contains
                       
                       kap_n = ak(ndb,ibb )        !kappa_db
                       kap_p = ak(ndb,ibbx)
-                      iz_abdc=zindex(za,zb,zd,zc)
+                      iz_abdc=zindex_owner(ZBlock_owner,za,zb,zd,zc)
                       If(zc == zd) Then
                          iz_abcd=iz_abdc
                       Else
-                         iz_abcd=zindex(za,zb,zc,zd)
+                         iz_abcd=zindex_owner(ZBlock_owner,za,zb,zc,zd)
                       End If
                       If(zd == zb) Then
                          iz_acbd=iz_abdc
                       Else If(zc == zb) Then
                          iz_acbd=iz_abcd
                       Else
-                         iz_acbd=zindex(za,zc,zb,zd)
+                         iz_acbd=zindex_owner(ZBlock_owner,za,zc,zb,zd)
                        If (nzac==1 .And. izb==1 .And. izd==1) Then
                           Write(6,*) "DEBUG_CPU_REACH: Reached inner loops. ig loop next."
                           Call Flush(6)
                        End If
                       End If
                       Do ig = 1,n_g_all
-                          V_abcd = VzGogny(ig,iz_abcd)
+                          V_abcd = VzGogny_owner(ig,iz_abcd)
                           If (nzac==1 .And. ig==1) Then
 !                          If (nzac==1 .And. itb==1 .And. itd==1 .And. izb==1 .And. izd==1 .And. ig==1) Then
                              ! Write(6,*) "DEBUG_CPU_RHO: ig=",ig, " V=", V_abcd, " iz=", iz_abcd, " rho_n=", rho_n, " rho_p=", rho_p, " ibb=", ibb, " nb=", nb
                              Call Flush(6)
                           End If
-                         V_abdc = VzGogny(ig,iz_abdc)
-                         V_acbd = VzGogny(ig,iz_acbd)
+                         V_abdc = VzGogny_owner(ig,iz_abdc)
+                         V_acbd = VzGogny_owner(ig,iz_acbd)
                          
                          ! [DIAG] Ultimate Broad Trace
                          If (ig==1) Then
@@ -1288,13 +2931,13 @@ Contains
           Do ita = 1,ntx
              If(za /= nz(ita)) Cycle
              ra = nr(ita); la = nl(ita); sa = ns(ita)
-             iba = ib_zrls(za,ra,la,(sa+1)/2)
+             iba = ib_zrls_owner(za,ra,la,(sa+1)/2)
              ida=id(iba); ima=ia(iba); ibax=iba+nbx
              na = ita-ima
              Do itc = 1, ita
                 If(zc /= nz(itc)) Cycle
                 rc = nr(itc); lc = nl(itc); sc = ns(itc)
-                ibc = ib_zrls(zc,rc,lc,(sc+1)/2)
+                ibc = ib_zrls_owner(zc,rc,lc,(sc+1)/2)
                 If(ibc /= iba) Cycle
                 imc=ia(ibc)
                 nc = itc-imc
@@ -1324,45 +2967,45 @@ Contains
                             Do rd = 0,nrx
                                If(2*rd+ld > nrlx) Cycle
                                If(sac /= 0) Then
-                                  ir_abdc=rindex(ra,rb,rd,rc,la, lb, ld, lc,n_rlx)
+                                  ir_abdc=rindex_owner(NBlock_owner,ra,rb,rd,rc,la, lb, ld, lc,n_rlx)
                                   If(rb == rd .And. lb == ld) Then
                                      ir_acbd=ir_abdc
                                   Else
-                                     ir_acbd=rindex(ra,rc,rb,rd,la,-lc,lb,-ld,n_rlx)
+                                     ir_acbd=rindex_owner(NBlock_owner,ra,rc,rb,rd,la,-lc,lb,-ld,n_rlx)
                                   End If
                                   If(rc == rd .And. lc == ld) Then
                                      ir_abcd = ir_abdc
                                   Else If(rc == rb .And. lc == lb) Then
                                      ir_abcd = ir_acbd
                                   Else
-                                     ir_abcd=rindex(ra,rb,rc,rd,la,lb,lc,ld,n_rlx)
+                                     ir_abcd=rindex_owner(NBlock_owner,ra,rb,rc,rd,la,lb,lc,ld,n_rlx)
                                   End If
                                   If(lb == 0 .And. ld == 0) Then
                                      jr_abdc = ir_abdc
                                      jr_acbd = ir_acbd
                                      jr_abcd = ir_abcd
                                   Else
-                                     jr_abdc=rindex(ra,rb,rd,rc,la,-lb,-ld,lc,n_rlx)
+                                     jr_abdc=rindex_owner(NBlock_owner,ra,rb,rd,rc,la,-lb,-ld,lc,n_rlx)
                                      If(rb == rd .And. lb == ld) Then
                                         jr_acbd = jr_abdc
                                      Else
-                                        jr_acbd=rindex(ra,rc,rb,rd,la,-lc,-lb,ld,n_rlx)
+                                        jr_acbd=rindex_owner(NBlock_owner,ra,rc,rb,rd,la,-lc,-lb,ld,n_rlx)
                                      End If
                                      If(rc == rb .And. lb == lc) Then
                                         jr_abcd = ir_acbd
                                      Else If(rc == rd .And. lc == ld) Then
                                         jr_abcd = ir_abdc
                                      Else
-                                        jr_abcd=rindex(ra,rb,rc,rd,la,-lb,lc,-ld,n_rlx)
+                                        jr_abcd=rindex_owner(NBlock_owner,ra,rb,rc,rd,la,-lb,lc,-ld,n_rlx)
                                      End If
                                   End If
                                Else
                                   If(sa == sb) Then
-                                     jr_abdc=rindex(ra,rb,rd,rc,la,-lb,-ld, lc,n_rlx)
-                                     ir_acbd=rindex(ra,rc,rb,rd,la,-lc, lb,-ld,n_rlx)
+                                     jr_abdc=rindex_owner(NBlock_owner,ra,rb,rd,rc,la,-lb,-ld, lc,n_rlx)
+                                     ir_acbd=rindex_owner(NBlock_owner,ra,rc,rb,rd,la,-lc, lb,-ld,n_rlx)
                                   Else
-                                     ir_abdc=rindex(ra,rb,rd,rc,la, lb, ld,lc,n_rlx)
-                                     jr_acbd=rindex(ra,rc,rb,rd,la,-lc,-lb,ld,n_rlx)
+                                     ir_abdc=rindex_owner(NBlock_owner,ra,rb,rd,rc,la, lb, ld,lc,n_rlx)
+                                     jr_acbd=rindex_owner(NBlock_owner,ra,rc,rb,rd,la,-lc,-lb,ld,n_rlx)
                                   End If
                                End If
                                Do ig = 1,n_g
@@ -1377,12 +3020,12 @@ Contains
                                   zkap_n  = Zkap_n_dir(ig,rd,rb,nld,nlb,ibb)
                                   zkap_p  = Zkap_p_dir(ig,rd,rb,nld,nlb,ibb)
                                   If(sac /= 0 .And. sdb /= 0) Then
-                                     V_abdc=VrGogny(ig,ir_abdc)
-                                     U_abdc=VrGogny(ig,jr_abdc)
-                                     V_abcd=VrGogny(ig,ir_abcd)
-                                     U_abcd=VrGogny(ig,jr_abcd)
-                                     V_acbd=VrGogny(ig,ir_acbd)
-                                     U_acbd=VrGogny(ig,jr_acbd)
+                                     V_abdc=VrGogny_owner(ig,ir_abdc)
+                                     U_abdc=VrGogny_owner(ig,jr_abdc)
+                                     V_abcd=VrGogny_owner(ig,ir_abcd)
+                                     U_abcd=VrGogny_owner(ig,jr_abcd)
+                                     V_acbd=VrGogny_owner(ig,ir_acbd)
+                                     U_acbd=VrGogny_owner(ig,jr_acbd)
                                      If(sa == sb) Then
                                         !up up up up|or|down down down down
                                         Vdir = V_abcd
@@ -1425,12 +3068,12 @@ Contains
                                   Else If(sac == 0 .And. sdb == 0) Then
                                      If(sa == sb) Then
                                         !up down down up|or|down up up down
-                                        Vexc = -VrGogny(ig,jr_abdc)
-                                        Vdel =  VrGogny(ig,ir_acbd)
+                                        Vexc = -VrGogny_owner(ig,jr_abdc)
+                                        Vdel =  VrGogny_owner(ig,ir_acbd)
                                      Else
                                         !up down up down|or|down up down up
-                                        Vexc =  VrGogny(ig,ir_abdc)
-                                        Vdel = -VrGogny(ig,jr_acbd)
+                                        Vexc =  VrGogny_owner(ig,ir_abdc)
+                                        Vdel = -VrGogny_owner(ig,jr_acbd)
                                      End If
                                      gamma_n_exc = gamma_n_exc + Vexc*((H-W)*zrho_ne + H*zrho_pe)
                                      gamma_p_exc = gamma_p_exc + Vexc*((H-W)*zrho_pe + H*zrho_ne)
@@ -1464,23 +3107,23 @@ Contains
                                      zkap_p  = 0.0_pr
                                   End If
                                   If(sac /= 0 .And. sdb /= 0) Then
-                                     V_acbd=VrGogny(ig,ir_acbd)
-                                     U_acbd=VrGogny(ig,jr_acbd)
+                                     V_acbd=VrGogny_owner(ig,ir_acbd)
+                                     U_acbd=VrGogny_owner(ig,jr_acbd)
                                      If(sa == sb) Then
                                         !up up up up|or|down down down down
-                                        Vdir = VrGogny(ig,ir_abcd)
-                                        Udir = VrGogny(ig,jr_abcd)
+                                        Vdir = VrGogny_owner(ig,ir_abcd)
+                                        Udir = VrGogny_owner(ig,jr_abcd)
                                         If(icou == -5) Then
-                                           Vexc = VrGogny(ig,ir_abdc)
+                                           Vexc = VrGogny_owner(ig,ir_abdc)
                                            Vdel = V_acbd
                                         Else If(icou == -4) Then
-                                           Vexc = VrGogny(ig,ir_abdc)
+                                           Vexc = VrGogny_owner(ig,ir_abdc)
                                            Vdel = 0.0_pr
                                         Else If(icou == -3) Then
                                            Vexc = 0.0_pr
                                            Vdel = 0.0_pr
                                         Else If(icou == -2) Then
-                                           Vexc = VrGogny(ig,ir_abdc)
+                                           Vexc = VrGogny_owner(ig,ir_abdc)
                                            Vdel = 0.0_pr
                                         Else
                                            Vexc = 0.0_pr
@@ -1488,19 +3131,19 @@ Contains
                                         End If
                                      Else
                                         !up up down down|or|down down up up
-                                        Vdir = VrGogny(ig,jr_abcd)
-                                        Udir = VrGogny(ig,ir_abcd)
+                                        Vdir = VrGogny_owner(ig,jr_abcd)
+                                        Udir = VrGogny_owner(ig,ir_abcd)
                                         If(icou == -5) Then
-                                           Vexc = VrGogny(ig,jr_abdc)
+                                           Vexc = VrGogny_owner(ig,jr_abdc)
                                            Vdel = U_acbd
                                         Else If(icou == -4) Then
-                                           Vexc = VrGogny(ig,jr_abdc)
+                                           Vexc = VrGogny_owner(ig,jr_abdc)
                                            Vdel = 0.0_pr
                                         Else If(icou == -3) Then
                                            Vexc = 0.0_pr
                                            Vdel = 0.0_pr
                                         Else If(icou == -2) Then
-                                           Vexc = VrGogny(ig,jr_abdc)
+                                           Vexc = VrGogny_owner(ig,jr_abdc)
                                            Vdel = 0.0_pr
                                         Else
                                            Vexc = 0.0_pr
@@ -1514,16 +3157,16 @@ Contains
                                      If(sa == sb) Then
                                         !up down down up|or|down up up down
                                         If(icou == -5) Then
-                                           Vexc = -VrGogny(ig,jr_abdc)
-                                           Vdel =  VrGogny(ig,ir_acbd)
+                                           Vexc = -VrGogny_owner(ig,jr_abdc)
+                                           Vdel =  VrGogny_owner(ig,ir_acbd)
                                         Else If(icou == -4) Then
-                                           Vexc = -VrGogny(ig,jr_abdc)
+                                           Vexc = -VrGogny_owner(ig,jr_abdc)
                                            Vdel =  0.0_pr
                                         Else If(icou == -3) Then
                                            Vexc =  0.0_pr
                                            Vdel =  0.0_pr
                                         Else If(icou == -2) Then
-                                           Vexc = -VrGogny(ig,jr_abdc)
+                                           Vexc = -VrGogny_owner(ig,jr_abdc)
                                            Vdel =  0.0_pr
                                         Else
                                            Vexc =  0.0_pr
@@ -1532,16 +3175,16 @@ Contains
                                      Else
                                         !up down up down|or|down up down up
                                         If(icou == -5) Then
-                                           Vexc =  VrGogny(ig,ir_abdc)
-                                           Vdel = -VrGogny(ig,jr_acbd)
+                                           Vexc =  VrGogny_owner(ig,ir_abdc)
+                                           Vdel = -VrGogny_owner(ig,jr_acbd)
                                         Else If(icou == -4) Then
-                                           Vexc =  VrGogny(ig,ir_abdc)
+                                           Vexc =  VrGogny_owner(ig,ir_abdc)
                                            Vdel =  0.0_pr
                                         Else If(icou == -3) Then
                                            Vexc =  0.0_pr
                                            Vdel =  0.0_pr
                                         Else If(icou == -2) Then
-                                           Vexc =  VrGogny(ig,ir_abdc)
+                                           Vexc =  VrGogny_owner(ig,ir_abdc)
                                            Vdel =  0.0_pr
                                         Else
                                            Vexc =  0.0_pr
@@ -1562,15 +3205,15 @@ Contains
                 i2=i+nhhdim2
                 i3=i+nhhdim3
                 nac = na+(nc-1)*ida;
-                gamma_g_dir(nac,iba )=gamma_n_dir
-                gamma_g_dir(nac,ibax)=gamma_p_dir
-                gamma_g_exc(nac,iba )=gamma_n_exc
-                gamma_g_exc(nac,ibax)=gamma_p_exc
-                delta_g_dir(nac,iba )=delta_n_dir
-                delta_g_dir(nac,ibax)=delta_p_dir
-                coulf_g_dir(nac,ibax)=gamma_c_dir
-                coulf_g_exc(nac,ibax)=gamma_c_exc
-                coulf_d_dir(nac,ibax)=delta_c_dir
+                gamma_g_dir_owner(nac,iba )=gamma_n_dir
+                gamma_g_dir_owner(nac,ibax)=gamma_p_dir
+                gamma_g_exc_owner(nac,iba )=gamma_n_exc
+                gamma_g_exc_owner(nac,ibax)=gamma_p_exc
+                delta_g_dir_owner(nac,iba )=delta_n_dir
+                delta_g_dir_owner(nac,ibax)=delta_p_dir
+                coulf_g_dir_owner(nac,ibax)=gamma_c_dir
+                coulf_g_exc_owner(nac,ibax)=gamma_c_exc
+                coulf_d_dir_owner(nac,ibax)=delta_c_dir
                 brout(i )=brout(i )+gamma_n_dir+gamma_n_exc
                 brout(i1)=brout(i1)+gamma_p_dir+gamma_p_exc+gamma_c_dir+gamma_c_exc
                 brout(i2)=brout(i2)+delta_n_dir
@@ -1593,6 +3236,11 @@ Contains
 
     Else
        !$OMP Parallel &
+       !$OMP& SHARED(n_rlx,nhhdim,nhhdim2,nhhdim3, &
+       !$OMP&        ib_zrls_owner,i_zrls_owner,ZBlock_owner,NBlock_owner,VzGogny_owner,VrGogny_owner, &
+       !$OMP&        gamma_g_dir_owner) &
+       !$OMP& COPYIN(nrx,nlx,nbx,nzx,nttx,nox,ntx,nrlx,id,ia,rk,nz,nr,nl,ns, &
+       !$OMP&        nrr,nll,nss,noo,nzzx,nzz,allibro,brout,n_g,W_g,B_g,H_g,M_g) &
        !$OMP& PRIVATE(nzac,Zrho_n_dir,Zrho_p_dir,Zrho_n_exc,Zrho_p_exc,&
        !$OMP&         Zkap_n_dir,Zkap_p_dir,zc,za,itb,rb,lb,sb,npb,nlb,itd,npd,&
        !$OMP&         rd,ld,sd,nld,izb,zb,ibb,idb,imb,ibbx,jb,nb,izd,zd,ibd,jd,&
@@ -1620,25 +3268,25 @@ Contains
                 nld = mod(npd-ld+1,2)
                 Do izb = 1,nzzx(itb)
                    zb = nzz(itb,izb)
-                   ibb = ib_zrls(zb,rb,lb,(sb+1)/2)
+                   ibb = ib_zrls_owner(zb,rb,lb,(sb+1)/2)
                    idb = id(ibb)
                    imb=ia(ibb); ibbx=ibb+nbx
-                   jb = i_zrls(zb,rb,lb,(sb+1)/2)
+                   jb = i_zrls_owner(zb,rb,lb,(sb+1)/2)
                    nb = jb-imb
                    Do izd = 1,nzzx(itd)
                       zd = nzz(itd,izd)
                       If(mod(za+zb+zc+zd,2) /= 0) Cycle
-                      ibd = ib_zrls(zd,rd,ld,(sd+1)/2)
+                      ibd = ib_zrls_owner(zd,rd,ld,(sd+1)/2)
                       If(ibb /= ibd) Cycle
-                      jd = i_zrls(zd,rd,ld,(sd+1)/2)
+                      jd = i_zrls_owner(zd,rd,ld,(sd+1)/2)
                       imd=ia(ibd)
                       nd = jd - imd
                       ndb = nd + (nb-1)*idb
                       rho_n = rk(ndb,ibb )*0.5_pr !rho_db
                       rho_p = rk(ndb,ibbx)*0.5_pr
-                      iz_abcd=zindex(za,zb,zc,zd)
+                      iz_abcd=zindex_owner(ZBlock_owner,za,zb,zc,zd)
                       Do ig = 1,n_g
-                         V_abcd = VzGogny(ig,iz_abcd)
+                         V_abcd = VzGogny_owner(ig,iz_abcd)
                           If (ig == 1 .And. nzac == 1 .And. itb == 1 .And. itd == 1 .And. izb == 1 .And. izd == 1) Then
                              ! Write(*,*) "DEBUG_CPU_RHO: ig=", ig, " V=", V_abcd, " iz=", iz_abcd, " idx=", -1, " npb=", npb, " rho_n=", rho_n
                           End If
@@ -1652,13 +3300,13 @@ Contains
           Do ita = 1,ntx
              If(za /= nz(ita)) Cycle
              ra = nr(ita); la = nl(ita); sa = ns(ita)
-             iba = ib_zrls(za,ra,la,(sa+1)/2)
+             iba = ib_zrls_owner(za,ra,la,(sa+1)/2)
              ida=id(iba); ima=ia(iba); ibax=iba+nbx
              na = ita-ima
              Do itc = 1, ita
                 If(zc /= nz(itc)) Cycle
                 rc = nr(itc); lc = nl(itc); sc = ns(itc)
-                ibc = ib_zrls(zc,rc,lc,(sc+1)/2)
+                ibc = ib_zrls_owner(zc,rc,lc,(sc+1)/2)
                 If(ibc /= iba) Cycle
                 imc=ia(ibc)
                 nc = itc-imc
@@ -1681,11 +3329,11 @@ Contains
                             If(2*rb+lb > nrlx) Cycle
                             Do rd = 0,nrx
                                If(2*rd+ld > nrlx) Cycle
-                               ir_abcd=rindex(ra,rb,rc,rd,la,lb,lc,ld,n_rlx)
+                               ir_abcd=rindex_owner(NBlock_owner,ra,rb,rc,rd,la,lb,lc,ld,n_rlx)
                                If(lb == 0 .And. ld == 0) Then
                                   jr_abcd = ir_abcd
                                Else
-                                  jr_abcd=rindex(ra,rb,rc,rd,la,-lb,lc,-ld,n_rlx)
+                                  jr_abcd=rindex_owner(NBlock_owner,ra,rb,rc,rd,la,-lb,lc,-ld,n_rlx)
                                End If
                                Do ig = 1,n_g
                                   W = W_g(ig)
@@ -1694,8 +3342,8 @@ Contains
                                   M = M_g(ig)
                                   zrho_nd = Zrho_n_dir(ig,rd,rb,nld,nlb,ibb)
                                   zrho_pd = Zrho_p_dir(ig,rd,rb,nld,nlb,ibb)
-                                  V_abcd=VrGogny(ig,ir_abcd)
-                                  U_abcd=VrGogny(ig,jr_abcd)
+                                  V_abcd=VrGogny_owner(ig,ir_abcd)
+                                  U_abcd=VrGogny_owner(ig,jr_abcd)
                                   If(sa == sb) Then
                                      !up up up up|or|down down down down
                                      Vdir = V_abcd
@@ -1720,8 +3368,8 @@ Contains
                 i2=i+nhhdim2
                 i3=i+nhhdim3
                 nac = na+(nc-1)*ida;
-                gamma_g_dir(nac,iba )=gamma_n_dir
-                gamma_g_dir(nac,ibax)=gamma_p_dir
+                gamma_g_dir_owner(nac,iba )=gamma_n_dir
+                gamma_g_dir_owner(nac,ibax)=gamma_p_dir
                 brout(i )=brout(i )+gamma_n_dir
                 brout(i1)=brout(i1)+gamma_p_dir
              End Do !itc
@@ -1891,6 +3539,14 @@ Contains
     End If
 
 9999 Continue
+
+    If(hfb1031_force_cpu_diagnostic) Then
+       Call gpu_runtime_audit_stage_event('finite_range_field', iiter, 'both', &
+            gogny_field_attempt_generation, 'host', 0_i8, 'committed', .False., &
+            'hfb1031_terminal_no_mixing_cpu_diagnostic', &
+            phase_name='diagnostic_commit')
+    End If
+    success = .True.
 
     ! Debug-only (HFBTHO_DEBUG_GOGNY_SUMS): CPU-path Gogny field sums, for localizing the
     ! deferred CPU finite-range bug vs the validated device field (GPU_* dump above). Only
@@ -3594,11 +5250,17 @@ Contains
   !> The calculation of the radial components is timed and the required wall clock time is printed as output.
   !======================================================================
   Subroutine gogny_matrix_elements()
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_gogny_fields_dirty
     Use HFBTHO, Only : do_print
 
     Integer(ipr) ::  t1,t2,countrate,countmax,iw
 
     If(matrix_elements_calculated) Return
+
+    ! A basis/force matrix-element rebuild invalidates fields derived from the
+    ! previous constants even before a replacement device cache is published.
+    Call gpu_state_mark_gogny_fields_dirty()
+    gogny_fields_device_authoritative = .False.
 
     If(do_print == 1) Then
        Do iw = lout,lfile
@@ -3625,14 +5287,47 @@ Contains
        End Do
     End If
 
-#ifdef USE_GPU
+#if(USE_GPU==1)
     gogny_gpu_constants_host_revision = gogny_gpu_constants_host_revision + 1
-    Call gpu_copy_gogny_constants()
 #endif
 
     matrix_elements_calculated = .True.
 
   End Subroutine gogny_matrix_elements
+  !======================================================================
+  !> Return the exact compact Gogny matrix-element extents for the active
+  !> basis without calculating any matrix elements.  Restart validation uses
+  !> this before the deferred finite-range setup has allocated VzGogny and
+  !> VrGogny; deriving the extents from the live basis prevents file-provided
+  !> dimensions from becoming allocation authority.
+  !======================================================================
+  Subroutine gogny_expected_matrix_element_counts(expected_num_vz, expected_num_vr, success)
+    Use HFBTHO, Only : nzx,nrx,nlx,nox
+
+    Integer(ipr), Intent(Out) :: expected_num_vz,expected_num_vr
+    Logical, Intent(Out) :: success
+#if(GOGNY_SYMMETRIES==1)
+    Integer(ipr) :: im,n
+#endif
+
+    expected_num_vz = -1_ipr
+    expected_num_vr = -1_ipr
+    success = .False.
+#if(GOGNY_SYMMETRIES==1)
+    If(nzx < 0 .Or. nrx < 0 .Or. nlx < 0 .Or. nox < 0) Return
+
+    If((.Not. Allocated(Zblock)) .Or. gogny_zblock_basis_n /= nzx) Call calculate_Zblock()
+    expected_num_vz = Zblock(nzx,nzx,nzx,nzx)
+
+    n = Max(Max(2*nrx,nlx),nox+1)
+    im = Mod(n,2)
+    If((.Not. Allocated(Nblock)) .Or. gogny_nblock_basis_n /= n) Call calculate_Nblock()
+    expected_num_vr = nblock(n/2,n/2,n/2,n/2,im,-im) + &
+         l_block(n/2,n/2,im,-im,-im,n)
+    success = expected_num_vz > 0_ipr .And. expected_num_vr > 0_ipr
+#endif
+
+  End Subroutine gogny_expected_matrix_element_counts
   !======================================================================
   !> This routine calculates the the necessary two-body potential matrix elements
   !> \f$\langle n_{z_i} n_{z_j}|V_z|n_{z_k} n_{z_l} \rangle \f$.
@@ -3651,15 +5346,13 @@ Contains
 
     n = nzx
 #if(GOGNY_SYMMETRIES==1)
-    Call calculate_Zblock()
+    If((.Not. Allocated(Zblock)) .Or. gogny_zblock_basis_n /= n) Call calculate_Zblock()
     ii = Zblock(n,n,n,n); NumVz = ii
     If(Allocated(VzGogny)) Deallocate(VzGogny)
     Allocate(VzGogny(1:n_g_all,0:ii))
     VzGogny(1:n_g_all,0) = zero
-    !$OMP Parallel &
-    !$OMP& SHARED(n) &
-    !$OMP& PRIVATE(nzi,nzj,nzk,nzl,ii,ig,Vz)
-    !$OMP DO SCHEDULE(DYNAMIC)
+    ! Zblock and T_z are THREADPRIVATE setup state.  Build VzGogny on the
+    ! calling thread so MatrixElement_z consumes the authoritative copies.
     Do nzi = 0,n
        Do nzj = 0,n
            Do nzk = 0,n
@@ -3676,8 +5369,6 @@ Contains
           End Do
        End Do
     End Do
-    !$OMP End Do
-    !$OMP End Parallel
 #else
     If(Allocated(Vz_Gogny)) Deallocate(Vz_Gogny)
     Allocate(Vz_Gogny(1:n_g_all,0:n,0:n,0:n,0:n))
@@ -3726,7 +5417,7 @@ Contains
 
 
 #if(GOGNY_SYMMETRIES==1)
-    Call calculate_Nblock()
+    If((.Not. Allocated(Nblock)) .Or. gogny_nblock_basis_n /= n) Call calculate_Nblock()
     ii = nblock(n/2,n/2,n/2,n/2,im,-im)+l_block(n/2,n/2,im,-im,-im,n); NumVr = ii
     If(Allocated(VrGogny)) Deallocate(VrGogny)
     Allocate(VrGogny(1:n_g_all,0:ii)); VrGogny=0.0_pr
@@ -3978,11 +5669,8 @@ Contains
     ! the flags that were set on the previous loop
     ! Debug block removed
     ! Calculate VrGogny matrix elements (clean loop)
-     !$OMP PARALLEL &
-     !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,VrGogny) &
-     !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig) &
-     !$OMP& COPYIN(n_g_all,mu_g_all)
-     !$OMP DO SCHEDULE(DYNAMIC)
+     ! Cp2c/ME1D (or T_r) are THREADPRIVATE setup state.  Keep their hidden
+     ! radial_matrix_elements consumer on the authoritative calling thread.
      Do ii = 0,ilauf-1
         nra = nr_flag(1,ii)
         nrb = nr_flag(2,ii)
@@ -3998,8 +5686,6 @@ Contains
            VrGogny(ig,ir_abcd) = Vr_ig(ig)
         End Do
      End Do
-     !$OMP End Do
-     !$OMP End Parallel
 #else
     If(Allocated(Vr_Gogny)) Deallocate(Vr_Gogny)
     Allocate(Vr_Gogny(1:n_g_all,0:n/2,-n:n,0:n/2,-n:n,0:n/2,-n:n,0:n/2,-n:n))
@@ -4053,10 +5739,9 @@ Contains
     If(Allocated(T_z)) Deallocate(T_z)
     Allocate(T_z(0:nz,0:nz,0:2*nz))
     T_z = zero
-    !$OMP Parallel Default(None) &
-    !$OMP& SHARED(nz) &
-    !$OMP& PRIVATE(n1,n2,n,n1f,n2f,nf,m1f,m2f,m3f)
-    !$OMP DO SCHEDULE(DYNAMIC)
+    ! T_z is THREADPRIVATE module state.  Build the authoritative copy on
+    ! the calling thread; an inner OpenMP region would update unallocated
+    ! worker copies instead.
     Do n1 = 0, nz
        Do n2 = 0, nz
           Do n = 0, 2*nz
@@ -4074,8 +5759,6 @@ Contains
           End Do
        End Do
     End Do
-    !$OMP End Do
-    !$OMP End Parallel
 
   End Subroutine calculateTz
   !======================================================================
@@ -4270,10 +5953,7 @@ Contains
     If(Allocated(Cp2c)) Deallocate(Cp2c)
     Allocate(cp2c(0:Nshells,-2*Nshells:2*Nshells,0:2*Nshells))
     cp2c = zero
-    !$OMP Parallel Default(None) &
-    !$OMP& SHARED(Nshells) &
-    !$OMP& PRIVATE(n,k,ny,nx,A,xsum,qmax,q)
-    !$OMP DO SCHEDULE(DYNAMIC)
+    ! Cp2c is THREADPRIVATE module state and belongs to the calling thread.
     Do n = 0,Nshells
        Do k = -2*nshells,2*nshells
           Do ny = 0,2*nshells
@@ -4290,8 +5970,6 @@ Contains
           End Do
        End Do
     End Do
-    !$OMP End Do
-    !$OMP End Parallel
 
   End Subroutine calculateCpolar2cartesian
   !======================================================================
@@ -4312,10 +5990,7 @@ Contains
     If(Allocated(ME1D)) Deallocate(ME1D)
     Allocate(ME1D(1:n_g_all,0:n,0:n,0:n,0:n))
     ME1D = zero
-    !$OMP Parallel Default(None) &
-    !$OMP& SHARED(n) &
-    !$OMP& PRIVATE(ni,nj,nk,nl,ig,ME)
-    !$OMP DO SCHEDULE(DYNAMIC)
+    ! ME1D is THREADPRIVATE module state and belongs to the calling thread.
     Do ni = 0,n
        Do nj = 0,n
           Do nk = 0,n
@@ -4334,8 +6009,6 @@ Contains
           End Do
        End Do
     End Do
-    !$OMP End Do
-    !$OMP End Parallel
 
   End Subroutine calculateME1D
   !======================================================================
@@ -4763,6 +6436,7 @@ Contains
     Integer(ipr) :: ii,jj,kk,ll,n
 
     n = nzx
+    gogny_zblock_basis_n = -1_ipr
     If(Allocated(ZBlock)) Deallocate(ZBlock)
     Allocate(ZBlock(0:n,0:n,0:n,0:n))
     Zblock = 0
@@ -4788,6 +6462,7 @@ Contains
           End Do
        End Do
     End Do
+    gogny_zblock_basis_n = n
 
   End Subroutine calculate_Zblock
   !======================================================================
@@ -4837,6 +6512,7 @@ Contains
 
     n = Max(Max(2*nrx,nlx), nox+1)
     n2 = n/2
+    gogny_nblock_basis_n = -1_ipr
     If(Allocated(NBlock)) Deallocate(NBlock)
     Allocate(NBlock(0:n2,0:n2,0:n2,0:n2,-n:n,-n:n))
     NBlock = 0
@@ -4873,6 +6549,7 @@ Contains
           End Do
        End Do
     End Do
+    gogny_nblock_basis_n = n
 
   End Subroutine calculate_Nblock
   !======================================================================
@@ -5556,6 +7233,19 @@ Contains
   !> array that contains all non-zero and different axial components. If the sum of the four quantum numbers
   !> is not an even number, in which case \f$ V^z_{ijkl} = 0\f$, the function returns 0 as the index.
   !======================================================================
+  Function zindex_owner(ZBlock_map,nzi,nzj,nzk,nzl) result(iz)
+    Integer(ipr), Intent(In) :: nzi,nzj,nzk,nzl
+    Integer(ipr), Intent(In) :: ZBlock_map(0:,0:,0:,0:)
+    Integer(ipr) :: iz
+
+    If(Mod(nzi+nzj+nzk+nzl,2) == 0) Then
+       iz = ZBlock_map(Min(nzi,nzk),Min(nzj,nzl),Max(nzi,nzk),Max(nzj,nzl))
+    Else
+       iz = 0
+    End If
+
+  End Function zindex_owner
+
   Function zindex(nzi,nzj,nzk,nzl) result(iz)
     Integer(ipr) :: nzi !< - First  axial quantum number
     Integer(ipr) :: nzj !< - Second axial quantum number
@@ -5576,6 +7266,27 @@ Contains
   !> potential matrix elements for a gaussian potential. If the quantum numbers correspond to a matrix
   !> element such that \f$ V^r_{ijkl} = 0\f$, the function returns 0 as the index.
   !=====================================================================
+  Function rindex_owner(NBlock_map,nri,nrj,nrk,nrl,li,lj,lk,ll,n) result(ir)
+    Integer(ipr), Intent(In) :: nri,nrj,nrk,nrl,li,lj,lk,ll,n
+    Integer(ipr), Intent(In) :: NBlock_map(0:,0:,0:,0:,-n:,-n:)
+    Integer(ipr) :: ir
+
+    If(li+lj == ll+lk) Then
+       If(lk <= -li .And. ll <= -lj) Then
+         ir=NBlock_map(nri,nrj,nrk,nrl,li,lj)+l_block(nrk,nrl,li,lj,lk,n)
+       Else If(ll <= -lj) Then
+         ir=NBlock_map(nrk,nrj,nri,nrl,-lk,lj)+l_block(nri,nrl,-lk,lj,-li,n)
+       Else If(lk <= -li) Then
+         ir=NBlock_map(nri,nrl,nrk,nrj,li,-ll)+l_block(nrk,nrj,li,-ll,lk,n)
+       Else
+         ir=NBlock_map(nrk,nrl,nri,nrj,-lk,-ll)+l_block(nri,nrj,-lk,-ll,-li,n)
+       End If
+    Else
+       ir = 0
+    End If
+
+  End Function rindex_owner
+
   Function rindex(nri,nrj,nrk,nrl,li,lj,lk,ll,n) result(ir)
     Integer(ipr) :: nri !< - First  radial quantum number
     Integer(ipr) :: nrj !< - Second radial quantum number
@@ -6072,12 +7783,7 @@ Contains
        Call Get_Environment_Variable('HFBTHO_HFB328_PHASE2_CENSUS', env_value, &
             Length=env_length, Status=env_status)
        If(env_status == 0 .And. env_length > 0) Then
-          Select Case(env_value(1:1))
-          Case('0','f','F','n','N')
-             enabled = .False.
-          Case Default
-             enabled = .True.
-          End Select
+          Call apply_logical_env_value(env_value(1:env_length), enabled)
        End If
        initialized = .True.
     End If
@@ -6189,24 +7895,163 @@ Contains
   End Subroutine hfb328_report_phase2_traversal_census
 
 #if(USE_GPU==1)
-  Subroutine gpu_copy_gogny_constants()
+  Subroutine gpu_replace_gogny_integer_constant(element_count, host_data, device_ptr, audit_label, success)
+    Use Iso_C_Binding
+    Use HFBTHO_GPU, Only : gpu_allocate_integers_checked, gpu_copy_integers_h2d_checked, &
+         gpu_transaction_fault_should_fail, gpu_free
+    Use HFBTHO_utilities, Only : gpu_transfer_audit_begin, gpu_transfer_audit_end, ipr, i8
+    Integer(C_Int), Intent(In) :: element_count
+    Integer(C_Int), Intent(In) :: host_data(*)
+    Type(C_Ptr), Intent(InOut) :: device_ptr
+    Character(Len=*), Intent(In) :: audit_label
+    Logical, Intent(Out) :: success
+    Integer(C_Int) :: operation_status
+    Integer(ipr) :: audit_t0
+
+    success = .False.
+    If(C_Associated(device_ptr)) Call gpu_free(device_ptr)
+    device_ptr = C_NULL_PTR
+    If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Return
+    operation_status = gpu_allocate_integers_checked(element_count, device_ptr)
+    If(operation_status /= 1_C_Int) Return
+    Call gpu_transfer_audit_begin(audit_t0)
+    If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.h2d'//C_NULL_CHAR) /= 0_C_Int) Then
+       Call gpu_transfer_audit_end(audit_label, 'H2D', &
+            Int(element_count, i8) * 4_i8, audit_t0, success=.False., &
+            failure_reason='gogny_constant_h2d_fault_injected')
+       Call gpu_free(device_ptr)
+       device_ptr = C_NULL_PTR
+       Return
+    End If
+    operation_status = gpu_copy_integers_h2d_checked(element_count, host_data, device_ptr)
+    Call gpu_transfer_audit_end(audit_label, 'H2D', &
+         Int(element_count, i8) * 4_i8, audit_t0, success=operation_status == 1_C_Int, &
+         failure_reason='gogny_integer_constant_h2d_failed')
+    If(operation_status /= 1_C_Int) Then
+       Call gpu_free(device_ptr)
+       device_ptr = C_NULL_PTR
+       Return
+    End If
+    success = .True.
+  End Subroutine gpu_replace_gogny_integer_constant
+
+  Subroutine gpu_replace_gogny_real_constant(row_count, column_count, host_data, device_ptr, audit_label, success)
+    Use Iso_C_Binding
+    Use HFBTHO_GPU, Only : gpu_allocate_matrices_checked, gpu_copy_matrix_h2d_checked, &
+         gpu_transaction_fault_should_fail, gpu_free
+    Use HFBTHO_utilities, Only : gpu_transfer_audit_begin, gpu_transfer_audit_end, ipr, i8
+    Integer(C_Int), Intent(In) :: row_count, column_count
+    Real(C_Double), Intent(In) :: host_data(*)
+    Type(C_Ptr), Intent(InOut) :: device_ptr
+    Character(Len=*), Intent(In) :: audit_label
+    Logical, Intent(Out) :: success
+    Integer(C_Int) :: operation_status
+    Integer(ipr) :: audit_t0
+
+    success = .False.
+    If(C_Associated(device_ptr)) Call gpu_free(device_ptr)
+    device_ptr = C_NULL_PTR
+    If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.allocation'//C_NULL_CHAR) /= 0_C_Int) Return
+    operation_status = gpu_allocate_matrices_checked(row_count, column_count, device_ptr)
+    If(operation_status /= 1_C_Int) Return
+    Call gpu_transfer_audit_begin(audit_t0)
+    If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.h2d'//C_NULL_CHAR) /= 0_C_Int) Then
+       Call gpu_transfer_audit_end(audit_label, 'H2D', &
+            Int(row_count, i8) * Int(column_count, i8) * 8_i8, audit_t0, &
+            success=.False., failure_reason='gogny_constant_h2d_fault_injected')
+       Call gpu_free(device_ptr)
+       device_ptr = C_NULL_PTR
+       Return
+    End If
+    operation_status = gpu_copy_matrix_h2d_checked(row_count, column_count, host_data, device_ptr)
+    Call gpu_transfer_audit_end(audit_label, 'H2D', &
+         Int(row_count, i8) * Int(column_count, i8) * 8_i8, audit_t0, &
+         success=operation_status == 1_C_Int, &
+         failure_reason='gogny_real_constant_h2d_failed')
+    If(operation_status /= 1_C_Int) Then
+       Call gpu_free(device_ptr)
+       device_ptr = C_NULL_PTR
+       Return
+    End If
+    success = .True.
+  End Subroutine gpu_replace_gogny_real_constant
+
+  Subroutine gpu_copy_gogny_constants(success)
     Use UNEDF, Only : n_g, n_g_all, mu_g_all, W_g, B_g, H_g, M_g, V_g_coul, n_g_coul, set_all_gaussians
     Use Iso_C_Binding
     Use HFBTHO_GPU
     Use HFBTHO_utilities, Only : block_hfbdiag_wel_device_unsafe_is_enabled, &
-         block_hfbdiag_wel_device_proton_hfbqp_is_enabled, block_hfbdiag_wel_device_residual_broyden_is_enabled
-    Use HFBTHO_GPU_State, Only : d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, d_y_opt_persist
+         block_hfbdiag_wel_device_proton_hfbqp_is_enabled, block_hfbdiag_wel_device_residual_broyden_is_enabled, &
+         gpu_runtime_policy_allows_gpu
+    Use HFBTHO_GPU_State, Only : d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, d_y_opt_persist, &
+         gpu_state_mark_gogny_fields_dirty
     Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, wel_file_read_attempted, nkblo_INI, &
                        nbx, nttx, ntx, nzrlx, id, ia, &
                        nzz, nzzx, nrr, nll, nss, noo, &
                        nzx, nrx, nlx, icou
 
+    Logical, Intent(Out) :: success
     Logical :: block_residual_broyden_constant_reseed
-    Logical :: constants_resident
+    Logical :: constants_resident, transaction_ok
+    Integer(C_Int) :: gogny_force_cache_status, sync_status
+
+    success = .False.
     block_residual_broyden_constant_reseed = wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled()
+
+    If(.Not. gpu_runtime_policy_allows_gpu()) Then
+       Call gpu_state_mark_gogny_fields_dirty()
+       nzx_on_gpu = -1
+       gogny_gpu_constants_copied_revision = -1
+       gogny_gpu_constants_nzx = -1
+       gogny_gpu_constants_nrx = -1
+       gogny_gpu_constants_nlx = -1
+       gogny_gpu_constants_nbx = -1
+       gogny_gpu_constants_ntx = -1
+       gogny_gpu_constants_nttx = -1
+       gogny_fields_device_authoritative = .False.
+       success = .True.
+       Return
+    End If
+
+    constants_resident = C_Associated(Main_State%d_nz) .And. C_Associated(Main_State%d_nr) .And. &
+         C_Associated(Main_State%d_nl) .And. C_Associated(Main_State%d_ns) .And. &
+         C_Associated(Main_State%d_id) .And. C_Associated(Main_State%d_ia)
+    If(Associated(allibro)) constants_resident = constants_resident .And. C_Associated(Main_State%d_allibro)
+    If(Allocated(VzGogny)) constants_resident = constants_resident .And. C_Associated(d_VzGogny)
+    If(Allocated(VrGogny)) constants_resident = constants_resident .And. C_Associated(d_VrGogny)
+    If(Allocated(ib_zrls)) constants_resident = constants_resident .And. C_Associated(d_ib_zrls)
+    If(Allocated(i_zrls)) constants_resident = constants_resident .And. C_Associated(d_i_zrls)
+    If(Allocated(Zblock)) constants_resident = constants_resident .And. C_Associated(d_Zblock)
+    If(Allocated(NBlock)) constants_resident = constants_resident .And. C_Associated(d_NBlock)
+    If(Associated(nzz)) constants_resident = constants_resident .And. C_Associated(Main_State%d_nzz) .And. &
+         C_Associated(Main_State%d_nzzx) .And. C_Associated(Main_State%d_nrr) .And. &
+         C_Associated(Main_State%d_nll) .And. C_Associated(Main_State%d_nss) .And. &
+         C_Associated(Main_State%d_noo)
+    If((.Not. block_residual_broyden_constant_reseed) .And. constants_resident .And. &
+         gogny_gpu_constants_copied_revision == gogny_gpu_constants_host_revision .And. &
+         gogny_gpu_constants_nzx == nzx .And. gogny_gpu_constants_nrx == nrx .And. &
+         gogny_gpu_constants_nlx == nlx .And. gogny_gpu_constants_nbx == nbx .And. &
+         gogny_gpu_constants_ntx == ntx .And. gogny_gpu_constants_nttx == nttx) Then
+       success = .True.
+       Return
+    End If
+
+    ! Invalidate the publication token and its dimensional fingerprint before
+    ! freeing or replacing any pointer.  Consumers may only observe a complete
+    ! tuple after the final checked stream synchronization below.
+    Call gpu_state_mark_gogny_fields_dirty()
+    nzx_on_gpu = -1
+    gogny_gpu_constants_copied_revision = -1
+    gogny_gpu_constants_nzx = -1
+    gogny_gpu_constants_nrx = -1
+    gogny_gpu_constants_nlx = -1
+    gogny_gpu_constants_nbx = -1
+    gogny_gpu_constants_ntx = -1
+    gogny_gpu_constants_nttx = -1
+    gogny_fields_device_authoritative = .False.
     If(block_residual_broyden_constant_reseed .And. (.Not. block_residual_broyden_constants_reseeded)) Then
        Main_State%d_nz = C_NULL_PTR
        Main_State%d_nr = C_NULL_PTR
@@ -6221,7 +8066,12 @@ Contains
        Main_State%d_nll = C_NULL_PTR
        Main_State%d_nss = C_NULL_PTR
        Main_State%d_noo = C_NULL_PTR
+       If(C_Associated(Main_State%d_work_zrho)) Call gpu_free(Main_State%d_work_zrho)
        Main_State%d_work_zrho = C_NULL_PTR
+       Main_State%d_work_zrho_capacity = 0_i8
+       Main_State%d_work_zrho_nrx = -1_ipr
+       Main_State%d_work_zrho_nox = -1_ipr
+       Main_State%d_work_zrho_n_g_all = -1_ipr
        d_QHLA_persist = C_NULL_PTR
        d_FI2D_persist = C_NULL_PTR
        d_FI1Z_persist = C_NULL_PTR
@@ -6247,76 +8097,71 @@ Contains
        Call Flush(6)
     End If
 
-    constants_resident = C_Associated(Main_State%d_nz) .And. C_Associated(Main_State%d_nr) .And. &
-         C_Associated(Main_State%d_nl) .And. C_Associated(Main_State%d_ns) .And. &
-         C_Associated(Main_State%d_id) .And. C_Associated(Main_State%d_ia)
-    If(Associated(allibro)) constants_resident = constants_resident .And. C_Associated(Main_State%d_allibro)
-    If(Allocated(VzGogny)) constants_resident = constants_resident .And. C_Associated(d_VzGogny)
-    If(Allocated(VrGogny)) constants_resident = constants_resident .And. C_Associated(d_VrGogny)
-    If(Allocated(ib_zrls)) constants_resident = constants_resident .And. C_Associated(d_ib_zrls)
-    If(Allocated(i_zrls)) constants_resident = constants_resident .And. C_Associated(d_i_zrls)
-    If(Allocated(Zblock)) constants_resident = constants_resident .And. C_Associated(d_Zblock)
-    If(Allocated(NBlock)) constants_resident = constants_resident .And. C_Associated(d_NBlock)
-    If(Associated(nzz)) constants_resident = constants_resident .And. C_Associated(Main_State%d_nzz) .And. &
-         C_Associated(Main_State%d_nzzx) .And. C_Associated(Main_State%d_nrr) .And. &
-         C_Associated(Main_State%d_nll) .And. C_Associated(Main_State%d_nss) .And. &
-         C_Associated(Main_State%d_noo)
-    If(constants_resident .And. &
-         gogny_gpu_constants_copied_revision == gogny_gpu_constants_host_revision .And. &
-         gogny_gpu_constants_nzx == nzx .And. gogny_gpu_constants_nrx == nrx .And. &
-         gogny_gpu_constants_nlx == nlx .And. gogny_gpu_constants_nbx == nbx .And. &
-         gogny_gpu_constants_ntx == ntx .And. gogny_gpu_constants_nttx == nttx) Return
+    ! gpu_free invalidates compact traversal and term caches when a pointer
+    ! they reference is about to be released.  Keeping that ownership check on
+    ! the CUDA side also covers same-address cudaMalloc reuse without changing
+    ! numerical code generation in this physics module.
     
     ! [FIX] Allocate and copy SP Constants and Blocks to GPU here, since they are fully initialized
     Block
        Integer(C_Int) :: sz
+       transaction_ok = Associated(nz) .And. Associated(nr) .And. Associated(nl) .And. &
+            Associated(ns) .And. Associated(id) .And. Associated(ia)
+       If(.Not. transaction_ok) Then
+          Write(*,'(a)') '[GPU_ERROR] Gogny constant transaction missing required basis arrays'
+          Call Flush(6)
+          Return
+       End If
        If(Associated(nz)) Then
            sz = Int(Size(nz,1), C_Int)
-           If(C_Associated(Main_State%d_nz)) Call gpu_free(Main_State%d_nz)
-           Call gpu_allocate_integers(sz, Main_State%d_nz)
-           Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)
+           Call gpu_replace_gogny_integer_constant(sz, nz, Main_State%d_nz, &
+                'gogny.constants.nz', transaction_ok)
+           If(.Not. transaction_ok) Return
        End If
 
        If(Associated(nr)) Then
            sz = Int(Size(nr,1), C_Int)
-           If(C_Associated(Main_State%d_nr)) Call gpu_free(Main_State%d_nr)
-           Call gpu_allocate_integers(sz, Main_State%d_nr)
-           Call gpu_copy_integers_h2d(sz, nr, Main_State%d_nr)
+           Call gpu_replace_gogny_integer_constant(sz, nr, Main_State%d_nr, &
+                'gogny.constants.nr', transaction_ok)
+           If(.Not. transaction_ok) Return
        End If
 
        If(Associated(nl)) Then
            sz = Int(Size(nl,1), C_Int)
-           If(C_Associated(Main_State%d_nl)) Call gpu_free(Main_State%d_nl)
-           Call gpu_allocate_integers(sz, Main_State%d_nl)
-           Call gpu_copy_integers_h2d(sz, nl, Main_State%d_nl)
+           Call gpu_replace_gogny_integer_constant(sz, nl, Main_State%d_nl, &
+                'gogny.constants.nl', transaction_ok)
+           If(.Not. transaction_ok) Return
        End If
 
        If(Associated(ns)) Then
            sz = Int(Size(ns,1), C_Int)
-           If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
-           Call gpu_allocate_integers(sz, Main_State%d_ns)
-           Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
+           Call gpu_replace_gogny_integer_constant(sz, ns, Main_State%d_ns, &
+                'gogny.constants.ns', transaction_ok)
+           If(.Not. transaction_ok) Return
        End If
 
        If(Associated(id)) Then
            sz = Int(Size(id,1), C_Int)
-           If(C_Associated(Main_State%d_id)) Call gpu_free(Main_State%d_id)
-           Call gpu_allocate_integers(sz, Main_State%d_id)
-           Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)
+           Call gpu_replace_gogny_integer_constant(sz, id, Main_State%d_id, &
+                'gogny.constants.id', transaction_ok)
+           If(.Not. transaction_ok) Return
        End If
 
        If(Associated(ia)) Then
            sz = Int(Size(ia,1), C_Int)
-           If(C_Associated(Main_State%d_ia)) Call gpu_free(Main_State%d_ia)
-           Call gpu_allocate_integers(sz, Main_State%d_ia)
-           Call gpu_copy_integers_h2d(sz, ia, Main_State%d_ia)
+           Call gpu_replace_gogny_integer_constant(sz, ia, Main_State%d_ia, &
+                'gogny.constants.ia', transaction_ok)
+           If(.Not. transaction_ok) Return
        End If
 
        If(Associated(allibro)) Then
            sz = Int(Size(allibro,1), C_Int)
+           Call gpu_replace_gogny_integer_constant(sz, allibro, Main_State%d_allibro, &
+                'gogny.constants.allibro', transaction_ok)
+           If(.Not. transaction_ok) Return
+       Else
            If(C_Associated(Main_State%d_allibro)) Call gpu_free(Main_State%d_allibro)
-           Call gpu_allocate_integers(sz, Main_State%d_allibro)
-           Call gpu_copy_integers_h2d(sz, allibro, Main_State%d_allibro)
+           Main_State%d_allibro = C_NULL_PTR
        End If
     End Block
 
@@ -6324,20 +8169,26 @@ Contains
        Block
          Integer(C_Int) :: sz1, sz2
          sz1 = Int(Size(VzGogny,1), C_Int); sz2 = Int(Size(VzGogny,2), C_Int)
-         If(C_Associated(d_VzGogny)) Call gpu_free(d_VzGogny)
-         Call gpu_allocate_matrices(sz1, sz2, d_VzGogny)
-         Call gpu_copy_matrix_h2d(sz1, sz2, VzGogny, d_VzGogny)
+         Call gpu_replace_gogny_real_constant(sz1, sz2, VzGogny, d_VzGogny, &
+              'gogny.constants.VzGogny', transaction_ok)
+         If(.Not. transaction_ok) Return
       End Block
+    Else
+       If(C_Associated(d_VzGogny)) Call gpu_free(d_VzGogny)
+       d_VzGogny = C_NULL_PTR
     End If
     
     If (Allocated(VrGogny)) Then
        Block
          Integer(C_Int) :: sz1, sz2
          sz1 = Int(Size(VrGogny,1), C_Int); sz2 = Int(Size(VrGogny,2), C_Int)
-         If(C_Associated(d_VrGogny)) Call gpu_free(d_VrGogny)
-         Call gpu_allocate_matrices(sz1, sz2, d_VrGogny)
-         Call gpu_copy_matrix_h2d(sz1, sz2, VrGogny, d_VrGogny)
+         Call gpu_replace_gogny_real_constant(sz1, sz2, VrGogny, d_VrGogny, &
+              'gogny.constants.VrGogny', transaction_ok)
+         If(.Not. transaction_ok) Return
       End Block
+    Else
+       If(C_Associated(d_VrGogny)) Call gpu_free(d_VrGogny)
+       d_VrGogny = C_NULL_PTR
     End If
     
     If (Allocated(ib_zrls)) Then
@@ -6345,9 +8196,9 @@ Contains
          Integer(C_Int) :: sz, s1, s2, s3, s4
          s1=Size(ib_zrls,1); s2=Size(ib_zrls,2); s3=Size(ib_zrls,3); s4=Size(ib_zrls,4)
          sz = Int(s1*s2*s3*s4, C_Int)
-         If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
-         Call gpu_allocate_integers(sz, d_ib_zrls)
-         Call gpu_copy_integers_h2d(sz, ib_zrls, d_ib_zrls)
+         Call gpu_replace_gogny_integer_constant(sz, ib_zrls, d_ib_zrls, &
+              'gogny.constants.ib_zrls', transaction_ok)
+         If(.Not. transaction_ok) Return
        End Block
     End If
     
@@ -6356,9 +8207,9 @@ Contains
          Integer(C_Int) :: sz, s1, s2, s3, s4
          s1=Size(i_zrls,1); s2=Size(i_zrls,2); s3=Size(i_zrls,3); s4=Size(i_zrls,4)
          sz = Int(s1*s2*s3*s4, C_Int)
-         If(C_Associated(d_i_zrls)) Call gpu_free(d_i_zrls)
-         Call gpu_allocate_integers(sz, d_i_zrls)
-         Call gpu_copy_integers_h2d(sz, i_zrls, d_i_zrls)
+         Call gpu_replace_gogny_integer_constant(sz, i_zrls, d_i_zrls, &
+              'gogny.constants.i_zrls', transaction_ok)
+         If(.Not. transaction_ok) Return
        End Block
     End If
     
@@ -6367,10 +8218,13 @@ Contains
          Integer(C_Int) :: sz, s1, s2, s3, s4
          s1=Size(Zblock,1); s2=Size(Zblock,2); s3=Size(Zblock,3); s4=Size(Zblock,4)
          sz = Int(s1*s2*s3*s4, C_Int)
-         If(C_Associated(d_Zblock)) Call gpu_free(d_Zblock)
-         Call gpu_allocate_integers(sz, d_Zblock)
-         Call gpu_copy_integers_h2d(sz, Zblock, d_Zblock)
+         Call gpu_replace_gogny_integer_constant(sz, Zblock, d_Zblock, &
+              'gogny.constants.Zblock', transaction_ok)
+         If(.Not. transaction_ok) Return
       End Block
+    Else
+       If(C_Associated(d_Zblock)) Call gpu_free(d_Zblock)
+       d_Zblock = C_NULL_PTR
     End If
     
     If (Allocated(NBlock)) Then
@@ -6379,11 +8233,14 @@ Contains
          s1=Size(NBlock,1); s2=Size(NBlock,2); s3=Size(NBlock,3); 
          s4=Size(NBlock,4); s5=Size(NBlock,5); s6=Size(NBlock,6)
          sz = Int(s1*s2*s3*s4*s5*s6, C_Int)
-         If(C_Associated(d_NBlock)) Call gpu_free(d_NBlock)
-         Call gpu_allocate_integers(sz, d_NBlock)
-         Call gpu_copy_integers_h2d(sz, NBlock, d_NBlock)
+         Call gpu_replace_gogny_integer_constant(sz, NBlock, d_NBlock, &
+              'gogny.constants.NBlock', transaction_ok)
+         If(.Not. transaction_ok) Return
 
       End Block
+    Else
+       If(C_Associated(d_NBlock)) Call gpu_free(d_NBlock)
+       d_NBlock = C_NULL_PTR
     End If
     
     ! Copy Basis Mapping Arrays
@@ -6435,12 +8292,12 @@ Contains
           
           sz = Int(Size(map_arr), C_Int)
           
-          If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
-          Call gpu_allocate_integers(sz, d_ib_zrls)
-          Call gpu_copy_integers_h2d(sz, map_arr, d_ib_zrls)
-          If(C_Associated(d_i_zrls)) Call gpu_free(d_i_zrls)
-          Call gpu_allocate_integers(sz, d_i_zrls)
-          Call gpu_copy_integers_h2d(sz, map_i_arr, d_i_zrls)
+          Call gpu_replace_gogny_integer_constant(sz, map_arr, d_ib_zrls, &
+               'gogny.constants.ib_zrls_rebuilt', transaction_ok)
+          If(.Not. transaction_ok) Return
+          Call gpu_replace_gogny_integer_constant(sz, map_i_arr, d_i_zrls, &
+               'gogny.constants.i_zrls_rebuilt', transaction_ok)
+          If(.Not. transaction_ok) Return
           Deallocate(map_arr)
           Deallocate(map_i_arr)
         End Block
@@ -6458,63 +8315,93 @@ Contains
          ! nttx is size?
          ! Let's use Size(nzz) to be safe.
          sz_nzz = Int(Size(nzz), C_Int) 
-         If(C_Associated(Main_State%d_nzz)) Call gpu_free(Main_State%d_nzz)
-         Call gpu_allocate_integers(sz_nzz, Main_State%d_nzz)
-         Call gpu_copy_integers_h2d(sz_nzz, nzz, Main_State%d_nzz)
+         Call gpu_replace_gogny_integer_constant(sz_nzz, nzz, Main_State%d_nzz, &
+              'gogny.constants.nzz', transaction_ok)
+         If(.Not. transaction_ok) Return
          
          sz = Int(Size(nzzx), C_Int)
-         If(C_Associated(Main_State%d_nzzx)) Call gpu_free(Main_State%d_nzzx)
-         Call gpu_allocate_integers(sz, Main_State%d_nzzx)
-         Call gpu_copy_integers_h2d(sz, nzzx, Main_State%d_nzzx)
+         Call gpu_replace_gogny_integer_constant(sz, nzzx, Main_State%d_nzzx, &
+              'gogny.constants.nzzx', transaction_ok)
+         If(.Not. transaction_ok) Return
          
          ! nrr, nll, nss, noo are size nttx
          sz = Int(nttx, C_Int)
-         If(C_Associated(Main_State%d_nrr)) Call gpu_free(Main_State%d_nrr)
-         Call gpu_allocate_integers(sz, Main_State%d_nrr)
-         Call gpu_copy_integers_h2d(sz, nrr, Main_State%d_nrr)
+         Call gpu_replace_gogny_integer_constant(sz, nrr, Main_State%d_nrr, &
+              'gogny.constants.nrr', transaction_ok)
+         If(.Not. transaction_ok) Return
          
-         If(C_Associated(Main_State%d_nll)) Call gpu_free(Main_State%d_nll)
-         Call gpu_allocate_integers(sz, Main_State%d_nll)
-         Call gpu_copy_integers_h2d(sz, nll, Main_State%d_nll)
+         Call gpu_replace_gogny_integer_constant(sz, nll, Main_State%d_nll, &
+              'gogny.constants.nll', transaction_ok)
+         If(.Not. transaction_ok) Return
          
-         If(C_Associated(Main_State%d_nss)) Call gpu_free(Main_State%d_nss)
-         Call gpu_allocate_integers(sz, Main_State%d_nss)
-         Call gpu_copy_integers_h2d(sz, nss, Main_State%d_nss)
+         Call gpu_replace_gogny_integer_constant(sz, nss, Main_State%d_nss, &
+              'gogny.constants.nss', transaction_ok)
+         If(.Not. transaction_ok) Return
          
-         If(C_Associated(Main_State%d_noo)) Call gpu_free(Main_State%d_noo)
-         Call gpu_allocate_integers(sz, Main_State%d_noo)
-         Call gpu_copy_integers_h2d(sz, noo, Main_State%d_noo)
+         Call gpu_replace_gogny_integer_constant(sz, noo, Main_State%d_noo, &
+              'gogny.constants.noo', transaction_ok)
+         If(.Not. transaction_ok) Return
       End Block
+    Else
+       If(C_Associated(Main_State%d_nzz)) Call gpu_free(Main_State%d_nzz)
+       If(C_Associated(Main_State%d_nzzx)) Call gpu_free(Main_State%d_nzzx)
+       If(C_Associated(Main_State%d_nrr)) Call gpu_free(Main_State%d_nrr)
+       If(C_Associated(Main_State%d_nll)) Call gpu_free(Main_State%d_nll)
+       If(C_Associated(Main_State%d_nss)) Call gpu_free(Main_State%d_nss)
+       If(C_Associated(Main_State%d_noo)) Call gpu_free(Main_State%d_noo)
+       Main_State%d_nzz = C_NULL_PTR
+       Main_State%d_nzzx = C_NULL_PTR
+       Main_State%d_nrr = C_NULL_PTR
+       Main_State%d_nll = C_NULL_PTR
+       Main_State%d_nss = C_NULL_PTR
+       Main_State%d_noo = C_NULL_PTR
     End If
 
-     nzx_on_gpu = nzx
-     gogny_gpu_constants_copied_revision = gogny_gpu_constants_host_revision
-     gogny_gpu_constants_nzx = nzx
-     gogny_gpu_constants_nrx = nrx
-     gogny_gpu_constants_nlx = nlx
-     gogny_gpu_constants_nbx = nbx
-     gogny_gpu_constants_ntx = ntx
-     gogny_gpu_constants_nttx = nttx
-     If(n_g > 0 .And. n_g_all >= n_g) Then
-        Block
-          Integer(C_Int) :: gogny_force_cache_status
-          If(n_g_all > n_g .And. icou == -4 .And. V_g_coul(1) == 0.0_C_Double) Then
-             Call set_all_gaussians(n_g_coul)
-          End If
+    If(n_g > 0 .And. n_g_all >= n_g) Then
+       If(n_g_all > n_g .And. icou == -4 .And. V_g_coul(1) == 0.0_C_Double) Then
+          Call set_all_gaussians(n_g_coul)
+       End If
+       If(gpu_transaction_fault_should_fail(C_CHAR_'gogny.h2d'//C_NULL_CHAR) /= 0_C_Int) Then
+          gogny_force_cache_status = 0_C_Int
+       Else
           gogny_force_cache_status = gpu_prepare_gogny_force_constants(Int(n_g, C_Int), Int(n_g_all, C_Int), &
                V_g_coul, W_g, B_g, H_g, M_g)
-          If(gogny_force_cache_status == 0_C_Int) Then
-             Write(*,'(a)') '[GPU_ERROR] gpu_copy_gogny_constants could not preseed Gogny force constants'
-             Call Flush(6)
-          End If
-        End Block
-     End If
-     ! Write(*,*) "[GPU] nzx_on_gpu updated to:", nzx_on_gpu
+       End If
+       If(gogny_force_cache_status /= 1_C_Int) Then
+          Write(*,'(a)') '[GPU_ERROR] gpu_copy_gogny_constants could not preseed Gogny force constants'
+          Call Flush(6)
+          Return
+       End If
+    End If
+
+    If(gpu_transaction_fault_launch_async_if_requested( &
+         C_CHAR_'gogny.async_sync'//C_NULL_CHAR) /= 1_C_Int) Then
+       sync_status = 0_C_Int
+    Else
+       sync_status = gpu_default_stream_synchronize_checked()
+    End If
+    If(sync_status /= 1_C_Int) Then
+       Write(*,'(a)') '[GPU_ERROR] gpu_copy_gogny_constants completion synchronization failed'
+       Call Flush(6)
+       Return
+    End If
+
+    ! The copied revision is the publication token and is committed last.
+    nzx_on_gpu = nzx
+    gogny_gpu_constants_nzx = nzx
+    gogny_gpu_constants_nrx = nrx
+    gogny_gpu_constants_nlx = nlx
+    gogny_gpu_constants_nbx = nbx
+    gogny_gpu_constants_ntx = ntx
+    gogny_gpu_constants_nttx = nttx
+    gogny_gpu_constants_copied_revision = gogny_gpu_constants_host_revision
+    success = .True.
 
   End Subroutine gpu_copy_gogny_constants
 #else
-  Subroutine gpu_copy_gogny_constants()
-    ! CPU stub - do nothing
+  Subroutine gpu_copy_gogny_constants(success)
+    Logical, Intent(Out) :: success
+    success = .True.
   End Subroutine gpu_copy_gogny_constants
 #endif
 

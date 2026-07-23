@@ -231,6 +231,13 @@
       "reference_root": "../data/outputs/reference_extracted/run_000009"
     },
     {
+      "name": "dy152_d1s_n14_q40_boundary",
+      "namelist": "../data/hfbtho_NAMELIST_Dy152_N14_gogny_q40.dat",
+      "description": "Dy152 single-hexadecapole constrained D1S boundary case without a shared golden",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "deformed", "constrained", "lambda4", "medium"],
+      "timeout_sec": 1200
+    },
+    {
       "name": "dy152_d1s_n14_q20_fragments",
       "namelist": "../data/hfbtho_NAMELIST_Dy152_N14_gogny_fragments.dat",
       "description": "Dy152 constrained D1S collective inertia and fission-fragment reporting case",
@@ -259,7 +266,7 @@
       "description": "Pb208 Coulomb-Gaussian exact reference",
       "tags": ["even-even", "coulomb-gaussian", "heavy"],
       "timeout_sec": 1200,
-      "reference_root": "../audit_runs/hfb310_pb208_icou_m4_cpu_20260507/cpu-gogny"
+      "reference_root": "../data/outputs/reference_extracted/run_000014"
     },
     {
       "name": "pu240_n20_lacm",
@@ -275,7 +282,7 @@
       "description": "Large Sn120 D1S data copy",
       "tags": ["even-even", "zero-temp", "no-coulomb", "large"],
       "timeout_sec": 1800,
-      "reference_root": "../audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny"
+      "reference_root": "../data/outputs/reference_extracted/run_000012"
     },
     {
       "name": "zr100_n20_gogny_nocoul",

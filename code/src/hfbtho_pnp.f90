@@ -816,7 +816,8 @@ Contains
        !$OMP& SCHEDULE(DYNAMIC) &
        !$OMP& SHARED(nghl,fl,fh,nleg,xleg,bb,fac1,fac2,wleg,wdcor,f,alpha,beta) &
        !$OMP& PRIVATE(i,r,z,k,r1,z1,rrr,rr2,zd1,zd2,rz1,rz2,rrz1,rrz2, &
-       !$OMP&         xx1,j,xx,y1,s1,t,y2,vik,xxx)
+       !$OMP&         xx1,j,xx,y1,s1,t,y2,vik,xxx) &
+       !$OMP& COPYIN(vc)
        Do i=1,nghl
           r = fl(i); z = fh(i)
           Do k=1,i

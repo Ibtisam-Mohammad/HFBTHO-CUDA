@@ -8,7 +8,19 @@
 #include <string.h>
 #include <float.h>
 
-extern "C" void gpu_transfer_audit_record_c(int direction_code, long long nbytes, double seconds);
+extern "C" int gpu_transfer_audit_is_enabled_c();
+extern "C" int gpu_transfer_audit_event_is_enabled_c();
+extern "C" void gpu_transfer_audit_record_labeled_c(
+    int direction_code, const char* label, int label_length,
+    long long nbytes, double seconds, int iteration,
+    const char* species, int species_length, long long generation);
+extern "C" void gpu_transfer_audit_record_error_labeled_c(
+    int direction_code, const char* label, int label_length,
+    long long requested_bytes, int iteration,
+    const char* species, int species_length, long long generation,
+    const char* reason, int reason_length);
+extern "C" int gpu_transaction_fault_should_fail(const char* stage);
+extern "C" int gpu_default_stream_synchronize_checked();
 
 static double* d_last_bound_enb_cached = nullptr;
 static size_t d_last_bound_enb_size_cached = 0;
@@ -18,14 +30,13 @@ static double* d_density_sums_cached = nullptr;
 static size_t d_density_sums_count_cached = 0;
 static int density_norm_sums_deferred_blocks = 0;
 static bool density_norm_sums_deferred_valid = false;
+static long long density_norm_sums_deferred_generation = 0;
 static int hfb941_densit_profile_env_initialized = 0;
 static int hfb941_densit_profile_env_enabled = 0;
 static int hfb941_density_norm_deferred_profile_call = 0;
 static int hfb980_expect_subprofile_env_initialized = 0;
 static int hfb980_expect_subprofile_env_enabled = 0;
 static int hfb980_expect_subprofile_call = 0;
-static int hfb1016_jx_csr_env_initialized = 0;
-static int hfb1016_jx_csr_env_enabled = 0;
 static double* d_density_mirror_sums_cached = nullptr;
 static size_t d_density_mirror_sums_count_cached = 0;
 static double* h_density_mirror_packet_cached = nullptr;
@@ -54,6 +65,8 @@ static size_t d_trace_product_out_count_cached = 0;
 static double* h_trace_product_out_cached = nullptr;
 static size_t h_trace_product_out_count_cached = 0;
 static bool h_trace_product_out_pinned_cached = false;
+static double* d_gogny_finite_range_trace_partials_cached = nullptr;
+static size_t d_gogny_finite_range_trace_partials_count_cached = 0;
 static double* d_expect_scalar_out_cached = nullptr;
 static size_t d_expect_scalar_out_count_cached = 0;
 static double* h_expect_scalar_out_cached = nullptr;
@@ -160,17 +173,6 @@ static void hfb980_expect_subprofile_end_c(const char* label, int call, int nghl
     cudaEventDestroy(ev_stop);
 }
 
-static int hfb1016_constrained_finite_range_jx_csr_enabled_c() {
-    if (!hfb1016_jx_csr_env_initialized) {
-        const char* env = getenv("HFBTHO_HFB1016_CONSTRAINED_FINITE_RANGE_JX_CSR");
-        hfb1016_jx_csr_env_enabled =
-            (env != nullptr && env[0] != '\0' &&
-             !(env[0] == '0' || env[0] == 'f' || env[0] == 'F' ||
-               env[0] == 'n' || env[0] == 'N'));
-        hfb1016_jx_csr_env_initialized = 1;
-    }
-    return hfb1016_jx_csr_env_enabled;
-}
 static size_t jx_packet_bytes_active = 0;
 static int* d_jx_row_cached = nullptr;
 static int* d_jx_col_cached = nullptr;
@@ -255,10 +257,7 @@ static int hfb963_large_alambda_strided_oneblock_enabled() {
 }
 
 static bool gpu_transfer_audit_enabled_c() {
-    const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
-    if (env == nullptr || env[0] == '\0') return false;
-    char c = env[0];
-    return !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+    return gpu_transfer_audit_is_enabled_c() != 0;
 }
 
 static double* gpu_expect_scalar_out_buffer(size_t count) {
@@ -690,6 +689,52 @@ static bool gpu_trace_product_buffers(size_t count) {
     return true;
 }
 
+static size_t gpu_gogny_finite_range_trace_partial_count(int nb) {
+    constexpr size_t components = 6;
+    if (nb <= 0 || (size_t)nb > SIZE_MAX / (components * sizeof(double))) return 0;
+    return components * (size_t)nb;
+}
+
+static bool gpu_gogny_finite_range_trace_partial_allocation_needed(int nb) {
+    const size_t count = gpu_gogny_finite_range_trace_partial_count(nb);
+    return count == 0 || d_gogny_finite_range_trace_partials_cached == nullptr ||
+        d_gogny_finite_range_trace_partials_count_cached < count;
+}
+
+static double* gpu_gogny_finite_range_trace_partial_buffer(int nb) {
+    const size_t count = gpu_gogny_finite_range_trace_partial_count(nb);
+    if (count == 0) {
+        fprintf(stderr, "CUDA Error: finite range trace partial workspace size is invalid nb=%d\n", nb);
+        return nullptr;
+    }
+    if (!gpu_gogny_finite_range_trace_partial_allocation_needed(nb)) {
+        return d_gogny_finite_range_trace_partials_cached;
+    }
+
+    if (d_gogny_finite_range_trace_partials_cached != nullptr) {
+        cudaError_t free_err = cudaFree(d_gogny_finite_range_trace_partials_cached);
+        if (free_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: finite range trace partial workspace free failed: %s\n",
+                    cudaGetErrorString(free_err));
+            return nullptr;
+        }
+        d_gogny_finite_range_trace_partials_cached = nullptr;
+        d_gogny_finite_range_trace_partials_count_cached = 0;
+    }
+
+    cudaError_t err = cudaMalloc((void**)&d_gogny_finite_range_trace_partials_cached,
+                                 count * sizeof(double));
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: finite range trace partial workspace allocation failed: %s\n",
+                cudaGetErrorString(err));
+        d_gogny_finite_range_trace_partials_cached = nullptr;
+        d_gogny_finite_range_trace_partials_count_cached = 0;
+        return nullptr;
+    }
+    d_gogny_finite_range_trace_partials_count_cached = count;
+    return d_gogny_finite_range_trace_partials_cached;
+}
+
 static size_t gpu_jx_align8(size_t value) {
     return (value + 7U) & ~(size_t)7U;
 }
@@ -974,11 +1019,36 @@ static double gpu_audit_seconds_now_c() {
 
 static void gpu_transfer_audit_print_c(const char* direction, const char* label,
                                        size_t nbytes, double seconds) {
-    if (!gpu_transfer_audit_enabled_c()) return;
     const int direction_code = (direction != nullptr && strcmp(direction, "H2D") == 0) ? 1 : 2;
-    gpu_transfer_audit_record_c(direction_code, (long long)nbytes, seconds);
+    if (gpu_transfer_audit_event_is_enabled_c() != 0) {
+        const int label_length = (label != nullptr) ? (int)strlen(label) : 0;
+        gpu_transfer_audit_record_labeled_c(
+            direction_code, (label != nullptr) ? label : "", label_length,
+            (long long)nbytes, seconds, -1, "", 0, -1LL);
+    }
+    if (!gpu_transfer_audit_enabled_c()) return;
     printf("[GPU_AUDIT] %s %s %zu bytes %10.6f s\n", direction, label, nbytes, seconds);
     fflush(stdout);
+}
+
+static void hfb1029_transfer_audit_error_c(const char* direction, const char* label,
+                                           size_t requested_bytes, long long generation,
+                                           const char* reason) {
+    const int direction_code =
+        (direction != nullptr && strcmp(direction, "H2D") == 0) ? 1 : 2;
+    const char* safe_label = (label != nullptr) ? label : "";
+    const char* safe_reason = (reason != nullptr) ? reason : "transfer_failed";
+    if (gpu_transfer_audit_event_is_enabled_c() != 0) {
+        gpu_transfer_audit_record_error_labeled_c(
+            direction_code, safe_label, (int)strlen(safe_label),
+            (long long)requested_bytes, -1, "proton", 6, generation,
+            safe_reason, (int)strlen(safe_reason));
+    }
+    if (gpu_transfer_audit_enabled_c()) {
+        printf("[GPU_AUDIT] ERROR %s %s requested %zu bytes reason=%s\n",
+               direction, safe_label, requested_bytes, safe_reason);
+        fflush(stdout);
+    }
 }
 
 static bool gpu_prepare_expect_local_scalars_cached(const double* h_scalars) {
@@ -1082,6 +1152,7 @@ static double* d_coulomb_cache_vdhartree = nullptr;
 static int coulomb_cache_nghl = -1;
 static int coulomb_cache_epoch = -2147483647;
 static bool coulomb_cache_valid = false;
+static bool coulomb_cache_cou_valid = false;
 static double* d_coulomb_vc_cached = nullptr;
 static int coulomb_vc_nghl = -1;
 static int coulomb_vc_nleg = -1;
@@ -1094,52 +1165,118 @@ static double* d_coulomb_leg_y1_cached = nullptr;
 static double* d_coulomb_leg_weight_cached = nullptr;
 static int coulomb_leg_n = -1;
 
-static void gpu_coulomb_cache_ensure(int nghl) {
-    if (coulomb_cache_nghl == nghl && d_coulomb_cache_cou != nullptr && d_coulomb_cache_vdhartree != nullptr) {
-        return;
-    }
-    if (d_coulomb_cache_cou != nullptr) cudaFree(d_coulomb_cache_cou);
-    if (d_coulomb_cache_vdhartree != nullptr) cudaFree(d_coulomb_cache_vdhartree);
-    d_coulomb_cache_cou = nullptr;
-    d_coulomb_cache_vdhartree = nullptr;
-    coulomb_cache_nghl = nghl;
+static void gpu_coulomb_cache_invalidate() {
     coulomb_cache_epoch = -2147483647;
     coulomb_cache_valid = false;
-    cudaMalloc(&d_coulomb_cache_cou, (size_t)nghl * sizeof(double));
-    cudaMalloc(&d_coulomb_cache_vdhartree, (size_t)2 * nghl * sizeof(double));
+    coulomb_cache_cou_valid = false;
 }
 
-static void gpu_coulomb_cache_sync_labeled(int nghl, const double* h_cou,
-                                           const double* h_vdhartree, int epoch,
-                                           const char* cou_label,
-                                           const char* vdhartree_label) {
-    gpu_coulomb_cache_ensure(nghl);
+static int gpu_coulomb_cache_ensure_checked(int nghl) {
+    /* Invalidate before mutating either member of the published tuple. */
+    gpu_coulomb_cache_invalidate();
+    if (nghl <= 0) return 0;
+    if (coulomb_cache_nghl == nghl && d_coulomb_cache_cou != nullptr &&
+        d_coulomb_cache_vdhartree != nullptr) {
+        return 1;
+    }
+
+    cudaError_t err = cudaSuccess;
+    if (d_coulomb_cache_cou != nullptr) {
+        err = cudaFree(d_coulomb_cache_cou);
+        d_coulomb_cache_cou = nullptr;
+        if (err != cudaSuccess) return 0;
+    }
+    if (d_coulomb_cache_vdhartree != nullptr) {
+        err = cudaFree(d_coulomb_cache_vdhartree);
+        d_coulomb_cache_vdhartree = nullptr;
+        if (err != cudaSuccess) return 0;
+    }
+    coulomb_cache_nghl = -1;
+
+    if (gpu_transaction_fault_should_fail("field.allocation")) return 0;
+    err = cudaMalloc(&d_coulomb_cache_cou, (size_t)nghl * sizeof(double));
+    if (err != cudaSuccess) return 0;
+    if (gpu_transaction_fault_should_fail("field.allocation")) {
+        cudaFree(d_coulomb_cache_cou);
+        d_coulomb_cache_cou = nullptr;
+        return 0;
+    }
+    err = cudaMalloc(&d_coulomb_cache_vdhartree, (size_t)2 * nghl * sizeof(double));
+    if (err != cudaSuccess) {
+        cudaFree(d_coulomb_cache_cou);
+        d_coulomb_cache_cou = nullptr;
+        return 0;
+    }
+    coulomb_cache_nghl = nghl;
+    return 1;
+}
+
+static int gpu_coulomb_cache_sync_labeled_checked(int nghl, const double* h_cou,
+                                                  const double* h_vdhartree, int epoch,
+                                                  const char* cou_label,
+                                                  const char* vdhartree_label) {
+    gpu_coulomb_cache_invalidate();
+    if (h_cou == nullptr || h_vdhartree == nullptr) return 0;
+    if (!gpu_coulomb_cache_ensure_checked(nghl)) return 0;
+
     double copy_start = gpu_audit_seconds_now_c();
-    cudaMemcpy(d_coulomb_cache_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
+    if (gpu_transaction_fault_should_fail("field.h2d")) return 0;
+    cudaError_t err = cudaMemcpy(d_coulomb_cache_cou, h_cou, (size_t)nghl * sizeof(double),
+                                 cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) return 0;
     gpu_transfer_audit_print_c("H2D", cou_label,
                                (size_t)nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
     copy_start = gpu_audit_seconds_now_c();
-    cudaMemcpy(d_coulomb_cache_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
+    if (gpu_transaction_fault_should_fail("field.h2d")) return 0;
+    err = cudaMemcpy(d_coulomb_cache_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double),
+                     cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) return 0;
     gpu_transfer_audit_print_c("H2D", vdhartree_label,
                                (size_t)2 * nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+
+    if (gpu_transaction_fault_should_fail("field.async_sync")) return 0;
+    err = cudaStreamSynchronize(0);
+    if (err != cudaSuccess) return 0;
+
     coulomb_cache_epoch = epoch;
+    coulomb_cache_cou_valid = true;
     coulomb_cache_valid = true;
+    return 1;
 }
 
-static void gpu_coulomb_cache_sync_cou_only_labeled(int nghl, const double* h_cou,
-                                                    int epoch, const char* cou_label) {
-    gpu_coulomb_cache_ensure(nghl);
+static int gpu_coulomb_cache_sync_cou_only_labeled_checked(int nghl, const double* h_cou,
+                                                           int epoch, const char* cou_label) {
+    gpu_coulomb_cache_invalidate();
+    if (h_cou == nullptr) return 0;
+    if (!gpu_coulomb_cache_ensure_checked(nghl)) return 0;
+
     double copy_start = gpu_audit_seconds_now_c();
-    cudaMemcpy(d_coulomb_cache_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
+    if (gpu_transaction_fault_should_fail("field.h2d")) return 0;
+    cudaError_t err = cudaMemcpy(d_coulomb_cache_cou, h_cou, (size_t)nghl * sizeof(double),
+                                 cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) return 0;
     gpu_transfer_audit_print_c("H2D", cou_label,
                                (size_t)nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+
+    if (gpu_transaction_fault_should_fail("field.async_sync")) return 0;
+    err = cudaStreamSynchronize(0);
+    if (err != cudaSuccess) return 0;
+
     coulomb_cache_epoch = epoch;
-    coulomb_cache_valid = true;
+    coulomb_cache_cou_valid = true;
+    /* vdhartree was not refreshed for this generation. */
+    coulomb_cache_valid = false;
+    return 1;
 }
 
 extern "C" int gpu_coulomb_cache_is_valid(int nghl, int epoch) {
     return (coulomb_cache_valid && coulomb_cache_nghl == nghl && coulomb_cache_epoch == epoch &&
             d_coulomb_cache_cou != nullptr && d_coulomb_cache_vdhartree != nullptr) ? 1 : 0;
+}
+
+extern "C" int gpu_coulomb_cache_cou_is_valid(int nghl, int epoch) {
+    return (coulomb_cache_cou_valid && coulomb_cache_nghl == nghl && coulomb_cache_epoch == epoch &&
+            d_coulomb_cache_cou != nullptr) ? 1 : 0;
 }
 
 extern "C" const double* gpu_coulomb_cache_device_cou() {
@@ -1152,22 +1289,36 @@ extern "C" const double* gpu_coulomb_cache_device_vdhartree() {
 
 extern "C" void gpu_coulomb_cache_sync_expect(int nghl, const double* h_cou,
                                               const double* h_vdhartree, int epoch) {
-    gpu_coulomb_cache_sync_labeled(nghl, h_cou, h_vdhartree, epoch,
-                                   "expect.coulomb.cou", "expect.coulomb.vdhartree");
+    (void)gpu_coulomb_cache_sync_labeled_checked(nghl, h_cou, h_vdhartree, epoch,
+                                                 "expect.coulomb.cou", "expect.coulomb.vdhartree");
 }
 
 extern "C" void gpu_coulomb_cache_sync_field(int nghl, const double* h_cou,
                                              const double* h_vdhartree, int epoch) {
-    gpu_coulomb_cache_sync_labeled(nghl, h_cou, h_vdhartree, epoch,
-                                   "field.coulomb.cou", "field.coulomb.vdhartree");
+    (void)gpu_coulomb_cache_sync_labeled_checked(nghl, h_cou, h_vdhartree, epoch,
+                                                 "field.coulomb.cou", "field.coulomb.vdhartree");
+}
+
+extern "C" int gpu_coulomb_cache_sync_field_checked(int nghl, const double* h_cou,
+                                                     const double* h_vdhartree, int epoch) {
+    return gpu_coulomb_cache_sync_labeled_checked(nghl, h_cou, h_vdhartree, epoch,
+                                                  "field.coulomb.cou", "field.coulomb.vdhartree");
 }
 
 extern "C" void gpu_coulomb_cache_sync_expect_cou_only(int nghl, const double* h_cou, int epoch) {
-    gpu_coulomb_cache_sync_cou_only_labeled(nghl, h_cou, epoch, "expect.coulomb.cou");
+    (void)gpu_coulomb_cache_sync_cou_only_labeled_checked(nghl, h_cou, epoch,
+                                                          "expect.coulomb.cou");
 }
 
 extern "C" void gpu_coulomb_cache_sync_field_cou_only(int nghl, const double* h_cou, int epoch) {
-    gpu_coulomb_cache_sync_cou_only_labeled(nghl, h_cou, epoch, "field.coulomb.cou");
+    (void)gpu_coulomb_cache_sync_cou_only_labeled_checked(nghl, h_cou, epoch,
+                                                          "field.coulomb.cou");
+}
+
+extern "C" int gpu_coulomb_cache_sync_field_cou_only_checked(int nghl, const double* h_cou,
+                                                              int epoch) {
+    return gpu_coulomb_cache_sync_cou_only_labeled_checked(nghl, h_cou, epoch,
+                                                           "field.coulomb.cou");
 }
 
 __global__ void k_coulomb_vc_matvec(int nghl, const double* d_vc, const double* d_ro, double* d_cou) {
@@ -1418,14 +1569,19 @@ extern "C" void gpu_coulomb_vc_build_shadow_compare(int nghl, int nleg, int pari
 
 extern "C" void gpu_coulomb_cache_compute_cou_from_vc(int nghl, const double* h_vc,
                                                        double* d_ro, int epoch) {
-    gpu_coulomb_cache_ensure(nghl);
+    gpu_coulomb_cache_invalidate();
+    if (h_vc == nullptr || d_ro == nullptr || !gpu_coulomb_cache_ensure_checked(nghl)) return;
     size_t vc_bytes = (size_t)nghl * (size_t)nghl * sizeof(double);
     if (!coulomb_vc_valid || coulomb_vc_nghl != nghl || d_coulomb_vc_cached == nullptr) {
         if (d_coulomb_vc_cached != nullptr) cudaFree(d_coulomb_vc_cached);
         d_coulomb_vc_cached = nullptr;
-        cudaMalloc(&d_coulomb_vc_cached, vc_bytes);
+        if (cudaMalloc(&d_coulomb_vc_cached, vc_bytes) != cudaSuccess) return;
         double copy_start = gpu_audit_seconds_now_c();
-        cudaMemcpy(d_coulomb_vc_cached, h_vc, vc_bytes, cudaMemcpyHostToDevice);
+        if (cudaMemcpy(d_coulomb_vc_cached, h_vc, vc_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+            cudaFree(d_coulomb_vc_cached);
+            d_coulomb_vc_cached = nullptr;
+            return;
+        }
         gpu_transfer_audit_print_c("H2D", "coulomb.vc_cache", vc_bytes,
                                    gpu_audit_seconds_now_c() - copy_start);
         coulomb_vc_nghl = nghl;
@@ -1438,9 +1594,13 @@ extern "C" void gpu_coulomb_cache_compute_cou_from_vc(int nghl, const double* h_
     int threads = 256;
     k_coulomb_vc_matvec<<<nghl, threads, threads * sizeof(double)>>>(
         nghl, d_coulomb_vc_cached, d_ro, d_coulomb_cache_cou);
-    cudaDeviceSynchronize();
+    if (cudaGetLastError() != cudaSuccess || cudaStreamSynchronize(0) != cudaSuccess) {
+        gpu_coulomb_cache_invalidate();
+        return;
+    }
     coulomb_cache_epoch = epoch;
-    coulomb_cache_valid = true;
+    coulomb_cache_cou_valid = true;
+    coulomb_cache_valid = false;
 }
 
 extern "C" void gpu_coulomb_cache_compute_cou_from_gpu_vc(int nghl, int nleg, int parity_flag,
@@ -1451,7 +1611,8 @@ extern "C" void gpu_coulomb_cache_compute_cou_from_gpu_vc(int nghl, int nleg, in
     const bool profile_enabled = gpu_coulomb_profile_enabled_c();
     const double total_start = profile_enabled ? gpu_audit_seconds_now_c() : 0.0;
     bool built_vc_this_call = false;
-    gpu_coulomb_cache_ensure(nghl);
+    gpu_coulomb_cache_invalidate();
+    if (d_ro == nullptr || !gpu_coulomb_cache_ensure_checked(nghl)) return;
     gpu_coulomb_legendre_sync(nleg, h_xleg, h_wleg);
     size_t vc_bytes = (size_t)nghl * (size_t)nghl * sizeof(double);
     if (!coulomb_vc_valid || coulomb_vc_nghl != nghl || coulomb_vc_nleg != nleg ||
@@ -1499,13 +1660,410 @@ extern "C" void gpu_coulomb_cache_compute_cou_from_gpu_vc(int nghl, int nleg, in
         nghl, d_coulomb_vc_cached, d_ro, d_coulomb_cache_cou);
     gpu_coulomb_profile_kernel_end("coulomb.vc_matvec_kernel", epoch, nghl, nleg,
                                    built_vc_this_call ? "build" : "cached", ev_start, ev_stop);
+    if (cudaGetLastError() != cudaSuccess || cudaStreamSynchronize(0) != cudaSuccess) {
+        gpu_coulomb_cache_invalidate();
+        coulomb_vc_valid = false;
+        return;
+    }
     coulomb_cache_epoch = epoch;
-    coulomb_cache_valid = true;
+    coulomb_cache_cou_valid = true;
+    coulomb_cache_valid = false;
     if (profile_enabled) {
         gpu_coulomb_profile_print_c("coulomb.vc_takeover_total_wall", epoch, nghl, nleg,
                                     built_vc_this_call ? "build" : "cached",
                                     gpu_audit_seconds_now_c() - total_start);
     }
+}
+
+/* HFB1029 deliberately owns a cache which is disjoint from the legacy
+ * HFB291--HFB300 positive-Coulomb cache above.  That older cache is keyed by
+ * dimensions and an iteration number and is retained byte-for-byte for the
+ * established D1S path.  This transaction instead keys the immutable vc
+ * matrix by the exact scientific inputs and keys the mutable cou result by
+ * the density generation and its QP lineage. */
+static double* d_hfb1029_vc = nullptr;
+static double* d_hfb1029_cou = nullptr;
+static double* d_hfb1029_xleg = nullptr;
+static double* d_hfb1029_wleg = nullptr;
+static double* d_hfb1029_leg_y1 = nullptr;
+static double* d_hfb1029_leg_weight = nullptr;
+static double* d_hfb1029_fh = nullptr;
+static double* d_hfb1029_fl = nullptr;
+static double* d_hfb1029_wdcor = nullptr;
+static double* h_hfb1029_xleg = nullptr;
+static double* h_hfb1029_wleg = nullptr;
+static double* h_hfb1029_fh = nullptr;
+static double* h_hfb1029_fl = nullptr;
+static double* h_hfb1029_wdcor = nullptr;
+static int hfb1029_storage_nghl = -1;
+static int hfb1029_storage_nleg = -1;
+static int hfb1029_fingerprint_parity = -1;
+static int hfb1029_fingerprint_source_mode = -1;
+static double hfb1029_fingerprint_chargee2 = 0.0;
+static bool hfb1029_vc_valid = false;
+static bool hfb1029_result_valid = false;
+static long long hfb1029_result_density_generation = 0LL;
+static long long hfb1029_result_density_lineage = 0LL;
+
+static void hfb1029_invalidate_result() {
+    hfb1029_result_valid = false;
+    hfb1029_result_density_generation = 0LL;
+    hfb1029_result_density_lineage = 0LL;
+}
+
+static void hfb1029_invalidate_vc_and_result() {
+    hfb1029_vc_valid = false;
+    hfb1029_invalidate_result();
+}
+
+static bool hfb1029_device_free_checked(double** ptr) {
+    if (ptr == nullptr || *ptr == nullptr) return true;
+    cudaError_t err = cudaFree(*ptr);
+    *ptr = nullptr;
+    return err == cudaSuccess;
+}
+
+static bool hfb1029_release_storage_checked() {
+    hfb1029_invalidate_vc_and_result();
+    bool free_ok = true;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_vc) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_cou) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_xleg) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_wleg) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_leg_y1) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_leg_weight) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_fh) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_fl) && free_ok;
+    free_ok = hfb1029_device_free_checked(&d_hfb1029_wdcor) && free_ok;
+    free(h_hfb1029_xleg);
+    free(h_hfb1029_wleg);
+    free(h_hfb1029_fh);
+    free(h_hfb1029_fl);
+    free(h_hfb1029_wdcor);
+    h_hfb1029_xleg = nullptr;
+    h_hfb1029_wleg = nullptr;
+    h_hfb1029_fh = nullptr;
+    h_hfb1029_fl = nullptr;
+    h_hfb1029_wdcor = nullptr;
+    hfb1029_storage_nghl = -1;
+    hfb1029_storage_nleg = -1;
+    hfb1029_fingerprint_parity = -1;
+    hfb1029_fingerprint_source_mode = -1;
+    hfb1029_fingerprint_chargee2 = 0.0;
+    return free_ok;
+}
+
+static int hfb1029_ensure_storage_checked(int nghl, int nleg) {
+    if (hfb1029_storage_nghl == nghl && hfb1029_storage_nleg == nleg &&
+        d_hfb1029_vc != nullptr && d_hfb1029_cou != nullptr &&
+        d_hfb1029_xleg != nullptr && d_hfb1029_wleg != nullptr &&
+        d_hfb1029_leg_y1 != nullptr && d_hfb1029_leg_weight != nullptr &&
+        d_hfb1029_fh != nullptr && d_hfb1029_fl != nullptr &&
+        d_hfb1029_wdcor != nullptr &&
+        h_hfb1029_xleg != nullptr && h_hfb1029_wleg != nullptr &&
+        h_hfb1029_fh != nullptr && h_hfb1029_fl != nullptr &&
+        h_hfb1029_wdcor != nullptr) {
+        return 1;
+    }
+
+    if (!hfb1029_release_storage_checked() ||
+        gpu_transaction_fault_should_fail("coulomb.allocation")) return -2;
+
+    const size_t nghl_bytes = (size_t)nghl * sizeof(double);
+    const size_t nleg_bytes = (size_t)nleg * sizeof(double);
+    const size_t vc_bytes = (size_t)nghl * (size_t)nghl * sizeof(double);
+    h_hfb1029_xleg = (double*)malloc(nleg_bytes);
+    h_hfb1029_wleg = (double*)malloc(nleg_bytes);
+    h_hfb1029_fh = (double*)malloc(nghl_bytes);
+    h_hfb1029_fl = (double*)malloc(nghl_bytes);
+    h_hfb1029_wdcor = (double*)malloc(nghl_bytes);
+    if (h_hfb1029_xleg == nullptr || h_hfb1029_wleg == nullptr ||
+        h_hfb1029_fh == nullptr || h_hfb1029_fl == nullptr ||
+        h_hfb1029_wdcor == nullptr) {
+        (void)hfb1029_release_storage_checked();
+        return -2;
+    }
+
+    cudaError_t err = cudaMalloc(&d_hfb1029_vc, vc_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_cou, nghl_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_xleg, nleg_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_wleg, nleg_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_leg_y1, nleg_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_leg_weight, nleg_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_fh, nghl_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_fl, nghl_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_hfb1029_wdcor, nghl_bytes);
+    if (err != cudaSuccess) {
+        (void)hfb1029_release_storage_checked();
+        return -2;
+    }
+    hfb1029_storage_nghl = nghl;
+    hfb1029_storage_nleg = nleg;
+    return 1;
+}
+
+static bool hfb1029_fingerprint_matches(int nghl, int nleg, int parity_flag,
+                                        int source_mode, double chargee2,
+                                        const double* h_xleg, const double* h_wleg,
+                                        const double* h_fh, const double* h_fl,
+                                        const double* h_wdcor) {
+    if (!hfb1029_vc_valid || hfb1029_storage_nghl != nghl ||
+        hfb1029_storage_nleg != nleg || hfb1029_fingerprint_parity != parity_flag ||
+        hfb1029_fingerprint_source_mode != source_mode ||
+        memcmp(&hfb1029_fingerprint_chargee2, &chargee2, sizeof(double)) != 0) {
+        return false;
+    }
+    const size_t nghl_bytes = (size_t)nghl * sizeof(double);
+    const size_t nleg_bytes = (size_t)nleg * sizeof(double);
+    return memcmp(h_hfb1029_xleg, h_xleg, nleg_bytes) == 0 &&
+           memcmp(h_hfb1029_wleg, h_wleg, nleg_bytes) == 0 &&
+           memcmp(h_hfb1029_fh, h_fh, nghl_bytes) == 0 &&
+           memcmp(h_hfb1029_fl, h_fl, nghl_bytes) == 0 &&
+           memcmp(h_hfb1029_wdcor, h_wdcor, nghl_bytes) == 0;
+}
+
+static void hfb1029_publish_fingerprint(int nghl, int nleg, int parity_flag,
+                                        int source_mode, double chargee2,
+                                        const double* h_xleg, const double* h_wleg,
+                                        const double* h_fh, const double* h_fl,
+                                        const double* h_wdcor) {
+    const size_t nghl_bytes = (size_t)nghl * sizeof(double);
+    const size_t nleg_bytes = (size_t)nleg * sizeof(double);
+    memcpy(h_hfb1029_xleg, h_xleg, nleg_bytes);
+    memcpy(h_hfb1029_wleg, h_wleg, nleg_bytes);
+    memcpy(h_hfb1029_fh, h_fh, nghl_bytes);
+    memcpy(h_hfb1029_fl, h_fl, nghl_bytes);
+    memcpy(h_hfb1029_wdcor, h_wdcor, nghl_bytes);
+    hfb1029_fingerprint_parity = parity_flag;
+    hfb1029_fingerprint_source_mode = source_mode;
+    memcpy(&hfb1029_fingerprint_chargee2, &chargee2, sizeof(double));
+    hfb1029_vc_valid = true;
+}
+
+static bool hfb1029_values_are_finite(const double* values, int count) {
+    if (values == nullptr || count <= 0) return false;
+    for (int i = 0; i < count; ++i) {
+        if (!std::isfinite(values[i])) return false;
+    }
+    return true;
+}
+
+extern "C" int gpu_hfb1029_icou2_coulomb_checked(
+    int nghl, int nleg, int parity_flag, int source_mode, double chargee2,
+    const double* h_xleg, const double* h_wleg, const double* h_fh,
+    const double* h_fl, const double* h_wdcor, double* d_ro, long long density_generation,
+    long long density_lineage, double* h_cou, int* cache_rebuilt
+) {
+    if (cache_rebuilt != nullptr) *cache_rebuilt = 0;
+    if (nghl <= 0 || nleg <= 0 || (parity_flag != 0 && parity_flag != 1) ||
+        (source_mode != 1027 && source_mode != 1028) || !std::isfinite(chargee2) ||
+        density_generation <= 0LL || density_lineage <= 0LL ||
+        h_xleg == nullptr || h_wleg == nullptr || h_fh == nullptr ||
+        h_fl == nullptr || h_wdcor == nullptr || d_ro == nullptr ||
+        h_cou == nullptr || cache_rebuilt == nullptr) {
+        hfb1029_invalidate_result();
+        return -1;
+    }
+    const size_t nghl_size = (size_t)nghl;
+    if (nghl_size > SIZE_MAX / nghl_size ||
+        nghl_size * nghl_size > SIZE_MAX / sizeof(double)) {
+        hfb1029_invalidate_vc_and_result();
+        return -1;
+    }
+    if (!hfb1029_values_are_finite(h_xleg, nleg) ||
+        !hfb1029_values_are_finite(h_wleg, nleg) ||
+        !hfb1029_values_are_finite(h_fh, nghl) ||
+        !hfb1029_values_are_finite(h_fl, nghl) ||
+        !hfb1029_values_are_finite(h_wdcor, nghl)) {
+        hfb1029_invalidate_result();
+        return -1;
+    }
+
+    int status = hfb1029_ensure_storage_checked(nghl, nleg);
+    if (status != 1) return status;
+    bool fingerprint_match = hfb1029_fingerprint_matches(
+        nghl, nleg, parity_flag, source_mode, chargee2,
+        h_xleg, h_wleg, h_fh, h_fl, h_wdcor);
+    bool result_match = fingerprint_match && hfb1029_result_valid &&
+        hfb1029_result_density_generation == density_generation &&
+        hfb1029_result_density_lineage == density_lineage;
+
+    if (!fingerprint_match) {
+        /* The old vc publication must not survive the first mutation. */
+        hfb1029_invalidate_vc_and_result();
+        const size_t nleg_bytes = (size_t)nleg * sizeof(double);
+        double copy_start = gpu_audit_seconds_now_c();
+        if (gpu_transaction_fault_should_fail("coulomb.h2d")) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.xleg", nleg_bytes,
+                density_generation, "fault_injected_h2d");
+            return -3;
+        }
+        cudaError_t err = cudaMemcpy(d_hfb1029_xleg, h_xleg, nleg_bytes,
+                                     cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.xleg", nleg_bytes,
+                density_generation, "cuda_memcpy_failed");
+            return -3;
+        }
+        gpu_transfer_audit_print_c("H2D", "hfb1029.coulomb.xleg", nleg_bytes,
+                                   gpu_audit_seconds_now_c() - copy_start);
+        copy_start = gpu_audit_seconds_now_c();
+        if (gpu_transaction_fault_should_fail("coulomb.h2d")) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.wleg", nleg_bytes,
+                density_generation, "fault_injected_h2d");
+            return -4;
+        }
+        err = cudaMemcpy(d_hfb1029_wleg, h_wleg, nleg_bytes,
+                         cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.wleg", nleg_bytes,
+                density_generation, "cuda_memcpy_failed");
+            return -4;
+        }
+        gpu_transfer_audit_print_c("H2D", "hfb1029.coulomb.wleg", nleg_bytes,
+                                   gpu_audit_seconds_now_c() - copy_start);
+        const size_t nghl_bytes = nghl_size * sizeof(double);
+        copy_start = gpu_audit_seconds_now_c();
+        if (gpu_transaction_fault_should_fail("coulomb.h2d")) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.fh", nghl_bytes,
+                density_generation, "fault_injected_h2d");
+            return -4;
+        }
+        err = cudaMemcpy(d_hfb1029_fh, h_fh, nghl_bytes, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.fh", nghl_bytes,
+                density_generation, "cuda_memcpy_failed");
+            return -4;
+        }
+        gpu_transfer_audit_print_c("H2D", "hfb1029.coulomb.fh", nghl_bytes,
+                                   gpu_audit_seconds_now_c() - copy_start);
+        copy_start = gpu_audit_seconds_now_c();
+        if (gpu_transaction_fault_should_fail("coulomb.h2d")) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.fl", nghl_bytes,
+                density_generation, "fault_injected_h2d");
+            return -4;
+        }
+        err = cudaMemcpy(d_hfb1029_fl, h_fl, nghl_bytes, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.fl", nghl_bytes,
+                density_generation, "cuda_memcpy_failed");
+            return -4;
+        }
+        gpu_transfer_audit_print_c("H2D", "hfb1029.coulomb.fl", nghl_bytes,
+                                   gpu_audit_seconds_now_c() - copy_start);
+        copy_start = gpu_audit_seconds_now_c();
+        if (gpu_transaction_fault_should_fail("coulomb.h2d")) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.wdcor", nghl_bytes,
+                density_generation, "fault_injected_h2d");
+            return -4;
+        }
+        err = cudaMemcpy(d_hfb1029_wdcor, h_wdcor, nghl_bytes, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            hfb1029_transfer_audit_error_c(
+                "H2D", "hfb1029.coulomb.wdcor", nghl_bytes,
+                density_generation, "cuda_memcpy_failed");
+            return -4;
+        }
+        gpu_transfer_audit_print_c("H2D", "hfb1029.coulomb.wdcor", nghl_bytes,
+                                   gpu_audit_seconds_now_c() - copy_start);
+
+        int threads = 128;
+        int blocks = (nleg + threads - 1) / threads;
+        if (gpu_transaction_fault_should_fail("coulomb.launch")) return -5;
+        k_coulomb_legendre_factors_build<<<blocks, threads>>>(
+            nleg, d_hfb1029_xleg, d_hfb1029_wleg,
+            d_hfb1029_leg_y1, d_hfb1029_leg_weight);
+        if (cudaGetLastError() != cudaSuccess) return -5;
+
+        const size_t vc_bytes = nghl_size * nghl_size * sizeof(double);
+        if (gpu_transaction_fault_should_fail("coulomb.memset")) return -6;
+        err = cudaMemset(d_hfb1029_vc, 0, vc_bytes);
+        if (err != cudaSuccess) return -6;
+        dim3 threads2(16, 16);
+        dim3 blocks2((nghl + threads2.x - 1) / threads2.x,
+                     (nghl + threads2.y - 1) / threads2.y);
+        if (gpu_transaction_fault_should_fail("coulomb.launch")) return -7;
+        k_coulomb_vc_build<<<blocks2, threads2>>>(
+            nghl, nleg, parity_flag, chargee2,
+            d_hfb1029_leg_y1, d_hfb1029_leg_weight,
+            d_hfb1029_fh, d_hfb1029_fl, d_hfb1029_wdcor, d_hfb1029_vc);
+        if (cudaGetLastError() != cudaSuccess) return -7;
+        bool async_fault = gpu_transaction_fault_should_fail("coulomb.async_sync") != 0;
+        int sync_status = gpu_default_stream_synchronize_checked();
+        if (async_fault || sync_status != 1) return -8;
+
+        /* Exact host snapshots are published only after both producer kernels
+         * have completed.  They make collisions impossible and include every
+         * value which affects vc, not merely dimensions or an iteration id. */
+        hfb1029_publish_fingerprint(
+            nghl, nleg, parity_flag, source_mode, chargee2,
+            h_xleg, h_wleg, h_fh, h_fl, h_wdcor);
+        *cache_rebuilt = 1;
+        result_match = false;
+    }
+
+    /* Even a same-generation replay must republish the host result only after
+     * its checked D2H completion. */
+    hfb1029_invalidate_result();
+    cudaError_t err = cudaSuccess;
+    if (!result_match) {
+        const size_t cou_bytes = nghl_size * sizeof(double);
+        if (gpu_transaction_fault_should_fail("coulomb.memset")) return -9;
+        err = cudaMemset(d_hfb1029_cou, 0, cou_bytes);
+        if (err != cudaSuccess) return -9;
+        const int threads = 256;
+        if (gpu_transaction_fault_should_fail("coulomb.launch")) return -10;
+        k_coulomb_vc_matvec<<<nghl, threads, threads * sizeof(double)>>>(
+            nghl, d_hfb1029_vc, d_ro, d_hfb1029_cou);
+        if (cudaGetLastError() != cudaSuccess) return -10;
+        bool async_fault = gpu_transaction_fault_should_fail("coulomb.async_sync") != 0;
+        int sync_status = gpu_default_stream_synchronize_checked();
+        if (async_fault || sync_status != 1) return -11;
+    }
+
+    const size_t cou_bytes = nghl_size * sizeof(double);
+    if (gpu_transaction_fault_should_fail("coulomb.d2h")) {
+        hfb1029_transfer_audit_error_c(
+            "D2H", "hfb1029.coulomb.cou", cou_bytes,
+            density_generation, "fault_injected_d2h");
+        return -12;
+    }
+    const double copy_start = gpu_audit_seconds_now_c();
+    err = cudaMemcpyAsync(h_cou, d_hfb1029_cou, cou_bytes,
+                          cudaMemcpyDeviceToHost, 0);
+    if (err != cudaSuccess) {
+        hfb1029_transfer_audit_error_c(
+            "D2H", "hfb1029.coulomb.cou", cou_bytes,
+            density_generation, "cuda_memcpy_enqueue_failed");
+        return -12;
+    }
+    bool d2h_async_fault =
+        gpu_transaction_fault_should_fail("coulomb.d2h_async_sync") != 0;
+    int sync_status = gpu_default_stream_synchronize_checked();
+    if (d2h_async_fault || sync_status != 1) {
+        hfb1029_transfer_audit_error_c(
+            "D2H", "hfb1029.coulomb.cou", cou_bytes, density_generation,
+            d2h_async_fault ? "fault_injected_d2h_completion" :
+                              "cuda_memcpy_completion_failed");
+        return -13;
+    }
+    gpu_transfer_audit_print_c("D2H", "hfb1029.coulomb.cou", cou_bytes,
+                               gpu_audit_seconds_now_c() - copy_start);
+    if (!hfb1029_values_are_finite(h_cou, nghl)) return -14;
+
+    hfb1029_result_density_generation = density_generation;
+    hfb1029_result_density_lineage = density_lineage;
+    hfb1029_result_valid = true;
+    return 1;
 }
 
 static int next_power_of_two_int(int value) {
@@ -1639,7 +2197,7 @@ __global__ void k_gogny_finite_range_trace_packet(
     double* d_delta_dir,
     double* d_rk,
     double* d_ak,
-    double* d_out
+    double* d_partials
 ) {
     int ib = blockIdx.x + 1;
     if (ib > nb) return;
@@ -1710,13 +2268,32 @@ __global__ void k_gogny_finite_range_trace_packet(
     }
 
     if (tid == 0) {
-        atomicAdd(d_out + 0, s0[0]);
-        atomicAdd(d_out + 1, s1[0]);
-        atomicAdd(d_out + 2, s2[0]);
-        atomicAdd(d_out + 3, s3[0]);
-        atomicAdd(d_out + 4, s4[0]);
-        atomicAdd(d_out + 5, s5[0]);
+        const size_t partial_base = (size_t)(ib - 1) * 6U;
+        d_partials[partial_base + 0] = s0[0];
+        d_partials[partial_base + 1] = s1[0];
+        d_partials[partial_base + 2] = s2[0];
+        d_partials[partial_base + 3] = s3[0];
+        d_partials[partial_base + 4] = s4[0];
+        d_partials[partial_base + 5] = s5[0];
     }
+}
+
+__global__ void k_finalize_gogny_finite_range_trace_packet(
+    int nb,
+    const double* d_partials,
+    double* d_out
+) {
+    const int component = (int)threadIdx.x;
+    if (blockIdx.x != 0 || component >= 6) return;
+
+    // One thread owns each scalar and visits block partials in ascending
+    // block index.  This fixes the inter-block addition order that global
+    // atomicAdd previously left to block scheduling.
+    double sum = 0.0;
+    for (int ib = 0; ib < nb; ++ib) {
+        sum += d_partials[(size_t)ib * 6U + (size_t)component];
+    }
+    d_out[component] = sum;
 }
 
 __global__ void k_gogny_coulomb_gaussian_trace_packet(
@@ -4955,6 +5532,10 @@ extern "C" {
     }
 
     void gpu_reductions_scratch_finalize() {
+        if (!hfb1029_release_storage_checked()) {
+            fprintf(stderr,
+                    "[GPU_ERROR] HFB1029 Coulomb cache finalize cudaFree failed\n");
+        }
         if (d_last_bound_enb_cached != nullptr) {
             cudaFree(d_last_bound_enb_cached);
             d_last_bound_enb_cached = nullptr;
@@ -5011,6 +5592,11 @@ extern "C" {
             cudaFree(d_trace_product_out_cached);
             d_trace_product_out_cached = nullptr;
             d_trace_product_out_count_cached = 0;
+        }
+        if (d_gogny_finite_range_trace_partials_cached != nullptr) {
+            cudaFree(d_gogny_finite_range_trace_partials_cached);
+            d_gogny_finite_range_trace_partials_cached = nullptr;
+            d_gogny_finite_range_trace_partials_count_cached = 0;
         }
         if (h_trace_product_out_cached != nullptr) {
             gpu_trace_product_release_host_out_buffer();
@@ -5099,12 +5685,23 @@ extern "C" {
         return last_bound_copy_bytes;
     }
 
-    void gpu_qp_last_bound_zero_temp(int kl, double al_ref, int nth,
-                                     double* d_pn_all, double* d_qp_eval_all, double* out_val) {
-        if (out_val == nullptr) return;
+    int gpu_qp_last_bound_zero_temp_checked(int kl, double al_ref, int nth,
+                                            double* d_pn_all, double* d_qp_eval_all,
+                                            double* out_val) {
+        if (out_val == nullptr) {
+            fprintf(stderr,
+                    "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked invalid_output_pointer\n");
+            return 0;
+        }
         *out_val = 0.0;
         last_bound_copy_bytes = 0;
-        if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+        if (kl <= 0 || nth <= 0 || !std::isfinite(al_ref) ||
+            d_pn_all == nullptr || d_qp_eval_all == nullptr) {
+            fprintf(stderr,
+                    "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked invalid_arguments kl=%d nth=%d al_ref=%g d_pn_all=%p d_qp_eval_all=%p\n",
+                    kl, nth, al_ref, (void*)d_pn_all, (void*)d_qp_eval_all);
+            return 0;
+        }
         if (nth > kl) nth = kl;
         const int nsort = next_power_of_two_int(kl);
         const bool use_insert_device_select =
@@ -5114,15 +5711,21 @@ extern "C" {
 
         if (d_last_bound_enb_size_cached < (size_t)kl) {
             if (d_last_bound_enb_cached != nullptr) {
-                cudaFree(d_last_bound_enb_cached);
+                cudaError_t free_err = cudaFree(d_last_bound_enb_cached);
+                if (free_err != cudaSuccess) {
+                    fprintf(stderr,
+                            "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked scratch_free_failed cuda_error=%s\n",
+                            cudaGetErrorString(free_err));
+                    return 0;
+                }
                 d_last_bound_enb_cached = nullptr;
                 d_last_bound_enb_size_cached = 0;
             }
             cudaError_t alloc_err = cudaMalloc((void**)&d_last_bound_enb_cached, (size_t)kl * sizeof(double));
             if (alloc_err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scratch allocation failed: %s\n",
+                fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked scratch_allocation_failed cuda_error=%s\n",
                         cudaGetErrorString(alloc_err));
-                return;
+                return 0;
             }
             d_last_bound_enb_size_cached = (size_t)kl;
         }
@@ -5132,18 +5735,18 @@ extern "C" {
                 kl, al_ref, nth, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
             cudaError_t err = cudaGetLastError();
             if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp insertion select failed: %s\n",
+                fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked insertion_select_failed cuda_error=%s\n",
                         cudaGetErrorString(err));
-                return;
+                return 0;
             }
             err = cudaMemcpy(out_val, d_last_bound_enb_cached, sizeof(double), cudaMemcpyDeviceToHost);
             if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scalar insertion result copy failed: %s\n",
+                fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked scalar_insertion_result_copy_failed cuda_error=%s\n",
                         cudaGetErrorString(err));
-                return;
+                return 0;
             }
             last_bound_copy_bytes = (long long)sizeof(double);
-            return;
+            return 1;
         }
 
         if (use_bitonic_device_select) {
@@ -5153,49 +5756,48 @@ extern "C" {
                 kl, al_ref, nth, nsort, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
             cudaError_t err = cudaGetLastError();
             if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp combined select failed: %s\n",
+                fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked combined_select_failed cuda_error=%s\n",
                         cudaGetErrorString(err));
-                return;
+                return 0;
             }
             err = cudaMemcpy(out_val, d_last_bound_enb_cached, sizeof(double), cudaMemcpyDeviceToHost);
             if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scalar result copy failed: %s\n",
+                fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked scalar_result_copy_failed cuda_error=%s\n",
                         cudaGetErrorString(err));
-                return;
+                return 0;
             }
             last_bound_copy_bytes = (long long)sizeof(double);
-            return;
+            return 1;
         }
 
         if (h_last_bound_enb_size_cached < (size_t)kl) {
             double* resized = (double*)realloc(h_last_bound_enb_cached, (size_t)kl * sizeof(double));
             if (resized == nullptr) {
-                fprintf(stderr, "Host Error: gpu_qp_last_bound_zero_temp host scratch allocation failed\n");
+                fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked host_scratch_allocation_failed\n");
                 if (h_last_bound_enb_cached != nullptr) {
                     free(h_last_bound_enb_cached);
                     h_last_bound_enb_cached = nullptr;
                     h_last_bound_enb_size_cached = 0;
                 }
-                return;
+                return 0;
             }
             h_last_bound_enb_cached = resized;
             h_last_bound_enb_size_cached = (size_t)kl;
         }
 
         int threads = 256;
-        int blocks = (kl + threads - 1) / threads;
-        if (blocks < 1) blocks = 1;
+        int blocks = 1 + (kl - 1) / threads;
         k_qp_last_bound_zero_temp_values<<<blocks, threads>>>(kl, al_ref, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp values failed: %s\n", cudaGetErrorString(err));
-            return;
+            fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked values_failed cuda_error=%s\n", cudaGetErrorString(err));
+            return 0;
         }
 
         err = cudaMemcpy(h_last_bound_enb_cached, d_last_bound_enb_cached, (size_t)kl * sizeof(double), cudaMemcpyDeviceToHost);
         if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp result copy failed: %s\n", cudaGetErrorString(err));
-            return;
+            fprintf(stderr, "[GPU_ERROR] gpu_qp_last_bound_zero_temp_checked result_copy_failed cuda_error=%s\n", cudaGetErrorString(err));
+            return 0;
         }
         last_bound_copy_bytes = (long long)kl * (long long)sizeof(double);
 
@@ -5203,6 +5805,14 @@ extern "C" {
                          h_last_bound_enb_cached + (nth - 1),
                          h_last_bound_enb_cached + kl);
         *out_val = h_last_bound_enb_cached[nth - 1];
+        return 1;
+    }
+
+    void gpu_qp_last_bound_zero_temp(int kl, double al_ref, int nth,
+                                     double* d_pn_all, double* d_qp_eval_all,
+                                     double* out_val) {
+        (void)gpu_qp_last_bound_zero_temp_checked(
+            kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_val);
     }
 
     void gpu_qp_last_bound_zero_temp_pair(int kl, double al_ref, int nth,
@@ -5370,9 +5980,13 @@ extern "C" {
     void gpu_launch_gogny_finite_range_traces(int nb, int nbx, int ndx, int* d_id,
                                               double* d_gamma_dir, double* d_gamma_exc,
                                               double* d_delta_dir, double* d_rk, double* d_ak,
-                                              double* out_vals) {
+                                              double* out_vals, int* status) {
+        if (out_vals != nullptr) {
+            for (int i = 0; i < 6; ++i) out_vals[i] = 0.0;
+        }
+        if (status == nullptr) return;
+        *status = -1;
         if (out_vals == nullptr) return;
-        for (int i = 0; i < 6; ++i) out_vals[i] = 0.0;
         if (nb <= 0 || nbx < 0 || ndx <= 0 || d_id == nullptr ||
             d_gamma_dir == nullptr || d_gamma_exc == nullptr ||
             d_delta_dir == nullptr || d_rk == nullptr || d_ak == nullptr) {
@@ -5380,21 +5994,40 @@ extern "C" {
         }
 
         const size_t count = 6;
-        if (!gpu_trace_product_buffers(count)) return;
+        if (!gpu_trace_product_buffers(count)) {
+            *status = -2;
+            return;
+        }
         double* d_out = d_trace_product_out_cached;
+        double* d_trace_partials = gpu_gogny_finite_range_trace_partial_buffer(nb);
+        if (d_trace_partials == nullptr) {
+            *status = -2;
+            return;
+        }
         cudaError_t err = cudaMemset(d_out, 0, count * sizeof(double));
         if (err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: finite range trace memset failed: %s\n", cudaGetErrorString(err));
+            *status = -3;
             return;
         }
 
         int threads = 128;
         k_gogny_finite_range_trace_packet<<<nb, threads, 6 * threads * sizeof(double)>>>(
             nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
-            d_rk, d_ak, d_out);
+            d_rk, d_ak, d_trace_partials);
         err = cudaGetLastError();
         if (err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: finite range fused trace launch failed: %s\n", cudaGetErrorString(err));
+            *status = -4;
+            return;
+        }
+        k_finalize_gogny_finite_range_trace_packet<<<1, 32>>>(
+            nb, d_trace_partials, d_out);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: finite range deterministic trace finalize launch failed: %s\n",
+                    cudaGetErrorString(err));
+            *status = -5;
             return;
         }
 
@@ -5403,14 +6036,17 @@ extern "C" {
                          count * sizeof(double), cudaMemcpyDeviceToHost);
         if (err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: finite range trace result copy failed: %s\n", cudaGetErrorString(err));
+            *status = -6;
             return;
         }
         gpu_transfer_audit_print_c("D2H", "gogny.trace_finite_range_packet",
                                    count * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
         for (int i = 0; i < 6; ++i) out_vals[i] = h_trace_product_out_cached[i];
+        *status = 0;
     }
 
     void gpu_launch_gogny_finite_range_jx_traces(int nb, int nbx, int ndx, int nt, int ld_rk, int nnz,
+                                                 int request_csr,
                                                  int* d_id, double* d_gamma_dir, double* d_gamma_exc,
                                                  double* d_delta_dir, double* d_rk, double* d_ak,
                                                  const int* h_jx_row0, const int* h_jx_col0,
@@ -5429,12 +6065,17 @@ extern "C" {
             return;
         }
 
-        const bool build_csr = hfb1016_constrained_finite_range_jx_csr_enabled_c() != 0;
+        const bool build_csr = request_csr != 0;
         const size_t combined_count = 14;
         const size_t csr_int_count = build_csr ? ((size_t)nt + 1u + 2u * (size_t)nt) : 0u;
         const size_t jx_int_count = (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb + csr_int_count;
         if (!gpu_trace_product_buffers(combined_count) ||
             !gpu_jx_packet_buffer(jx_int_count, (size_t)nnz)) {
+            *info = -2;
+            return;
+        }
+        double* d_trace_partials = gpu_gogny_finite_range_trace_partial_buffer(nb);
+        if (d_trace_partials == nullptr) {
             *info = -2;
             return;
         }
@@ -5473,10 +6114,19 @@ extern "C" {
         const int trace_threads = 128;
         k_gogny_finite_range_trace_packet<<<nb, trace_threads, 6 * trace_threads * sizeof(double)>>>(
             nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
-            d_rk, d_ak, d_out);
+            d_rk, d_ak, d_trace_partials);
         err = cudaGetLastError();
         if (err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: finite range/jx finite trace launch failed: %s\n", cudaGetErrorString(err));
+            *info = -4;
+            return;
+        }
+        k_finalize_gogny_finite_range_trace_packet<<<1, 32>>>(
+            nb, d_trace_partials, d_out);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: finite range/jx deterministic trace finalize launch failed: %s\n",
+                    cudaGetErrorString(err));
             *info = -4;
             return;
         }
@@ -5802,20 +6452,28 @@ extern "C" {
         out_vals[1] = 2.0 * traces[3];
     }
 
-    void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {
-        if (sums_out == nullptr) return;
+    int gpu_sum_density_columns_checked(int nghl, double* d_ro, double* d_dro,
+                                        double* sums_out) {
+        if (sums_out == nullptr) return 0;
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
         sums_out[0] = 0.0;
         sums_out[1] = 0.0;
         sums_out[2] = 0.0;
         sums_out[3] = 0.0;
+        if (nghl <= 0 || d_ro == nullptr || d_dro == nullptr) {
+            fprintf(stderr,
+                    "CUDA Error: gpu_sum_density_columns_checked invalid arguments nghl=%d\n",
+                    nghl);
+            return 0;
+        }
+        if (gpu_transaction_fault_should_fail("densit.allocation")) return 0;
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
         double* h_out = gpu_density_scalar_host_out_buffer(4);
-        if (h_out == nullptr) return;
+        if (h_out == nullptr) return 0;
 
         const size_t required_count = (size_t)(4 * blocks + 4);
         if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
@@ -5828,58 +6486,77 @@ extern "C" {
             if (alloc_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_density_columns scratch allocation failed: %s\n",
                         cudaGetErrorString(alloc_err));
-                return;
+                return 0;
             }
             d_density_sums_count_cached = required_count;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
         k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
         cudaError_t launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_density_columns launch failed: %s\n",
                     cudaGetErrorString(launch_err));
-            return;
+            return 0;
         }
         k_finalize_density_columns<<<1, 4>>>(blocks, d_density_sums_cached, d_density_sums_cached);
         launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_density_columns finalize launch failed: %s\n",
                     cudaGetErrorString(launch_err));
-            return;
+            return 0;
         }
 
         const size_t out_bytes = 4 * sizeof(double);
+        if (gpu_transaction_fault_should_fail("densit.d2h")) return 0;
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + 4 * blocks,
                                           out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_density_columns result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
-            return;
+            return 0;
         }
         gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         memcpy(sums_out, h_out, out_bytes);
+        return 1;
     }
 
-    void gpu_sum_and_normalize_density_pair(int nghl,
-                                            double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
-                                            double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
-                                            double* d_srfi, double* d_sfir, double* d_wdcori,
-                                            double tz_n, double tz_p, double* sums_out) {
-        if (sums_out == nullptr) return;
+    void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro,
+                                 double* sums_out) {
+        (void)gpu_sum_density_columns_checked(nghl, d_ro, d_dro, sums_out);
+    }
+
+    int gpu_sum_and_normalize_density_pair_checked(
+        int nghl, double* d_ro, double* d_tau, double* d_dro, double* d_dj,
+        double* d_aka, double* d_nablar, double* d_nablaz, double* d_szfi,
+        double* d_sfiz, double* d_srfi, double* d_sfir, double* d_wdcori,
+        double tz_n, double tz_p, double* sums_out) {
+        if (sums_out == nullptr) return 0;
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
         sums_out[0] = 0.0;
         sums_out[1] = 0.0;
         sums_out[2] = 0.0;
         sums_out[3] = 0.0;
+        if (nghl <= 0 || d_ro == nullptr || d_tau == nullptr ||
+            d_dro == nullptr || d_dj == nullptr || d_aka == nullptr ||
+            d_nablar == nullptr || d_nablaz == nullptr ||
+            d_szfi == nullptr || d_sfiz == nullptr || d_srfi == nullptr ||
+            d_sfir == nullptr || d_wdcori == nullptr) {
+            fprintf(stderr,
+                    "CUDA Error: gpu_sum_and_normalize_density_pair_checked invalid arguments nghl=%d\n",
+                    nghl);
+            return 0;
+        }
+        if (gpu_transaction_fault_should_fail("densit.allocation")) return 0;
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
         double* h_out = gpu_density_scalar_host_out_buffer(4);
-        if (h_out == nullptr) return;
+        if (h_out == nullptr) return 0;
 
         const size_t required_count = (size_t)(4 * blocks + 7);
         if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
@@ -5892,17 +6569,18 @@ extern "C" {
             if (alloc_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair scratch allocation failed: %s\n",
                         cudaGetErrorString(alloc_err));
-                return;
+                return 0;
             }
             d_density_sums_count_cached = required_count;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
         k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
         cudaError_t launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair sum launch failed: %s\n",
                     cudaGetErrorString(launch_err));
-            return;
+            return 0;
         }
         k_finalize_density_columns_and_norm_factors<<<1, 7>>>(blocks, d_density_sums_cached, tz_n, tz_p,
                                                               d_density_sums_cached);
@@ -5910,7 +6588,7 @@ extern "C" {
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair finalize launch failed: %s\n",
                     cudaGetErrorString(launch_err));
-            return;
+            return 0;
         }
 
         const int total = 2 * nghl;
@@ -5923,31 +6601,52 @@ extern "C" {
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair normalize launch failed: %s\n",
                     cudaGetErrorString(launch_err));
-            return;
+            return 0;
         }
 
         const size_t out_bytes = 4 * sizeof(double);
+        if (gpu_transaction_fault_should_fail("densit.d2h")) return 0;
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + 4 * blocks,
                                           out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_and_normalize_density_pair result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
-            return;
+            return 0;
         }
         gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_device_norm_packet",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         memcpy(sums_out, h_out, out_bytes);
+        return 1;
+    }
+
+    void gpu_sum_and_normalize_density_pair(
+        int nghl, double* d_ro, double* d_tau, double* d_dro, double* d_dj,
+        double* d_aka, double* d_nablar, double* d_nablaz, double* d_szfi,
+        double* d_sfiz, double* d_srfi, double* d_sfir, double* d_wdcori,
+        double tz_n, double tz_p, double* sums_out) {
+        (void)gpu_sum_and_normalize_density_pair_checked(
+            nghl, d_ro, d_tau, d_dro, d_dj, d_aka,
+            d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori,
+            tz_n, tz_p, sums_out);
     }
 
     void gpu_sum_and_normalize_density_pair_deferred(int nghl,
                                                      double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
                                                      double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
                                                      double* d_srfi, double* d_sfir, double* d_wdcori,
-                                                     double tz_n, double tz_p, int* status) {
-        if (status != nullptr) *status = 0;
+                                                     double tz_n, double tz_p, long long generation, int* status) {
+        if (status == nullptr) return;
+        *status = 0;
+        if (generation <= 0 ||
+            (density_norm_sums_deferred_valid &&
+             density_norm_sums_deferred_generation != generation)) {
+            *status = -15;
+            return;
+        }
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
+        density_norm_sums_deferred_generation = 0;
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
@@ -5955,6 +6654,10 @@ extern "C" {
 
         const size_t required_count = (size_t)(4 * blocks + 7);
         if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
+            if (gpu_transaction_fault_should_fail("densit.allocation")) {
+                if (status != nullptr) *status = -1;
+                return;
+            }
             if (d_density_sums_cached != nullptr) {
                 cudaFree(d_density_sums_cached);
                 d_density_sums_cached = nullptr;
@@ -5974,6 +6677,14 @@ extern "C" {
         cudaEvent_t profile_start = nullptr;
         cudaEvent_t profile_stop = nullptr;
         int profile_active = hfb941_densit_profile_begin_c(&profile_start, &profile_stop);
+        if (gpu_transaction_fault_should_fail("densit.launch")) {
+            if (profile_active) {
+                cudaEventDestroy(profile_start);
+                cudaEventDestroy(profile_stop);
+            }
+            if (status != nullptr) *status = -2;
+            return;
+        }
         k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
         cudaError_t launch_err = cudaGetLastError();
         if (profile_active) {
@@ -6021,26 +6732,39 @@ extern "C" {
         }
 
         density_norm_sums_deferred_blocks = blocks;
+        density_norm_sums_deferred_generation = generation;
         density_norm_sums_deferred_valid = true;
     }
 
-    void gpu_density_normalization_sums_deferred_d2h(double* sums_out, int* status) {
-        if (status != nullptr) *status = 0;
-        if (sums_out == nullptr) {
-            if (status != nullptr) *status = -1;
-            density_norm_sums_deferred_blocks = 0;
-            density_norm_sums_deferred_valid = false;
+    void gpu_density_normalization_sums_deferred_d2h(long long expected_generation,
+                                                     double* sums_out, int* status) {
+        if (status == nullptr) return;
+        *status = 0;
+        if (sums_out != nullptr) {
+            sums_out[0] = 0.0;
+            sums_out[1] = 0.0;
+            sums_out[2] = 0.0;
+            sums_out[3] = 0.0;
+        }
+        if (expected_generation <= 0 ||
+            (density_norm_sums_deferred_valid &&
+             density_norm_sums_deferred_generation != expected_generation)) {
+            *status = -15;
             return;
         }
-        sums_out[0] = 0.0;
-        sums_out[1] = 0.0;
-        sums_out[2] = 0.0;
-        sums_out[3] = 0.0;
-        if (!density_norm_sums_deferred_valid || d_density_sums_cached == nullptr ||
-            density_norm_sums_deferred_blocks <= 0) {
-            if (status != nullptr) *status = -2;
+        if (sums_out == nullptr) {
+            *status = -1;
             density_norm_sums_deferred_blocks = 0;
             density_norm_sums_deferred_valid = false;
+            density_norm_sums_deferred_generation = 0;
+            return;
+        }
+        if (!density_norm_sums_deferred_valid || d_density_sums_cached == nullptr ||
+            density_norm_sums_deferred_blocks <= 0) {
+            *status = -2;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            density_norm_sums_deferred_generation = 0;
             return;
         }
 
@@ -6049,10 +6773,18 @@ extern "C" {
             if (status != nullptr) *status = -3;
             density_norm_sums_deferred_blocks = 0;
             density_norm_sums_deferred_valid = false;
+            density_norm_sums_deferred_generation = 0;
             return;
         }
 
         const size_t out_bytes = 4 * sizeof(double);
+        if (gpu_transaction_fault_should_fail("densit.d2h")) {
+            if (status != nullptr) *status = -4;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            density_norm_sums_deferred_generation = 0;
+            return;
+        }
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + 4 * density_norm_sums_deferred_blocks,
                                           out_bytes, cudaMemcpyDeviceToHost);
@@ -6062,6 +6794,7 @@ extern "C" {
             if (status != nullptr) *status = -4;
             density_norm_sums_deferred_blocks = 0;
             density_norm_sums_deferred_valid = false;
+            density_norm_sums_deferred_generation = 0;
             return;
         }
         gpu_transfer_audit_print_c("D2H", "densit.normalize_sums_deferred_expect_packet",
@@ -6069,18 +6802,31 @@ extern "C" {
         memcpy(sums_out, h_out, out_bytes);
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
+        density_norm_sums_deferred_generation = 0;
+    }
+
+    void gpu_discard_density_normalization_sums_deferred(long long expected_generation) {
+        if (expected_generation <= 0 || !density_norm_sums_deferred_valid ||
+            density_norm_sums_deferred_generation != expected_generation) return;
+        density_norm_sums_deferred_blocks = 0;
+        density_norm_sums_deferred_valid = false;
+        density_norm_sums_deferred_generation = 0;
     }
 
     void gpu_sum_normalize_pack_density_mirror(int nghl, int mirror_cols,
                                                double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
                                                double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
                                                double* d_srfi, double* d_sfir, double* d_wdcori,
-                                               double tz_n, double tz_p, double* mirror_out) {
-        if (mirror_out == nullptr) return;
+                                               double tz_n, double tz_p, double* mirror_out, int* status) {
+        if (status != nullptr) *status = 0;
+        if (status == nullptr || mirror_out == nullptr) return;
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
         if (!(mirror_cols == 2 || mirror_cols == 4 || mirror_cols == 22)) return;
         if (nghl <= 0) return;
+        if (d_ro == nullptr || d_tau == nullptr || d_dro == nullptr || d_dj == nullptr || d_aka == nullptr ||
+            d_nablar == nullptr || d_nablaz == nullptr || d_szfi == nullptr || d_sfiz == nullptr ||
+            d_srfi == nullptr || d_sfir == nullptr || d_wdcori == nullptr) return;
         const size_t packet_count = (size_t)mirror_cols * (size_t)nghl + 4;
         for (int i = 0; i < 4; ++i) {
             mirror_out[(size_t)mirror_cols * (size_t)nghl + (size_t)i] = 0.0;
@@ -6093,6 +6839,10 @@ extern "C" {
         if (blocks > 256) blocks = 256;
 
         if (d_density_mirror_sums_cached == nullptr || d_density_mirror_sums_count_cached < packet_count) {
+            if (gpu_transaction_fault_should_fail("densit.allocation")) {
+                *status = -1;
+                return;
+            }
             if (d_density_mirror_sums_cached != nullptr) {
                 cudaFree(d_density_mirror_sums_cached);
                 d_density_mirror_sums_cached = nullptr;
@@ -6103,6 +6853,7 @@ extern "C" {
             if (alloc_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror packet allocation failed: %s\n",
                         cudaGetErrorString(alloc_err));
+                *status = -1;
                 return;
             }
             d_density_mirror_sums_count_cached = packet_count;
@@ -6110,6 +6861,10 @@ extern "C" {
 
         cudaError_t launch_err = cudaSuccess;
         if (use_local_oneblock) {
+            if (gpu_transaction_fault_should_fail("densit.launch")) {
+                *status = -2;
+                return;
+            }
             k_sum_normalize_pack_density_mirror_local_oneblock_exact<<<1, threads, 4 * threads * sizeof(double)>>>(
                 nghl, mirror_cols, blocks, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz,
                 d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, d_density_mirror_sums_cached);
@@ -6117,11 +6872,16 @@ extern "C" {
             if (launch_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror local oneblock launch failed: %s\n",
                         cudaGetErrorString(launch_err));
+                *status = -2;
                 return;
             }
         } else {
             const size_t sums_required_count = (size_t)(4 * blocks + 7);
             if (d_density_sums_cached == nullptr || d_density_sums_count_cached < sums_required_count) {
+                if (gpu_transaction_fault_should_fail("densit.allocation")) {
+                    *status = -3;
+                    return;
+                }
                 if (d_density_sums_cached != nullptr) {
                     cudaFree(d_density_sums_cached);
                     d_density_sums_cached = nullptr;
@@ -6132,17 +6892,23 @@ extern "C" {
                 if (alloc_err != cudaSuccess) {
                     fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror scratch allocation failed: %s\n",
                             cudaGetErrorString(alloc_err));
+                    *status = -3;
                     return;
                 }
                 d_density_sums_count_cached = sums_required_count;
             }
 
+            if (gpu_transaction_fault_should_fail("densit.launch")) {
+                *status = -4;
+                return;
+            }
             k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro,
                                                                                      d_density_sums_cached);
             launch_err = cudaGetLastError();
             if (launch_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror sum launch failed: %s\n",
                         cudaGetErrorString(launch_err));
+                *status = -4;
                 return;
             }
             k_finalize_density_columns_and_norm_factors<<<1, 7>>>(blocks, d_density_sums_cached, tz_n, tz_p,
@@ -6151,6 +6917,7 @@ extern "C" {
             if (launch_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror finalize launch failed: %s\n",
                         cudaGetErrorString(launch_err));
+                *status = -5;
                 return;
             }
 
@@ -6165,6 +6932,7 @@ extern "C" {
             if (launch_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror normalize-pack launch failed: %s\n",
                         cudaGetErrorString(launch_err));
+                *status = -6;
                 return;
             }
         }
@@ -6173,12 +6941,17 @@ extern "C" {
         const bool direct_host_packet = gpu_host_pointer_is_pinned(mirror_out);
         double* h_packet = direct_host_packet ? nullptr : gpu_density_mirror_host_packet(packet_count);
         double* copy_target = (h_packet != nullptr) ? h_packet : mirror_out;
+        if (gpu_transaction_fault_should_fail("densit.d2h")) {
+            *status = -7;
+            return;
+        }
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(copy_target, d_density_mirror_sums_cached,
                                           out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_normalize_pack_density_mirror result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
+            *status = -7;
             return;
         }
         if (h_packet != nullptr) {
@@ -6190,6 +6963,7 @@ extern "C" {
         gpu_transfer_audit_print_c("D2H",
                                    audit_label,
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
+        *status = 1;
     }
 
     void gpu_sum_normalize_pack_density_mirror_with_kinetic(
@@ -6198,8 +6972,9 @@ extern "C" {
         double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
         double* d_srfi, double* d_sfir, double* d_wdcori, double* d_wdcor,
         double tz_n, double tz_p, double hb0n, double hb0p, double facECM,
-        double* mirror_out) {
-        if (mirror_out == nullptr) return;
+        double* mirror_out, int* status) {
+        if (status != nullptr) *status = 0;
+        if (status == nullptr || mirror_out == nullptr) return;
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
         if (mirror_cols != 4 || nghl <= 0 || nghl > 4096) return;
@@ -6218,6 +6993,7 @@ extern "C" {
         if (blocks > 256) blocks = 256;
 
         if (d_density_mirror_sums_cached == nullptr || d_density_mirror_sums_count_cached < packet_count) {
+            if (gpu_transaction_fault_should_fail("densit.allocation")) return;
             if (d_density_mirror_sums_cached != nullptr) {
                 cudaFree(d_density_mirror_sums_cached);
                 d_density_mirror_sums_cached = nullptr;
@@ -6233,6 +7009,7 @@ extern "C" {
             d_density_mirror_sums_count_cached = packet_count;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.launch")) return;
         k_sum_normalize_pack_density_mirror_local_oneblock_exact_with_kinetic<<<1, threads, 4 * threads * sizeof(double)>>>(
             nghl, blocks, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz,
             d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, d_wdcor, tz_n, tz_p,
@@ -6248,6 +7025,7 @@ extern "C" {
         const bool direct_host_packet = gpu_host_pointer_is_pinned(mirror_out);
         double* h_packet = direct_host_packet ? nullptr : gpu_density_mirror_host_packet(packet_count);
         double* copy_target = (h_packet != nullptr) ? h_packet : mirror_out;
+        if (gpu_transaction_fault_should_fail("densit.d2h")) return;
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(copy_target, d_density_mirror_sums_cached,
                                           out_bytes, cudaMemcpyDeviceToHost);
@@ -6261,16 +7039,24 @@ extern "C" {
         }
         gpu_transfer_audit_print_c("D2H", "densit.ro_dj_kinetic_bulk_with_norm_sums",
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
+        *status = 1;
     }
 
-    void gpu_max_abs_matrix(int n, double* d_values, double* max_abs_out) {
+    int gpu_max_abs_matrix_checked(int n, double* d_values,
+                                   double* max_abs_out) {
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
-        if (max_abs_out == nullptr) return;
+        if (max_abs_out == nullptr) return 0;
         *max_abs_out = 0.0;
-        if (n <= 0 || d_values == nullptr) return;
+        if (n <= 0 || d_values == nullptr) {
+            fprintf(stderr,
+                    "CUDA Error: gpu_max_abs_matrix_checked invalid arguments n=%d\n",
+                    n);
+            return 0;
+        }
+        if (gpu_transaction_fault_should_fail("densit.allocation")) return 0;
         double* h_out = gpu_density_scalar_host_out_buffer(1);
-        if (h_out == nullptr) return;
+        if (h_out == nullptr) return 0;
 
         int threads = 256;
         int blocks = (n + threads - 1) / threads;
@@ -6288,34 +7074,41 @@ extern "C" {
             if (alloc_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_max_abs_matrix scratch allocation failed: %s\n",
                         cudaGetErrorString(alloc_err));
-                return;
+                return 0;
             }
             d_density_sums_count_cached = required_count;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
         k_max_abs_values<<<blocks, threads, threads * sizeof(double)>>>(n, d_values, d_density_sums_cached);
         cudaError_t launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_max_abs_matrix launch failed: %s\n",
                     cudaGetErrorString(launch_err));
-            return;
+            return 0;
         }
         k_finalize_max_abs<<<1, 1>>>(blocks, d_density_sums_cached, d_density_sums_cached);
         launch_err = cudaGetLastError();
         if (launch_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_max_abs_matrix finalize launch failed: %s\n",
                     cudaGetErrorString(launch_err));
-            return;
+            return 0;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.d2h")) return 0;
         cudaError_t copy_err = cudaMemcpy(h_out, d_density_sums_cached + blocks,
                                           sizeof(double), cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_max_abs_matrix result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
-            return;
+            return 0;
         }
         *max_abs_out = h_out[0];
+        return 1;
+    }
+
+    void gpu_max_abs_matrix(int n, double* d_values, double* max_abs_out) {
+        (void)gpu_max_abs_matrix_checked(n, d_values, max_abs_out);
     }
 
     void gpu_expect_basic_reductions(int nghl, double* d_ro, double* d_tau, double* d_wdcor, double* d_fh,
@@ -6342,15 +7135,32 @@ extern "C" {
 
     void gpu_expect_basic_reductions_with_deferred_norm(int nghl, double* d_ro, double* d_tau, double* d_wdcor,
                                                         double* d_fh, double* d_fl, double hb0n, double hb0p,
-                                                        double facECM, double* out_vals, int* status) {
-        if (status != nullptr) *status = 0;
-        if (out_vals == nullptr || status == nullptr) return;
-        for (int i = 0; i < 14; ++i) out_vals[i] = 0.0;
+                                                        double facECM, long long expected_generation,
+                                                        double* out_vals, int* status) {
+        if (status == nullptr) return;
+        *status = 0;
+        if (out_vals != nullptr) {
+            for (int i = 0; i < 14; ++i) out_vals[i] = 0.0;
+        }
+        if (expected_generation <= 0 ||
+            (density_norm_sums_deferred_valid &&
+             density_norm_sums_deferred_generation != expected_generation)) {
+            *status = -15;
+            return;
+        }
+        if (out_vals == nullptr) {
+            *status = -1;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            density_norm_sums_deferred_generation = 0;
+            return;
+        }
         if (!density_norm_sums_deferred_valid || d_density_sums_cached == nullptr ||
             density_norm_sums_deferred_blocks <= 0) {
             *status = -1;
             density_norm_sums_deferred_blocks = 0;
             density_norm_sums_deferred_valid = false;
+            density_norm_sums_deferred_generation = 0;
             return;
         }
 
@@ -6370,6 +7180,12 @@ extern "C" {
             return;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.launch")) {
+            *status = -3;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
         k_expect_basic_reductions<<<blocks, threads, basic_count * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM, d_out);
         cudaError_t launch_err = cudaGetLastError();
@@ -6399,6 +7215,12 @@ extern "C" {
         double* h_out = gpu_expect_host_out_buffer((size_t)packet_count);
         double* copy_target = (h_out != nullptr) ? h_out : out_vals;
         const size_t out_bytes = (size_t)packet_count * sizeof(double);
+        if (gpu_transaction_fault_should_fail("densit.d2h")) {
+            *status = -6;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(copy_target, d_packet, out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
@@ -6416,6 +7238,7 @@ extern "C" {
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
+        density_norm_sums_deferred_generation = 0;
     }
 
     void gpu_expect_fused_nocoul_reductions(int nghl, int lambda_max, int parity,
@@ -6438,8 +7261,20 @@ extern "C" {
                                             double* d_coul_d_dir,
                                             double* d_rk, double* d_ak,
                                             double* out_vals, int* status) {
-        if (status != nullptr) *status = 0;
-        if (out_vals == nullptr || status == nullptr) return;
+        if (status == nullptr) return;
+        *status = 0;
+        if (out_vals == nullptr) {
+            *status = -1;
+            return;
+        }
+        if (lambda_max >= 0 && lambda_max <= 8 &&
+            trace_tail_mode >= 0 && trace_tail_mode <= 2) {
+            const int initialized_reduction_count = 10 + 8 + 3 + 2 * (lambda_max + 1);
+            const int initialized_trace_count =
+                (trace_tail_mode == 2) ? 12 : ((trace_tail_mode == 1) ? 6 : 0);
+            const int initialized_packet_count = initialized_reduction_count + initialized_trace_count;
+            for (int i = 0; i < initialized_packet_count; ++i) out_vals[i] = 0.0;
+        }
         if (nghl <= 0 || lambda_max < 0 || lambda_max > 8 ||
             d_ro == nullptr || d_tau == nullptr || d_dro == nullptr || d_dj == nullptr ||
             d_nablar == nullptr || d_nablaz == nullptr || d_szfi == nullptr || d_sfiz == nullptr ||
@@ -6480,23 +7315,87 @@ extern "C" {
         const size_t ro_offset = local_offset + (size_t)local_count * (size_t)blocks;
         const size_t multipole_offset = ro_offset + (size_t)ro_count * (size_t)blocks;
         const size_t packet_offset = (size_t)reduction_count * (size_t)blocks;
-        double* d_out = gpu_expect_scalar_out_buffer(packet_offset + (size_t)packet_count);
+
+        const size_t out_required_count = packet_offset + (size_t)packet_count;
+        const bool out_allocation_needed =
+            d_expect_scalar_out_cached == nullptr ||
+            d_expect_scalar_out_count_cached < out_required_count;
+        if (out_allocation_needed &&
+            gpu_transaction_fault_should_fail("densit.allocation")) {
+            *status = -3;
+            return;
+        }
+        const bool scalar_allocation_needed =
+            d_expect_local_scalars_cached == nullptr ||
+            d_expect_local_scalars_count_cached < (size_t)19;
+        if (scalar_allocation_needed) {
+            h_expect_local_scalars_cache_valid = false;
+            if (gpu_transaction_fault_should_fail("densit.allocation")) {
+                *status = -3;
+                return;
+            }
+        }
+        const bool q_units_allocation_needed =
+            d_expect_q_units_cached == nullptr ||
+            d_expect_q_units_count_cached < (size_t)9;
+        if (q_units_allocation_needed) {
+            h_expect_q_units_cache_valid = false;
+            if (gpu_transaction_fault_should_fail("densit.allocation")) {
+                *status = -3;
+                return;
+            }
+        }
+        const bool trace_partial_allocation_needed =
+            trace_tail_mode == 1 &&
+            gpu_gogny_finite_range_trace_partial_allocation_needed(nb);
+        if (trace_partial_allocation_needed &&
+            gpu_transaction_fault_should_fail("densit.allocation")) {
+            *status = -3;
+            return;
+        }
+
+        double* d_out = gpu_expect_scalar_out_buffer(out_required_count);
         double* d_scalars = gpu_expect_device_buffer(&d_expect_local_scalars_cached,
                                                      &d_expect_local_scalars_count_cached,
                                                      19, "expect local scalars");
         double* d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
                                                      &d_expect_q_units_count_cached,
                                                      9, "expect q_units");
-        if (d_out == nullptr || d_scalars == nullptr || d_q_units == nullptr) {
+        double* d_trace_partials = trace_tail_mode == 1
+            ? gpu_gogny_finite_range_trace_partial_buffer(nb) : nullptr;
+        if (d_out == nullptr || d_scalars == nullptr || d_q_units == nullptr ||
+            (trace_tail_mode == 1 && d_trace_partials == nullptr)) {
             *status = -3;
             return;
         }
+        const bool host_out_allocation_needed =
+            h_expect_scalar_out_cached == nullptr ||
+            h_expect_scalar_out_count_cached < (size_t)packet_count;
+        if (host_out_allocation_needed &&
+            gpu_transaction_fault_should_fail("densit.allocation")) {
+            *status = -3;
+            return;
+        }
+        double* h_out = gpu_expect_host_out_buffer((size_t)packet_count);
 
         const size_t scalar_bytes = (size_t)19 * sizeof(double);
         if (!h_expect_local_scalars_cache_valid ||
             memcmp(h_expect_local_scalars_cached_values, h_local_scalars, scalar_bytes) != 0) {
+            if (gpu_transaction_fault_should_fail("densit.h2d")) {
+                h_expect_local_scalars_cache_valid = false;
+                *status = -14;
+                return;
+            }
             double copy_start = gpu_audit_seconds_now_c();
-            cudaMemcpy(d_scalars, h_local_scalars, scalar_bytes, cudaMemcpyHostToDevice);
+            cudaError_t copy_err = cudaMemcpy(d_scalars, h_local_scalars, scalar_bytes,
+                                              cudaMemcpyHostToDevice);
+            if (copy_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul local scalar copy failed: %s\n",
+                        cudaGetErrorString(copy_err));
+                h_expect_local_scalars_cache_valid = false;
+                *status = -14;
+                return;
+            }
             gpu_transfer_audit_print_c("H2D", "expect.local_edf_scalars",
                                        scalar_bytes, gpu_audit_seconds_now_c() - copy_start);
             memcpy(h_expect_local_scalars_cached_values, h_local_scalars, scalar_bytes);
@@ -6506,14 +7405,31 @@ extern "C" {
         const size_t q_unit_bytes = (size_t)9 * sizeof(double);
         if (!h_expect_q_units_cache_valid ||
             memcmp(h_expect_q_units_cached_values, h_q_units, q_unit_bytes) != 0) {
+            if (gpu_transaction_fault_should_fail("densit.h2d")) {
+                h_expect_q_units_cache_valid = false;
+                *status = -14;
+                return;
+            }
             double copy_start = gpu_audit_seconds_now_c();
-            cudaMemcpy(d_q_units, h_q_units, q_unit_bytes, cudaMemcpyHostToDevice);
+            cudaError_t copy_err = cudaMemcpy(d_q_units, h_q_units, q_unit_bytes,
+                                              cudaMemcpyHostToDevice);
+            if (copy_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul multipole unit copy failed: %s\n",
+                        cudaGetErrorString(copy_err));
+                h_expect_q_units_cache_valid = false;
+                *status = -14;
+                return;
+            }
             gpu_transfer_audit_print_c("H2D", "expect.multipole_q_units",
                                        q_unit_bytes, gpu_audit_seconds_now_c() - copy_start);
             memcpy(h_expect_q_units_cached_values, h_q_units, q_unit_bytes);
             h_expect_q_units_cache_valid = true;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.launch")) {
+            *status = -4;
+            return;
+        }
         k_expect_basic_reductions<<<blocks, threads, basic_count * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM,
             d_out + basic_offset);
@@ -6584,14 +7500,20 @@ extern "C" {
             if (trace_tail_mode == 1) {
                 k_gogny_finite_range_trace_packet<<<nb, 128, 6 * 128 * sizeof(double)>>>(
                     nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
-                    d_rk, d_ak, d_trace_tail);
+                    d_rk, d_ak, d_trace_partials);
+                launch_err = cudaGetLastError();
+                if (launch_err == cudaSuccess) {
+                    k_finalize_gogny_finite_range_trace_packet<<<1, 32>>>(
+                        nb, d_trace_partials, d_trace_tail);
+                    launch_err = cudaGetLastError();
+                }
             } else {
                 k_gogny_finite_coulomb_trace_packet<<<nb, 128, 12 * 128 * sizeof(double)>>>(
                     nb, nbx, ndx, do_coul_dir, do_coul_exc, d_id, d_gamma_dir,
                     d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc,
                     d_coul_d_dir, d_rk, d_ak, d_trace_tail);
+                launch_err = cudaGetLastError();
             }
-            launch_err = cudaGetLastError();
             if (launch_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul trace tail launch failed: %s\n",
                         cudaGetErrorString(launch_err));
@@ -6600,9 +7522,12 @@ extern "C" {
             }
         }
 
-        double* h_out = gpu_expect_host_out_buffer((size_t)packet_count);
         double* copy_target = (h_out != nullptr) ? h_out : out_vals;
         const size_t out_bytes = (size_t)packet_count * sizeof(double);
+        if (gpu_transaction_fault_should_fail("densit.d2h")) {
+            *status = -10;
+            return;
+        }
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(copy_target, d_packet, out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
@@ -6640,9 +7565,31 @@ extern "C" {
                                                                double* d_coul_g_dir, double* d_coul_g_exc,
                                                                double* d_coul_d_dir,
                                                                double* d_rk, double* d_ak,
+                                                               long long expected_generation,
                                                                double* out_vals, int* status) {
-        if (status != nullptr) *status = 0;
-        if (out_vals == nullptr || status == nullptr) return;
+        if (status == nullptr) return;
+        *status = 0;
+        if (expected_generation <= 0 ||
+            (density_norm_sums_deferred_valid &&
+             density_norm_sums_deferred_generation != expected_generation)) {
+            *status = -15;
+            return;
+        }
+        if (out_vals == nullptr) {
+            *status = -1;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+        if (lambda_max >= 0 && lambda_max <= 8 &&
+            trace_tail_mode >= 0 && trace_tail_mode <= 2) {
+            const int initialized_reduction_count = 10 + 8 + 3 + 2 * (lambda_max + 1);
+            const int initialized_trace_count =
+                (trace_tail_mode == 2) ? 12 : ((trace_tail_mode == 1) ? 6 : 0);
+            const int initialized_packet_count =
+                initialized_reduction_count + 4 + initialized_trace_count;
+            for (int i = 0; i < initialized_packet_count; ++i) out_vals[i] = 0.0;
+        }
         if (nghl <= 0 || lambda_max < 0 || lambda_max > 8 ||
             d_ro == nullptr || d_tau == nullptr || d_dro == nullptr || d_dj == nullptr ||
             d_nablar == nullptr || d_nablaz == nullptr || d_szfi == nullptr || d_sfiz == nullptr ||
@@ -6650,6 +7597,8 @@ extern "C" {
             d_fl == nullptr || d_ext0 == nullptr || d_ext1 == nullptr ||
             h_local_scalars == nullptr || h_q_units == nullptr) {
             *status = -1;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
             return;
         }
         if (!density_norm_sums_deferred_valid || d_density_sums_cached == nullptr ||
@@ -6692,19 +7641,80 @@ extern "C" {
         const size_t ro_offset = local_offset + (size_t)local_count * (size_t)blocks;
         const size_t multipole_offset = ro_offset + (size_t)ro_count * (size_t)blocks;
         const size_t packet_offset = (size_t)reduction_count * (size_t)blocks;
-        double* d_out = gpu_expect_scalar_out_buffer(packet_offset + (size_t)packet_count);
+
+        const size_t out_required_count = packet_offset + (size_t)packet_count;
+        const bool out_allocation_needed =
+            d_expect_scalar_out_cached == nullptr ||
+            d_expect_scalar_out_count_cached < out_required_count;
+        if (out_allocation_needed &&
+            gpu_transaction_fault_should_fail("densit.allocation")) {
+            *status = -3;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+        const bool scalar_allocation_needed =
+            d_expect_local_scalars_cached == nullptr ||
+            d_expect_local_scalars_count_cached < (size_t)19;
+        if (scalar_allocation_needed) {
+            h_expect_local_scalars_cache_valid = false;
+            if (gpu_transaction_fault_should_fail("densit.allocation")) {
+                *status = -3;
+                density_norm_sums_deferred_blocks = 0;
+                density_norm_sums_deferred_valid = false;
+                return;
+            }
+        }
+        const bool q_units_allocation_needed =
+            d_expect_q_units_cached == nullptr ||
+            d_expect_q_units_count_cached < (size_t)9;
+        if (q_units_allocation_needed) {
+            h_expect_q_units_cache_valid = false;
+            if (gpu_transaction_fault_should_fail("densit.allocation")) {
+                *status = -3;
+                density_norm_sums_deferred_blocks = 0;
+                density_norm_sums_deferred_valid = false;
+                return;
+            }
+        }
+        const bool trace_partial_allocation_needed =
+            trace_tail_mode == 1 &&
+            gpu_gogny_finite_range_trace_partial_allocation_needed(nb);
+        if (trace_partial_allocation_needed &&
+            gpu_transaction_fault_should_fail("densit.allocation")) {
+            *status = -3;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+
+        double* d_out = gpu_expect_scalar_out_buffer(out_required_count);
         double* d_scalars = gpu_expect_device_buffer(&d_expect_local_scalars_cached,
                                                      &d_expect_local_scalars_count_cached,
                                                      19, "expect local scalars");
         double* d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
                                                      &d_expect_q_units_count_cached,
                                                      9, "expect q_units");
-        if (d_out == nullptr || d_scalars == nullptr || d_q_units == nullptr) {
+        double* d_trace_partials = trace_tail_mode == 1
+            ? gpu_gogny_finite_range_trace_partial_buffer(nb) : nullptr;
+        if (d_out == nullptr || d_scalars == nullptr || d_q_units == nullptr ||
+            (trace_tail_mode == 1 && d_trace_partials == nullptr)) {
             *status = -3;
             density_norm_sums_deferred_blocks = 0;
             density_norm_sums_deferred_valid = false;
             return;
         }
+        const bool host_out_allocation_needed =
+            h_expect_scalar_out_cached == nullptr ||
+            h_expect_scalar_out_count_cached < (size_t)packet_count;
+        if (host_out_allocation_needed &&
+            gpu_transaction_fault_should_fail("densit.allocation")) {
+            *status = -3;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
+        double* h_out = gpu_expect_host_out_buffer((size_t)packet_count);
         const int hfb980_profile_call = hfb980_expect_subprofile_enabled_c()
             ? ++hfb980_expect_subprofile_call : 0;
         cudaEvent_t hfb980_profile_start = nullptr;
@@ -6728,8 +7738,26 @@ extern "C" {
         const size_t scalar_bytes = (size_t)19 * sizeof(double);
         if (!h_expect_local_scalars_cache_valid ||
             memcmp(h_expect_local_scalars_cached_values, h_local_scalars, scalar_bytes) != 0) {
+            if (gpu_transaction_fault_should_fail("densit.h2d")) {
+                h_expect_local_scalars_cache_valid = false;
+                *status = -14;
+                density_norm_sums_deferred_blocks = 0;
+                density_norm_sums_deferred_valid = false;
+                return;
+            }
             double copy_start = gpu_audit_seconds_now_c();
-            cudaMemcpy(d_scalars, h_local_scalars, scalar_bytes, cudaMemcpyHostToDevice);
+            cudaError_t copy_err = cudaMemcpy(d_scalars, h_local_scalars, scalar_bytes,
+                                              cudaMemcpyHostToDevice);
+            if (copy_err != cudaSuccess) {
+                fprintf(stderr,
+                        "CUDA Error: gpu_expect_fused_nocoul deferred local scalar copy failed: %s\n",
+                        cudaGetErrorString(copy_err));
+                h_expect_local_scalars_cache_valid = false;
+                *status = -14;
+                density_norm_sums_deferred_blocks = 0;
+                density_norm_sums_deferred_valid = false;
+                return;
+            }
             gpu_transfer_audit_print_c("H2D", "expect.local_edf_scalars",
                                        scalar_bytes, gpu_audit_seconds_now_c() - copy_start);
             memcpy(h_expect_local_scalars_cached_values, h_local_scalars, scalar_bytes);
@@ -6739,14 +7767,38 @@ extern "C" {
         const size_t q_unit_bytes = (size_t)9 * sizeof(double);
         if (!h_expect_q_units_cache_valid ||
             memcmp(h_expect_q_units_cached_values, h_q_units, q_unit_bytes) != 0) {
+            if (gpu_transaction_fault_should_fail("densit.h2d")) {
+                h_expect_q_units_cache_valid = false;
+                *status = -14;
+                density_norm_sums_deferred_blocks = 0;
+                density_norm_sums_deferred_valid = false;
+                return;
+            }
             double copy_start = gpu_audit_seconds_now_c();
-            cudaMemcpy(d_q_units, h_q_units, q_unit_bytes, cudaMemcpyHostToDevice);
+            cudaError_t copy_err = cudaMemcpy(d_q_units, h_q_units, q_unit_bytes,
+                                              cudaMemcpyHostToDevice);
+            if (copy_err != cudaSuccess) {
+                fprintf(stderr,
+                        "CUDA Error: gpu_expect_fused_nocoul deferred multipole unit copy failed: %s\n",
+                        cudaGetErrorString(copy_err));
+                h_expect_q_units_cache_valid = false;
+                *status = -14;
+                density_norm_sums_deferred_blocks = 0;
+                density_norm_sums_deferred_valid = false;
+                return;
+            }
             gpu_transfer_audit_print_c("H2D", "expect.multipole_q_units",
                                        q_unit_bytes, gpu_audit_seconds_now_c() - copy_start);
             memcpy(h_expect_q_units_cached_values, h_q_units, q_unit_bytes);
             h_expect_q_units_cache_valid = true;
         }
 
+        if (gpu_transaction_fault_should_fail("densit.launch")) {
+            *status = -4;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
         HFB980_EXPECT_PROFILE_BEGIN();
         k_expect_basic_reductions<<<blocks, threads, basic_count * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM,
@@ -6858,14 +7910,20 @@ extern "C" {
             if (trace_tail_mode == 1) {
                 k_gogny_finite_range_trace_packet<<<nb, 128, 6 * 128 * sizeof(double)>>>(
                     nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir,
-                    d_rk, d_ak, d_trace_tail);
+                    d_rk, d_ak, d_trace_partials);
+                launch_err = cudaGetLastError();
+                if (launch_err == cudaSuccess) {
+                    k_finalize_gogny_finite_range_trace_packet<<<1, 32>>>(
+                        nb, d_trace_partials, d_trace_tail);
+                    launch_err = cudaGetLastError();
+                }
             } else {
                 k_gogny_finite_coulomb_trace_packet<<<nb, 128, 12 * 128 * sizeof(double)>>>(
                     nb, nbx, ndx, do_coul_dir, do_coul_exc, d_id, d_gamma_dir,
                     d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc,
                     d_coul_d_dir, d_rk, d_ak, d_trace_tail);
+                launch_err = cudaGetLastError();
             }
-            launch_err = cudaGetLastError();
             HFB980_EXPECT_PROFILE_END("hfb980_expect_trace_tail");
             if (launch_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_expect_fused_nocoul deferred trace tail launch failed: %s\n",
@@ -6877,9 +7935,14 @@ extern "C" {
             }
         }
 
-        double* h_out = gpu_expect_host_out_buffer((size_t)packet_count);
         double* copy_target = (h_out != nullptr) ? h_out : out_vals;
         const size_t out_bytes = (size_t)packet_count * sizeof(double);
+        if (gpu_transaction_fault_should_fail("densit.d2h")) {
+            *status = -10;
+            density_norm_sums_deferred_blocks = 0;
+            density_norm_sums_deferred_valid = false;
+            return;
+        }
         double copy_start = gpu_audit_seconds_now_c();
         cudaError_t copy_err = cudaMemcpy(copy_target, d_packet, out_bytes, cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
@@ -6900,6 +7963,7 @@ extern "C" {
                                    out_bytes, gpu_audit_seconds_now_c() - copy_start);
         density_norm_sums_deferred_blocks = 0;
         density_norm_sums_deferred_valid = false;
+        density_norm_sums_deferred_generation = 0;
 #undef HFB980_EXPECT_PROFILE_BEGIN
 #undef HFB980_EXPECT_PROFILE_END
     }
@@ -6945,26 +8009,17 @@ extern "C" {
                                          double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
                                          double* d_srfi, double* d_sfir, double* d_wdcor, const double* h_scalars,
                                          double* out_vals) {
+        if (out_vals != nullptr) {
+            for (int i = 0; i < 8; ++i) out_vals[i] = 0.0;
+        }
+        if (out_vals == nullptr || h_scalars == nullptr) return;
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
         double* d_out = gpu_expect_scalar_out_buffer((size_t)8 * ((size_t)blocks + 1));
-        double* d_scalars = gpu_expect_device_buffer(&d_expect_local_scalars_cached,
-                                                     &d_expect_local_scalars_count_cached,
-                                                     19, "expect local scalars");
-        if (d_out == nullptr || d_scalars == nullptr) return;
-
-        const size_t scalar_bytes = (size_t)19 * sizeof(double);
-        if (!h_expect_local_scalars_cache_valid ||
-            memcmp(h_expect_local_scalars_cached_values, h_scalars, scalar_bytes) != 0) {
-            double copy_start = gpu_audit_seconds_now_c();
-            cudaMemcpy(d_scalars, h_scalars, scalar_bytes, cudaMemcpyHostToDevice);
-            gpu_transfer_audit_print_c("H2D", "expect.local_edf_scalars",
-                                       scalar_bytes, gpu_audit_seconds_now_c() - copy_start);
-            memcpy(h_expect_local_scalars_cached_values, h_scalars, scalar_bytes);
-            h_expect_local_scalars_cache_valid = true;
-        }
+        if (d_out == nullptr || !gpu_prepare_expect_local_scalars_cached(h_scalars)) return;
+        double* d_scalars = d_expect_local_scalars_cached;
 
         k_expect_local_edf_reductions<<<blocks, threads, 8 * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcor, d_scalars, d_out);
@@ -7056,6 +8111,10 @@ extern "C" {
         if (d_out == nullptr) return;
 
         gpu_coulomb_cache_sync_expect(nghl, h_cou, h_vdhartree, epoch);
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
+            for (int i = 0; i < 3; ++i) out_vals[i] = 0.0;
+            return;
+        }
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(),
@@ -7082,6 +8141,10 @@ extern "C" {
         if (d_out == nullptr) return;
 
         gpu_coulomb_cache_sync_expect_cou_only(nghl, h_cou, epoch);
+        if (!gpu_coulomb_cache_cou_is_valid(nghl, epoch)) {
+            for (int i = 0; i < 3; ++i) out_vals[i] = 0.0;
+            return;
+        }
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), nullptr, d_wdcor, cex, cexpar, icou, d_out);
@@ -7106,7 +8169,7 @@ extern "C" {
         double* d_out = gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1));
         if (d_out == nullptr) return;
 
-        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
+        if (!gpu_coulomb_cache_cou_is_valid(nghl, epoch)) {
             printf("[GPU_FATAL] device Coulomb cache is not valid for expect epoch %d\n", epoch);
             fflush(stdout);
             for (int i = 0; i < 3; ++i) out_vals[i] = 0.0;
@@ -7133,26 +8196,19 @@ extern "C" {
         int n_lambda = lambda_max + 1;
         int n_out = 2 * n_lambda;
 
+        if (out_vals != nullptr && n_out > 0) {
+            for (int i = 0; i < n_out; ++i) out_vals[i] = 0.0;
+        }
+        if (out_vals == nullptr || h_q_units == nullptr || n_lambda <= 0 || lambda_max > 8) return;
+
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
 
         d_out = gpu_expect_scalar_out_buffer((size_t)n_out * ((size_t)blocks + 1));
-        d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
-                                             &d_expect_q_units_count_cached,
-                                             9, "expect q_units");
-        if (d_out == nullptr || d_q_units == nullptr) return;
-        const size_t q_unit_bytes = (size_t)9 * sizeof(double);
-        if (!h_expect_q_units_cache_valid ||
-            memcmp(h_expect_q_units_cached_values, h_q_units, q_unit_bytes) != 0) {
-            double copy_start = gpu_audit_seconds_now_c();
-            cudaMemcpy(d_q_units, h_q_units, q_unit_bytes, cudaMemcpyHostToDevice);
-            gpu_transfer_audit_print_c("H2D", "expect.multipole_q_units",
-                                       q_unit_bytes, gpu_audit_seconds_now_c() - copy_start);
-            memcpy(h_expect_q_units_cached_values, h_q_units, q_unit_bytes);
-            h_expect_q_units_cache_valid = true;
-        }
+        if (d_out == nullptr || !gpu_prepare_expect_q_units_cached(h_q_units)) return;
+        d_q_units = d_expect_q_units_cached;
 
         k_expect_multipole_reductions<<<blocks, threads, (size_t)n_out * threads * sizeof(double)>>>(
             nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, d_q_units, d_out);

@@ -1,6 +1,9 @@
 #include <cuda_runtime.h>
 #include <stdio.h>
 #include <cmath>
+#include <limits.h>
+
+extern "C" int gpu_transaction_fault_should_fail(const char* stage);
 
 // Device binary search for allibro
 __device__ int find_ib(int local_idx, int* d_allibro, int nbx) {
@@ -813,6 +816,68 @@ __global__ void k_trace_pack_skyrme_input(
 }
 
 extern "C" {
+    int gpu_launch_pack_skyrme_checked(
+        int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
+        int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
+        double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+        double* d_rk, double* d_brout
+    ) {
+        if (nghl <= 0 || nbx <= 0 || nhhdim <= 0 || brout_size <= 0 ||
+            qhla_stride <= 0 || rk_stride < 0 ||
+            nhhdim > INT_MAX / 4 || brout_size < 4 * nhhdim ||
+            d_id == nullptr || d_ia == nullptr || d_ns == nullptr ||
+            d_allibro == nullptr || d_y == nullptr ||
+            d_QHLA == nullptr || d_FI1R == nullptr || d_FI1Z == nullptr ||
+            d_FI2D == nullptr || d_vn == nullptr || d_vp == nullptr ||
+            d_dvn == nullptr || d_dvp == nullptr || d_vrn == nullptr ||
+            d_vrp == nullptr || d_vzn == nullptr || d_vzp == nullptr ||
+            d_vdn == nullptr || d_vdp == nullptr || d_vsn == nullptr ||
+            d_vsp == nullptr || d_vhbn == nullptr || d_vhbp == nullptr ||
+            d_vSZFIn == nullptr || d_vSFIZn == nullptr ||
+            d_vSRFIn == nullptr || d_vSFIRn == nullptr ||
+            d_vSZFIp == nullptr || d_vSFIZp == nullptr ||
+            d_vSRFIp == nullptr || d_vSFIRp == nullptr ||
+            (kindhfb < 0 && (rk_stride <= 0 || d_rk == nullptr)) ||
+            d_brout == nullptr) {
+            fprintf(stderr,
+                    "[GPU_PACK_SKYRME_ERROR] checked invalid_arguments nghl=%d nbx=%d nhhdim=%d brout_size=%d qhla_stride=%d kindhfb=%d rk_stride=%d\n",
+                    nghl, nbx, nhhdim, brout_size, qhla_stride, kindhfb,
+                    rk_stride);
+            return 0;
+        }
+
+        if (gpu_transaction_fault_should_fail("pack_geometry.launch")) return 0;
+        const int threads = 256;
+        const int blocks = (nhhdim - 1) / threads + 1;
+        k_pack_skyrme<<<blocks, threads>>>(
+            nghl, nbx, nhhdim, brout_size, qhla_stride,
+            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
+            d_id, d_ia, d_ns, d_allibro, d_y,
+            d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
+            d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
+            d_rk, d_brout
+        );
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr,
+                    "[GPU_PACK_SKYRME_ERROR] checked launch_failed cuda_error=%s\n",
+                    cudaGetErrorString(err));
+            return 0;
+        }
+        /* The Fortran transaction owner synchronizes before publishing the
+           pack-geometry generation; this bridge reports enqueue status only. */
+        return 1;
+    }
+
     void gpu_launch_pack_skyrme(
         int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
         int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
@@ -826,9 +891,59 @@ extern "C" {
         double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
         double* d_rk, double* d_brout
     ) {
+        (void)gpu_launch_pack_skyrme_checked(
+            nghl, nbx, nhhdim, brout_size, qhla_stride,
+            d_id, d_ia, d_ns, d_allibro, d_y,
+            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
+            d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
+            d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+            d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
+            d_rk, d_brout);
+    }
+
+    int gpu_launch_pack_skyrme_compensated_checked(
+        int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
+        int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
+        double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+        double* d_rk, double* d_brout
+    ) {
+        if (nghl <= 0 || nbx <= 0 || nhhdim <= 0 || brout_size <= 0 ||
+            qhla_stride <= 0 || rk_stride < 0 ||
+            nhhdim > INT_MAX / 4 || brout_size < 4 * nhhdim ||
+            d_id == nullptr || d_ia == nullptr || d_ns == nullptr ||
+            d_allibro == nullptr || d_y == nullptr ||
+            d_QHLA == nullptr || d_FI1R == nullptr || d_FI1Z == nullptr ||
+            d_FI2D == nullptr || d_vn == nullptr || d_vp == nullptr ||
+            d_dvn == nullptr || d_dvp == nullptr || d_vrn == nullptr ||
+            d_vrp == nullptr || d_vzn == nullptr || d_vzp == nullptr ||
+            d_vdn == nullptr || d_vdp == nullptr || d_vsn == nullptr ||
+            d_vsp == nullptr || d_vhbn == nullptr || d_vhbp == nullptr ||
+            d_vSZFIn == nullptr || d_vSFIZn == nullptr ||
+            d_vSRFIn == nullptr || d_vSFIRn == nullptr ||
+            d_vSZFIp == nullptr || d_vSFIZp == nullptr ||
+            d_vSRFIp == nullptr || d_vSFIRp == nullptr ||
+            (kindhfb < 0 && (rk_stride <= 0 || d_rk == nullptr)) ||
+            d_brout == nullptr) {
+            fprintf(stderr,
+                    "[GPU_PACK_SKYRME_COMPENSATED_ERROR] checked invalid_arguments nghl=%d nbx=%d nhhdim=%d brout_size=%d qhla_stride=%d kindhfb=%d rk_stride=%d\n",
+                    nghl, nbx, nhhdim, brout_size, qhla_stride, kindhfb,
+                    rk_stride);
+            return 0;
+        }
+
+        if (gpu_transaction_fault_should_fail("pack_geometry.launch")) return 0;
         int threads = 256;
         int blocks = (nhhdim + threads - 1) / threads;
-        k_pack_skyrme<<<blocks, threads>>>(
+        k_pack_skyrme_compensated<<<blocks, threads>>>(
             nghl, nbx, nhhdim, brout_size, qhla_stride,
             parity_flag, kindhfb, rk_stride, ala2n, ala2p,
             d_id, d_ia, d_ns, d_allibro, d_y,
@@ -840,8 +955,12 @@ extern "C" {
         );
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
-            printf("[GPU_ERROR] k_pack_skyrme launch failed: %s\n", cudaGetErrorString(err));
+            fprintf(stderr,
+                    "[GPU_PACK_SKYRME_COMPENSATED_ERROR] checked launch_failed cuda_error=%s\n",
+                    cudaGetErrorString(err));
+            return 0;
         }
+        return 1;
     }
 
     void gpu_launch_pack_skyrme_compensated(
@@ -857,9 +976,57 @@ extern "C" {
         double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
         double* d_rk, double* d_brout
     ) {
-        int threads = 256;
-        int blocks = (nhhdim + threads - 1) / threads;
-        k_pack_skyrme_compensated<<<blocks, threads>>>(
+        (void)gpu_launch_pack_skyrme_compensated_checked(
+            nghl, nbx, nhhdim, brout_size, qhla_stride,
+            d_id, d_ia, d_ns, d_allibro, d_y,
+            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
+            d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
+            d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+            d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
+            d_rk, d_brout);
+    }
+
+    int gpu_launch_pack_skyrme_cpu_order_checked(
+        int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
+        int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
+        double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+        double* d_rk, double* d_brout
+    ) {
+        if (nghl <= 0 || nbx <= 0 || nhhdim <= 0 || brout_size <= 0 ||
+            qhla_stride <= 0 || rk_stride < 0 ||
+            nhhdim > INT_MAX / 4 || brout_size < 4 * nhhdim ||
+            d_id == nullptr || d_ia == nullptr || d_ns == nullptr ||
+            d_allibro == nullptr || d_y == nullptr ||
+            d_QHLA == nullptr || d_FI1R == nullptr || d_FI1Z == nullptr ||
+            d_FI2D == nullptr || d_vn == nullptr || d_vp == nullptr ||
+            d_dvn == nullptr || d_dvp == nullptr || d_vrn == nullptr ||
+            d_vrp == nullptr || d_vzn == nullptr || d_vzp == nullptr ||
+            d_vdn == nullptr || d_vdp == nullptr || d_vsn == nullptr ||
+            d_vsp == nullptr || d_vhbn == nullptr || d_vhbp == nullptr ||
+            d_vSZFIn == nullptr || d_vSFIZn == nullptr ||
+            d_vSRFIn == nullptr || d_vSFIRn == nullptr ||
+            d_vSZFIp == nullptr || d_vSFIZp == nullptr ||
+            d_vSRFIp == nullptr || d_vSFIRp == nullptr ||
+            (kindhfb < 0 && (rk_stride <= 0 || d_rk == nullptr)) ||
+            d_brout == nullptr) {
+            fprintf(stderr,
+                    "[GPU_PACK_SKYRME_CPU_ORDER_ERROR] checked invalid_arguments nghl=%d nbx=%d nhhdim=%d brout_size=%d qhla_stride=%d kindhfb=%d rk_stride=%d\n",
+                    nghl, nbx, nhhdim, brout_size, qhla_stride, kindhfb,
+                    rk_stride);
+            return 0;
+        }
+
+        if (gpu_transaction_fault_should_fail("pack_geometry.launch")) return 0;
+        k_pack_skyrme_cpu_order<<<nbx, 1>>>(
             nghl, nbx, nhhdim, brout_size, qhla_stride,
             parity_flag, kindhfb, rk_stride, ala2n, ala2p,
             d_id, d_ia, d_ns, d_allibro, d_y,
@@ -871,8 +1038,12 @@ extern "C" {
         );
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
-            printf("[GPU_ERROR] k_pack_skyrme_compensated launch failed: %s\n", cudaGetErrorString(err));
+            fprintf(stderr,
+                    "[GPU_PACK_SKYRME_CPU_ORDER_ERROR] checked launch_failed cuda_error=%s\n",
+                    cudaGetErrorString(err));
+            return 0;
         }
+        return 1;
     }
 
     void gpu_launch_pack_skyrme_cpu_order(
@@ -888,20 +1059,16 @@ extern "C" {
         double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
         double* d_rk, double* d_brout
     ) {
-        k_pack_skyrme_cpu_order<<<nbx, 1>>>(
+        (void)gpu_launch_pack_skyrme_cpu_order_checked(
             nghl, nbx, nhhdim, brout_size, qhla_stride,
-            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
             d_id, d_ia, d_ns, d_allibro, d_y,
+            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
             d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
-            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
-            d_rk, d_brout
-        );
-        cudaError_t err = cudaGetLastError();
-        if (err != cudaSuccess) {
-            printf("[GPU_ERROR] k_pack_skyrme_cpu_order launch failed: %s\n", cudaGetErrorString(err));
-        }
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+            d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
+            d_rk, d_brout);
     }
 
     void gpu_trace_pack_skyrme_input(

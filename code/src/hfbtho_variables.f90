@@ -175,6 +175,10 @@ Module HFBTHO
     
     ! GPU Workspace
     Type(C_Ptr) :: d_work_zrho = C_Null_Ptr
+    Integer(i8) :: d_work_zrho_capacity = 0_i8
+    Integer(ipr) :: d_work_zrho_nrx = -1_ipr
+    Integer(ipr) :: d_work_zrho_nox = -1_ipr
+    Integer(ipr) :: d_work_zrho_n_g_all = -1_ipr
     
     ! Phase 5: Batched Eigensolver State
     Type(C_Ptr) :: d_all_eigenvectors = C_Null_Ptr
@@ -428,6 +432,11 @@ Module HFBTHO
 
   Integer(ipr) :: number_iterations, restart_file
   Logical :: wel_file_read_attempted = .False.
+  ! A positive token is published only after a complete, exact-compatible
+  ! version-5 WEL checkpoint has been read.  It is a compatibility proof for
+  ! the narrow validation-only constrained restart owner, not a general WEL
+  ! success flag; every read attempt revokes it before touching host state.
+  Integer(i8) :: wel_constrained_restart_fingerprint_generation = 0_i8
   Real(pr) :: accuracy
   Namelist /HFBTHO_ITERATIONS/ number_iterations, accuracy, restart_file
 

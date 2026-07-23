@@ -10,7 +10,9 @@ state, parse the standard HFBTHO output, and write machine-readable summaries.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
+import fcntl
 import hashlib
 import json
 import math
@@ -27,11 +29,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
+import hfbtho_build_manifest
+
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_EXE = ROOT / "code" / "src" / "hfbtho_gpu"
+DEFAULT_GPU_EXE = ROOT / "code" / "src" / "hfbtho_gpu"
+DEFAULT_CPU_EXE = ROOT / "code" / "src" / "hfbtho_cpu"
+# Backward-compatible name used by existing callers/tests: --exe is the GPU
+# executable, while cpu-gogny is routed through DEFAULT_CPU_EXE.
+DEFAULT_EXE = DEFAULT_GPU_EXE
 DEFAULT_OUTPUT_ROOT = ROOT / "audit_runs" / f"gogny_truth_set_{datetime.now(timezone.utc):%Y%m%d}"
 DEFAULT_REFERENCE_CATALOG = ROOT / "tools" / "gogny_reference_catalog.json"
+DEFAULT_GPU_LOCK_PATH = Path("/tmp/hfbtho-review-gpu.lock")
+RUN_OUTPUT_ARTIFACTS = (
+    "hfbtho_executable.snapshot",
+    "hfbtho.out",
+    "thoout.dat",
+    "hfbtho_output.hel",
+    "run.log",
+    "stderr.log",
+    "gpu_samples.csv",
+    "summary.tsv",
+    "transfer_summary.tsv",
+    "gpu_profile_summary.tsv",
+    "current_rows_physics.txt",
+    "reference_rows_physics.txt",
+)
 
 
 @dataclass
@@ -101,7 +124,7 @@ DEFAULT_CASES: tuple[CaseSpec, ...] = (
         namelist=ROOT / "data" / "hfbtho_NAMELIST_Sn120_N20_gogny.dat",
         description="Large even-even D1S no-Coulomb performance target",
         tags=("even-even", "zero-temp", "no-coulomb", "large", "performance"),
-        timeout_sec=1200,
+        timeout_sec=2400,
     ),
     CaseSpec(
         name="pb208_d1s_n12_coul_gauss",
@@ -203,10 +226,52 @@ SUMMARY_FIELDS = (
     "support_tier",
     "fallback_expected",
     "fallback_reason",
+    "device_ownership_observed",
+    "device_ownership_markers",
+    "device_ownership_evidence",
+    "terminal_residency_iter",
+    "terminal_field_iter",
+    "terminal_brin_owner",
+    "terminal_rkak_owner",
+    "terminal_density_owner",
+    "terminal_fields_owner",
+    "terminal_broyden_owner",
+    "terminal_field_path_owner",
+    "terminal_field_source",
+    "terminal_pack_fallback",
+    "terminal_device_authority_observed",
+    "terminal_device_authority_evidence",
+    "structured_nonzero_pack_fallback_observed",
+    "structured_nonzero_pack_fallback_markers",
+    "structured_nonzero_pack_fallback_evidence",
+    "fallback_observed",
+    "fallback_markers",
+    "fallback_evidence",
+    "host_only_observed",
     "planner_source",
     "git_commit",
     "git_dirty",
     "executable_sha256",
+    "executed_snapshot_path",
+    "executed_snapshot_sha256",
+    "manifest_binary_sha256",
+    "build_manifest_path",
+    "build_manifest_schema",
+    "build_manifest_status",
+    "build_manifest_reason",
+    "build_manifest_override",
+    "build_flavor",
+    "build_config",
+    "build_config_digest",
+    "compiled_input_count",
+    "compiled_inputs_digest",
+    "build_recipe_input_count",
+    "build_recipe_inputs_digest",
+    "namelist_sha256",
+    "run_env_delta",
+    "run_env_delta_digest",
+    "tracked_runtime_env",
+    "tracked_runtime_env_digest",
     "reference_root",
     "rows_policy",
     "restart_seed_from_case",
@@ -214,6 +279,7 @@ SUMMARY_FIELDS = (
     "restart_seed_source",
     "restart_seed_sha256",
     "status",
+    "process_status",
     "solver_status",
     "start",
     "end",
@@ -254,6 +320,8 @@ SUMMARY_FIELDS = (
     "gpu_burst_count",
     "gpu_longest_idle_samples",
     "gpu_shape",
+    "gpu_lock_path",
+    "gpu_lock_wait_sec",
     "transfer_h2d_mib",
     "transfer_d2h_mib",
     "transfer_time_sec",
@@ -268,17 +336,281 @@ SUMMARY_FIELDS = (
 )
 
 NEAR_THRESHOLD_ROW_STATUS = "near_threshold_tail"
+TERMINAL_ROW_ENERGY_TOL = 5.0e-6
 NEAR_THRESHOLD_ROW_SI_MAX = 1.0e-7
 NEAR_THRESHOLD_ROW_PAYLOAD_TOL = 5.0e-6
-STALE_DEFAULT_EXE_REASON = (
-    "default executable is clean in git; rebuild code/src/hfbtho_gpu before "
-    "recording GPU evidence, or pass --allow-stale-exe for an explicit legacy-binary probe"
-)
 NEAR_THRESHOLD_ROW_DELTA_MAX = 25
+
+
+TRUE_VALUES = frozenset(("1", "t", "true", "y", "yes", "on"))
+FALSE_VALUES = frozenset(("0", "f", "false", "n", "no", "off"))
+TRACKED_RUNTIME_ENV_PREFIXES = ("HFBTHO_", "CUDA_", "OMP_", "RUN_")
+
+DEVICE_OWNERSHIP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "resident_component_device",
+        re.compile(
+            r"^\[GOGNY_RESIDENCY\].*\b(?:field_path|brin|rkak|density|fields)\s*=\s*device\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "resident_broyden_gpu",
+        re.compile(r"^\[GOGNY_RESIDENCY\].*\bbroyden\s*=\s*gpu\b", re.IGNORECASE),
+    ),
+)
+
+HOST_OWNERSHIP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "resident_component_host",
+        re.compile(
+            r"^\[GOGNY_RESIDENCY\].*\b(?:field_path|brin|rkak|density|fields)\s*=\s*(?:host|cpu)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "resident_broyden_cpu",
+        re.compile(r"^\[GOGNY_RESIDENCY\].*\bbroyden\s*=\s*cpu\b", re.IGNORECASE),
+    ),
+)
+
+FALLBACK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("explicit_fallback_marker", re.compile(r"\[[^\]]*FALLBACK[^\]]*\]", re.IGNORECASE)),
+    (
+        "fallback_transfer",
+        re.compile(r"^\[GPU_AUDIT\].*\b[A-Za-z0-9_.-]*fallback[A-Za-z0-9_.-]*\b", re.IGNORECASE),
+    ),
+    (
+        "fallback_taken",
+        re.compile(r"\bfallback\s+(?:occurred|activated|switching|taken|used)\b", re.IGNORECASE),
+    ),
+    (
+        "termcache_layout_fallback_status",
+        re.compile(
+            r"^\[HFB(?:982_PHASE2_TERMCACHE_U24|1021_PHASE2_TERMCACHE_U24_WORDPACK|1022_PHASE2_TERMCACHE_TEMPLATE_INTERN|1023_PHASE2_TERMORDER_OWNER|1024_PHASE2_KIND_CENSUS|1024_PHASE2_KIND2_ZERO_DIRECT(?:_OWNER)?)\].*\bstatus\s*=\s*fallback\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def parsed_bool(value: str | None) -> bool | None:
+    if value is None:
+        return None
+    normalized = value.strip().lower()
+    if normalized in TRUE_VALUES:
+        return True
+    if normalized in FALSE_VALUES:
+        return False
+    return None
+
+
+def sanitized_run_environment(
+    env_delta: dict[str, str],
+    ambient: dict[str, str] | None = None,
+) -> tuple[dict[str, str], tuple[str, ...]]:
+    """Build a child environment without inheriting solver HFBTHO switches."""
+    source = os.environ if ambient is None else ambient
+    removed = tuple(sorted(key for key in source if key.startswith("HFBTHO_")))
+    env = {key: value for key, value in source.items() if not key.startswith("HFBTHO_")}
+    env.update(env_delta)
+    return env, removed
+
+
+def tracked_runtime_environment(effective_env: dict[str, str]) -> dict[str, str]:
+    return {
+        key: value
+        for key, value in sorted(effective_env.items())
+        if key.startswith(TRACKED_RUNTIME_ENV_PREFIXES)
+    }
+
+
+def mode_uses_gpu(mode: str) -> bool:
+    return mode != "cpu-gogny"
+
+
+def executable_for_mode(mode: str, gpu_exe: Path, cpu_exe: Path) -> Path:
+    return gpu_exe if mode_uses_gpu(mode) else cpu_exe
+
+
+def clear_previous_run_outputs(run_dir: Path) -> None:
+    """Remove only known solver/validator outputs before every process launch."""
+    for name in RUN_OUTPUT_ARTIFACTS:
+        path = run_dir / name
+        if not path.exists() and not path.is_symlink():
+            continue
+        if path.is_dir() and not path.is_symlink():
+            raise RuntimeError(f"validation output path is unexpectedly a directory: {path}")
+        path.unlink()
+
+
+@contextlib.contextmanager
+def gpu_execution_lock(mode: str, lock_path: Path | None = DEFAULT_GPU_LOCK_PATH) -> Iterable[float]:
+    """Serialize GPU runs across truth-set and review processes via flock."""
+    if not mode_uses_gpu(mode) or lock_path is None:
+        yield 0.0
+        return
+
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_start = time.monotonic()
+    with lock_path.open("a+") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        wait_sec = time.monotonic() - wait_start
+        try:
+            yield wait_sec
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+
+def _matched_evidence(
+    lines: list[str],
+    patterns: tuple[tuple[str, re.Pattern[str]], ...],
+) -> tuple[int, str]:
+    marker_count = 0
+    counts: dict[str, int] = {}
+    for line in lines:
+        matched_labels = {label for label, pattern in patterns if pattern.search(line)}
+        if not matched_labels:
+            continue
+        marker_count += 1
+        for label in matched_labels:
+            counts[label] = counts.get(label, 0) + 1
+    evidence = ",".join(f"{label}:{counts[label]}" for label in sorted(counts))
+    return marker_count, evidence
+
+
+RESIDENCY_RECORD = re.compile(r"^\[GOGNY_RESIDENCY\]\s+(?P<payload>.*)$", re.IGNORECASE)
+RESIDENCY_FIELD = re.compile(r"\b(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[^\s]+)")
+
+
+def _residency_fields(line: str) -> dict[str, str] | None:
+    match = RESIDENCY_RECORD.search(line)
+    if match is None:
+        return None
+    return {
+        item.group("key").lower(): item.group("value").strip().lower()
+        for item in RESIDENCY_FIELD.finditer(match.group("payload"))
+    }
+
+
+def parse_observed_runtime_evidence(
+    run_log: Path,
+    stderr_log: Path | None = None,
+) -> dict[str, str]:
+    stdout_lines = run_log.read_text(errors="replace").splitlines() if run_log.exists() else []
+    if stderr_log is None:
+        sibling_stderr = run_log.with_name("stderr.log")
+        stderr_log = sibling_stderr if sibling_stderr != run_log else None
+    stderr_lines = (
+        stderr_log.read_text(errors="replace").splitlines()
+        if stderr_log is not None and stderr_log.exists()
+        else []
+    )
+    combined_lines = stdout_lines + stderr_lines
+    # Residency is emitted on the solver's normal output stream.  Do not let a
+    # diagnostic (or injected text) on stderr manufacture positive ownership.
+    device_count, device_evidence = _matched_evidence(stdout_lines, DEVICE_OWNERSHIP_PATTERNS)
+    host_count, _ = _matched_evidence(stdout_lines, HOST_OWNERSHIP_PATTERNS)
+
+    # Preserve the last record of each authoritative lane.  Aggregate marker
+    # counts prove only that a GPU helper ran at some point; promotion requires
+    # the terminal fixed-point and field records to remain device-owned.
+    terminal_iter_record: dict[str, str] | None = None
+    terminal_field_record: dict[str, str] | None = None
+    structured_nonzero_pack_fallback_iters: list[str] = []
+    for line in stdout_lines:
+        fields = _residency_fields(line)
+        if fields is None:
+            continue
+        if "gamdel_iter" in fields:
+            terminal_field_record = fields
+            gamdel_iter = fields.get("gamdel_iter", "")
+            if (
+                re.fullmatch(r"[1-9][0-9]*", gamdel_iter) is not None
+                and fields.get("pack_fallback", "") == "yes"
+            ):
+                structured_nonzero_pack_fallback_iters.append(gamdel_iter)
+        elif "iter" in fields:
+            terminal_iter_record = fields
+
+    terminal_iter_record = terminal_iter_record or {}
+    terminal_field_record = terminal_field_record or {}
+    terminal_fields_owner = terminal_iter_record.get("fields", "")
+    terminal_field_path_owner = terminal_field_record.get("field_path", "")
+    terminal_device_authority = (
+        terminal_fields_owner == "device" and terminal_field_path_owner == "device"
+    )
+    terminal_device_evidence = ",".join(
+        f"{key}={value}"
+        for key, value in (
+            ("iter", terminal_iter_record.get("iter", "")),
+            ("brin", terminal_iter_record.get("brin", "")),
+            ("rkak", terminal_iter_record.get("rkak", "")),
+            ("density", terminal_iter_record.get("density", "")),
+            ("fields", terminal_fields_owner),
+            ("broyden", terminal_iter_record.get("broyden", "")),
+            ("gamdel_iter", terminal_field_record.get("gamdel_iter", "")),
+            ("field_path", terminal_field_path_owner),
+            ("field_source", terminal_field_record.get("field_source", terminal_iter_record.get("field_source", ""))),
+            ("pack_fallback", terminal_field_record.get("pack_fallback", "")),
+        )
+        if value
+    )
+    # The solver labels its iteration-zero host seed as pack_fallback=yes before
+    # device state exists.  It is an initialization boundary, not a runtime
+    # fallback from an active GPU owner.  Later occurrences remain disqualifying.
+    fallback_lines = [
+        line
+        for line in combined_lines
+        if not (
+            re.search(r"\bgamdel_iter\s*=\s*0\b", line, re.IGNORECASE)
+            and re.search(r"\bfield_path\s*=\s*host\b", line, re.IGNORECASE)
+            and re.search(r"\bpack_fallback\s*=\s*yes\b", line, re.IGNORECASE)
+        )
+    ]
+    fallback_count, fallback_evidence = _matched_evidence(fallback_lines, FALLBACK_PATTERNS)
+    return {
+        "device_ownership_observed": str(device_count > 0).lower(),
+        "device_ownership_markers": str(device_count),
+        "device_ownership_evidence": device_evidence,
+        "terminal_residency_iter": terminal_iter_record.get("iter", ""),
+        "terminal_field_iter": terminal_field_record.get("gamdel_iter", ""),
+        "terminal_brin_owner": terminal_iter_record.get("brin", ""),
+        "terminal_rkak_owner": terminal_iter_record.get("rkak", ""),
+        "terminal_density_owner": terminal_iter_record.get("density", ""),
+        "terminal_fields_owner": terminal_fields_owner,
+        "terminal_broyden_owner": terminal_iter_record.get("broyden", ""),
+        "terminal_field_path_owner": terminal_field_path_owner,
+        "terminal_field_source": terminal_field_record.get(
+            "field_source", terminal_iter_record.get("field_source", "")
+        ),
+        "terminal_pack_fallback": terminal_field_record.get("pack_fallback", ""),
+        "terminal_device_authority_observed": str(terminal_device_authority).lower(),
+        "terminal_device_authority_evidence": terminal_device_evidence,
+        "structured_nonzero_pack_fallback_observed": str(
+            bool(structured_nonzero_pack_fallback_iters)
+        ).lower(),
+        "structured_nonzero_pack_fallback_markers": str(
+            len(structured_nonzero_pack_fallback_iters)
+        ),
+        "structured_nonzero_pack_fallback_evidence": ",".join(
+            f"gamdel_iter={iteration}"
+            for iteration in structured_nonzero_pack_fallback_iters
+        ),
+        "fallback_observed": str(fallback_count > 0).lower(),
+        "fallback_markers": str(fallback_count),
+        "fallback_evidence": fallback_evidence,
+        "host_only_observed": str(
+            host_count > 0
+            and not terminal_device_authority
+            and terminal_fields_owner in {"host", "cpu"}
+            and terminal_field_path_owner in {"", "host", "cpu"}
+        ).lower(),
+    }
 
 
 def relpath(path: Path) -> str:
@@ -320,39 +652,70 @@ def same_path(lhs: Path, rhs: Path) -> bool:
         return lhs.absolute() == rhs.absolute()
 
 
-def classify_executable_freshness(exe: Path, default_exe: Path, git_status_text: str) -> tuple[bool, str]:
-    """Classify whether a validation executable is fresh enough for evidence.
-
-    The repository protocol restores the tracked binary before commits.  A
-    trustworthy post-source-change GPU executable is therefore dirty relative to
-    git after a local rebuild.  A clean tracked default executable is likely a
-    restored/stale binary and must not be used for performance or correctness
-    evidence unless the caller explicitly opts into that legacy probe.
-    """
-    if not same_path(exe, default_exe):
-        return True, "external_executable"
-    if git_status_text.strip():
-        return True, "default_executable_dirty_or_untracked"
-    return False, STALE_DEFAULT_EXE_REASON
-
-
-def assert_executable_fresh_for_evidence(exe: Path, allow_stale_exe: bool) -> None:
-    if allow_stale_exe:
-        return
-    if not same_path(exe, DEFAULT_EXE):
-        return
+def inspect_executable_build_provenance(
+    exe: Path,
+    mode: str,
+    allow_unverified: bool = False,
+) -> dict[str, str]:
+    """Require and verify the Make-generated sidecar for the selected backend."""
+    expected_kind = "gpu" if mode_uses_gpu(mode) else "cpu"
+    expected_exe = DEFAULT_GPU_EXE if expected_kind == "gpu" else DEFAULT_CPU_EXE
+    manifest_path = hfbtho_build_manifest.manifest_path_for_executable(exe)
+    reason = ""
+    manifest: dict[str, object] | None = None
     try:
-        status = subprocess.check_output(
-            ["git", "status", "--porcelain", "--", str(DEFAULT_EXE.relative_to(ROOT))],
-            cwd=ROOT,
-            text=True,
-            stderr=subprocess.DEVNULL,
+        if not same_path(exe, expected_exe):
+            raise hfbtho_build_manifest.BuildManifestError(
+                f"custom_executable_not_allowed:expected={expected_exe}:actual={exe}"
+            )
+        manifest = hfbtho_build_manifest.load_verified_manifest(
+            manifest_path,
+            root=ROOT,
+            binary=exe,
+            expected_build_kind=expected_kind,
         )
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return
-    ok, reason = classify_executable_freshness(exe, DEFAULT_EXE, status)
-    if not ok:
-        raise SystemExit(reason)
+    except (OSError, ValueError, hfbtho_build_manifest.BuildManifestError) as exc:
+        reason = str(exc) or exc.__class__.__name__
+        if not allow_unverified:
+            raise RuntimeError(
+                f"[HFBTHO_BUILD_PROVENANCE_REJECTED] executable={exe} reason={reason}; "
+                "rebuild through code/src/Makefile or pass "
+                "--allow-unverified-build-provenance for an explicitly recorded diagnostic override"
+            ) from exc
+
+    if manifest is None:
+        return {
+            "build_manifest_path": relpath(manifest_path),
+            "build_manifest_schema": "",
+            "build_manifest_status": "override",
+            "build_manifest_reason": reason,
+            "build_manifest_override": "true",
+            "manifest_binary_sha256": "",
+            "build_flavor": "",
+            "build_config": "",
+            "build_config_digest": "",
+            "compiled_input_count": "",
+            "compiled_inputs_digest": "",
+            "build_recipe_input_count": "",
+            "build_recipe_inputs_digest": "",
+        }
+
+    build_config = manifest["build_config"]
+    return {
+        "build_manifest_path": relpath(manifest_path),
+        "build_manifest_schema": str(manifest["schema"]),
+        "build_manifest_status": "verified",
+        "build_manifest_reason": "",
+        "build_manifest_override": "false",
+        "manifest_binary_sha256": str(manifest["binary_sha256"]),
+        "build_flavor": str(manifest["build_flavor"]),
+        "build_config": hfbtho_build_manifest.canonical_json(build_config),
+        "build_config_digest": str(manifest["build_config_digest"]),
+        "compiled_input_count": str(manifest["compiled_input_count"]),
+        "compiled_inputs_digest": str(manifest["compiled_inputs_digest"]),
+        "build_recipe_input_count": str(manifest["build_recipe_input_count"]),
+        "build_recipe_inputs_digest": str(manifest["build_recipe_inputs_digest"]),
+    }
 
 
 def file_sha256(path: Path) -> str:
@@ -414,13 +777,54 @@ def any_nonzero(values: Iterable[str]) -> bool:
     return False
 
 
+def active_multipole_metadata(
+    lambda_values: list[str], lambda_active: list[str]
+) -> tuple[list[int], int, bool]:
+    """Parse active multipoles without letting malformed metadata become promotion evidence."""
+    active_lambdas: list[int] = []
+    active_flag_count = 0
+    metadata_valid = True
+    for index, active_value in enumerate(lambda_active):
+        try:
+            active = abs(float(active_value.replace("D", "E").replace("d", "e"))) > 0
+        except ValueError:
+            metadata_valid = False
+            continue
+        if not active:
+            continue
+        active_flag_count += 1
+        if index >= len(lambda_values):
+            metadata_valid = False
+            continue
+        try:
+            lambda_float = float(lambda_values[index].replace("D", "E").replace("d", "e"))
+        except ValueError:
+            metadata_valid = False
+            continue
+        lambda_int = int(lambda_float)
+        if float(lambda_int) == lambda_float:
+            active_lambdas.append(lambda_int)
+        else:
+            metadata_valid = False
+    if len(active_lambdas) != active_flag_count:
+        metadata_valid = False
+    return active_lambdas, active_flag_count, metadata_valid
+
+
 def parse_namelist(path: Path) -> dict[str, str]:
     text = path.read_text(errors="replace")
     n_protons = scalar_int(text, "proton_number")
     n_neutrons = scalar_int(text, "neutron_number")
     icou = scalar_int(text, "type_of_coulomb")
     temperature_on = parse_bool(scalar(text, "set_temperature"))
-    constraints_on = any_nonzero(array_values(text, "lambda_active"))
+    lambda_values = array_values(text, "lambda_values")
+    lambda_active = array_values(text, "lambda_active")
+    active_lambdas, active_flag_count, active_metadata_valid = active_multipole_metadata(
+        lambda_values, lambda_active
+    )
+    # Unknown active-token syntax is a constraint boundary, never evidence for
+    # the unconstrained or single-quadrupole promoted paths.
+    constraints_on = any_nonzero(lambda_active) or not active_metadata_valid
     proton_blocking_on = any_nonzero(array_values(text, "proton_blocking"))
     neutron_blocking_on = any_nonzero(array_values(text, "neutron_blocking"))
     blocking_on = proton_blocking_on or neutron_blocking_on
@@ -471,6 +875,10 @@ def parse_namelist(path: Path) -> dict[str, str]:
         "temperature_on": str(temperature_on).lower(),
         "temperature": f"{scalar_float(text, 'temperature'):.12g}",
         "constraints_on": str(constraints_on or neck_on).lower(),
+        "active_multipole_count": str(active_flag_count),
+        "active_multipole_mapped_count": str(len(active_lambdas)),
+        "active_multipole_lambdas": ",".join(str(value) for value in active_lambdas),
+        "active_multipole_metadata_valid": str(active_metadata_valid).lower(),
         "blocking_on": str(blocking_on).lower(),
         "proton_blocking_on": str(proton_blocking_on).lower(),
         "neutron_blocking_on": str(neutron_blocking_on).lower(),
@@ -497,26 +905,26 @@ def is_gogny_force(metadata: dict[str, str]) -> bool:
 
 
 def mode_env(mode: str) -> dict[str, str]:
-    base = {
-        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+    trace_base = {"HFBTHO_GOGNY_RESIDENCY_TRACE": "1"}
+    forced_gpu_base = trace_base | {
         "HFBTHO_RKAK_DEVICE_BUILD": "1",
         "HFBTHO_GOGNY_GPU_BROYDEN": "1",
     }
     if mode == "gpu-default":
-        return base
+        return trace_base
     if mode == "gpu-audit":
-        return base | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+        return trace_base | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
     large_device_qp = {
         "HFBTHO_DENSIT_GPU_LARGE": "1",
         "HFBTHO_HFBDIAG_GPU_LARGE": "1",
         "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": "1",
     }
     if mode == "gpu-large-device":
-        return base | large_device_qp
+        return forced_gpu_base | large_device_qp
     if mode == "gpu-large-device-audit":
-        return base | large_device_qp | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+        return forced_gpu_base | large_device_qp | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
     if mode == "gpu-large-device-trace":
-        return base | large_device_qp | {
+        return forced_gpu_base | large_device_qp | {
             "HFBTHO_GPU_TRANSFER_AUDIT": "1",
             "HFBTHO_HFBDIAG_TRACE": "1",
         }
@@ -525,16 +933,16 @@ def mode_env(mode: str) -> dict[str, str]:
         "HFBTHO_EXPECT_SKIP_ITER_J": "1",
     }
     if mode == "gpu-large-device-expect":
-        return base | large_device_expect
+        return forced_gpu_base | large_device_expect
     if mode == "gpu-large-device-expect-audit":
-        return base | large_device_expect | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+        return forced_gpu_base | large_device_expect | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
     if mode == "gpu-large-device-expect-trace":
-        return base | large_device_expect | {
+        return forced_gpu_base | large_device_expect | {
             "HFBTHO_GPU_TRANSFER_AUDIT": "1",
             "HFBTHO_HFBDIAG_TRACE": "1",
         }
     if mode == "cpu-gogny":
-        return base | {
+        return trace_base | {
             "HFBTHO_EXPECT_GPU_TAKEOVER": "0",
             "HFBTHO_FORCE_CPU_DENSIT": "1",
             "HFBTHO_GOGNY_GPU": "0",
@@ -583,6 +991,15 @@ def append_env_unique(
             merged.append((key, value))
             present.add(key)
     return tuple(merged)
+
+
+def force_env_values(
+    base: tuple[tuple[str, str], ...],
+    required: tuple[tuple[str, str], ...],
+) -> tuple[tuple[str, str], ...]:
+    """Replace safety-critical planner values even when a manifest supplied them."""
+    required_keys = {key for key, _ in required}
+    return tuple((key, value) for key, value in base if key not in required_keys) + required
 
 
 def parse_env_overrides(values: list[str] | None) -> dict[str, str]:
@@ -807,7 +1224,13 @@ def eligible_constrained_d1s_field_default(metadata: dict[str, str]) -> bool:
         and is_even_even(metadata)
         and is_zero_temperature(metadata)
         and metadata.get("icou") == "0"
+        and metadata_int(metadata, "n_shells") > 12
         and has_constraints(metadata)
+        and metadata_bool(metadata, "active_multipole_metadata_valid")
+        and metadata_int(metadata, "active_multipole_count") == 1
+        and metadata_int(metadata, "active_multipole_mapped_count") == 1
+        and metadata.get("active_multipole_lambdas") == "2"
+        and not metadata_bool(metadata, "neck_on")
         and not has_blocking(metadata)
         and not has_restart(metadata)
         and not is_projection_like(metadata)
@@ -913,14 +1336,19 @@ def resolve_campaign_plan(
         compare_rows = False
     reference_root = reference_spec.reference_root if reference_spec is not None else None
     if case.plan_mode is not None:
+        manifest_extra_env = case.extra_env
+        manifest_note = "manifest override"
+        if capability_class == "unpromoted-gogny-force-family":
+            manifest_extra_env = force_env_values(manifest_extra_env, FORCE_FAMILY_FALLBACK_ENV)
+            manifest_note += "; HFB755 source-default chain disabled"
         return PlannedRun(
             case=case,
             mode=case.plan_mode,
             reference_root=reference_root,
-            extra_env=case.extra_env,
+            extra_env=manifest_extra_env,
             compare_rows=compare_rows,
             profile=profile,
-            note="manifest override",
+            note=manifest_note,
             capability_class=capability_class,
             support_tier=support_tier,
             fallback_expected=fallback_expected,
@@ -936,7 +1364,7 @@ def resolve_campaign_plan(
             fallback_extra_env: tuple[tuple[str, str], ...] = ()
             if capability_class == "unpromoted-gogny-force-family":
                 fallback_note = "CPU-owned force-family path with HFB755 source-default chain disabled"
-                fallback_extra_env = append_env_unique(case.extra_env, FORCE_FAMILY_FALLBACK_ENV)
+                fallback_extra_env = force_env_values(case.extra_env, FORCE_FAMILY_FALLBACK_ENV)
             if capability_class == "constrained":
                 fallback_mode = "gpu-large-device-expect-audit"
                 fallback_note = "single workflow path with expected capability fallback"
@@ -1365,6 +1793,19 @@ def raw_iteration_rows(output: Path) -> list[str]:
     return rows
 
 
+def terminal_normal_iteration_energy(output: Path) -> float | None:
+    rows = raw_iteration_rows(output)
+    if not rows:
+        return None
+    parts = rows[-1].split()
+    if not parts or not parts[0].endswith("N") or len(parts) <= 4:
+        return None
+    try:
+        return float(parts[4].replace("D", "E").replace("d", "e"))
+    except ValueError:
+        return None
+
+
 def normalized_iteration_row(row: str) -> str:
     parts = row.rstrip().split()
     if len(parts) > 4:
@@ -1468,6 +1909,8 @@ def classify_near_threshold_tail(
 
 
 FATAL_GPU_MARKERS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\[GPU_ERROR\]", re.IGNORECASE),
+    re.compile(r"\[HFBTHO_GPU_BACKEND_ERROR\]", re.IGNORECASE),
     re.compile(r"\bCUDA\s+Error\b", re.IGNORECASE),
     re.compile(r"\billegal memory access\b", re.IGNORECASE),
     re.compile(r"\bcuSolver error\b", re.IGNORECASE),
@@ -1502,6 +1945,773 @@ def validation_failure_status(output: Path, run_dir: Path | None = None) -> str:
     return ""
 
 
+TERMCACHE_LAYOUT_ACTIVATION_PRIORITY: tuple[tuple[str, str, str], ...] = (
+    (
+        "HFBTHO_HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN",
+        "HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN",
+        "hfb1022",
+    ),
+    (
+        "HFBTHO_HFB1021_PHASE2_TERMCACHE_U24_WORDPACK",
+        "HFB1021_PHASE2_TERMCACHE_U24_WORDPACK",
+        "hfb1021",
+    ),
+    (
+        "HFBTHO_HFB982_PHASE2_TERMCACHE_U24",
+        "HFB982_PHASE2_TERMCACHE_U24",
+        "hfb982",
+    ),
+)
+
+
+def requested_termcache_layout_status(
+    env_delta: dict[str, str], run_dir: Path
+) -> str:
+    selected: tuple[str, str, str] | None = next(
+        (
+            spec
+            for spec in TERMCACHE_LAYOUT_ACTIVATION_PRIORITY
+            if parsed_bool(env_delta.get(spec[0])) is True
+        ),
+        None,
+    )
+    if selected is None:
+        return ""
+    run_log = run_dir / "run.log"
+    if not run_log.exists():
+        return f"{selected[2]}_activation_missing"
+    lines = run_log.read_text(errors="replace").splitlines()
+    layout_lines = {
+        marker: [line for line in lines if line.startswith(f"[{marker}]")]
+        for _, marker, _ in TERMCACHE_LAYOUT_ACTIVATION_PRIORITY
+    }
+    selected_lines = layout_lines[selected[1]]
+    if len(selected_lines) != 1:
+        return f"{selected[2]}_activation_count_{len(selected_lines)}"
+    fields = {
+        item.group("key").lower(): item.group("value").strip().lower()
+        for item in RESIDENCY_FIELD.finditer(selected_lines[0])
+    }
+    if fields.get("status") != "active":
+        return f"{selected[2]}_activation_{fields.get('status', 'missing_status')}"
+    competing_markers = [
+        marker
+        for marker, marker_lines in layout_lines.items()
+        if marker != selected[1]
+        and marker_lines
+    ]
+    if competing_markers:
+        return f"{selected[2]}_competing_layout_marker"
+
+    if selected[2] == "hfb1022":
+        try:
+            active_pairs = int(fields["active_pairs"])
+            total_terms = int(fields["total_terms"])
+            unique_templates = int(fields["unique_templates"])
+            unique_terms = int(fields["unique_terms"])
+            replication = float(fields["replication"])
+            max_reuse = int(fields["max_reuse"])
+            kind1_pairs = int(fields["kind1_pairs"])
+            kind2_pairs = int(fields["kind2_pairs"])
+            kind1_terms = int(fields["kind1_terms"])
+            kind2_terms = int(fields["kind2_terms"])
+            verified_terms = int(fields["verified_terms"])
+            compact_mib = float(fields["compact_mib"])
+            saved_mib = float(fields["saved_mib"])
+        except (KeyError, ValueError):
+            return "hfb1022_activation_telemetry_malformed"
+        telemetry_ok = (
+            active_pairs > 0
+            and total_terms > 0
+            and 0 < unique_templates <= active_pairs
+            and 0 < unique_terms <= total_terms
+            and math.isfinite(replication)
+            and replication >= 1.0
+            and math.isclose(
+                replication,
+                total_terms / unique_terms,
+                rel_tol=1.0e-6,
+                abs_tol=1.0e-12,
+            )
+            and 1 <= max_reuse <= active_pairs
+            and kind1_pairs >= 0
+            and kind2_pairs >= 0
+            and kind1_terms >= 0
+            and kind2_terms >= 0
+            and kind1_pairs + kind2_pairs == active_pairs
+            and kind1_terms + kind2_terms == total_terms
+            and verified_terms == total_terms
+            and math.isfinite(compact_mib)
+            and compact_mib > 0.0
+            and math.isfinite(saved_mib)
+            and saved_mib > 0.0
+        )
+        if not telemetry_ok:
+            return "hfb1022_activation_telemetry_inconsistent"
+    elif selected[2] == "hfb1021":
+        try:
+            total_terms = int(fields["total_terms"])
+            verified_values = int(fields["verified_values"])
+        except (KeyError, ValueError):
+            return "hfb1021_activation_telemetry_malformed"
+        if total_terms <= 0 or verified_values != 7 * total_terms:
+            return "hfb1021_activation_telemetry_inconsistent"
+    return ""
+
+
+def requested_hfb1023_shadow_status(
+    env_delta: dict[str, str], run_dir: Path
+) -> str:
+    """Require every requested HFB1023 shadow pass to be complete and bit-exact."""
+    if parsed_bool(
+        env_delta.get("HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER_SHADOW")
+    ) is not True:
+        return ""
+    run_log = run_dir / "run.log"
+    if not run_log.exists():
+        return "hfb1023_shadow_marker_missing"
+    marker = "[HFB1023_PHASE2_TERMORDER_OWNER]"
+    lines = [
+        line
+        for line in run_log.read_text(errors="replace").splitlines()
+        if line.startswith(marker)
+    ]
+    if not lines:
+        return "hfb1023_shadow_marker_missing"
+
+    expected_shape: tuple[int, int, int, int] | None = None
+    previous_iteration = 0
+    previous_epoch = 0
+    previous_epoch_calls = 0
+
+    def parse_ratio(raw: str) -> tuple[int, int]:
+        numerator, denominator = raw.split("/", 1)
+        return int(numerator), int(denominator)
+
+    for call_index, line in enumerate(lines, 1):
+        fields = {
+            item.group("key").lower(): item.group("value").strip().lower()
+            for item in RESIDENCY_FIELD.finditer(line)
+        }
+        status = fields.get("status", "")
+        if status == "fallback":
+            return "hfb1023_shadow_fallback"
+        if status == "rejected":
+            return "hfb1023_shadow_rejected"
+        if status != "verified":
+            return "hfb1023_shadow_status_malformed"
+        try:
+            iteration = int(fields["iter"])
+            epoch = int(fields["epoch"])
+            epoch_calls = int(fields["epoch_calls"])
+            exact_calls = int(fields["exact_calls"])
+            pairs = parse_ratio(fields["pairs"])
+            terms = parse_ratio(fields["terms"])
+            claims = parse_ratio(fields["claims"])
+            duplicate_claims = int(fields["duplicate_claims"])
+            mismatches = int(fields["mismatches"])
+            checked_values = int(fields["checked_values"])
+            first_field = int(fields["first_field"])
+            first_index = int(fields["first_index"])
+            production_bits = fields["production_bits"]
+            shadow_bits = fields["shadow_bits"]
+            int(production_bits, 16)
+            int(shadow_bits, 16)
+        except (KeyError, ValueError):
+            return "hfb1023_shadow_telemetry_malformed"
+        shape = (pairs[1], terms[1], claims[1], checked_values)
+        same_epoch = epoch == previous_epoch
+        next_epoch = epoch == previous_epoch + 1
+        epoch_sequence_ok = (
+            (same_epoch and epoch_calls == previous_epoch_calls + 1)
+            or (next_epoch and epoch_calls == 1)
+        )
+        consistent = (
+            fields.get("mode") == "shadow"
+            and iteration >= previous_iteration
+            and iteration > 0
+            and epoch > 0
+            and epoch_sequence_ok
+            and exact_calls == call_index
+            and pairs[0] == pairs[1]
+            and pairs[1] > 0
+            and terms[0] == terms[1]
+            and terms[1] > 0
+            and claims[0] == claims[1]
+            and claims[1] == 2 * pairs[1]
+            and duplicate_claims == 0
+            and mismatches == 0
+            and checked_values > 0
+            and checked_values % 3 == 0
+            and first_field == (1 << 64) - 1
+            and first_index == (1 << 64) - 1
+            and re.fullmatch(r"[0-9a-f]{16}", production_bits) is not None
+            and re.fullmatch(r"[0-9a-f]{16}", shadow_bits) is not None
+            and production_bits == "0000000000000000"
+            and shadow_bits == "0000000000000000"
+            and (not same_epoch or expected_shape is None or shape == expected_shape)
+        )
+        if not consistent:
+            return "hfb1023_shadow_telemetry_inconsistent"
+        expected_shape = shape
+        previous_iteration = iteration
+        previous_epoch = epoch
+        previous_epoch_calls = epoch_calls
+    return ""
+
+
+def requested_hfb1024_shadow_status(
+    env_delta: dict[str, str], run_dir: Path
+) -> str:
+    """Require the selected HFB1024 raw-field shadow to be complete and exact."""
+    if parsed_bool(
+        env_delta.get("HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW")
+    ) is not True:
+        return ""
+    run_log = run_dir / "run.log"
+    if not run_log.exists():
+        return "hfb1024_shadow_marker_missing"
+    text = run_log.read_text(errors="replace")
+    census_marker = "[HFB1024_PHASE2_KIND_CENSUS]"
+    shadow_marker = "[HFB1024_PHASE2_KIND2_ZERO_DIRECT]"
+    census_lines = [line for line in text.splitlines() if census_marker in line]
+    shadow_lines = [line for line in text.splitlines() if shadow_marker in line]
+    if not census_lines:
+        return "hfb1024_census_marker_missing"
+    if not shadow_lines:
+        return "hfb1024_shadow_marker_missing"
+
+    target_iteration = 1
+    target_raw = env_delta.get(
+        "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW_ITER"
+    )
+    if target_raw is not None:
+        normalized = target_raw.strip()
+        if re.fullmatch(r"[+-]?\d+", normalized):
+            parsed_target = int(normalized)
+            if 0 <= parsed_target <= (1 << 31) - 1:
+                target_iteration = parsed_target
+
+    census_shape: tuple[int, int, int, int, int, int, int] | None = None
+    for line in census_lines:
+        fields = {
+            item.group("key").lower(): item.group("value").strip().lower()
+            for item in RESIDENCY_FIELD.finditer(line)
+        }
+        status = fields.get("status", "")
+        if status == "fallback":
+            return "hfb1024_census_fallback"
+        if status == "rejected":
+            return "hfb1024_census_rejected"
+        if status != "active":
+            return "hfb1024_census_status_malformed"
+        try:
+            active_pairs = int(fields["active_pairs"])
+            total_terms = int(fields["total_terms"])
+            visited_pairs = int(fields["visited_pairs"])
+            zero_pairs = int(fields["zero_pairs"])
+            kind1_pairs = int(fields["kind1_pairs"])
+            kind2_pairs = int(fields["kind2_pairs"])
+            mixed_pairs = int(fields["mixed_pairs"])
+            invalid_pairs = int(fields["invalid_pairs"])
+            kind1_terms = int(fields["kind1_terms"])
+            kind2_terms = int(fields["kind2_terms"])
+            observed_terms = int(fields["observed_terms"])
+            mapped_pairs = int(fields["mapped_pairs"])
+            owner_claims = int(fields["owner_claims"])
+            duplicate_claims = int(fields["duplicate_claims"])
+            executable_kind1_terms = int(fields["executable_kind1_terms"])
+            executable_kind2_terms = int(fields["executable_kind2_terms"])
+            pair_dispatch_errors = int(fields["pair_dispatch_errors"])
+            pruned_atomic_updates = int(fields["pruned_atomic_updates"])
+        except (KeyError, ValueError):
+            return "hfb1024_census_telemetry_malformed"
+        shape = (
+            active_pairs,
+            zero_pairs,
+            kind1_pairs,
+            kind2_pairs,
+            kind1_terms,
+            kind2_terms,
+            pruned_atomic_updates,
+        )
+        consistent = (
+            active_pairs > 0
+            and total_terms > 0
+            and visited_pairs == active_pairs
+            and zero_pairs >= 0
+            and kind1_pairs >= 0
+            and kind2_pairs > 0
+            and zero_pairs + kind1_pairs + kind2_pairs == active_pairs
+            and mixed_pairs == 0
+            and invalid_pairs == 0
+            and kind1_terms >= 0
+            and kind2_terms > 0
+            and kind1_terms + kind2_terms == total_terms
+            and observed_terms == total_terms
+            and mapped_pairs == active_pairs
+            and owner_claims == 2 * (active_pairs - zero_pairs)
+            and duplicate_claims == 0
+            and executable_kind1_terms == kind1_terms
+            and executable_kind2_terms == kind2_terms
+            and pair_dispatch_errors == 0
+            and pruned_atomic_updates == 4 * executable_kind2_terms
+            and (census_shape is None or census_shape == shape)
+        )
+        if not consistent:
+            return "hfb1024_census_telemetry_inconsistent"
+        census_shape = shape
+
+    assert census_shape is not None
+    previous_epoch = 0
+    expected_checked_values: int | None = None
+    for call_index, line in enumerate(shadow_lines, 1):
+        fields = {
+            item.group("key").lower(): item.group("value").strip().lower()
+            for item in RESIDENCY_FIELD.finditer(line)
+        }
+        status = fields.get("status", "")
+        if status == "fallback":
+            return "hfb1024_shadow_fallback"
+        if status == "rejected":
+            return "hfb1024_shadow_rejected"
+        if status != "verified":
+            return "hfb1024_shadow_status_malformed"
+        try:
+            iteration = int(fields["iter"])
+            epoch = int(fields["epoch"])
+            exact_calls = int(fields["exact_calls"])
+            active_pairs = int(fields["active_pairs"])
+            zero_pairs = int(fields["zero_pairs"])
+            kind1_pairs = int(fields["kind1_pairs"])
+            kind2_pairs = int(fields["kind2_pairs"])
+            kind1_terms = int(fields["kind1_terms"])
+            kind2_terms = int(fields["kind2_terms"])
+            mapped_pairs = int(fields["mapped_pairs"])
+            owner_claims = int(fields["owner_claims"])
+            duplicate_claims = int(fields["duplicate_claims"])
+            pair_dispatch_errors = int(fields["pair_dispatch_errors"])
+            pruned_atomic_updates = int(fields["pruned_atomic_updates"])
+            stats_prefix_nonzero = int(fields["stats_prefix_nonzero"])
+            mismatches = int(fields["mismatches"])
+            checked_values = int(fields["checked_values"])
+            first_field = int(fields["first_field"])
+            first_index = int(fields["first_index"])
+            production_bits = fields["production_bits"]
+            shadow_bits = fields["shadow_bits"]
+            int(production_bits, 16)
+            int(shadow_bits, 16)
+        except (KeyError, ValueError):
+            return "hfb1024_shadow_telemetry_malformed"
+        shape = (
+            active_pairs,
+            zero_pairs,
+            kind1_pairs,
+            kind2_pairs,
+            kind1_terms,
+            kind2_terms,
+            pruned_atomic_updates,
+        )
+        consistent = (
+            fields.get("mode") == "shadow"
+            and iteration == target_iteration
+            and epoch > 0
+            and epoch >= previous_epoch
+            and exact_calls == call_index
+            and shape == census_shape
+            and mapped_pairs == active_pairs
+            and owner_claims == 2 * (active_pairs - zero_pairs)
+            and duplicate_claims == 0
+            and pair_dispatch_errors == 0
+            and stats_prefix_nonzero == 0
+            and mismatches == 0
+            and checked_values > 0
+            and checked_values % 3 == 0
+            and (
+                expected_checked_values is None
+                or checked_values == expected_checked_values
+            )
+            and first_field == (1 << 64) - 1
+            and first_index == (1 << 64) - 1
+            and re.fullmatch(r"[0-9a-f]{16}", production_bits) is not None
+            and re.fullmatch(r"[0-9a-f]{16}", shadow_bits) is not None
+            and production_bits == "0000000000000000"
+            and shadow_bits == "0000000000000000"
+        )
+        if not consistent:
+            return "hfb1024_shadow_telemetry_inconsistent"
+        previous_epoch = epoch
+        expected_checked_values = checked_values
+    return ""
+
+
+HFB1023_OWNER_ENV = "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER"
+HFB1023_OWNER_CONFLICT_ENVS = (
+    "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER_SHADOW",
+    "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW",
+    "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER",
+    "HFBTHO_HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN",
+    "HFBTHO_HFB1021_PHASE2_TERMCACHE_U24_WORDPACK",
+    "HFBTHO_HFB982_PHASE2_TERMCACHE_U24",
+    "HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2",
+    "HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE",
+    "HFBTHO_HFB343_ZRHO_POINT_TRACE",
+    "HFBTHO_HFB979_GOGNY_PHASE_GRAPH",
+)
+
+
+def requested_hfb1023_owner_status(
+    env_delta: dict[str, str], run_dir: Path
+) -> str:
+    """Require the requested HFB1023 owner to cover every device-field call."""
+    raw_owner = env_delta.get(HFB1023_OWNER_ENV)
+    owner_enabled = parsed_bool(raw_owner)
+    if raw_owner is None or owner_enabled is False:
+        return ""
+    if owner_enabled is not True:
+        return "hfb1023_owner_env_malformed"
+    if any(parsed_bool(env_delta.get(name)) is True for name in HFB1023_OWNER_CONFLICT_ENVS):
+        return "hfb1023_owner_conflicting_switch"
+
+    run_log = run_dir / "run.log"
+    if not run_log.exists():
+        return "hfb1023_owner_marker_missing"
+    lines = run_log.read_text(errors="replace").splitlines()
+    marker = "[HFB1023_PHASE2_TERMORDER_OWNER]"
+    owner_lines = []
+    for line in lines:
+        if marker not in line:
+            continue
+        fields = {
+            item.group("key").lower(): item.group("value").strip().lower()
+            for item in RESIDENCY_FIELD.finditer(line)
+        }
+        if fields.get("mode") == "owner":
+            owner_lines.append((line, fields))
+    if not owner_lines:
+        return "hfb1023_owner_marker_missing"
+
+    def parse_ratio(raw: str) -> tuple[int, int]:
+        numerator, denominator = raw.split("/", 1)
+        return int(numerator), int(denominator)
+
+    owner_iterations: list[int] = []
+    previous_iteration = 0
+    expected_shape: tuple[int, int] | None = None
+    for call_index, (_, fields) in enumerate(owner_lines, 1):
+        status = fields.get("status", "")
+        if status == "fallback":
+            return "hfb1023_owner_fallback"
+        if status == "rejected":
+            return "hfb1023_owner_rejected"
+        if status != "owned":
+            return "hfb1023_owner_status_malformed"
+        try:
+            iteration = int(fields["iter"])
+            owner_calls = int(fields["owner_calls"])
+            launches = parse_ratio(fields["launches"])
+            active_pairs = parse_ratio(fields["active_pairs"])
+            census_epoch = int(fields["census_epoch"])
+            visited_pairs = int(fields["visited_pairs"])
+            zero_pairs = int(fields["zero_pairs"])
+            mapped_pairs = int(fields["mapped_pairs"])
+            owner_claims = int(fields["owner_claims"])
+            duplicate_claims = int(fields["duplicate_claims"])
+            pair_dispatch_errors = int(fields["pair_dispatch_errors"])
+        except (KeyError, ValueError):
+            return "hfb1023_owner_telemetry_malformed"
+        shape = (launches[1], active_pairs[1], census_epoch)
+        consistent = (
+            fields.get("path") in {"pipeline", "serial"}
+            and iteration > 0
+            and iteration >= previous_iteration
+            and owner_calls == call_index
+            and launches[0] == launches[1]
+            and launches[1] > 0
+            and active_pairs[0] == active_pairs[1]
+            and active_pairs[1] > 0
+            and census_epoch > 0
+            and visited_pairs == active_pairs[1]
+            and zero_pairs == 0
+            and mapped_pairs == active_pairs[1]
+            and owner_claims == 2 * active_pairs[1]
+            and duplicate_claims == 0
+            and pair_dispatch_errors == 0
+            and (expected_shape is None or shape == expected_shape)
+        )
+        if not consistent:
+            return "hfb1023_owner_telemetry_inconsistent"
+        owner_iterations.append(iteration)
+        previous_iteration = iteration
+        expected_shape = shape
+
+    residency_iterations: list[int] = []
+    for line in lines:
+        fields = _residency_fields(line)
+        if fields is None or "gamdel_iter" not in fields:
+            continue
+        try:
+            iteration = int(fields["gamdel_iter"])
+        except ValueError:
+            return "hfb1023_owner_residency_telemetry_malformed"
+        if iteration <= 0:
+            continue
+        if (
+            fields.get("field_path") != "device"
+            or fields.get("field_source") != "device_field_kernel"
+            or fields.get("pack_fallback") != "no"
+            or fields.get("brout_d2h_for_cpu_mix") != "no"
+            or fields.get("brin_h2d_after_cpu_mix") != "no"
+            or fields.get("broyden") not in {"gpu", "cpu"}
+        ):
+            return "hfb1023_owner_residency_inconsistent"
+        residency_iterations.append(iteration)
+    if not residency_iterations:
+        return "hfb1023_owner_residency_marker_missing"
+    if owner_iterations != residency_iterations:
+        return "hfb1023_owner_call_coverage_inconsistent"
+    return ""
+
+
+HFB1024_OWNER_ENV = "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER"
+HFB1024_OWNER_CONFLICT_ENVS = (
+    "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW",
+    "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER_SHADOW",
+    "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER",
+    "HFBTHO_HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN",
+    "HFBTHO_HFB1021_PHASE2_TERMCACHE_U24_WORDPACK",
+    "HFBTHO_HFB982_PHASE2_TERMCACHE_U24",
+    "HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2",
+    "HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE",
+    "HFBTHO_HFB343_ZRHO_POINT_TRACE",
+)
+
+
+def requested_hfb1024_owner_status(
+    env_delta: dict[str, str], run_dir: Path
+) -> str:
+    """Require the requested HFB1024 owner to cover every device-field call."""
+    raw_owner = env_delta.get(HFB1024_OWNER_ENV)
+    owner_enabled = parsed_bool(raw_owner)
+    if raw_owner is None or owner_enabled is False:
+        return ""
+    if owner_enabled is not True:
+        return "hfb1024_owner_env_malformed"
+    if any(parsed_bool(env_delta.get(name)) is True for name in HFB1024_OWNER_CONFLICT_ENVS):
+        return "hfb1024_owner_conflicting_switch"
+
+    run_log = run_dir / "run.log"
+    if not run_log.exists():
+        return "hfb1024_owner_marker_missing"
+    lines = run_log.read_text(errors="replace").splitlines()
+    owner_marker = "[HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER]"
+    owner_lines = [line for line in lines if owner_marker in line]
+    if not owner_lines:
+        return "hfb1024_owner_marker_missing"
+
+    # Surface an explicit runtime fallback/rejection before asking for the
+    # detailed census that an out-of-envelope request cannot produce.
+    for line in owner_lines:
+        fields = {
+            item.group("key").lower(): item.group("value").strip().lower()
+            for item in RESIDENCY_FIELD.finditer(line)
+        }
+        status = fields.get("status", "")
+        if status == "fallback":
+            return "hfb1024_owner_fallback"
+        if status == "rejected":
+            return "hfb1024_owner_rejected"
+        if status != "active":
+            return "hfb1024_owner_status_malformed"
+
+    census_marker = "[HFB1024_PHASE2_KIND_CENSUS]"
+    census_lines = [line for line in lines if census_marker in line]
+    if not census_lines:
+        return "hfb1024_census_marker_missing"
+    census: dict[str, int] | None = None
+    census_epochs: list[int] = []
+    census_keys = (
+        "active_pairs",
+        "total_terms",
+        "visited_pairs",
+        "zero_pairs",
+        "kind1_pairs",
+        "kind2_pairs",
+        "mixed_pairs",
+        "invalid_pairs",
+        "kind1_terms",
+        "kind2_terms",
+        "observed_terms",
+        "mapped_pairs",
+        "owner_claims",
+        "duplicate_claims",
+        "executable_kind1_terms",
+        "executable_kind2_terms",
+        "pair_dispatch_errors",
+        "pruned_atomic_updates",
+    )
+    for line in census_lines:
+        fields = {
+            item.group("key").lower(): item.group("value").strip().lower()
+            for item in RESIDENCY_FIELD.finditer(line)
+        }
+        status = fields.get("status", "")
+        if status == "fallback":
+            return "hfb1024_census_fallback"
+        if status == "rejected":
+            return "hfb1024_census_rejected"
+        if status != "active":
+            return "hfb1024_census_status_malformed"
+        try:
+            census_epoch = int(fields["epoch"])
+            current = {key: int(fields[key]) for key in census_keys}
+        except (KeyError, ValueError):
+            return "hfb1024_census_telemetry_malformed"
+        active_pairs = current["active_pairs"]
+        total_terms = current["total_terms"]
+        zero_pairs = current["zero_pairs"]
+        kind1_pairs = current["kind1_pairs"]
+        kind2_pairs = current["kind2_pairs"]
+        kind1_terms = current["kind1_terms"]
+        kind2_terms = current["kind2_terms"]
+        consistent = (
+            active_pairs > 0
+            and total_terms > 0
+            and current["visited_pairs"] == active_pairs
+            and zero_pairs >= 0
+            and kind1_pairs >= 0
+            and kind2_pairs > 0
+            and zero_pairs + kind1_pairs + kind2_pairs == active_pairs
+            and current["mixed_pairs"] == 0
+            and current["invalid_pairs"] == 0
+            and kind1_terms >= 0
+            and kind2_terms > 0
+            and kind1_terms + kind2_terms == total_terms
+            and current["observed_terms"] == total_terms
+            and current["mapped_pairs"] == active_pairs
+            and current["owner_claims"] == 2 * (active_pairs - zero_pairs)
+            and current["duplicate_claims"] == 0
+            and current["executable_kind1_terms"] == kind1_terms
+            and current["executable_kind2_terms"] == kind2_terms
+            and current["pair_dispatch_errors"] == 0
+            and current["pruned_atomic_updates"] == 4 * kind2_terms
+            and census_epoch > 0
+            and (
+                not census_epochs
+                or census_epoch == census_epochs[-1] + 1
+            )
+            and (census is None or current == census)
+        )
+        if not consistent:
+            return "hfb1024_census_telemetry_inconsistent"
+        census = current
+        census_epochs.append(census_epoch)
+    assert census is not None
+
+    def parse_ratio(raw: str) -> tuple[int, int]:
+        numerator, denominator = raw.split("/", 1)
+        return int(numerator), int(denominator)
+
+    owner_iterations: list[int] = []
+    previous_iteration = 0
+    previous_census_epoch = 0
+    previous_epoch_calls = 0
+    owner_shape_keys = (
+        "active_pairs",
+        "total_terms",
+        "zero_pairs",
+        "kind1_pairs",
+        "kind2_pairs",
+        "kind1_terms",
+        "kind2_terms",
+        "mapped_pairs",
+        "owner_claims",
+        "duplicate_claims",
+        "pair_dispatch_errors",
+        "pruned_atomic_updates",
+    )
+    for call_index, line in enumerate(owner_lines, 1):
+        fields = {
+            item.group("key").lower(): item.group("value").strip().lower()
+            for item in RESIDENCY_FIELD.finditer(line)
+        }
+        try:
+            iteration = int(fields["iter"])
+            owner_calls = int(fields["owner_calls"])
+            epoch_calls = int(fields["epoch_calls"])
+            census_epoch = int(fields["census_epoch"])
+            launches = parse_ratio(fields["launches"])
+            pairs = parse_ratio(fields["pairs"])
+            candidate_launches = int(fields["candidate_launches"])
+            expected_launches = int(fields["expected_launches"])
+            canonical_launches = int(fields["canonical_launches"])
+            dispatched_active_pairs = int(fields["dispatched_active_pairs"])
+            expected_active_pairs = int(fields["expected_active_pairs"])
+            owner_shape = {key: int(fields[key]) for key in owner_shape_keys}
+        except (KeyError, ValueError):
+            return "hfb1024_owner_telemetry_malformed"
+        same_epoch = census_epoch == previous_census_epoch
+        next_epoch = census_epoch > previous_census_epoch
+        epoch_sequence_ok = (
+            same_epoch and epoch_calls == previous_epoch_calls + 1
+        ) or (
+            next_epoch
+            and census_epoch in census_epochs
+            and epoch_calls == 1
+        )
+        consistent = (
+            fields.get("mode") == "owner"
+            and fields.get("status") == "active"
+            and fields.get("path") in {"pipeline", "serial"}
+            and fields.get("graph") in {"0", "off", "false"}
+            and iteration > 0
+            and iteration >= previous_iteration
+            and owner_calls == call_index
+            and epoch_sequence_ok
+            and launches[0] == launches[1]
+            and launches[1] > 0
+            and launches == (candidate_launches, expected_launches)
+            and pairs[0] == pairs[1]
+            and pairs[1] == census["active_pairs"]
+            and pairs == (dispatched_active_pairs, expected_active_pairs)
+            and canonical_launches == 0
+            and all(owner_shape[key] == census[key] for key in owner_shape_keys)
+        )
+        if not consistent:
+            return "hfb1024_owner_telemetry_inconsistent"
+        owner_iterations.append(iteration)
+        previous_iteration = iteration
+        previous_census_epoch = census_epoch
+        previous_epoch_calls = epoch_calls
+
+    residency_iterations: list[int] = []
+    for line in lines:
+        fields = _residency_fields(line)
+        if fields is None or "gamdel_iter" not in fields:
+            continue
+        try:
+            iteration = int(fields["gamdel_iter"])
+        except ValueError:
+            return "hfb1024_owner_residency_telemetry_malformed"
+        if iteration <= 0:
+            continue
+        if (
+            fields.get("field_path") != "device"
+            or fields.get("field_source") != "device_field_kernel"
+            or fields.get("pack_fallback") != "no"
+            or fields.get("brout_d2h_for_cpu_mix") != "no"
+            or fields.get("brin_h2d_after_cpu_mix") != "no"
+            or fields.get("broyden") not in {"gpu", "cpu"}
+        ):
+            return "hfb1024_owner_residency_inconsistent"
+        residency_iterations.append(iteration)
+    if not residency_iterations:
+        return "hfb1024_owner_residency_marker_missing"
+    if owner_iterations != residency_iterations:
+        return "hfb1024_owner_call_coverage_inconsistent"
+    return ""
+
+
 def solver_status(output: Path, run_dir: Path | None = None) -> str:
     validation_status = validation_failure_status(output, run_dir)
     if validation_status:
@@ -1510,8 +2720,15 @@ def solver_status(output: Path, run_dir: Path | None = None) -> str:
         return "missing"
     text = output.read_text(errors="replace")
     if "HFBTHO_SOLVER ended without errors" in text:
-        if not is_finite_number(parse_energy(output)):
+        final_energy = parse_energy(output)
+        if not is_finite_number(final_energy):
             return "missing_final_energy"
+        final_energy_value = float(final_energy.replace("D", "E").replace("d", "e"))
+        terminal_energy = terminal_normal_iteration_energy(output)
+        if raw_iteration_rows(output) and terminal_energy is None:
+            return "missing_terminal_normal_iteration_energy"
+        if terminal_energy is not None and abs(terminal_energy - final_energy_value) > TERMINAL_ROW_ENERGY_TOL:
+            return "terminal_row_energy_mismatch"
         return "ended_without_errors"
     if "ERROR" in text or "STOP" in text:
         return "error_marker_seen"
@@ -1579,6 +2796,40 @@ def compare_reference_with_policy(
         "rows_physics_diff_status": rows_status,
         "rows_physics_diff_reason": rows_reason,
     }
+
+
+def reference_comparison_failed(summary: dict[str, str]) -> bool:
+    """Return true when an available reference disproves the run result.
+
+    A missing reference keeps manual smoke runs usable, but once a reference is
+    present the run command must not reduce validation to process completion.
+    The near-threshold row classifier is an intentional numerical-tail
+    allowance; an ordinary row mismatch remains a hard failure.
+    """
+    row_status = summary.get("rows_physics_diff_status", "")
+    if row_status == "no_reference":
+        return False
+    if not summary.get("reference_energy", ""):
+        return True
+    try:
+        energy_diff = float(summary.get("energy_diff", "nan"))
+    except ValueError:
+        return True
+    if not math.isfinite(energy_diff) or abs(energy_diff) > TERMINAL_ROW_ENERGY_TOL:
+        return True
+
+    if row_status not in {"0", "skip_policy", NEAR_THRESHOLD_ROW_STATUS}:
+        return True
+
+    observable_raw = summary.get("final_observable_diff", "")
+    if observable_raw:
+        try:
+            observable_diff = float(observable_raw)
+        except ValueError:
+            return True
+        if not math.isfinite(observable_diff) or observable_diff > TERMINAL_ROW_ENERGY_TOL:
+            return True
+    return False
 
 
 def parse_transfer_audit(run_log: Path, out_path: Path) -> dict[str, str]:
@@ -1874,8 +3125,16 @@ def write_repeat_summary_index(output_root: Path, repeat_count: int) -> None:
             writer.writerow((str(repeat_index), relpath(repeat_root / "suite_summary.tsv")))
 
 
-def write_env(path: Path, exe: Path, mode: str, env_delta: dict[str, str], timeout_sec: int) -> None:
-    tracked_prefixes = ("HFBTHO_", "CUDA_", "OMP_", "RUN_")
+def write_env(
+    path: Path,
+    exe: Path,
+    mode: str,
+    env_delta: dict[str, str],
+    timeout_sec: int,
+    effective_env: dict[str, str],
+    sanitized_hfbtho_keys: tuple[str, ...],
+    build_provenance: dict[str, str],
+) -> None:
     lines = [
         f"exe={exe}",
         f"mode={mode}",
@@ -1883,10 +3142,13 @@ def write_env(path: Path, exe: Path, mode: str, env_delta: dict[str, str], timeo
         "env_delta:",
     ]
     lines.extend(f"  {key}={value}" for key, value in sorted(env_delta.items()))
-    lines.append("ambient_env:")
-    for key, value in sorted(os.environ.items()):
-        if key.startswith(tracked_prefixes):
-            lines.append(f"  {key}={value}")
+    lines.append("sanitized_ambient_hfbtho_keys:")
+    lines.extend(f"  {key}" for key in sanitized_hfbtho_keys)
+    lines.append("build_provenance:")
+    lines.extend(f"  {key}={value}" for key, value in sorted(build_provenance.items()))
+    lines.append("effective_env:")
+    for key, value in tracked_runtime_environment(effective_env).items():
+        lines.append(f"  {key}={value}")
     path.write_text("\n".join(lines) + "\n")
 
 
@@ -1908,19 +3170,55 @@ def run_case(
     fallback_expected: bool = False,
     fallback_reason: str = "",
     planner_source: str = "",
-    allow_stale_exe: bool = False,
+    allow_unverified_build_provenance: bool = False,
+    gpu_lock_path: Path | None = DEFAULT_GPU_LOCK_PATH,
 ) -> dict[str, str]:
     if not case.namelist.exists():
         raise FileNotFoundError(f"missing namelist for {case.name}: {case.namelist}")
     if not exe.exists():
         raise FileNotFoundError(f"missing executable: {exe}")
-    assert_executable_fresh_for_evidence(exe, allow_stale_exe)
+    build_provenance = inspect_executable_build_provenance(
+        exe,
+        mode,
+        allow_unverified=allow_unverified_build_provenance,
+    )
 
     run_dir = output_root / mode / case.name
     if run_dir.exists() and not keep_existing:
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(case.namelist, run_dir / "hfbtho_NAMELIST.dat")
+    # --keep-existing preserves unrelated diagnostics, never outputs that could
+    # make a no-op/crashed process look like a successful fresh calculation.
+    clear_previous_run_outputs(run_dir)
+    executed_snapshot = run_dir / "hfbtho_executable.snapshot"
+    snapshot_temporary = executed_snapshot.with_name(
+        f".{executed_snapshot.name}.tmp.{os.getpid()}"
+    )
+    try:
+        shutil.copy2(exe, snapshot_temporary)
+        os.replace(snapshot_temporary, executed_snapshot)
+    except OSError:
+        try:
+            snapshot_temporary.unlink()
+        except OSError:
+            pass
+        raise
+    executed_snapshot_sha256 = file_sha256(executed_snapshot)
+    manifest_binary_sha256 = build_provenance.get("manifest_binary_sha256", "")
+    if (
+        build_provenance.get("build_manifest_status") == "verified"
+        and executed_snapshot_sha256 != manifest_binary_sha256
+    ):
+        raise RuntimeError(
+            "[HFBTHO_BUILD_PROVENANCE_REJECTED] executable changed while creating "
+            f"immutable run snapshot: expected={manifest_binary_sha256} "
+            f"actual={executed_snapshot_sha256}"
+        )
+    build_provenance["executed_snapshot_path"] = relpath(executed_snapshot)
+    build_provenance["executed_snapshot_sha256"] = executed_snapshot_sha256
+    copied_namelist = run_dir / "hfbtho_NAMELIST.dat"
+    shutil.copy2(case.namelist, copied_namelist)
+    namelist_sha256 = file_sha256(copied_namelist)
     restart_seed_policy = ""
     restart_seed_source = ""
     restart_seed_sha256 = ""
@@ -1946,17 +3244,41 @@ def run_case(
         restart_seed_source = relpath(seed_source)
         restart_seed_sha256 = file_sha256(seed_source)
 
-    metadata = parse_namelist(case.namelist)
+    # Derive launch policy from the exact immutable namelist copy that the
+    # solver will consume, closing a source-path mutation race.
+    metadata = parse_namelist(copied_namelist)
     env_delta = case_mode_env(mode, case, metadata)
     if extra_env:
         env_delta.update(extra_env)
-    env = os.environ.copy()
-    env.update(env_delta)
+    env, sanitized_hfbtho_keys = sanitized_run_environment(env_delta)
+    canonical_env_delta = hfbtho_build_manifest.canonical_json(env_delta)
+    run_env_delta_digest = hfbtho_build_manifest.canonical_digest(env_delta)
+    tracked_runtime_env = tracked_runtime_environment(env)
+    canonical_tracked_runtime_env = hfbtho_build_manifest.canonical_json(
+        tracked_runtime_env
+    )
+    tracked_runtime_env_digest = hfbtho_build_manifest.canonical_digest(
+        tracked_runtime_env
+    )
     timeout_sec = timeout_override if timeout_override is not None else case.timeout_sec
 
-    write_env(run_dir / "env.txt", exe, mode, env_delta, timeout_sec)
+    write_env(
+        run_dir / "env.txt",
+        exe,
+        mode,
+        env_delta,
+        timeout_sec,
+        env,
+        sanitized_hfbtho_keys,
+        build_provenance,
+    )
     provenance = git_metadata()
-    provenance["executable_sha256"] = file_sha256(exe)
+    # All run evidence is bound to the immutable per-run copy.  The public
+    # compatibility executable may be atomically republished while a process is
+    # waiting for the GPU lock; launching it by path would otherwise create a
+    # binary/provenance TOCTOU.
+    provenance["executable_sha256"] = executed_snapshot_sha256
+    provenance.update(build_provenance)
 
     gpu_stop = threading.Event()
     gpu_thread = threading.Thread(
@@ -1965,27 +3287,43 @@ def run_case(
         daemon=True,
     )
 
-    start_iso = utc_now()
-    start = time.monotonic()
     status = 0
     timed_out = False
-    with (run_dir / "run.log").open("w") as stdout, (run_dir / "stderr.log").open("w") as stderr:
-        gpu_thread.start()
-        process = subprocess.Popen([str(exe)], cwd=run_dir, stdout=stdout, stderr=stderr, env=env, text=True)
+    gpu_thread_started = False
+    gpu_lock_wait_sec = 0.0
+    with gpu_execution_lock(mode, gpu_lock_path) as gpu_lock_wait_sec:
+        start_iso = utc_now()
+        start = time.monotonic()
         try:
-            status = process.wait(timeout=timeout_sec)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            process.terminate()
-            try:
-                status = process.wait(timeout=20)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                status = process.wait()
-    elapsed = time.monotonic() - start
-    end_iso = utc_now()
-    gpu_stop.set()
-    gpu_thread.join(timeout=max(2.0, sample_interval + 1.0))
+            with (run_dir / "run.log").open("w") as stdout, (run_dir / "stderr.log").open("w") as stderr:
+                if mode_uses_gpu(mode):
+                    gpu_thread.start()
+                    gpu_thread_started = True
+                process = subprocess.Popen(
+                    [str(executed_snapshot)],
+                    cwd=run_dir,
+                    stdout=stdout,
+                    stderr=stderr,
+                    env=env,
+                    text=True,
+                )
+                try:
+                    status = process.wait(timeout=timeout_sec)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    process.terminate()
+                    try:
+                        status = process.wait(timeout=20)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        status = process.wait()
+        finally:
+            process_end = time.monotonic()
+            end_iso = utc_now()
+            gpu_stop.set()
+            if gpu_thread_started:
+                gpu_thread.join(timeout=max(2.0, sample_interval + 1.0))
+        elapsed = process_end - start
 
     if timed_out:
         status = 124
@@ -1993,6 +3331,30 @@ def run_case(
     run_output = run_dir / "hfbtho.out"
     if not run_output.exists() and (run_dir / "thoout.dat").exists():
         run_output = run_dir / "thoout.dat"
+
+    run_solver_status = solver_status(run_output, run_dir)
+    if run_solver_status == "ended_without_errors":
+        layout_status = requested_termcache_layout_status(env_delta, run_dir)
+        if layout_status:
+            run_solver_status = layout_status
+    if run_solver_status == "ended_without_errors":
+        hfb1023_owner_status = requested_hfb1023_owner_status(env_delta, run_dir)
+        if hfb1023_owner_status:
+            run_solver_status = hfb1023_owner_status
+    if run_solver_status == "ended_without_errors":
+        hfb1024_owner_status = requested_hfb1024_owner_status(env_delta, run_dir)
+        if hfb1024_owner_status:
+            run_solver_status = hfb1024_owner_status
+    if run_solver_status == "ended_without_errors":
+        hfb1023_status = requested_hfb1023_shadow_status(env_delta, run_dir)
+        if hfb1023_status:
+            run_solver_status = hfb1023_status
+    if run_solver_status == "ended_without_errors":
+        hfb1024_status = requested_hfb1024_shadow_status(env_delta, run_dir)
+        if hfb1024_status:
+            run_solver_status = hfb1024_status
+    process_status = status
+    validated_status = process_status if process_status != 0 else (0 if run_solver_status == "ended_without_errors" else 1)
 
     summary: dict[str, str] = {
         "case": case.name,
@@ -2005,22 +3367,33 @@ def run_case(
         "fallback_reason": fallback_reason,
         "planner_source": planner_source,
         **provenance,
+        "namelist_sha256": namelist_sha256,
+        "run_env_delta": canonical_env_delta,
+        "run_env_delta_digest": run_env_delta_digest,
+        "tracked_runtime_env": canonical_tracked_runtime_env,
+        "tracked_runtime_env_digest": tracked_runtime_env_digest,
         "reference_root": relpath(reference_root) if reference_root is not None else "",
         "rows_policy": "compare" if compare_rows else "skip",
         "restart_seed_from_case": case.seed_from_case or "",
         "restart_seed_policy": restart_seed_policy,
         "restart_seed_source": restart_seed_source,
         "restart_seed_sha256": restart_seed_sha256,
-        "status": str(status),
-        "solver_status": solver_status(run_output, run_dir),
+        "status": str(validated_status),
+        "process_status": str(process_status),
+        "solver_status": run_solver_status,
         "start": start_iso,
         "end": end_iso,
         "elapsed_sec": f"{elapsed:.1f}",
+        "gpu_lock_path": str(gpu_lock_path) if mode_uses_gpu(mode) and gpu_lock_path is not None else "",
+        "gpu_lock_wait_sec": f"{gpu_lock_wait_sec:.6f}",
         "run_dir": str(run_dir),
     }
     summary.update(metadata)
     summary.update(compare_reference_with_policy(run_output, find_reference(case, reference_root), run_dir, compare_rows=compare_rows))
+    if summary["status"] == "0" and reference_comparison_failed(summary):
+        summary["status"] = "1"
     summary.update(summarize_gpu_samples(run_dir / "gpu_samples.csv"))
+    summary.update(parse_observed_runtime_evidence(run_dir / "run.log", run_dir / "stderr.log"))
     summary.update(parse_transfer_audit(run_dir / "run.log", run_dir / "transfer_summary.tsv"))
     summary.update(parse_gpu_profile_audit(run_dir / "run.log", run_dir / "gpu_profile_summary.tsv"))
     write_key_value_tsv(run_dir / "summary.tsv", summary)
@@ -2051,6 +3424,8 @@ def command_run(args: argparse.Namespace) -> int:
         missing = wanted - {case.name for case in cases}
         if missing:
             raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
+    if not cases:
+        raise SystemExit("no truth-set cases selected")
     repeat_count = max(1, int(getattr(args, "repeat", 1)))
     run_env_overrides = parse_env_overrides(getattr(args, "env", None))
     args.output_root.mkdir(parents=True, exist_ok=True)
@@ -2064,13 +3439,18 @@ def command_run(args: argparse.Namespace) -> int:
         suite_summary_paths.append(repeat_root / "suite_summary.tsv")
         for mode in args.mode:
             for case in cases:
+                selected_exe = executable_for_mode(
+                    mode,
+                    args.exe,
+                    getattr(args, "cpu_exe", DEFAULT_CPU_EXE),
+                )
                 repeat_label = f" repeat={repeat_index}/{repeat_count}" if repeat_count > 1 else ""
                 print(f"===== {case.name} mode={mode}{repeat_label} =====", flush=True)
                 try:
                     summary = run_case(
                         case=case,
                         mode=mode,
-                        exe=args.exe,
+                        exe=selected_exe,
                         output_root=repeat_root,
                         timeout_override=args.timeout_sec,
                         sample_interval=args.sample_interval,
@@ -2085,7 +3465,10 @@ def command_run(args: argparse.Namespace) -> int:
                         fallback_expected=False,
                         fallback_reason="",
                         planner_source="explicit_mode",
-                        allow_stale_exe=bool(getattr(args, "allow_stale_exe", False)),
+                        allow_unverified_build_provenance=bool(
+                            getattr(args, "allow_unverified_build_provenance", False)
+                        ),
+                        gpu_lock_path=getattr(args, "gpu_lock_file", DEFAULT_GPU_LOCK_PATH),
                     )
                 except Exception as exc:  # Keep one bad setup from hiding the rest.
                     print(f"[truth-set-error] {case.name} {mode}: {exc}", file=sys.stderr, flush=True)
@@ -2164,6 +3547,8 @@ def command_campaign(args: argparse.Namespace) -> int:
         missing = wanted - {case.name for case in cases}
         if missing:
             raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
+    if not cases:
+        raise SystemExit("no truth-set cases selected")
     plans = [
         resolve_campaign_plan(
             case,
@@ -2211,13 +3596,18 @@ def command_campaign(args: argparse.Namespace) -> int:
         if repeat_count > 1:
             write_campaign_plan(repeat_root / "campaign_plan.tsv", plans)
         for plan in plans:
+            selected_exe = executable_for_mode(
+                plan.mode,
+                args.exe,
+                getattr(args, "cpu_exe", DEFAULT_CPU_EXE),
+            )
             repeat_label = f" repeat={repeat_index}/{repeat_count}" if repeat_count > 1 else ""
             print(f"===== {plan.case.name} profile={plan.profile} mode={plan.mode}{repeat_label} =====", flush=True)
             try:
                 summary = run_case(
                     case=plan.case,
                     mode=plan.mode,
-                    exe=args.exe,
+                    exe=selected_exe,
                     output_root=repeat_root,
                     timeout_override=args.timeout_sec,
                     sample_interval=args.sample_interval,
@@ -2232,7 +3622,10 @@ def command_campaign(args: argparse.Namespace) -> int:
                     fallback_expected=plan.fallback_expected,
                     fallback_reason=plan.fallback_reason,
                     planner_source=plan.planner_source,
-                    allow_stale_exe=bool(getattr(args, "allow_stale_exe", False)),
+                    allow_unverified_build_provenance=bool(
+                        getattr(args, "allow_unverified_build_provenance", False)
+                    ),
+                    gpu_lock_path=getattr(args, "gpu_lock_file", DEFAULT_GPU_LOCK_PATH),
                 )
             except Exception as exc:
                 print(f"[truth-set-error] {plan.case.name} {plan.mode}: {exc}", file=sys.stderr, flush=True)
@@ -2337,6 +3730,98 @@ def finite_float(value: str) -> float | None:
     return parsed if math.isfinite(parsed) else None
 
 
+VALIDATION_SEMANTIC_BUILD_CONFIG_KEYS = (
+    "USE_OPENMP",
+    "USE_MPI",
+    "READ_FUNCTIONAL",
+    "DO_PES",
+    "DO_MASSTABLE",
+    "DRIP_LINES",
+    "GOGNY_SYMMETRIES",
+    "GOGNY_HYPER",
+    "USE_QRPA",
+    "USE_ESSL",
+)
+
+
+def validation_semantic_build_config(
+    row: dict[str, str],
+    *,
+    label: str,
+) -> tuple[dict[str, str] | None, str]:
+    """Extract the binary selectors that must agree across validation peers.
+
+    ``USE_GPU`` and ``BUILD_KIND`` intentionally are not part of this tuple: a
+    CPU/GPU validation pair must differ in those values.  GPU code-generation
+    details such as ``GPU_ARCH`` likewise are provenance, not physics semantics
+    for the CPU oracle.  Every selector that can change the compiled HFBTHO
+    workflow or finite-range matrix-element implementation is fail-closed here.
+    """
+    try:
+        config = json.loads(row.get("build_config", ""))
+    except (TypeError, json.JSONDecodeError):
+        return None, f"{label}_build_config_missing_or_invalid"
+    if not isinstance(config, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        for key, value in config.items()
+    ):
+        return None, f"{label}_build_config_missing_or_invalid"
+
+    missing = [
+        key for key in VALIDATION_SEMANTIC_BUILD_CONFIG_KEYS if key not in config
+    ]
+    if missing:
+        return None, f"{label}_semantic_build_config_missing:{','.join(missing)}"
+
+    semantic = {
+        key: config[key] for key in VALIDATION_SEMANTIC_BUILD_CONFIG_KEYS
+    }
+    invalid: list[str] = []
+    for key, value in semantic.items():
+        supported = {"0", "1", "2"} if key == "USE_MPI" else {"0", "1"}
+        if value not in supported:
+            invalid.append(f"{key}={value or '<empty>'}")
+    if invalid:
+        return None, f"{label}_semantic_build_config_invalid:{','.join(invalid)}"
+    return semantic, ""
+
+
+def validation_semantic_build_configs_compatible(
+    baseline: dict[str, str],
+    candidates: Iterable[dict[str, str]],
+) -> tuple[bool, str]:
+    """Require one exact non-GPU selector tuple for a validation comparison."""
+    baseline_semantic, reason = validation_semantic_build_config(
+        baseline, label="baseline"
+    )
+    if baseline_semantic is None:
+        return False, reason
+
+    candidate_rows = list(candidates)
+    if not candidate_rows:
+        return False, "candidate_semantic_build_config_missing"
+
+    mismatches: list[str] = []
+    for index, row in enumerate(candidate_rows, start=1):
+        candidate_semantic, reason = validation_semantic_build_config(
+            row, label=f"candidate[{index}]"
+        )
+        if candidate_semantic is None:
+            return False, reason
+        for key in VALIDATION_SEMANTIC_BUILD_CONFIG_KEYS:
+            baseline_value = baseline_semantic[key]
+            candidate_value = candidate_semantic[key]
+            if candidate_value != baseline_value:
+                mismatches.append(
+                    f"{key}:baseline={baseline_value}:candidate[{index}]={candidate_value}"
+                )
+    if mismatches:
+        return False, "semantic_build_config_mismatch:" + ",".join(mismatches)
+    return True, "semantic_build_config_match:" + hfbtho_build_manifest.canonical_json(
+        baseline_semantic
+    )
+
+
 def transfer_total(row: dict[str, str]) -> float | None:
     h2d = row_float(row, "transfer_h2d_mib")
     d2h = row_float(row, "transfer_d2h_mib")
@@ -2351,6 +3836,30 @@ PROMOTABLE_SUPPORT_TIERS = {
     "promoted-default-gpu-with-large-branch-limits",
     "stable-large-baseline",
     "stable-large-with-experimental-fast-option",
+}
+
+
+# Terminal labels independently observed on the promoted unconstrained Cr/Sn/Pb
+# routes.  Keep this exact: a label that merely begins with ``device`` can still
+# describe a device-to-host transition or CPU packing boundary.
+PROMOTABLE_UNCONSTRAINED_DEVICE_FIELD_SOURCES = frozenset(
+    (
+        "device_field_kernel",
+        "device_tail_compact_no_pair_field",
+    )
+)
+
+# Specialized field owners are only meaningful inside the capability envelope
+# that constructs them.  Do not add these to the generic allowlist: doing so
+# would let an unrelated branch claim promotion from a mislabeled terminal
+# marker.
+PROMOTABLE_CAPABILITY_DEVICE_FIELD_SOURCES: dict[str, frozenset[str]] = {
+    "coulomb-substitution-icou2-final-expect": frozenset(
+        ("device_coulomb_zero_hartree_field",)
+    ),
+    "coulomb-gaussian-icou-5": frozenset(
+        ("device_icoum5_compact_no_pair_field",)
+    ),
 }
 
 
@@ -2371,6 +3880,91 @@ def promotion_gpu_telemetry_ok(cand: dict[str, str]) -> tuple[bool, str]:
     return True, f"gpu_samples={samples:.0f},shape={shape},active10={active10:.1f},max_mem={max_mem:.0f}MiB"
 
 
+def promotion_observed_ownership_ok(cand: dict[str, str]) -> tuple[bool, str]:
+    fallback_observed = parsed_bool(cand.get("fallback_observed"))
+    host_only_observed = parsed_bool(cand.get("host_only_observed"))
+    device_observed = parsed_bool(cand.get("device_ownership_observed"))
+    device_markers = row_float(cand, "device_ownership_markers")
+    device_evidence = cand.get("device_ownership_evidence", "").strip()
+    terminal_device_authority = parsed_bool(cand.get("terminal_device_authority_observed"))
+    terminal_evidence = cand.get("terminal_device_authority_evidence", "").strip()
+    structured_nonzero_pack_fallback = parsed_bool(
+        cand.get("structured_nonzero_pack_fallback_observed")
+    )
+
+    if fallback_observed is None:
+        return False, "missing_observed_fallback_status"
+    if fallback_observed:
+        evidence = cand.get("fallback_evidence", "").strip()
+        suffix = f":{evidence}" if evidence else ""
+        return False, f"fallback_observed{suffix}"
+    if host_only_observed is None:
+        return False, "missing_observed_host_only_status"
+    if host_only_observed:
+        return False, "host_only_execution_observed"
+    if device_observed is not True:
+        return False, "missing_positive_device_ownership"
+    if device_markers is None or device_markers <= 0 or not device_evidence:
+        return False, "missing_positive_device_ownership_evidence"
+    if terminal_device_authority is not True:
+        suffix = f":{terminal_evidence}" if terminal_evidence else ""
+        return False, f"terminal_device_authority_not_proven{suffix}"
+
+    capability_class = cand.get("capability_class", "").strip()
+    if capability_class.startswith("constrained"):
+        required_terminal = {
+            "fields": cand.get("terminal_fields_owner", ""),
+            "field_path": cand.get("terminal_field_path_owner", ""),
+        }
+        expected = "device"
+    else:
+        if structured_nonzero_pack_fallback is None:
+            return False, "missing_structured_nonzero_pack_fallback_status"
+        if structured_nonzero_pack_fallback:
+            evidence = cand.get(
+                "structured_nonzero_pack_fallback_evidence", ""
+            ).strip()
+            suffix = f":{evidence}" if evidence else ""
+            return False, f"structured_nonzero_pack_fallback_observed{suffix}"
+        required_terminal = {
+            "brin": cand.get("terminal_brin_owner", ""),
+            "rkak": cand.get("terminal_rkak_owner", ""),
+            "density": cand.get("terminal_density_owner", ""),
+            "fields": cand.get("terminal_fields_owner", ""),
+            "field_path": cand.get("terminal_field_path_owner", ""),
+            "pack_fallback": cand.get("terminal_pack_fallback", ""),
+        }
+        expected = "device"
+        required_terminal["broyden"] = cand.get("terminal_broyden_owner", "")
+
+    wrong = [
+        f"{component}={owner or 'missing'}"
+        for component, owner in required_terminal.items()
+        if owner.lower()
+        != (
+            "gpu"
+            if component == "broyden"
+            else "no"
+            if component == "pack_fallback"
+            else expected
+        )
+    ]
+    if wrong:
+        return False, "terminal_authoritative_components_not_device:" + ",".join(wrong)
+    if not capability_class.startswith("constrained"):
+        field_source = cand.get("terminal_field_source", "").strip().lower()
+        allowed_field_sources = PROMOTABLE_CAPABILITY_DEVICE_FIELD_SOURCES.get(
+            capability_class,
+            PROMOTABLE_UNCONSTRAINED_DEVICE_FIELD_SOURCES,
+        )
+        if field_source not in allowed_field_sources:
+            return False, f"terminal_field_source_not_promotable_device:{field_source or 'missing'}"
+    return True, (
+        f"device_ownership={device_markers:.0f}:{device_evidence};"
+        f"terminal={terminal_evidence}"
+    )
+
+
 def promotion_capability_ok(cand: dict[str, str]) -> tuple[bool, str]:
     support_tier = cand.get("support_tier", "")
     capability_class = cand.get("capability_class", "")
@@ -2384,6 +3978,121 @@ def promotion_capability_ok(cand: dict[str, str]) -> tuple[bool, str]:
     if support_tier not in PROMOTABLE_SUPPORT_TIERS:
         return False, f"unpromotable_support_tier={support_tier}"
     return True, f"capability={capability_class},support_tier={support_tier}"
+
+
+def promotion_build_provenance_ok(row: dict[str, str]) -> tuple[bool, str]:
+    if row.get("build_manifest_status", "") != "verified":
+        reason = row.get("build_manifest_reason", "").strip()
+        suffix = f":{reason}" if reason else ""
+        return False, f"build_manifest_not_verified{suffix}"
+    if parsed_bool(row.get("build_manifest_override")) is not False:
+        return False, "build_manifest_override_used_or_missing"
+    if row.get("build_manifest_schema", "") != hfbtho_build_manifest.SCHEMA:
+        return False, "build_manifest_schema_missing_or_mismatched"
+
+    executable_sha = row.get("executable_sha256", "")
+    manifest_binary_sha = row.get("manifest_binary_sha256", "")
+    if re.fullmatch(r"[0-9a-f]{64}", executable_sha) is None:
+        return False, "executable_sha256_missing_or_invalid"
+    if re.fullmatch(r"[0-9a-f]{64}", manifest_binary_sha) is None:
+        return False, "manifest_binary_sha256_missing_or_invalid"
+    if executable_sha != manifest_binary_sha:
+        return False, "summary_executable_manifest_binary_mismatch"
+
+    expected_kind = "cpu" if row.get("mode", "") == "cpu-gogny" else "gpu"
+    flavor = row.get("build_flavor", "")
+    try:
+        config = json.loads(row.get("build_config", ""))
+    except (TypeError, json.JSONDecodeError):
+        return False, "build_config_missing_or_invalid"
+    if not isinstance(config, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        for key, value in config.items()
+    ):
+        return False, "build_config_missing_or_invalid"
+    missing_config = sorted(hfbtho_build_manifest.REQUIRED_BUILD_CONFIG_KEYS - config.keys())
+    if missing_config:
+        return False, f"build_config_missing:{','.join(missing_config)}"
+    if config.get("BUILD_KIND") != expected_kind:
+        return False, "build_config_backend_mismatch"
+    try:
+        expected_flavor = hfbtho_build_manifest.expected_build_flavor(config)
+    except hfbtho_build_manifest.BuildManifestError as exc:
+        return False, f"build_config_invalid:{exc}"
+    if flavor != expected_flavor:
+        return False, f"build_flavor_mismatch:expected={expected_flavor}:actual={flavor or 'missing'}"
+    config_digest = row.get("build_config_digest", "")
+    if config_digest != hfbtho_build_manifest.canonical_digest(config):
+        return False, "build_config_digest_mismatch"
+
+    for key in ("compiled_inputs_digest", "build_recipe_inputs_digest"):
+        if re.fullmatch(r"[0-9a-f]{64}", row.get(key, "")) is None:
+            return False, f"{key}_missing_or_invalid"
+    expected_counts = {
+        "compiled_input_count": len(hfbtho_build_manifest.expected_compiled_inputs(config)),
+        "build_recipe_input_count": len(
+            hfbtho_build_manifest.expected_build_recipe_inputs(config)
+        ),
+    }
+    for key, expected_count in expected_counts.items():
+        value = row_float(row, key)
+        if value is None or not value.is_integer() or int(value) != expected_count:
+            return False, f"{key}_mismatch:expected={expected_count}:actual={row.get(key, 'missing')}"
+    return True, f"verified_build={flavor}"
+
+
+PROMOTION_CANDIDATE_BUILD_IDENTITY_FIELDS = (
+    "executable_sha256",
+    "manifest_binary_sha256",
+    "build_flavor",
+    "build_config_digest",
+    "compiled_inputs_digest",
+    "build_recipe_inputs_digest",
+)
+
+PROMOTION_CANDIDATE_RUNTIME_IDENTITY_FIELDS = (
+    "mode",
+    "namelist_sha256",
+    "run_env_delta_digest",
+    "tracked_runtime_env_digest",
+)
+
+
+def promotion_candidate_builds_consistent(rows: list[dict[str, str]]) -> tuple[bool, str]:
+    if not rows:
+        return False, "missing_candidate_builds"
+    for index, row in enumerate(rows, start=1):
+        namelist_sha = row.get("namelist_sha256", "")
+        if re.fullmatch(r"[0-9a-f]{64}", namelist_sha) is None:
+            return False, f"candidate_namelist_sha256_missing_or_invalid:repeat={index}"
+        for payload_field, digest_field in (
+            ("run_env_delta", "run_env_delta_digest"),
+            ("tracked_runtime_env", "tracked_runtime_env_digest"),
+        ):
+            try:
+                payload = json.loads(row.get(payload_field, ""))
+            except (TypeError, json.JSONDecodeError):
+                return False, f"candidate_{payload_field}_missing_or_invalid:repeat={index}"
+            if not isinstance(payload, dict) or any(
+                not isinstance(key, str) or not isinstance(value, str)
+                for key, value in payload.items()
+            ):
+                return False, f"candidate_{payload_field}_missing_or_invalid:repeat={index}"
+            if row.get(digest_field, "") != hfbtho_build_manifest.canonical_digest(payload):
+                return False, f"candidate_{digest_field}_mismatch:repeat={index}"
+    for field_name in PROMOTION_CANDIDATE_BUILD_IDENTITY_FIELDS:
+        values = [row.get(field_name, "") for row in rows]
+        if any(not value for value in values):
+            return False, f"candidate_build_identity_missing:{field_name}"
+        if len(set(values)) != 1:
+            return False, f"candidate_build_identity_mismatch:{field_name}"
+    for field_name in PROMOTION_CANDIDATE_RUNTIME_IDENTITY_FIELDS:
+        values = [row.get(field_name, "") for row in rows]
+        if any(not value for value in values):
+            return False, f"candidate_runtime_identity_missing:{field_name}"
+        if len(set(values)) != 1:
+            return False, f"candidate_runtime_identity_mismatch:{field_name}"
+    return True, f"same_candidate_binary={rows[0]['executable_sha256']}"
 
 
 COMPONENT_OBSERVABLE_KEYS = (
@@ -2406,6 +4115,40 @@ def summary_path(raw: str) -> Path | None:
         return None
     path = Path(raw)
     return path if path.is_absolute() else ROOT / path
+
+
+def promotion_repeat_provenance_ok(
+    candidate_summary_paths: Iterable[Path],
+    candidate_rows: Iterable[dict[str, str]],
+) -> tuple[bool, str]:
+    paths = list(candidate_summary_paths)
+    rows = list(candidate_rows)
+    if len(paths) != len(rows):
+        return False, "candidate_repeat_path_row_count_mismatch"
+
+    resolved_summaries: list[Path] = []
+    for path in paths:
+        normalized = path / "suite_summary.tsv" if path.is_dir() else path
+        resolved_summaries.append(normalized.resolve())
+    if len(set(resolved_summaries)) != len(resolved_summaries):
+        return False, "duplicate_candidate_summary_path"
+
+    resolved_run_dirs: list[Path] = []
+    starts: list[str] = []
+    for index, row in enumerate(rows, start=1):
+        run_dir = summary_path(row.get("run_dir", ""))
+        start = row.get("start", "").strip()
+        if run_dir is None:
+            return False, f"missing_candidate_repeat_run_dir:repeat={index}"
+        if not start:
+            return False, f"missing_candidate_repeat_start:repeat={index}"
+        resolved_run_dirs.append(run_dir.resolve())
+        starts.append(start)
+    if len(set(resolved_run_dirs)) != len(resolved_run_dirs):
+        return False, "duplicate_candidate_repeat_run_dir"
+    if len(set(starts)) != len(starts):
+        return False, "duplicate_candidate_repeat_start"
+    return True, f"unique_candidate_repeats={len(rows)}"
 
 
 def output_from_summary(row: dict[str, str]) -> Path | None:
@@ -2600,7 +4343,10 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
     fieldnames = (
         "case",
         "decision",
+        "provenance_gate",
+        "semantic_config_gate",
         "capability_gate",
+        "ownership_gate",
         "physics_gate",
         "residency_gate",
         "performance_gate",
@@ -2640,7 +4386,10 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
                 {
                     "case": case,
                     "decision": "reject",
+                    "provenance_gate": "fail",
+                    "semantic_config_gate": "fail",
                     "capability_gate": "fail",
+                    "ownership_gate": "fail",
                     "physics_gate": "fail",
                     "residency_gate": "fail",
                     "performance_gate": "fail",
@@ -2736,12 +4485,12 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
             reference_ok = base_output is not None and all(path is not None for path in cand_outputs) and reference_energy_ok
             reference_mode = "baseline-output"
         else:
-            reference_ok = (
-                all(same_reference_root(base, row) for row in candidate_repeats)
-                and reference_output is not None
-                and reference_energy_ok
-            )
-            reference_mode = "shared-reference-root"
+            # A shared raw-output path proves neither the build selectors that
+            # produced it nor the integrity of the files.  It remains useful
+            # for diagnostics, but it cannot authorize promotion.  Use a
+            # provenance-verified baseline summary as the explicit reference.
+            reference_ok = False
+            reference_mode = "unattested-shared-reference"
 
         final_diff = None
         final_reason = "not_checked"
@@ -2799,6 +4548,57 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
         capability_reason = ";".join(reason for ok, reason in capability_results if not ok)
         if not capability_reason:
             capability_reason = capability_results[0][1]
+        provenance_results = [promotion_build_provenance_ok(base)] + [
+            promotion_build_provenance_ok(row) for row in candidate_repeats
+        ]
+        repeat_provenance_ok, repeat_provenance_reason = promotion_repeat_provenance_ok(
+            candidate_summary_paths, candidate_repeats
+        )
+        candidate_builds_consistent, candidate_builds_reason = (
+            promotion_candidate_builds_consistent(candidate_repeats)
+        )
+        semantic_config_ok, semantic_config_reason = (
+            validation_semantic_build_configs_compatible(base, candidate_repeats)
+        )
+        provenance_ok = (
+            all(ok for ok, _ in provenance_results)
+            and repeat_provenance_ok
+            and candidate_builds_consistent
+            and semantic_config_ok
+        )
+        provenance_reason = ";".join(reason for ok, reason in provenance_results if not ok)
+        if not repeat_provenance_ok:
+            provenance_reason = ";".join(
+                reason
+                for reason in (provenance_reason, repeat_provenance_reason)
+                if reason
+            )
+        if not candidate_builds_consistent:
+            provenance_reason = ";".join(
+                reason
+                for reason in (provenance_reason, candidate_builds_reason)
+                if reason
+            )
+        if not semantic_config_ok:
+            provenance_reason = ";".join(
+                reason
+                for reason in (provenance_reason, semantic_config_reason)
+                if reason
+            )
+        if not provenance_reason:
+            provenance_reason = ";".join(
+                [reason for _, reason in provenance_results]
+                + [
+                    repeat_provenance_reason,
+                    candidate_builds_reason,
+                    semantic_config_reason,
+                ]
+            )
+        ownership_results = [promotion_observed_ownership_ok(row) for row in candidate_repeats]
+        ownership_ok = all(ok for ok, _ in ownership_results)
+        ownership_reason = ";".join(reason for ok, reason in ownership_results if not ok)
+        if not ownership_reason:
+            ownership_reason = ownership_results[0][1]
 
         base_sec = row_float(base, "elapsed_sec")
         candidate_secs = [row_float(row, "elapsed_sec") for row in candidate_repeats]
@@ -2843,7 +4643,11 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
                     f"rows_status=baseline:{base_row_status or 'missing'},candidate:{cand_row_status or 'missing'}"
                 )
         if not reference_ok:
-            reasons.append("reference_provenance_invalid")
+            reasons.append(
+                "reference_provenance_invalid"
+                if baseline_is_reference
+                else "shared_reference_root_unattested"
+            )
         if not final_ok:
             if final_diff is None:
                 reasons.append(final_reason)
@@ -2856,6 +4660,10 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
                 reasons.append(f"component_energy_diff_exceeds_{args.component_tolerance:g}")
         if not capability_ok:
             reasons.append(capability_reason)
+        if not provenance_ok:
+            reasons.append(provenance_reason)
+        if not ownership_ok:
+            reasons.append(ownership_reason)
         if not residency_ok:
             reasons.append(residency_reason)
         if not telemetry_ok:
@@ -2867,14 +4675,27 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
         if not performance_ok:
             reasons.append(f"speedup={speedup or 'missing'}")
 
-        decision = "promote" if capability_ok and physics_ok and residency_ok and performance_ok and telemetry_ok else "reject"
+        decision = (
+            "promote"
+            if provenance_ok
+            and capability_ok
+            and ownership_ok
+            and physics_ok
+            and residency_ok
+            and performance_ok
+            and telemetry_ok
+            else "reject"
+        )
         if decision != "promote":
             worst = 1
         rows.append(
             {
                 "case": case,
                 "decision": decision,
+                "provenance_gate": "pass" if provenance_ok else "fail",
+                "semantic_config_gate": "pass" if semantic_config_ok else "fail",
                 "capability_gate": "pass" if capability_ok else "fail",
+                "ownership_gate": "pass" if ownership_ok else "fail",
                 "physics_gate": "pass" if physics_ok else "fail",
                 "residency_gate": "pass" if residency_ok else "fail",
                 "performance_gate": "pass" if performance_ok else "fail",
@@ -2928,7 +4749,9 @@ def command_compare(args: argparse.Namespace) -> int:
     print(
         "case\tbaseline_mode\tcandidate_mode\tbaseline_status\tcandidate_status\t"
         "baseline_sec\tcandidate_sec\tspeedup\tbaseline_energy\tcandidate_energy\t"
-        "delta_energy\trows\tcandidate_gpu_shape\tcandidate_active10\tcandidate_max_mem\t"
+        "delta_energy\trows\tphysics\tphysics_reason\t"
+        "semantic_config\tsemantic_config_reason\t"
+        "candidate_gpu_shape\tcandidate_active10\tcandidate_max_mem\t"
         "candidate_H2D\tcandidate_D2H"
     )
     worst = 0
@@ -2948,7 +4771,67 @@ def command_compare(args: argparse.Namespace) -> int:
         rows = f"{cand.get('current_rows', '')}/{base.get('current_rows', '')}"
         base_ok = base.get("status") == "0" and base.get("solver_status") == "ended_without_errors"
         cand_ok = cand.get("status") == "0" and cand.get("solver_status") == "ended_without_errors"
-        if not base_ok or not cand_ok:
+        energy_tolerance = float(getattr(args, "energy_tolerance", TERMINAL_ROW_ENERGY_TOL))
+        observable_tolerance = float(
+            getattr(args, "observable_tolerance", TERMINAL_ROW_ENERGY_TOL)
+        )
+        direct_energy_ok = (
+            base_energy is not None
+            and cand_energy is not None
+            and abs(cand_energy - base_energy) <= energy_tolerance
+        )
+        base_output = output_from_summary(base)
+        cand_output = output_from_summary(cand)
+        direct_row_status, direct_row_reason = direct_output_rows_status(
+            base_output, cand_output
+        )
+        allow_near_threshold_tail = bool(
+            getattr(args, "allow_near_threshold_tail_rows", False)
+        )
+        direct_rows_ok = direct_row_status == "0" or (
+            allow_near_threshold_tail
+            and direct_row_status == NEAR_THRESHOLD_ROW_STATUS
+        )
+        if base_output is None or cand_output is None:
+            direct_observable_diff = None
+            direct_observable_reason = "missing_baseline_or_candidate_output"
+        else:
+            direct_observable_diff, direct_observable_reason = (
+                max_required_observable_diff((base_output, cand_output))
+            )
+        direct_observable_ok = (
+            direct_observable_diff is not None
+            and direct_observable_diff <= observable_tolerance
+        )
+        physics_reasons: list[str] = []
+        if not direct_energy_ok:
+            physics_reasons.append(
+                f"direct_energy_diff_exceeds_{energy_tolerance:g}"
+            )
+        if not direct_rows_ok:
+            physics_reasons.append(
+                f"direct_rows_status={direct_row_status}:{direct_row_reason}"
+            )
+        if not direct_observable_ok:
+            if direct_observable_diff is None:
+                physics_reasons.append(
+                    f"direct_observable_invalid:{direct_observable_reason}"
+                )
+            else:
+                physics_reasons.append(
+                    f"direct_observable_diff_exceeds_{observable_tolerance:g}:"
+                    f"{direct_observable_diff:.6e}"
+                )
+        physics_ok = direct_energy_ok and direct_rows_ok and direct_observable_ok
+        physics_reason = (
+            "direct_cpu_gpu_physics_match"
+            if physics_ok
+            else ";".join(physics_reasons)
+        )
+        semantic_config_ok, semantic_config_reason = (
+            validation_semantic_build_configs_compatible(base, (cand,))
+        )
+        if not base_ok or not cand_ok or not physics_ok or not semantic_config_ok:
             worst = 1
         print(
             "\t".join(
@@ -2965,6 +4848,10 @@ def command_compare(args: argparse.Namespace) -> int:
                     cand.get("current_energy", ""),
                     delta_energy,
                     rows,
+                    "match" if physics_ok else "mismatch",
+                    physics_reason,
+                    "match" if semantic_config_ok else "mismatch",
+                    semantic_config_reason,
                     cand.get("gpu_shape", ""),
                     cand.get("gpu_active10_pct", ""),
                     cand.get("gpu_max_mem_mib", ""),
@@ -3057,20 +4944,37 @@ def build_parser() -> argparse.ArgumentParser:
             "cpu-gogny",
         ),
         default=None,
-        help="Execution mode. Repeatable. Default: gpu-audit.",
+        help=(
+            "Execution mode. Repeatable. gpu-default adds residency tracing only; "
+            "gpu-audit adds tracing and transfer audit without forcing GPU ownership. "
+            "Default: gpu-audit."
+        ),
     )
-    run_parser.add_argument("--exe", type=Path, default=DEFAULT_EXE, help=f"Executable path. Default: {DEFAULT_EXE}")
+    run_parser.add_argument(
+        "--exe", "--gpu-exe", dest="exe", type=Path, default=DEFAULT_GPU_EXE,
+        help=f"GPU executable path. Default: {DEFAULT_GPU_EXE}",
+    )
+    run_parser.add_argument(
+        "--cpu-exe", type=Path, default=DEFAULT_CPU_EXE,
+        help=f"CPU executable used only for cpu-gogny mode. Default: {DEFAULT_CPU_EXE}",
+    )
     run_parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT, help="Audit output directory.")
     run_parser.add_argument("--timeout-sec", type=int, help="Override per-case timeout.")
     run_parser.add_argument("--sample-interval", type=float, default=1.0, help="GPU sample interval in seconds.")
+    run_parser.add_argument(
+        "--gpu-lock-file",
+        type=Path,
+        default=DEFAULT_GPU_LOCK_PATH,
+        help=f"Cross-process GPU execution lock. Default: {DEFAULT_GPU_LOCK_PATH}",
+    )
     run_parser.add_argument("--reference-root", type=Path, help="Optional root containing reference outputs.")
     run_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
     run_parser.add_argument(
-        "--allow-stale-exe",
+        "--allow-unverified-build-provenance",
         action="store_true",
         help=(
-            "Allow the clean tracked default executable to run. "
-            "Use only for explicit legacy-binary probes; performance evidence should rebuild first."
+            "Explicitly run despite missing, mismatched, custom, or unreadable build provenance. "
+            "The override and rejection reason are recorded in env.txt and every summary row."
         ),
     )
     run_parser.add_argument(
@@ -3103,10 +5007,23 @@ def build_parser() -> argparse.ArgumentParser:
         default="stable-core",
         help="Central run-selection profile. Default: stable-core.",
     )
-    campaign_parser.add_argument("--exe", type=Path, default=DEFAULT_EXE, help=f"Executable path. Default: {DEFAULT_EXE}")
+    campaign_parser.add_argument(
+        "--exe", "--gpu-exe", dest="exe", type=Path, default=DEFAULT_GPU_EXE,
+        help=f"GPU executable path. Default: {DEFAULT_GPU_EXE}",
+    )
+    campaign_parser.add_argument(
+        "--cpu-exe", type=Path, default=DEFAULT_CPU_EXE,
+        help=f"CPU executable used only for cpu-gogny plans. Default: {DEFAULT_CPU_EXE}",
+    )
     campaign_parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT, help="Audit output directory.")
     campaign_parser.add_argument("--timeout-sec", type=int, help="Override per-case timeout.")
     campaign_parser.add_argument("--sample-interval", type=float, default=1.0, help="GPU sample interval in seconds.")
+    campaign_parser.add_argument(
+        "--gpu-lock-file",
+        type=Path,
+        default=DEFAULT_GPU_LOCK_PATH,
+        help=f"Cross-process GPU execution lock. Default: {DEFAULT_GPU_LOCK_PATH}",
+    )
     campaign_parser.add_argument(
         "--reference-catalog",
         type=Path,
@@ -3118,11 +5035,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     campaign_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
     campaign_parser.add_argument(
-        "--allow-stale-exe",
+        "--allow-unverified-build-provenance",
         action="store_true",
         help=(
-            "Allow the clean tracked default executable to run. "
-            "Use only for explicit legacy-binary probes; performance evidence should rebuild first."
+            "Explicitly run despite missing, mismatched, custom, or unreadable build provenance. "
+            "The override and rejection reason are recorded in env.txt and every summary row."
         ),
     )
     campaign_parser.add_argument(
@@ -3141,6 +5058,26 @@ def build_parser() -> argparse.ArgumentParser:
     compare_parser = sub.add_parser("compare", help="Compare candidate suite summary against a baseline summary.")
     compare_parser.add_argument("--baseline-summary", type=Path, required=True, help="Baseline suite_summary.tsv.")
     compare_parser.add_argument("--candidate-summary", type=Path, required=True, help="Candidate suite_summary.tsv.")
+    compare_parser.add_argument(
+        "--energy-tolerance",
+        type=float,
+        default=TERMINAL_ROW_ENERGY_TOL,
+        help="Maximum direct CPU/GPU final-energy difference. Default: 5e-6.",
+    )
+    compare_parser.add_argument(
+        "--observable-tolerance",
+        type=float,
+        default=TERMINAL_ROW_ENERGY_TOL,
+        help="Maximum direct CPU/GPU final-observable difference. Default: 5e-6.",
+    )
+    compare_parser.add_argument(
+        "--allow-near-threshold-tail-rows",
+        action="store_true",
+        help=(
+            "Allow the reviewed near-threshold convergence-tail row classification; "
+            "ordinary row mismatches remain fatal."
+        ),
+    )
     compare_parser.set_defaults(func=command_compare)
 
     promotion_parser = sub.add_parser(
@@ -3195,7 +5132,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Treat the baseline output as the authoritative reference artifact. "
-            "This keeps strict direct energy, row, final-observable, and component checks against the baseline."
+            "This keeps strict direct energy, row, final-observable, component, and semantic-build checks against the baseline. "
+            "Promotion rejects unattested shared raw-reference roots."
         ),
     )
     promotion_parser.add_argument(

@@ -72,13 +72,13 @@ Program hfbthoprog
 #if(USE_MPI>0)
   Use mpi
   Use HFBTHO_mpi_communication, Only : Create_MPI_Teams
-  Use HFBTHO, Only : ierr_mpi,COMM_world,COMM_team,HFB_cores,mpi_size,number_teams,team_color, &
+  Use HFBTHO, Only : ierr_mpi,COMM_world,COMM_team,HFB_cores,mpi_size,number_teams,team_color,task_error,ierror_flag, &
 #if(DRIP_LINES==1)
                      number_deformations, &
 #endif
                      mpi_taskid
 #else
-  Use HFBTHO, Only : COMM_world,COMM_team,HFB_cores,mpi_size, &
+  Use HFBTHO, Only : COMM_world,COMM_team,HFB_cores,mpi_size,task_error,ierror_flag, &
 #if(DRIP_LINES==1)
                      number_deformations, &
 #endif
@@ -188,5 +188,7 @@ Program hfbthoprog
   ! Close MPI environment
   Call mpi_finalize(ierr_mpi)
 #endif
+
+  If(task_error /= 0 .Or. ierror_flag /= 0) Error Stop 1
 
 End Program hfbthoprog

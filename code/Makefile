@@ -262,8 +262,16 @@ export HFBTHO_SOURCE
 export HFBTHO_OBJ
 export HFBTHO_DIR
 export DOC_DIR
+export USE_OPENMP
 export USE_MPI
 export READ_FUNCTIONAL
+export DO_PES
+export DO_MASSTABLE
+export DRIP_LINES
+export GOGNY_SYMMETRIES
+export GOGNY_HYPER
+export USE_QRPA
+export USE_ESSL
 
 # Export main compiler options
 export COMPILER
@@ -277,6 +285,7 @@ export VERBOSE
 export LINEAR_ALGEBRA
 
 # Options are: anl, $(HFBTHO_EXE), $(DOXYGEN)
+.PHONY: all $(HFBTHO_EXE) clean mrproper
 all: $(HFBTHO_EXE) $(DOXYGEN)
 
 # Doxygen documentation

@@ -4,20 +4,44 @@ Module HFBTHO_GPU
 
     Interface
         
-        Subroutine gpu_init(device_id) Bind(C, Name="gpu_init")
+        Integer(C_Int) Function gpu_init(device_id) Bind(C, Name="gpu_init")
             Use Iso_C_Binding
             Integer(C_Int), Value :: device_id
-        End Subroutine gpu_init
+        End Function gpu_init
         
         Subroutine gpu_finalize() Bind(C, Name="gpu_finalize")
             Use Iso_C_Binding
         End Subroutine gpu_finalize
+
+        Integer(C_Int) Function gpu_transaction_fault_should_fail(stage) &
+             Bind(C, Name="gpu_transaction_fault_should_fail")
+            Use Iso_C_Binding
+            Character(Kind=C_Char), Intent(In) :: stage(*)
+        End Function gpu_transaction_fault_should_fail
+
+        Integer(C_Int) Function gpu_transaction_fault_launch_async_if_requested(stage) &
+             Bind(C, Name="gpu_transaction_fault_launch_async_if_requested")
+            Use Iso_C_Binding
+            Character(Kind=C_Char), Intent(In) :: stage(*)
+        End Function gpu_transaction_fault_launch_async_if_requested
+
+        Subroutine gpu_invalidate_gogny_basis_metadata_caches() &
+             Bind(C, Name="gpu_invalidate_gogny_basis_metadata_caches")
+            Use Iso_C_Binding
+        End Subroutine gpu_invalidate_gogny_basis_metadata_caches
 
         Subroutine gpu_allocate_matrices(rows, cols, d_ptr) Bind(C, Name="gpu_allocate_matrices")
             Use Iso_C_Binding
             Integer(C_Int), Value :: rows, cols
             Type(C_Ptr), Intent(Out) :: d_ptr
         End Subroutine gpu_allocate_matrices
+
+        Integer(C_Int) Function gpu_allocate_matrices_checked(rows, cols, d_ptr) &
+             Bind(C, Name="gpu_allocate_matrices_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Type(C_Ptr), Intent(Out) :: d_ptr
+        End Function gpu_allocate_matrices_checked
 
         Subroutine gpu_allocate_pinned_double(size, h_ptr) Bind(C, Name="gpu_allocate_pinned_double")
             Use Iso_C_Binding
@@ -37,6 +61,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_data
         End Subroutine gpu_copy_matrix_h2d
 
+        Integer(C_Int) Function gpu_copy_matrix_h2d_checked(rows, cols, h_data, d_data) &
+             Bind(C, Name="gpu_copy_matrix_h2d_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Real(C_Double), Intent(In) :: h_data(*)
+            Type(C_Ptr), Value :: d_data
+        End Function gpu_copy_matrix_h2d_checked
+
         Subroutine gpu_copy_matrix_h2d_async(rows, cols, h_data, d_data) Bind(C, Name="gpu_copy_matrix_h2d_async")
             Use Iso_C_Binding
             Integer(C_Int), Value :: rows, cols
@@ -44,15 +76,40 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_data
         End Subroutine gpu_copy_matrix_h2d_async
 
+        Integer(C_Int) Function gpu_copy_matrix_h2d_async_checked(rows, cols, h_data, d_data) &
+             Bind(C, Name="gpu_copy_matrix_h2d_async_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Real(C_Double), Intent(In) :: h_data(*)
+            Type(C_Ptr), Value :: d_data
+        End Function gpu_copy_matrix_h2d_async_checked
+
         Subroutine gpu_default_stream_synchronize() Bind(C, Name="gpu_default_stream_synchronize")
             Use Iso_C_Binding
         End Subroutine gpu_default_stream_synchronize
+
+        Integer(C_Int) Function gpu_default_stream_synchronize_checked() &
+             Bind(C, Name="gpu_default_stream_synchronize_checked")
+            Use Iso_C_Binding
+        End Function gpu_default_stream_synchronize_checked
+
+        Integer(C_Int) Function gpu_device_synchronize_checked() &
+             Bind(C, Name="gpu_device_synchronize_checked")
+            Use Iso_C_Binding
+        End Function gpu_device_synchronize_checked
 
         Subroutine gpu_copy_matrix_d2d(rows, cols, d_src, d_dst) Bind(C, Name="gpu_copy_matrix_d2d")
             Use Iso_C_Binding
             Integer(C_Int), Value :: rows, cols
             Type(C_Ptr), Value :: d_src, d_dst
         End Subroutine gpu_copy_matrix_d2d
+
+        Integer(C_Int) Function gpu_copy_matrix_d2d_checked(rows, cols, d_src, d_dst) &
+             Bind(C, Name="gpu_copy_matrix_d2d_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Type(C_Ptr), Value :: d_src, d_dst
+        End Function gpu_copy_matrix_d2d_checked
 
         Subroutine gpu_copy_matrix_offset_d2d(count, d_src, src_offset, d_dst, dst_offset) &
              Bind(C, Name="gpu_copy_matrix_offset_d2d")
@@ -61,11 +118,25 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_src, d_dst
         End Subroutine gpu_copy_matrix_offset_d2d
 
+        Integer(C_Int) Function gpu_copy_matrix_offset_d2d_checked(count, d_src, src_offset, d_dst, dst_offset) &
+             Bind(C, Name="gpu_copy_matrix_offset_d2d_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: count, src_offset, dst_offset
+            Type(C_Ptr), Value :: d_src, d_dst
+        End Function gpu_copy_matrix_offset_d2d_checked
+
         Subroutine gpu_allocate_integers(size, d_ptr) Bind(C, Name="gpu_allocate_integers")
             Use Iso_C_Binding
             Integer(C_Int), Value :: size
             Type(C_Ptr), Intent(Out) :: d_ptr
         End Subroutine gpu_allocate_integers
+
+        Integer(C_Int) Function gpu_allocate_integers_checked(size, d_ptr) &
+             Bind(C, Name="gpu_allocate_integers_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Type(C_Ptr), Intent(Out) :: d_ptr
+        End Function gpu_allocate_integers_checked
 
         Subroutine gpu_copy_integers_h2d(size, h_data, d_data) Bind(C, Name="gpu_copy_integers_h2d")
             Use Iso_C_Binding
@@ -73,6 +144,14 @@ Module HFBTHO_GPU
             Integer(C_Int), Intent(In) :: h_data(*)
             Type(C_Ptr), Value :: d_data
         End Subroutine gpu_copy_integers_h2d
+
+        Integer(C_Int) Function gpu_copy_integers_h2d_checked(size, h_data, d_data) &
+             Bind(C, Name="gpu_copy_integers_h2d_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Integer(C_Int), Intent(In) :: h_data(*)
+            Type(C_Ptr), Value :: d_data
+        End Function gpu_copy_integers_h2d_checked
 
         Function gpu_copy_integers_d2d(size, d_src, d_dst) Result(status) Bind(C, Name="gpu_copy_integers_d2d")
             Use Iso_C_Binding
@@ -96,6 +175,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_data
             Integer(C_Int), Intent(Out) :: h_data(*)
         End Subroutine gpu_copy_integers_d2h
+
+        Integer(C_Int) Function gpu_copy_integers_d2h_checked(size, d_data, h_data) &
+             Bind(C, Name="gpu_copy_integers_d2h_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Type(C_Ptr), Value :: d_data
+            Integer(C_Int), Intent(Out) :: h_data(*)
+        End Function gpu_copy_integers_d2h_checked
         
         Subroutine gpu_get_matrix_d2h(rows, cols, d_data, h_data) Bind(C, Name="gpu_get_matrix_d2h")
             Use Iso_C_Binding
@@ -104,12 +191,27 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_matrix_d2h
 
+        Integer(C_Int) Function gpu_get_matrix_d2h_checked(rows, cols, d_data, h_data) &
+             Bind(C, Name="gpu_get_matrix_d2h_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Type(C_Ptr), Value :: d_data
+            Real(C_Double), Intent(Out) :: h_data(*)
+        End Function gpu_get_matrix_d2h_checked
+
         Subroutine gpu_pack_density_ro_dj_bulk(nghl, d_ro, d_dj, d_packet) &
              Bind(C, Name="gpu_pack_density_ro_dj_bulk")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nghl
             Type(C_Ptr), Value :: d_ro, d_dj, d_packet
         End Subroutine gpu_pack_density_ro_dj_bulk
+
+        Integer(C_Int) Function gpu_pack_density_ro_dj_bulk_checked(nghl, d_ro, d_dj, d_packet) &
+             Bind(C, Name="gpu_pack_density_ro_dj_bulk_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_ro, d_dj, d_packet
+        End Function gpu_pack_density_ro_dj_bulk_checked
 
         Subroutine gpu_seed_vhb_constants(nghl, hb0n, hb0p, d_vhbn, d_vhbp) &
              Bind(C, Name="gpu_seed_vhb_constants")
@@ -118,6 +220,14 @@ Module HFBTHO_GPU
             Real(C_Double), Value :: hb0n, hb0p
             Type(C_Ptr), Value :: d_vhbn, d_vhbp
         End Subroutine gpu_seed_vhb_constants
+
+        Integer(C_Int) Function gpu_seed_vhb_constants_checked(nghl, hb0n, hb0p, d_vhbn, d_vhbp) &
+             Bind(C, Name="gpu_seed_vhb_constants_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Real(C_Double), Value :: hb0n, hb0p
+            Type(C_Ptr), Value :: d_vhbn, d_vhbp
+        End Function gpu_seed_vhb_constants_checked
 
         Subroutine gpu_unpack_d1s_compact_fields(nghl, d_packet, d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp, &
              d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
@@ -131,6 +241,18 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_d1s_compact_fields
 
+        Integer(C_Int) Function gpu_unpack_d1s_compact_fields_checked(nghl, d_packet, d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp, &
+             d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_d1s_compact_fields_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_packet, d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp
+            Type(C_Ptr), Value :: d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_unpack_d1s_compact_fields_checked
+
         Subroutine gpu_unpack_d1s_no_pair_fields(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp, &
              d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
              d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
@@ -143,6 +265,18 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_d1s_no_pair_fields
 
+        Integer(C_Int) Function gpu_unpack_d1s_no_pair_fields_checked(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp, &
+             d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_d1s_no_pair_fields_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_packet, d_vn, d_vp, d_vsn, d_vsp
+            Type(C_Ptr), Value :: d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_unpack_d1s_no_pair_fields_checked
+
         Subroutine gpu_unpack_force_family_no_pair_fields(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
              d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
              d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
@@ -154,6 +288,18 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_force_family_no_pair_fields
+
+        Integer(C_Int) Function gpu_unpack_force_family_no_pair_fields_checked(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_force_family_no_pair_fields_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_packet, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp
+            Type(C_Ptr), Value :: d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_unpack_force_family_no_pair_fields_checked
 
         Subroutine gpu_unpack_d1s_no_pair_fields_device_spin(nghl, d_packet, d_ro, d_dj, add_central_spin, packet_is_iso, crdj0, crdj1, &
              d_vn, d_vp, d_vsn, d_vsp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
@@ -169,6 +315,20 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_d1s_no_pair_fields_device_spin
 
+        Integer(C_Int) Function gpu_unpack_d1s_no_pair_fields_device_spin_checked(nghl, d_packet, d_ro, d_dj, add_central_spin, packet_is_iso, crdj0, crdj1, &
+             d_vn, d_vp, d_vsn, d_vsp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_d1s_no_pair_fields_device_spin_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_packet, d_ro, d_dj, d_vn, d_vp, d_vsn, d_vsp
+            Integer(C_Int), Value :: add_central_spin, packet_is_iso
+            Real(C_Double), Value :: crdj0, crdj1
+            Type(C_Ptr), Value :: d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_unpack_d1s_no_pair_fields_device_spin_checked
+
         Subroutine gpu_unpack_d1s_no_pair_fields_rho_power_device_spin(nghl, d_rho0_sigma, d_scalars, d_ro, d_dj, &
              crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
              d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
@@ -181,6 +341,19 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_d1s_no_pair_fields_rho_power_device_spin
+
+        Integer(C_Int) Function gpu_unpack_d1s_no_pair_fields_rho_power_device_spin_checked(nghl, d_rho0_sigma, d_scalars, d_ro, d_dj, &
+             crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_d1s_no_pair_fields_rho_power_device_spin_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_rho0_sigma, d_scalars, d_ro, d_dj, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp
+            Real(C_Double), Value :: crdj0, crdj1
+            Type(C_Ptr), Value :: d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_unpack_d1s_no_pair_fields_rho_power_device_spin_checked
 
         Subroutine gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin(nghl, d_tur0, d_scalars, d_ro, d_dj, &
              crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
@@ -195,12 +368,32 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin
 
+        Integer(C_Int) Function gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin_checked(nghl, d_tur0, d_scalars, d_ro, d_dj, &
+             crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_tur0, d_scalars, d_ro, d_dj, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp
+            Real(C_Double), Value :: crdj0, crdj1
+            Type(C_Ptr), Value :: d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin_checked
+
         Subroutine gpu_build_d1s_no_pair_tur01_density_packet(nghl, d_scalars, d_ro, d_packet) &
              Bind(C, Name="gpu_build_d1s_no_pair_tur01_density_packet")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nghl
             Type(C_Ptr), Value :: d_scalars, d_ro, d_packet
         End Subroutine gpu_build_d1s_no_pair_tur01_density_packet
+
+        Integer(C_Int) Function gpu_build_d1s_no_pair_tur01_density_packet_checked(nghl, d_scalars, d_ro, d_packet) &
+             Bind(C, Name="gpu_build_d1s_no_pair_tur01_density_packet_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_scalars, d_ro, d_packet
+        End Function gpu_build_d1s_no_pair_tur01_density_packet_checked
 
         Subroutine gpu_d1s_tur0_relation_stats_d2h(nghl, d_packet, d_ro, d_dj, &
              d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
@@ -220,6 +413,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_data
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_vector_segment_d2h
+
+        Integer(C_Int) Function gpu_get_vector_segment_d2h_checked(offset, nvals, d_data, h_data) &
+             Bind(C, Name="gpu_get_vector_segment_d2h_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: offset, nvals
+            Type(C_Ptr), Value :: d_data
+            Real(C_Double), Intent(Out) :: h_data(*)
+        End Function gpu_get_vector_segment_d2h_checked
 
 	        Subroutine gpu_constrained_lagrange_correlation_one(nd, kd, h_field, h_eval, h_kpwi, &
 	             d_Vqp, d_Uqp, result, status) Bind(C, Name="gpu_constrained_lagrange_correlation_one")
@@ -329,18 +530,18 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_brin, d_hfbcan, d_ekdk
         End Subroutine gpu_project_canonical_ekdk_from_brin_c
 
+        Integer(C_Int) Function gpu_project_canonical_ekdk_from_brin_checked_c(nd, ibro_start, nhhph, nhhpp, &
+             d_brin, d_hfbcan, d_ekdk) Bind(C, Name="gpu_project_canonical_ekdk_from_brin_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp
+            Type(C_Ptr), Value :: d_brin, d_hfbcan, d_ekdk
+        End Function gpu_project_canonical_ekdk_from_brin_checked_c
+
         Subroutine gpu_debug_last_error(clear_error, ierr) Bind(C, Name="gpu_debug_last_error")
             Use Iso_C_Binding
             Integer(C_Int), Value :: clear_error
             Integer(C_Int), Intent(Out) :: ierr
         End Subroutine gpu_debug_last_error
-
-        Subroutine gpu_launch_potential_kernel(d_ro, d_U, dim) Bind(C, Name="gpu_launch_potential_kernel")
-          Use Iso_C_Binding
-          Type(C_Ptr), Value :: d_ro
-          Type(C_Ptr), Value :: d_U
-          Integer(C_Int), Value :: dim
-        End Subroutine gpu_launch_potential_kernel
 
         Subroutine gpu_free(d_ptr) Bind(C, Name="gpu_free")
             Use Iso_C_Binding
@@ -352,6 +553,13 @@ Module HFBTHO_GPU
             Integer(C_Int), Value :: rows, cols
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_matrix
+
+        Integer(C_Int) Function gpu_zero_matrix_checked(rows, cols, d_ptr) &
+             Bind(C, Name="gpu_zero_matrix_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Type(C_Ptr), Value :: d_ptr
+        End Function gpu_zero_matrix_checked
 
         Subroutine gpu_apply_constrained_central_field_correction(nghl, d_correction, d_vn, d_vp) &
              Bind(C, Name="gpu_apply_constrained_central_field_correction")
@@ -377,6 +585,16 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1
         End Subroutine gpu_seed_mesh_arrays_from_gauss
 
+        Integer(C_Int) Function gpu_seed_mesh_arrays_from_gauss_checked(ngh, ngl, bz, bp, &
+             h_xh, h_wh, h_xl, h_wl, d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1) &
+             Bind(C, Name="gpu_seed_mesh_arrays_from_gauss_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl
+            Real(C_Double), Value :: bz, bp
+            Real(C_Double), Intent(In) :: h_xh(*), h_wh(*), h_xl(*), h_wl(*)
+            Type(C_Ptr), Value :: d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1
+        End Function gpu_seed_mesh_arrays_from_gauss_checked
+
         Subroutine gpu_seed_wdcori_from_gauss(ngh, ngl, bz, bp, h_wh, h_wl, d_wdcori) &
              Bind(C, Name="gpu_seed_wdcori_from_gauss")
             Use Iso_C_Binding
@@ -385,6 +603,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(In) :: h_wh(*), h_wl(*)
             Type(C_Ptr), Value :: d_wdcori
         End Subroutine gpu_seed_wdcori_from_gauss
+
+        Integer(C_Int) Function gpu_seed_wdcori_from_gauss_checked(ngh, ngl, bz, bp, h_wh, h_wl, d_wdcori) &
+             Bind(C, Name="gpu_seed_wdcori_from_gauss_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl
+            Real(C_Double), Value :: bz, bp
+            Real(C_Double), Intent(In) :: h_wh(*), h_wl(*)
+            Type(C_Ptr), Value :: d_wdcori
+        End Function gpu_seed_wdcori_from_gauss_checked
 
         Function gpu_seed_geometry_cache_last_copy_bytes() &
              Bind(C, Name="gpu_seed_geometry_cache_last_copy_bytes") Result(copy_bytes)
@@ -410,6 +637,24 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_seed_ws_fields_from_gauss
 
+        Integer(C_Int) Function gpu_seed_ws_fields_from_gauss_checked(ngh, ngl, bz, bp, h_xh, h_xl, &
+             amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
+             npr_n, npr_p, h_r0v, h_av, h_vso, h_rso, h_aso, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_seed_ws_fields_from_gauss_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl, npr_n, npr_p
+            Real(C_Double), Value :: bz, bp, amas, hqc, amu, v0ws, akv, r0
+            Real(C_Double), Value :: b2_0, b3_0, b4_0, hb0n, hb0p
+            Real(C_Double), Intent(In) :: h_xh(*), h_xl(*), h_r0v(*), h_av(*), h_vso(*), h_rso(*), h_aso(*)
+            Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+            Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_seed_ws_fields_from_gauss_checked
+
         Subroutine gpu_seed_pack_geometry_ho_from_basis(ngh, ngl, ntx, qh_n, ql_n, ql_l, bz, bp, &
              h_xh, h_xl, h_qh, h_qh1, h_ql, h_ql1, h_nz, h_nr, h_nl, &
              d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y) Bind(C, Name="gpu_seed_pack_geometry_ho_from_basis")
@@ -432,6 +677,17 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y
         End Subroutine gpu_seed_pack_geometry_ho_from_nodes
 
+        Integer(C_Int) Function gpu_seed_pack_geometry_ho_from_nodes_checked(ngh, ngl, ntx, bz, bp, &
+             h_xh, h_wh, h_xl, h_wl, h_nz, h_nr, h_nl, &
+             d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y) Bind(C, Name="gpu_seed_pack_geometry_ho_from_nodes_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl, ntx
+            Real(C_Double), Value :: bz, bp
+            Real(C_Double), Intent(In) :: h_xh(*), h_wh(*), h_xl(*), h_wl(*)
+            Integer(C_Int), Intent(In) :: h_nz(*), h_nr(*), h_nl(*)
+            Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y
+        End Function gpu_seed_pack_geometry_ho_from_nodes_checked
+
         Subroutine gpu_seed_pack_geometry_ho_from_nodes_device_basis(ngh, ngl, ntx, bz, bp, &
              h_xh, h_wh, h_xl, h_wl, d_nz, d_nr, d_nl, &
              d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y) Bind(C, Name="gpu_seed_pack_geometry_ho_from_nodes_device_basis")
@@ -443,6 +699,18 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y
         End Subroutine gpu_seed_pack_geometry_ho_from_nodes_device_basis
 
+        Integer(C_Int) Function gpu_seed_pack_geometry_ho_from_nodes_device_basis_checked(ngh, ngl, ntx, bz, bp, &
+             h_xh, h_wh, h_xl, h_wl, d_nz, d_nr, d_nl, &
+             d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y) &
+             Bind(C, Name="gpu_seed_pack_geometry_ho_from_nodes_device_basis_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl, ntx
+            Real(C_Double), Value :: bz, bp
+            Real(C_Double), Intent(In) :: h_xh(*), h_wh(*), h_xl(*), h_wl(*)
+            Type(C_Ptr), Value :: d_nz, d_nr, d_nl
+            Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y
+        End Function gpu_seed_pack_geometry_ho_from_nodes_device_basis_checked
+
         Subroutine gpu_zero_densities(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir) Bind(C, Name="gpu_zero_densities")
             Use Iso_C_Binding
@@ -450,6 +718,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
         End Subroutine gpu_zero_densities
+
+        Integer(C_Int) Function gpu_zero_densities_checked(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir) Bind(C, Name="gpu_zero_densities_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+            Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+        End Function gpu_zero_densities_checked
 
         Subroutine gpu_zero_gogny_fields(n_fields, n_zrho, d_work_zrho, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir) Bind(C, Name="gpu_zero_gogny_fields")
@@ -459,6 +735,16 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
             Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
         End Subroutine gpu_zero_gogny_fields
+
+        Integer(C_Int) Function gpu_zero_gogny_fields_checked(n_fields, n_zrho, d_work_zrho, &
+             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, &
+             d_coulf_d_dir) Bind(C, Name="gpu_zero_gogny_fields_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: n_fields, n_zrho
+            Type(C_Ptr), Value :: d_work_zrho
+            Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
+            Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
+        End Function gpu_zero_gogny_fields_checked
 
         Subroutine gpu_zero_integers(size, d_ptr) Bind(C, Name="gpu_zero_integers")
             Use Iso_C_Binding
@@ -481,9 +767,11 @@ Module HFBTHO_GPU
              d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
              d_ib_zrls, d_i_zrls, d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo, &
              d_nz, d_nr, d_nl, d_ns, d_allibro, max_vr_idx, icou, e2charg, h_V_g_coul, Wg, Bg, Hg, Mg, &
-             deterministic_override) Bind(C, Name="gpu_launch_gogny_kernel")
+             hfb1033_owner_active, deterministic_override, hfb1023_owner_status, hfb1024_owner_status, launch_status) &
+             Bind(C, Name="gpu_launch_gogny_kernel")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, map_zmax, map_rmax, map_lmax, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, iteration, icou, deterministic_override
+             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, map_zmax, map_rmax, map_lmax, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, iteration, icou
+             Integer(C_Int), Value :: hfb1033_owner_active, deterministic_override
              Type(C_Ptr), Value :: d_rk, d_ak
              Real(C_Double), Value :: e2charg
              Real(C_Double), Intent(In) :: h_V_g_coul(*)
@@ -497,6 +785,8 @@ Module HFBTHO_GPU
              ! d_exc_count/debug removed
              Integer(C_Long_Long), Value :: max_vr_idx
              Real(C_Double), Intent(In) :: Wg(*), Bg(*), Hg(*), Mg(*)
+             Integer(C_Int), Intent(Out) :: hfb1023_owner_status, hfb1024_owner_status
+             Integer(C_Int), Intent(Out) :: launch_status
         End Subroutine gpu_launch_gogny_kernel
 
 
@@ -514,6 +804,29 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_brout
              Type(C_Ptr), Value :: d_nz, d_nr, d_nl, d_ns, d_ib_zrls, d_id, d_ia, d_allibro
         End Subroutine gpu_pack_brout
+
+        Integer(C_Int) Function gpu_pack_brout_checked(ntx, nbx, ndx, nhhdim, &
+             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+             d_brout, brout_size, d_nz, d_nr, d_nl, d_ns, &
+             d_ib_zrls, d_id, d_ia, d_allibro, &
+             map_zmax, map_rmax, map_lmax, gamma_stride, icou, &
+             hfb1033_owner_active, hfb1033_owner_iteration) &
+             Bind(C, Name="gpu_pack_brout_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ntx, nbx, ndx, nhhdim, brout_size
+            Integer(C_Int), Value :: map_zmax, map_rmax, map_lmax, gamma_stride, icou
+            Integer(C_Int), Value :: hfb1033_owner_active, hfb1033_owner_iteration
+            Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
+            Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
+            Type(C_Ptr), Value :: d_brout
+            Type(C_Ptr), Value :: d_nz, d_nr, d_nl, d_ns, d_ib_zrls, d_id, d_ia, d_allibro
+        End Function gpu_pack_brout_checked
+
+        Integer(C_Int) Function gpu_hfb1033_exact_field_transaction_reset_checked() &
+             Bind(C, Name="gpu_hfb1033_exact_field_transaction_reset_checked")
+            Use Iso_C_Binding
+        End Function gpu_hfb1033_exact_field_transaction_reset_checked
 
         Subroutine gpu_launch_field_skyrme(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
@@ -617,6 +930,113 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_launch_field_skyrme_with_device_coulomb_zero_hartree
 
+        Integer(C_Int) Function gpu_launch_field_skyrme_checked(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_launch_field_skyrme_checked
+
+        Integer(C_Int) Function gpu_launch_field_skyrme_d1s_no_pair_compact_checked(nghl, d_scalars, &
+             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_d1s_no_pair_compact_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_launch_field_skyrme_d1s_no_pair_compact_checked
+
+        Integer(C_Int) Function gpu_launch_field_skyrme_with_coulomb_checked(nghl, d_scalars, &
+             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             h_cou, h_vdhartree, coex, icou, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_coulomb_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Intent(In) :: h_cou(*), h_vdhartree(*)
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_launch_field_skyrme_with_coulomb_checked
+
+        Integer(C_Int) Function gpu_launch_field_skyrme_with_coulomb_cached_checked(nghl, d_scalars, &
+             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             h_cou, h_vdhartree, coex, icou, epoch, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_coulomb_cached_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Intent(In) :: h_cou(*), h_vdhartree(*)
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_launch_field_skyrme_with_coulomb_cached_checked
+
+        Integer(C_Int) Function gpu_field_skyrme_with_coulomb_cached_zero_hartree_checked(nghl, &
+             d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             h_cou, coex, icou, epoch, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Intent(In) :: h_cou(*)
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_field_skyrme_with_coulomb_cached_zero_hartree_checked
+
+        Integer(C_Int) Function gpu_field_skyrme_with_device_coulomb_zero_hartree_checked(nghl, &
+             d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             coex, icou, epoch, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_device_coulomb_zero_hartree_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Function gpu_field_skyrme_with_device_coulomb_zero_hartree_checked
+
         Subroutine gpu_launch_pack_skyrme(nghl, nbx, nhhdim, brout_size, qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, &
              parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
              d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
@@ -634,6 +1054,24 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
              Type(C_Ptr), Value :: d_rk, d_brout
         End Subroutine gpu_launch_pack_skyrme
+
+        Integer(C_Int) Function gpu_launch_pack_skyrme_checked(nghl, nbx, nhhdim, brout_size, qhla_stride, &
+             d_id, d_ia, d_ns, d_allibro, d_y, parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
+             d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, &
+             d_rk, d_brout) Bind(C, Name="gpu_launch_pack_skyrme_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size, qhla_stride, parity_flag, kindhfb, rk_stride
+             Real(C_Double), Value :: ala2n, ala2p
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
+             Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+             Type(C_Ptr), Value :: d_rk, d_brout
+        End Function gpu_launch_pack_skyrme_checked
 
         Subroutine gpu_launch_pack_skyrme_compensated(nghl, nbx, nhhdim, brout_size, qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, &
              parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
@@ -653,6 +1091,24 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_rk, d_brout
         End Subroutine gpu_launch_pack_skyrme_compensated
 
+        Integer(C_Int) Function gpu_launch_pack_skyrme_compensated_checked(nghl, nbx, nhhdim, brout_size, &
+             qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
+             d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, &
+             d_rk, d_brout) Bind(C, Name="gpu_launch_pack_skyrme_compensated_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size, qhla_stride, parity_flag, kindhfb, rk_stride
+             Real(C_Double), Value :: ala2n, ala2p
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
+             Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+             Type(C_Ptr), Value :: d_rk, d_brout
+        End Function gpu_launch_pack_skyrme_compensated_checked
+
         Subroutine gpu_launch_pack_skyrme_cpu_order(nghl, nbx, nhhdim, brout_size, qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, &
              parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
              d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
@@ -670,6 +1126,24 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
              Type(C_Ptr), Value :: d_rk, d_brout
         End Subroutine gpu_launch_pack_skyrme_cpu_order
+
+        Integer(C_Int) Function gpu_launch_pack_skyrme_cpu_order_checked(nghl, nbx, nhhdim, brout_size, &
+             qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
+             d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, &
+             d_rk, d_brout) Bind(C, Name="gpu_launch_pack_skyrme_cpu_order_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size, qhla_stride, parity_flag, kindhfb, rk_stride
+             Real(C_Double), Value :: ala2n, ala2p
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
+             Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+             Type(C_Ptr), Value :: d_rk, d_brout
+        End Function gpu_launch_pack_skyrme_cpu_order_checked
 
         Subroutine gpu_trace_pack_skyrme_input(nghl, nbx, nhhdim, qhla_stride, target_idx, d_id, d_ia, d_ns, d_allibro, d_y, &
              parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
@@ -705,18 +1179,19 @@ Module HFBTHO_GPU
         End Subroutine gpu_launch_trace_product_2
 
         Subroutine gpu_launch_gogny_finite_range_traces(nb, nbx, ndx, d_id, d_gamma_dir, d_gamma_exc, &
-             d_delta_dir, d_rk, d_ak, out_vals) Bind(C, Name="gpu_launch_gogny_finite_range_traces")
+             d_delta_dir, d_rk, d_ak, out_vals, status) Bind(C, Name="gpu_launch_gogny_finite_range_traces")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nb, nbx, ndx
              Type(C_Ptr), Value :: d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_rk, d_ak
              Real(C_Double), Intent(Out) :: out_vals(*)
+             Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_launch_gogny_finite_range_traces
 
-        Subroutine gpu_launch_gogny_finite_range_jx_traces(nb, nbx, ndx, nt, ld_rk, nnz, d_id, &
+        Subroutine gpu_launch_gogny_finite_range_jx_traces(nb, nbx, ndx, nt, ld_rk, nnz, request_csr, d_id, &
              d_gamma_dir, d_gamma_exc, d_delta_dir, d_rk, d_ak, h_jx_row0, h_jx_col0, h_jx_val, &
              h_id, h_ia, out_vals, info) Bind(C, Name="gpu_launch_gogny_finite_range_jx_traces")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: nb, nbx, ndx, nt, ld_rk, nnz
+             Integer(C_Int), Value :: nb, nbx, ndx, nt, ld_rk, nnz, request_csr
              Type(C_Ptr), Value :: d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_rk, d_ak
              Integer(C_Int), Intent(In) :: h_jx_row0(*), h_jx_col0(*), h_id(*), h_ia(*)
              Real(C_Double), Intent(In) :: h_jx_val(*)
@@ -772,6 +1247,14 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: sums_out(*)
         End Subroutine gpu_sum_density_columns
 
+        Integer(C_Int) Function gpu_sum_density_columns_checked(nghl, d_ro, d_dro, sums_out) &
+             Bind(C, Name="gpu_sum_density_columns_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_dro
+             Real(C_Double), Intent(Out) :: sums_out(*)
+        End Function gpu_sum_density_columns_checked
+
         Subroutine gpu_sum_and_normalize_density_pair(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, sums_out) &
              Bind(C, Name="gpu_sum_and_normalize_density_pair")
@@ -783,26 +1266,45 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: sums_out(*)
         End Subroutine gpu_sum_and_normalize_density_pair
 
+        Integer(C_Int) Function gpu_sum_and_normalize_density_pair_checked(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, sums_out) &
+             Bind(C, Name="gpu_sum_and_normalize_density_pair_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
+             Real(C_Double), Value :: tz_n, tz_p
+             Real(C_Double), Intent(Out) :: sums_out(*)
+        End Function gpu_sum_and_normalize_density_pair_checked
+
         Subroutine gpu_sum_and_normalize_density_pair_deferred(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
-             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, status) &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, generation, status) &
              Bind(C, Name="gpu_sum_and_normalize_density_pair_deferred")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl
              Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
              Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
              Real(C_Double), Value :: tz_n, tz_p
+             Integer(C_Long_Long), Value :: generation
              Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_sum_and_normalize_density_pair_deferred
 
-        Subroutine gpu_density_normalization_sums_deferred_d2h(sums_out, status) &
+        Subroutine gpu_density_normalization_sums_deferred_d2h(expected_generation, sums_out, status) &
              Bind(C, Name="gpu_density_normalization_sums_deferred_d2h")
              Use Iso_C_Binding
+             Integer(C_Long_Long), Value :: expected_generation
              Real(C_Double), Intent(Out) :: sums_out(*)
              Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_density_normalization_sums_deferred_d2h
 
+        Subroutine gpu_discard_density_normalization_sums_deferred(expected_generation) &
+             Bind(C, Name="gpu_discard_density_normalization_sums_deferred")
+             Use Iso_C_Binding
+             Integer(C_Long_Long), Value :: expected_generation
+        End Subroutine gpu_discard_density_normalization_sums_deferred
+
         Subroutine gpu_sum_normalize_pack_density_mirror(nghl, mirror_cols, d_ro, d_tau, d_dro, d_dj, d_aka, &
-             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, mirror_out) &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, tz_n, tz_p, mirror_out, status) &
              Bind(C, Name="gpu_sum_normalize_pack_density_mirror")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl, mirror_cols
@@ -810,11 +1312,12 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
              Real(C_Double), Value :: tz_n, tz_p
              Real(C_Double), Intent(Out) :: mirror_out(*)
+             Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_sum_normalize_pack_density_mirror
 
         Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic(nghl, mirror_cols, d_ro, d_tau, d_dro, &
              d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, d_wdcor, &
-             tz_n, tz_p, hb0n, hb0p, facECM, mirror_out) &
+             tz_n, tz_p, hb0n, hb0p, facECM, mirror_out, status) &
              Bind(C, Name="gpu_sum_normalize_pack_density_mirror_with_kinetic")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl, mirror_cols
@@ -822,6 +1325,7 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, d_wdcor
              Real(C_Double), Value :: tz_n, tz_p, hb0n, hb0p, facECM
              Real(C_Double), Intent(Out) :: mirror_out(*)
+             Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_sum_normalize_pack_density_mirror_with_kinetic
 
         Subroutine gpu_max_abs_matrix(n, d_values, max_abs_out) Bind(C, Name="gpu_max_abs_matrix")
@@ -830,6 +1334,14 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_values
              Real(C_Double), Intent(Out) :: max_abs_out
         End Subroutine gpu_max_abs_matrix
+
+        Integer(C_Int) Function gpu_max_abs_matrix_checked(n, d_values, max_abs_out) &
+             Bind(C, Name="gpu_max_abs_matrix_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: n
+             Type(C_Ptr), Value :: d_values
+             Real(C_Double), Intent(Out) :: max_abs_out
+        End Function gpu_max_abs_matrix_checked
 
         Subroutine gpu_expect_basic_reductions(nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM, out_vals) Bind(C, Name="gpu_expect_basic_reductions")
              Use Iso_C_Binding
@@ -840,11 +1352,13 @@ Module HFBTHO_GPU
         End Subroutine gpu_expect_basic_reductions
 
         Subroutine gpu_expect_basic_reductions_with_deferred_norm(nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, &
-             hb0n, hb0p, facECM, out_vals, status) Bind(C, Name="gpu_expect_basic_reductions_with_deferred_norm")
+             hb0n, hb0p, facECM, expected_generation, out_vals, status) &
+             Bind(C, Name="gpu_expect_basic_reductions_with_deferred_norm")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl
              Type(C_Ptr), Value :: d_ro, d_tau, d_wdcor, d_fh, d_fl
              Real(C_Double), Value :: hb0n, hb0p, facECM
+             Integer(C_Long_Long), Value :: expected_generation
              Real(C_Double), Intent(Out) :: out_vals(*)
              Integer(C_Int), Intent(Out) :: status
         End Subroutine gpu_expect_basic_reductions_with_deferred_norm
@@ -884,7 +1398,7 @@ Module HFBTHO_GPU
              d_wdcor, d_fh, d_fl, d_ext0, d_ext1, hb0n, hb0p, facECM, h_local_scalars, &
              cdrho0, cdrho1, sigma, h_q_units, trace_tail_mode, nb, nbx, ndx, &
              do_coul_dir, do_coul_exc, d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_coul_g_dir, &
-             d_coul_g_exc, d_coul_d_dir, d_rk, d_ak, out_vals, status) &
+             d_coul_g_exc, d_coul_d_dir, d_rk, d_ak, expected_generation, out_vals, status) &
              Bind(C, Name="gpu_expect_fused_nocoul_reductions_with_deferred_norm")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl, lambda_max, parity, trace_tail_mode
@@ -894,6 +1408,7 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_id, d_gamma_dir, d_gamma_exc, d_delta_dir, d_coul_g_dir, d_coul_g_exc
              Type(C_Ptr), Value :: d_coul_d_dir, d_rk, d_ak
              Real(C_Double), Value :: hb0n, hb0p, facECM, cdrho0, cdrho1, sigma
+             Integer(C_Long_Long), Value :: expected_generation
              Real(C_Double), Intent(In) :: h_local_scalars(*), h_q_units(*)
              Real(C_Double), Intent(Out) :: out_vals(*)
              Integer(C_Int), Intent(Out) :: status
@@ -984,6 +1499,20 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_fh, d_fl, d_wdcor, d_ro
         End Subroutine gpu_coulomb_cache_compute_cou_from_gpu_vc
 
+        Integer(C_Int) Function gpu_hfb1029_icou2_coulomb_checked(nghl, nleg, parity_flag, source_mode, &
+             chargee2, h_xleg, h_wleg, h_fh, h_fl, h_wdcor, d_ro, &
+             density_generation, density_lineage, h_cou, cache_rebuilt) Result(status) &
+             Bind(C, Name="gpu_hfb1029_icou2_coulomb_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nleg, parity_flag, source_mode
+             Real(C_Double), Value :: chargee2
+             Real(C_Double), Intent(In) :: h_xleg(*), h_wleg(*), h_fh(*), h_fl(*), h_wdcor(*)
+             Type(C_Ptr), Value :: d_ro
+             Integer(C_Long_Long), Value :: density_generation, density_lineage
+             Real(C_Double), Intent(Out) :: h_cou(*)
+             Integer(C_Int), Intent(Out) :: cache_rebuilt
+        End Function gpu_hfb1029_icou2_coulomb_checked
+
         Subroutine gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(nghl, d_ro, d_wdcor, cex, cexpar, &
              icou, epoch, out_vals) Bind(C, Name="gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree")
              Use Iso_C_Binding
@@ -1008,6 +1537,14 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: offset, n_constraints
              Type(C_Ptr), Value :: h_constraints
         End Subroutine gpu_append_constraints_to_brout
+
+        Integer(C_Int) Function gpu_append_constraints_to_brout_checked(d_brout, brout_capacity, &
+             offset, n_constraints, h_constraints) Bind(C, Name="gpu_append_constraints_to_brout_checked")
+             Use Iso_C_Binding
+             Type(C_Ptr), Value :: d_brout
+             Integer(C_Int), Value :: brout_capacity, offset, n_constraints
+             Type(C_Ptr), Value :: h_constraints
+        End Function gpu_append_constraints_to_brout_checked
 
         Subroutine gpu_hfbdiag_eigensolver(nb, d_id, d_allibro, h_id, nhhph, nhhpp, al, d_brin, d_eigenvectors, d_eigenvalues, h_info) Bind(C, Name="gpu_hfbdiag_eigensolver")
              Use Iso_C_Binding
@@ -1084,6 +1621,13 @@ Module HFBTHO_GPU
 	            Type(C_Ptr), Value :: d_dst
 	        End Subroutine gpu_copy_final_canonical_packet_cached_to_device
 
+	        Integer(C_Int) Function gpu_copy_final_canonical_packet_cached_to_device_checked(packet_size, d_dst, dst_offset) &
+	             Bind(C, Name="gpu_copy_final_canonical_packet_cached_to_device_checked")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: packet_size, dst_offset
+	            Type(C_Ptr), Value :: d_dst
+	        End Function gpu_copy_final_canonical_packet_cached_to_device_checked
+
         Subroutine gpu_compute_pn_from_block(nd, d_eigenvectors, d_pn) Bind(C, Name="gpu_compute_pn_from_block")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nd
@@ -1102,6 +1646,13 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_pn, d_eval, d_pair
         End Subroutine gpu_pack_small_final_metadata_pair
 
+        Integer(C_Int) Function gpu_pack_small_final_metadata_pair_checked(count, d_pn, d_eval, d_pair) &
+             Bind(C, Name="gpu_pack_small_final_metadata_pair_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: count
+            Type(C_Ptr), Value :: d_pn, d_eval, d_pair
+        End Function gpu_pack_small_final_metadata_pair_checked
+
         Subroutine gpu_compute_thermal_ft_from_metadata(kl, al_ref, al_curr, temper, d_pn_all, d_qp_eval_all, d_fT) &
              Bind(C, Name="gpu_compute_thermal_ft_from_metadata")
             Use Iso_C_Binding
@@ -1109,6 +1660,14 @@ Module HFBTHO_GPU
             Real(C_Double), Value :: al_ref, al_curr, temper
             Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all, d_fT
         End Subroutine gpu_compute_thermal_ft_from_metadata
+
+        Integer(C_Int) Function gpu_compute_thermal_ft_from_metadata_checked(kl, al_ref, al_curr, temper, &
+             d_pn_all, d_qp_eval_all, d_fT) Bind(C, Name="gpu_compute_thermal_ft_from_metadata_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl
+            Real(C_Double), Value :: al_ref, al_curr, temper
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all, d_fT
+        End Function gpu_compute_thermal_ft_from_metadata_checked
 
         Subroutine gpu_store_qp_block_metadata(nd, qp_offset, d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all) Bind(C, Name="gpu_store_qp_block_metadata")
             Use Iso_C_Binding
@@ -1307,6 +1866,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_val
         End Subroutine gpu_qp_last_bound_zero_temp
 
+        Integer(C_Int) Function gpu_qp_last_bound_zero_temp_checked(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_val) &
+             Bind(C, Name="gpu_qp_last_bound_zero_temp_checked")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl, nth
+            Real(C_Double), Value :: al_ref
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_val
+        End Function gpu_qp_last_bound_zero_temp_checked
+
         Subroutine gpu_qp_last_bound_zero_temp_pair(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_vals) &
             Bind(C, Name="gpu_qp_last_bound_zero_temp_pair")
             Use Iso_C_Binding
@@ -1329,6 +1897,16 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: si
              Character(Kind=C_Char), Intent(Out) :: bbroyden
         End Subroutine gpu_broyden_update
+
+        Integer(C_Int) Function gpu_broyden_update_checked(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) &
+             Bind(C, Name="gpu_broyden_update_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: n, m, iter
+             Real(C_Double), Value :: alpha
+             Type(C_Ptr), Value :: d_vout, d_vin
+             Real(C_Double), Intent(Out) :: si
+             Character(Kind=C_Char), Intent(Out) :: bbroyden
+        End Function gpu_broyden_update_checked
 
         Subroutine gpu_broyden_device_gamma_context(active) Bind(C, Name="gpu_broyden_device_gamma_context")
              Use Iso_C_Binding
@@ -1386,6 +1964,16 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: nghl
         End Subroutine gpu_normalize_density_pair
 
+        Integer(C_Int) Function gpu_normalize_density_pair_checked(d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, piu_n, piu_p, nghl) &
+             Bind(C, Name="gpu_normalize_density_pair_checked")
+             Use Iso_C_Binding
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
+             Real(C_Double), Value :: piu_n, piu_p
+             Integer(C_Int), Value :: nghl
+        End Function gpu_normalize_density_pair_checked
+
         Subroutine gpu_launch_densit(nghl, nb, n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
@@ -1405,6 +1993,27 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_id, d_ia, d_ns
              Integer(C_Int), Value :: rv_max, offset, qhla_stride, local_ro_dj_only
         End Subroutine gpu_launch_densit
+
+        Integer(C_Int) Function gpu_launch_densit_checked(nghl, nb, n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
+             d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T, &
+             switch_temp, d_y_opt, it, is_proton, parity, &
+             d_id, d_ia, d_ns, rv_max, offset, qhla_stride, local_ro_dj_only) &
+             Bind(C, Name="gpu_launch_densit_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nb, n_states
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp
+             Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R
+             Type(C_Ptr), Value :: d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T
+             Integer(C_Int), Value :: switch_temp
+             Type(C_Ptr), Value :: d_y_opt
+             Integer(C_Int), Value :: it, is_proton, parity
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns
+             Integer(C_Int), Value :: rv_max, offset, qhla_stride, local_ro_dj_only
+        End Function gpu_launch_densit_checked
 
         Subroutine gpu_launch_densit_pair(nghl, nb, n_states_n, n_states_p, &
              d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
@@ -1426,12 +2035,39 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only
         End Subroutine gpu_launch_densit_pair
 
+        Integer(C_Int) Function gpu_launch_densit_pair_checked(nghl, nb, n_states_n, n_states_p, &
+             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
+             d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T, &
+             switch_temp, d_y_opt, parity, d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only) &
+             Bind(C, Name="gpu_launch_densit_pair_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nb, n_states_n, n_states_p
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p
+             Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R
+             Type(C_Ptr), Value :: d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T
+             Integer(C_Int), Value :: switch_temp
+             Type(C_Ptr), Value :: d_y_opt
+             Integer(C_Int), Value :: parity
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns
+             Integer(C_Int), Value :: rv_max_n, rv_max_p, qhla_stride, local_ro_dj_only
+        End Function gpu_launch_densit_pair_checked
+
         Subroutine gpu_scatter_thermal_qp_stage(nuv, nqp, d_stage, d_RVqp, d_RUqp, d_fT) &
              Bind(C, Name="gpu_scatter_thermal_qp_stage")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nuv, nqp
              Type(C_Ptr), Value :: d_stage, d_RVqp, d_RUqp, d_fT
         End Subroutine gpu_scatter_thermal_qp_stage
+
+        Integer(C_Int) Function gpu_scatter_thermal_qp_stage_checked(nuv, nqp, d_stage, d_RVqp, d_RUqp, d_fT) &
+             Bind(C, Name="gpu_scatter_thermal_qp_stage_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nuv, nqp
+             Type(C_Ptr), Value :: d_stage, d_RVqp, d_RUqp, d_fT
+        End Function gpu_scatter_thermal_qp_stage_checked
 
         Subroutine gpu_build_rkak_block(nd, k1, k2, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
              Bind(C, Name="gpu_build_rkak_block")
@@ -1440,12 +2076,28 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block
         End Subroutine gpu_build_rkak_block
 
+        Integer(C_Int) Function gpu_build_rkak_block_checked(nd, k1, k2, blocked_k, switch_temp, &
+             d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
+             Bind(C, Name="gpu_build_rkak_block_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block
+        End Function gpu_build_rkak_block_checked
+
         Subroutine gpu_build_rkak_block_cpu_arith(nd, k1, k2, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
              Bind(C, Name="gpu_build_rkak_block_cpu_arith")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp
              Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block
         End Subroutine gpu_build_rkak_block_cpu_arith
+
+        Integer(C_Int) Function gpu_build_rkak_block_cpu_arith_checked(nd, k1, k2, blocked_k, switch_temp, &
+             d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
+             Bind(C, Name="gpu_build_rkak_block_cpu_arith_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block
+        End Function gpu_build_rkak_block_cpu_arith_checked
 
         Subroutine gpu_build_rkak_into_full(nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full) &
              Bind(C, Name="gpu_build_rkak_into_full")
@@ -1454,12 +2106,28 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
         End Subroutine gpu_build_rkak_into_full
 
+        Integer(C_Int) Function gpu_build_rkak_into_full_checked(nd, k1, k2, blocked_k, switch_temp, &
+             ld_rk, column_offset, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full) &
+             Bind(C, Name="gpu_build_rkak_into_full_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+        End Function gpu_build_rkak_into_full_checked
+
         Subroutine gpu_build_rkak_into_full_cpu_arith(nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full) &
              Bind(C, Name="gpu_build_rkak_into_full_cpu_arith")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset
              Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
         End Subroutine gpu_build_rkak_into_full_cpu_arith
+
+        Integer(C_Int) Function gpu_build_rkak_into_full_cpu_arith_checked(nd, k1, k2, blocked_k, switch_temp, &
+             ld_rk, column_offset, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full) &
+             Bind(C, Name="gpu_build_rkak_into_full_cpu_arith_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+        End Function gpu_build_rkak_into_full_cpu_arith_checked
 
         Subroutine gpu_trace_rkak_contrib(nd, k1, k2, blocked_k, switch_temp, cpu_arith, n1, n2, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_trace) &
              Bind(C, Name="gpu_trace_rkak_contrib")
@@ -1513,6 +2181,11 @@ Module HFBTHO_GPU
              Integer(C_Int), Intent(Out) :: h_info(*)
         End Subroutine gpu_diagonalize_brin_blocks_device_metadata_cached_c
 
+        Integer(C_Int) Function gpu_hfbdiag_qp_complete_checked() &
+             Bind(C, Name="gpu_hfbdiag_qp_complete_checked")
+             Use Iso_C_Binding
+        End Function gpu_hfbdiag_qp_complete_checked
+
     End Interface
 
 Contains
@@ -1553,23 +2226,67 @@ Contains
       End If
     End Subroutine gpu_bridge_get_pinned_double_cache
 
-    Subroutine gpu_canonical_project_ekdk_from_brin(nd, ibro_start, nhhph, nhhpp, d_brin, h_hfbcan, ld_hfbcan, h_ek, h_dk)
+    Subroutine gpu_canonical_project_ekdk_from_brin(nd, ibro_start, nhhph, nhhpp, d_brin, h_hfbcan, &
+         ld_hfbcan, h_ek, h_dk, success)
       Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
       Implicit None
       Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp, ld_hfbcan
       Type(C_Ptr), Intent(In) :: d_brin
       Real(8), Intent(In) :: h_hfbcan(ld_hfbcan, *)
       Real(8), Intent(Out) :: h_ek(nd), h_dk(nd)
+      Logical, Intent(Out), Optional :: success
 
       Type(C_Ptr), Save :: d_hfbcan = C_NULL_PTR, d_ekdk = C_NULL_PTR
       Integer, Save :: hfbcan_capacity = 0, ekdk_capacity = 0
       Real(C_Double), Allocatable, Save :: h_hfbcan_flat(:), h_ekdk(:)
-      Integer :: audit_t0, i, k, hfbcan_size, ekdk_size
+      Integer :: audit_t0, i, k, hfbcan_size, ekdk_size, host_alloc_status
+      Integer(C_Int) :: transaction_status
+      Integer(i8) :: c_int_max, nd_i8, hfbcan_size_i8, ekdk_size_i8
+      Integer(i8) :: packed_max_i8, h_max_i8, d_max_i8
 
-      If(nd <= 0) Return
+      h_ek = 0.0_8
+      h_dk = 0.0_8
+      If(Present(success)) success = .False.
 
-      hfbcan_size = nd*nd
-      ekdk_size = 2*nd
+      If(nd <= 0 .Or. ibro_start < 0 .Or. nhhph < 0 .Or. nhhpp < 0 .Or. &
+           ld_hfbcan < nd .Or. .Not. C_Associated(d_brin)) Return
+
+      c_int_max = Int(Huge(0_C_Int), i8)
+      nd_i8 = Int(nd, i8)
+      If(nd_i8 > c_int_max) Return
+      If(nd_i8 > c_int_max / nd_i8) Return
+
+      hfbcan_size_i8 = nd_i8 * nd_i8
+      ekdk_size_i8 = 2_i8 * nd_i8
+      packed_max_i8 = ((nd_i8 - 1_i8) * nd_i8) / 2_i8 + nd_i8 - 1_i8
+      h_max_i8 = Int(nhhph, i8) + Int(ibro_start, i8) + packed_max_i8
+      d_max_i8 = Int(nhhpp, i8) + Int(ibro_start, i8) + packed_max_i8
+      If(ekdk_size_i8 > c_int_max .Or. h_max_i8 > c_int_max .Or. d_max_i8 > c_int_max) Return
+
+      hfbcan_size = Int(hfbcan_size_i8)
+      ekdk_size = Int(ekdk_size_i8)
+
+      If(Allocated(h_hfbcan_flat)) Then
+         If(Size(h_hfbcan_flat) < hfbcan_size) Deallocate(h_hfbcan_flat)
+      End If
+      If(.Not. Allocated(h_hfbcan_flat)) Then
+         Allocate(h_hfbcan_flat(hfbcan_size), Stat=host_alloc_status)
+         If(host_alloc_status /= 0) Return
+      End If
+      If(Allocated(h_ekdk)) Then
+         If(Size(h_ekdk) < ekdk_size) Deallocate(h_ekdk)
+      End If
+      If(.Not. Allocated(h_ekdk)) Then
+         Allocate(h_ekdk(ekdk_size), Stat=host_alloc_status)
+         If(host_alloc_status /= 0) Return
+      End If
+      h_ekdk(1:ekdk_size) = 0.0_C_Double
+
+      Do k=1,nd
+         Do i=1,nd
+            h_hfbcan_flat(i + (k-1)*nd) = h_hfbcan(i,k)
+         End Do
+      End Do
 
       If(C_Associated(d_hfbcan) .And. hfbcan_capacity < hfbcan_size) Then
          Call gpu_free(d_hfbcan)
@@ -1577,7 +2294,13 @@ Contains
          hfbcan_capacity = 0
       End If
       If(.Not. C_Associated(d_hfbcan)) Then
-         Call gpu_allocate_matrices(Int(hfbcan_size, C_Int), 1_C_Int, d_hfbcan)
+         If(gpu_transaction_fault_should_fail(C_CHAR_'canonical.allocation'//C_NULL_CHAR) /= 0_C_Int) Return
+         transaction_status = gpu_allocate_matrices_checked(Int(hfbcan_size, C_Int), 1_C_Int, d_hfbcan)
+         If(transaction_status /= 1_C_Int .Or. .Not. C_Associated(d_hfbcan)) Then
+            d_hfbcan = C_NULL_PTR
+            hfbcan_capacity = 0
+            Return
+         End If
          hfbcan_capacity = hfbcan_size
       End If
       If(C_Associated(d_ekdk) .And. ekdk_capacity < ekdk_size) Then
@@ -1586,36 +2309,42 @@ Contains
          ekdk_capacity = 0
       End If
       If(.Not. C_Associated(d_ekdk)) Then
-         Call gpu_allocate_matrices(Int(ekdk_size, C_Int), 1_C_Int, d_ekdk)
+         If(gpu_transaction_fault_should_fail(C_CHAR_'canonical.allocation'//C_NULL_CHAR) /= 0_C_Int) Return
+         transaction_status = gpu_allocate_matrices_checked(Int(ekdk_size, C_Int), 1_C_Int, d_ekdk)
+         If(transaction_status /= 1_C_Int .Or. .Not. C_Associated(d_ekdk)) Then
+            d_ekdk = C_NULL_PTR
+            ekdk_capacity = 0
+            Return
+         End If
          ekdk_capacity = ekdk_size
       End If
 
-      If(Allocated(h_hfbcan_flat)) Then
-         If(Size(h_hfbcan_flat) < hfbcan_size) Deallocate(h_hfbcan_flat)
-      End If
-      If(.Not. Allocated(h_hfbcan_flat)) Allocate(h_hfbcan_flat(hfbcan_size))
-      If(Allocated(h_ekdk)) Then
-         If(Size(h_ekdk) < ekdk_size) Deallocate(h_ekdk)
-      End If
-      If(.Not. Allocated(h_ekdk)) Allocate(h_ekdk(ekdk_size))
-
-      Do k=1,nd
-         Do i=1,nd
-            h_hfbcan_flat(i + (k-1)*nd) = h_hfbcan(i,k)
-         End Do
-      End Do
-
+      If(gpu_transaction_fault_should_fail(C_CHAR_'canonical.h2d'//C_NULL_CHAR) /= 0_C_Int) Return
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_copy_matrix_h2d(Int(hfbcan_size, C_Int), 1_C_Int, h_hfbcan_flat, d_hfbcan)
+      transaction_status = gpu_copy_matrix_h2d_checked(Int(hfbcan_size, C_Int), 1_C_Int, &
+           h_hfbcan_flat, d_hfbcan)
+      If(transaction_status /= 1_C_Int) Return
       Call gpu_transfer_audit_end('canonical.hfbcan_projection', 'H2D', Int(hfbcan_size, i8) * 8_i8, audit_t0)
-      Call gpu_project_canonical_ekdk_from_brin_c(Int(nd, C_Int), Int(ibro_start, C_Int), &
-           Int(nhhph, C_Int), Int(nhhpp, C_Int), d_brin, d_hfbcan, d_ekdk)
+
+      ! canonical.launch is consumed exactly once by the checked CUDA endpoint.
+      transaction_status = gpu_project_canonical_ekdk_from_brin_checked_c(Int(nd, C_Int), &
+           Int(ibro_start, C_Int), Int(nhhph, C_Int), Int(nhhpp, C_Int), &
+           d_brin, d_hfbcan, d_ekdk)
+      If(transaction_status /= 1_C_Int) Return
+
+      If(gpu_transaction_fault_should_fail(C_CHAR_'canonical.d2h'//C_NULL_CHAR) /= 0_C_Int) Return
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_matrix_d2h(Int(ekdk_size, C_Int), 1_C_Int, d_ekdk, h_ekdk)
+      transaction_status = gpu_get_matrix_d2h_checked(Int(ekdk_size, C_Int), 1_C_Int, d_ekdk, h_ekdk)
+      If(transaction_status /= 1_C_Int) Return
       Call gpu_transfer_audit_end('canonical.ekdk_projection', 'D2H', Int(ekdk_size, i8) * 8_i8, audit_t0)
+
+      If(gpu_transaction_fault_should_fail(C_CHAR_'canonical.async'//C_NULL_CHAR) /= 0_C_Int) Return
+      transaction_status = gpu_default_stream_synchronize_checked()
+      If(transaction_status /= 1_C_Int) Return
 
       h_ek(1:nd) = h_ekdk(1:nd)
       h_dk(1:nd) = h_ekdk(nd+1:2*nd)
+      If(Present(success)) success = .True.
     End Subroutine gpu_canonical_project_ekdk_from_brin
 
     ! ------------------------------------------------------------------
@@ -1807,6 +2536,7 @@ Contains
 
       Type(C_Ptr) :: d_Vqp_arg, d_Uqp_arg
       Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset, c_vu_eval_offset
+      Integer(C_Int) :: c_copy_status
       Integer :: vu_eval_size
 
       c_nd = Int(nd, C_Int)
@@ -1830,7 +2560,12 @@ Contains
       If(info /= 0) Return
 
       vu_eval_size = 2*nd*nd + nd
-      Call gpu_copy_final_canonical_packet_cached_to_device(Int(vu_eval_size, C_Int), d_vu_eval_all, c_vu_eval_offset)
+      c_copy_status = gpu_copy_final_canonical_packet_cached_to_device_checked( &
+           Int(vu_eval_size, C_Int), d_vu_eval_all, c_vu_eval_offset)
+      If(c_copy_status == 0_C_Int) Then
+         info = -1
+         Return
+      End If
     End Subroutine gpu_diagonalize_brin_block_qp_columns_to_device
 
     ! ------------------------------------------------------------------
@@ -2149,6 +2884,7 @@ Contains
 	      Type(C_Ptr) :: d_Vqp_arg, d_Uqp_arg, d_pn_all_arg, d_qp_eval_all_arg
 	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_packet_offset, c_info
 	      Integer(C_Int) :: c_uv_offset, c_qp_offset
+	      Integer(C_Int) :: c_copy_status
 	      Real(C_Double) :: c_thermal_temperature
 	      Integer :: rho_prefix_size, matrix_size, kappa_size, packet_size
 
@@ -2212,7 +2948,12 @@ Contains
 	         packet_size = matrix_size + 4*nd
 	      End If
 
-	      Call gpu_copy_final_canonical_packet_cached_to_device(Int(packet_size, C_Int), d_packet_all, c_packet_offset)
+	      c_copy_status = gpu_copy_final_canonical_packet_cached_to_device_checked( &
+	           Int(packet_size, C_Int), d_packet_all, c_packet_offset)
+	      If(c_copy_status == 0_C_Int) Then
+	         info = -1
+	         Return
+	      End If
 	    End Subroutine gpu_diagonalize_brin_block_final_canonical_packet_to_device
 
 	    ! ------------------------------------------------------------------
@@ -2334,38 +3075,57 @@ Contains
     ! High-Level Bridge: Pull back one selected positive-energy qp column
     ! plus its scalar metadata from persistent device buffers.
     ! ------------------------------------------------------------------
-    Subroutine gpu_qp_selected_column_shadow(nd, k, uv_offset, qp_offset, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, h_v_col, h_u_col, h_pn, h_qp_eval)
+    Subroutine gpu_qp_selected_column_shadow(nd, k, uv_offset, qp_offset, d_Vqp, d_Uqp, &
+         d_pn_all, d_qp_eval_all, h_v_col, h_u_col, h_pn, h_qp_eval, success)
       Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
       Implicit None
       Integer, Intent(In) :: nd, k, uv_offset, qp_offset
       Type(C_Ptr), Intent(In) :: d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all
       Real(8), Intent(Out) :: h_v_col(nd), h_u_col(nd), h_pn, h_qp_eval
+      Logical, Intent(Out), Optional :: success
 
-      Integer(C_Int) :: c_nd, c_uv_col_offset, c_qp_col_offset
+      Integer(C_Int) :: c_nd, c_uv_col_offset, c_qp_col_offset, copy_status
       Integer :: audit_t0
       Real(C_Double) :: h_scalar(1)
+      Real(8) :: h_pn_pending, h_qp_eval_pending
+
+      h_v_col = 0.0_8
+      h_u_col = 0.0_8
+      h_pn = 0.0_8
+      h_qp_eval = 0.0_8
+      h_pn_pending = 0.0_8
+      h_qp_eval_pending = 0.0_8
+      If(Present(success)) success = .False.
+      If(nd <= 0 .Or. k <= 0 .Or. uv_offset < 0 .Or. qp_offset < 0) Return
 
       c_nd = Int(nd, C_Int)
       c_uv_col_offset = Int(uv_offset + (k - 1) * nd, C_Int)
       c_qp_col_offset = Int(qp_offset + k - 1, C_Int)
 
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_vector_segment_d2h(c_uv_col_offset, c_nd, d_Vqp, h_v_col)
+      copy_status = gpu_get_vector_segment_d2h_checked(c_uv_col_offset, c_nd, d_Vqp, h_v_col)
+      If(copy_status /= 1_C_Int) Return
       Call gpu_transfer_audit_end('hfbdiag.qp_selected.Vqp', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
 
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_vector_segment_d2h(c_uv_col_offset, c_nd, d_Uqp, h_u_col)
+      copy_status = gpu_get_vector_segment_d2h_checked(c_uv_col_offset, c_nd, d_Uqp, h_u_col)
+      If(copy_status /= 1_C_Int) Return
       Call gpu_transfer_audit_end('hfbdiag.qp_selected.Uqp', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
 
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_vector_segment_d2h(c_qp_col_offset, 1_C_Int, d_pn_all, h_scalar)
+      copy_status = gpu_get_vector_segment_d2h_checked(c_qp_col_offset, 1_C_Int, d_pn_all, h_scalar)
+      If(copy_status /= 1_C_Int) Return
       Call gpu_transfer_audit_end('hfbdiag.qp_selected.pn', 'D2H', 8_i8, audit_t0)
-      h_pn = h_scalar(1)
+      h_pn_pending = h_scalar(1)
 
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_vector_segment_d2h(c_qp_col_offset, 1_C_Int, d_qp_eval_all, h_scalar)
+      copy_status = gpu_get_vector_segment_d2h_checked(c_qp_col_offset, 1_C_Int, d_qp_eval_all, h_scalar)
+      If(copy_status /= 1_C_Int) Return
       Call gpu_transfer_audit_end('hfbdiag.qp_selected.eval', 'D2H', 8_i8, audit_t0)
-      h_qp_eval = h_scalar(1)
+      h_qp_eval_pending = h_scalar(1)
+      h_pn = h_pn_pending
+      h_qp_eval = h_qp_eval_pending
+      If(Present(success)) success = .True.
     End Subroutine gpu_qp_selected_column_shadow
 
     ! ------------------------------------------------------------------
@@ -2775,6 +3535,26 @@ Contains
       If (Present(copy_bytes)) copy_bytes = gpu_qp_last_bound_zero_temp_last_copy_bytes()
     End Subroutine gpu_qp_last_bound_zero_temp_metadata
 
+    Subroutine gpu_qp_last_bound_zero_temp_metadata_checked(kl, al_ref, nth, d_pn_all, d_qp_eval_all, &
+         last_bound, success, copy_bytes)
+      Implicit None
+      Integer, Intent(In) :: kl, nth
+      Real(8), Intent(In) :: al_ref
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: last_bound
+      Logical, Intent(Out) :: success
+      Integer(C_Long_Long), Intent(Out), Optional :: copy_bytes
+      Real(C_Double) :: out_val
+      Integer(C_Int) :: status_c
+
+      out_val = 0.0_C_Double
+      status_c = gpu_qp_last_bound_zero_temp_checked(Int(kl, C_Int), Real(al_ref, C_Double), &
+           Int(nth, C_Int), d_pn_all, d_qp_eval_all, out_val)
+      success = (status_c /= 0_C_Int)
+      last_bound = Real(out_val, Kind=8)
+      If (Present(copy_bytes)) copy_bytes = gpu_qp_last_bound_zero_temp_last_copy_bytes()
+    End Subroutine gpu_qp_last_bound_zero_temp_metadata_checked
+
     Subroutine gpu_qp_last_bound_zero_temp_pair_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, &
          last_bound, next_bound, copy_bytes)
       Implicit None
@@ -2796,115 +3576,273 @@ Contains
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block-local rk/ak shadow from device qp data
     ! ------------------------------------------------------------------
-    Subroutine gpu_build_rkak_shadow(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, h_rk_block, h_ak_block)
-      Use HFBTHO_utilities, Only : pr
+    Subroutine gpu_build_rkak_shadow(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, &
+         d_Kpwi, d_Kqp, d_fT, h_rk_block, h_ak_block, success)
+      Use HFBTHO_utilities, Only : pr, i8
       Implicit None
 
       Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp
       Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
       Real(pr), Intent(Out) :: h_rk_block(:), h_ak_block(:)
+      Logical, Intent(Out), Optional :: success
 
       Type(C_Ptr) :: d_rk_block, d_ak_block
-      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch
+      Real(C_Double), Allocatable :: rk_stage(:), ak_stage(:)
+      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, transaction_status
+      Integer :: host_alloc_status
+      Integer(i8) :: c_int_max, nd_i8, k1_i8, k2_i8, block_elems_i8
+      Logical :: transaction_ok
 
       h_rk_block = 0.0_pr
       h_ak_block = 0.0_pr
-      If (nd <= 0 .Or. kdib <= 0) Return
+      If(Present(success)) success = .False.
+      d_rk_block = C_NULL_PTR
+      d_ak_block = C_NULL_PTR
+      transaction_ok = .False.
+
+      If(nd <= 0 .Or. kaib < 0 .Or. kdib <= 0 .Or. blocked_k < 0 .Or. &
+           (switch_temp /= 0 .And. switch_temp /= 1)) Return
+      If(.Not. C_Associated(d_RVqp) .Or. .Not. C_Associated(d_RUqp) .Or. &
+           .Not. C_Associated(d_Kpwi)) Return
+      If(switch_temp /= 0 .And. &
+           (.Not. C_Associated(d_Kqp) .Or. .Not. C_Associated(d_fT))) Return
+
+      c_int_max = Int(Huge(0_C_Int), i8)
+      nd_i8 = Int(nd, i8)
+      k1_i8 = Int(kaib, i8) + 1_i8
+      k2_i8 = Int(kaib, i8) + Int(kdib, i8)
+      If(nd_i8 > c_int_max / nd_i8) Return
+      block_elems_i8 = nd_i8 * nd_i8
+      If(block_elems_i8 > c_int_max .Or. k1_i8 > c_int_max .Or. k2_i8 >= c_int_max) Return
+      If(blocked_k > 0) Then
+         If(Int(blocked_k, i8) < k1_i8 .Or. Int(blocked_k, i8) > k2_i8) Return
+      End If
+      If(Int(Size(h_rk_block), i8) < block_elems_i8 .Or. &
+           Int(Size(h_ak_block), i8) < block_elems_i8) Return
+
+      Allocate(rk_stage(Int(block_elems_i8)), ak_stage(Int(block_elems_i8)), Stat=host_alloc_status)
+      If(host_alloc_status /= 0) Return
+      rk_stage = 0.0_C_Double
+      ak_stage = 0.0_C_Double
 
       c_nd = Int(nd, C_Int)
-      c_k1 = Int(kaib + 1, C_Int)
-      c_k2 = Int(kaib + kdib, C_Int)
+      c_k1 = Int(k1_i8, C_Int)
+      c_k2 = Int(k2_i8, C_Int)
       c_blocked = Int(blocked_k, C_Int)
       c_switch = Int(switch_temp, C_Int)
 
-      Call gpu_allocate_matrices(c_nd, c_nd, d_rk_block)
-      Call gpu_allocate_matrices(c_nd, c_nd, d_ak_block)
+      transaction_status = gpu_allocate_matrices_checked(c_nd, c_nd, d_rk_block)
+      If(transaction_status /= 1_C_Int .Or. .Not. C_Associated(d_rk_block)) Go To 900
+      transaction_status = gpu_allocate_matrices_checked(c_nd, c_nd, d_ak_block)
+      If(transaction_status /= 1_C_Int .Or. .Not. C_Associated(d_ak_block)) Go To 900
 
-      Call gpu_build_rkak_block(c_nd, c_k1, c_k2, c_blocked, c_switch, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block)
-      Call gpu_get_matrix_d2h(c_nd, c_nd, d_rk_block, h_rk_block)
-      Call gpu_get_matrix_d2h(c_nd, c_nd, d_ak_block, h_ak_block)
+      transaction_status = gpu_build_rkak_block_checked(c_nd, c_k1, c_k2, c_blocked, c_switch, &
+           d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block)
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_status = gpu_get_matrix_d2h_checked(c_nd, c_nd, d_rk_block, rk_stage)
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_status = gpu_get_matrix_d2h_checked(c_nd, c_nd, d_ak_block, ak_stage)
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_status = gpu_default_stream_synchronize_checked()
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_ok = .True.
 
-      Call gpu_free(d_rk_block)
-      Call gpu_free(d_ak_block)
+900   Continue
+      If(C_Associated(d_rk_block)) Call gpu_free(d_rk_block)
+      If(C_Associated(d_ak_block)) Call gpu_free(d_ak_block)
+      If(transaction_ok) Then
+         h_rk_block(1:Int(block_elems_i8)) = Real(rk_stage, pr)
+         h_ak_block(1:Int(block_elems_i8)) = Real(ak_stage, pr)
+         If(Present(success)) success = .True.
+      End If
+      Deallocate(rk_stage, ak_stage)
     End Subroutine gpu_build_rkak_shadow
 
-    Subroutine gpu_build_rkak_shadow_cpu_arith(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, h_rk_block, h_ak_block)
-      Use HFBTHO_utilities, Only : pr
+    Subroutine gpu_build_rkak_shadow_cpu_arith(nd, kaib, kdib, blocked_k, switch_temp, &
+         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, h_rk_block, h_ak_block, success)
+      Use HFBTHO_utilities, Only : pr, i8
       Implicit None
 
       Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp
       Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
       Real(pr), Intent(Out) :: h_rk_block(:), h_ak_block(:)
+      Logical, Intent(Out), Optional :: success
 
       Type(C_Ptr) :: d_rk_block, d_ak_block
-      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch
+      Real(C_Double), Allocatable :: rk_stage(:), ak_stage(:)
+      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, transaction_status
+      Integer :: host_alloc_status
+      Integer(i8) :: c_int_max, nd_i8, k1_i8, k2_i8, block_elems_i8
+      Logical :: transaction_ok
 
       h_rk_block = 0.0_pr
       h_ak_block = 0.0_pr
-      If (nd <= 0 .Or. kdib <= 0) Return
+      If(Present(success)) success = .False.
+      d_rk_block = C_NULL_PTR
+      d_ak_block = C_NULL_PTR
+      transaction_ok = .False.
+
+      If(nd <= 0 .Or. kaib < 0 .Or. kdib <= 0 .Or. blocked_k < 0 .Or. &
+           (switch_temp /= 0 .And. switch_temp /= 1)) Return
+      If(.Not. C_Associated(d_RVqp) .Or. .Not. C_Associated(d_RUqp) .Or. &
+           .Not. C_Associated(d_Kpwi)) Return
+      If(switch_temp /= 0 .And. &
+           (.Not. C_Associated(d_Kqp) .Or. .Not. C_Associated(d_fT))) Return
+
+      c_int_max = Int(Huge(0_C_Int), i8)
+      nd_i8 = Int(nd, i8)
+      k1_i8 = Int(kaib, i8) + 1_i8
+      k2_i8 = Int(kaib, i8) + Int(kdib, i8)
+      If(nd_i8 > c_int_max / nd_i8) Return
+      block_elems_i8 = nd_i8 * nd_i8
+      If(block_elems_i8 > c_int_max .Or. k1_i8 > c_int_max .Or. k2_i8 >= c_int_max) Return
+      If(blocked_k > 0) Then
+         If(Int(blocked_k, i8) < k1_i8 .Or. Int(blocked_k, i8) > k2_i8) Return
+      End If
+      If(Int(Size(h_rk_block), i8) < block_elems_i8 .Or. &
+           Int(Size(h_ak_block), i8) < block_elems_i8) Return
+
+      Allocate(rk_stage(Int(block_elems_i8)), ak_stage(Int(block_elems_i8)), Stat=host_alloc_status)
+      If(host_alloc_status /= 0) Return
+      rk_stage = 0.0_C_Double
+      ak_stage = 0.0_C_Double
 
       c_nd = Int(nd, C_Int)
-      c_k1 = Int(kaib + 1, C_Int)
-      c_k2 = Int(kaib + kdib, C_Int)
+      c_k1 = Int(k1_i8, C_Int)
+      c_k2 = Int(k2_i8, C_Int)
       c_blocked = Int(blocked_k, C_Int)
       c_switch = Int(switch_temp, C_Int)
 
-      Call gpu_allocate_matrices(c_nd, c_nd, d_rk_block)
-      Call gpu_allocate_matrices(c_nd, c_nd, d_ak_block)
+      transaction_status = gpu_allocate_matrices_checked(c_nd, c_nd, d_rk_block)
+      If(transaction_status /= 1_C_Int .Or. .Not. C_Associated(d_rk_block)) Go To 900
+      transaction_status = gpu_allocate_matrices_checked(c_nd, c_nd, d_ak_block)
+      If(transaction_status /= 1_C_Int .Or. .Not. C_Associated(d_ak_block)) Go To 900
 
-      Call gpu_build_rkak_block_cpu_arith(c_nd, c_k1, c_k2, c_blocked, c_switch, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block)
-      Call gpu_get_matrix_d2h(c_nd, c_nd, d_rk_block, h_rk_block)
-      Call gpu_get_matrix_d2h(c_nd, c_nd, d_ak_block, h_ak_block)
+      transaction_status = gpu_build_rkak_block_cpu_arith_checked(c_nd, c_k1, c_k2, &
+           c_blocked, c_switch, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block)
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_status = gpu_get_matrix_d2h_checked(c_nd, c_nd, d_rk_block, rk_stage)
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_status = gpu_get_matrix_d2h_checked(c_nd, c_nd, d_ak_block, ak_stage)
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_status = gpu_default_stream_synchronize_checked()
+      If(transaction_status /= 1_C_Int) Go To 900
+      transaction_ok = .True.
 
-      Call gpu_free(d_rk_block)
-      Call gpu_free(d_ak_block)
+900   Continue
+      If(C_Associated(d_rk_block)) Call gpu_free(d_rk_block)
+      If(C_Associated(d_ak_block)) Call gpu_free(d_ak_block)
+      If(transaction_ok) Then
+         h_rk_block(1:Int(block_elems_i8)) = Real(rk_stage, pr)
+         h_ak_block(1:Int(block_elems_i8)) = Real(ak_stage, pr)
+         If(Present(success)) success = .True.
+      End If
+      Deallocate(rk_stage, ak_stage)
     End Subroutine gpu_build_rkak_shadow_cpu_arith
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block directly into the global device rk/ak columns
     ! ------------------------------------------------------------------
-    Subroutine gpu_build_rkak_device_column(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full, ld_rk, column_index)
+    Subroutine gpu_build_rkak_device_column(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, &
+         d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full, ld_rk, column_index, success)
+      Use HFBTHO_utilities, Only : i8
       Implicit None
 
       Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp, ld_rk, column_index
       Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+      Logical, Intent(Out), Optional :: success
 
       Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset
+      Integer(C_Int) :: transaction_status
+      Integer(i8) :: c_int_max, nd_i8, nd_square_i8, k1_i8, k2_i8, column_offset_i8
 
-      If (nd <= 0) Return
+      If(Present(success)) success = .False.
+      If(nd <= 0 .Or. kaib < 0 .Or. kdib < 0 .Or. blocked_k < 0 .Or. &
+           ld_rk <= 0 .Or. column_index < 1 .Or. &
+           (switch_temp /= 0 .And. switch_temp /= 1)) Return
+      If(.Not. C_Associated(d_RVqp) .Or. .Not. C_Associated(d_RUqp) .Or. &
+           .Not. C_Associated(d_Kpwi) .Or. .Not. C_Associated(d_rk_full) .Or. &
+           .Not. C_Associated(d_ak_full)) Return
+      If(switch_temp /= 0 .And. &
+           (.Not. C_Associated(d_Kqp) .Or. .Not. C_Associated(d_fT))) Return
+
+      c_int_max = Int(Huge(0_C_Int), i8)
+      nd_i8 = Int(nd, i8)
+      If(nd_i8 > c_int_max / nd_i8) Return
+      nd_square_i8 = nd_i8 * nd_i8
+      k1_i8 = Int(kaib, i8) + 1_i8
+      k2_i8 = Int(kaib, i8) + Int(kdib, i8)
+      column_offset_i8 = (Int(column_index, i8) - 1_i8) * Int(ld_rk, i8)
+      If(nd_square_i8 > c_int_max .Or. Int(ld_rk, i8) < nd_square_i8 .Or. &
+           k1_i8 > c_int_max .Or. k2_i8 >= c_int_max .Or. &
+           column_offset_i8 > c_int_max - (nd_square_i8 - 1_i8)) Return
+      If(blocked_k > 0) Then
+         If(kdib == 0 .Or. Int(blocked_k, i8) < k1_i8 .Or. Int(blocked_k, i8) > k2_i8) Return
+      End If
 
       c_nd = Int(nd, C_Int)
-      c_k1 = Int(kaib + 1, C_Int)
-      c_k2 = Int(kaib + kdib, C_Int)
+      c_k1 = Int(k1_i8, C_Int)
+      c_k2 = Int(k2_i8, C_Int)
       c_blocked = Int(blocked_k, C_Int)
       c_switch = Int(switch_temp, C_Int)
       c_ld_rk = Int(ld_rk, C_Int)
-      c_column_offset = Int((column_index - 1) * ld_rk, C_Int)
+      c_column_offset = Int(column_offset_i8, C_Int)
 
-      Call gpu_build_rkak_into_full(c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset, &
+      transaction_status = gpu_build_rkak_into_full_checked(c_nd, c_k1, c_k2, c_blocked, &
+           c_switch, c_ld_rk, c_column_offset, &
            d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full)
+      If(Present(success)) success = transaction_status == 1_C_Int
     End Subroutine gpu_build_rkak_device_column
 
-    Subroutine gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full, ld_rk, column_index)
+    Subroutine gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, blocked_k, switch_temp, &
+         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full, ld_rk, column_index, success)
+      Use HFBTHO_utilities, Only : i8
       Implicit None
 
       Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp, ld_rk, column_index
       Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+      Logical, Intent(Out), Optional :: success
 
       Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset
+      Integer(C_Int) :: transaction_status
+      Integer(i8) :: c_int_max, nd_i8, nd_square_i8, k1_i8, k2_i8, column_offset_i8
 
-      If (nd <= 0) Return
+      If(Present(success)) success = .False.
+      If(nd <= 0 .Or. kaib < 0 .Or. kdib < 0 .Or. blocked_k < 0 .Or. &
+           ld_rk <= 0 .Or. column_index < 1 .Or. &
+           (switch_temp /= 0 .And. switch_temp /= 1)) Return
+      If(.Not. C_Associated(d_RVqp) .Or. .Not. C_Associated(d_RUqp) .Or. &
+           .Not. C_Associated(d_Kpwi) .Or. .Not. C_Associated(d_rk_full) .Or. &
+           .Not. C_Associated(d_ak_full)) Return
+      If(switch_temp /= 0 .And. &
+           (.Not. C_Associated(d_Kqp) .Or. .Not. C_Associated(d_fT))) Return
+
+      c_int_max = Int(Huge(0_C_Int), i8)
+      nd_i8 = Int(nd, i8)
+      If(nd_i8 > c_int_max / nd_i8) Return
+      nd_square_i8 = nd_i8 * nd_i8
+      k1_i8 = Int(kaib, i8) + 1_i8
+      k2_i8 = Int(kaib, i8) + Int(kdib, i8)
+      column_offset_i8 = (Int(column_index, i8) - 1_i8) * Int(ld_rk, i8)
+      If(nd_square_i8 > c_int_max .Or. Int(ld_rk, i8) < nd_square_i8 .Or. &
+           k1_i8 > c_int_max .Or. k2_i8 >= c_int_max .Or. &
+           column_offset_i8 > c_int_max - (nd_square_i8 - 1_i8)) Return
+      If(blocked_k > 0) Then
+         If(kdib == 0 .Or. Int(blocked_k, i8) < k1_i8 .Or. Int(blocked_k, i8) > k2_i8) Return
+      End If
 
       c_nd = Int(nd, C_Int)
-      c_k1 = Int(kaib + 1, C_Int)
-      c_k2 = Int(kaib + kdib, C_Int)
+      c_k1 = Int(k1_i8, C_Int)
+      c_k2 = Int(k2_i8, C_Int)
       c_blocked = Int(blocked_k, C_Int)
       c_switch = Int(switch_temp, C_Int)
       c_ld_rk = Int(ld_rk, C_Int)
-      c_column_offset = Int((column_index - 1) * ld_rk, C_Int)
+      c_column_offset = Int(column_offset_i8, C_Int)
 
-      Call gpu_build_rkak_into_full_cpu_arith(c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset, &
+      transaction_status = gpu_build_rkak_into_full_cpu_arith_checked(c_nd, c_k1, c_k2, &
+           c_blocked, c_switch, c_ld_rk, c_column_offset, &
            d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full)
+      If(Present(success)) success = transaction_status == 1_C_Int
     End Subroutine gpu_build_rkak_device_column_cpu_arith
 
     Subroutine gpu_trace_rkak_contrib_host(nd, kaib, kdib, blocked_k, switch_temp, cpu_arith, n1, n2, &

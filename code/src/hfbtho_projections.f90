@@ -796,7 +796,7 @@ Contains
   !> This routine calculates the rotation matrix \f$ \exp(-i\beta\hat{j}_y) \f$ in the simplex-y basis.
   !=======================================================================================
   Subroutine calculate_rotation_matrix(ibet)
-    Use math, Only : calculate_inverse_cmplx,iv
+    Use math, Only : calculate_inverse_cmplx,iv,fak,fi
     Use HFBTHO, Only : bp,bz,nt,team_rank
 
     Integer(ipr) :: ibet !< - Index of the current \f$ \beta \f$ angle
@@ -818,7 +818,8 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(nt_pair,beta,bp,bz,rotation_matrix,iosc1_pair,iosc2_pair,nz_sim,nr_sim,nl_sim,iv) &
+    !$OMP& SHARED(nt_pair,beta,rotation_matrix,iosc1_pair,iosc2_pair,nz_sim,nr_sim,nl_sim) &
+    !$OMP& COPYIN(bp,bz,iv,fak,fi) &
     !$OMP& PRIVATE(iosc_pair,iosc1,nza1,nra1,nla1,iosc2,nza2,nra2,nla2,rotel1,rotel3)
     Do iosc_pair=1,nt_pair
        iosc1=iosc1_pair(iosc_pair); nza1=nz_sim(iosc1); nra1=nr_sim(iosc1); nla1=nl_sim(iosc1)
@@ -917,8 +918,9 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,nt,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
+       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
        !$OMP&        InverseOverlapMatrix,detR,maxphi_eff,maxphi,all_overlaps,team_rank,beta_size,offset) &
+       !$OMP& COPYIN(nt) &
        !$OMP& PRIVATE(iit,iphi,ifl,detA,aUmatrix,aVmatrix,AuxiliaryConjg,OverlapMatrixTmp,isimplex)
        Do iit_iphi=1,4*maxphi_eff
           iit=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -951,7 +953,8 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(kdim,nt,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,maxphi_eff) &
+       !$OMP& SHARED(kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,maxphi_eff) &
+       !$OMP& COPYIN(nt) &
        !$OMP& PRIVATE(it,iphi,AuxiliaryMatrix,AuxiliaryRotUMatrix,AuxiliaryDensity,AuxiliaryConjg)
        Do iit_iphi=1,2*maxphi_eff
           it=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -1025,8 +1028,9 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,nt,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
+       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
        !$OMP&        InverseOverlapMatrix,detR,phiabs,ephi,ephic,maxphi_eff,maxphi,all_overlaps,beta_size,team_rank,offset) &
+       !$OMP& COPYIN(nt) &
        !$OMP& PRIVATE(iit,iphi,ifl,detA,OverlapMatrixTmp,aUmatrix,aVmatrix,AuxiliaryConjg,isimplex,prefac)
        Do iit_iphi=1,4*maxphi_eff
           iit=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -1069,7 +1073,8 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(kdim,nt,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,ephi,ephic,maxphi_eff,maxphi) &
+       !$OMP& SHARED(kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,ephi,ephic,maxphi_eff,maxphi) &
+       !$OMP& COPYIN(nt) &
        !$OMP& PRIVATE(it,iit_iphi,iphi,AuxiliaryMatrix,AuxiliaryRotUMatrix,AuxiliaryDensity,AuxiliaryConjg)
        Do iit_iphi=1,2*maxphi_eff
           it=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -1172,13 +1177,14 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(bpi2,bzi2,nghl,ihil_convert,iphicyl_convert,phicyl,xl_ihil,xh_ihil,nz,nr,nl_sim, &
-    !$OMP&       y_opt,qhla_opt,fi1z_opt,fi1r_opt,rotated_density,rotated_kappa,rotated_kappac,&
+    !$OMP& SHARED(bpi2,bzi2,nghl,ihil_convert,iphicyl_convert,phicyl,xl_ihil,xh_ihil,nl_sim, &
+    !$OMP&       rotated_density,rotated_kappa,rotated_kappac,&
     !$OMP&       rotated_ro,rotated_tau,rotated_dj,rotated_dro,rotated_aka,rotated_akac,&
     !$OMP&       rotated_sroz,rotated_sror,rotated_srofi,rotated_jz,rotated_jr,rotated_jfi,rotated_dsroz,rotated_dsror,rotated_dsrofi,&
     !$OMP&       rotated_csroz,rotated_csror,rotated_csrofi,rotated_sfiz,rotated_sfir,rotated_srfi,rotated_szfi,rotated_szz,rotated_srz,&
     !$OMP&       rotated_srr,rotated_szr,rotated_sfifi,rotated_stauz,rotated_staur,rotated_staufi,&
     !$OMP&       nt_contributing,iosc1_contributing,iosc2_contributing,maxphi,maxphi_eff,ibet,use_j2terms) &
+    !$OMP& COPYIN(nz,nr,y_opt,qhla_opt,fi1z_opt,fi1r_opt) &
     !$OMP& PRIVATE(ihil_iphicyl,ihil,iphicyl,phy,y,y2,iphi,ro_sumN,ro_sumP,tau_sumN,tau_sumP,dj_sumN,dj_sumP,dro_sumN,dro_sumP,&
     !$OMP&         aka_sumN,aka_sumP,akac_sumN,akac_sumP,sroz_sumN,sroz_sumP,sror_sumN,sror_sumP,srofi_sumN,srofi_sumP,&
     !$OMP&         jz_sumN,jz_sumP,jr_sumN,jr_sumP,jfi_sumN,jfi_sumP,dsroz_sumN,dsroz_sumP,dsror_sumN,dsror_sumP,dsrofi_sumN,dsrofi_sumP,&
@@ -1487,7 +1493,8 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(nghl,vc,vc_pr) &
+    !$OMP& SHARED(nghl,vc_pr) &
+    !$OMP& COPYIN(vc) &
     !$OMP& PRIVATE(ihil2,ihil1)
     Do ihil2=1,nghl
        Do ihil1=1,nghl
@@ -1591,7 +1598,8 @@ Contains
     !$OMP&         EVOL_rho_tau_integral,EVOL_rho_rho_integral,ESURF_rho_drho_integral,ESO_rho_nablaj_integral, &
     !$OMP&         eptN_integral,eptP_integral,ess0_integral,essD_integral,ecurr_integral,esDs_integral, &
     !$OMP&         ejNxs_integral,ETENS_integral,esT_integral,row1_integral,row2_integral,delN_integral,delP_integral, &
-    !$OMP&         rho_coupling,rho_exchange,ccou)
+    !$OMP&         rho_coupling,rho_exchange,ccou) &
+    !$OMP& COPYIN(hb0n,hb0p,icou,cex,rho_c)
     Do iphin_iphip=1,maxphi*maxphi
        iphin = (iphin_iphip-1)/maxphi + 1
        iphip = Mod(iphin_iphip-1,maxphi) + 1

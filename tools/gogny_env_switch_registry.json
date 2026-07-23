@@ -13,6 +13,7 @@
     "unsafe-probe": "Diagnostic switch that is intentionally not production evidence and must not be emitted by ordinary campaign plans.",
     "promoted-branch-limited": "Switch in the validated HFB-302/HFB-303 small-D1S icou=2 branch-limited stable-core default chain.",
     "promoted-large-limited": "Switch in the validated HFB-309 large even-even D1S no-Coulomb branch-limited stable-core default chain.",
+    "fallback-safety-control": "Switch forced off by campaign planning to keep an unpromoted force-family branch on its CPU-owned fallback.",
     "rejected-no-go": "Classified no-go or obsolete experiment. The campaign planner must not emit this switch."
   },
   "switches": {
@@ -35,6 +36,26 @@
       "status": "audit-infrastructure",
       "owner": "mode_env",
       "note": "Required transfer telemetry for audit/promotion evidence."
+    },
+    "HFBTHO_GPU_MODE": {
+      "status": "production-mode",
+      "owner": "runtime_policy",
+      "note": "Authoritative process-wide GPU request mode: off, auto, or required. Unset preserves auto behavior; invalid values fail closed."
+    },
+    "HFBTHO_GPU_WORKLOAD_FORCE_OWNER": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Validation-only override accepting cpu or gpu for workload-owner boundary tests and fault campaigns. It is absent by default, must never be emitted by ordinary campaign profiles, and is not promotion evidence."
+    },
+    "HFBTHO_GPU_AUDIT_FILE": {
+      "status": "audit-infrastructure",
+      "owner": "runtime_policy",
+      "note": "Canonical append-only JSONL destination for structured GPU policy, ownership, transfer, and fallback events."
+    },
+    "HFBTHO_GPU_AUDIT_JSONL": {
+      "status": "audit-infrastructure",
+      "owner": "runtime_policy",
+      "note": "Compatibility alias for HFBTHO_GPU_AUDIT_FILE; ignored whenever the canonical variable is present."
     },
     "HFBTHO_DENSIT_GPU_LARGE": {
       "status": "stable-large-baseline",
@@ -316,6 +337,11 @@
       "owner": "source_default",
       "note": "Small-D1S no-Coulomb final-reporting minimal rho/ak packet default layered on HFB-655; env=0 restores the HFB-655 compact rho/ak packet."
     },
+    "HFBTHO_HFB755_FORCE_FAMILY_BUILTIN_SOURCE_DEFAULT": {
+      "status": "fallback-safety-control",
+      "owner": "profile_extra_env",
+      "note": "Forced to zero for unpromoted D1, D1P, and D1N stable-core plans so the HFB755 source-default GPU chain cannot override the conservative CPU fallback."
+    },
     "HFBTHO_HFB710_SMALL_NOCOUL_TAIL_BROYDEN_DEVICE_GAMMA": {
       "status": "experimental-opt-in",
       "owner": "manual_validation_env",
@@ -325,6 +351,64 @@
       "status": "experimental-opt-in",
       "owner": "manual_validation_env",
       "note": "Start iteration for HFB-710 late-tail Broyden device-gamma diagnostic; default 54 is retained only for explicit validation probes."
+    },
+    "HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off HFB1023 exact-int32 phase2 output-owner candidate. Manual runs fail closed outside the shadow-validated no-Coulomb two-Gaussian envelope or unless a keyed device census proves unique neutron/proton ownership for every active pair, with no zero-term pairs, and every launch completes successfully; campaign profiles do not emit it."
+    },
+    "HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off HFB1024 exact-int32 phase2 candidate owner. Manual truth-set runs must fail closed unless the complete kind census and every candidate dispatch are reported with no canonical or CPU fallback; central campaign profiles do not emit it."
+    },
+    "HFBTHO_HFB1025_CONSTRAINED_DENSIT_RECOVERY_INJECT": {
+      "status": "unsafe-probe",
+      "owner": "manual_validation_env",
+      "note": "Default-off one-shot logical GPU-density failure injection for the exact accepted single-quadrupole constrained HFB992-HFB1002 stack (numberCons=1, lambda=2). It is checker-only, requires both RV/RU and RE host mirrors to have been skipped with resident device state still valid, and must never be emitted by ordinary campaign plans."
+    },
+    "HFBTHO_GOGNY_GPU_CONSTRAINED_RESTART": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off validation-only owner for the guarded single-rank constrained D1S restart envelope (numberCons=1, lambda=2). It requires an exact and complete version-5 WEL fingerprint, transactionally rehydrates resident rk/ak, and permits the device finite-range field, field pack, and Broyden frontier while CPU hfbdiag and density remain authoritative. It must never be emitted by ordinary campaign plans or treated as source-default or production promotion evidence."
+    },
+    "HFBTHO_HFB1026_CONSTRAINED_CPU_HFBDIAG_DENSIT_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off validation opt-in for the exact accepted single-quadrupole constrained-D1S envelope (numberCons=1, lambda=2). It composes the integrated source-default device field/rk-ak/Broyden path with CPU hfbdiag and CPU getLagrange, requires a checked same-iteration host-QP publish epoch before the full GPU density mirror consumes those amplitudes, and must never be emitted by ordinary campaign plans or treated as a source default."
+    },
+    "HFBTHO_HFB1027_PAIRING_REGULARIZATION_DENSIT_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off validation opt-in for the exact run-000015 SLY4 N20/N70/Z50, icou=2, zero-temperature, unconstrained, even-even parity-HFODD pairing-regularization envelope. Scratch and post-WEL attempts are accepted only through a checked current-generation CPU-hfbdiag host-QP root; GPU density restores the full 22-column normalized host mirror while CPU Skyrme field, Coulomb, pairing regularization, Broyden, and observables remain authoritative. It must never be campaign-emitted or treated as a source default."
+    },
+    "HFBTHO_HFB1028_FINITE_TEMPERATURE_DENSIT_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off validation opt-in for the validated run-000008-shaped Cr50 SLY4 N12/N26/Z24, icou=2, T=1.5 MeV, unconstrained, even-even parity-HFODD envelope with user pairing -300/-300 and pairing feature 0.5. Geometry and convergence controls are not literal archive-input guards. Scratch and post-WEL attempts are accepted only through a checked current-generation CPU-hfbdiag host-QP root whose finite-temperature fT component is exact; GPU density restores the full 22-column normalized host mirror while CPU SLY4 field, Coulomb, Broyden, entropy/free-energy, and observables remain authoritative. It must never be campaign-emitted or treated as a source default."
+    },
+    "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "note": "Default-off checked transactional direct-Coulomb owner for only the validated HFB1027 run-000015-shaped or HFB1028 run-000008-shaped SLY4 icou=2 envelopes. It requires the corresponding current resident GPU-density publication, keys vc by exact mesh/quadrature/scalar snapshots and source mode, keys cou by density generation plus lineage, returns only the current host cou packet, and reports a safe CPU fallback only while the complete full host density mirror remains current. It must never be campaign-emitted or treated as a source default."
+    },
+    "HFBTHO_HFB1030_SKYRME_PACK_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "field_pack",
+      "note": "Default-off checked transactional Skyrme field_pack owner for the guarded run-000015-shaped SLY4 pairing-regularization validation envelope. It uploads the complete CPU-authoritative 22-array local-field packet, reuses checked device pack geometry, returns the full brout packet only after checked completion, and leaves CPU field, Broyden, and HFBdiag authoritative. It must never be campaign-emitted or treated as a source default."
+    },
+    "HFBTHO_HFB1031_CONSTRAINED_TERMINAL_FINITE_RANGE_CPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "finite_range_field",
+      "note": "Default-off run-000009-only diagnostic that substitutes the checked CPU finite-range producer for exactly one scratch-pass terminal no-mixing evaluation in the N86/Z66, N14, D1S, icou=0, sole-lambda=2 constrained envelope. AUTO may continue only from a complete generation-valid host rk/ak source, REQUIRED stops before CPU field computation, and pass-two WEL replay is a declared no-op. It never changes convergence, must never be campaign-emitted, and is not a source default or promotion path."
+    },
+    "HFBTHO_HFB1033_CONSTRAINED_EXACT_FIELD_OWNER": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "finite_range_field",
+      "note": "Default-off run-000009-only exact finite-range validation owner for the scratch N86/Z66, N14, D1S, icou=0, sole-lambda=2 constrained envelope. Phase 1, phase 2, exact brout packing, checked asynchronous completion, and field publication form one transaction with no partial owner selection. A checked current rk/ak publication or exact host-authority bootstrap plus the resident device Broyden/local-pack frontier is required. AUTO and REQUIRED both fail closed on every explicit request rejection or owner failure because the caller may already hold an in-flight resident brout transaction and the exact pack mutates d_brout in place. The same-input field shadow is supported only after a completely successful device transaction, pass-two WEL replay is the sole explicit audited no-op, and the switch must never be campaign-emitted or treated as a source default."
     },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",

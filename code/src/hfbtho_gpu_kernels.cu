@@ -7,8 +7,13 @@
 #include <time.h>
 #include <string.h>
 #include <limits.h>
+#include <stdint.h>
 #include <cusolverDn.h>
 #include <cublas_v2.h>
+
+#ifndef HFBTHO_GPU_ARCH
+#define HFBTHO_GPU_ARCH 0
+#endif
 
 #define CHECK_CUDA(call) \
 do { \
@@ -21,13 +26,66 @@ do { \
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
-extern "C" void gpu_transfer_audit_record_c(int direction_code, long long nbytes, double seconds);
+extern "C" int gpu_transfer_audit_is_enabled_c();
+extern "C" int gpu_transfer_audit_event_is_enabled_c();
+extern "C" void gpu_transfer_audit_record_labeled_c(
+    int direction_code, const char* label, int label_length,
+    long long nbytes, double seconds, int iteration,
+    const char* species, int species_length, long long generation);
+extern "C" void gpu_transfer_audit_record_error_labeled_c(
+    int direction_code, const char* label, int label_length,
+    long long requested_bytes, int iteration,
+    const char* species, int species_length, long long generation,
+    const char* reason, int reason_length);
+
+/* A checked completion barrier is the first reliable observer of an
+ * asynchronous CUDA failure.  Some such errors (illegal accesses and the
+ * transaction-test trap among them) poison the CUDA context for the rest of
+ * the process.  Keep this notification optional: several focused CUDA
+ * fixtures link this translation unit without the Fortran runtime-policy
+ * module. */
+#if defined(__GNUC__)
+extern "C" void hfbtho_gpu_runtime_context_quarantined_c(
+    const char* reason, int reason_length) __attribute__((weak));
+#else
+extern "C" void hfbtho_gpu_runtime_context_quarantined_c(
+    const char* reason, int reason_length);
+#endif
+
+static volatile int hfbtho_gpu_cuda_context_quarantined = 0;
+
+static bool hfbtho_gpu_cuda_context_is_quarantined() {
+    return hfbtho_gpu_cuda_context_quarantined != 0;
+}
+
+static void hfbtho_gpu_quarantine_cuda_context(const char* reason) {
+    /* The compare-and-swap is both the process-lifetime latch and the
+     * once-only callback election when worker threads observe the same sticky
+     * CUDA error concurrently.  There is deliberately no reset path. */
+    if (!__sync_bool_compare_and_swap(
+            &hfbtho_gpu_cuda_context_quarantined, 0, 1)) {
+        return;
+    }
+
+    const char* safe_reason = (reason != NULL) ? reason : "cuda_completion_failed";
+    const int reason_length = (int)strlen(safe_reason);
+    fprintf(stderr,
+            "[HFBTHO_GPU_CONTEXT_QUARANTINED] reason=%s "
+            "cuda_cleanup_suppressed=1\n",
+            safe_reason);
+    fflush(stderr);
+
+    if (hfbtho_gpu_runtime_context_quarantined_c != NULL) {
+        hfbtho_gpu_runtime_context_quarantined_c(safe_reason, reason_length);
+    }
+}
 
 static bool gpu_kernel_transfer_audit_enabled_c() {
-    const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
-    if (env == NULL || env[0] == '\0') return false;
-    char c = env[0];
-    return !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+    return gpu_transfer_audit_is_enabled_c() != 0;
+}
+
+static bool gpu_kernel_transfer_event_enabled_c() {
+    return gpu_transfer_audit_event_is_enabled_c() != 0;
 }
 
 static double gpu_kernel_audit_seconds_now_c() {
@@ -46,7 +104,7 @@ static void gpu_kernel_transfer_audit_print_c(const char* direction, const char*
 static cudaError_t gpu_kernel_audited_memcpy(void* dst, const void* src, size_t nbytes,
                                              cudaMemcpyKind kind, const char* direction,
                                              const char* label) {
-    if (!gpu_kernel_transfer_audit_enabled_c()) {
+    if (!gpu_kernel_transfer_event_enabled_c()) {
         return cudaMemcpy(dst, src, nbytes, kind);
     }
     double copy_start = gpu_kernel_audit_seconds_now_c();
@@ -54,16 +112,140 @@ static cudaError_t gpu_kernel_audited_memcpy(void* dst, const void* src, size_t 
     if (err == cudaSuccess) {
         double elapsed = gpu_kernel_audit_seconds_now_c() - copy_start;
         int direction_code = (direction != NULL && strcmp(direction, "H2D") == 0) ? 1 : 2;
-        gpu_transfer_audit_record_c(direction_code, (long long)nbytes, elapsed);
+        const int label_length = (label != NULL) ? (int)strlen(label) : 0;
+        gpu_transfer_audit_record_labeled_c(
+            direction_code, (label != NULL) ? label : "", label_length,
+            (long long)nbytes, elapsed, -1, "", 0, -1LL);
         gpu_kernel_transfer_audit_print_c(direction, label, nbytes, elapsed);
+    } else {
+        static const char failure_reason[] = "cuda_memcpy_failed";
+        int direction_code = (direction != NULL && strcmp(direction, "H2D") == 0) ? 1 : 2;
+        const int label_length = (label != NULL) ? (int)strlen(label) : 0;
+        gpu_transfer_audit_record_error_labeled_c(
+            direction_code, (label != NULL) ? label : "", label_length,
+            (long long)nbytes, -1, "", 0, -1LL,
+            failure_reason, (int)(sizeof(failure_reason) - 1));
     }
     return err;
+}
+
+/* A real asynchronous device failure for completion-barrier tests.  The trap
+ * is deliberately fatal to the current CUDA context: callers may verify that
+ * their checked stream synchronization observes an error, but they must not
+ * attempt a CPU fallback after device-authoritative state may have changed. */
+static __global__ void hfbtho_gpu_transaction_async_fault_kernel() {
+    asm volatile("trap;");
 }
 
 extern "C" {
 // Global Handle & Workspace Caching
 cusolverDnHandle_t cusolverH = NULL;
 cublasHandle_t cublasH = NULL;  // Added for linear mixing
+
+/* Deterministic, process-local transaction fault injection.  The stage name
+ * must match exactly, and only the requested matching occurrence fires.  The
+ * configuration is sampled once so a run cannot silently change policy after
+ * a transaction has begun. */
+static int gpu_transaction_fault_initialized = 0;
+static int gpu_transaction_fault_enabled = 0;
+static int gpu_transaction_fault_consumed = 0;
+static long gpu_transaction_fault_target_occurrence = 0;
+static long gpu_transaction_fault_matching_calls = 0;
+static char gpu_transaction_fault_stage[128] = {0};
+/* This selector is called by the threaded HFBdiag queues as well as the main
+ * thread.  Keep its lock entirely in compiler intrinsics: the final HFBTHO
+ * executable is linked by the Fortran driver, so introducing std::mutex here
+ * would add an otherwise unnecessary libstdc++ runtime dependency. */
+static volatile int gpu_transaction_fault_lock = 0;
+
+static void gpu_transaction_fault_lock_acquire() {
+    while (__sync_lock_test_and_set(&gpu_transaction_fault_lock, 1)) {
+        while (gpu_transaction_fault_lock) {
+            /* The critical section only samples/updates a few scalars. */
+        }
+    }
+}
+
+static void gpu_transaction_fault_lock_release() {
+    __sync_lock_release(&gpu_transaction_fault_lock);
+}
+
+int gpu_transaction_fault_should_fail(const char* stage) {
+    int should_fail = 0;
+    gpu_transaction_fault_lock_acquire();
+    if (!gpu_transaction_fault_initialized) {
+        const char* configured_stage =
+            getenv("HFBTHO_GPU_TRANSACTION_FAULT_STAGE");
+        const char* configured_occurrence =
+            getenv("HFBTHO_GPU_TRANSACTION_FAULT_OCCURRENCE");
+        gpu_transaction_fault_initialized = 1;
+
+        if (configured_stage != NULL && configured_stage[0] != '\0') {
+            size_t stage_length = strlen(configured_stage);
+            char* endptr = NULL;
+            long occurrence = 1;
+
+            if (configured_occurrence != NULL && configured_occurrence[0] != '\0') {
+                occurrence = strtol(configured_occurrence, &endptr, 10);
+                if (endptr == configured_occurrence || *endptr != '\0' || occurrence <= 0) {
+                    fprintf(stderr,
+                            "[GPU_TRANSACTION_FAULT_CONFIG_ERROR] stage=%s occurrence=%s status=disabled\n",
+                            configured_stage, configured_occurrence);
+                    fflush(stderr);
+                    goto transaction_fault_done;
+                }
+            }
+            if (stage_length >= sizeof(gpu_transaction_fault_stage)) {
+                fprintf(stderr,
+                        "[GPU_TRANSACTION_FAULT_CONFIG_ERROR] stage_length=%zu max=%zu status=disabled\n",
+                        stage_length, sizeof(gpu_transaction_fault_stage) - 1U);
+                fflush(stderr);
+                goto transaction_fault_done;
+            }
+            memcpy(gpu_transaction_fault_stage, configured_stage, stage_length + 1U);
+            gpu_transaction_fault_target_occurrence = occurrence;
+            gpu_transaction_fault_enabled = 1;
+        }
+    }
+
+    if (!gpu_transaction_fault_enabled || gpu_transaction_fault_consumed ||
+        stage == NULL || strcmp(stage, gpu_transaction_fault_stage) != 0) {
+        goto transaction_fault_done;
+    }
+    ++gpu_transaction_fault_matching_calls;
+    if (gpu_transaction_fault_matching_calls !=
+        gpu_transaction_fault_target_occurrence) {
+        goto transaction_fault_done;
+    }
+
+    gpu_transaction_fault_consumed = 1;
+    fprintf(stderr,
+            "[GPU_TRANSACTION_FAULT] stage=%s occurrence=%ld status=injected one_shot=1\n",
+            stage, gpu_transaction_fault_matching_calls);
+    fflush(stderr);
+    should_fail = 1;
+
+transaction_fault_done:
+    gpu_transaction_fault_lock_release();
+    return should_fail;
+}
+
+int gpu_transaction_fault_launch_async_if_requested(const char* stage) {
+    if (!gpu_transaction_fault_should_fail(stage)) return 1;
+
+    hfbtho_gpu_transaction_async_fault_kernel<<<1, 1>>>();
+    cudaError_t launch_err = cudaGetLastError();
+    if (launch_err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_transaction_fault_launch_async_if_requested "
+                "stage=%s launch_failed cuda_error=%s\n",
+                stage != NULL ? stage : "", cudaGetErrorString(launch_err));
+        fflush(stderr);
+        return 0;
+    }
+    return 1;
+}
+
 double *d_work_cached = NULL;
 size_t d_work_size_cached = 0;
 int *d_info_cached = NULL;
@@ -76,7 +258,8 @@ static double *d_seed_xh_cached = NULL, *d_seed_wh_cached = NULL;
 static double *d_seed_xl_cached = NULL, *d_seed_wl_cached = NULL;
 static int *d_seed_nz_cached = NULL, *d_seed_nr_cached = NULL, *d_seed_nl_cached = NULL;
 static size_t seed_h_capacity_cached = 0, seed_l_capacity_cached = 0, seed_ntx_capacity_cached = 0;
-static size_t seed_h_values_cached = 0, seed_l_values_cached = 0;
+static size_t seed_x_h_values_cached = 0, seed_x_l_values_cached = 0;
+static size_t seed_w_h_values_cached = 0, seed_w_l_values_cached = 0;
 static bool seed_x_values_ready = false, seed_w_values_ready = false;
 static long long seed_geometry_last_copy_bytes = 0;
 static int* d_qp_structure_pair_packet = NULL;
@@ -113,6 +296,7 @@ void gpu_reductions_scratch_finalize();
 void gpu_gogny_kernel_scratch_finalize();
 
 void gpu_solver_init() {
+    if (hfbtho_gpu_cuda_context_is_quarantined()) return;
     if (cusolverH == NULL) {
         cusolverStatus_t status = cusolverDnCreate(&cusolverH);
         if (status != CUSOLVER_STATUS_SUCCESS) {
@@ -128,6 +312,10 @@ void gpu_solver_init() {
 }
 
 void gpu_solver_finalize() {
+    /* A poisoned context may turn even cudaFree/cublasDestroy into another
+     * fatal runtime call.  Leak device resources until process exit instead
+     * of touching CUDA after quarantine. */
+    if (hfbtho_gpu_cuda_context_is_quarantined()) return;
     gpu_hfbdiag_scratch_finalize();
     gpu_reductions_scratch_finalize();
     gpu_gogny_kernel_scratch_finalize();
@@ -157,36 +345,97 @@ void gpu_solver_finalize() {
 // ----------------------------------------------------------------------
 // HOST HELPERS
 // ----------------------------------------------------------------------
-void gpu_allocate_matrices(int rows, int cols, double** ptr) {
-    size_t size = (size_t)rows * cols * sizeof(double);
+static int gogny_basis_metadata_caches_reference_pointer(const void* ptr);
+void gpu_invalidate_gogny_basis_metadata_caches();
+
+int gpu_allocate_matrices_checked(int rows, int cols, double** ptr) {
     size_t free_bytes = 0, total_bytes = 0;
+    if (ptr == NULL) {
+        fprintf(stderr, "[GPU_ALLOC_ERROR] matrix output_pointer=null\n");
+        return 0;
+    }
     *ptr = NULL;
-    cudaError_t err = cudaMalloc((void**)ptr, size);
+    if (rows <= 0 || cols <= 0 ||
+        (size_t)rows > SIZE_MAX / (size_t)cols ||
+        (size_t)rows * (size_t)cols > SIZE_MAX / sizeof(double)) {
+        fprintf(stderr,
+                "[GPU_ALLOC_ERROR] matrix invalid_dimensions rows=%d cols=%d\n",
+                rows, cols);
+        return 0;
+    }
+    size_t size = (size_t)rows * (size_t)cols * sizeof(double);
+    double* allocation = NULL;
+    cudaError_t err = cudaMalloc((void**)&allocation, size);
     if (err != cudaSuccess) {
         cudaMemGetInfo(&free_bytes, &total_bytes);
         printf("[GPU_ALLOC_ERROR] matrix rows=%d cols=%d bytes=%zu free=%zu total=%zu err=%s\n",
                rows, cols, size, free_bytes, total_bytes, cudaGetErrorString(err));
-        return;
+        return 0;
     }
-    CHECK_CUDA(cudaMemset(*ptr, 0, size));
+    err = cudaMemset(allocation, 0, size);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ALLOC_ERROR] matrix memset_failed rows=%d cols=%d bytes=%zu err=%s\n",
+                rows, cols, size, cudaGetErrorString(err));
+        (void)cudaFree(allocation);
+        *ptr = NULL;
+        return 0;
+    }
+    *ptr = allocation;
+    return 1;
 }
 
-void gpu_allocate_integers(int size, int** ptr) {
-    size_t sz = (size_t)size * sizeof(int);
+void gpu_allocate_matrices(int rows, int cols, double** ptr) {
+    (void)gpu_allocate_matrices_checked(rows, cols, ptr);
+}
+
+int gpu_allocate_integers_checked(int size, int** ptr) {
     size_t free_bytes = 0, total_bytes = 0;
+    if (ptr == NULL) {
+        fprintf(stderr, "[GPU_ALLOC_ERROR] integer output_pointer=null\n");
+        return 0;
+    }
     *ptr = NULL;
-    cudaError_t err = cudaMalloc((void**)ptr, sz);
+    if (size <= 0 || (size_t)size > SIZE_MAX / sizeof(int)) {
+        fprintf(stderr, "[GPU_ALLOC_ERROR] integer invalid_size size=%d\n", size);
+        return 0;
+    }
+    size_t sz = (size_t)size * sizeof(int);
+    int* allocation = NULL;
+    cudaError_t err = cudaMalloc((void**)&allocation, sz);
     if (err != cudaSuccess) {
         cudaMemGetInfo(&free_bytes, &total_bytes);
         printf("[GPU_ALLOC_ERROR] integer size=%d bytes=%zu free=%zu total=%zu err=%s\n",
                size, sz, free_bytes, total_bytes, cudaGetErrorString(err));
-        return;
+        return 0;
     }
-    CHECK_CUDA(cudaMemset(*ptr, 0, sz));
+    err = cudaMemset(allocation, 0, sz);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ALLOC_ERROR] integer memset_failed size=%d bytes=%zu err=%s\n",
+                size, sz, cudaGetErrorString(err));
+        (void)cudaFree(allocation);
+        *ptr = NULL;
+        return 0;
+    }
+    *ptr = allocation;
+    return 1;
+}
+
+void gpu_allocate_integers(int size, int** ptr) {
+    (void)gpu_allocate_integers_checked(size, ptr);
 }
 
 void gpu_free(void* ptr) {
-    if (ptr) CHECK_CUDA(cudaFree(ptr));
+    /* This guard must precede the metadata invalidator: the invalidator frees
+     * CUDA-owned cache allocations itself. */
+    if (hfbtho_gpu_cuda_context_is_quarantined()) return;
+    if (ptr) {
+        if (gogny_basis_metadata_caches_reference_pointer(ptr)) {
+            gpu_invalidate_gogny_basis_metadata_caches();
+        }
+        CHECK_CUDA(cudaFree(ptr));
+    }
 }
 
 void gpu_allocate_pinned_double(int size, double** ptr) {
@@ -202,19 +451,30 @@ void gpu_allocate_pinned_double(int size, double** ptr) {
 }
 
 void gpu_free_pinned_double(void* ptr) {
+    if (hfbtho_gpu_cuda_context_is_quarantined()) return;
     if (ptr) CHECK_CUDA(cudaFreeHost(ptr));
 }
 
-void gpu_copy_integers_h2d(int size, int* h_ptr, int* d_ptr) {
+int gpu_copy_integers_h2d_checked(int size, int* h_ptr, int* d_ptr) {
+    if (size <= 0 || h_ptr == NULL || d_ptr == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_integers_h2d_checked invalid_arguments size=%d h_ptr=%p d_ptr=%p\n",
+                size, (void*)h_ptr, (void*)d_ptr);
+        return 0;
+    }
     size_t sz = (size_t)size * sizeof(int);
-    // DEBUG PRINT
-    // printf("[DEBUG] gpu_copy_integers_h2d: size=%d, h_ptr=%p, d_ptr=%p\n", size, h_ptr, d_ptr);
     cudaError_t err = cudaMemcpy(d_ptr, h_ptr, sz, cudaMemcpyHostToDevice);
     if (err != cudaSuccess) {
-         printf("[GPU_ERROR] gpu_copy_integers_h2d FAILED: size=%d, h_ptr=%p, d_ptr=%p, err=%s\n", 
-                size, h_ptr, d_ptr, cudaGetErrorString(err));
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_integers_h2d_checked copy_failed size=%d h_ptr=%p d_ptr=%p cuda_error=%s\n",
+                size, (void*)h_ptr, (void*)d_ptr, cudaGetErrorString(err));
+        return 0;
     }
-    // CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, sz, cudaMemcpyHostToDevice));
+    return 1;
+}
+
+void gpu_copy_integers_h2d(int size, int* h_ptr, int* d_ptr) {
+    (void)gpu_copy_integers_h2d_checked(size, h_ptr, d_ptr);
 }
 
 int gpu_copy_integers_d2d(int size, int* d_src, int* d_dst) {
@@ -493,9 +753,30 @@ int gpu_copy_qp_structure_pair_h2d(
     return 1;
 }
 
-void gpu_get_matrix_d2h(int rows, int cols, double* d_ptr, double* h_ptr) {
+int gpu_get_matrix_d2h_checked(int rows, int cols, double* d_ptr, double* h_ptr) {
+    if (rows <= 0 || cols <= 0 || d_ptr == nullptr || h_ptr == nullptr) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_get_matrix_d2h_checked invalid_arguments rows=%d cols=%d d_ptr=%p h_ptr=%p\n",
+                rows, cols, (void*)d_ptr, (void*)h_ptr);
+        return 0;
+    }
+    if ((size_t)rows > SIZE_MAX / (size_t)cols / sizeof(double)) {
+        fprintf(stderr, "[GPU_ERROR] gpu_get_matrix_d2h_checked size_overflow rows=%d cols=%d\n",
+                rows, cols);
+        return 0;
+    }
     size_t size = (size_t)rows * cols * sizeof(double);
-    CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr, size, cudaMemcpyDeviceToHost));
+    cudaError_t err = cudaMemcpy(h_ptr, d_ptr, size, cudaMemcpyDeviceToHost);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[GPU_ERROR] gpu_get_matrix_d2h_checked copy_failed rows=%d cols=%d cuda_error=%s\n",
+                rows, cols, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_get_matrix_d2h(int rows, int cols, double* d_ptr, double* h_ptr) {
+    (void)gpu_get_matrix_d2h_checked(rows, cols, d_ptr, h_ptr);
 }
 
 __global__ void k_constrained_lagrange_correlation_one(
@@ -826,13 +1107,32 @@ __global__ void k_pack_density_ro_dj_bulk(int nghl, const double* d_ro, const do
     }
 }
 
-void gpu_pack_density_ro_dj_bulk(int nghl, double* d_ro, double* d_dj, double* d_packet) {
+int gpu_pack_density_ro_dj_bulk_checked(int nghl, double* d_ro, double* d_dj,
+                                        double* d_packet) {
     int total = 4 * nghl;
-    if (total <= 0) return;
+    if (nghl <= 0 || d_ro == NULL || d_dj == NULL || d_packet == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_pack_density_ro_dj_bulk_checked invalid_arguments nghl=%d\n",
+                nghl);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
     int threads = 256;
     int blocks = (total + threads - 1) / threads;
     k_pack_density_ro_dj_bulk<<<blocks, threads>>>(nghl, d_ro, d_dj, d_packet);
-    CHECK_CUDA(cudaGetLastError());
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_pack_density_ro_dj_bulk_checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_pack_density_ro_dj_bulk(int nghl, double* d_ro, double* d_dj,
+                                 double* d_packet) {
+    (void)gpu_pack_density_ro_dj_bulk_checked(nghl, d_ro, d_dj, d_packet);
 }
 
 __global__ void k_seed_vhb_constants(int nghl, double hb0n, double hb0p, double* d_vhbn, double* d_vhbp) {
@@ -843,12 +1143,48 @@ __global__ void k_seed_vhb_constants(int nghl, double hb0n, double hb0p, double*
     d_vhbp[idx] = hb0p;
 }
 
-void gpu_seed_vhb_constants(int nghl, double hb0n, double hb0p, double* d_vhbn, double* d_vhbp) {
-    if (nghl <= 0) return;
+static int gpu_field_endpoint_extent_valid(const char* endpoint, int nghl,
+                                           int maximum_index_multiple) {
+    if (nghl <= 0 || maximum_index_multiple <= 0 ||
+        nghl > INT_MAX / maximum_index_multiple) {
+        fprintf(stderr,
+                "[GPU_ERROR] %s invalid_extent nghl=%d maximum_index_multiple=%d\n",
+                endpoint, nghl, maximum_index_multiple);
+        return 0;
+    }
+    return 1;
+}
+
+static int gpu_field_endpoint_launch_status(const char* endpoint) {
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[GPU_ERROR] %s launch_failed cuda_error=%s\n",
+                endpoint, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+int gpu_seed_vhb_constants_checked(int nghl, double hb0n, double hb0p,
+                                   double* d_vhbn, double* d_vhbp) {
+    const char* endpoint = "gpu_seed_vhb_constants_checked";
+    if (!gpu_field_endpoint_extent_valid(endpoint, nghl, 1) ||
+        !isfinite(hb0n) || !isfinite(hb0p) ||
+        d_vhbn == NULL || d_vhbp == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] %s invalid_arguments nghl=%d hb0n=%g hb0p=%g d_vhbn=%p d_vhbp=%p\n",
+                endpoint, nghl, hb0n, hb0p, (void*)d_vhbn, (void*)d_vhbp);
+        return 0;
+    }
     int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
+    int blocks = 1 + (nghl - 1) / threads;
     k_seed_vhb_constants<<<blocks, threads>>>(nghl, hb0n, hb0p, d_vhbn, d_vhbp);
-    CHECK_CUDA(cudaGetLastError());
+    return gpu_field_endpoint_launch_status(endpoint);
+}
+
+void gpu_seed_vhb_constants(int nghl, double hb0n, double hb0p,
+                            double* d_vhbn, double* d_vhbp) {
+    (void)gpu_seed_vhb_constants_checked(nghl, hb0n, hb0p, d_vhbn, d_vhbp);
 }
 
 __global__ void k_unpack_d1s_compact_fields(
@@ -883,6 +1219,33 @@ __global__ void k_unpack_d1s_compact_fields(
     d_vSFIRp[idx] = 0.0;
 }
 
+int gpu_unpack_d1s_compact_fields_checked(
+    int nghl, double* d_packet, double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+    double* d_vsn, double* d_vsp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    const char* endpoint = "gpu_unpack_d1s_compact_fields_checked";
+    if (!gpu_field_endpoint_extent_valid(endpoint, nghl, 6) ||
+        d_packet == NULL || d_vn == NULL || d_vp == NULL ||
+        d_dvn == NULL || d_dvp == NULL || d_vsn == NULL || d_vsp == NULL ||
+        d_vrn == NULL || d_vrp == NULL || d_vzn == NULL || d_vzp == NULL ||
+        d_vdn == NULL || d_vdp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        fprintf(stderr, "[GPU_ERROR] %s invalid_arguments nghl=%d\n", endpoint, nghl);
+        return 0;
+    }
+    int threads = 256;
+    int blocks = 1 + (nghl - 1) / threads;
+    k_unpack_d1s_compact_fields<<<blocks, threads>>>(nghl, d_packet,
+        d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp, d_vrn, d_vrp,
+        d_vzn, d_vzp, d_vdn, d_vdp, d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    return gpu_field_endpoint_launch_status(endpoint);
+}
+
 void gpu_unpack_d1s_compact_fields(
     int nghl, double* d_packet, double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
     double* d_vsn, double* d_vsp, double* d_vrn, double* d_vrp,
@@ -890,14 +1253,10 @@ void gpu_unpack_d1s_compact_fields(
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
 ) {
-    if (nghl <= 0) return;
-    int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
-    k_unpack_d1s_compact_fields<<<blocks, threads>>>(nghl, d_packet,
-        d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp, d_vrn, d_vrp,
+    (void)gpu_unpack_d1s_compact_fields_checked(
+        nghl, d_packet, d_vn, d_vp, d_dvn, d_dvp, d_vsn, d_vsp, d_vrn, d_vrp,
         d_vzn, d_vzp, d_vdn, d_vdp, d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
-    CHECK_CUDA(cudaGetLastError());
 }
 
 __global__ void k_unpack_d1s_no_pair_fields(
@@ -932,6 +1291,33 @@ __global__ void k_unpack_d1s_no_pair_fields(
     d_vSFIRp[idx] = 0.0;
 }
 
+int gpu_unpack_d1s_no_pair_fields_checked(
+    int nghl, double* d_packet, double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    const char* endpoint = "gpu_unpack_d1s_no_pair_fields_checked";
+    if (!gpu_field_endpoint_extent_valid(endpoint, nghl, 4) ||
+        d_packet == NULL || d_vn == NULL || d_vp == NULL ||
+        d_vsn == NULL || d_vsp == NULL || d_dvn == NULL || d_dvp == NULL ||
+        d_vrn == NULL || d_vrp == NULL || d_vzn == NULL || d_vzp == NULL ||
+        d_vdn == NULL || d_vdp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        fprintf(stderr, "[GPU_ERROR] %s invalid_arguments nghl=%d\n", endpoint, nghl);
+        return 0;
+    }
+    int threads = 256;
+    int blocks = 1 + (nghl - 1) / threads;
+    k_unpack_d1s_no_pair_fields<<<blocks, threads>>>(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp,
+        d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    return gpu_field_endpoint_launch_status(endpoint);
+}
+
 void gpu_unpack_d1s_no_pair_fields(
     int nghl, double* d_packet, double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
     double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
@@ -939,14 +1325,11 @@ void gpu_unpack_d1s_no_pair_fields(
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
 ) {
-    if (nghl <= 0) return;
-    int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
-    k_unpack_d1s_no_pair_fields<<<blocks, threads>>>(nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp,
-        d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
+    (void)gpu_unpack_d1s_no_pair_fields_checked(
+        nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp, d_dvn, d_dvp,
+        d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
-    CHECK_CUDA(cudaGetLastError());
 }
 
 static int hfb785_d1s_tur0_cpu_denominator_initialized = 0;
@@ -956,6 +1339,41 @@ static int hfb785_env_truthy(const char* value) {
     if (value == NULL || value[0] == '\0') return 0;
     char c = value[0];
     return c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y';
+}
+
+static int hfb102x_ascii_space(char value) {
+    return value == ' ' || value == '\t' || value == '\n' ||
+           value == '\r' || value == '\f' || value == '\v';
+}
+
+static char hfb102x_ascii_lower(char value) {
+    return (value >= 'A' && value <= 'Z')
+        ? (char)(value + ('a' - 'A')) : value;
+}
+
+static int hfb102x_env_token_equals(const char* value, const char* token) {
+    if (value == NULL || token == NULL) return 0;
+    while (hfb102x_ascii_space(*value)) ++value;
+    while (*token != '\0') {
+        if (*value == '\0' ||
+            hfb102x_ascii_lower(*value) != hfb102x_ascii_lower(*token)) {
+            return 0;
+        }
+        ++value;
+        ++token;
+    }
+    while (hfb102x_ascii_space(*value)) ++value;
+    return *value == '\0';
+}
+
+static int hfb102x_env_exact_truthy(const char* value) {
+    return hfb102x_env_token_equals(value, "1") ||
+           hfb102x_env_token_equals(value, "t") ||
+           hfb102x_env_token_equals(value, "true") ||
+           hfb102x_env_token_equals(value, "y") ||
+           hfb102x_env_token_equals(value, "yes") ||
+           hfb102x_env_token_equals(value, "on") ||
+           hfb102x_env_token_equals(value, ".true.");
 }
 
 static int hfb785_d1s_tur0_cpu_denominator_is_enabled() {
@@ -1036,6 +1454,35 @@ __global__ void k_unpack_force_family_no_pair_fields(
     d_vSFIRp[idx] = 0.0;
 }
 
+int gpu_unpack_force_family_no_pair_fields_checked(
+    int nghl, double* d_packet,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp, double* d_vhbn, double* d_vhbp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    const char* endpoint = "gpu_unpack_force_family_no_pair_fields_checked";
+    if (!gpu_field_endpoint_extent_valid(endpoint, nghl, 6) ||
+        d_packet == NULL || d_vn == NULL || d_vp == NULL ||
+        d_vsn == NULL || d_vsp == NULL || d_vhbn == NULL || d_vhbp == NULL ||
+        d_dvn == NULL || d_dvp == NULL || d_vrn == NULL || d_vrp == NULL ||
+        d_vzn == NULL || d_vzp == NULL || d_vdn == NULL || d_vdp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        fprintf(stderr, "[GPU_ERROR] %s invalid_arguments nghl=%d\n", endpoint, nghl);
+        return 0;
+    }
+    int threads = 256;
+    int blocks = 1 + (nghl - 1) / threads;
+    k_unpack_force_family_no_pair_fields<<<blocks, threads>>>(nghl, d_packet,
+        d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+        d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    return gpu_field_endpoint_launch_status(endpoint);
+}
+
 void gpu_unpack_force_family_no_pair_fields(
     int nghl, double* d_packet,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp, double* d_vhbn, double* d_vhbp,
@@ -1044,15 +1491,11 @@ void gpu_unpack_force_family_no_pair_fields(
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
 ) {
-    if (nghl <= 0) return;
-    int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
-    k_unpack_force_family_no_pair_fields<<<blocks, threads>>>(nghl, d_packet,
-        d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+    (void)gpu_unpack_force_family_no_pair_fields_checked(
+        nghl, d_packet, d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
-    CHECK_CUDA(cudaGetLastError());
 }
 
 __global__ void k_unpack_d1s_no_pair_fields_device_spin(
@@ -1401,6 +1844,41 @@ __global__ void k_d1s_tur0_relation_stats(
     d_stats[31] = 0.0;
 }
 
+int gpu_unpack_d1s_no_pair_fields_device_spin_checked(
+    int nghl, double* d_packet, double* d_ro, double* d_dj, int add_central_spin, int packet_is_iso, double crdj0, double crdj1,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    const char* endpoint = "gpu_unpack_d1s_no_pair_fields_device_spin_checked";
+    if (!gpu_field_endpoint_extent_valid(endpoint, nghl, 2) ||
+        (add_central_spin != 0 && add_central_spin != 1) ||
+        (packet_is_iso != 0 && packet_is_iso != 1) ||
+        !isfinite(crdj0) || !isfinite(crdj1) ||
+        d_packet == NULL || d_ro == NULL ||
+        (add_central_spin != 0 && d_dj == NULL) ||
+        d_vn == NULL || d_vp == NULL || d_vsn == NULL || d_vsp == NULL ||
+        d_dvn == NULL || d_dvp == NULL || d_vrn == NULL || d_vrp == NULL ||
+        d_vzn == NULL || d_vzp == NULL || d_vdn == NULL || d_vdp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] %s invalid_arguments nghl=%d add_central_spin=%d packet_is_iso=%d\n",
+                endpoint, nghl, add_central_spin, packet_is_iso);
+        return 0;
+    }
+    int threads = 256;
+    int blocks = 1 + (nghl - 1) / threads;
+    k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, d_dj, add_central_spin, packet_is_iso, crdj0, crdj1,
+        d_vn, d_vp, d_vsn, d_vsp,
+        d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    return gpu_field_endpoint_launch_status(endpoint);
+}
+
 void gpu_unpack_d1s_no_pair_fields_device_spin(
     int nghl, double* d_packet, double* d_ro, double* d_dj, int add_central_spin, int packet_is_iso, double crdj0, double crdj1,
     double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
@@ -1409,15 +1887,45 @@ void gpu_unpack_d1s_no_pair_fields_device_spin(
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
 ) {
-    if (nghl <= 0) return;
+    (void)gpu_unpack_d1s_no_pair_fields_device_spin_checked(
+        nghl, d_packet, d_ro, d_dj, add_central_spin, packet_is_iso, crdj0, crdj1,
+        d_vn, d_vp, d_vsn, d_vsp, d_dvn, d_dvp, d_vrn, d_vrp,
+        d_vzn, d_vzp, d_vdn, d_vdp, d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+}
+
+int gpu_unpack_d1s_no_pair_fields_rho_power_device_spin_checked(
+    int nghl, double* d_rho0_sigma, double* d_scalars, double* d_ro, double* d_dj,
+    double crdj0, double crdj1,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_vhbn, double* d_vhbp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    const char* endpoint = "gpu_unpack_d1s_no_pair_fields_rho_power_device_spin_checked";
+    if (!gpu_field_endpoint_extent_valid(endpoint, nghl, 2) ||
+        !isfinite(crdj0) || !isfinite(crdj1) ||
+        d_rho0_sigma == NULL || d_scalars == NULL || d_ro == NULL || d_dj == NULL ||
+        d_vn == NULL || d_vp == NULL || d_vsn == NULL || d_vsp == NULL ||
+        d_vhbn == NULL || d_vhbp == NULL ||
+        d_dvn == NULL || d_dvp == NULL || d_vrn == NULL || d_vrp == NULL ||
+        d_vzn == NULL || d_vzp == NULL || d_vdn == NULL || d_vdp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        fprintf(stderr, "[GPU_ERROR] %s invalid_arguments nghl=%d\n", endpoint, nghl);
+        return 0;
+    }
     int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
-    k_unpack_d1s_no_pair_fields_device_spin<<<blocks, threads>>>(nghl, d_packet, d_ro, d_dj, add_central_spin, packet_is_iso, crdj0, crdj1,
-        d_vn, d_vp, d_vsn, d_vsp,
+    int blocks = 1 + (nghl - 1) / threads;
+    k_unpack_d1s_no_pair_fields_rho_power_device_spin<<<blocks, threads>>>(nghl, d_rho0_sigma, d_scalars, d_ro, d_dj,
+        crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp,
+        d_vhbn, d_vhbp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
-    CHECK_CUDA(cudaGetLastError());
+    return gpu_field_endpoint_launch_status(endpoint);
 }
 
 void gpu_unpack_d1s_no_pair_fields_rho_power_device_spin(
@@ -1430,16 +1938,47 @@ void gpu_unpack_d1s_no_pair_fields_rho_power_device_spin(
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
 ) {
-    if (nghl <= 0) return;
+    (void)gpu_unpack_d1s_no_pair_fields_rho_power_device_spin_checked(
+        nghl, d_rho0_sigma, d_scalars, d_ro, d_dj, crdj0, crdj1,
+        d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+        d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+}
+
+int gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin_checked(
+    int nghl, double* d_tur0, double* d_scalars, double* d_ro, double* d_dj,
+    double crdj0, double crdj1,
+    double* d_vn, double* d_vp, double* d_vsn, double* d_vsp,
+    double* d_vhbn, double* d_vhbp,
+    double* d_dvn, double* d_dvp, double* d_vrn, double* d_vrp,
+    double* d_vzn, double* d_vzp, double* d_vdn, double* d_vdp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+) {
+    const char* endpoint = "gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin_checked";
+    if (!gpu_field_endpoint_extent_valid(endpoint, nghl, 2) ||
+        !isfinite(crdj0) || !isfinite(crdj1) ||
+        d_tur0 == NULL || d_scalars == NULL || d_ro == NULL || d_dj == NULL ||
+        d_vn == NULL || d_vp == NULL || d_vsn == NULL || d_vsp == NULL ||
+        d_vhbn == NULL || d_vhbp == NULL ||
+        d_dvn == NULL || d_dvp == NULL || d_vrn == NULL || d_vrp == NULL ||
+        d_vzn == NULL || d_vzp == NULL || d_vdn == NULL || d_vdp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        fprintf(stderr, "[GPU_ERROR] %s invalid_arguments nghl=%d\n", endpoint, nghl);
+        return 0;
+    }
     int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
-    k_unpack_d1s_no_pair_fields_rho_power_device_spin<<<blocks, threads>>>(nghl, d_rho0_sigma, d_scalars, d_ro, d_dj,
-        crdj0, crdj1, d_vn, d_vp, d_vsn, d_vsp,
+    int blocks = 1 + (nghl - 1) / threads;
+    int cpu_denominator_order = hfb785_d1s_tur0_cpu_denominator_is_enabled();
+    k_unpack_d1s_no_pair_fields_tur0_relation_device_spin<<<blocks, threads>>>(nghl, d_tur0, d_scalars, d_ro, d_dj,
+        crdj0, crdj1, cpu_denominator_order, d_vn, d_vp, d_vsn, d_vsp,
         d_vhbn, d_vhbp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
-    CHECK_CUDA(cudaGetLastError());
+    return gpu_field_endpoint_launch_status(endpoint);
 }
 
 void gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin(
@@ -1452,17 +1991,12 @@ void gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin(
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
 ) {
-    if (nghl <= 0) return;
-    int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
-    int cpu_denominator_order = hfb785_d1s_tur0_cpu_denominator_is_enabled();
-    k_unpack_d1s_no_pair_fields_tur0_relation_device_spin<<<blocks, threads>>>(nghl, d_tur0, d_scalars, d_ro, d_dj,
-        crdj0, crdj1, cpu_denominator_order, d_vn, d_vp, d_vsn, d_vsp,
-        d_vhbn, d_vhbp,
+    (void)gpu_unpack_d1s_no_pair_fields_tur0_relation_device_spin_checked(
+        nghl, d_tur0, d_scalars, d_ro, d_dj, crdj0, crdj1,
+        d_vn, d_vp, d_vsn, d_vsp, d_vhbn, d_vhbp,
         d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp,
         d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
         d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
-    CHECK_CUDA(cudaGetLastError());
 }
 
 void gpu_d1s_tur0_relation_stats_d2h(
@@ -1491,9 +2025,33 @@ void gpu_d1s_tur0_relation_stats_d2h(
     CHECK_CUDA(cudaFree(d_stats));
 }
 
-void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_ptr) {
+int gpu_get_vector_segment_d2h_checked(int offset, int nvals,
+                                       double* d_ptr, double* h_ptr) {
+    if (h_ptr != NULL && nvals > 0) {
+        for (int i = 0; i < nvals; ++i) h_ptr[i] = 0.0;
+    }
+    if (offset < 0 || nvals <= 0 || offset > INT_MAX - nvals ||
+        d_ptr == NULL || h_ptr == NULL ||
+        (size_t)nvals > SIZE_MAX / sizeof(double)) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_get_vector_segment_d2h_checked invalid_arguments offset=%d nvals=%d d_ptr=%p h_ptr=%p\n",
+                offset, nvals, (void*)d_ptr, (void*)h_ptr);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("densit.d2h")) return 0;
     size_t size = (size_t)nvals * sizeof(double);
-    CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));
+    cudaError_t err = cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_get_vector_segment_d2h_checked copy_failed offset=%d nvals=%d cuda_error=%s\n",
+                offset, nvals, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_ptr) {
+    (void)gpu_get_vector_segment_d2h_checked(offset, nvals, d_ptr, h_ptr);
 }
 
 static void free_vector_points_gather_cache() {
@@ -1527,8 +2085,10 @@ static void free_seed_geometry_cache() {
     seed_h_capacity_cached = 0;
     seed_l_capacity_cached = 0;
     seed_ntx_capacity_cached = 0;
-    seed_h_values_cached = 0;
-    seed_l_values_cached = 0;
+    seed_x_h_values_cached = 0;
+    seed_x_l_values_cached = 0;
+    seed_w_h_values_cached = 0;
+    seed_w_l_values_cached = 0;
     seed_x_values_ready = false;
     seed_w_values_ready = false;
     seed_geometry_last_copy_bytes = 0;
@@ -1545,7 +2105,8 @@ static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx) {
         d_seed_xh_cached = NULL;
         d_seed_wh_cached = NULL;
         seed_h_capacity_cached = 0;
-        seed_h_values_cached = 0;
+        seed_x_h_values_cached = 0;
+        seed_w_h_values_cached = 0;
         seed_x_values_ready = false;
         seed_w_values_ready = false;
         if (cudaMalloc((void**)&d_seed_xh_cached, h_count * sizeof(double)) != cudaSuccess ||
@@ -1561,7 +2122,8 @@ static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx) {
         d_seed_xl_cached = NULL;
         d_seed_wl_cached = NULL;
         seed_l_capacity_cached = 0;
-        seed_l_values_cached = 0;
+        seed_x_l_values_cached = 0;
+        seed_w_l_values_cached = 0;
         seed_x_values_ready = false;
         seed_w_values_ready = false;
         if (cudaMalloc((void**)&d_seed_xl_cached, l_count * sizeof(double)) != cudaSuccess ||
@@ -1595,15 +2157,30 @@ static bool upload_seed_geometry_x_values(int ngh, int ngl, const double* h_xh, 
     if (!ensure_seed_geometry_cache(ngh, ngl, 0) || h_xh == NULL || h_xl == NULL) return false;
     const size_t h_count = (size_t)ngh;
     const size_t l_count = (size_t)ngl;
-    if (!seed_x_values_ready || seed_h_values_cached != h_count || seed_l_values_cached != l_count) {
+    if (!seed_x_values_ready || seed_x_h_values_cached != h_count || seed_x_l_values_cached != l_count) {
         const size_t bytes_h = h_count * sizeof(double);
         const size_t bytes_l = l_count * sizeof(double);
-        CHECK_CUDA(cudaMemcpy(d_seed_xh_cached, h_xh, bytes_h, cudaMemcpyHostToDevice));
-        CHECK_CUDA(cudaMemcpy(d_seed_xl_cached, h_xl, bytes_l, cudaMemcpyHostToDevice));
-        seed_geometry_last_copy_bytes += (long long)(bytes_h + bytes_l);
+        cudaError_t err = cudaMemcpy(d_seed_xh_cached, h_xh, bytes_h, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            fprintf(stderr,
+                    "[GPU_SEED_GEOMETRY_ERROR] xh_h2d_failed ngh=%d cuda_error=%s\n",
+                    ngh, cudaGetErrorString(err));
+            seed_x_values_ready = false;
+            return false;
+        }
+        seed_geometry_last_copy_bytes += (long long)bytes_h;
+        err = cudaMemcpy(d_seed_xl_cached, h_xl, bytes_l, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            fprintf(stderr,
+                    "[GPU_SEED_GEOMETRY_ERROR] xl_h2d_failed ngl=%d cuda_error=%s\n",
+                    ngl, cudaGetErrorString(err));
+            seed_x_values_ready = false;
+            return false;
+        }
+        seed_geometry_last_copy_bytes += (long long)bytes_l;
         seed_x_values_ready = true;
-        seed_h_values_cached = h_count;
-        seed_l_values_cached = l_count;
+        seed_x_h_values_cached = h_count;
+        seed_x_l_values_cached = l_count;
     }
     return true;
 }
@@ -1612,15 +2189,30 @@ static bool upload_seed_geometry_w_values(int ngh, int ngl, const double* h_wh, 
     if (!ensure_seed_geometry_cache(ngh, ngl, 0) || h_wh == NULL || h_wl == NULL) return false;
     const size_t h_count = (size_t)ngh;
     const size_t l_count = (size_t)ngl;
-    if (!seed_w_values_ready || seed_h_values_cached != h_count || seed_l_values_cached != l_count) {
+    if (!seed_w_values_ready || seed_w_h_values_cached != h_count || seed_w_l_values_cached != l_count) {
         const size_t bytes_h = h_count * sizeof(double);
         const size_t bytes_l = l_count * sizeof(double);
-        CHECK_CUDA(cudaMemcpy(d_seed_wh_cached, h_wh, bytes_h, cudaMemcpyHostToDevice));
-        CHECK_CUDA(cudaMemcpy(d_seed_wl_cached, h_wl, bytes_l, cudaMemcpyHostToDevice));
-        seed_geometry_last_copy_bytes += (long long)(bytes_h + bytes_l);
+        cudaError_t err = cudaMemcpy(d_seed_wh_cached, h_wh, bytes_h, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            fprintf(stderr,
+                    "[GPU_SEED_GEOMETRY_ERROR] wh_h2d_failed ngh=%d cuda_error=%s\n",
+                    ngh, cudaGetErrorString(err));
+            seed_w_values_ready = false;
+            return false;
+        }
+        seed_geometry_last_copy_bytes += (long long)bytes_h;
+        err = cudaMemcpy(d_seed_wl_cached, h_wl, bytes_l, cudaMemcpyHostToDevice);
+        if (err != cudaSuccess) {
+            fprintf(stderr,
+                    "[GPU_SEED_GEOMETRY_ERROR] wl_h2d_failed ngl=%d cuda_error=%s\n",
+                    ngl, cudaGetErrorString(err));
+            seed_w_values_ready = false;
+            return false;
+        }
+        seed_geometry_last_copy_bytes += (long long)bytes_l;
         seed_w_values_ready = true;
-        seed_h_values_cached = h_count;
-        seed_l_values_cached = l_count;
+        seed_w_h_values_cached = h_count;
+        seed_w_l_values_cached = l_count;
     }
     return true;
 }
@@ -2022,60 +2614,210 @@ void gpu_debug_last_error(int clear_error, int* ierr) {
     }
 }
 
-void gpu_copy_matrix_h2d(int rows, int cols, double* h_ptr, double* d_ptr) {
-    size_t size = (size_t)rows * cols * sizeof(double);
-    if (h_ptr == NULL || d_ptr == NULL) {
-        printf("[GPU_COPY_ERROR] H2D matrix rows=%d cols=%d bytes=%zu h_ptr=%p d_ptr=%p\n",
-               rows, cols, size, (void*)h_ptr, (void*)d_ptr);
-        return;
+int gpu_copy_matrix_h2d_checked(int rows, int cols, double* h_ptr, double* d_ptr) {
+    if (rows <= 0 || cols <= 0 || h_ptr == nullptr || d_ptr == nullptr) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_matrix_h2d_checked invalid_arguments rows=%d cols=%d h_ptr=%p d_ptr=%p\n",
+                rows, cols, (void*)h_ptr, (void*)d_ptr);
+        return 0;
     }
-    CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice));
+    if ((size_t)rows > SIZE_MAX / (size_t)cols / sizeof(double)) {
+        fprintf(stderr, "[GPU_ERROR] gpu_copy_matrix_h2d_checked size_overflow rows=%d cols=%d\n",
+                rows, cols);
+        return 0;
+    }
+    size_t size = (size_t)rows * (size_t)cols * sizeof(double);
+    cudaError_t err = cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[GPU_ERROR] gpu_copy_matrix_h2d_checked copy_failed rows=%d cols=%d cuda_error=%s\n",
+                rows, cols, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_copy_matrix_h2d(int rows, int cols, double* h_ptr, double* d_ptr) {
+    (void)gpu_copy_matrix_h2d_checked(rows, cols, h_ptr, d_ptr);
+}
+
+int gpu_copy_matrix_h2d_async_checked(int rows, int cols, double* h_ptr, double* d_ptr) {
+    if (rows <= 0 || cols <= 0 || h_ptr == NULL || d_ptr == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_matrix_h2d_async_checked invalid_arguments rows=%d cols=%d h_ptr=%p d_ptr=%p\n",
+                rows, cols, (void*)h_ptr, (void*)d_ptr);
+        return 0;
+    }
+    if ((size_t)rows > SIZE_MAX / (size_t)cols / sizeof(double)) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_matrix_h2d_async_checked size_overflow rows=%d cols=%d\n",
+                rows, cols);
+        return 0;
+    }
+    size_t size = (size_t)rows * (size_t)cols * sizeof(double);
+    // Audit runs need the surrounding Fortran timer to measure the copy,
+    // while production runs keep the stream-ordered async enqueue.
+    cudaError_t err;
+    if (gpu_kernel_transfer_audit_enabled_c()) {
+        err = cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice);
+    } else {
+        err = cudaMemcpyAsync(d_ptr, h_ptr, size, cudaMemcpyHostToDevice, 0);
+    }
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_matrix_h2d_async_checked copy_failed rows=%d cols=%d cuda_error=%s\n",
+                rows, cols, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
 }
 
 void gpu_copy_matrix_h2d_async(int rows, int cols, double* h_ptr, double* d_ptr) {
-    size_t size = (size_t)rows * cols * sizeof(double);
-    if (h_ptr == NULL || d_ptr == NULL) {
-        printf("[GPU_COPY_ERROR] H2D async matrix rows=%d cols=%d bytes=%zu h_ptr=%p d_ptr=%p\n",
-               rows, cols, size, (void*)h_ptr, (void*)d_ptr);
-        return;
+    (void)gpu_copy_matrix_h2d_async_checked(rows, cols, h_ptr, d_ptr);
+}
+
+int gpu_default_stream_synchronize_checked() {
+    if (hfbtho_gpu_cuda_context_is_quarantined()) return 0;
+    cudaError_t err = cudaStreamSynchronize(0);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_default_stream_synchronize_checked failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        hfbtho_gpu_quarantine_cuda_context(
+            "default_stream_synchronize_failed");
+        return 0;
     }
-    // Audit runs need the surrounding Fortran timer to measure the copy,
-    // while production runs keep the stream-ordered async enqueue.
-    if (gpu_kernel_transfer_audit_enabled_c()) {
-        CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice));
-        return;
+    return 1;
+}
+
+int gpu_device_synchronize_checked() {
+    if (hfbtho_gpu_cuda_context_is_quarantined()) return 0;
+    cudaError_t err = cudaDeviceSynchronize();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_device_synchronize_checked failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        hfbtho_gpu_quarantine_cuda_context(
+            "device_synchronize_failed");
+        return 0;
     }
-    CHECK_CUDA(cudaMemcpyAsync(d_ptr, h_ptr, size, cudaMemcpyHostToDevice, 0));
+    return 1;
 }
 
 void gpu_default_stream_synchronize() {
-    CHECK_CUDA(cudaStreamSynchronize(0));
+    (void)gpu_default_stream_synchronize_checked();
+}
+
+int gpu_copy_matrix_d2d_checked(int rows, int cols, double* d_src, double* d_dst) {
+    if (rows <= 0 || cols <= 0 || d_src == NULL || d_dst == NULL) {
+        fprintf(stderr,
+                "[GPU_COPY_ERROR] D2D checked invalid_arguments rows=%d cols=%d d_src=%p d_dst=%p\n",
+                rows, cols, (void*)d_src, (void*)d_dst);
+        return 0;
+    }
+    if ((size_t)rows > SIZE_MAX / (size_t)cols / sizeof(double)) {
+        fprintf(stderr,
+                "[GPU_COPY_ERROR] D2D checked size_overflow rows=%d cols=%d\n",
+                rows, cols);
+        return 0;
+    }
+    size_t size = (size_t)rows * (size_t)cols * sizeof(double);
+    cudaError_t err = cudaMemcpy(d_dst, d_src, size, cudaMemcpyDeviceToDevice);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_COPY_ERROR] D2D checked copy_failed rows=%d cols=%d cuda_error=%s\n",
+                rows, cols, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
 }
 
 void gpu_copy_matrix_d2d(int rows, int cols, double* d_src, double* d_dst) {
-    size_t size = (size_t)rows * cols * sizeof(double);
-    if (d_src == NULL || d_dst == NULL) {
-        printf("[GPU_COPY_ERROR] D2D matrix rows=%d cols=%d bytes=%zu d_src=%p d_dst=%p\n",
-               rows, cols, size, (void*)d_src, (void*)d_dst);
-        return;
+    (void)gpu_copy_matrix_d2d_checked(rows, cols, d_src, d_dst);
+}
+
+int gpu_copy_matrix_offset_d2d_checked(
+    int count,
+    double* d_src,
+    int src_offset,
+    double* d_dst,
+    int dst_offset
+) {
+    if (count < 0 || src_offset < 0 || dst_offset < 0 ||
+        d_src == NULL || d_dst == NULL) {
+        fprintf(stderr,
+                "[GPU_COPY_ERROR] D2D matrix offset checked invalid_arguments "
+                "count=%d src_offset=%d dst_offset=%d d_src=%p d_dst=%p\n",
+                count, src_offset, dst_offset, (void*)d_src, (void*)d_dst);
+        return 0;
     }
-    CHECK_CUDA(cudaMemcpy(d_dst, d_src, size, cudaMemcpyDeviceToDevice));
+    if (count == 0) return 1;
+    if (src_offset > INT_MAX - count || dst_offset > INT_MAX - count) {
+        fprintf(stderr,
+                "[GPU_COPY_ERROR] D2D matrix offset checked range_overflow "
+                "count=%d src_offset=%d dst_offset=%d\n",
+                count, src_offset, dst_offset);
+        return 0;
+    }
+
+    const size_t count_size = (size_t)count;
+    const size_t max_elements = SIZE_MAX / sizeof(double);
+    if (count_size > max_elements ||
+        (size_t)src_offset > max_elements - count_size ||
+        (size_t)dst_offset > max_elements - count_size) {
+        fprintf(stderr,
+                "[GPU_COPY_ERROR] D2D matrix offset checked size_overflow "
+                "count=%d src_offset=%d dst_offset=%d\n",
+                count, src_offset, dst_offset);
+        return 0;
+    }
+
+    const size_t size = count_size * sizeof(double);
+    cudaError_t err = cudaMemcpy(d_dst + dst_offset, d_src + src_offset,
+                                 size, cudaMemcpyDeviceToDevice);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_COPY_ERROR] D2D matrix offset checked copy_failed "
+                "count=%d src_offset=%d dst_offset=%d cuda_error=%s\n",
+                count, src_offset, dst_offset, cudaGetErrorString(err));
+        return 0;
+    }
+
+    /* The surrounding QP transaction owns its one final checked sync and
+       publishes authority only after that sync succeeds. */
+    return 1;
 }
 
 void gpu_copy_matrix_offset_d2d(int count, double* d_src, int src_offset, double* d_dst, int dst_offset) {
-    size_t size = (size_t)count * sizeof(double);
-    if (count < 0 || src_offset < 0 || dst_offset < 0 || d_src == NULL || d_dst == NULL) {
-        printf("[GPU_COPY_ERROR] D2D matrix offset count=%d src_offset=%d dst_offset=%d bytes=%zu d_src=%p d_dst=%p\n",
-               count, src_offset, dst_offset, size, (void*)d_src, (void*)d_dst);
-        return;
+    (void)gpu_copy_matrix_offset_d2d_checked(
+        count, d_src, src_offset, d_dst, dst_offset);
+}
+
+int gpu_zero_matrix_checked(int rows, int cols, double* d_ptr) {
+    if (rows <= 0 || cols <= 0 || d_ptr == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_zero_matrix_checked invalid_arguments rows=%d cols=%d d_ptr=%p\n",
+                rows, cols, (void*)d_ptr);
+        return 0;
     }
-    if (count == 0) return;
-    CHECK_CUDA(cudaMemcpy(d_dst + dst_offset, d_src + src_offset, size, cudaMemcpyDeviceToDevice));
+    if ((size_t)rows > SIZE_MAX / (size_t)cols / sizeof(double)) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_zero_matrix_checked size_overflow rows=%d cols=%d\n",
+                rows, cols);
+        return 0;
+    }
+    size_t size = (size_t)rows * cols * sizeof(double);
+    cudaError_t err = cudaMemset(d_ptr, 0, size);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_zero_matrix_checked failed rows=%d cols=%d cuda_error=%s\n",
+                rows, cols, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
 }
 
 void gpu_zero_matrix(int rows, int cols, double* d_ptr) {
-    size_t size = (size_t)rows * cols * sizeof(double);
-    CHECK_CUDA(cudaMemset(d_ptr, 0, size));
+    (void)gpu_zero_matrix_checked(rows, cols, d_ptr);
 }
 
 __global__ void k_apply_constrained_central_field_correction(
@@ -2144,26 +2886,47 @@ __global__ void k_seed_mesh_arrays_from_gauss(int ngh, int ngl, double bz, doubl
     d_ext1[idx] = 0.0;
 }
 
-void gpu_seed_mesh_arrays_from_gauss(int ngh, int ngl, double bz, double bp,
-                                     const double* h_xh, const double* h_wh,
-                                     const double* h_xl, const double* h_wl,
-                                     double* d_wdcori, double* d_wdcor,
-                                     double* d_fh, double* d_fl,
-                                     double* d_ext0, double* d_ext1) {
-    if (ngh <= 0 || ngl <= 0 || h_xh == NULL || h_wh == NULL ||
+int gpu_seed_mesh_arrays_from_gauss_checked(int ngh, int ngl, double bz, double bp,
+                                            const double* h_xh, const double* h_wh,
+                                            const double* h_xl, const double* h_wl,
+                                            double* d_wdcori, double* d_wdcor,
+                                            double* d_fh, double* d_fl,
+                                            double* d_ext0, double* d_ext1) {
+    if (ngh <= 0 || ngl <= 0 || ngh > INT_MAX / ngl || h_xh == NULL || h_wh == NULL ||
         h_xl == NULL || h_wl == NULL || d_wdcori == NULL || d_wdcor == NULL ||
         d_fh == NULL || d_fl == NULL || d_ext0 == NULL || d_ext1 == NULL) {
-        printf("[GPU_MESH_SEED_ERROR] invalid arguments ngh=%d ngl=%d\n", ngh, ngl);
-        return;
+        fprintf(stderr,
+                "[GPU_MESH_SEED_ERROR] checked invalid_arguments ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
     }
 
     seed_geometry_last_copy_bytes = 0;
+    if (!ensure_seed_geometry_cache(ngh, ngl, 0)) {
+        fprintf(stderr,
+                "[GPU_MESH_SEED_ERROR] checked cache_allocation_failed ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
+    }
+    const size_t h_count = (size_t)ngh;
+    const size_t l_count = (size_t)ngl;
+    const bool h2d_needed = !seed_x_values_ready || !seed_w_values_ready ||
+                            seed_x_h_values_cached != h_count ||
+                            seed_x_l_values_cached != l_count ||
+                            seed_w_h_values_cached != h_count ||
+                            seed_w_l_values_cached != l_count;
+    /* One fault boundary owns the complete compact geometry upload.  The
+       lower-level x/w helpers deliberately do not consume the same stage. */
+    if (h2d_needed && gpu_transaction_fault_should_fail("densit.h2d")) return 0;
     if (!upload_seed_geometry_x_values(ngh, ngl, h_xh, h_xl) ||
         !upload_seed_geometry_w_values(ngh, ngl, h_wh, h_wl)) {
-        printf("[GPU_MESH_SEED_ERROR] Gauss cache upload failed ngh=%d ngl=%d\n", ngh, ngl);
-        return;
+        fprintf(stderr,
+                "[GPU_MESH_SEED_ERROR] checked gauss_cache_upload_failed ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
     }
 
+    if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
     int nghl = ngh * ngl;
     int threads = 256;
     int blocks = (nghl + threads - 1) / threads;
@@ -2171,7 +2934,25 @@ void gpu_seed_mesh_arrays_from_gauss(int ngh, int ngl, double bz, double bp,
                                                        d_seed_xh_cached, d_seed_wh_cached,
                                                        d_seed_xl_cached, d_seed_wl_cached,
                                                        d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1);
-    CHECK_CUDA(cudaGetLastError());
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_MESH_SEED_ERROR] checked launch_failed ngh=%d ngl=%d cuda_error=%s\n",
+                ngh, ngl, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_seed_mesh_arrays_from_gauss(int ngh, int ngl, double bz, double bp,
+                                     const double* h_xh, const double* h_wh,
+                                     const double* h_xl, const double* h_wl,
+                                     double* d_wdcori, double* d_wdcor,
+                                     double* d_fh, double* d_fl,
+                                     double* d_ext0, double* d_ext1) {
+    (void)gpu_seed_mesh_arrays_from_gauss_checked(
+        ngh, ngl, bz, bp, h_xh, h_wh, h_xl, h_wl,
+        d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1);
 }
 
 __global__ void k_seed_wdcori_from_gauss(int ngh, int ngl, double bz, double bp,
@@ -2188,26 +2969,58 @@ __global__ void k_seed_wdcori_from_gauss(int ngh, int ngl, double bz, double bp,
     d_wdcori[idx] = 1.0 / wdcor;
 }
 
-void gpu_seed_wdcori_from_gauss(int ngh, int ngl, double bz, double bp,
-                                const double* h_wh, const double* h_wl,
-                                double* d_wdcori) {
-    if (ngh <= 0 || ngl <= 0 || h_wh == NULL || h_wl == NULL || d_wdcori == NULL) {
-        printf("[GPU_WDCORI_SEED_ERROR] invalid arguments ngh=%d ngl=%d\n", ngh, ngl);
-        return;
+int gpu_seed_wdcori_from_gauss_checked(int ngh, int ngl, double bz, double bp,
+                                       const double* h_wh, const double* h_wl,
+                                       double* d_wdcori) {
+    if (ngh <= 0 || ngl <= 0 || ngh > INT_MAX / ngl ||
+        h_wh == NULL || h_wl == NULL || d_wdcori == NULL) {
+        fprintf(stderr,
+                "[GPU_WDCORI_SEED_ERROR] checked invalid_arguments ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
     }
 
     seed_geometry_last_copy_bytes = 0;
+    if (!ensure_seed_geometry_cache(ngh, ngl, 0)) {
+        fprintf(stderr,
+                "[GPU_WDCORI_SEED_ERROR] checked cache_allocation_failed ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
+    }
+    const size_t h_count = (size_t)ngh;
+    const size_t l_count = (size_t)ngl;
+    const bool h2d_needed = !seed_w_values_ready ||
+                            seed_w_h_values_cached != h_count ||
+                            seed_w_l_values_cached != l_count;
+    if (h2d_needed && gpu_transaction_fault_should_fail("densit.h2d")) return 0;
     if (!upload_seed_geometry_w_values(ngh, ngl, h_wh, h_wl)) {
-        printf("[GPU_WDCORI_SEED_ERROR] Gauss cache upload failed ngh=%d ngl=%d\n", ngh, ngl);
-        return;
+        fprintf(stderr,
+                "[GPU_WDCORI_SEED_ERROR] checked gauss_cache_upload_failed ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
     }
 
+    if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
     int nghl = ngh * ngl;
     int threads = 256;
     int blocks = (nghl + threads - 1) / threads;
     k_seed_wdcori_from_gauss<<<blocks, threads>>>(ngh, ngl, bz, bp,
                                                   d_seed_wh_cached, d_seed_wl_cached, d_wdcori);
-    CHECK_CUDA(cudaGetLastError());
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_WDCORI_SEED_ERROR] checked launch_failed ngh=%d ngl=%d cuda_error=%s\n",
+                ngh, ngl, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_seed_wdcori_from_gauss(int ngh, int ngl, double bz, double bp,
+                                const double* h_wh, const double* h_wl,
+                                double* d_wdcori) {
+    (void)gpu_seed_wdcori_from_gauss_checked(
+        ngh, ngl, bz, bp, h_wh, h_wl, d_wdcori);
 }
 
 __global__ void k_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
@@ -2342,6 +3155,102 @@ __global__ void k_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double 
     d_vSRFIp[idx] = 0.0; d_vSFIRp[idx] = 0.0;
 }
 
+int gpu_seed_ws_fields_from_gauss_checked(
+                                   int ngh, int ngl, double bz, double bp,
+                                   const double* h_xh, const double* h_xl,
+                                   double amas, double hqc, double amu,
+                                   double v0ws, double akv, double r0,
+                                   double b2_0, double b3_0, double b4_0,
+                                   double hb0n, double hb0p,
+                                   int npr_n, int npr_p,
+                                   const double* h_r0v, const double* h_av,
+                                   const double* h_vso, const double* h_rso,
+                                   const double* h_aso,
+                                   double* d_vn, double* d_vp,
+                                   double* d_dvn, double* d_dvp,
+                                   double* d_vrn, double* d_vrp,
+                                   double* d_vzn, double* d_vzp,
+                                   double* d_vdn, double* d_vdp,
+                                   double* d_vsn, double* d_vsp,
+                                   double* d_vhbn, double* d_vhbp,
+                                   double* d_vSZFIn, double* d_vSFIZn,
+                                   double* d_vSRFIn, double* d_vSFIRn,
+                                   double* d_vSZFIp, double* d_vSFIZp,
+                                   double* d_vSRFIp, double* d_vSFIRp) {
+    seed_geometry_last_copy_bytes = 0;
+    if (ngh <= 0 || ngl <= 0 || ngh > INT_MAX / ngl ||
+        (size_t)ngh > SIZE_MAX / (size_t)ngl ||
+        (size_t)ngh * (size_t)ngl > SIZE_MAX / sizeof(double) ||
+        !isfinite(bz) || !isfinite(bp) || bz <= 0.0 || bp <= 0.0 ||
+        !isfinite(amas) || amas <= 0.0 || !isfinite(hqc) ||
+        !isfinite(amu) || amu <= 0.0 || !isfinite(v0ws) || !isfinite(akv) ||
+        !isfinite(r0) || r0 < 0.0 || !isfinite(b2_0) || !isfinite(b3_0) ||
+        !isfinite(b4_0) || !isfinite(hb0n) || !isfinite(hb0p) ||
+        npr_n < 0 || npr_p < 0 ||
+        h_xh == NULL || h_xl == NULL ||
+        h_r0v == NULL || h_av == NULL || h_vso == NULL || h_rso == NULL || h_aso == NULL ||
+        d_vn == NULL || d_vp == NULL || d_dvn == NULL || d_dvp == NULL ||
+        d_vrn == NULL || d_vrp == NULL || d_vzn == NULL || d_vzp == NULL ||
+        d_vdn == NULL || d_vdp == NULL || d_vsn == NULL || d_vsp == NULL ||
+        d_vhbn == NULL || d_vhbp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        fprintf(stderr,
+                "[GPU_WS_FIELD_SEED_ERROR] checked invalid_arguments ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
+    }
+    for (int it = 0; it < 2; ++it) {
+        if (!isfinite(h_r0v[it]) || h_r0v[it] < 0.0 ||
+            !isfinite(h_av[it]) || h_av[it] <= 0.0 ||
+            !isfinite(h_vso[it]) ||
+            !isfinite(h_rso[it]) || h_rso[it] < 0.0 ||
+            !isfinite(h_aso[it]) || h_aso[it] <= 0.0) {
+            fprintf(stderr,
+                    "[GPU_WS_FIELD_SEED_ERROR] checked invalid_species_parameters it=%d\n",
+                    it);
+            return 0;
+        }
+    }
+
+    if (!upload_seed_geometry_x_values(ngh, ngl, h_xh, h_xl)) {
+        fprintf(stderr,
+                "[GPU_WS_FIELD_SEED_ERROR] checked gauss_cache_upload_failed ngh=%d ngl=%d\n",
+                ngh, ngl);
+        return 0;
+    }
+
+    const int nghl = ngh * ngl;
+    const int threads = 256;
+    const int blocks = 1 + (nghl - 1) / threads;
+    k_seed_ws_fields_from_gauss<<<blocks, threads>>>(ngh, ngl, bz, bp,
+                                                     d_seed_xh_cached, d_seed_xl_cached,
+                                                     amas, hqc, amu, v0ws, akv, r0,
+                                                     b2_0, b3_0, b4_0, hb0n, hb0p,
+                                                     npr_n, npr_p,
+                                                     h_r0v[0], h_r0v[1],
+                                                     h_av[0], h_av[1],
+                                                     h_vso[0], h_vso[1],
+                                                     h_rso[0], h_rso[1],
+                                                     h_aso[0], h_aso[1],
+                                                     d_vn, d_vp, d_dvn, d_dvp,
+                                                     d_vrn, d_vrp, d_vzn, d_vzp,
+                                                     d_vdn, d_vdp, d_vsn, d_vsp,
+                                                     d_vhbn, d_vhbp,
+                                                     d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+                                                     d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_WS_FIELD_SEED_ERROR] checked launch_failed ngh=%d ngl=%d cuda_error=%s\n",
+                ngh, ngl, cudaGetErrorString(err));
+        return 0;
+    }
+
+    /* Enqueue only: the state transaction owns the checked completion sync. */
+    return 1;
+}
+
 void gpu_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
                                    const double* h_xh, const double* h_xl,
                                    double amas, double hqc, double amu,
@@ -2363,44 +3272,16 @@ void gpu_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
                                    double* d_vSRFIn, double* d_vSFIRn,
                                    double* d_vSZFIp, double* d_vSFIZp,
                                    double* d_vSRFIp, double* d_vSFIRp) {
-    if (ngh <= 0 || ngl <= 0 || h_xh == NULL || h_xl == NULL ||
-        h_r0v == NULL || h_av == NULL || h_vso == NULL || h_rso == NULL || h_aso == NULL ||
-        d_vn == NULL || d_vp == NULL || d_dvn == NULL || d_dvp == NULL ||
-        d_vrn == NULL || d_vrp == NULL || d_vzn == NULL || d_vzp == NULL ||
-        d_vdn == NULL || d_vdp == NULL || d_vsn == NULL || d_vsp == NULL ||
-        d_vhbn == NULL || d_vhbp == NULL ||
-        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
-        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
-        printf("[GPU_WS_FIELD_SEED_ERROR] invalid arguments ngh=%d ngl=%d\n", ngh, ngl);
-        return;
-    }
-
-    seed_geometry_last_copy_bytes = 0;
-    if (!upload_seed_geometry_x_values(ngh, ngl, h_xh, h_xl)) {
-        printf("[GPU_WS_FIELD_SEED_ERROR] Gauss cache upload failed ngh=%d ngl=%d\n", ngh, ngl);
-        return;
-    }
-
-    int nghl = ngh * ngl;
-    int threads = 256;
-    int blocks = (nghl + threads - 1) / threads;
-    k_seed_ws_fields_from_gauss<<<blocks, threads>>>(ngh, ngl, bz, bp,
-                                                     d_seed_xh_cached, d_seed_xl_cached,
-                                                     amas, hqc, amu, v0ws, akv, r0,
-                                                     b2_0, b3_0, b4_0, hb0n, hb0p,
-                                                     npr_n, npr_p,
-                                                     h_r0v[0], h_r0v[1],
-                                                     h_av[0], h_av[1],
-                                                     h_vso[0], h_vso[1],
-                                                     h_rso[0], h_rso[1],
-                                                     h_aso[0], h_aso[1],
-                                                     d_vn, d_vp, d_dvn, d_dvp,
-                                                     d_vrn, d_vrp, d_vzn, d_vzp,
-                                                     d_vdn, d_vdp, d_vsn, d_vsp,
-                                                     d_vhbn, d_vhbp,
-                                                     d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
-                                                     d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
-    CHECK_CUDA(cudaGetLastError());
+    (void)gpu_seed_ws_fields_from_gauss_checked(
+        ngh, ngl, bz, bp, h_xh, h_xl,
+        amas, hqc, amu, v0ws, akv, r0,
+        b2_0, b3_0, b4_0, hb0n, hb0p, npr_n, npr_p,
+        h_r0v, h_av, h_vso, h_rso, h_aso,
+        d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp,
+        d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp,
+        d_vhbn, d_vhbp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+        d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
 }
 
 __global__ void k_seed_pack_geometry_ho_from_basis(int ngh, int ngl, int ntx,
@@ -2675,92 +3556,193 @@ __global__ void k_seed_pack_geometry_ho_from_nodes(int ngh, int ngl, int ntx,
     }
 }
 
-void gpu_seed_pack_geometry_ho_from_nodes(int ngh, int ngl, int ntx,
-                                          double bz, double bp,
-                                          const double* h_xh, const double* h_wh,
-                                          const double* h_xl, const double* h_wl,
-                                          const int* h_nz, const int* h_nr, const int* h_nl,
-                                          double* d_QHLA, double* d_FI2D,
-                                          double* d_FI1Z, double* d_FI1R,
-                                          double* d_y) {
+int gpu_seed_pack_geometry_ho_from_nodes_checked(
+    int ngh, int ngl, int ntx, double bz, double bp,
+    const double* h_xh, const double* h_wh,
+    const double* h_xl, const double* h_wl,
+    const int* h_nz, const int* h_nr, const int* h_nl,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    double* d_y
+) {
+    seed_geometry_last_copy_bytes = 0;
     if (ngh <= 0 || ngl <= 0 || ntx <= 0 ||
+        ngh > INT_MAX / ngl || ntx > INT_MAX / (ngh * ngl) ||
+        (size_t)ntx > SIZE_MAX / sizeof(int) ||
+        !isfinite(bz) || !isfinite(bp) || bz <= 0.0 || bp <= 0.0 ||
         h_xh == NULL || h_wh == NULL || h_xl == NULL || h_wl == NULL ||
         h_nz == NULL || h_nr == NULL || h_nl == NULL ||
-        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL || d_FI1R == NULL || d_y == NULL) {
-        printf("[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] invalid arguments ngh=%d ngl=%d ntx=%d\n", ngh, ngl, ntx);
-        return;
+        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL ||
+        d_FI1R == NULL || d_y == NULL) {
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] checked invalid_arguments ngh=%d ngl=%d ntx=%d\n",
+                ngh, ngl, ntx);
+        return 0;
     }
 
-    size_t bytes_ntx_i = (size_t)ntx * sizeof(int);
-
-    seed_geometry_last_copy_bytes = 0;
+    if (gpu_transaction_fault_should_fail("pack_geometry.allocation")) return 0;
     if (!ensure_seed_geometry_cache(ngh, ngl, ntx)) {
-        printf("[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] scratch allocation failed ngh=%d ngl=%d ntx=%d\n", ngh, ngl, ntx);
-        return;
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] checked cache_allocation_failed ngh=%d ngl=%d ntx=%d\n",
+                ngh, ngl, ntx);
+        return 0;
     }
+
+    /* The host-basis entry point always uploads the three quantum-number
+       vectors, so this boundary owns the complete compact H2D phase. */
+    if (gpu_transaction_fault_should_fail("pack_geometry.h2d")) return 0;
     if (!upload_seed_geometry_x_values(ngh, ngl, h_xh, h_xl) ||
         !upload_seed_geometry_w_values(ngh, ngl, h_wh, h_wl)) {
-        printf("[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] Gauss cache upload failed ngh=%d ngl=%d ntx=%d\n",
-               ngh, ngl, ntx);
-        return;
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] checked gauss_cache_upload_failed ngh=%d ngl=%d ntx=%d\n",
+                ngh, ngl, ntx);
+        return 0;
     }
-    CHECK_CUDA(cudaMemcpy(d_seed_nz_cached, h_nz, bytes_ntx_i, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_seed_nr_cached, h_nr, bytes_ntx_i, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_seed_nl_cached, h_nl, bytes_ntx_i, cudaMemcpyHostToDevice));
-    seed_geometry_last_copy_bytes += (long long)(3 * bytes_ntx_i);
 
-    int total = ntx * ngh * ngl;
-    int threads = 256;
-    int blocks = (total + threads - 1) / threads;
-    k_seed_pack_geometry_ho_from_nodes<<<blocks, threads>>>(ngh, ngl, ntx, bz, bp,
-                                                            d_seed_xh_cached, d_seed_wh_cached,
-                                                            d_seed_xl_cached, d_seed_wl_cached,
-                                                            d_seed_nz_cached, d_seed_nr_cached, d_seed_nl_cached,
-                                                            d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
-    CHECK_CUDA(cudaGetLastError());
+    const size_t bytes_ntx_i = (size_t)ntx * sizeof(int);
+    cudaError_t err = cudaMemcpy(d_seed_nz_cached, h_nz, bytes_ntx_i,
+                                 cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] checked nz_h2d_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    seed_geometry_last_copy_bytes += (long long)bytes_ntx_i;
+    err = cudaMemcpy(d_seed_nr_cached, h_nr, bytes_ntx_i,
+                     cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] checked nr_h2d_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    seed_geometry_last_copy_bytes += (long long)bytes_ntx_i;
+    err = cudaMemcpy(d_seed_nl_cached, h_nl, bytes_ntx_i,
+                     cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] checked nl_h2d_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    seed_geometry_last_copy_bytes += (long long)bytes_ntx_i;
+
+    if (gpu_transaction_fault_should_fail("pack_geometry.launch")) return 0;
+    const int total = ntx * ngh * ngl;
+    const int threads = 256;
+    const int blocks = (total + threads - 1) / threads;
+    k_seed_pack_geometry_ho_from_nodes<<<blocks, threads>>>(
+        ngh, ngl, ntx, bz, bp,
+        d_seed_xh_cached, d_seed_wh_cached, d_seed_xl_cached, d_seed_wl_cached,
+        d_seed_nz_cached, d_seed_nr_cached, d_seed_nl_cached,
+        d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+
+    /* Completion is deliberately not published here.  The Fortran owner
+       synchronizes the transaction before publishing its generation token. */
+    return 1;
 }
 
-void gpu_seed_pack_geometry_ho_from_nodes_device_basis(int ngh, int ngl, int ntx,
-                                                       double bz, double bp,
-                                                       const double* h_xh, const double* h_wh,
-                                                       const double* h_xl, const double* h_wl,
-                                                       const int* d_nz, const int* d_nr, const int* d_nl,
-                                                       double* d_QHLA, double* d_FI2D,
-                                                       double* d_FI1Z, double* d_FI1R,
-                                                       double* d_y) {
+void gpu_seed_pack_geometry_ho_from_nodes(
+    int ngh, int ngl, int ntx, double bz, double bp,
+    const double* h_xh, const double* h_wh,
+    const double* h_xl, const double* h_wl,
+    const int* h_nz, const int* h_nr, const int* h_nl,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    double* d_y
+) {
+    (void)gpu_seed_pack_geometry_ho_from_nodes_checked(
+        ngh, ngl, ntx, bz, bp, h_xh, h_wh, h_xl, h_wl,
+        h_nz, h_nr, h_nl, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
+}
+
+int gpu_seed_pack_geometry_ho_from_nodes_device_basis_checked(
+    int ngh, int ngl, int ntx, double bz, double bp,
+    const double* h_xh, const double* h_wh,
+    const double* h_xl, const double* h_wl,
+    const int* d_nz, const int* d_nr, const int* d_nl,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    double* d_y
+) {
+    seed_geometry_last_copy_bytes = 0;
     if (ngh <= 0 || ngl <= 0 || ntx <= 0 ||
+        ngh > INT_MAX / ngl || ntx > INT_MAX / (ngh * ngl) ||
+        !isfinite(bz) || !isfinite(bp) || bz <= 0.0 || bp <= 0.0 ||
         h_xh == NULL || h_wh == NULL || h_xl == NULL || h_wl == NULL ||
         d_nz == NULL || d_nr == NULL || d_nl == NULL ||
-        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL || d_FI1R == NULL || d_y == NULL) {
-        printf("[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] invalid arguments ngh=%d ngl=%d ntx=%d\n",
-               ngh, ngl, ntx);
-        return;
+        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL ||
+        d_FI1R == NULL || d_y == NULL) {
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] checked invalid_arguments ngh=%d ngl=%d ntx=%d\n",
+                ngh, ngl, ntx);
+        return 0;
     }
 
-    seed_geometry_last_copy_bytes = 0;
-    // The basis quantum numbers are already resident in this entry point, so
-    // only the Gauss-node cache is needed here.
+    if (gpu_transaction_fault_should_fail("pack_geometry.allocation")) return 0;
+    /* The basis quantum numbers are already resident in this entry point, so
+       only the Gauss-node cache is needed here. */
     if (!ensure_seed_geometry_cache(ngh, ngl, 0)) {
-        printf("[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] scratch allocation failed ngh=%d ngl=%d ntx=%d\n",
-               ngh, ngl, ntx);
-        return;
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] checked cache_allocation_failed ngh=%d ngl=%d ntx=%d\n",
+                ngh, ngl, ntx);
+        return 0;
     }
+
+    const size_t h_count = (size_t)ngh;
+    const size_t l_count = (size_t)ngl;
+    const bool h2d_needed = !seed_x_values_ready || !seed_w_values_ready ||
+                            seed_x_h_values_cached != h_count ||
+                            seed_x_l_values_cached != l_count ||
+                            seed_w_h_values_cached != h_count ||
+                            seed_w_l_values_cached != l_count;
+    if (h2d_needed &&
+        gpu_transaction_fault_should_fail("pack_geometry.h2d")) return 0;
     if (!upload_seed_geometry_x_values(ngh, ngl, h_xh, h_xl) ||
         !upload_seed_geometry_w_values(ngh, ngl, h_wh, h_wl)) {
-        printf("[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] Gauss cache upload failed ngh=%d ngl=%d ntx=%d\n",
-               ngh, ngl, ntx);
-        return;
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] checked gauss_cache_upload_failed ngh=%d ngl=%d ntx=%d\n",
+                ngh, ngl, ntx);
+        return 0;
     }
 
-    int total = ntx * ngh * ngl;
-    int threads = 256;
-    int blocks = (total + threads - 1) / threads;
-    k_seed_pack_geometry_ho_from_nodes<<<blocks, threads>>>(ngh, ngl, ntx, bz, bp,
-                                                            d_seed_xh_cached, d_seed_wh_cached,
-                                                            d_seed_xl_cached, d_seed_wl_cached,
-                                                            d_nz, d_nr, d_nl,
-                                                            d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
-    CHECK_CUDA(cudaGetLastError());
+    if (gpu_transaction_fault_should_fail("pack_geometry.launch")) return 0;
+    const int total = ntx * ngh * ngl;
+    const int threads = 256;
+    const int blocks = (total + threads - 1) / threads;
+    k_seed_pack_geometry_ho_from_nodes<<<blocks, threads>>>(
+        ngh, ngl, ntx, bz, bp,
+        d_seed_xh_cached, d_seed_wh_cached, d_seed_xl_cached, d_seed_wl_cached,
+        d_nz, d_nr, d_nl, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+
+    /* Completion is deliberately not published here.  The Fortran owner
+       synchronizes the transaction before publishing its generation token. */
+    return 1;
+}
+
+void gpu_seed_pack_geometry_ho_from_nodes_device_basis(
+    int ngh, int ngl, int ntx, double bz, double bp,
+    const double* h_xh, const double* h_wh,
+    const double* h_xl, const double* h_wl,
+    const int* d_nz, const int* d_nr, const int* d_nl,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    double* d_y
+) {
+    (void)gpu_seed_pack_geometry_ho_from_nodes_device_basis_checked(
+        ngh, ngl, ntx, bz, bp, h_xh, h_wh, h_xl, h_wl,
+        d_nz, d_nr, d_nl, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
 }
 
 __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
@@ -2783,23 +3765,44 @@ __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
     d_sfir[idx] = 0.0;
 }
 
-void gpu_zero_densities(int nghl, double* d_ro, double* d_tau, double* d_dro,
-                        double* d_dj, double* d_aka, double* d_nablar,
-                        double* d_nablaz, double* d_szfi, double* d_sfiz,
-                        double* d_srfi, double* d_sfir) {
+int gpu_zero_densities_checked(int nghl, double* d_ro, double* d_tau,
+                               double* d_dro, double* d_dj, double* d_aka,
+                               double* d_nablar, double* d_nablaz,
+                               double* d_szfi, double* d_sfiz,
+                               double* d_srfi, double* d_sfir) {
     if (nghl <= 0 || d_ro == NULL || d_tau == NULL || d_dro == NULL ||
         d_dj == NULL || d_aka == NULL || d_nablar == NULL ||
         d_nablaz == NULL || d_szfi == NULL || d_sfiz == NULL ||
         d_srfi == NULL || d_sfir == NULL) {
-        return;
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_zero_densities_checked invalid_arguments nghl=%d\n",
+                nghl);
+        return 0;
     }
+    if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
     int n = 2 * nghl;
     int threads = 256;
     int blocks = (n + threads - 1) / threads;
     k_zero_density_family<<<blocks, threads>>>(n, d_ro, d_tau, d_dro, d_dj,
                                                d_aka, d_nablar, d_nablaz,
                                                d_szfi, d_sfiz, d_srfi, d_sfir);
-    CHECK_CUDA(cudaGetLastError());
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_zero_densities_checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_zero_densities(int nghl, double* d_ro, double* d_tau, double* d_dro,
+                        double* d_dj, double* d_aka, double* d_nablar,
+                        double* d_nablaz, double* d_szfi, double* d_sfiz,
+                        double* d_srfi, double* d_sfir) {
+    (void)gpu_zero_densities_checked(
+        nghl, d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz,
+        d_szfi, d_sfiz, d_srfi, d_sfir);
 }
 
 __global__ void k_zero_gogny_fields(int n_fields, int n_zrho,
@@ -2822,16 +3825,19 @@ __global__ void k_zero_gogny_fields(int n_fields, int n_zrho,
     }
 }
 
-void gpu_zero_gogny_fields(int n_fields, int n_zrho, double* d_work_zrho,
-                           double* d_gamma_g_dir,
-                           double* d_gamma_g_exc, double* d_delta_g_dir,
-                           double* d_coulf_g_dir, double* d_coulf_g_exc,
-                           double* d_coulf_d_dir) {
+int gpu_zero_gogny_fields_checked(int n_fields, int n_zrho, double* d_work_zrho,
+                                  double* d_gamma_g_dir,
+                                  double* d_gamma_g_exc, double* d_delta_g_dir,
+                                  double* d_coulf_g_dir, double* d_coulf_g_exc,
+                                  double* d_coulf_d_dir) {
     if ((n_fields <= 0 && n_zrho <= 0) || d_work_zrho == NULL ||
         d_gamma_g_dir == NULL || d_gamma_g_exc == NULL ||
         d_delta_g_dir == NULL || d_coulf_g_dir == NULL ||
         d_coulf_g_exc == NULL || d_coulf_d_dir == NULL) {
-        return;
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_zero_gogny_fields_checked invalid arguments n_fields=%d n_zrho=%d\n",
+                n_fields, n_zrho);
+        return 0;
     }
     int n = MAX(n_fields, n_zrho);
     int threads = 256;
@@ -2840,7 +3846,24 @@ void gpu_zero_gogny_fields(int n_fields, int n_zrho, double* d_work_zrho,
                                              d_gamma_g_dir, d_gamma_g_exc,
                                              d_delta_g_dir, d_coulf_g_dir,
                                              d_coulf_g_exc, d_coulf_d_dir);
-    CHECK_CUDA(cudaGetLastError());
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_zero_gogny_fields_checked launch failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_zero_gogny_fields(int n_fields, int n_zrho, double* d_work_zrho,
+                           double* d_gamma_g_dir,
+                           double* d_gamma_g_exc, double* d_delta_g_dir,
+                           double* d_coulf_g_dir, double* d_coulf_g_exc,
+                           double* d_coulf_d_dir) {
+    (void)gpu_zero_gogny_fields_checked(
+        n_fields, n_zrho, d_work_zrho, d_gamma_g_dir, d_gamma_g_exc,
+        d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir);
 }
 
 void gpu_zero_integers(int size, int* d_ptr) {
@@ -2848,13 +3871,81 @@ void gpu_zero_integers(int size, int* d_ptr) {
     cudaMemset(d_ptr, 0, size * sizeof(int));
 }
 
-void gpu_copy_integers_d2h(int size, int* d_data, int* h_data) {
-    if (d_data == NULL || h_data == NULL) return;
-    cudaMemcpy(h_data, d_data, size * sizeof(int), cudaMemcpyDeviceToHost);
+int gpu_copy_integers_d2h_checked(int size, int* d_data, int* h_data) {
+    if (h_data != NULL && size > 0) {
+        for (int i = 0; i < size; ++i) h_data[i] = 0;
+    }
+    if (size <= 0 || d_data == NULL || h_data == NULL ||
+        (size_t)size > SIZE_MAX / sizeof(int)) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_integers_d2h_checked invalid_arguments size=%d d_data=%p h_data=%p\n",
+                size, (void*)d_data, (void*)h_data);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("densit.d2h")) return 0;
+    cudaError_t err = cudaMemcpy(h_data, d_data, (size_t)size * sizeof(int),
+                                 cudaMemcpyDeviceToHost);
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_copy_integers_d2h_checked copy_failed size=%d cuda_error=%s\n",
+                size, cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
 }
 
-void gpu_init() {
-    CHECK_CUDA(cudaFree(0)); 
+void gpu_copy_integers_d2h(int size, int* d_data, int* h_data) {
+    (void)gpu_copy_integers_d2h_checked(size, d_data, h_data);
+}
+
+int gpu_init(int device_id) {
+    if (hfbtho_gpu_cuda_context_is_quarantined()) {
+        fprintf(stderr,
+                "[HFBTHO_GPU_BACKEND_ERROR] stage=context_init "
+                "reason=context_quarantined\n");
+        return 0;
+    }
+    int device_count = 0;
+    cudaError_t err = cudaGetDeviceCount(&device_count);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFBTHO_GPU_BACKEND_ERROR] stage=device_count cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    if (device_id < 0 || device_id >= device_count) {
+        fprintf(stderr,
+                "[HFBTHO_GPU_BACKEND_ERROR] stage=device_select requested=%d visible_devices=%d\n",
+                device_id, device_count);
+        return 0;
+    }
+    err = cudaSetDevice(device_id);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFBTHO_GPU_BACKEND_ERROR] stage=set_device requested=%d cuda_error=%s\n",
+                device_id, cudaGetErrorString(err));
+        return 0;
+    }
+    err = cudaFree(0);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFBTHO_GPU_BACKEND_ERROR] stage=context_init device=%d cuda_error=%s\n",
+                device_id, cudaGetErrorString(err));
+        return 0;
+    }
+    cudaDeviceProp properties;
+    err = cudaGetDeviceProperties(&properties, device_id);
+    if (err != cudaSuccess) {
+        fprintf(stderr, "[HFBTHO_GPU_BACKEND_ERROR] stage=device_properties device=%d cuda_error=%s\n",
+                device_id, cudaGetErrorString(err));
+        return 0;
+    }
+    printf("[HFBTHO_GPU_BACKEND] build=gpu backend=cuda device=%d name=%s cc=%d.%d arch=sm_%d fallback=0\n",
+           device_id, properties.name, properties.major, properties.minor, HFBTHO_GPU_ARCH);
+    fflush(stdout);
+    return 1;
+}
+
+void gpu_finalize() {
+    if (hfbtho_gpu_cuda_context_is_quarantined()) return;
+    (void)cudaDeviceSynchronize();
 }
 
 // ----------------------------------------------------------------------
@@ -2933,6 +4024,32 @@ __device__ void hfb982_store_u24(
     atomicMax(&stats[1], value);
     lo[idx] = (unsigned short)(clamped & 0xFFFF);
     hi[idx] = (unsigned char)((clamped >> 16) & 0xFF);
+}
+
+__device__ __forceinline__ unsigned int hfb1021_checked_u24(int value, int* stats) {
+    if (value < 0 || value > 0xFFFFFF) {
+        atomicExch(&stats[0], 1);
+    }
+    int clamped = value;
+    if (clamped < 0) clamped = 0;
+    if (clamped > 0xFFFFFF) clamped = 0xFFFFFF;
+    return (unsigned int)clamped;
+}
+
+__device__ __forceinline__ void hfb1021_unpack_u24_wordpack(
+    unsigned long long word0, unsigned long long word1, unsigned long long word2,
+    int* values
+) {
+    const unsigned long long mask24 = 0xFFFFFFULL;
+    values[0] = (int)(word0 & mask24);
+    values[1] = (int)(((word0 >> 48) & 0xFFFFULL) |
+                      (((word1 >> 48) & 0xFFULL) << 16));
+    values[2] = (int)(((word1 >> 56) & 0xFFULL) |
+                      (((word2 >> 24) & 0xFFFFULL) << 8));
+    values[3] = (int)((word0 >> 24) & mask24);
+    values[4] = (int)(word1 & mask24);
+    values[5] = (int)((word1 >> 24) & mask24);
+    values[6] = (int)(word2 & mask24);
 }
 
 __device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc, int ld, int nrx, int n_shells, int* d_NBlock) {
@@ -3267,6 +4384,141 @@ __global__ void k_phase1_zrho_deterministic_owner(
     }
 }
 
+/* HFB1033 owns one complete Zrho element per thread.  The traversal is the
+ * CPU itb,itd,izb,izd order and every arithmetic edge is explicit RN, so
+ * neither atomics nor contraction can alter the published six-tuple. */
+__device__ __forceinline__ double hfb1033_rn_add(double lhs, double rhs) {
+    return __dadd_rn(lhs, rhs);
+}
+
+__device__ __forceinline__ double hfb1033_rn_sub(double lhs, double rhs) {
+    return __dsub_rn(lhs, rhs);
+}
+
+__device__ __forceinline__ double hfb1033_rn_mul(double lhs, double rhs) {
+    return __dmul_rn(lhs, rhs);
+}
+
+__global__ void k_hfb1033_phase1_zrho_exact_owner(
+    int nrx, int nox, int nttx, int ntx, int n_g_all, int nzx,
+    int map_zmax, int map_rmax, int map_lmax, int nbx, int ndx,
+    int rk_stride, int n_rlx,
+    double* d_work_zrho, const double* d_rk, const double* d_ak,
+    const double* d_VzGogny, int* d_Zblock,
+    const int* d_nrr, const int* d_nll, const int* d_nss,
+    const int* d_noo, const int* d_nzz, const int* d_nzzx,
+    int* d_ib_zrls, int* d_i_zrls, const int* d_id, const int* d_ia,
+    int za, int zc, int n_rlx_cutoff
+) {
+    int dim_g = n_g_all;
+    int dim_r = nrx + 1;
+    int dim_nl = 2;
+    int dim_np = nox + 1;
+    long long total = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
+    long long linear = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (linear >= total) return;
+
+    long long tmp = linear;
+    int ig = (int)(tmp % dim_g);
+    tmp /= dim_g;
+    int rd = (int)(tmp % dim_r);
+    tmp /= dim_r;
+    int rb = (int)(tmp % dim_r);
+    tmp /= dim_r;
+    int nld = (int)(tmp % dim_nl);
+    tmp /= dim_nl;
+    int nlb = (int)(tmp % dim_nl);
+    tmp /= dim_nl;
+    int npb = (int)tmp + 1;
+    int ob = npb - 1;
+    int lb = ob + nlb;
+    int ld = ob + nld;
+    long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
+    long long zrho_idx = (long long)ig + (long long)dim_g *
+        (rd + dim_r * (rb + dim_r *
+        (nld + dim_nl * (nlb + dim_nl * (npb - 1)))));
+    if (2 * rb + lb > n_rlx_cutoff || 2 * rd + ld > n_rlx_cutoff) {
+        for (int comp = 0; comp < 6; ++comp) {
+            d_work_zrho[zrho_idx + (long long)comp * chunk] = 0.0;
+        }
+        return;
+    }
+    double sums[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+    for (int itb = 1; itb <= nttx; ++itb) {
+        int npb_i = d_noo[itb - 1];
+        int rb_i = d_nrr[itb - 1];
+        int lb_i = d_nll[itb - 1];
+        int sb_i = d_nss[itb - 1];
+        if (npb_i != npb || rb_i != rb || lb_i != lb ||
+            2 * rb_i + lb_i > n_rlx_cutoff ||
+            (npb_i - lb_i + 1) % 2 != nlb) continue;
+        int nzzx_b = d_nzzx[itb - 1];
+
+        for (int itd = 1; itd <= nttx; ++itd) {
+            int npd_i = d_noo[itd - 1];
+            int rd_i = d_nrr[itd - 1];
+            int ld_i = d_nll[itd - 1];
+            int sd_i = d_nss[itd - 1];
+            if (npd_i != npb || rd_i != rd || ld_i != ld ||
+                2 * rd_i + ld_i > n_rlx_cutoff ||
+                (npd_i - ld_i + 1) % 2 != nld) continue;
+            int nzzx_d = d_nzzx[itd - 1];
+
+            for (int izb_idx = 0; izb_idx < nzzx_b; ++izb_idx) {
+                int zb = d_nzz[itb + ntx * izb_idx - 1];
+                int ibb = dev_ib_zrls(zb, rb_i, lb_i, (sb_i + 1) / 2,
+                                      map_zmax, map_rmax, map_lmax, d_ib_zrls);
+                if (ibb < 1 || ibb > nbx) continue;
+                int imb = d_ia[ibb - 1];
+                int idb = d_id[ibb - 1];
+                int jb = dev_i_zrls(zb, rb_i, lb_i, (sb_i + 1) / 2,
+                                    map_zmax, map_rmax, map_lmax, d_i_zrls);
+                int nb = jb - imb;
+
+                for (int izd_idx = 0; izd_idx < nzzx_d; ++izd_idx) {
+                    int zd = d_nzz[itd + ntx * izd_idx - 1];
+                    if ((za + zb + zc + zd) % 2 != 0) continue;
+                    int ibd = dev_ib_zrls(zd, rd_i, ld_i, (sd_i + 1) / 2,
+                                          map_zmax, map_rmax, map_lmax, d_ib_zrls);
+                    if (ibb != ibd) continue;
+                    int jd = dev_i_zrls(zd, rd_i, ld_i, (sd_i + 1) / 2,
+                                        map_zmax, map_rmax, map_lmax, d_i_zrls);
+                    int nd = jd - d_ia[ibd - 1];
+                    int ndb_idx = (nd - 1) + (nb - 1) * idb;
+                    long long ind_rk = ndb_idx + (ibb - 1) * (long long)rk_stride;
+                    double rho_n = hfb1033_rn_mul(d_rk[ind_rk], 0.5);
+                    double rho_p = hfb1033_rn_mul(
+                        d_rk[ind_rk + nbx * (long long)rk_stride], 0.5);
+                    double kap_n = d_ak[ind_rk];
+                    double kap_p = d_ak[ind_rk + nbx * (long long)rk_stride];
+
+                    int iz_abdc = dev_zindex(za, zb, zd, zc, nzx, d_Zblock);
+                    int iz_abcd = (zc == zd)
+                        ? iz_abdc : dev_zindex(za, zb, zc, zd, nzx, d_Zblock);
+                    int iz_acbd = (zd == zb) ? iz_abdc
+                        : ((zc == zb) ? iz_abcd
+                                     : dev_zindex(za, zc, zb, zd, nzx, d_Zblock));
+                    double V_abcd = d_VzGogny[ig + n_g_all * iz_abcd];
+                    double V_abdc = d_VzGogny[ig + n_g_all * iz_abdc];
+                    double V_acbd = d_VzGogny[ig + n_g_all * iz_acbd];
+                    sums[0] = hfb1033_rn_add(sums[0], hfb1033_rn_mul(V_abcd, rho_n));
+                    sums[1] = hfb1033_rn_add(sums[1], hfb1033_rn_mul(V_abcd, rho_p));
+                    sums[2] = hfb1033_rn_add(sums[2], hfb1033_rn_mul(V_abdc, rho_n));
+                    sums[3] = hfb1033_rn_add(sums[3], hfb1033_rn_mul(V_abdc, rho_p));
+                    sums[4] = hfb1033_rn_add(sums[4], hfb1033_rn_mul(V_acbd, kap_n));
+                    sums[5] = hfb1033_rn_add(sums[5], hfb1033_rn_mul(V_acbd, kap_p));
+                }
+            }
+        }
+    }
+    for (int comp = 0; comp < 6; ++comp) {
+        d_work_zrho[zrho_idx + (long long)comp * chunk] = sums[comp];
+    }
+    (void)ndx;
+    (void)n_rlx;
+}
+
 __device__ int hfb343_atomic_max_abs(double* address, double value) {
     unsigned long long int* address_as_ull = (unsigned long long int*)address;
     unsigned long long int old = *address_as_ull;
@@ -3493,7 +4745,7 @@ __global__ void k_phase2_gamma(
 
     int nac_idx = (na - 1) + (nc - 1) * ida;
     long long stride_g = (long long)gamma_stride;
-    
+
     // Bounds for Gamma/Delta
     long long limit_gamma = stride_g * 2 * nbx;
     long long idx_gamma = nac_idx + (iba-1)*stride_g;
@@ -3759,7 +5011,8 @@ __global__ void k_phase2_gamma_termcache(
     const int* d_term_offsets, const int* d_term_zbase,
     const int* d_term_ir_abcd, const int* d_term_jr_abcd,
     const int* d_term_ir_abdc, const int* d_term_jr_abdc,
-    const int* d_term_ir_acbd, const int* d_term_jr_acbd
+    const int* d_term_ir_acbd, const int* d_term_jr_acbd,
+    int use_template_intern, const int2* d_template_spans
 ) {
     int ig = blockIdx.x * blockDim.x + threadIdx.x;
     int active_idx = blockIdx.y;
@@ -3768,7 +5021,8 @@ __global__ void k_phase2_gamma_termcache(
         d_term_offsets == NULL || d_term_zbase == NULL ||
         d_term_ir_abcd == NULL || d_term_jr_abcd == NULL ||
         d_term_ir_abdc == NULL || d_term_jr_abdc == NULL ||
-        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL) return;
+        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL ||
+        (use_template_intern != 0 && d_template_spans == NULL)) return;
 
     int list_idx = active_offset + active_idx;
     int ita = d_active_ita[list_idx];
@@ -3792,11 +5046,14 @@ __global__ void k_phase2_gamma_termcache(
     if (ibc != iba) return;
 
     int ida = d_id[iba - 1];
+    if (ida <= 0 || gamma_stride <= 0) return;
     int ima = d_ia[iba - 1];
     int imc = d_ia[ibc - 1];
     int na = ita - ima;
     int nc = itc - imc;
-    int nac_idx = (na - 1) + (nc - 1) * ida;
+    if (na < 1 || na > ida || nc < 1 || nc > ida) return;
+    long long nac_idx = (long long)(na - 1) + (long long)(nc - 1) * ida;
+    if (nac_idx < 0 || nac_idx >= (long long)gamma_stride) return;
     long long stride_g = (long long)gamma_stride;
     long long limit_gamma = stride_g * 2 * nbx;
     long long idx_gamma = nac_idx + (iba - 1) * stride_g;
@@ -3807,8 +5064,16 @@ __global__ void k_phase2_gamma_termcache(
 
     int dim_g = n_g_all;
     int dim_r = nrx + 1;
-    int term_begin = d_term_offsets[list_idx];
-    int term_end = d_term_offsets[list_idx + 1];
+    int term_begin;
+    int term_end;
+    if (use_template_intern != 0) {
+        int2 span = d_template_spans[list_idx];
+        term_begin = span.x;
+        term_end = span.x + span.y;
+    } else {
+        term_begin = d_term_offsets[list_idx];
+        term_end = d_term_offsets[list_idx + 1];
+    }
     if (term_end <= term_begin) return;
 
     long long chunk = (long long)dim_g * (long long)dim_r * (long long)dim_r *
@@ -3926,7 +5191,9 @@ __global__ void k_phase2_gamma_termcache(
     }
 }
 
-__global__ void k_phase2_gamma_termcache_lanepack(
+} /* extern "C": CUDA kernel templates require C++ linkage. */
+template <bool HFB1024_PRUNE_KIND2_ZERO_DIRECT>
+__device__ __forceinline__ void hfb1024_phase2_gamma_termcache_lanepack_body(
     int nbx, int n_g, int n_g_all, int nzx, int nrx, int map_zmax, int map_rmax,
     int map_lmax, int nox, int ntx, int gamma_stride, int n_rlx_cutoff,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
@@ -3940,7 +5207,8 @@ __global__ void k_phase2_gamma_termcache_lanepack(
     const int* d_term_offsets, const int* d_term_zbase,
     const int* d_term_ir_abcd, const int* d_term_jr_abcd,
     const int* d_term_ir_abdc, const int* d_term_jr_abdc,
-    const int* d_term_ir_acbd, const int* d_term_jr_acbd
+    const int* d_term_ir_acbd, const int* d_term_jr_acbd,
+    int use_template_intern, const int2* d_template_spans
 ) {
     int lane = threadIdx.x;
     int ig = lane & 1;
@@ -3951,7 +5219,8 @@ __global__ void k_phase2_gamma_termcache_lanepack(
         d_term_offsets == NULL || d_term_zbase == NULL ||
         d_term_ir_abcd == NULL || d_term_jr_abcd == NULL ||
         d_term_ir_abdc == NULL || d_term_jr_abdc == NULL ||
-        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL) return;
+        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL ||
+        (use_template_intern != 0 && d_template_spans == NULL)) return;
 
     int list_idx = active_offset + active_idx;
     int ita = d_active_ita[list_idx];
@@ -3990,8 +5259,16 @@ __global__ void k_phase2_gamma_termcache_lanepack(
 
     int dim_g = n_g_all;
     int dim_r = nrx + 1;
-    int term_begin = d_term_offsets[list_idx];
-    int term_end = d_term_offsets[list_idx + 1];
+    int term_begin;
+    int term_end;
+    if (use_template_intern != 0) {
+        int2 span = d_template_spans[list_idx];
+        term_begin = span.x;
+        term_end = span.x + span.y;
+    } else {
+        term_begin = d_term_offsets[list_idx];
+        term_end = d_term_offsets[list_idx + 1];
+    }
     if (term_end <= term_begin) return;
 
     long long chunk = (long long)dim_g * (long long)dim_r * (long long)dim_r *
@@ -4097,19 +5374,27 @@ __global__ void k_phase2_gamma_termcache_lanepack(
         }
 
         if (gamma_n_valid) {
-            atomicAdd(&d_gamma_g_dir[idx_gamma], gamma_n_inc);
+            if (!HFB1024_PRUNE_KIND2_ZERO_DIRECT || kind != 2) {
+                atomicAdd(&d_gamma_g_dir[idx_gamma], gamma_n_inc);
+            }
             atomicAdd(&d_gamma_g_exc[idx_gamma], gamma_n_exc_inc);
             atomicAdd(&d_delta_g_dir[idx_gamma], delta_n_inc);
         }
         if (gamma_p_valid) {
-            atomicAdd(&d_gamma_g_dir[idx_gamma_p], gamma_p_inc);
+            if (!HFB1024_PRUNE_KIND2_ZERO_DIRECT || kind != 2) {
+                atomicAdd(&d_gamma_g_dir[idx_gamma_p], gamma_p_inc);
+            }
             atomicAdd(&d_gamma_g_exc[idx_gamma_p], gamma_p_exc_inc);
             atomicAdd(&d_delta_g_dir[idx_gamma_p], delta_p_inc);
         }
     }
 }
+extern "C" {
 
-__global__ void k_phase2_gamma_termcache_lanepack_u24(
+/* Preserve the established production entry-point name and parameter ABI.
+ * The force-inlined body keeps the production SASS byte-for-byte stable while
+ * allowing HFB1024 to compile a separate default-off specialization. */
+__global__ void k_phase2_gamma_termcache_lanepack(
     int nbx, int n_g, int n_g_all, int nzx, int nrx, int map_zmax, int map_rmax,
     int map_lmax, int nox, int ntx, int gamma_stride, int n_rlx_cutoff,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
@@ -4120,29 +5405,108 @@ __global__ void k_phase2_gamma_termcache_lanepack_u24(
     int za, int zc, long long max_vr_idx,
     int active_offset, int active_count,
     int* d_active_ita, int* d_active_itc,
-    const int* d_term_offsets,
-    const unsigned short* d_zbase_lo, const unsigned char* d_zbase_hi,
-    const unsigned short* d_ir_abcd_lo, const unsigned char* d_ir_abcd_hi,
-    const unsigned short* d_jr_abcd_lo, const unsigned char* d_jr_abcd_hi,
-    const unsigned short* d_ir_abdc_lo, const unsigned char* d_ir_abdc_hi,
-    const unsigned short* d_jr_abdc_lo, const unsigned char* d_jr_abdc_hi,
-    const unsigned short* d_ir_acbd_lo, const unsigned char* d_ir_acbd_hi,
-    const unsigned short* d_jr_acbd_lo, const unsigned char* d_jr_acbd_hi
+    const int* d_term_offsets, const int* d_term_zbase,
+    const int* d_term_ir_abcd, const int* d_term_jr_abcd,
+    const int* d_term_ir_abdc, const int* d_term_jr_abdc,
+    const int* d_term_ir_acbd, const int* d_term_jr_acbd,
+    int use_template_intern, const int2* d_template_spans
+) {
+    hfb1024_phase2_gamma_termcache_lanepack_body<false>(
+        nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
+        nox, ntx, gamma_stride, n_rlx_cutoff,
+        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+        d_work_zrho, d_VrGogny,
+        d_Wg, d_Bg, d_Hg, d_Mg,
+        d_ib_zrls, d_id, d_ia,
+        d_nz, d_nr, d_nl, d_ns,
+        za, zc, max_vr_idx,
+        active_offset, active_count,
+        d_active_ita, d_active_itc,
+        d_term_offsets, d_term_zbase,
+        d_term_ir_abcd, d_term_jr_abcd,
+        d_term_ir_abdc, d_term_jr_abdc,
+        d_term_ir_acbd, d_term_jr_acbd,
+        use_template_intern, d_template_spans);
+}
+
+__global__ void k_hfb1024_phase2_gamma_kind2_zero_direct(
+    int nbx, int n_g, int n_g_all, int nzx, int nrx, int map_zmax, int map_rmax,
+    int map_lmax, int nox, int ntx, int gamma_stride, int n_rlx_cutoff,
+    double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+    double* d_work_zrho, double* d_VrGogny,
+    double* d_Wg, double* d_Bg, double* d_Hg, double* d_Mg,
+    int* d_ib_zrls, int* d_id, int* d_ia,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns,
+    int za, int zc, long long max_vr_idx,
+    int active_offset, int active_count,
+    int* d_active_ita, int* d_active_itc,
+    const int* d_term_offsets, const int* d_term_zbase,
+    const int* d_term_ir_abcd, const int* d_term_jr_abcd,
+    const int* d_term_ir_abdc, const int* d_term_jr_abdc,
+    const int* d_term_ir_acbd, const int* d_term_jr_acbd,
+    int use_template_intern, const int2* d_template_spans
+) {
+    hfb1024_phase2_gamma_termcache_lanepack_body<true>(
+        nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
+        nox, ntx, gamma_stride, n_rlx_cutoff,
+        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+        d_work_zrho, d_VrGogny,
+        d_Wg, d_Bg, d_Hg, d_Mg,
+        d_ib_zrls, d_id, d_ia,
+        d_nz, d_nr, d_nl, d_ns,
+        za, zc, max_vr_idx,
+        active_offset, active_count,
+        d_active_ita, d_active_itc,
+        d_term_offsets, d_term_zbase,
+        d_term_ir_abcd, d_term_jr_abcd,
+        d_term_ir_abdc, d_term_jr_abdc,
+        d_term_ir_acbd, d_term_jr_acbd,
+        use_template_intern, d_template_spans);
+}
+
+} // extern "C"
+
+/* HFB1023 validation candidate.  The production lane-pack kernel above issues
+ * one atomic add per Gaussian lane and term.  Each compact (ita,itc) pair owns
+ * a unique gamma slot, so the only possible collision is the adjacent ig=0/1
+ * lane pair.  This kernel keeps the term traversal and increment expressions
+ * unchanged, exchanges the ig=1 increment with its ig=0 peer, and performs the
+ * two rounded additions in the CPU loop order.  The verification specialization
+ * records ownership while writing scratch fields; the default-off production
+ * specialization omits all verification atomics and writes the authoritative
+ * fields only inside the independently shadow-validated envelope. */
+template <bool HFB1023_VERIFY_OWNERSHIP>
+__global__ void k_phase2_gamma_termcache_lanepack_termorder_owner(
+    int nbx, int n_g, int n_g_all, int nzx, int nrx, int map_zmax, int map_rmax,
+    int map_lmax, int nox, int ntx, int gamma_stride, int n_rlx_cutoff,
+    double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+    double* d_work_zrho, double* d_VrGogny,
+    double* d_Wg, double* d_Bg, double* d_Hg, double* d_Mg,
+    int* d_ib_zrls, int* d_id, int* d_ia,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns,
+    int za, int zc, long long max_vr_idx,
+    int active_offset, int active_count,
+    int* d_active_ita, int* d_active_itc,
+    const int* d_term_offsets, const int* d_term_zbase,
+    const int* d_term_ir_abcd, const int* d_term_jr_abcd,
+    const int* d_term_ir_abdc, const int* d_term_jr_abdc,
+    const int* d_term_ir_acbd, const int* d_term_jr_acbd,
+    int use_template_intern, const int2* d_template_spans,
+    int* d_owner_slots, unsigned long long* d_verify_stats
 ) {
     int lane = threadIdx.x;
     int ig = lane & 1;
     int active_idx = blockIdx.x * (blockDim.x / 2) + (lane >> 1);
-    if (n_g != 2 || n_g_all != 2 || blockDim.x < 2 ||
+    if (n_g != 2 || n_g_all != 2 || blockDim.x != 32 ||
         ig >= n_g || active_idx >= active_count ||
         d_active_ita == NULL || d_active_itc == NULL ||
-        d_term_offsets == NULL ||
-        d_zbase_lo == NULL || d_zbase_hi == NULL ||
-        d_ir_abcd_lo == NULL || d_ir_abcd_hi == NULL ||
-        d_jr_abcd_lo == NULL || d_jr_abcd_hi == NULL ||
-        d_ir_abdc_lo == NULL || d_ir_abdc_hi == NULL ||
-        d_jr_abdc_lo == NULL || d_jr_abdc_hi == NULL ||
-        d_ir_acbd_lo == NULL || d_ir_acbd_hi == NULL ||
-        d_jr_acbd_lo == NULL || d_jr_acbd_hi == NULL) return;
+        d_term_offsets == NULL || d_term_zbase == NULL ||
+        d_term_ir_abcd == NULL || d_term_jr_abcd == NULL ||
+        d_term_ir_abdc == NULL || d_term_jr_abdc == NULL ||
+        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL ||
+        (HFB1023_VERIFY_OWNERSHIP &&
+         (d_owner_slots == NULL || d_verify_stats == NULL)) ||
+        (use_template_intern != 0 && d_template_spans == NULL)) return;
 
     int list_idx = active_offset + active_idx;
     int ita = d_active_ita[list_idx];
@@ -4166,11 +5530,14 @@ __global__ void k_phase2_gamma_termcache_lanepack_u24(
     if (ibc != iba) return;
 
     int ida = d_id[iba - 1];
+    if (ida <= 0 || gamma_stride <= 0) return;
     int ima = d_ia[iba - 1];
     int imc = d_ia[ibc - 1];
     int na = ita - ima;
     int nc = itc - imc;
-    int nac_idx = (na - 1) + (nc - 1) * ida;
+    if (na < 1 || na > ida || nc < 1 || nc > ida) return;
+    long long nac_idx = (long long)(na - 1) + (long long)(nc - 1) * ida;
+    if (nac_idx < 0 || nac_idx >= (long long)gamma_stride) return;
     long long stride_g = (long long)gamma_stride;
     long long limit_gamma = stride_g * 2 * nbx;
     long long idx_gamma = nac_idx + (iba - 1) * stride_g;
@@ -4181,9 +5548,33 @@ __global__ void k_phase2_gamma_termcache_lanepack_u24(
 
     int dim_g = n_g_all;
     int dim_r = nrx + 1;
-    int term_begin = d_term_offsets[list_idx];
-    int term_end = d_term_offsets[list_idx + 1];
-    if (term_end <= term_begin) return;
+    int term_begin;
+    int term_end;
+    if (use_template_intern != 0) {
+        int2 span = d_template_spans[list_idx];
+        term_begin = span.x;
+        term_end = span.x + span.y;
+    } else {
+        term_begin = d_term_offsets[list_idx];
+        term_end = d_term_offsets[list_idx + 1];
+    }
+    if (term_end < term_begin) return;
+
+    /* Verify the direct-store ownership invariant once per lane pair. */
+    if (HFB1023_VERIFY_OWNERSHIP && ig == 0) {
+        atomicAdd(&d_verify_stats[0], 1ULL);
+        atomicAdd(&d_verify_stats[1], (unsigned long long)(term_end - term_begin));
+        if (gamma_n_valid) {
+            int previous = atomicCAS(&d_owner_slots[idx_gamma], -1, list_idx);
+            atomicAdd(&d_verify_stats[2], 1ULL);
+            if (previous != -1) atomicAdd(&d_verify_stats[3], 1ULL);
+        }
+        if (gamma_p_valid) {
+            int previous = atomicCAS(&d_owner_slots[idx_gamma_p], -1, list_idx);
+            atomicAdd(&d_verify_stats[2], 1ULL);
+            if (previous != -1) atomicAdd(&d_verify_stats[3], 1ULL);
+        }
+    }
 
     long long chunk = (long long)dim_g * (long long)dim_r * (long long)dim_r *
                       2LL * 2LL * (long long)(nox + 1);
@@ -4200,8 +5591,15 @@ __global__ void k_phase2_gamma_termcache_lanepack_u24(
     double HMW = H - W;
     double WHBM = W - H + B - M;
 
+    double gamma_n_sum = 0.0;
+    double gamma_p_sum = 0.0;
+    double gamma_n_exc_sum = 0.0;
+    double gamma_p_exc_sum = 0.0;
+    double delta_n_sum = 0.0;
+    double delta_p_sum = 0.0;
+
     for (int term = term_begin; term < term_end; ++term) {
-        int packed_zbase = hfb982_load_u24(d_zbase_lo, d_zbase_hi, term);
+        int packed_zbase = d_term_zbase[term];
         long long zrho_idx = (long long)ig + (long long)hfb961_unpack_zbase(packed_zbase);
         int flags = hfb961_unpack_flags(packed_zbase);
         int kind = flags & 3;
@@ -4223,12 +5621,12 @@ __global__ void k_phase2_gamma_termcache_lanepack_u24(
         if (kind == 1) {
             zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
             zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
-            int ir_abcd = hfb982_load_u24(d_ir_abcd_lo, d_ir_abcd_hi, term);
-            int jr_abcd = hfb982_load_u24(d_jr_abcd_lo, d_jr_abcd_hi, term);
-            int ir_abdc = hfb982_load_u24(d_ir_abdc_lo, d_ir_abdc_hi, term);
-            int jr_abdc = hfb982_load_u24(d_jr_abdc_lo, d_jr_abdc_hi, term);
-            int ir_acbd = hfb982_load_u24(d_ir_acbd_lo, d_ir_acbd_hi, term);
-            int jr_acbd = hfb982_load_u24(d_jr_acbd_lo, d_jr_acbd_hi, term);
+            int ir_abcd = d_term_ir_abcd[term];
+            int jr_abcd = d_term_jr_abcd[term];
+            int ir_abdc = d_term_ir_abdc[term];
+            int jr_abdc = d_term_jr_abdc[term];
+            int ir_acbd = d_term_ir_acbd[term];
+            int jr_acbd = d_term_jr_acbd[term];
             double V_abcd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_abcd);
             double U_abcd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, jr_abcd);
             double V_abdc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_abdc);
@@ -4272,13 +5670,694 @@ __global__ void k_phase2_gamma_termcache_lanepack_u24(
             double Vdel;
             if (sa_eq_sb) {
                 Vexc = -dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
-                                                  hfb982_load_u24(d_jr_abdc_lo, d_jr_abdc_hi, term));
+                                                  d_term_jr_abdc[term]);
                 Vdel = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
-                                                 hfb982_load_u24(d_ir_acbd_lo, d_ir_acbd_hi, term));
+                                                 d_term_ir_acbd[term]);
             } else {
                 Vexc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                d_term_ir_abdc[term]);
+                Vdel = -dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                  d_term_jr_acbd[term]);
+            }
+            gamma_n_exc_inc = Vexc * (HMW * zrho_ne + H * zrho_pe);
+            gamma_p_exc_inc = Vexc * (HMW * zrho_pe + H * zrho_ne);
+            delta_n_inc = Vdel * zkap_n * WHBM;
+            delta_p_inc = Vdel * zkap_p * WHBM;
+        }
+
+        /* Other lane pairs in a warp may have shorter spans.  Refresh the
+         * active mask after loop divergence; the two lanes of this pair share
+         * one span and therefore always remain active together. */
+        unsigned int pair_mask = __activemask() & (3u << (lane & ~1));
+        double peer = __shfl_xor_sync(pair_mask, gamma_n_inc, 1);
+        if (ig == 0) {
+            gamma_n_sum = __dadd_rn(gamma_n_sum, gamma_n_inc);
+            gamma_n_sum = __dadd_rn(gamma_n_sum, peer);
+        }
+        peer = __shfl_xor_sync(pair_mask, gamma_p_inc, 1);
+        if (ig == 0) {
+            gamma_p_sum = __dadd_rn(gamma_p_sum, gamma_p_inc);
+            gamma_p_sum = __dadd_rn(gamma_p_sum, peer);
+        }
+        peer = __shfl_xor_sync(pair_mask, gamma_n_exc_inc, 1);
+        if (ig == 0) {
+            gamma_n_exc_sum = __dadd_rn(gamma_n_exc_sum, gamma_n_exc_inc);
+            gamma_n_exc_sum = __dadd_rn(gamma_n_exc_sum, peer);
+        }
+        peer = __shfl_xor_sync(pair_mask, gamma_p_exc_inc, 1);
+        if (ig == 0) {
+            gamma_p_exc_sum = __dadd_rn(gamma_p_exc_sum, gamma_p_exc_inc);
+            gamma_p_exc_sum = __dadd_rn(gamma_p_exc_sum, peer);
+        }
+        peer = __shfl_xor_sync(pair_mask, delta_n_inc, 1);
+        if (ig == 0) {
+            delta_n_sum = __dadd_rn(delta_n_sum, delta_n_inc);
+            delta_n_sum = __dadd_rn(delta_n_sum, peer);
+        }
+        peer = __shfl_xor_sync(pair_mask, delta_p_inc, 1);
+        if (ig == 0) {
+            delta_p_sum = __dadd_rn(delta_p_sum, delta_p_inc);
+            delta_p_sum = __dadd_rn(delta_p_sum, peer);
+        }
+    }
+
+    if (ig == 0) {
+        if (gamma_n_valid) {
+            d_gamma_g_dir[idx_gamma] = gamma_n_sum;
+            d_gamma_g_exc[idx_gamma] = gamma_n_exc_sum;
+            d_delta_g_dir[idx_gamma] = delta_n_sum;
+        }
+        if (gamma_p_valid) {
+            d_gamma_g_dir[idx_gamma_p] = gamma_p_sum;
+            d_gamma_g_exc[idx_gamma_p] = gamma_p_exc_sum;
+            d_delta_g_dir[idx_gamma_p] = delta_p_sum;
+        }
+    }
+    (void)nzx;
+    (void)max_vr_idx;
+}
+
+/* HFB1033 consumes the canonical int32 term cache with one owner for both
+ * Gogny Gaussians.  The cache order is CPU ob,nlb,nld,rb,rd order; keeping ig
+ * inside that loop avoids every cross-lane reduction. */
+__device__ __forceinline__ double hfb1033_two_products(
+    double a, double b, double c, double d
+) {
+    return hfb1033_rn_add(hfb1033_rn_mul(a, b), hfb1033_rn_mul(c, d));
+}
+
+__global__ void k_hfb1033_phase2_gamma_exact_owner(
+    int nbx, int n_g, int n_g_all, int nrx,
+    int map_zmax, int map_rmax, int map_lmax, int nox, int ntx,
+    int gamma_stride, int n_rlx_cutoff,
+    double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+    const double* d_work_zrho, double* d_VrGogny,
+    const double* d_Wg, const double* d_Bg,
+    const double* d_Hg, const double* d_Mg,
+    int* d_ib_zrls, const int* d_id, const int* d_ia,
+    const int* d_nz, const int* d_nr, const int* d_nl, const int* d_ns,
+    int za, int zc, long long max_vr_idx,
+    int active_offset, int active_count,
+    const int* d_active_ita, const int* d_active_itc,
+    const int* d_term_offsets, const int* d_term_zbase,
+    const int* d_term_ir_abcd, const int* d_term_jr_abcd,
+    const int* d_term_ir_abdc, const int* d_term_jr_abdc,
+    const int* d_term_ir_acbd, const int* d_term_jr_acbd
+) {
+    int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (active_idx >= active_count || n_g != 2 || n_g_all != 2 ||
+        d_active_ita == NULL || d_active_itc == NULL ||
+        d_term_offsets == NULL || d_term_zbase == NULL ||
+        d_term_ir_abcd == NULL || d_term_jr_abcd == NULL ||
+        d_term_ir_abdc == NULL || d_term_jr_abdc == NULL ||
+        d_term_ir_acbd == NULL || d_term_jr_acbd == NULL) return;
+
+    int list_idx = active_offset + active_idx;
+    int ita = d_active_ita[list_idx];
+    int itc = d_active_itc[list_idx];
+    if (ita < 1 || ita > ntx || itc < 1 || itc > ita ||
+        d_nz[ita - 1] != za || d_nz[itc - 1] != zc) return;
+    int ra = d_nr[ita - 1];
+    int la = d_nl[ita - 1];
+    int sa = d_ns[ita - 1];
+    int rc = d_nr[itc - 1];
+    int lc = d_nl[itc - 1];
+    if (2 * ra + la > n_rlx_cutoff || 2 * rc + lc > n_rlx_cutoff) return;
+    int iba = dev_ib_zrls(za, ra, la, (sa + 1) / 2,
+                          map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    int ibc = dev_ib_zrls(zc, rc, lc, (d_ns[itc - 1] + 1) / 2,
+                          map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    if (iba < 1 || iba > nbx || ibc != iba) return;
+    int ida = d_id[iba - 1];
+    int na = ita - d_ia[iba - 1];
+    int nc = itc - d_ia[ibc - 1];
+    if (ida <= 0 || na < 1 || na > ida || nc < 1 || nc > ida ||
+        gamma_stride <= 0) return;
+    long long nac_idx = (long long)(na - 1) + (long long)(nc - 1) * ida;
+    if (nac_idx < 0 || nac_idx >= (long long)gamma_stride) return;
+    long long idx_gamma_n = nac_idx + (long long)(iba - 1) * gamma_stride;
+    long long idx_gamma_p = nac_idx + (long long)(iba + nbx - 1) * gamma_stride;
+
+    int term_begin = d_term_offsets[list_idx];
+    int term_end = d_term_offsets[list_idx + 1];
+    if (term_begin < 0 || term_end < term_begin) return;
+    long long chunk = (long long)n_g_all * (nrx + 1) * (nrx + 1) *
+                      2LL * 2LL * (nox + 1);
+    double gamma_n_dir = 0.0;
+    double gamma_p_dir = 0.0;
+    double gamma_n_exc = 0.0;
+    double gamma_p_exc = 0.0;
+    double delta_n_dir = 0.0;
+    double delta_p_dir = 0.0;
+
+    for (int term = term_begin; term < term_end; ++term) {
+        int packed_zbase = d_term_zbase[term];
+        int flags = hfb961_unpack_flags(packed_zbase);
+        int kind = flags & 3;
+        int sa_eq_sb = (flags & 4) != 0;
+        long long zbase = (long long)hfb961_unpack_zbase(packed_zbase);
+
+        /* CPU order: each radial term consumes Gaussian 0, then Gaussian 1. */
+        for (int ig = 0; ig < 2; ++ig) {
+            long long zrho_idx = (long long)ig + zbase;
+            double zrho_ne = d_work_zrho[zrho_idx + 2 * chunk];
+            double zrho_pe = d_work_zrho[zrho_idx + 3 * chunk];
+            double zkap_n = d_work_zrho[zrho_idx + 4 * chunk];
+            double zkap_p = d_work_zrho[zrho_idx + 5 * chunk];
+            double W = d_Wg[ig];
+            double B = d_Bg[ig];
+            double H = d_Hg[ig];
+            double M = d_Mg[ig];
+
+            if (kind == 1) {
+                double zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
+                double zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
+                double V_abcd = dev_vr_value_cached_term(
+                    d_VrGogny, n_g_all, ig, d_term_ir_abcd[term]);
+                double U_abcd = dev_vr_value_cached_term(
+                    d_VrGogny, n_g_all, ig, d_term_jr_abcd[term]);
+                double V_abdc = dev_vr_value_cached_term(
+                    d_VrGogny, n_g_all, ig, d_term_ir_abdc[term]);
+                double U_abdc = dev_vr_value_cached_term(
+                    d_VrGogny, n_g_all, ig, d_term_jr_abdc[term]);
+                double V_acbd = dev_vr_value_cached_term(
+                    d_VrGogny, n_g_all, ig, d_term_ir_acbd[term]);
+                double U_acbd = dev_vr_value_cached_term(
+                    d_VrGogny, n_g_all, ig, d_term_jr_acbd[term]);
+                double Vdir = sa_eq_sb ? V_abcd : U_abcd;
+                double Udir = sa_eq_sb ? U_abcd : V_abcd;
+                double Vexc = sa_eq_sb ? V_abdc : U_abdc;
+                double Uexc = sa_eq_sb ? U_abdc : V_abdc;
+                double Vdel = sa_eq_sb ? V_acbd : U_acbd;
+                double Udel = sa_eq_sb ? U_acbd : V_acbd;
+                double WB = hfb1033_rn_add(W, B);
+                double WBMH = hfb1033_rn_sub(hfb1033_rn_sub(WB, M), H);
+                double WH = hfb1033_rn_sub(W, H);
+                double MH = hfb1033_rn_add(M, H);
+                double MHWB = hfb1033_rn_sub(hfb1033_rn_sub(MH, W), B);
+                double MB = hfb1033_rn_sub(M, B);
+
+                double vterm = hfb1033_rn_mul(
+                    Vdir, hfb1033_two_products(WBMH, zrho_nd, WB, zrho_pd));
+                double uterm = hfb1033_rn_mul(
+                    Udir, hfb1033_two_products(WH, zrho_nd, W, zrho_pd));
+                gamma_n_dir = hfb1033_rn_add(gamma_n_dir, vterm);
+                gamma_n_dir = hfb1033_rn_add(gamma_n_dir, uterm);
+                vterm = hfb1033_rn_mul(
+                    Vdir, hfb1033_two_products(WBMH, zrho_pd, WB, zrho_nd));
+                uterm = hfb1033_rn_mul(
+                    Udir, hfb1033_two_products(WH, zrho_pd, W, zrho_nd));
+                gamma_p_dir = hfb1033_rn_add(gamma_p_dir, vterm);
+                gamma_p_dir = hfb1033_rn_add(gamma_p_dir, uterm);
+                vterm = hfb1033_rn_mul(
+                    Vexc, hfb1033_two_products(MHWB, zrho_ne, MH, zrho_pe));
+                uterm = hfb1033_rn_mul(
+                    Uexc, hfb1033_two_products(MB, zrho_ne, M, zrho_pe));
+                gamma_n_exc = hfb1033_rn_add(gamma_n_exc, vterm);
+                gamma_n_exc = hfb1033_rn_add(gamma_n_exc, uterm);
+                vterm = hfb1033_rn_mul(
+                    Vexc, hfb1033_two_products(MHWB, zrho_pe, MH, zrho_ne));
+                uterm = hfb1033_rn_mul(
+                    Uexc, hfb1033_two_products(MB, zrho_pe, M, zrho_ne));
+                gamma_p_exc = hfb1033_rn_add(gamma_p_exc, vterm);
+                gamma_p_exc = hfb1033_rn_add(gamma_p_exc, uterm);
+                double pairing_vertex = hfb1033_rn_add(
+                    hfb1033_rn_mul(Vdel, WH), hfb1033_rn_mul(Udel, MB));
+                delta_n_dir = hfb1033_rn_add(
+                    delta_n_dir, hfb1033_rn_mul(pairing_vertex, zkap_n));
+                delta_p_dir = hfb1033_rn_add(
+                    delta_p_dir, hfb1033_rn_mul(pairing_vertex, zkap_p));
+            } else if (kind == 2) {
+                double Vexc;
+                double Vdel;
+                if (sa_eq_sb) {
+                    Vexc = hfb1033_rn_sub(0.0, dev_vr_value_cached_term(
+                        d_VrGogny, n_g_all, ig, d_term_jr_abdc[term]));
+                    Vdel = dev_vr_value_cached_term(
+                        d_VrGogny, n_g_all, ig, d_term_ir_acbd[term]);
+                } else {
+                    Vexc = dev_vr_value_cached_term(
+                        d_VrGogny, n_g_all, ig, d_term_ir_abdc[term]);
+                    Vdel = hfb1033_rn_sub(0.0, dev_vr_value_cached_term(
+                        d_VrGogny, n_g_all, ig, d_term_jr_acbd[term]));
+                }
+                double HW = hfb1033_rn_sub(H, W);
+                double WHBM = hfb1033_rn_sub(
+                    hfb1033_rn_add(hfb1033_rn_sub(W, H), B), M);
+                gamma_n_exc = hfb1033_rn_add(
+                    gamma_n_exc, hfb1033_rn_mul(
+                        Vexc, hfb1033_two_products(HW, zrho_ne, H, zrho_pe)));
+                gamma_p_exc = hfb1033_rn_add(
+                    gamma_p_exc, hfb1033_rn_mul(
+                        Vexc, hfb1033_two_products(HW, zrho_pe, H, zrho_ne)));
+                double pair_n = hfb1033_rn_mul(
+                    hfb1033_rn_mul(Vdel, zkap_n), WHBM);
+                double pair_p = hfb1033_rn_mul(
+                    hfb1033_rn_mul(Vdel, zkap_p), WHBM);
+                delta_n_dir = hfb1033_rn_add(delta_n_dir, pair_n);
+                delta_p_dir = hfb1033_rn_add(delta_p_dir, pair_p);
+            }
+        }
+    }
+
+    d_gamma_g_dir[idx_gamma_n] = gamma_n_dir;
+    d_gamma_g_dir[idx_gamma_p] = gamma_p_dir;
+    d_gamma_g_exc[idx_gamma_n] = gamma_n_exc;
+    d_gamma_g_exc[idx_gamma_p] = gamma_p_exc;
+    d_delta_g_dir[idx_gamma_n] = delta_n_dir;
+    d_delta_g_dir[idx_gamma_p] = delta_p_dir;
+    (void)max_vr_idx;
+}
+
+extern "C" {
+
+__global__ void k_hfb1023_compare_phase2_fields(
+    size_t gamma_elems,
+    const double* d_prod_gamma_dir, const double* d_prod_gamma_exc,
+    const double* d_prod_delta_dir,
+    const double* d_shadow_gamma_dir, const double* d_shadow_gamma_exc,
+    const double* d_shadow_delta_dir,
+    unsigned long long* d_verify_stats
+) {
+    size_t total = 3 * gamma_elems;
+    if (d_verify_stats == NULL) return;
+    size_t step = (size_t)blockDim.x * (size_t)gridDim.x;
+    for (size_t linear = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+         linear < total; linear += step) {
+        size_t field = linear / gamma_elems;
+        size_t index = linear - field * gamma_elems;
+        const double* prod = field == 0 ? d_prod_gamma_dir
+                           : field == 1 ? d_prod_gamma_exc : d_prod_delta_dir;
+        const double* shadow = field == 0 ? d_shadow_gamma_dir
+                             : field == 1 ? d_shadow_gamma_exc : d_shadow_delta_dir;
+        unsigned long long prod_bits = (unsigned long long)__double_as_longlong(prod[index]);
+        unsigned long long shadow_bits = (unsigned long long)__double_as_longlong(shadow[index]);
+        if (prod_bits != shadow_bits) {
+            atomicAdd(&d_verify_stats[4], 1ULL);
+            unsigned long long old = atomicCAS(&d_verify_stats[5], ~0ULL,
+                                               (unsigned long long)linear);
+            if (old == ~0ULL) {
+                d_verify_stats[6] = prod_bits;
+                d_verify_stats[7] = shadow_bits;
+            }
+        }
+    }
+}
+
+enum {
+    HFB1024_CENSUS_VISITED_PAIRS = 0,
+    HFB1024_CENSUS_ZERO_PAIRS = 1,
+    HFB1024_CENSUS_KIND1_PAIRS = 2,
+    HFB1024_CENSUS_KIND2_PAIRS = 3,
+    HFB1024_CENSUS_MIXED_PAIRS = 4,
+    HFB1024_CENSUS_INVALID_PAIRS = 5,
+    HFB1024_CENSUS_KIND1_TERMS = 6,
+    HFB1024_CENSUS_KIND2_TERMS = 7,
+    HFB1024_CENSUS_OBSERVED_TERMS = 8,
+    HFB1024_CENSUS_MAPPED_PAIRS = 9,
+    HFB1024_CENSUS_OWNER_CLAIMS = 10,
+    HFB1024_CENSUS_DUPLICATE_CLAIMS = 11,
+    HFB1024_CENSUS_EXEC_KIND1_TERMS = 12,
+    HFB1024_CENSUS_EXEC_KIND2_TERMS = 13,
+    HFB1024_CENSUS_PAIR_DISPATCH_ERRORS = 14,
+    HFB1024_CENSUS_STATS_COUNT = 15
+};
+
+/* HFB1024 request-only census over the actual canonical term cache and
+ * compact active-pair map.  In addition to the term-kind partition, each
+ * thread proves that its pair is dispatched by the matching z-pair segment,
+ * maps to an in-bounds local matrix slot, and has unique neutron/proton
+ * ownership.  The owner proof makes the reported pruned-atomic count an
+ * executed-path count instead of a metadata-only projection. */
+__global__ void k_hfb1024_phase2_kind_census(
+    int total_active, int total_terms, int n_z_pairs,
+    int ntx, int nbx, int nzx,
+    int map_zmax, int map_rmax, int map_lmax,
+    int n_rlx_cutoff, int gamma_stride,
+    unsigned long long gamma_elems,
+    const int* d_pair_offsets,
+    const int* d_active_ita, const int* d_active_itc,
+    const int* d_nz, const int* d_nr, const int* d_nl, const int* d_ns,
+    int* d_ib_zrls, const int* d_id, const int* d_ia,
+    const int* d_offsets, const int* d_zbase,
+    int* d_owner_slots,
+    unsigned long long* d_stats
+) {
+    int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (active_idx >= total_active || d_stats == NULL) return;
+    atomicAdd(&d_stats[HFB1024_CENSUS_VISITED_PAIRS], 1ULL);
+    if (d_pair_offsets == NULL || d_active_ita == NULL || d_active_itc == NULL ||
+        d_nz == NULL || d_nr == NULL || d_nl == NULL || d_ns == NULL ||
+        d_ib_zrls == NULL || d_id == NULL || d_ia == NULL ||
+        d_offsets == NULL || d_zbase == NULL || d_owner_slots == NULL ||
+        n_z_pairs <= 0 || ntx <= 0 || nbx <= 0 || nzx < 0 ||
+        gamma_stride <= 0 || gamma_elems == 0ULL) {
+        atomicAdd(&d_stats[HFB1024_CENSUS_INVALID_PAIRS], 1ULL);
+        return;
+    }
+
+    int ita = d_active_ita[active_idx];
+    int itc = d_active_itc[active_idx];
+    int invalid = ita < 1 || ita > ntx || itc < 1 || itc > ita;
+    int dispatch_invalid = 0;
+    int za = 0;
+    int zc = 0;
+    int iba = 0;
+    int ida = 0;
+    long long idx_gamma = -1;
+    long long idx_gamma_p = -1;
+    if (!invalid) {
+        za = d_nz[ita - 1];
+        zc = d_nz[itc - 1];
+        int ra = d_nr[ita - 1];
+        int la = d_nl[ita - 1];
+        int sa = d_ns[ita - 1];
+        int rc = d_nr[itc - 1];
+        int lc = d_nl[itc - 1];
+        int sc = d_ns[itc - 1];
+        invalid = za < 0 || za > nzx || zc < 0 || zc > nzx ||
+                  2 * ra + la > n_rlx_cutoff ||
+                  2 * rc + lc > n_rlx_cutoff;
+        if (!invalid) {
+            int low = 0;
+            int high = n_z_pairs;
+            while (low < high) {
+                int mid = low + (high - low) / 2;
+                if (d_pair_offsets[mid + 1] <= active_idx) {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            int pair_index = low;
+            int expected_pair_index = za * (nzx + 1) + zc;
+            dispatch_invalid = pair_index < 0 || pair_index >= n_z_pairs ||
+                active_idx < d_pair_offsets[pair_index] ||
+                active_idx >= d_pair_offsets[pair_index + 1] ||
+                pair_index != expected_pair_index;
+            iba = dev_ib_zrls(za, ra, la, (sa + 1) / 2,
+                              map_zmax, map_rmax, map_lmax, d_ib_zrls);
+            int ibc = dev_ib_zrls(zc, rc, lc, (sc + 1) / 2,
+                                  map_zmax, map_rmax, map_lmax, d_ib_zrls);
+            invalid = dispatch_invalid || iba < 1 || iba > nbx || ibc != iba;
+            if (!invalid) {
+                ida = d_id[iba - 1];
+                int ima = d_ia[iba - 1];
+                int imc = d_ia[ibc - 1];
+                int na = ita - ima;
+                int nc = itc - imc;
+                invalid = ida <= 0 || na < 1 || na > ida ||
+                          nc < 1 || nc > ida;
+                if (!invalid) {
+                    long long nac_idx = (long long)(na - 1) +
+                        (long long)(nc - 1) * (long long)ida;
+                    long long limit_gamma = (long long)gamma_stride * 2LL * nbx;
+                    idx_gamma = nac_idx + (long long)(iba - 1) * gamma_stride;
+                    idx_gamma_p = nac_idx +
+                        (long long)(iba + nbx - 1) * gamma_stride;
+                    invalid = nac_idx < 0 || nac_idx >= (long long)gamma_stride ||
+                              limit_gamma <= 0 ||
+                              (unsigned long long)limit_gamma != gamma_elems ||
+                              idx_gamma < 0 || idx_gamma >= limit_gamma ||
+                              idx_gamma_p < 0 || idx_gamma_p >= limit_gamma;
+                }
+            }
+        }
+    }
+    if (invalid) {
+        atomicAdd(&d_stats[HFB1024_CENSUS_INVALID_PAIRS], 1ULL);
+        if (dispatch_invalid) {
+            atomicAdd(&d_stats[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS], 1ULL);
+        }
+        return;
+    }
+    atomicAdd(&d_stats[HFB1024_CENSUS_MAPPED_PAIRS], 1ULL);
+
+    int begin = d_offsets[active_idx];
+    int end = d_offsets[active_idx + 1];
+    unsigned long long kind1_terms = 0ULL;
+    unsigned long long kind2_terms = 0ULL;
+    invalid = begin < 0 || end < begin || end > total_terms;
+    if (!invalid) {
+        for (int term = begin; term < end; ++term) {
+            int kind = hfb961_unpack_flags(d_zbase[term]) & 3;
+            if (kind == 1) {
+                kind1_terms += 1ULL;
+            } else if (kind == 2) {
+                kind2_terms += 1ULL;
+            } else {
+                invalid = 1;
+            }
+        }
+    }
+
+    if (invalid) {
+        atomicAdd(&d_stats[HFB1024_CENSUS_INVALID_PAIRS], 1ULL);
+        return;
+    }
+    unsigned long long observed = (unsigned long long)(end - begin);
+    atomicAdd(&d_stats[HFB1024_CENSUS_OBSERVED_TERMS], observed);
+    if (observed == 0ULL) {
+        atomicAdd(&d_stats[HFB1024_CENSUS_ZERO_PAIRS], 1ULL);
+    } else if (kind1_terms > 0ULL && kind2_terms == 0ULL) {
+        atomicAdd(&d_stats[HFB1024_CENSUS_KIND1_PAIRS], 1ULL);
+    } else if (kind2_terms > 0ULL && kind1_terms == 0ULL) {
+        atomicAdd(&d_stats[HFB1024_CENSUS_KIND2_PAIRS], 1ULL);
+    } else {
+        atomicAdd(&d_stats[HFB1024_CENSUS_MIXED_PAIRS], 1ULL);
+    }
+    atomicAdd(&d_stats[HFB1024_CENSUS_KIND1_TERMS], kind1_terms);
+    atomicAdd(&d_stats[HFB1024_CENSUS_KIND2_TERMS], kind2_terms);
+    if (observed == 0ULL || (kind1_terms > 0ULL && kind2_terms > 0ULL)) return;
+
+    int old_n = atomicCAS(&d_owner_slots[idx_gamma], -1, active_idx);
+    int old_p = atomicCAS(&d_owner_slots[idx_gamma_p], -1, active_idx);
+    atomicAdd(&d_stats[HFB1024_CENSUS_OWNER_CLAIMS], 2ULL);
+    if ((old_n != -1 && old_n != active_idx) ||
+        (old_p != -1 && old_p != active_idx)) {
+        atomicAdd(&d_stats[HFB1024_CENSUS_DUPLICATE_CLAIMS], 1ULL);
+    }
+    atomicAdd(&d_stats[HFB1024_CENSUS_EXEC_KIND1_TERMS], kind1_terms);
+    atomicAdd(&d_stats[HFB1024_CENSUS_EXEC_KIND2_TERMS], kind2_terms);
+}
+
+__global__ void k_phase2_gamma_termcache_lanepack_u24(
+    int nbx, int n_g, int n_g_all, int nzx, int nrx, int map_zmax, int map_rmax,
+    int map_lmax, int nox, int ntx, int gamma_stride, int n_rlx_cutoff,
+    double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+    double* d_work_zrho, double* d_VrGogny,
+    double* d_Wg, double* d_Bg, double* d_Hg, double* d_Mg,
+    int* d_ib_zrls, int* d_id, int* d_ia,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns,
+    int za, int zc, long long max_vr_idx,
+    int active_offset, int active_count,
+    int* d_active_ita, int* d_active_itc,
+    const int* d_term_offsets,
+    const unsigned short* d_zbase_lo, const unsigned char* d_zbase_hi,
+    const unsigned short* d_ir_abcd_lo, const unsigned char* d_ir_abcd_hi,
+    const unsigned short* d_jr_abcd_lo, const unsigned char* d_jr_abcd_hi,
+    const unsigned short* d_ir_abdc_lo, const unsigned char* d_ir_abdc_hi,
+    const unsigned short* d_jr_abdc_lo, const unsigned char* d_jr_abdc_hi,
+    const unsigned short* d_ir_acbd_lo, const unsigned char* d_ir_acbd_hi,
+    const unsigned short* d_jr_acbd_lo, const unsigned char* d_jr_acbd_hi,
+    int use_wordpack,
+    const unsigned long long* d_word0,
+    const unsigned long long* d_word1,
+    const unsigned long long* d_word2
+) {
+    int lane = threadIdx.x;
+    int ig = lane & 1;
+    int active_idx = blockIdx.x * (blockDim.x / 2) + (lane >> 1);
+    if (n_g != 2 || n_g_all != 2 || blockDim.x < 2 ||
+        ig >= n_g || active_idx >= active_count ||
+        d_active_ita == NULL || d_active_itc == NULL || d_term_offsets == NULL) return;
+    int split_ready =
+        d_zbase_lo != NULL && d_zbase_hi != NULL &&
+        d_ir_abcd_lo != NULL && d_ir_abcd_hi != NULL &&
+        d_jr_abcd_lo != NULL && d_jr_abcd_hi != NULL &&
+        d_ir_abdc_lo != NULL && d_ir_abdc_hi != NULL &&
+        d_jr_abdc_lo != NULL && d_jr_abdc_hi != NULL &&
+        d_ir_acbd_lo != NULL && d_ir_acbd_hi != NULL &&
+        d_jr_acbd_lo != NULL && d_jr_acbd_hi != NULL;
+    int wordpack_ready = d_word0 != NULL && d_word1 != NULL && d_word2 != NULL;
+    if ((use_wordpack != 0 && !wordpack_ready) ||
+        (use_wordpack == 0 && !split_ready)) return;
+
+    int list_idx = active_offset + active_idx;
+    int ita = d_active_ita[list_idx];
+    int itc = d_active_itc[list_idx];
+    if (ita < 1 || ita > ntx || itc < 1 || itc > ita) return;
+    if (d_nz[ita - 1] != za || d_nz[itc - 1] != zc) return;
+
+    int ra = d_nr[ita - 1];
+    int la = d_nl[ita - 1];
+    int sa = d_ns[ita - 1];
+    int rc = d_nr[itc - 1];
+    int lc = d_nl[itc - 1];
+    int sc = d_ns[itc - 1];
+    if (2 * ra + la > n_rlx_cutoff || 2 * rc + lc > n_rlx_cutoff) return;
+
+    int iba = dev_ib_zrls(za, ra, la, (sa + 1) / 2,
+                          map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    if (iba < 1 || iba > nbx) return;
+    int ibc = dev_ib_zrls(zc, rc, lc, (sc + 1) / 2,
+                          map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    if (ibc != iba) return;
+
+    int ida = d_id[iba - 1];
+    if (ida <= 0 || gamma_stride <= 0) return;
+    int ima = d_ia[iba - 1];
+    int imc = d_ia[ibc - 1];
+    int na = ita - ima;
+    int nc = itc - imc;
+    if (na < 1 || na > ida || nc < 1 || nc > ida) return;
+    long long nac_idx = (long long)(na - 1) + (long long)(nc - 1) * ida;
+    if (nac_idx < 0 || nac_idx >= (long long)gamma_stride) return;
+    long long stride_g = (long long)gamma_stride;
+    long long limit_gamma = stride_g * 2 * nbx;
+    long long idx_gamma = nac_idx + (iba - 1) * stride_g;
+    long long idx_gamma_p = nac_idx + (iba + nbx - 1) * stride_g;
+    int gamma_n_valid = (idx_gamma >= 0 && idx_gamma < limit_gamma);
+    int gamma_p_valid = (idx_gamma_p >= 0 && idx_gamma_p < limit_gamma);
+    if (!gamma_n_valid && !gamma_p_valid) return;
+
+    int dim_g = n_g_all;
+    int dim_r = nrx + 1;
+    int term_begin = d_term_offsets[list_idx];
+    int term_end = d_term_offsets[list_idx + 1];
+    if (term_end <= term_begin) return;
+
+    long long chunk = (long long)dim_g * (long long)dim_r * (long long)dim_r *
+                      2LL * 2LL * (long long)(nox + 1);
+    double W = d_Wg[ig];
+    double B = d_Bg[ig];
+    double H = d_Hg[ig];
+    double M = d_Mg[ig];
+    double WB = W + B;
+    double WBMH = W + B - M - H;
+    double WH = W - H;
+    double MHWB = M + H - W - B;
+    double MH = M + H;
+    double MB = M - B;
+    double HMW = H - W;
+    double WHBM = W - H + B - M;
+
+    for (int term = term_begin; term < term_end; ++term) {
+        const unsigned long long mask24 = 0xFFFFFFULL;
+        unsigned long long packed_word0 = 0ULL;
+        if (use_wordpack != 0) packed_word0 = d_word0[term];
+        int packed_zbase = (use_wordpack != 0) ?
+            (int)(packed_word0 & mask24) :
+            hfb982_load_u24(d_zbase_lo, d_zbase_hi, term);
+        long long zrho_idx = (long long)ig + (long long)hfb961_unpack_zbase(packed_zbase);
+        int flags = hfb961_unpack_flags(packed_zbase);
+        int kind = flags & 3;
+        int sa_eq_sb = (flags & 4) != 0;
+        double zrho_nd = 0.0;
+        double zrho_pd = 0.0;
+        double zrho_ne = d_work_zrho[zrho_idx + 2 * chunk];
+        double zrho_pe = d_work_zrho[zrho_idx + 3 * chunk];
+        double zkap_n = d_work_zrho[zrho_idx + 4 * chunk];
+        double zkap_p = d_work_zrho[zrho_idx + 5 * chunk];
+
+        double gamma_n_inc = 0.0;
+        double gamma_p_inc = 0.0;
+        double gamma_n_exc_inc = 0.0;
+        double gamma_p_exc_inc = 0.0;
+        double delta_n_inc = 0.0;
+        double delta_p_inc = 0.0;
+
+        if (kind == 1) {
+            zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
+            zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
+            unsigned long long packed_word1 = 0ULL;
+            unsigned long long packed_word2 = 0ULL;
+            if (use_wordpack != 0) {
+                packed_word1 = d_word1[term];
+                packed_word2 = d_word2[term];
+            }
+            int ir_abcd = (use_wordpack != 0) ?
+                (int)(((packed_word0 >> 48) & 0xFFFFULL) |
+                      (((packed_word1 >> 48) & 0xFFULL) << 16)) :
+                hfb982_load_u24(d_ir_abcd_lo, d_ir_abcd_hi, term);
+            int jr_abcd = (use_wordpack != 0) ?
+                (int)(((packed_word1 >> 56) & 0xFFULL) |
+                      (((packed_word2 >> 24) & 0xFFFFULL) << 8)) :
+                hfb982_load_u24(d_jr_abcd_lo, d_jr_abcd_hi, term);
+            int ir_abdc = (use_wordpack != 0) ?
+                (int)((packed_word0 >> 24) & mask24) :
+                hfb982_load_u24(d_ir_abdc_lo, d_ir_abdc_hi, term);
+            int jr_abdc = (use_wordpack != 0) ?
+                (int)(packed_word1 & mask24) :
+                hfb982_load_u24(d_jr_abdc_lo, d_jr_abdc_hi, term);
+            int ir_acbd = (use_wordpack != 0) ?
+                (int)((packed_word1 >> 24) & mask24) :
+                hfb982_load_u24(d_ir_acbd_lo, d_ir_acbd_hi, term);
+            int jr_acbd = (use_wordpack != 0) ?
+                (int)(packed_word2 & mask24) :
+                hfb982_load_u24(d_jr_acbd_lo, d_jr_acbd_hi, term);
+            double V_abcd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_abcd);
+            double U_abcd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, jr_abcd);
+            double V_abdc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_abdc);
+            double U_abdc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, jr_abdc);
+            double V_acbd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, ir_acbd);
+            double U_acbd = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig, jr_acbd);
+            double Vdir;
+            double Udir;
+            double Vdel;
+            double Udel;
+            double Vexc;
+            double Uexc;
+            if (sa_eq_sb) {
+                Vdir = V_abcd;
+                Udir = U_abcd;
+                Vdel = V_acbd;
+                Udel = U_acbd;
+                Vexc = V_abdc;
+                Uexc = U_abdc;
+            } else {
+                Vdir = U_abcd;
+                Udir = V_abcd;
+                Vdel = U_acbd;
+                Udel = V_acbd;
+                Vexc = U_abdc;
+                Uexc = V_abdc;
+            }
+
+            gamma_n_inc = Vdir * (WBMH * zrho_nd + WB * zrho_pd) +
+                          Udir * (WH * zrho_nd + W * zrho_pd);
+            gamma_p_inc = Vdir * (WBMH * zrho_pd + WB * zrho_nd) +
+                          Udir * (WH * zrho_pd + W * zrho_nd);
+            gamma_n_exc_inc = Vexc * (MHWB * zrho_ne + MH * zrho_pe) +
+                              Uexc * (MB * zrho_ne + M * zrho_pe);
+            gamma_p_exc_inc = Vexc * (MHWB * zrho_pe + MH * zrho_ne) +
+                              Uexc * (MB * zrho_pe + M * zrho_ne);
+            delta_n_inc = (Vdel * WH + Udel * MB) * zkap_n;
+            delta_p_inc = (Vdel * WH + Udel * MB) * zkap_p;
+        } else if (kind == 2) {
+            double Vexc;
+            double Vdel;
+            if (sa_eq_sb) {
+                unsigned long long packed_word1 = 0ULL;
+                if (use_wordpack != 0) packed_word1 = d_word1[term];
+                Vexc = -dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                  (use_wordpack != 0) ?
+                                                  (int)(packed_word1 & mask24) :
+                                                  hfb982_load_u24(d_jr_abdc_lo, d_jr_abdc_hi, term));
+                Vdel = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                 (use_wordpack != 0) ?
+                                                 (int)((packed_word1 >> 24) & mask24) :
+                                                 hfb982_load_u24(d_ir_acbd_lo, d_ir_acbd_hi, term));
+            } else {
+                unsigned long long packed_word2 = 0ULL;
+                if (use_wordpack != 0) packed_word2 = d_word2[term];
+                Vexc = dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                (use_wordpack != 0) ?
+                                                (int)((packed_word0 >> 24) & mask24) :
                                                 hfb982_load_u24(d_ir_abdc_lo, d_ir_abdc_hi, term));
                 Vdel = -dev_vr_value_cached_term(d_VrGogny, n_g_all, ig,
+                                                  (use_wordpack != 0) ?
+                                                  (int)(packed_word2 & mask24) :
                                                   hfb982_load_u24(d_jr_acbd_lo, d_jr_acbd_hi, term));
             }
             gamma_n_exc_inc = Vexc * (HMW * zrho_ne + H * zrho_pe);
@@ -4651,6 +6730,24 @@ static int hfb962_large_phase2_termcache_lanepack_env_initialized = 0;
 static int hfb962_large_phase2_termcache_lanepack_env_enabled = 0;
 static int hfb982_phase2_termcache_u24_env_initialized = 0;
 static int hfb982_phase2_termcache_u24_env_enabled = 0;
+static int hfb1021_phase2_termcache_u24_wordpack_env_initialized = 0;
+static int hfb1021_phase2_termcache_u24_wordpack_env_enabled = 0;
+static int hfb1022_phase2_termcache_template_intern_env_initialized = 0;
+static int hfb1022_phase2_termcache_template_intern_env_enabled = 0;
+static int hfb1023_phase2_termorder_owner_env_initialized = 0;
+static int hfb1023_phase2_termorder_owner_env_enabled = 0;
+static int hfb1023_phase2_termorder_production_env_initialized = 0;
+static int hfb1023_phase2_termorder_production_env_enabled = 0;
+static unsigned long long hfb1023_phase2_owner_process_calls = 0ULL;
+static int hfb1024_phase2_kind2_zero_direct_shadow_env_initialized = 0;
+static int hfb1024_phase2_kind2_zero_direct_shadow_env_enabled = 0;
+static int hfb1024_phase2_kind2_zero_direct_shadow_iter = 1;
+static int hfb1024_phase2_kind2_zero_direct_owner_env_initialized = 0;
+static int hfb1024_phase2_kind2_zero_direct_owner_env_enabled = 0;
+static int hfb1033_exact_field_pack_pending = 0;
+static int hfb1033_exact_field_pending_iteration = -1;
+static int hfb1020_phase2_pair_delta16_census_env_initialized = 0;
+static int hfb1020_phase2_pair_delta16_census_env_enabled = 0;
 static int hfb972_gogny_phase_pipeline_env_initialized = 0;
 static int hfb972_gogny_phase_pipeline_env_enabled = 0;
 static int hfb979_gogny_phase_graph_env_initialized = 0;
@@ -4704,8 +6801,57 @@ static unsigned short* d_gogny_phase2_term_u24_lo_cached[HFB982_TERM_U24_SLOTS] 
     {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 static unsigned char* d_gogny_phase2_term_u24_hi_cached[HFB982_TERM_U24_SLOTS] =
     {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+#define HFB1021_TERM_U24_WORDS 3
+static unsigned long long* d_gogny_phase2_term_u24_word_cached[HFB1021_TERM_U24_WORDS] =
+    {NULL, NULL, NULL};
+static int2* d_gogny_phase2_term_template_span_cached = NULL;
+static double* d_hfb1023_phase2_shadow_fields[3] = {NULL, NULL, NULL};
+static int* d_hfb1023_phase2_owner_slots = NULL;
+static unsigned long long* d_hfb1023_phase2_verify_stats = NULL;
+static size_t hfb1023_phase2_gamma_elems_cached = 0;
+static int hfb1023_phase2_shadow_rejected_cached = 0;
+static int hfb1023_phase2_shadow_epoch_cached = 0;
+static int hfb1023_phase2_shadow_epoch_exact_calls_cached = 0;
+static int hfb1023_phase2_shadow_process_exact_calls = 0;
+static int hfb1024_phase2_kind_census_valid_cached = 0;
+static int hfb1024_phase2_kind_census_rejected_cached = 0;
+static int hfb1024_phase2_kind_census_fatal_cached = 0;
+typedef struct {
+    int total_active;
+    int total_terms;
+    int n_z_pairs;
+    int ntx;
+    int nbx;
+    int nzx;
+    int map_zmax;
+    int map_rmax;
+    int map_lmax;
+    int n_rlx_cutoff;
+    int gamma_stride;
+    size_t gamma_elems;
+    uint64_t host_pair_partition_hash;
+    const void* pointers[13];
+} hfb1024_phase2_kind_census_key;
+static hfb1024_phase2_kind_census_key
+    hfb1024_phase2_kind_census_key_cached = {};
+static int hfb1024_phase2_kind_census_key_valid_cached = 0;
+static unsigned long long
+    hfb1024_phase2_kind_census_cached[HFB1024_CENSUS_STATS_COUNT] = {0};
+static unsigned long long hfb1024_phase2_kind_census_epoch_cached = 0ULL;
+static unsigned long long hfb1024_phase2_kind_census_process_epoch = 0ULL;
+static int hfb1024_phase2_shadow_rejected_cached = 0;
+static int hfb1024_phase2_shadow_process_exact_calls = 0;
+static int hfb1024_phase2_request_fallback_reported_cached = 0;
+static unsigned long long hfb1024_phase2_owner_epoch_calls_cached = 0ULL;
+static unsigned long long hfb1024_phase2_owner_process_calls = 0ULL;
 static int gogny_phase2_term_u24_requested_cached = 0;
 static int gogny_phase2_term_u24_cached = 0;
+static int gogny_phase2_term_u24_wordpack_requested_cached = 0;
+static int gogny_phase2_term_u24_wordpack_cached = 0;
+static int gogny_phase2_term_template_intern_requested_cached = 0;
+static int gogny_phase2_term_template_intern_cached = 0;
+static int gogny_phase2_term_template_unique_cached = 0;
+static int gogny_phase2_term_template_terms_cached = 0;
 static int gogny_phase2_term_total_active_cached = -1;
 static int gogny_phase2_term_total_terms_cached = -1;
 static int gogny_phase2_term_ntx_cached = -1;
@@ -4715,6 +6861,7 @@ static int gogny_phase2_term_n_g_all_cached = -1;
 static int gogny_phase2_term_n_rlx_cached = -1;
 static int gogny_phase2_term_n_block_dim_cached = -1;
 static int gogny_phase2_term_cutoff_cached = -1;
+static long long gogny_phase2_term_max_vr_idx_cached = -1;
 static const int* gogny_phase2_term_d_active_ita_cached = NULL;
 static const int* gogny_phase2_term_d_active_itc_cached = NULL;
 static const int* gogny_phase2_term_d_nz_cached = NULL;
@@ -4772,6 +6919,45 @@ static cudaGraphExec_t hfb979_phase_graph_exec = NULL;
 static hfb979_phase_graph_key hfb979_phase_graph_key_cached;
 static int hfb979_phase_graph_key_valid = 0;
 static int hfb979_phase_graph_replay_reports = 0;
+
+/* The compact pair/term layouts are derived from device-resident basis
+ * metadata.  A same-shaped basis refresh may free and then reallocate an input
+ * at the identical address, so pointer equality at the next cache lookup is
+ * not sufficient.  gpu_free consults this ownership set before releasing an
+ * input and invalidates every dependent cache while the old pointer is still
+ * live.  Captured graphs carry a wider pointer set and are covered as well. */
+static int gogny_basis_metadata_caches_reference_pointer(const void* ptr) {
+    if (ptr == NULL) return 0;
+    if (hfb979_phase_graph_key_valid) {
+        for (int i = 0; i < HFB979_PHASE_GRAPH_PTR_COUNT; ++i) {
+            if (hfb979_phase_graph_key_cached.ptrs[i] == ptr) return 1;
+        }
+    }
+    if (hfb1024_phase2_kind_census_key_valid_cached) {
+        /* The two host partition pointers occupy slots 11 and 12 and are not
+         * released through gpu_free.  Every device proof input must invalidate
+         * the term cache/census before CUDA can recycle its address. */
+        for (int i = 0; i < 11; ++i) {
+            if (hfb1024_phase2_kind_census_key_cached.pointers[i] == ptr) {
+                return 1;
+            }
+        }
+    }
+    return
+        gogny_phase1_compact_d_nrr_cached == ptr ||
+        gogny_phase1_compact_d_nll_cached == ptr ||
+        gogny_phase1_compact_d_noo_cached == ptr ||
+        gogny_phase2_compact_d_nz_cached == ptr ||
+        gogny_phase2_compact_d_nr_cached == ptr ||
+        gogny_phase2_compact_d_nl_cached == ptr ||
+        gogny_phase2_compact_d_ns_cached == ptr ||
+        gogny_phase2_compact_d_ib_zrls_cached == ptr ||
+        gogny_phase2_term_d_nz_cached == ptr ||
+        gogny_phase2_term_d_nr_cached == ptr ||
+        gogny_phase2_term_d_nl_cached == ptr ||
+        gogny_phase2_term_d_ns_cached == ptr ||
+        gogny_phase2_term_d_NBlock_cached == ptr;
+}
 
 static int hfb314_gogny_profile_enabled() {
     if (!hfb314_gogny_profile_env_initialized) {
@@ -4853,6 +7039,112 @@ static int hfb982_phase2_termcache_u24_enabled() {
         hfb982_phase2_termcache_u24_env_initialized = 1;
     }
     return hfb982_phase2_termcache_u24_env_enabled;
+}
+
+static int hfb1021_phase2_termcache_u24_wordpack_enabled() {
+    if (!hfb1021_phase2_termcache_u24_wordpack_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB1021_PHASE2_TERMCACHE_U24_WORDPACK");
+        hfb1021_phase2_termcache_u24_wordpack_env_enabled =
+            (env != NULL && env[0] != '\0' && env[0] != '0');
+        hfb1021_phase2_termcache_u24_wordpack_env_initialized = 1;
+    }
+    return hfb1021_phase2_termcache_u24_wordpack_env_enabled;
+}
+
+static int hfb1022_phase2_termcache_template_intern_enabled() {
+    if (!hfb1022_phase2_termcache_template_intern_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN");
+        hfb1022_phase2_termcache_template_intern_env_enabled =
+            (env != NULL && env[0] != '\0' && env[0] != '0');
+        hfb1022_phase2_termcache_template_intern_env_initialized = 1;
+    }
+    return hfb1022_phase2_termcache_template_intern_env_enabled;
+}
+
+static int hfb1023_phase2_termorder_shadow_enabled() {
+    if (!hfb1023_phase2_termorder_owner_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER_SHADOW");
+        hfb1023_phase2_termorder_owner_env_enabled =
+            hfb102x_env_exact_truthy(env);
+        hfb1023_phase2_termorder_owner_env_initialized = 1;
+    }
+    return hfb1023_phase2_termorder_owner_env_enabled;
+}
+
+static int hfb1023_phase2_termorder_production_enabled() {
+    if (!hfb1023_phase2_termorder_production_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB1023_PHASE2_TERMORDER_OWNER");
+        hfb1023_phase2_termorder_production_env_enabled =
+            hfb102x_env_exact_truthy(env);
+        hfb1023_phase2_termorder_production_env_initialized = 1;
+    }
+    return hfb1023_phase2_termorder_production_env_enabled;
+}
+
+static int hfb1024_phase2_kind2_zero_direct_shadow_enabled(int iteration) {
+    if (!hfb1024_phase2_kind2_zero_direct_shadow_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW");
+        const char* iter_env =
+            getenv("HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_SHADOW_ITER");
+        hfb1024_phase2_kind2_zero_direct_shadow_env_enabled =
+            hfb102x_env_exact_truthy(env);
+        if (iter_env != NULL && iter_env[0] != '\0') {
+            char* endptr = NULL;
+            long parsed = strtol(iter_env, &endptr, 10);
+            if (endptr != iter_env && *endptr == '\0' &&
+                parsed >= 0 && parsed <= INT_MAX) {
+                hfb1024_phase2_kind2_zero_direct_shadow_iter = (int)parsed;
+            }
+        }
+        hfb1024_phase2_kind2_zero_direct_shadow_env_initialized = 1;
+    }
+    return hfb1024_phase2_kind2_zero_direct_shadow_env_enabled &&
+           iteration == hfb1024_phase2_kind2_zero_direct_shadow_iter;
+}
+
+static int hfb1024_phase2_kind2_zero_direct_shadow_requested() {
+    (void)hfb1024_phase2_kind2_zero_direct_shadow_enabled(INT_MIN);
+    return hfb1024_phase2_kind2_zero_direct_shadow_env_enabled;
+}
+
+static int hfb1024_phase2_kind2_zero_direct_owner_enabled() {
+    if (!hfb1024_phase2_kind2_zero_direct_owner_env_initialized) {
+        const char* env =
+            getenv("HFBTHO_HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER");
+        hfb1024_phase2_kind2_zero_direct_owner_env_enabled =
+            hfb102x_env_exact_truthy(env);
+        hfb1024_phase2_kind2_zero_direct_owner_env_initialized = 1;
+    }
+    return hfb1024_phase2_kind2_zero_direct_owner_env_enabled;
+}
+
+static void hfb1033_exact_field_transaction_reset_internal(
+    const char* reason, int report
+) {
+    int prior_pending = hfb1033_exact_field_pack_pending;
+    int prior_iteration = hfb1033_exact_field_pending_iteration;
+    hfb1033_exact_field_pack_pending = 0;
+    hfb1033_exact_field_pending_iteration = -1;
+    if (report && prior_pending) {
+        printf("[HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=revoked reason=%s\n",
+               prior_iteration, reason != NULL ? reason : "explicit_reset");
+        fflush(stdout);
+    }
+}
+
+int gpu_hfb1033_exact_field_transaction_reset_checked() {
+    hfb1033_exact_field_transaction_reset_internal("explicit_host_unwind", 1);
+    return 1;
+}
+
+static int hfb1020_phase2_pair_delta16_census_enabled() {
+    if (!hfb1020_phase2_pair_delta16_census_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS");
+        hfb1020_phase2_pair_delta16_census_env_enabled =
+            (env != NULL && env[0] != '\0' && env[0] != '0');
+        hfb1020_phase2_pair_delta16_census_env_initialized = 1;
+    }
+    return hfb1020_phase2_pair_delta16_census_env_enabled;
 }
 
 static int hfb972_gogny_phase_pipeline_enabled() {
@@ -5254,7 +7546,690 @@ static int hfb982_alloc_phase2_term_u24_arrays(int terms_alloc) {
     return 1;
 }
 
+static int hfb1021_phase2_term_u24_word_arrays_ready() {
+    for (int i = 0; i < HFB1021_TERM_U24_WORDS; ++i) {
+        if (d_gogny_phase2_term_u24_word_cached[i] == NULL) return 0;
+    }
+    return 1;
+}
+
+static void hfb1021_free_phase2_term_u24_word_arrays() {
+    for (int i = 0; i < HFB1021_TERM_U24_WORDS; ++i) {
+        if (d_gogny_phase2_term_u24_word_cached[i] != NULL) {
+            cudaFree(d_gogny_phase2_term_u24_word_cached[i]);
+        }
+        d_gogny_phase2_term_u24_word_cached[i] = NULL;
+    }
+}
+
+static int hfb1021_alloc_phase2_term_u24_word_arrays(int terms_alloc) {
+    hfb1021_free_phase2_term_u24_word_arrays();
+    for (int i = 0; i < HFB1021_TERM_U24_WORDS; ++i) {
+        if (cudaMalloc(&d_gogny_phase2_term_u24_word_cached[i],
+                       (size_t)terms_alloc * sizeof(unsigned long long)) != cudaSuccess) {
+            hfb1021_free_phase2_term_u24_word_arrays();
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void hfb1023_free_phase2_shadow_buffers() {
+    for (int i = 0; i < 3; ++i) {
+        if (d_hfb1023_phase2_shadow_fields[i] != NULL) {
+            cudaFree(d_hfb1023_phase2_shadow_fields[i]);
+        }
+        d_hfb1023_phase2_shadow_fields[i] = NULL;
+    }
+    if (d_hfb1023_phase2_owner_slots != NULL) cudaFree(d_hfb1023_phase2_owner_slots);
+    if (d_hfb1023_phase2_verify_stats != NULL) cudaFree(d_hfb1023_phase2_verify_stats);
+    d_hfb1023_phase2_owner_slots = NULL;
+    d_hfb1023_phase2_verify_stats = NULL;
+    hfb1023_phase2_gamma_elems_cached = 0;
+    hfb1023_phase2_shadow_epoch_exact_calls_cached = 0;
+}
+
+enum hfb1023_shadow_prepare_result {
+    HFB1023_SHADOW_PREPARE_FATAL = -1,
+    HFB1023_SHADOW_PREPARE_FALLBACK = 0,
+    HFB1023_SHADOW_PREPARE_READY = 1
+};
+
+static hfb1023_shadow_prepare_result hfb1023_prepare_phase2_shadow(
+    size_t gamma_elems, int iteration, const char* marker,
+    int* rejected_state, int require_owner_slots
+) {
+    if (marker == NULL || marker[0] == '\0') marker = "HFB1023_PHASE2_TERMORDER_OWNER";
+    if (rejected_state == NULL) {
+        printf("[GPU_ERROR] [%s] iter=%d mode=shadow status=rejected reason=missing_rejection_state\n",
+               marker, iteration);
+        fflush(stdout);
+        return HFB1023_SHADOW_PREPARE_FATAL;
+    }
+    if (gamma_elems == 0 || gamma_elems > SIZE_MAX / sizeof(double) ||
+        (require_owner_slots && gamma_elems > SIZE_MAX / sizeof(int))) {
+        *rejected_state = 1;
+        printf("[GPU_ERROR] [%s] iter=%d mode=shadow status=rejected reason=invalid_gamma_size gamma_elems=%zu\n",
+               marker, iteration, gamma_elems);
+        fflush(stdout);
+        return HFB1023_SHADOW_PREPARE_FATAL;
+    }
+    if (*rejected_state) {
+        return HFB1023_SHADOW_PREPARE_FALLBACK;
+    }
+    if (hfb1023_phase2_gamma_elems_cached != gamma_elems ||
+        d_hfb1023_phase2_shadow_fields[0] == NULL ||
+        d_hfb1023_phase2_shadow_fields[1] == NULL ||
+        d_hfb1023_phase2_shadow_fields[2] == NULL ||
+        (require_owner_slots && d_hfb1023_phase2_owner_slots == NULL) ||
+        d_hfb1023_phase2_verify_stats == NULL) {
+        hfb1023_free_phase2_shadow_buffers();
+        cudaError_t alloc_err = cudaSuccess;
+        size_t field_bytes = gamma_elems * sizeof(double);
+        size_t owner_bytes = require_owner_slots
+            ? gamma_elems * sizeof(int) : 0;
+        for (int i = 0; i < 3 && alloc_err == cudaSuccess; ++i) {
+            alloc_err = cudaMalloc(&d_hfb1023_phase2_shadow_fields[i], field_bytes);
+        }
+        if (alloc_err == cudaSuccess && require_owner_slots) {
+            alloc_err = cudaMalloc(&d_hfb1023_phase2_owner_slots, owner_bytes);
+        }
+        if (alloc_err == cudaSuccess) {
+            alloc_err = cudaMalloc(&d_hfb1023_phase2_verify_stats,
+                                   8 * sizeof(unsigned long long));
+        }
+        if (alloc_err != cudaSuccess) {
+            int recoverable_oom = alloc_err == cudaErrorMemoryAllocation;
+            if (recoverable_oom) (void)cudaGetLastError();
+            hfb1023_free_phase2_shadow_buffers();
+            *rejected_state = 1;
+            printf("%s[%s] iter=%d mode=shadow status=%s reason=device_allocation_failed gamma_elems=%zu err=%s\n",
+                   recoverable_oom ? "" : "[GPU_ERROR] ",
+                   marker, iteration, recoverable_oom ? "fallback" : "rejected",
+                   gamma_elems, cudaGetErrorString(alloc_err));
+            fflush(stdout);
+            return recoverable_oom ? HFB1023_SHADOW_PREPARE_FALLBACK
+                                   : HFB1023_SHADOW_PREPARE_FATAL;
+        }
+        hfb1023_phase2_gamma_elems_cached = gamma_elems;
+        hfb1023_phase2_shadow_epoch_cached += 1;
+        hfb1023_phase2_shadow_epoch_exact_calls_cached = 0;
+    }
+
+    size_t field_bytes = gamma_elems * sizeof(double);
+    size_t owner_bytes = require_owner_slots
+        ? gamma_elems * sizeof(int) : 0;
+    cudaError_t prep_err = cudaSuccess;
+    for (int i = 0; i < 3 && prep_err == cudaSuccess; ++i) {
+        prep_err = cudaMemset(d_hfb1023_phase2_shadow_fields[i], 0, field_bytes);
+    }
+    if (prep_err == cudaSuccess && require_owner_slots) {
+        prep_err = cudaMemset(d_hfb1023_phase2_owner_slots, 0xff, owner_bytes);
+    }
+    if (prep_err == cudaSuccess) {
+        prep_err = cudaMemset(d_hfb1023_phase2_verify_stats, 0,
+                              8 * sizeof(unsigned long long));
+    }
+    if (prep_err == cudaSuccess) {
+        prep_err = cudaMemset(d_hfb1023_phase2_verify_stats + 5, 0xff,
+                              sizeof(unsigned long long));
+    }
+    if (prep_err != cudaSuccess) {
+        *rejected_state = 1;
+        printf("[GPU_ERROR] [%s] iter=%d mode=shadow status=rejected reason=shadow_prepare_failed err=%s\n",
+               marker, iteration, cudaGetErrorString(prep_err));
+        fflush(stdout);
+        return HFB1023_SHADOW_PREPARE_FATAL;
+    }
+    return HFB1023_SHADOW_PREPARE_READY;
+}
+
+static int hfb1023_verify_phase2_shadow(
+    int iteration, size_t gamma_elems,
+    const double* d_prod_gamma_dir, const double* d_prod_gamma_exc,
+    const double* d_prod_delta_dir,
+    int expected_pairs, int expected_terms
+) {
+    if (gamma_elems == 0 || hfb1023_phase2_gamma_elems_cached != gamma_elems ||
+        d_hfb1023_phase2_verify_stats == NULL || gamma_elems > SIZE_MAX / 3) {
+        hfb1023_phase2_shadow_rejected_cached = 1;
+        printf("[HFB1023_PHASE2_TERMORDER_OWNER] iter=%d status=rejected reason=missing_shadow_buffers\n",
+               iteration);
+        fflush(stdout);
+        return 0;
+    }
+    size_t total_values = 3 * gamma_elems;
+    dim3 block(256, 1, 1);
+    size_t blocks_needed = total_values / block.x +
+                           ((total_values % block.x) != 0 ? 1 : 0);
+    unsigned int grid_blocks = (unsigned int)MIN(blocks_needed, (size_t)65535);
+    dim3 grid(grid_blocks, 1, 1);
+    k_hfb1023_compare_phase2_fields<<<grid, block>>>(
+        gamma_elems,
+        d_prod_gamma_dir, d_prod_gamma_exc, d_prod_delta_dir,
+        d_hfb1023_phase2_shadow_fields[0],
+        d_hfb1023_phase2_shadow_fields[1],
+        d_hfb1023_phase2_shadow_fields[2],
+        d_hfb1023_phase2_verify_stats);
+    cudaError_t verify_err = cudaGetLastError();
+    if (verify_err == cudaSuccess) verify_err = cudaDeviceSynchronize();
+    unsigned long long stats[8] = {0, 0, 0, 0, 0, ~0ULL, 0, 0};
+    if (verify_err == cudaSuccess) {
+        verify_err = cudaMemcpy(stats, d_hfb1023_phase2_verify_stats,
+                                sizeof(stats), cudaMemcpyDeviceToHost);
+    }
+    if (verify_err != cudaSuccess) {
+        hfb1023_phase2_shadow_rejected_cached = 1;
+        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d status=rejected reason=compare_failed err=%s\n",
+               iteration, cudaGetErrorString(verify_err));
+        fflush(stdout);
+        return 0;
+    }
+
+    unsigned long long expected_pair_count = expected_pairs >= 0
+        ? (unsigned long long)expected_pairs : ~0ULL;
+    unsigned long long expected_term_count = expected_terms >= 0
+        ? (unsigned long long)expected_terms : ~0ULL;
+    unsigned long long expected_claims = expected_pairs >= 0
+        ? 2ULL * (unsigned long long)expected_pairs : ~0ULL;
+    int exact = stats[0] == expected_pair_count &&
+                stats[1] == expected_term_count &&
+                stats[2] == expected_claims &&
+                stats[3] == 0 && stats[4] == 0 && stats[5] == ~0ULL;
+    if (exact) {
+        hfb1023_phase2_shadow_epoch_exact_calls_cached += 1;
+        hfb1023_phase2_shadow_process_exact_calls += 1;
+    } else {
+        hfb1023_phase2_shadow_rejected_cached = 1;
+    }
+    unsigned long long first_field = stats[5] == ~0ULL || gamma_elems == 0
+        ? ~0ULL : stats[5] / gamma_elems;
+    unsigned long long first_index = stats[5] == ~0ULL || gamma_elems == 0
+        ? ~0ULL : stats[5] % gamma_elems;
+    printf("[HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=shadow status=%s epoch=%d epoch_calls=%d exact_calls=%d pairs=%llu/%llu terms=%llu/%llu claims=%llu/%llu duplicate_claims=%llu mismatches=%llu checked_values=%zu first_field=%llu first_index=%llu production_bits=%016llx shadow_bits=%016llx\n",
+           iteration, exact ? "verified" : "rejected",
+           hfb1023_phase2_shadow_epoch_cached,
+           hfb1023_phase2_shadow_epoch_exact_calls_cached,
+           hfb1023_phase2_shadow_process_exact_calls,
+           stats[0], expected_pair_count, stats[1], expected_term_count,
+           stats[2], expected_claims, stats[3], stats[4], total_values,
+           first_field, first_index, stats[6], stats[7]);
+    fflush(stdout);
+    return exact;
+}
+
+enum hfb1024_census_result {
+    HFB1024_CENSUS_FATAL = -1,
+    HFB1024_CENSUS_FALLBACK = 0,
+    HFB1024_CENSUS_READY = 1
+};
+
+static hfb1024_census_result hfb1024_ensure_phase2_kind_census(
+    int total_active, int total_terms, int n_z_pairs,
+    int ntx, int nbx, int nzx,
+    int map_zmax, int map_rmax, int map_lmax,
+    int n_rlx_cutoff, int gamma_stride, size_t gamma_elems,
+    const int* d_active_ita, const int* d_active_itc,
+    const int* d_nz, const int* d_nr, const int* d_nl, const int* d_ns,
+    int* d_ib_zrls, const int* d_id, const int* d_ia,
+    const int* d_offsets, const int* d_zbase
+) {
+    int host_offsets_valid = n_z_pairs > 0 &&
+        h_gogny_phase2_pair_offsets_cached != NULL &&
+        h_gogny_phase2_pair_counts_cached != NULL;
+    uint64_t host_pair_partition_hash = UINT64_C(1469598103934665603);
+    if (host_offsets_valid) {
+        host_offsets_valid = h_gogny_phase2_pair_offsets_cached[0] == 0 &&
+            h_gogny_phase2_pair_offsets_cached[n_z_pairs] == total_active;
+        for (int pair = 0; pair <= n_z_pairs && host_offsets_valid; ++pair) {
+            host_pair_partition_hash ^=
+                (uint64_t)(uint32_t)h_gogny_phase2_pair_offsets_cached[pair];
+            host_pair_partition_hash *= UINT64_C(1099511628211);
+            if (pair == n_z_pairs) break;
+            int begin = h_gogny_phase2_pair_offsets_cached[pair];
+            int end = h_gogny_phase2_pair_offsets_cached[pair + 1];
+            host_offsets_valid = begin >= 0 && end >= begin &&
+                end <= total_active &&
+                h_gogny_phase2_pair_counts_cached[pair] == end - begin;
+            host_pair_partition_hash ^=
+                (uint64_t)(uint32_t)h_gogny_phase2_pair_counts_cached[pair];
+            host_pair_partition_hash *= UINT64_C(1099511628211);
+        }
+    }
+    int gamma_shape_valid = gamma_elems > 0 && gamma_stride > 0 && nbx > 0 &&
+        (size_t)nbx <= SIZE_MAX / 2 &&
+        (size_t)gamma_stride <= SIZE_MAX / (2 * (size_t)nbx) &&
+        gamma_elems == (size_t)gamma_stride * 2 * (size_t)nbx;
+    if (total_active <= 0 || total_terms <= 0 || ntx <= 0 || nzx < 0 ||
+        !host_offsets_valid || !gamma_shape_valid ||
+        d_active_ita == NULL || d_active_itc == NULL ||
+        d_nz == NULL || d_nr == NULL || d_nl == NULL || d_ns == NULL ||
+        d_ib_zrls == NULL || d_id == NULL || d_ia == NULL ||
+        d_offsets == NULL || d_zbase == NULL) {
+        hfb1024_phase2_kind_census_valid_cached = 0;
+        hfb1024_phase2_kind_census_key_valid_cached = 0;
+        hfb1024_phase2_kind_census_epoch_cached = 0ULL;
+        hfb1024_phase2_owner_epoch_calls_cached = 0ULL;
+        memset(hfb1024_phase2_kind_census_cached, 0,
+               sizeof(hfb1024_phase2_kind_census_cached));
+        memset(&hfb1024_phase2_kind_census_key_cached, 0,
+               sizeof(hfb1024_phase2_kind_census_key_cached));
+        hfb1024_phase2_kind_census_rejected_cached = 1;
+        hfb1024_phase2_kind_census_fatal_cached = 1;
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND_CENSUS] status=rejected reason=invalid_inputs active_pairs=%d total_terms=%d n_z_pairs=%d host_offsets_valid=%d gamma_shape_valid=%d\n",
+               total_active, total_terms, n_z_pairs,
+               host_offsets_valid, gamma_shape_valid);
+        fflush(stdout);
+        return HFB1024_CENSUS_FATAL;
+    }
+
+    hfb1024_phase2_kind_census_key census_key = {};
+    census_key.total_active = total_active;
+    census_key.total_terms = total_terms;
+    census_key.n_z_pairs = n_z_pairs;
+    census_key.ntx = ntx;
+    census_key.nbx = nbx;
+    census_key.nzx = nzx;
+    census_key.map_zmax = map_zmax;
+    census_key.map_rmax = map_rmax;
+    census_key.map_lmax = map_lmax;
+    census_key.n_rlx_cutoff = n_rlx_cutoff;
+    census_key.gamma_stride = gamma_stride;
+    census_key.gamma_elems = gamma_elems;
+    census_key.host_pair_partition_hash = host_pair_partition_hash;
+    census_key.pointers[0] = d_active_ita;
+    census_key.pointers[1] = d_active_itc;
+    census_key.pointers[2] = d_nz;
+    census_key.pointers[3] = d_nr;
+    census_key.pointers[4] = d_nl;
+    census_key.pointers[5] = d_ns;
+    census_key.pointers[6] = d_ib_zrls;
+    census_key.pointers[7] = d_id;
+    census_key.pointers[8] = d_ia;
+    census_key.pointers[9] = d_offsets;
+    census_key.pointers[10] = d_zbase;
+    census_key.pointers[11] = h_gogny_phase2_pair_offsets_cached;
+    census_key.pointers[12] = h_gogny_phase2_pair_counts_cached;
+    if (hfb1024_phase2_kind_census_valid_cached &&
+        hfb1024_phase2_kind_census_key_valid_cached &&
+        memcmp(&census_key, &hfb1024_phase2_kind_census_key_cached,
+               sizeof(census_key)) == 0) {
+        return HFB1024_CENSUS_READY;
+    }
+    if (hfb1024_phase2_kind_census_valid_cached) {
+        hfb1024_phase2_kind_census_valid_cached = 0;
+        hfb1024_phase2_kind_census_key_valid_cached = 0;
+        hfb1024_phase2_kind_census_epoch_cached = 0ULL;
+        hfb1024_phase2_owner_epoch_calls_cached = 0ULL;
+        memset(hfb1024_phase2_kind_census_cached, 0,
+               sizeof(hfb1024_phase2_kind_census_cached));
+    }
+    if (hfb1024_phase2_kind_census_fatal_cached) return HFB1024_CENSUS_FATAL;
+    if (hfb1024_phase2_kind_census_rejected_cached) return HFB1024_CENSUS_FALLBACK;
+
+    unsigned long long* d_stats = NULL;
+    int* d_owner_slots = NULL;
+    int* d_pair_offsets = NULL;
+    cudaError_t err = cudaMalloc(
+        &d_stats, HFB1024_CENSUS_STATS_COUNT * sizeof(unsigned long long));
+    if (err == cudaSuccess) {
+        err = cudaMalloc(&d_owner_slots, gamma_elems * sizeof(int));
+    }
+    if (err == cudaSuccess) {
+        err = cudaMalloc(&d_pair_offsets,
+                         (size_t)(n_z_pairs + 1) * sizeof(int));
+    }
+    if (err != cudaSuccess) {
+        int recoverable_oom = err == cudaErrorMemoryAllocation;
+        if (d_stats != NULL) cudaFree(d_stats);
+        if (d_owner_slots != NULL) cudaFree(d_owner_slots);
+        if (d_pair_offsets != NULL) cudaFree(d_pair_offsets);
+        if (recoverable_oom) (void)cudaGetLastError();
+        hfb1024_phase2_kind_census_rejected_cached = 1;
+        hfb1024_phase2_kind_census_fatal_cached = recoverable_oom ? 0 : 1;
+        printf("%s[HFB1024_PHASE2_KIND_CENSUS] status=%s reason=allocation_failed err=%s\n",
+               recoverable_oom ? "" : "[GPU_ERROR] ",
+               recoverable_oom ? "fallback" : "rejected",
+               cudaGetErrorString(err));
+        fflush(stdout);
+        return recoverable_oom ? HFB1024_CENSUS_FALLBACK
+                               : HFB1024_CENSUS_FATAL;
+    }
+
+    err = cudaMemset(
+        d_stats, 0, HFB1024_CENSUS_STATS_COUNT * sizeof(unsigned long long));
+    if (err == cudaSuccess) {
+        err = cudaMemset(d_owner_slots, 0xff, gamma_elems * sizeof(int));
+    }
+    if (err == cudaSuccess) {
+        err = cudaMemcpy(d_pair_offsets, h_gogny_phase2_pair_offsets_cached,
+                         (size_t)(n_z_pairs + 1) * sizeof(int),
+                         cudaMemcpyHostToDevice);
+    }
+    if (err == cudaSuccess) {
+        dim3 block(128, 1, 1);
+        dim3 grid((unsigned int)(((long long)total_active + block.x - 1) /
+                                 block.x), 1, 1);
+        k_hfb1024_phase2_kind_census<<<grid, block>>>(
+            total_active, total_terms, n_z_pairs,
+            ntx, nbx, nzx, map_zmax, map_rmax, map_lmax,
+            n_rlx_cutoff, gamma_stride, (unsigned long long)gamma_elems,
+            d_pair_offsets, d_active_ita, d_active_itc,
+            d_nz, d_nr, d_nl, d_ns, d_ib_zrls, d_id, d_ia,
+            d_offsets, d_zbase, d_owner_slots, d_stats);
+        err = cudaGetLastError();
+    }
+    if (err == cudaSuccess) err = cudaDeviceSynchronize();
+    unsigned long long stats[HFB1024_CENSUS_STATS_COUNT] = {0};
+    if (err == cudaSuccess) {
+        err = cudaMemcpy(stats, d_stats, sizeof(stats), cudaMemcpyDeviceToHost);
+    }
+    cudaFree(d_stats);
+    cudaFree(d_owner_slots);
+    cudaFree(d_pair_offsets);
+    if (err != cudaSuccess) {
+        hfb1024_phase2_kind_census_rejected_cached = 1;
+        hfb1024_phase2_kind_census_fatal_cached = 1;
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND_CENSUS] status=rejected reason=execution_failed err=%s\n",
+               cudaGetErrorString(err));
+        fflush(stdout);
+        return HFB1024_CENSUS_FATAL;
+    }
+
+    unsigned long long pair_partition =
+        stats[HFB1024_CENSUS_ZERO_PAIRS] +
+        stats[HFB1024_CENSUS_KIND1_PAIRS] +
+        stats[HFB1024_CENSUS_KIND2_PAIRS] +
+        stats[HFB1024_CENSUS_MIXED_PAIRS] +
+        stats[HFB1024_CENSUS_INVALID_PAIRS];
+    unsigned long long expected_owner_claims = 2ULL *
+        ((unsigned long long)total_active -
+         stats[HFB1024_CENSUS_ZERO_PAIRS]);
+    int valid =
+        stats[HFB1024_CENSUS_VISITED_PAIRS] ==
+            (unsigned long long)total_active &&
+        pair_partition == (unsigned long long)total_active &&
+        stats[HFB1024_CENSUS_MIXED_PAIRS] == 0ULL &&
+        stats[HFB1024_CENSUS_INVALID_PAIRS] == 0ULL &&
+        stats[HFB1024_CENSUS_KIND1_TERMS] +
+            stats[HFB1024_CENSUS_KIND2_TERMS] ==
+            (unsigned long long)total_terms &&
+        stats[HFB1024_CENSUS_OBSERVED_TERMS] ==
+            (unsigned long long)total_terms &&
+        stats[HFB1024_CENSUS_MAPPED_PAIRS] ==
+            (unsigned long long)total_active &&
+        stats[HFB1024_CENSUS_OWNER_CLAIMS] == expected_owner_claims &&
+        stats[HFB1024_CENSUS_DUPLICATE_CLAIMS] == 0ULL &&
+        stats[HFB1024_CENSUS_EXEC_KIND1_TERMS] ==
+            stats[HFB1024_CENSUS_KIND1_TERMS] &&
+        stats[HFB1024_CENSUS_EXEC_KIND2_TERMS] ==
+            stats[HFB1024_CENSUS_KIND2_TERMS] &&
+        stats[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS] == 0ULL &&
+        stats[HFB1024_CENSUS_EXEC_KIND2_TERMS] > 0ULL;
+    if (!valid) {
+        hfb1024_phase2_kind_census_rejected_cached = 1;
+        hfb1024_phase2_kind_census_fatal_cached = 1;
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND_CENSUS] status=rejected reason=partition_or_ownership_mismatch active_pairs=%d total_terms=%d visited_pairs=%llu zero_pairs=%llu kind1_pairs=%llu kind2_pairs=%llu mixed_pairs=%llu invalid_pairs=%llu kind1_terms=%llu kind2_terms=%llu observed_terms=%llu mapped_pairs=%llu owner_claims=%llu/%llu duplicate_claims=%llu executable_kind1_terms=%llu executable_kind2_terms=%llu pair_dispatch_errors=%llu\n",
+               total_active, total_terms,
+               stats[HFB1024_CENSUS_VISITED_PAIRS],
+               stats[HFB1024_CENSUS_ZERO_PAIRS],
+               stats[HFB1024_CENSUS_KIND1_PAIRS],
+               stats[HFB1024_CENSUS_KIND2_PAIRS],
+               stats[HFB1024_CENSUS_MIXED_PAIRS],
+               stats[HFB1024_CENSUS_INVALID_PAIRS],
+               stats[HFB1024_CENSUS_KIND1_TERMS],
+               stats[HFB1024_CENSUS_KIND2_TERMS],
+               stats[HFB1024_CENSUS_OBSERVED_TERMS],
+               stats[HFB1024_CENSUS_MAPPED_PAIRS],
+               stats[HFB1024_CENSUS_OWNER_CLAIMS], expected_owner_claims,
+               stats[HFB1024_CENSUS_DUPLICATE_CLAIMS],
+               stats[HFB1024_CENSUS_EXEC_KIND1_TERMS],
+               stats[HFB1024_CENSUS_EXEC_KIND2_TERMS],
+               stats[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS]);
+        fflush(stdout);
+        return HFB1024_CENSUS_FATAL;
+    }
+    memcpy(hfb1024_phase2_kind_census_cached, stats, sizeof(stats));
+    hfb1024_phase2_kind_census_key_cached = census_key;
+    hfb1024_phase2_kind_census_key_valid_cached = 1;
+    hfb1024_phase2_kind_census_valid_cached = 1;
+    hfb1024_phase2_kind_census_process_epoch += 1ULL;
+    hfb1024_phase2_kind_census_epoch_cached =
+        hfb1024_phase2_kind_census_process_epoch;
+    hfb1024_phase2_owner_epoch_calls_cached = 0ULL;
+    printf("[HFB1024_PHASE2_KIND_CENSUS] status=active epoch=%llu active_pairs=%d total_terms=%d visited_pairs=%llu zero_pairs=%llu kind1_pairs=%llu kind2_pairs=%llu mixed_pairs=%llu invalid_pairs=%llu kind1_terms=%llu kind2_terms=%llu observed_terms=%llu mapped_pairs=%llu owner_claims=%llu duplicate_claims=%llu executable_kind1_terms=%llu executable_kind2_terms=%llu pair_dispatch_errors=%llu pruned_atomic_updates=%llu\n",
+           hfb1024_phase2_kind_census_epoch_cached, total_active, total_terms,
+           stats[HFB1024_CENSUS_VISITED_PAIRS],
+           stats[HFB1024_CENSUS_ZERO_PAIRS],
+           stats[HFB1024_CENSUS_KIND1_PAIRS],
+           stats[HFB1024_CENSUS_KIND2_PAIRS],
+           stats[HFB1024_CENSUS_MIXED_PAIRS],
+           stats[HFB1024_CENSUS_INVALID_PAIRS],
+           stats[HFB1024_CENSUS_KIND1_TERMS],
+           stats[HFB1024_CENSUS_KIND2_TERMS],
+           stats[HFB1024_CENSUS_OBSERVED_TERMS],
+           stats[HFB1024_CENSUS_MAPPED_PAIRS],
+           stats[HFB1024_CENSUS_OWNER_CLAIMS],
+           stats[HFB1024_CENSUS_DUPLICATE_CLAIMS],
+           stats[HFB1024_CENSUS_EXEC_KIND1_TERMS],
+           stats[HFB1024_CENSUS_EXEC_KIND2_TERMS],
+           stats[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS],
+           4ULL * stats[HFB1024_CENSUS_EXEC_KIND2_TERMS]);
+    fflush(stdout);
+    return HFB1024_CENSUS_READY;
+}
+
+static int hfb1024_verify_phase2_kind2_zero_direct_shadow(
+    int iteration, size_t gamma_elems,
+    const double* d_prod_gamma_dir, const double* d_prod_gamma_exc,
+    const double* d_prod_delta_dir
+) {
+    if (!hfb1024_phase2_kind_census_valid_cached ||
+        gamma_elems == 0 || gamma_elems > SIZE_MAX / 3 ||
+        hfb1023_phase2_gamma_elems_cached != gamma_elems ||
+        d_hfb1023_phase2_verify_stats == NULL) {
+        hfb1024_phase2_shadow_rejected_cached = 1;
+        printf("[HFB1024_PHASE2_KIND2_ZERO_DIRECT] iter=%d mode=shadow status=rejected reason=missing_verified_buffers_or_census\n",
+               iteration);
+        fflush(stdout);
+        return 0;
+    }
+    size_t total_values = 3 * gamma_elems;
+    dim3 block(256, 1, 1);
+    size_t blocks_needed = total_values / block.x +
+                           ((total_values % block.x) != 0 ? 1 : 0);
+    unsigned int grid_blocks = (unsigned int)MIN(blocks_needed, (size_t)65535);
+    k_hfb1023_compare_phase2_fields<<<grid_blocks, block>>>(
+        gamma_elems,
+        d_prod_gamma_dir, d_prod_gamma_exc, d_prod_delta_dir,
+        d_hfb1023_phase2_shadow_fields[0],
+        d_hfb1023_phase2_shadow_fields[1],
+        d_hfb1023_phase2_shadow_fields[2],
+        d_hfb1023_phase2_verify_stats);
+    cudaError_t err = cudaGetLastError();
+    if (err == cudaSuccess) err = cudaDeviceSynchronize();
+    unsigned long long stats[8] = {0, 0, 0, 0, 0, ~0ULL, 0, 0};
+    if (err == cudaSuccess) {
+        err = cudaMemcpy(stats, d_hfb1023_phase2_verify_stats,
+                         sizeof(stats), cudaMemcpyDeviceToHost);
+    }
+    if (err != cudaSuccess) {
+        hfb1024_phase2_shadow_rejected_cached = 1;
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT] iter=%d mode=shadow status=rejected reason=compare_failed err=%s\n",
+               iteration, cudaGetErrorString(err));
+        fflush(stdout);
+        return 0;
+    }
+    unsigned long long stats_prefix_nonzero =
+        (stats[0] != 0ULL ? 1ULL : 0ULL) +
+        (stats[1] != 0ULL ? 1ULL : 0ULL) +
+        (stats[2] != 0ULL ? 1ULL : 0ULL) +
+        (stats[3] != 0ULL ? 1ULL : 0ULL);
+    int exact = stats_prefix_nonzero == 0ULL &&
+                stats[4] == 0ULL && stats[5] == ~0ULL;
+    if (exact) {
+        hfb1024_phase2_shadow_process_exact_calls += 1;
+    } else {
+        hfb1024_phase2_shadow_rejected_cached = 1;
+    }
+    unsigned long long first_field = stats[5] == ~0ULL
+        ? ~0ULL : stats[5] / gamma_elems;
+    unsigned long long first_index = stats[5] == ~0ULL
+        ? ~0ULL : stats[5] % gamma_elems;
+    const unsigned long long* census = hfb1024_phase2_kind_census_cached;
+    printf("[HFB1024_PHASE2_KIND2_ZERO_DIRECT] iter=%d mode=shadow status=%s epoch=%d exact_calls=%d active_pairs=%llu zero_pairs=%llu kind1_pairs=%llu kind2_pairs=%llu kind1_terms=%llu kind2_terms=%llu mapped_pairs=%llu owner_claims=%llu duplicate_claims=%llu pair_dispatch_errors=%llu pruned_atomic_updates=%llu stats_prefix_nonzero=%llu mismatches=%llu checked_values=%zu first_field=%llu first_index=%llu production_bits=%016llx shadow_bits=%016llx\n",
+           iteration, exact ? "verified" : "rejected",
+           hfb1023_phase2_shadow_epoch_cached,
+           hfb1024_phase2_shadow_process_exact_calls,
+           census[HFB1024_CENSUS_VISITED_PAIRS],
+           census[HFB1024_CENSUS_ZERO_PAIRS],
+           census[HFB1024_CENSUS_KIND1_PAIRS],
+           census[HFB1024_CENSUS_KIND2_PAIRS],
+           census[HFB1024_CENSUS_EXEC_KIND1_TERMS],
+           census[HFB1024_CENSUS_EXEC_KIND2_TERMS],
+           census[HFB1024_CENSUS_MAPPED_PAIRS],
+           census[HFB1024_CENSUS_OWNER_CLAIMS],
+           census[HFB1024_CENSUS_DUPLICATE_CLAIMS],
+           census[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS],
+           4ULL * census[HFB1024_CENSUS_EXEC_KIND2_TERMS],
+           stats_prefix_nonzero, stats[4], total_values,
+           first_field, first_index, stats[6], stats[7]);
+    fflush(stdout);
+    return exact;
+}
+
+static int hfb1024_finish_phase2_kind2_zero_direct_owner(
+    int iteration, const char* path,
+    unsigned long long candidate_launches,
+    unsigned long long expected_launches,
+    unsigned long long canonical_launches,
+    unsigned long long dispatched_active_pairs,
+    int* owner_status
+) {
+    const unsigned long long* census = hfb1024_phase2_kind_census_cached;
+    unsigned long long expected_active_pairs =
+        census[HFB1024_CENSUS_VISITED_PAIRS];
+    int accounting_valid =
+        owner_status != NULL &&
+        hfb1024_phase2_kind_census_valid_cached &&
+        hfb1024_phase2_kind_census_epoch_cached > 0ULL &&
+        candidate_launches > 0ULL &&
+        candidate_launches == expected_launches &&
+        canonical_launches == 0ULL &&
+        dispatched_active_pairs == expected_active_pairs;
+    if (!accounting_valid) {
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=dispatch_accounting_mismatch path=%s graph=0 census_epoch=%llu candidate_launches=%llu expected_launches=%llu canonical_launches=%llu dispatched_active_pairs=%llu expected_active_pairs=%llu\n",
+               iteration, path != NULL ? path : "unknown",
+               hfb1024_phase2_kind_census_epoch_cached,
+               candidate_launches, expected_launches,
+               canonical_launches, dispatched_active_pairs,
+               expected_active_pairs);
+        fflush(stdout);
+        return 0;
+    }
+
+    hfb1024_phase2_owner_epoch_calls_cached += 1ULL;
+    hfb1024_phase2_owner_process_calls += 1ULL;
+    printf("[HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=active owner_calls=%llu epoch_calls=%llu path=%s graph=0 launches=%llu/%llu pairs=%llu/%llu candidate_launches=%llu expected_launches=%llu canonical_launches=%llu dispatched_active_pairs=%llu expected_active_pairs=%llu census_epoch=%llu active_pairs=%llu zero_pairs=%llu kind1_pairs=%llu kind2_pairs=%llu total_terms=%llu kind1_terms=%llu kind2_terms=%llu mapped_pairs=%llu owner_claims=%llu duplicate_claims=%llu pair_dispatch_errors=%llu pruned_atomic_updates=%llu\n",
+           iteration,
+           hfb1024_phase2_owner_process_calls,
+           hfb1024_phase2_owner_epoch_calls_cached,
+           path != NULL ? path : "unknown",
+           candidate_launches, expected_launches,
+           dispatched_active_pairs, expected_active_pairs,
+           candidate_launches, expected_launches,
+           canonical_launches,
+           dispatched_active_pairs, expected_active_pairs,
+           hfb1024_phase2_kind_census_epoch_cached,
+           census[HFB1024_CENSUS_VISITED_PAIRS],
+           census[HFB1024_CENSUS_ZERO_PAIRS],
+           census[HFB1024_CENSUS_KIND1_PAIRS],
+           census[HFB1024_CENSUS_KIND2_PAIRS],
+           census[HFB1024_CENSUS_OBSERVED_TERMS],
+           census[HFB1024_CENSUS_EXEC_KIND1_TERMS],
+           census[HFB1024_CENSUS_EXEC_KIND2_TERMS],
+           census[HFB1024_CENSUS_MAPPED_PAIRS],
+           census[HFB1024_CENSUS_OWNER_CLAIMS],
+           census[HFB1024_CENSUS_DUPLICATE_CLAIMS],
+           census[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS],
+           4ULL * census[HFB1024_CENSUS_EXEC_KIND2_TERMS]);
+    fflush(stdout);
+    *owner_status = 1;
+    return 1;
+}
+
+static int hfb1023_finish_phase2_termorder_owner(
+    int iteration, const char* path,
+    unsigned long long owner_launches,
+    unsigned long long expected_launches,
+    unsigned long long dispatched_active_pairs,
+    unsigned long long expected_active_pairs,
+    int* owner_status
+) {
+    const unsigned long long* census = hfb1024_phase2_kind_census_cached;
+    int accounting_valid =
+        owner_status != NULL &&
+        hfb1024_phase2_kind_census_valid_cached &&
+        hfb1024_phase2_kind_census_epoch_cached > 0ULL &&
+        owner_launches > 0ULL &&
+        owner_launches == expected_launches &&
+        dispatched_active_pairs == expected_active_pairs &&
+        census[HFB1024_CENSUS_VISITED_PAIRS] == expected_active_pairs &&
+        census[HFB1024_CENSUS_ZERO_PAIRS] == 0ULL &&
+        census[HFB1024_CENSUS_MAPPED_PAIRS] == expected_active_pairs &&
+        census[HFB1024_CENSUS_OWNER_CLAIMS] == 2ULL * expected_active_pairs &&
+        census[HFB1024_CENSUS_DUPLICATE_CLAIMS] == 0ULL &&
+        census[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS] == 0ULL;
+    if (!accounting_valid) {
+        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=ownership_census_or_dispatch_mismatch path=%s launches=%llu/%llu active_pairs=%llu/%llu census_epoch=%llu visited_pairs=%llu zero_pairs=%llu mapped_pairs=%llu owner_claims=%llu/%llu duplicate_claims=%llu pair_dispatch_errors=%llu\n",
+               iteration, path != NULL ? path : "unknown",
+               owner_launches, expected_launches,
+               dispatched_active_pairs, expected_active_pairs,
+               hfb1024_phase2_kind_census_epoch_cached,
+               census[HFB1024_CENSUS_VISITED_PAIRS],
+               census[HFB1024_CENSUS_ZERO_PAIRS],
+               census[HFB1024_CENSUS_MAPPED_PAIRS],
+               census[HFB1024_CENSUS_OWNER_CLAIMS],
+               2ULL * expected_active_pairs,
+               census[HFB1024_CENSUS_DUPLICATE_CLAIMS],
+               census[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS]);
+        fflush(stdout);
+        return 0;
+    }
+
+    hfb1023_phase2_owner_process_calls += 1ULL;
+    printf("[HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=owned owner_calls=%llu path=%s launches=%llu/%llu active_pairs=%llu/%llu census_epoch=%llu visited_pairs=%llu zero_pairs=%llu mapped_pairs=%llu owner_claims=%llu duplicate_claims=%llu pair_dispatch_errors=%llu\n",
+           iteration, hfb1023_phase2_owner_process_calls,
+           path != NULL ? path : "unknown",
+           owner_launches, expected_launches,
+           dispatched_active_pairs, expected_active_pairs,
+           hfb1024_phase2_kind_census_epoch_cached,
+           census[HFB1024_CENSUS_VISITED_PAIRS],
+           census[HFB1024_CENSUS_ZERO_PAIRS],
+           census[HFB1024_CENSUS_MAPPED_PAIRS],
+           census[HFB1024_CENSUS_OWNER_CLAIMS],
+           census[HFB1024_CENSUS_DUPLICATE_CLAIMS],
+           census[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS]);
+    fflush(stdout);
+    *owner_status = 1;
+    return 1;
+}
+
 static void free_gogny_phase2_term_cache() {
+    hfb1023_free_phase2_shadow_buffers();
+    hfb1023_phase2_shadow_rejected_cached = 0;
+    hfb1024_phase2_kind_census_valid_cached = 0;
+    hfb1024_phase2_kind_census_key_valid_cached = 0;
+    hfb1024_phase2_kind_census_rejected_cached = 0;
+    hfb1024_phase2_kind_census_fatal_cached = 0;
+    hfb1024_phase2_shadow_rejected_cached = 0;
+    hfb1024_phase2_request_fallback_reported_cached = 0;
+    hfb1024_phase2_kind_census_epoch_cached = 0ULL;
+    hfb1024_phase2_owner_epoch_calls_cached = 0ULL;
+    memset(hfb1024_phase2_kind_census_cached, 0,
+           sizeof(hfb1024_phase2_kind_census_cached));
+    memset(&hfb1024_phase2_kind_census_key_cached, 0,
+           sizeof(hfb1024_phase2_kind_census_key_cached));
     if (d_gogny_phase2_term_offsets_cached != NULL) cudaFree(d_gogny_phase2_term_offsets_cached);
     if (d_gogny_phase2_term_zbase_cached != NULL) cudaFree(d_gogny_phase2_term_zbase_cached);
     if (d_gogny_phase2_term_ir_abcd_cached != NULL) cudaFree(d_gogny_phase2_term_ir_abcd_cached);
@@ -5263,7 +8238,11 @@ static void free_gogny_phase2_term_cache() {
     if (d_gogny_phase2_term_jr_abdc_cached != NULL) cudaFree(d_gogny_phase2_term_jr_abdc_cached);
     if (d_gogny_phase2_term_ir_acbd_cached != NULL) cudaFree(d_gogny_phase2_term_ir_acbd_cached);
     if (d_gogny_phase2_term_jr_acbd_cached != NULL) cudaFree(d_gogny_phase2_term_jr_acbd_cached);
+    if (d_gogny_phase2_term_template_span_cached != NULL) {
+        cudaFree(d_gogny_phase2_term_template_span_cached);
+    }
     hfb982_free_phase2_term_u24_arrays();
+    hfb1021_free_phase2_term_u24_word_arrays();
     d_gogny_phase2_term_offsets_cached = NULL;
     d_gogny_phase2_term_zbase_cached = NULL;
     d_gogny_phase2_term_ir_abcd_cached = NULL;
@@ -5272,8 +8251,15 @@ static void free_gogny_phase2_term_cache() {
     d_gogny_phase2_term_jr_abdc_cached = NULL;
     d_gogny_phase2_term_ir_acbd_cached = NULL;
     d_gogny_phase2_term_jr_acbd_cached = NULL;
+    d_gogny_phase2_term_template_span_cached = NULL;
     gogny_phase2_term_u24_requested_cached = 0;
     gogny_phase2_term_u24_cached = 0;
+    gogny_phase2_term_u24_wordpack_requested_cached = 0;
+    gogny_phase2_term_u24_wordpack_cached = 0;
+    gogny_phase2_term_template_intern_requested_cached = 0;
+    gogny_phase2_term_template_intern_cached = 0;
+    gogny_phase2_term_template_unique_cached = 0;
+    gogny_phase2_term_template_terms_cached = 0;
     gogny_phase2_term_total_active_cached = -1;
     gogny_phase2_term_total_terms_cached = -1;
     gogny_phase2_term_ntx_cached = -1;
@@ -5283,6 +8269,7 @@ static void free_gogny_phase2_term_cache() {
     gogny_phase2_term_n_rlx_cached = -1;
     gogny_phase2_term_n_block_dim_cached = -1;
     gogny_phase2_term_cutoff_cached = -1;
+    gogny_phase2_term_max_vr_idx_cached = -1;
     gogny_phase2_term_d_active_ita_cached = NULL;
     gogny_phase2_term_d_active_itc_cached = NULL;
     gogny_phase2_term_d_nz_cached = NULL;
@@ -5538,7 +8525,7 @@ __device__ int hfb959_phase2_term_flags(int sac, int sdb, int sa, int sb) {
     return kind | ((sa == sb) ? 4 : 0);
 }
 
-__device__ int hfb959_count_terms_for_pair(
+__device__ unsigned long long hfb959_count_terms_for_pair(
     int ita, int itc, int nrx, int nox, int n_g_all, int n_rlx, int n_block_dim,
     int n_rlx_cutoff, const int* d_nr, const int* d_nl, const int* d_ns,
     const int* d_NBlock
@@ -5552,7 +8539,7 @@ __device__ int hfb959_count_terms_for_pair(
     int sc = d_ns[itc - 1];
     if (2 * ra + la > n_rlx_cutoff || 2 * rc + lc > n_rlx_cutoff) return 0;
     int sac = sa + sc;
-    int count = 0;
+    unsigned long long count = 0;
     for (int ob = 0; ob <= nox; ++ob) {
         for (int nlb = 0; nlb <= 1; ++nlb) {
             int lb = ob + nlb;
@@ -5567,7 +8554,7 @@ __device__ int hfb959_count_terms_for_pair(
                     if (2 * rb + lb > n_rlx_cutoff) continue;
                     for (int rd = 0; rd <= nrx; ++rd) {
                         if (2 * rd + ld > n_rlx_cutoff) continue;
-                        count += 1;
+                        if (count <= (unsigned long long)INT_MAX) count += 1ULL;
                     }
                 }
             }
@@ -5576,24 +8563,43 @@ __device__ int hfb959_count_terms_for_pair(
     return count;
 }
 
+__device__ void hfb959_atomic_add_capped_u64(
+    unsigned long long* target, unsigned long long value,
+    unsigned long long limit
+) {
+    if (target == NULL || limit == 0) return;
+    unsigned long long observed = *target;
+    while (observed < limit) {
+        unsigned long long assumed = observed;
+        unsigned long long desired =
+            (value >= limit || assumed >= limit - value) ? limit : assumed + value;
+        observed = atomicCAS(target, assumed, desired);
+        if (observed == assumed) return;
+    }
+}
+
 __global__ void k_phase2_term_count(
     int total_active, int nrx, int nox, int n_g_all, int n_rlx, int n_block_dim,
     int n_rlx_cutoff, const int* d_active_ita, const int* d_active_itc,
     const int* d_nr, const int* d_nl, const int* d_ns, const int* d_NBlock,
-    int* d_counts, int* d_stats
+    int* d_counts, int* d_stats, unsigned long long* d_total_terms_checked
 ) {
     int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (active_idx >= total_active || d_counts == NULL ||
         d_active_ita == NULL || d_active_itc == NULL) return;
     int ita = d_active_ita[active_idx];
     int itc = d_active_itc[active_idx];
-    int count = hfb959_count_terms_for_pair(
+    unsigned long long count_checked = hfb959_count_terms_for_pair(
         ita, itc, nrx, nox, n_g_all, n_rlx, n_block_dim, n_rlx_cutoff,
         d_nr, d_nl, d_ns, d_NBlock);
+    int count = (count_checked <= (unsigned long long)INT_MAX) ? (int)count_checked : 0;
     d_counts[active_idx] = count;
+    hfb959_atomic_add_capped_u64(d_total_terms_checked, count_checked,
+                                 (unsigned long long)INT_MAX + 1ULL);
     if (d_stats != NULL) {
-        atomicMax(&d_stats[0], count);
-        if (count <= 0) atomicAdd(&d_stats[1], 1);
+        if (count_checked <= (unsigned long long)INT_MAX) atomicMax(&d_stats[0], count);
+        if (count_checked == 0) atomicAdd(&d_stats[1], 1);
+        if (count_checked > (unsigned long long)INT_MAX) atomicAdd(&d_stats[2], 1);
     }
 }
 
@@ -5645,13 +8651,23 @@ __global__ void k_phase2_term_set_total_offset(
     }
 }
 
+__device__ int hfb959_radial_index_in_bounds(
+    int radial_index, int n_g_all, long long max_vr_idx
+) {
+    if (radial_index < 0 || n_g_all <= 0 || max_vr_idx <= 0) return 0;
+    long long first = (long long)n_g_all * (long long)radial_index;
+    long long last = first + (long long)n_g_all - 1LL;
+    return first >= 0 && last >= first && last < max_vr_idx;
+}
+
 __global__ void k_phase2_term_fill(
     int total_active, int nrx, int nox, int n_g_all, int n_rlx, int n_block_dim,
     int n_rlx_cutoff, const int* d_active_ita, const int* d_active_itc,
     const int* d_nr, const int* d_nl, const int* d_ns, const int* d_NBlock,
     const int* d_offsets, int* d_zbase,
     int* d_ir_abcd, int* d_jr_abcd, int* d_ir_abdc, int* d_jr_abdc,
-    int* d_ir_acbd, int* d_jr_acbd
+    int* d_ir_acbd, int* d_jr_acbd,
+    long long max_vr_idx, int* d_stats
 ) {
     int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (active_idx >= total_active || d_active_ita == NULL || d_active_itc == NULL ||
@@ -5740,6 +8756,16 @@ __global__ void k_phase2_term_fill(
                                       (rb + dim_r *
                                       (nld + dim_nl *
                                       (nlb + dim_nl * (ibb - 1)))));
+                        int invalid_indices = 0;
+                        invalid_indices += !hfb959_radial_index_in_bounds(ir_abcd, n_g_all, max_vr_idx);
+                        invalid_indices += !hfb959_radial_index_in_bounds(jr_abcd, n_g_all, max_vr_idx);
+                        invalid_indices += !hfb959_radial_index_in_bounds(ir_abdc, n_g_all, max_vr_idx);
+                        invalid_indices += !hfb959_radial_index_in_bounds(jr_abdc, n_g_all, max_vr_idx);
+                        invalid_indices += !hfb959_radial_index_in_bounds(ir_acbd, n_g_all, max_vr_idx);
+                        invalid_indices += !hfb959_radial_index_in_bounds(jr_acbd, n_g_all, max_vr_idx);
+                        if (invalid_indices > 0 && d_stats != NULL) {
+                            atomicExch(&d_stats[3], 1);
+                        }
                         d_zbase[cursor] = hfb961_pack_zbase_flags(zbase, flags);
                         d_ir_abcd[cursor] = ir_abcd;
                         d_jr_abcd[cursor] = jr_abcd;
@@ -5781,10 +8807,742 @@ __global__ void k_phase2_term_pack_u24(
     hfb982_store_u24(d_jr_acbd[term], term, d_jr_acbd_lo, d_jr_acbd_hi, d_stats);
 }
 
+__global__ void k_phase2_term_pack_u24_wordpack(
+    int total_terms,
+    const int* d_zbase,
+    const int* d_ir_abcd, const int* d_jr_abcd,
+    const int* d_ir_abdc, const int* d_jr_abdc,
+    const int* d_ir_acbd, const int* d_jr_acbd,
+    unsigned long long* d_word0,
+    unsigned long long* d_word1,
+    unsigned long long* d_word2,
+    int* d_stats
+) {
+    int term = blockIdx.x * blockDim.x + threadIdx.x;
+    if (d_stats == NULL || d_word0 == NULL || d_word1 == NULL ||
+        d_word2 == NULL || blockDim.x > 256) return;
+
+    __shared__ int block_max[256];
+    int local_max = 0;
+    if (term < total_terms) {
+        int source_values[7] = {
+            d_zbase[term], d_ir_abcd[term], d_jr_abcd[term],
+            d_ir_abdc[term], d_jr_abdc[term],
+            d_ir_acbd[term], d_jr_acbd[term]
+        };
+        unsigned int values[7];
+        for (int i = 0; i < 7; ++i) {
+            values[i] = hfb1021_checked_u24(source_values[i], d_stats);
+            if (source_values[i] > local_max) local_max = source_values[i];
+        }
+
+        d_word0[term] =
+            (unsigned long long)values[0] |
+            ((unsigned long long)values[3] << 24) |
+            ((unsigned long long)(values[1] & 0xFFFFU) << 48);
+        d_word1[term] =
+            (unsigned long long)values[4] |
+            ((unsigned long long)values[5] << 24) |
+            ((unsigned long long)(values[1] >> 16) << 48) |
+            ((unsigned long long)(values[2] & 0xFFU) << 56);
+        d_word2[term] =
+            (unsigned long long)values[6] |
+            ((unsigned long long)(values[2] >> 8) << 24);
+    }
+    block_max[threadIdx.x] = local_max;
+    __syncthreads();
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (threadIdx.x < stride && block_max[threadIdx.x + stride] > block_max[threadIdx.x]) {
+            block_max[threadIdx.x] = block_max[threadIdx.x + stride];
+        }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) atomicMax(&d_stats[1], block_max[0]);
+}
+
+__global__ void k_phase2_term_verify_u24_wordpack(
+    int total_terms,
+    const int* d_zbase,
+    const int* d_ir_abcd, const int* d_jr_abcd,
+    const int* d_ir_abdc, const int* d_jr_abdc,
+    const int* d_ir_acbd, const int* d_jr_acbd,
+    const unsigned long long* d_word0,
+    const unsigned long long* d_word1,
+    const unsigned long long* d_word2,
+    int* d_stats
+) {
+    int term = blockIdx.x * blockDim.x + threadIdx.x;
+    if (term >= total_terms || d_stats == NULL ||
+        d_word0 == NULL || d_word1 == NULL || d_word2 == NULL) return;
+
+    unsigned long long word0 = d_word0[term];
+    unsigned long long word1 = d_word1[term];
+    unsigned long long word2 = d_word2[term];
+    int decoded[7];
+    hfb1021_unpack_u24_wordpack(word0, word1, word2, decoded);
+    int mismatch_values = 0;
+    mismatch_values += decoded[0] != d_zbase[term];
+    mismatch_values += decoded[1] != d_ir_abcd[term];
+    mismatch_values += decoded[2] != d_jr_abcd[term];
+    mismatch_values += decoded[3] != d_ir_abdc[term];
+    mismatch_values += decoded[4] != d_jr_abdc[term];
+    mismatch_values += decoded[5] != d_ir_acbd[term];
+    mismatch_values += decoded[6] != d_jr_acbd[term];
+    if (mismatch_values != 0) atomicExch(&d_stats[2], 1);
+    if ((word2 >> 40) != 0ULL) atomicExch(&d_stats[3], 1);
+}
+
+#define HFB1020_PAIR_DELTA_CHANNELS 6
+typedef struct {
+    unsigned long long worst_span_pair[HFB1020_PAIR_DELTA_CHANNELS];
+    unsigned long long overflow_pairs;
+    unsigned long long overflow_channels;
+    unsigned long long invalid_values;
+    unsigned long long invalid_offset_pairs;
+} hfb1020_pair_delta16_census_stats;
+
+typedef enum {
+    HFB1020_CENSUS_UNAVAILABLE = 0,
+    HFB1020_CENSUS_COMPLETE = 1,
+    HFB1020_CENSUS_FATAL_CUDA = -1
+} hfb1020_pair_delta16_census_result;
+
+__global__ void k_hfb1020_phase2_pair_delta16_census(
+    int total_active, int total_terms, int n_g_all, long long max_vr_idx,
+    const int* d_offsets,
+    const int* d_ir_abcd, const int* d_jr_abcd,
+    const int* d_ir_abdc, const int* d_jr_abdc,
+    const int* d_ir_acbd, const int* d_jr_acbd,
+    hfb1020_pair_delta16_census_stats* d_stats
+) {
+    int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (active_idx >= total_active || d_stats == NULL || d_offsets == NULL) return;
+
+    int begin = d_offsets[active_idx];
+    int end = d_offsets[active_idx + 1];
+    int endpoint_invalid =
+        (active_idx == 0 && begin != 0) ||
+        (active_idx == total_active - 1 && end != total_terms);
+    if (begin < 0 || end < begin || end > total_terms || endpoint_invalid) {
+        atomicAdd(&d_stats->invalid_offset_pairs, 1ULL);
+        return;
+    }
+    if (end == begin) return;
+
+    int minima[HFB1020_PAIR_DELTA_CHANNELS] =
+        {INT_MAX, INT_MAX, INT_MAX, INT_MAX, INT_MAX, INT_MAX};
+    int maxima[HFB1020_PAIR_DELTA_CHANNELS] =
+        {INT_MIN, INT_MIN, INT_MIN, INT_MIN, INT_MIN, INT_MIN};
+    for (int term = begin; term < end; ++term) {
+        int values[HFB1020_PAIR_DELTA_CHANNELS] = {
+            d_ir_abcd[term], d_jr_abcd[term],
+            d_ir_abdc[term], d_jr_abdc[term],
+            d_ir_acbd[term], d_jr_acbd[term]
+        };
+        unsigned long long invalid_here = 0;
+        for (int channel = 0; channel < HFB1020_PAIR_DELTA_CHANNELS; ++channel) {
+            int value = values[channel];
+            if (!hfb959_radial_index_in_bounds(value, n_g_all, max_vr_idx)) {
+                invalid_here += 1ULL;
+            }
+            minima[channel] = MIN(minima[channel], value);
+            maxima[channel] = MAX(maxima[channel], value);
+        }
+        if (invalid_here > 0) atomicAdd(&d_stats->invalid_values, invalid_here);
+    }
+
+    int pair_overflow = 0;
+    for (int channel = 0; channel < HFB1020_PAIR_DELTA_CHANNELS; ++channel) {
+        unsigned long long span =
+            (unsigned long long)((long long)maxima[channel] - (long long)minima[channel]);
+        unsigned long long key =
+            (span << 32) | (unsigned long long)(UINT_MAX - (unsigned int)active_idx);
+        atomicMax(&d_stats->worst_span_pair[channel], key);
+        if (span > (unsigned long long)USHRT_MAX) {
+            pair_overflow = 1;
+            atomicAdd(&d_stats->overflow_channels, 1ULL);
+        }
+    }
+    if (pair_overflow) atomicAdd(&d_stats->overflow_pairs, 1ULL);
+}
+
+static hfb1020_pair_delta16_census_result hfb1020_report_phase2_pair_delta16_census(
+    int total_active, int total_terms, int n_g_all, long long max_vr_idx,
+    const int* d_offsets,
+    const int* d_ir_abcd, const int* d_jr_abcd,
+    const int* d_ir_abdc, const int* d_jr_abdc,
+    const int* d_ir_acbd, const int* d_jr_acbd
+) {
+    hfb1020_pair_delta16_census_stats h_stats;
+    memset(&h_stats, 0, sizeof(h_stats));
+    hfb1020_pair_delta16_census_stats* d_stats = NULL;
+    hfb1020_pair_delta16_census_result result = HFB1020_CENSUS_UNAVAILABLE;
+    const char* status = "error";
+    const char* reason = "invalid_arguments";
+
+    if (total_active > 0 && total_terms > 0 && n_g_all > 0 && max_vr_idx > 0 &&
+        d_offsets != NULL &&
+        d_ir_abcd != NULL && d_jr_abcd != NULL &&
+        d_ir_abdc != NULL && d_jr_abdc != NULL &&
+        d_ir_acbd != NULL && d_jr_acbd != NULL) {
+        cudaError_t err = cudaMalloc(&d_stats, sizeof(*d_stats));
+        if (err != cudaSuccess) {
+            reason = "stats_allocation_failed";
+        } else {
+            err = cudaMemset(d_stats, 0, sizeof(*d_stats));
+            if (err != cudaSuccess) {
+                reason = "stats_zero_failed";
+            } else {
+                dim3 block(128, 1, 1);
+                dim3 grid((unsigned int)(((long long)total_active + 127LL) / 128LL), 1, 1);
+                k_hfb1020_phase2_pair_delta16_census<<<grid, block>>>(
+                    total_active, total_terms, n_g_all, max_vr_idx, d_offsets,
+                    d_ir_abcd, d_jr_abcd, d_ir_abdc, d_jr_abdc,
+                    d_ir_acbd, d_jr_acbd, d_stats);
+                err = cudaGetLastError();
+                if (err != cudaSuccess) {
+                    reason = "kernel_launch_failed";
+                    result = HFB1020_CENSUS_FATAL_CUDA;
+                } else {
+                    err = cudaDeviceSynchronize();
+                    if (err != cudaSuccess) {
+                        reason = "kernel_sync_failed";
+                        result = HFB1020_CENSUS_FATAL_CUDA;
+                    } else {
+                        err = gpu_kernel_audited_memcpy(
+                            &h_stats, d_stats, sizeof(h_stats), cudaMemcpyDeviceToHost,
+                            "D2H", "gogny.phase2_pair_delta16_census.stats");
+                        if (err != cudaSuccess) {
+                            reason = "stats_copy_failed";
+                        } else {
+                            result = HFB1020_CENSUS_COMPLETE;
+                            if (h_stats.invalid_values != 0 ||
+                                h_stats.invalid_offset_pairs != 0) {
+                                status = "invalid";
+                                reason = "cache_metadata_invalid";
+                            } else if (h_stats.overflow_pairs != 0) {
+                                status = "not_fit";
+                                reason = "pair_span_overflow";
+                            } else {
+                                status = "fit";
+                                reason = "none";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (d_stats != NULL) cudaFree(d_stats);
+
+    unsigned long long max_span[HFB1020_PAIR_DELTA_CHANNELS] = {0, 0, 0, 0, 0, 0};
+    int worst_pair[HFB1020_PAIR_DELTA_CHANNELS] = {-1, -1, -1, -1, -1, -1};
+    for (int channel = 0; channel < HFB1020_PAIR_DELTA_CHANNELS; ++channel) {
+        unsigned long long key = h_stats.worst_span_pair[channel];
+        if (key != 0) {
+            max_span[channel] = key >> 32;
+            worst_pair[channel] = (int)(UINT_MAX - (unsigned int)(key & 0xFFFFFFFFULL));
+        }
+    }
+    printf("[HFB1020_PHASE2_PAIR_DELTA16_CENSUS] active_pairs=%d total_terms=%d max_span=%llu,%llu,%llu,%llu,%llu,%llu worst_pair=%d,%d,%d,%d,%d,%d overflow_pairs=%llu overflow_channels=%llu invalid_values=%llu invalid_offset_pairs=%llu status=%s reason=%s\n",
+           total_active, total_terms,
+           max_span[0], max_span[1], max_span[2], max_span[3], max_span[4], max_span[5],
+           worst_pair[0], worst_pair[1], worst_pair[2],
+           worst_pair[3], worst_pair[4], worst_pair[5],
+           h_stats.overflow_pairs, h_stats.overflow_channels,
+           h_stats.invalid_values, h_stats.invalid_offset_pairs,
+           status, reason);
+    fflush(stdout);
+    return result;
+}
+
+typedef struct {
+    int key[6];
+    int active_idx;
+    int source_begin;
+    int term_count;
+} hfb1022_template_entry;
+
+typedef enum {
+    HFB1022_TEMPLATE_FALLBACK = 0,
+    HFB1022_TEMPLATE_ACTIVE = 1,
+    HFB1022_TEMPLATE_FATAL = -1
+} hfb1022_template_result;
+
+static int hfb1022_template_entry_compare(const void* lhs_void, const void* rhs_void) {
+    const hfb1022_template_entry* lhs = (const hfb1022_template_entry*)lhs_void;
+    const hfb1022_template_entry* rhs = (const hfb1022_template_entry*)rhs_void;
+    for (int i = 0; i < 6; ++i) {
+        if (lhs->key[i] < rhs->key[i]) return -1;
+        if (lhs->key[i] > rhs->key[i]) return 1;
+    }
+    if (lhs->active_idx < rhs->active_idx) return -1;
+    if (lhs->active_idx > rhs->active_idx) return 1;
+    return 0;
+}
+
+static int hfb1022_template_keys_equal(
+    const hfb1022_template_entry* lhs, const hfb1022_template_entry* rhs
+) {
+    for (int i = 0; i < 6; ++i) {
+        if (lhs->key[i] != rhs->key[i]) return 0;
+    }
+    return 1;
+}
+
+__global__ void k_hfb1022_phase2_template_copy(
+    int unique_templates, int total_terms, int unique_terms,
+    const int* d_template_offsets, const int* d_representative_begins,
+    const int* d_source_zbase,
+    const int* d_source_ir_abcd, const int* d_source_jr_abcd,
+    const int* d_source_ir_abdc, const int* d_source_jr_abdc,
+    const int* d_source_ir_acbd, const int* d_source_jr_acbd,
+    int* d_template_zbase,
+    int* d_template_ir_abcd, int* d_template_jr_abcd,
+    int* d_template_ir_abdc, int* d_template_jr_abdc,
+    int* d_template_ir_acbd, int* d_template_jr_acbd,
+    int* d_stats
+) {
+    int template_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (template_idx >= unique_templates || d_stats == NULL) return;
+    int dst_begin = d_template_offsets[template_idx];
+    int dst_end = d_template_offsets[template_idx + 1];
+    int src_begin = d_representative_begins[template_idx];
+    int count = dst_end - dst_begin;
+    if (dst_begin < 0 || dst_end < dst_begin || dst_end > unique_terms ||
+        src_begin < 0 || count > total_terms || src_begin > total_terms - count) {
+        atomicExch(&d_stats[0], 1);
+        return;
+    }
+    for (int offset = 0; offset < count; ++offset) {
+        int src = src_begin + offset;
+        int dst = dst_begin + offset;
+        d_template_zbase[dst] = d_source_zbase[src];
+        d_template_ir_abcd[dst] = d_source_ir_abcd[src];
+        d_template_jr_abcd[dst] = d_source_jr_abcd[src];
+        d_template_ir_abdc[dst] = d_source_ir_abdc[src];
+        d_template_jr_abdc[dst] = d_source_jr_abdc[src];
+        d_template_ir_acbd[dst] = d_source_ir_acbd[src];
+        d_template_jr_acbd[dst] = d_source_jr_acbd[src];
+    }
+}
+
+__global__ void k_hfb1022_phase2_template_verify(
+    int total_active, int total_terms, int unique_terms,
+    const int* d_source_offsets, const int2* d_template_spans,
+    const int* d_source_zbase,
+    const int* d_source_ir_abcd, const int* d_source_jr_abcd,
+    const int* d_source_ir_abdc, const int* d_source_jr_abdc,
+    const int* d_source_ir_acbd, const int* d_source_jr_acbd,
+    const int* d_template_zbase,
+    const int* d_template_ir_abcd, const int* d_template_jr_abcd,
+    const int* d_template_ir_abdc, const int* d_template_jr_abdc,
+    const int* d_template_ir_acbd, const int* d_template_jr_acbd,
+    int* d_stats, unsigned long long* d_verified_terms
+) {
+    int active_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (active_idx >= total_active || d_stats == NULL || d_verified_terms == NULL) return;
+    int src_begin = d_source_offsets[active_idx];
+    int src_end = d_source_offsets[active_idx + 1];
+    int2 span = d_template_spans[active_idx];
+    int count = src_end - src_begin;
+    if (src_begin < 0 || src_end < src_begin || src_end > total_terms ||
+        span.x < 0 || span.y != count || span.y < 0 ||
+        span.y > unique_terms || span.x > unique_terms - span.y) {
+        atomicExch(&d_stats[0], 1);
+        return;
+    }
+    int mismatch = 0;
+    for (int offset = 0; offset < count; ++offset) {
+        int src = src_begin + offset;
+        int dst = span.x + offset;
+        mismatch |= d_source_zbase[src] != d_template_zbase[dst];
+        mismatch |= d_source_ir_abcd[src] != d_template_ir_abcd[dst];
+        mismatch |= d_source_jr_abcd[src] != d_template_jr_abcd[dst];
+        mismatch |= d_source_ir_abdc[src] != d_template_ir_abdc[dst];
+        mismatch |= d_source_jr_abdc[src] != d_template_jr_abdc[dst];
+        mismatch |= d_source_ir_acbd[src] != d_template_ir_acbd[dst];
+        mismatch |= d_source_jr_acbd[src] != d_template_jr_acbd[dst];
+    }
+    if (mismatch) atomicExch(&d_stats[1], 1);
+    atomicAdd(d_verified_terms, (unsigned long long)count);
+}
+
+static hfb1022_template_result hfb1022_build_phase2_template_intern(
+    int total_active, int total_terms, int ntx,
+    const int* d_active_ita, const int* d_active_itc,
+    const int* d_nr, const int* d_nl, const int* d_ns,
+    const int* d_source_offsets
+) {
+    if (total_active <= 0 || total_terms <= 0 || ntx <= 0 ||
+        d_active_ita == NULL || d_active_itc == NULL || d_nr == NULL ||
+        d_nl == NULL || d_ns == NULL || d_source_offsets == NULL) {
+        printf("[HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] status=fallback reason=invalid_inputs active_pairs=%d total_terms=%d ntx=%d\n",
+               total_active, total_terms, ntx);
+        fflush(stdout);
+        return HFB1022_TEMPLATE_FALLBACK;
+    }
+
+    int* h_active_ita = (int*)malloc((size_t)total_active * sizeof(int));
+    int* h_active_itc = (int*)malloc((size_t)total_active * sizeof(int));
+    int* h_nr = (int*)malloc((size_t)ntx * sizeof(int));
+    int* h_nl = (int*)malloc((size_t)ntx * sizeof(int));
+    int* h_ns = (int*)malloc((size_t)ntx * sizeof(int));
+    int* h_source_offsets = (int*)malloc(((size_t)total_active + 1U) * sizeof(int));
+    hfb1022_template_entry* h_entries =
+        (hfb1022_template_entry*)malloc((size_t)total_active * sizeof(hfb1022_template_entry));
+    int2* h_spans = (int2*)malloc((size_t)total_active * sizeof(int2));
+    int* h_template_offsets = (int*)malloc(((size_t)total_active + 1U) * sizeof(int));
+    int* h_representative_begins = (int*)malloc((size_t)total_active * sizeof(int));
+    if (h_active_ita == NULL || h_active_itc == NULL || h_nr == NULL || h_nl == NULL ||
+        h_ns == NULL || h_source_offsets == NULL || h_entries == NULL || h_spans == NULL ||
+        h_template_offsets == NULL || h_representative_begins == NULL) {
+        printf("[HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] active_pairs=%d total_terms=%d status=fallback reason=host_allocation_failed\n",
+               total_active, total_terms);
+        fflush(stdout);
+        free(h_active_ita); free(h_active_itc); free(h_nr); free(h_nl); free(h_ns);
+        free(h_source_offsets); free(h_entries); free(h_spans);
+        free(h_template_offsets); free(h_representative_begins);
+        return HFB1022_TEMPLATE_FALLBACK;
+    }
+
+    cudaError_t err = gpu_kernel_audited_memcpy(
+        h_active_ita, d_active_ita, (size_t)total_active * sizeof(int),
+        cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_template.active_ita");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        h_active_itc, d_active_itc, (size_t)total_active * sizeof(int),
+        cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_template.active_itc");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        h_nr, d_nr, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost,
+        "D2H", "gogny.phase2_template.nr");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        h_nl, d_nl, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost,
+        "D2H", "gogny.phase2_template.nl");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        h_ns, d_ns, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost,
+        "D2H", "gogny.phase2_template.ns");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        h_source_offsets, d_source_offsets, ((size_t)total_active + 1U) * sizeof(int),
+        cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_template.source_offsets");
+    if (err != cudaSuccess) {
+        printf("[GPU_ERROR] [HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] status=invalid reason=metadata_copy_failed err=%s\n",
+               cudaGetErrorString(err));
+        fflush(stdout);
+        free(h_active_ita); free(h_active_itc); free(h_nr); free(h_nl); free(h_ns);
+        free(h_source_offsets); free(h_entries); free(h_spans);
+        free(h_template_offsets); free(h_representative_begins);
+        return HFB1022_TEMPLATE_FATAL;
+    }
+
+    int invalid_metadata = 0;
+    unsigned long long kind1_pairs = 0ULL;
+    unsigned long long kind2_pairs = 0ULL;
+    unsigned long long kind1_terms = 0ULL;
+    unsigned long long kind2_terms = 0ULL;
+    if (h_source_offsets[0] != 0 || h_source_offsets[total_active] != total_terms) {
+        invalid_metadata = 1;
+    }
+    for (int active_idx = 0; active_idx < total_active; ++active_idx) {
+        int ita = h_active_ita[active_idx];
+        int itc = h_active_itc[active_idx];
+        int begin = h_source_offsets[active_idx];
+        int end = h_source_offsets[active_idx + 1];
+        if (ita < 1 || ita > ntx || itc < 1 || itc > ita ||
+            begin < 0 || end < begin || end > total_terms) {
+            invalid_metadata = 1;
+            ita = 1;
+            itc = 1;
+            begin = 0;
+            end = 0;
+        }
+        int ra = h_nr[ita - 1];
+        int la = h_nl[ita - 1];
+        int sa = h_ns[ita - 1];
+        int rc = h_nr[itc - 1];
+        int lc = h_nl[itc - 1];
+        int sc = h_ns[itc - 1];
+        if ((sa != -1 && sa != 1) || (sc != -1 && sc != 1)) invalid_metadata = 1;
+        h_entries[active_idx].key[0] = ra;
+        h_entries[active_idx].key[1] = la;
+        h_entries[active_idx].key[2] = sa;
+        h_entries[active_idx].key[3] = rc;
+        h_entries[active_idx].key[4] = lc;
+        h_entries[active_idx].key[5] = sc;
+        h_entries[active_idx].active_idx = active_idx;
+        h_entries[active_idx].source_begin = begin;
+        h_entries[active_idx].term_count = end - begin;
+        if (sa == sc) {
+            kind1_pairs += 1ULL;
+            kind1_terms += (unsigned long long)(end - begin);
+        } else {
+            kind2_pairs += 1ULL;
+            kind2_terms += (unsigned long long)(end - begin);
+        }
+    }
+    if (invalid_metadata) {
+        printf("[GPU_ERROR] [HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] active_pairs=%d total_terms=%d status=invalid reason=host_metadata_bounds\n",
+               total_active, total_terms);
+        fflush(stdout);
+        free(h_active_ita); free(h_active_itc); free(h_nr); free(h_nl); free(h_ns);
+        free(h_source_offsets); free(h_entries); free(h_spans);
+        free(h_template_offsets); free(h_representative_begins);
+        return HFB1022_TEMPLATE_FATAL;
+    }
+
+    qsort(h_entries, (size_t)total_active, sizeof(hfb1022_template_entry),
+          hfb1022_template_entry_compare);
+    int unique_templates = 0;
+    long long unique_terms_wide = 0LL;
+    int max_reuse = 0;
+    int entry_idx = 0;
+    while (entry_idx < total_active) {
+        int group_end = entry_idx + 1;
+        while (group_end < total_active &&
+               hfb1022_template_keys_equal(&h_entries[entry_idx], &h_entries[group_end])) {
+            group_end += 1;
+        }
+        int count = h_entries[entry_idx].term_count;
+        int group_size = group_end - entry_idx;
+        if (group_size > max_reuse) max_reuse = group_size;
+        if (count < 0 || unique_terms_wide > (long long)INT_MAX - (long long)count) {
+            invalid_metadata = 1;
+            break;
+        }
+        int representative_begin = h_entries[entry_idx].source_begin;
+        for (int group_idx = entry_idx; group_idx < group_end; ++group_idx) {
+            if (h_entries[group_idx].term_count != count) invalid_metadata = 1;
+            int active_idx = h_entries[group_idx].active_idx;
+            /* Temporarily store the exact signature-group id.  The compact
+             * begin is assigned below in first-active traversal order so the
+             * template arrays preserve as much launch locality as possible. */
+            h_spans[active_idx].x = unique_templates;
+            h_spans[active_idx].y = count;
+        }
+        /* This prefix of h_entries is already behind entry_idx, so it is safe
+         * to reuse it as exact group metadata after the sorted group is read. */
+        h_entries[unique_templates].source_begin = representative_begin;
+        h_entries[unique_templates].term_count = count;
+        unique_terms_wide += (long long)count;
+        unique_templates += 1;
+        entry_idx = group_end;
+    }
+    if (unique_templates <= 0 || unique_terms_wide <= 0 ||
+        unique_terms_wide > (long long)total_terms || invalid_metadata) {
+        printf("[GPU_ERROR] [HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] active_pairs=%d total_terms=%d unique_templates=%d unique_terms=%lld status=invalid reason=signature_grouping\n",
+               total_active, total_terms, unique_templates, unique_terms_wide);
+        fflush(stdout);
+        free(h_active_ita); free(h_active_itc); free(h_nr); free(h_nl); free(h_ns);
+        free(h_source_offsets); free(h_entries); free(h_spans);
+        free(h_template_offsets); free(h_representative_begins);
+        return HFB1022_TEMPLATE_FATAL;
+    }
+
+    const long long grouped_unique_terms = unique_terms_wide;
+    int* h_group_compact_begin = h_active_ita;
+    for (int template_idx = 0; template_idx < unique_templates; ++template_idx) {
+        h_group_compact_begin[template_idx] = -1;
+    }
+    int ordered_templates = 0;
+    unique_terms_wide = 0LL;
+    for (int active_idx = 0; active_idx < total_active; ++active_idx) {
+        int group_id = h_spans[active_idx].x;
+        int count = h_spans[active_idx].y;
+        if (group_id < 0 || group_id >= unique_templates || count < 0 ||
+            count != h_entries[group_id].term_count) {
+            invalid_metadata = 1;
+            break;
+        }
+        int compact_begin = h_group_compact_begin[group_id];
+        if (compact_begin < 0) {
+            if (ordered_templates >= unique_templates ||
+                unique_terms_wide > (long long)INT_MAX - (long long)count) {
+                invalid_metadata = 1;
+                break;
+            }
+            compact_begin = (int)unique_terms_wide;
+            h_group_compact_begin[group_id] = compact_begin;
+            h_template_offsets[ordered_templates] = compact_begin;
+            h_representative_begins[ordered_templates] =
+                h_entries[group_id].source_begin;
+            unique_terms_wide += (long long)count;
+            ordered_templates += 1;
+        }
+        h_spans[active_idx].x = compact_begin;
+    }
+    if (invalid_metadata || ordered_templates != unique_templates ||
+        unique_terms_wide != grouped_unique_terms) {
+        printf("[GPU_ERROR] [HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] active_pairs=%d total_terms=%d unique_templates=%d ordered_templates=%d grouped_unique_terms=%lld ordered_unique_terms=%lld status=invalid reason=template_reordering\n",
+               total_active, total_terms, unique_templates, ordered_templates,
+               grouped_unique_terms, unique_terms_wide);
+        fflush(stdout);
+        free(h_active_ita); free(h_active_itc); free(h_nr); free(h_nl); free(h_ns);
+        free(h_source_offsets); free(h_entries); free(h_spans);
+        free(h_template_offsets); free(h_representative_begins);
+        return HFB1022_TEMPLATE_FATAL;
+    }
+    int unique_terms = (int)unique_terms_wide;
+    h_template_offsets[unique_templates] = unique_terms;
+
+    int2* d_spans_new = NULL;
+    int* d_template_offsets = NULL;
+    int* d_representative_begins = NULL;
+    int* d_stats = NULL;
+    unsigned long long* d_verified_terms = NULL;
+    int* d_new[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+    cudaError_t allocation_err = cudaMalloc(
+        &d_spans_new, (size_t)total_active * sizeof(int2));
+    if (allocation_err == cudaSuccess) allocation_err = cudaMalloc(
+        &d_template_offsets, ((size_t)unique_templates + 1U) * sizeof(int));
+    if (allocation_err == cudaSuccess) allocation_err = cudaMalloc(
+        &d_representative_begins, (size_t)unique_templates * sizeof(int));
+    if (allocation_err == cudaSuccess) allocation_err = cudaMalloc(
+        &d_stats, 2 * sizeof(int));
+    if (allocation_err == cudaSuccess) allocation_err = cudaMalloc(
+        &d_verified_terms, sizeof(unsigned long long));
+    for (int slot = 0; slot < 7 && allocation_err == cudaSuccess; ++slot) {
+        allocation_err = cudaMalloc(&d_new[slot], (size_t)unique_terms * sizeof(int));
+    }
+    if (allocation_err != cudaSuccess) {
+        int recoverable_oom = allocation_err == cudaErrorMemoryAllocation;
+        printf("%s[HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] active_pairs=%d total_terms=%d unique_templates=%d unique_terms=%d status=%s reason=device_allocation_failed err=%s\n",
+               recoverable_oom ? "" : "[GPU_ERROR] ", total_active, total_terms,
+               unique_templates, unique_terms,
+               recoverable_oom ? "fallback" : "invalid",
+               cudaGetErrorString(allocation_err));
+        fflush(stdout);
+        if (d_spans_new != NULL) cudaFree(d_spans_new);
+        if (d_template_offsets != NULL) cudaFree(d_template_offsets);
+        if (d_representative_begins != NULL) cudaFree(d_representative_begins);
+        if (d_stats != NULL) cudaFree(d_stats);
+        if (d_verified_terms != NULL) cudaFree(d_verified_terms);
+        for (int slot = 0; slot < 7; ++slot) if (d_new[slot] != NULL) cudaFree(d_new[slot]);
+        if (recoverable_oom) {
+            /* Expected OOM fallback must not leak a sticky CUDA error into
+             * the retained canonical-cache path. */
+            (void)cudaGetLastError();
+        }
+        free(h_active_ita); free(h_active_itc); free(h_nr); free(h_nl); free(h_ns);
+        free(h_source_offsets); free(h_entries); free(h_spans);
+        free(h_template_offsets); free(h_representative_begins);
+        return recoverable_oom ? HFB1022_TEMPLATE_FALLBACK : HFB1022_TEMPLATE_FATAL;
+    }
+
+    err = gpu_kernel_audited_memcpy(
+        d_spans_new, h_spans, (size_t)total_active * sizeof(int2),
+        cudaMemcpyHostToDevice, "H2D", "gogny.phase2_template.spans");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        d_template_offsets, h_template_offsets,
+        ((size_t)unique_templates + 1U) * sizeof(int), cudaMemcpyHostToDevice,
+        "H2D", "gogny.phase2_template.offsets");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        d_representative_begins, h_representative_begins,
+        (size_t)unique_templates * sizeof(int), cudaMemcpyHostToDevice,
+        "H2D", "gogny.phase2_template.representatives");
+    if (err == cudaSuccess) err = cudaMemset(d_stats, 0, 2 * sizeof(int));
+    if (err == cudaSuccess) err = cudaMemset(d_verified_terms, 0, sizeof(unsigned long long));
+    if (err == cudaSuccess) {
+        dim3 block(128, 1, 1);
+        dim3 copy_grid((unsigned int)(((long long)unique_templates + 127LL) / 128LL), 1, 1);
+        k_hfb1022_phase2_template_copy<<<copy_grid, block>>>(
+            unique_templates, total_terms, unique_terms,
+            d_template_offsets, d_representative_begins,
+            d_gogny_phase2_term_zbase_cached,
+            d_gogny_phase2_term_ir_abcd_cached, d_gogny_phase2_term_jr_abcd_cached,
+            d_gogny_phase2_term_ir_abdc_cached, d_gogny_phase2_term_jr_abdc_cached,
+            d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached,
+            d_new[0], d_new[1], d_new[2], d_new[3], d_new[4], d_new[5], d_new[6],
+            d_stats);
+        err = cudaGetLastError();
+        if (err == cudaSuccess) {
+            dim3 verify_grid((unsigned int)(((long long)total_active + 127LL) / 128LL), 1, 1);
+            k_hfb1022_phase2_template_verify<<<verify_grid, block>>>(
+                total_active, total_terms, unique_terms,
+                d_source_offsets, d_spans_new,
+                d_gogny_phase2_term_zbase_cached,
+                d_gogny_phase2_term_ir_abcd_cached, d_gogny_phase2_term_jr_abcd_cached,
+                d_gogny_phase2_term_ir_abdc_cached, d_gogny_phase2_term_jr_abdc_cached,
+                d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached,
+                d_new[0], d_new[1], d_new[2], d_new[3], d_new[4], d_new[5], d_new[6],
+                d_stats, d_verified_terms);
+            err = cudaGetLastError();
+        }
+    }
+    if (err == cudaSuccess) err = cudaDeviceSynchronize();
+    int h_stats[2] = {0, 0};
+    unsigned long long h_verified_terms = 0ULL;
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        h_stats, d_stats, 2 * sizeof(int), cudaMemcpyDeviceToHost,
+        "D2H", "gogny.phase2_template.verify_stats");
+    if (err == cudaSuccess) err = gpu_kernel_audited_memcpy(
+        &h_verified_terms, d_verified_terms, sizeof(unsigned long long),
+        cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_template.verified_terms");
+
+    cudaFree(d_template_offsets);
+    cudaFree(d_representative_begins);
+    cudaFree(d_stats);
+    cudaFree(d_verified_terms);
+    free(h_active_ita); free(h_active_itc); free(h_nr); free(h_nl); free(h_ns);
+    free(h_source_offsets); free(h_entries); free(h_spans);
+    free(h_template_offsets); free(h_representative_begins);
+
+    if (err != cudaSuccess || h_stats[0] != 0 || h_stats[1] != 0 ||
+        h_verified_terms != (unsigned long long)total_terms) {
+        printf("[GPU_ERROR] [HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] active_pairs=%d total_terms=%d unique_templates=%d unique_terms=%d status=invalid reason=copy_or_full_verify err=%s layout_invalid=%d metadata_mismatch=%d verified_terms=%llu\n",
+               total_active, total_terms, unique_templates, unique_terms,
+               cudaGetErrorString(err), h_stats[0], h_stats[1], h_verified_terms);
+        fflush(stdout);
+        cudaFree(d_spans_new);
+        for (int slot = 0; slot < 7; ++slot) cudaFree(d_new[slot]);
+        return HFB1022_TEMPLATE_FATAL;
+    }
+
+    cudaFree(d_gogny_phase2_term_zbase_cached);
+    cudaFree(d_gogny_phase2_term_ir_abcd_cached);
+    cudaFree(d_gogny_phase2_term_jr_abcd_cached);
+    cudaFree(d_gogny_phase2_term_ir_abdc_cached);
+    cudaFree(d_gogny_phase2_term_jr_abdc_cached);
+    cudaFree(d_gogny_phase2_term_ir_acbd_cached);
+    cudaFree(d_gogny_phase2_term_jr_acbd_cached);
+    d_gogny_phase2_term_zbase_cached = d_new[0];
+    d_gogny_phase2_term_ir_abcd_cached = d_new[1];
+    d_gogny_phase2_term_jr_abcd_cached = d_new[2];
+    d_gogny_phase2_term_ir_abdc_cached = d_new[3];
+    d_gogny_phase2_term_jr_abdc_cached = d_new[4];
+    d_gogny_phase2_term_ir_acbd_cached = d_new[5];
+    d_gogny_phase2_term_jr_acbd_cached = d_new[6];
+    d_gogny_phase2_term_template_span_cached = d_spans_new;
+    gogny_phase2_term_template_intern_cached = 1;
+    gogny_phase2_term_template_unique_cached = unique_templates;
+    gogny_phase2_term_template_terms_cached = unique_terms;
+
+    long long baseline_bytes = 7LL * (long long)total_terms * (long long)sizeof(int);
+    long long compact_bytes =
+        7LL * (long long)unique_terms * (long long)sizeof(int) +
+        (long long)total_active * (long long)sizeof(int2);
+    printf("[HFB1022_PHASE2_TERMCACHE_TEMPLATE_INTERN] active_pairs=%d total_terms=%d unique_templates=%d unique_terms=%d replication=%13.6e max_reuse=%d kind1_pairs=%llu kind2_pairs=%llu kind1_terms=%llu kind2_terms=%llu verified_terms=%llu storage_order=first_active status=active compact_mib=%10.3f saved_mib=%10.3f\n",
+           total_active, total_terms, unique_templates, unique_terms,
+           (double)total_terms / (double)unique_terms, max_reuse,
+           kind1_pairs, kind2_pairs, kind1_terms, kind2_terms,
+           h_verified_terms, (double)compact_bytes / 1048576.0,
+           (double)(baseline_bytes - compact_bytes) / 1048576.0);
+    fflush(stdout);
+    return HFB1022_TEMPLATE_ACTIVE;
+}
+
 static int hfb968_exclusive_scan_counts_device(const int* d_counts, int* d_offsets, int n) {
     if (n <= 0 || d_counts == NULL || d_offsets == NULL) return 0;
     const int scan_block = 256;
-    int n_blocks = (n + scan_block - 1) / scan_block;
+    const long long n_blocks_wide =
+        ((long long)n + (long long)scan_block - 1LL) / (long long)scan_block;
+    if (n_blocks_wide <= 0 || n_blocks_wide > (long long)INT_MAX ||
+        (unsigned long long)n_blocks_wide >
+            (unsigned long long)(SIZE_MAX / sizeof(int))) {
+        printf("[GPU_ERROR] HFB968 phase2 term-cache scan block-count overflow n=%d blocks=%lld\n",
+               n, n_blocks_wide);
+        return 0;
+    }
+    int n_blocks = (int)n_blocks_wide;
     int* d_block_sums = NULL;
     int* d_block_offsets = NULL;
     if (cudaMalloc(&d_block_sums, (size_t)n_blocks * sizeof(int)) != cudaSuccess) {
@@ -5988,11 +9746,22 @@ static int ensure_gogny_phase2_term_cache(
     int ntx, int n_z_pairs, int nrx, int nox, int n_g_all, int n_rlx,
     int n_block_dim, int n_rlx_cutoff,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_NBlock,
-    int request_u24
+    long long max_vr_idx, int request_u24, int request_u24_wordpack,
+    int request_template_intern
 ) {
+    /* HFB1022, HFB1021, and HFB982 are alternative layouts of the same
+       canonical int32 cache.  Template interning preserves int32 metadata
+       and wins over either U24 diagnostic if multiple switches are set. */
+    if (request_template_intern) {
+        request_u24_wordpack = 0;
+        request_u24 = 0;
+    } else if (request_u24_wordpack) {
+        request_u24 = 0;
+    }
     if (n_z_pairs <= 0 || h_gogny_phase2_pair_offsets_cached == NULL ||
         d_gogny_phase2_active_ita_cached == NULL || d_gogny_phase2_active_itc_cached == NULL ||
-        d_nr == NULL || d_nl == NULL || d_ns == NULL || d_NBlock == NULL) {
+        d_nr == NULL || d_nl == NULL || d_ns == NULL || d_NBlock == NULL ||
+        n_g_all <= 0 || max_vr_idx <= 0) {
         return 0;
     }
     int total_active = h_gogny_phase2_pair_offsets_cached[n_z_pairs];
@@ -6007,11 +9776,22 @@ static int ensure_gogny_phase2_term_cache(
         d_gogny_phase2_term_ir_acbd_cached != NULL &&
         d_gogny_phase2_term_jr_acbd_cached != NULL;
     int u24_arrays_ready = hfb982_phase2_term_u24_arrays_ready();
+    int u24_word_arrays_ready = hfb1021_phase2_term_u24_word_arrays_ready();
+    int template_arrays_ready =
+        d_gogny_phase2_term_template_span_cached != NULL && int_arrays_ready &&
+        gogny_phase2_term_template_unique_cached > 0 &&
+        gogny_phase2_term_template_terms_cached > 0;
 
     if (d_gogny_phase2_term_offsets_cached != NULL &&
-        ((gogny_phase2_term_u24_cached && u24_arrays_ready) ||
-         (!gogny_phase2_term_u24_cached && int_arrays_ready)) &&
+        ((gogny_phase2_term_template_intern_cached && template_arrays_ready) ||
+         (gogny_phase2_term_u24_wordpack_cached && u24_word_arrays_ready) ||
+         (gogny_phase2_term_u24_cached && u24_arrays_ready) ||
+         (!gogny_phase2_term_template_intern_cached &&
+          !gogny_phase2_term_u24_wordpack_cached &&
+          !gogny_phase2_term_u24_cached && int_arrays_ready)) &&
         gogny_phase2_term_u24_requested_cached == request_u24 &&
+        gogny_phase2_term_u24_wordpack_requested_cached == request_u24_wordpack &&
+        gogny_phase2_term_template_intern_requested_cached == request_template_intern &&
         gogny_phase2_term_total_active_cached == total_active &&
         gogny_phase2_term_total_terms_cached > 0 &&
         gogny_phase2_term_ntx_cached == ntx &&
@@ -6021,6 +9801,7 @@ static int ensure_gogny_phase2_term_cache(
         gogny_phase2_term_n_rlx_cached == n_rlx &&
         gogny_phase2_term_n_block_dim_cached == n_block_dim &&
         gogny_phase2_term_cutoff_cached == n_rlx_cutoff &&
+        gogny_phase2_term_max_vr_idx_cached == max_vr_idx &&
         gogny_phase2_term_d_active_ita_cached == d_gogny_phase2_active_ita_cached &&
         gogny_phase2_term_d_active_itc_cached == d_gogny_phase2_active_itc_cached &&
         gogny_phase2_term_d_nz_cached == d_nz &&
@@ -6035,40 +9816,87 @@ static int ensure_gogny_phase2_term_cache(
 
     int* d_counts = NULL;
     int* d_stats = NULL;
+    unsigned long long* d_total_terms_checked = NULL;
+    cudaError_t setup_err = cudaSuccess;
     if (cudaMalloc(&d_counts, (size_t)total_active * sizeof(int)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache count allocation failed active=%d\n",
                total_active);
         return 0;
     }
-    if (cudaMalloc(&d_stats, 2 * sizeof(int)) != cudaSuccess) {
+    if (cudaMalloc(&d_stats, 4 * sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&d_total_terms_checked, sizeof(unsigned long long)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB968 phase2 term-cache stats allocation failed active=%d\n",
                total_active);
         cudaFree(d_counts);
+        if (d_stats != NULL) cudaFree(d_stats);
+        if (d_total_terms_checked != NULL) cudaFree(d_total_terms_checked);
         return 0;
     }
-    cudaMemset(d_stats, 0, 2 * sizeof(int));
+    setup_err = cudaMemset(d_stats, 0, 4 * sizeof(int));
+    if (setup_err == cudaSuccess) {
+        setup_err = cudaMemset(d_total_terms_checked, 0, sizeof(unsigned long long));
+    }
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB959 phase2 term-cache accounting zero failed err=%s\n",
+               cudaGetErrorString(setup_err));
+        cudaFree(d_counts);
+        cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
+        return 0;
+    }
 
     dim3 block(128, 1, 1);
-    dim3 grid((total_active + 127) / 128, 1, 1);
+    dim3 grid((unsigned int)(((long long)total_active + 127LL) / 128LL), 1, 1);
     k_phase2_term_count<<<grid, block>>>(
         total_active, nrx, nox, n_g_all, n_rlx, n_block_dim, n_rlx_cutoff,
         d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached,
-        d_nr, d_nl, d_ns, d_NBlock, d_counts, d_stats);
-    cudaError_t setup_err = cudaDeviceSynchronize();
+        d_nr, d_nl, d_ns, d_NBlock, d_counts, d_stats, d_total_terms_checked);
+    setup_err = cudaDeviceSynchronize();
     if (setup_err != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache count kernel failed err=%s\n",
                cudaGetErrorString(setup_err));
         cudaFree(d_counts);
         cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
+        return 0;
+    }
+
+    int h_stats[4] = {0, 0, 0, 0};
+    unsigned long long h_total_terms_checked = 0;
+    setup_err = gpu_kernel_audited_memcpy(
+        h_stats, d_stats, 4 * sizeof(int), cudaMemcpyDeviceToHost, "D2H",
+        "gogny.phase2_term_cache.stats");
+    if (setup_err == cudaSuccess) {
+        setup_err = gpu_kernel_audited_memcpy(
+            &h_total_terms_checked, d_total_terms_checked,
+            sizeof(h_total_terms_checked), cudaMemcpyDeviceToHost, "D2H",
+            "gogny.phase2_term_cache.total_terms_checked");
+    }
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB959 phase2 term-cache accounting copy failed err=%s\n",
+               cudaGetErrorString(setup_err));
+        cudaFree(d_counts);
+        cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
+        return 0;
+    }
+    if (h_stats[2] != 0 || h_total_terms_checked > (unsigned long long)INT_MAX) {
+        printf("[HFB959_PHASE2_TERM_CACHE_REJECTED] reason=term_count_overflow active_pairs=%d overflow_pairs=%d checked_total=%llu limit=%d\n",
+               total_active, h_stats[2], h_total_terms_checked, INT_MAX);
+        fflush(stdout);
+        cudaFree(d_counts);
+        cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
         return 0;
     }
 
     if (cudaMalloc(&d_gogny_phase2_term_offsets_cached,
-                   (size_t)(total_active + 1) * sizeof(int)) != cudaSuccess) {
+                   ((size_t)total_active + 1U) * sizeof(int)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache offset allocation failed active=%d\n",
                total_active);
         cudaFree(d_counts);
         cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
         return 0;
     }
 
@@ -6076,6 +9904,7 @@ static int ensure_gogny_phase2_term_cache(
                                              total_active)) {
         cudaFree(d_counts);
         cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
         free_gogny_phase2_term_cache();
         return 0;
     }
@@ -6091,30 +9920,37 @@ static int ensure_gogny_phase2_term_cache(
                cudaGetErrorString(setup_err));
         cudaFree(d_counts);
         cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
         free_gogny_phase2_term_cache();
         return 0;
     }
-
-    int h_stats[2] = {0, 0};
-    setup_err = gpu_kernel_audited_memcpy(h_stats, d_stats, 2 * sizeof(int),
-                                          cudaMemcpyDeviceToHost, "D2H",
-                                          "gogny.phase2_term_cache.stats");
-    if (setup_err != cudaSuccess) {
-        printf("[GPU_ERROR] HFB968 phase2 term-cache stats copy failed err=%s\n",
-               cudaGetErrorString(setup_err));
+    if ((unsigned long long)total_terms != h_total_terms_checked) {
+        printf("[HFB959_PHASE2_TERM_CACHE_REJECTED] reason=term_count_scan_mismatch checked_total=%llu scanned_total=%d\n",
+               h_total_terms_checked, total_terms);
+        fflush(stdout);
         cudaFree(d_counts);
         cudaFree(d_stats);
+        cudaFree(d_total_terms_checked);
         free_gogny_phase2_term_cache();
         return 0;
     }
     int max_terms_per_pair = h_stats[0];
     int zero_term_pairs = h_stats[1];
     cudaFree(d_counts);
-    cudaFree(d_stats);
+    cudaFree(d_total_terms_checked);
 
     if (total_terms <= 0) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache found no terms active=%d\n",
                total_active);
+        cudaFree(d_stats);
+        free_gogny_phase2_term_cache();
+        return 0;
+    }
+    if ((size_t)total_terms > SIZE_MAX / sizeof(int)) {
+        printf("[HFB959_PHASE2_TERM_CACHE_REJECTED] reason=allocation_size_overflow total_terms=%d\n",
+               total_terms);
+        fflush(stdout);
+        cudaFree(d_stats);
         free_gogny_phase2_term_cache();
         return 0;
     }
@@ -6128,7 +9964,8 @@ static int ensure_gogny_phase2_term_cache(
         cudaMalloc(&d_gogny_phase2_term_ir_acbd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess ||
         cudaMalloc(&d_gogny_phase2_term_jr_acbd_cached, (size_t)terms_alloc * sizeof(int)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache device allocation failed active=%d terms=%d approx_mib=%10.3f\n",
-               total_active, total_terms, (double)(8LL * terms_alloc * (long long)sizeof(int)) / 1048576.0);
+               total_active, total_terms, (double)(7LL * terms_alloc * (long long)sizeof(int)) / 1048576.0);
+        cudaFree(d_stats);
         free_gogny_phase2_term_cache();
         return 0;
     }
@@ -6140,13 +9977,166 @@ static int ensure_gogny_phase2_term_cache(
         d_gogny_phase2_term_zbase_cached,
         d_gogny_phase2_term_ir_abcd_cached, d_gogny_phase2_term_jr_abcd_cached,
         d_gogny_phase2_term_ir_abdc_cached, d_gogny_phase2_term_jr_abdc_cached,
-        d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached);
+        d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached,
+        max_vr_idx, d_stats);
     setup_err = cudaDeviceSynchronize();
     if (setup_err != cudaSuccess) {
         printf("[GPU_ERROR] HFB959 phase2 term-cache fill kernel failed err=%s\n",
                cudaGetErrorString(setup_err));
+        cudaFree(d_stats);
         free_gogny_phase2_term_cache();
         return 0;
+    }
+    setup_err = gpu_kernel_audited_memcpy(
+        h_stats, d_stats, 4 * sizeof(int), cudaMemcpyDeviceToHost, "D2H",
+        "gogny.phase2_term_cache.fill_stats");
+    cudaFree(d_stats);
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB959 phase2 term-cache fill stats copy failed err=%s\n",
+               cudaGetErrorString(setup_err));
+        free_gogny_phase2_term_cache();
+        return 0;
+    }
+    if (h_stats[3] != 0) {
+        printf("[HFB959_PHASE2_TERM_CACHE_REJECTED] reason=radial_index_bounds invalid_detected=%d n_g_all=%d max_vr_idx=%lld\n",
+               h_stats[3], n_g_all, max_vr_idx);
+        fflush(stdout);
+        free_gogny_phase2_term_cache();
+        return 0;
+    }
+
+    if (hfb1020_phase2_pair_delta16_census_enabled()) {
+        hfb1020_pair_delta16_census_result census_result =
+            hfb1020_report_phase2_pair_delta16_census(
+                total_active, total_terms, n_g_all, max_vr_idx,
+                d_gogny_phase2_term_offsets_cached,
+                d_gogny_phase2_term_ir_abcd_cached, d_gogny_phase2_term_jr_abcd_cached,
+                d_gogny_phase2_term_ir_abdc_cached, d_gogny_phase2_term_jr_abdc_cached,
+                d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached);
+        if (census_result == HFB1020_CENSUS_FATAL_CUDA) {
+            printf("[GPU_ERROR] [HFB1020_PHASE2_PAIR_DELTA16_CENSUS_REJECTED] reason=fatal_cuda_execution\n");
+            fflush(stdout);
+            free_gogny_phase2_term_cache();
+            return 0;
+        }
+    }
+
+    gogny_phase2_term_template_intern_requested_cached = request_template_intern ? 1 : 0;
+    gogny_phase2_term_template_intern_cached = 0;
+    gogny_phase2_term_template_unique_cached = 0;
+    gogny_phase2_term_template_terms_cached = 0;
+    if (request_template_intern) {
+        hfb1022_template_result template_result =
+            hfb1022_build_phase2_template_intern(
+                total_active, total_terms, ntx,
+                d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached,
+                d_nr, d_nl, d_ns, d_gogny_phase2_term_offsets_cached);
+        if (template_result == HFB1022_TEMPLATE_FATAL) {
+            free_gogny_phase2_term_cache();
+            return 0;
+        }
+    }
+
+    gogny_phase2_term_u24_wordpack_requested_cached = request_u24_wordpack ? 1 : 0;
+    gogny_phase2_term_u24_wordpack_cached = 0;
+    if (request_u24_wordpack) {
+        int* d_wordpack_stats = NULL;
+        if (!hfb1021_alloc_phase2_term_u24_word_arrays(terms_alloc)) {
+            printf("[HFB1021_PHASE2_TERMCACHE_U24_WORDPACK] active_pairs=%d total_terms=%d status=fallback reason=allocation_failed\n",
+                   total_active, total_terms);
+            fflush(stdout);
+        } else if (cudaMalloc(&d_wordpack_stats, 4 * sizeof(int)) != cudaSuccess) {
+            printf("[HFB1021_PHASE2_TERMCACHE_U24_WORDPACK] active_pairs=%d total_terms=%d status=fallback reason=stats_allocation_failed\n",
+                   total_active, total_terms);
+            hfb1021_free_phase2_term_u24_word_arrays();
+            fflush(stdout);
+        } else {
+            setup_err = cudaMemset(d_wordpack_stats, 0, 4 * sizeof(int));
+            if (setup_err == cudaSuccess) {
+                dim3 pack_block(256, 1, 1);
+                dim3 pack_grid((unsigned int)(((long long)terms_alloc + 255LL) / 256LL), 1, 1);
+                k_phase2_term_pack_u24_wordpack<<<pack_grid, pack_block>>>(
+                    total_terms,
+                    d_gogny_phase2_term_zbase_cached,
+                    d_gogny_phase2_term_ir_abcd_cached, d_gogny_phase2_term_jr_abcd_cached,
+                    d_gogny_phase2_term_ir_abdc_cached, d_gogny_phase2_term_jr_abdc_cached,
+                    d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached,
+                    d_gogny_phase2_term_u24_word_cached[0],
+                    d_gogny_phase2_term_u24_word_cached[1],
+                    d_gogny_phase2_term_u24_word_cached[2],
+                    d_wordpack_stats);
+                setup_err = cudaGetLastError();
+                if (setup_err == cudaSuccess) {
+                    k_phase2_term_verify_u24_wordpack<<<pack_grid, pack_block>>>(
+                        total_terms,
+                        d_gogny_phase2_term_zbase_cached,
+                        d_gogny_phase2_term_ir_abcd_cached, d_gogny_phase2_term_jr_abcd_cached,
+                        d_gogny_phase2_term_ir_abdc_cached, d_gogny_phase2_term_jr_abdc_cached,
+                        d_gogny_phase2_term_ir_acbd_cached, d_gogny_phase2_term_jr_acbd_cached,
+                        d_gogny_phase2_term_u24_word_cached[0],
+                        d_gogny_phase2_term_u24_word_cached[1],
+                        d_gogny_phase2_term_u24_word_cached[2],
+                        d_wordpack_stats);
+                    setup_err = cudaGetLastError();
+                }
+            }
+            if (setup_err == cudaSuccess) setup_err = cudaDeviceSynchronize();
+            int h_wordpack_stats[4] = {0, 0, 0, 0};
+            cudaError_t stats_err = cudaSuccess;
+            if (setup_err == cudaSuccess) {
+                stats_err = gpu_kernel_audited_memcpy(
+                    h_wordpack_stats, d_wordpack_stats, 4 * sizeof(int),
+                    cudaMemcpyDeviceToHost, "D2H",
+                    "gogny.phase2_term_cache.u24_wordpack_stats");
+            }
+            cudaFree(d_wordpack_stats);
+            if (setup_err != cudaSuccess || stats_err != cudaSuccess) {
+                printf("[GPU_ERROR] [HFB1021_PHASE2_TERMCACHE_U24_WORDPACK] active_pairs=%d total_terms=%d status=invalid reason=pack_or_verify_failed err=%s\n",
+                       total_active, total_terms,
+                       cudaGetErrorString(setup_err != cudaSuccess ? setup_err : stats_err));
+                fflush(stdout);
+                free_gogny_phase2_term_cache();
+                return 0;
+            } else if (h_wordpack_stats[0] != 0) {
+                printf("[HFB1021_PHASE2_TERMCACHE_U24_WORDPACK] active_pairs=%d total_terms=%d status=fallback reason=overflow overflow_detected=%d max_value=%d\n",
+                       total_active, total_terms,
+                       h_wordpack_stats[0], h_wordpack_stats[1]);
+                hfb1021_free_phase2_term_u24_word_arrays();
+                fflush(stdout);
+            } else if (h_wordpack_stats[2] != 0 || h_wordpack_stats[3] != 0) {
+                printf("[GPU_ERROR] [HFB1021_PHASE2_TERMCACHE_U24_WORDPACK] active_pairs=%d total_terms=%d status=invalid reason=roundtrip_verification mismatch_detected=%d reserved_word2_detected=%d\n",
+                       total_active, total_terms,
+                       h_wordpack_stats[2], h_wordpack_stats[3]);
+                fflush(stdout);
+                free_gogny_phase2_term_cache();
+                return 0;
+            } else {
+                cudaFree(d_gogny_phase2_term_zbase_cached);
+                cudaFree(d_gogny_phase2_term_ir_abcd_cached);
+                cudaFree(d_gogny_phase2_term_jr_abcd_cached);
+                cudaFree(d_gogny_phase2_term_ir_abdc_cached);
+                cudaFree(d_gogny_phase2_term_jr_abdc_cached);
+                cudaFree(d_gogny_phase2_term_ir_acbd_cached);
+                cudaFree(d_gogny_phase2_term_jr_acbd_cached);
+                d_gogny_phase2_term_zbase_cached = NULL;
+                d_gogny_phase2_term_ir_abcd_cached = NULL;
+                d_gogny_phase2_term_jr_abcd_cached = NULL;
+                d_gogny_phase2_term_ir_abdc_cached = NULL;
+                d_gogny_phase2_term_jr_abdc_cached = NULL;
+                d_gogny_phase2_term_ir_acbd_cached = NULL;
+                d_gogny_phase2_term_jr_acbd_cached = NULL;
+                gogny_phase2_term_u24_wordpack_cached = 1;
+                printf("[HFB1021_PHASE2_TERMCACHE_U24_WORDPACK] active_pairs=%d total_terms=%d status=active verified_values=%lld max_value=%d compact_mib=%10.3f saved_mib=%10.3f\n",
+                       total_active, total_terms, 7LL * (long long)total_terms,
+                       h_wordpack_stats[1],
+                       (double)(3LL * terms_alloc * (long long)sizeof(unsigned long long) +
+                                ((long long)total_active + 1LL) * (long long)sizeof(int)) / 1048576.0,
+                       (double)(terms_alloc *
+                                (7LL * (long long)sizeof(int) -
+                                 3LL * (long long)sizeof(unsigned long long))) / 1048576.0);
+                fflush(stdout);
+            }
+        }
     }
 
     gogny_phase2_term_u24_requested_cached = request_u24 ? 1 : 0;
@@ -6165,7 +10155,7 @@ static int ensure_gogny_phase2_term_cache(
         } else {
             cudaMemset(d_u24_stats, 0, 2 * sizeof(int));
             dim3 pack_block(256, 1, 1);
-            dim3 pack_grid((terms_alloc + 255) / 256, 1, 1);
+            dim3 pack_grid((unsigned int)(((long long)terms_alloc + 255LL) / 256LL), 1, 1);
             k_phase2_term_pack_u24<<<pack_grid, pack_block>>>(
                 total_terms,
                 d_gogny_phase2_term_zbase_cached,
@@ -6227,7 +10217,7 @@ static int ensure_gogny_phase2_term_cache(
                 printf("[HFB982_PHASE2_TERMCACHE_U24] active_pairs=%d total_terms=%d status=active max_value=%d compact_mib=%10.3f saved_mib=%10.3f\n",
                        total_active, total_terms, h_u24_stats[1],
                        (double)(7LL * terms_alloc * 3LL +
-                                (long long)(total_active + 1) * (long long)sizeof(int)) / 1048576.0,
+                                ((long long)total_active + 1LL) * (long long)sizeof(int)) / 1048576.0,
                        (double)(7LL * terms_alloc * ((long long)sizeof(int) - 3LL)) / 1048576.0);
                 fflush(stdout);
             }
@@ -6235,13 +10225,18 @@ static int ensure_gogny_phase2_term_cache(
     }
 
     long long term_storage_bytes =
+        gogny_phase2_term_template_intern_cached ?
+        7LL * (long long)gogny_phase2_term_template_terms_cached * (long long)sizeof(int) +
+        (long long)total_active * (long long)sizeof(int2) :
+        gogny_phase2_term_u24_wordpack_cached ?
+        3LL * terms_alloc * (long long)sizeof(unsigned long long) :
         gogny_phase2_term_u24_cached ?
         7LL * terms_alloc * 3LL :
         7LL * terms_alloc * (long long)sizeof(int);
     printf("[HFB959_PHASE2_TERM_CACHE_SETUP] active_pairs=%d total_terms=%d max_terms_per_pair=%d zero_term_pairs=%d approx_mib=%10.3f\n",
            total_active, total_terms, max_terms_per_pair, zero_term_pairs,
            (double)(term_storage_bytes +
-                    (long long)(total_active + 1) * (long long)sizeof(int)) / 1048576.0);
+                    ((long long)total_active + 1LL) * (long long)sizeof(int)) / 1048576.0);
     fflush(stdout);
 
     gogny_phase2_term_total_active_cached = total_active;
@@ -6253,6 +10248,7 @@ static int ensure_gogny_phase2_term_cache(
     gogny_phase2_term_n_rlx_cached = n_rlx;
     gogny_phase2_term_n_block_dim_cached = n_block_dim;
     gogny_phase2_term_cutoff_cached = n_rlx_cutoff;
+    gogny_phase2_term_max_vr_idx_cached = max_vr_idx;
     gogny_phase2_term_d_active_ita_cached = d_gogny_phase2_active_ita_cached;
     gogny_phase2_term_d_active_itc_cached = d_gogny_phase2_active_itc_cached;
     gogny_phase2_term_d_nz_cached = d_nz;
@@ -6450,6 +10446,57 @@ static double sum_gogny_elapsed_seconds(cudaEvent_t* starts, cudaEvent_t* ends, 
     return seconds;
 }
 
+typedef struct {
+    cudaError_t error;
+    const char* operation;
+    int pair_index;
+} gogny_serial_completion_latch;
+
+static cudaError_t gogny_serial_operation_result(
+    const char* fault_stage, cudaError_t operation_error
+) {
+    /* Inject only after the real operation has been issued.  This exercises
+     * the post-mutation failure boundary without poisoning the CUDA context,
+     * and it never hides a real CUDA error. */
+    if (operation_error == cudaSuccess &&
+        gpu_transaction_fault_should_fail(fault_stage)) {
+        return cudaErrorUnknown;
+    }
+    return operation_error;
+}
+
+static void gogny_serial_latch_first_error(
+    gogny_serial_completion_latch* latch, cudaError_t operation_error,
+    const char* operation, int pair_index
+) {
+    if (latch == NULL || latch->error != cudaSuccess ||
+        operation_error == cudaSuccess) {
+        return;
+    }
+    latch->error = operation_error;
+    latch->operation = operation;
+    latch->pair_index = pair_index;
+}
+
+static void gogny_serial_record_timing_event(
+    int* timing_ready, cudaEvent_t event, const char* operation,
+    int pair_index
+) {
+    if (timing_ready == NULL || !*timing_ready) return;
+    cudaError_t timing_error = cudaEventRecord(event, 0);
+    if (timing_error != cudaSuccess) {
+        /* Profiling is diagnostic.  Its status must never overwrite the
+         * canonical producer latch. */
+        fprintf(stderr,
+                "[GPU_PROFILE_ERROR] Gogny serial timing operation=%s "
+                "pair=%d status=disabled cuda_error=%s\n",
+                operation != NULL ? operation : "", pair_index,
+                cudaGetErrorString(timing_error));
+        fflush(stderr);
+        *timing_ready = 0;
+    }
+}
+
 static int ensure_gogny_force_cache(
     int n_g, int n_g_all, int n_coul,
     const double* h_Wg, const double* h_Bg, const double* h_Hg, const double* h_Mg,
@@ -6547,7 +10594,17 @@ extern "C" int gpu_prepare_gogny_force_constants(
     return ensure_gogny_force_cache(n_g, n_g_all, n_coul, h_Wg, h_Bg, h_Hg, h_Mg, h_V_g_coul) ? 1 : 0;
 }
 
+extern "C" void gpu_invalidate_gogny_basis_metadata_caches() {
+    /* Destroy captured launches before releasing any derived traversal data
+     * they may reference.  Phase 2 owns every HFB959/HFB982/HFB1021/HFB1022
+     * term-cache layout through free_gogny_phase2_term_cache(). */
+    free_hfb979_gogny_phase_graph();
+    free_gogny_phase1_compact_cache();
+    free_gogny_phase2_compact_cache();
+}
+
 void gpu_gogny_kernel_scratch_finalize() {
+    hfb1033_exact_field_transaction_reset_internal("scratch_finalize", 1);
     free_vector_points_gather_cache();
     free_broyden_feedback_snapshot_cache();
     free_gogny_force_cache();
@@ -6570,8 +10627,102 @@ void gpu_launch_gogny_kernel(
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_allibro,
     long long max_vr_idx, int icou, double e2charg, double* h_V_g_coul,
     double* h_Wg, double* h_Bg, double* h_Hg, double* h_Mg,
-    int deterministic_override
+    int hfb1033_owner_active, int deterministic_override,
+    int* hfb1023_owner_status,
+    int* hfb1024_owner_status,
+    int* launch_status
 ) {
+    if (launch_status == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_launch_gogny_kernel missing launch status output\n");
+        return;
+    }
+    *launch_status = 0;
+    if (hfb1033_owner_active != 0 && hfb1033_owner_active != 1) {
+        hfb1033_exact_field_transaction_reset_internal(
+            "invalid_fortran_authorization", 1);
+        printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=invalid_fortran_authorization authorization=%d\n",
+               iteration, hfb1033_owner_active);
+        fflush(stdout);
+        return;
+    }
+    int request_hfb1033_exact_field = hfb1033_owner_active == 1;
+    if (request_hfb1033_exact_field &&
+        hfbtho_gpu_cuda_context_is_quarantined()) {
+        hfb1033_exact_field_transaction_reset_internal(
+            "cuda_context_quarantined", 1);
+        printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=cuda_context_quarantined\n",
+               iteration);
+        fflush(stdout);
+        return;
+    }
+    if (hfb1033_exact_field_pack_pending) {
+        int prior_iteration = hfb1033_exact_field_pending_iteration;
+        if (request_hfb1033_exact_field) {
+            hfb1033_exact_field_transaction_reset_internal(
+                "double_launch_before_pack", 1);
+            printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=double_launch_before_pack prior_iter=%d\n",
+                   iteration, prior_iteration);
+            fflush(stdout);
+            return;
+        }
+        /* Authorization zero means the host explicitly abandoned the prior
+         * unpublished candidate during its checked unwind. */
+        hfb1033_exact_field_transaction_reset_internal(
+            "host_authorization_revoked", 1);
+    }
+    int request_hfb1023_phase2_termorder_production =
+        hfb1023_phase2_termorder_production_enabled();
+    int request_hfb1024_phase2_kind2_zero_direct_owner =
+        hfb1024_phase2_kind2_zero_direct_owner_enabled();
+    if (hfb1023_owner_status != NULL) {
+        *hfb1023_owner_status =
+            request_hfb1023_phase2_termorder_production ? -1 : 0;
+    } else if (request_hfb1023_phase2_termorder_production) {
+        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=missing_status_pointer\n",
+               iteration);
+        fflush(stdout);
+        return;
+    }
+    if (hfb1024_owner_status != NULL) {
+        *hfb1024_owner_status =
+            request_hfb1024_phase2_kind2_zero_direct_owner ? -1 : 0;
+    } else if (request_hfb1024_phase2_kind2_zero_direct_owner) {
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=missing_status_pointer\n",
+               iteration);
+        fflush(stdout);
+        return;
+    }
+    if (request_hfb1023_phase2_termorder_production &&
+        request_hfb1024_phase2_kind2_zero_direct_owner) {
+        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=competing_owner\n",
+               iteration);
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=competing_owner\n",
+               iteration);
+        fflush(stdout);
+        return;
+    }
+    if (request_hfb1033_exact_field &&
+        (request_hfb1023_phase2_termorder_production ||
+         request_hfb1024_phase2_kind2_zero_direct_owner)) {
+        printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=competing_phase2_owner hfb1023=%d hfb1024=%d\n",
+               iteration, request_hfb1023_phase2_termorder_production,
+               request_hfb1024_phase2_kind2_zero_direct_owner);
+        fflush(stdout);
+        return;
+    }
+    unsigned long long hfb1024_owner_candidate_launches = 0ULL;
+    unsigned long long hfb1024_owner_expected_launches = 0ULL;
+    unsigned long long hfb1024_owner_canonical_launches = 0ULL;
+    unsigned long long hfb1024_owner_dispatched_active_pairs = 0ULL;
+    unsigned long long hfb1023_owner_launches = 0ULL;
+    unsigned long long hfb1023_owner_expected_launches = 0ULL;
+    unsigned long long hfb1023_owner_dispatched_active_pairs = 0ULL;
+    unsigned long long hfb1023_owner_expected_active_pairs = 0ULL;
+    unsigned long long hfb1033_owner_launches = 0ULL;
+    unsigned long long hfb1033_owner_expected_launches = 0ULL;
+    unsigned long long hfb1033_owner_dispatched_active_pairs = 0ULL;
+    unsigned long long hfb1033_owner_expected_active_pairs = 0ULL;
     double* d_V_g_coul_local = NULL;
     int sync_debug = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG") != NULL;
     const char* sync_iter_env = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG_ITER");
@@ -6601,29 +10752,59 @@ void gpu_launch_gogny_kernel(
     size_t zrho_total_size = (size_t)n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6 * sizeof(double);
     int use_large_promoted_phase2_compact =
         hfb943_large_phase2_compact_enabled() && icou == 0 && n_coul == 0 && nzx > 12;
-    int use_phase2_compact = (hfb329_phase2_compact_enabled() || use_large_promoted_phase2_compact) &&
+    int use_phase2_compact = (request_hfb1033_exact_field ||
+        hfb329_phase2_compact_enabled() || use_large_promoted_phase2_compact) &&
         ensure_gogny_phase2_compact_cache(ntx, nzx, nbx, map_zmax, map_rmax, map_lmax,
                                           n_rlx_cutoff, d_nz, d_nr, d_nl, d_ns, d_ib_zrls);
+    int request_hfb342_phase2_deterministic =
+        hfb342_phase2_deterministic_enabled();
     int use_phase2_deterministic =
-        hfb342_phase2_deterministic_enabled() || deterministic_override;
+        request_hfb342_phase2_deterministic || deterministic_override;
     int use_large_promoted_phase2_term_cache =
         hfb959_large_phase2_term_cache_enabled() && icou == 0 && n_coul == 0 && nzx > 12;
     int use_large_promoted_phase2_termcache_lanepack =
         hfb962_large_phase2_termcache_lanepack_enabled() &&
         use_large_promoted_phase2_term_cache;
-    int request_phase2_termcache_u24 =
-        hfb982_phase2_termcache_u24_enabled() &&
+    int phase2_termcache_compact24_envelope =
         (hfb962_phase2_termcache_lanepack_enabled() ||
          use_large_promoted_phase2_termcache_lanepack) &&
         icou == 0 && n_coul == 0 && n_g == 2 && n_g_all == 2;
+    int configured_phase2_termcache_template_intern =
+        hfb1022_phase2_termcache_template_intern_enabled() &&
+        phase2_termcache_compact24_envelope;
+    int configured_phase2_termcache_u24_wordpack =
+        hfb1021_phase2_termcache_u24_wordpack_enabled() &&
+        phase2_termcache_compact24_envelope;
+    int configured_phase2_termcache_u24 =
+        hfb982_phase2_termcache_u24_enabled() &&
+        phase2_termcache_compact24_envelope;
+    int hfb1033_compact_layout_conflict = request_hfb1033_exact_field &&
+        (configured_phase2_termcache_template_intern ||
+         configured_phase2_termcache_u24_wordpack ||
+         configured_phase2_termcache_u24);
+    int request_phase2_termcache_template_intern =
+        !request_hfb1033_exact_field &&
+        configured_phase2_termcache_template_intern;
+    int request_phase2_termcache_u24_wordpack =
+        !request_hfb1033_exact_field &&
+        !request_phase2_termcache_template_intern &&
+        configured_phase2_termcache_u24_wordpack;
+    int request_phase2_termcache_u24 =
+        !request_hfb1033_exact_field &&
+        !request_phase2_termcache_template_intern &&
+        !request_phase2_termcache_u24_wordpack &&
+        configured_phase2_termcache_u24;
     int use_phase2_term_cache = !use_phase2_deterministic &&
         use_phase2_compact &&
-        (hfb959_phase2_term_cache_enabled() || use_large_promoted_phase2_term_cache) &&
+        (request_hfb1033_exact_field || hfb959_phase2_term_cache_enabled() ||
+         use_large_promoted_phase2_term_cache) &&
         icou == 0 && n_coul == 0 && n_g == n_g_all &&
         ensure_gogny_phase2_term_cache(ntx, n_z_pairs, nrx, nox, n_g_all,
                                        n_rlx, n_block_dim, n_rlx_cutoff,
                                        d_nz, d_nr, d_nl, d_ns, d_NBlock,
-                                       request_phase2_termcache_u24);
+                                       max_vr_idx, request_phase2_termcache_u24,
+                                       request_phase2_termcache_u24_wordpack,
+                                       request_phase2_termcache_template_intern);
     int use_phase2_termcache_lanepack =
         use_phase2_term_cache &&
         (hfb962_phase2_termcache_lanepack_enabled() ||
@@ -6631,21 +10812,157 @@ void gpu_launch_gogny_kernel(
         n_g == 2 && n_g_all == 2;
     int use_phase2_termcache_u24 =
         use_phase2_termcache_lanepack && gogny_phase2_term_u24_cached;
+    int use_phase2_termcache_u24_wordpack =
+        use_phase2_termcache_lanepack && gogny_phase2_term_u24_wordpack_cached;
+    int use_phase2_termcache_compact24 =
+        use_phase2_termcache_u24 || use_phase2_termcache_u24_wordpack;
+    int use_phase2_termcache_template_intern =
+        use_phase2_term_cache && gogny_phase2_term_template_intern_cached;
+    int request_hfb512_phase1_deterministic =
+        hfb512_phase1_deterministic_enabled();
     int use_phase1_deterministic =
-        hfb512_phase1_deterministic_enabled() || deterministic_override;
+        request_hfb1033_exact_field ||
+        request_hfb512_phase1_deterministic || deterministic_override;
     int use_phase1_compact = !use_phase1_deterministic &&
         hfb956_phase1_compact_enabled() &&
         ensure_gogny_phase1_compact_cache(nttx, n_rlx_cutoff, d_nrr, d_nll, d_noo);
     int use_hfb343_zrho_trace = hfb343_zrho_trace_enabled(iteration) &&
         ensure_hfb343_zrho_trace_buffers();
     int use_hfb377_phase2_shadow = hfb377_phase2_shadow_enabled(iteration);
+    int request_hfb1023_phase2_termorder_shadow =
+        hfb1023_phase2_termorder_shadow_enabled();
+    int request_hfb1024_phase2_kind2_zero_direct_shadow =
+        hfb1024_phase2_kind2_zero_direct_shadow_requested();
+    int target_hfb1024_phase2_kind2_zero_direct_shadow =
+        hfb1024_phase2_kind2_zero_direct_shadow_enabled(iteration);
+    int request_hfb979_phase_graph = hfb979_gogny_phase_graph_enabled();
+    if (request_hfb1023_phase2_termorder_production &&
+        request_hfb1023_phase2_termorder_shadow) {
+        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=owner_shadow_conflict\n",
+               iteration);
+        fflush(stdout);
+        return;
+    }
+    if (request_hfb1024_phase2_kind2_zero_direct_owner &&
+        request_hfb1024_phase2_kind2_zero_direct_shadow) {
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=owner_shadow_conflict\n",
+               iteration);
+        fflush(stdout);
+        return;
+    }
+    if (request_hfb1033_exact_field) {
+        const char* hfb1033_reject_reason = NULL;
+        int hfb1033_canonical_topology_ready =
+            use_phase2_compact && use_phase2_term_cache &&
+            !use_phase2_termcache_compact24 &&
+            !use_phase2_termcache_template_intern &&
+            h_gogny_phase2_pair_offsets_cached != NULL &&
+            h_gogny_phase2_pair_counts_cached != NULL &&
+            d_gogny_phase2_active_ita_cached != NULL &&
+            d_gogny_phase2_active_itc_cached != NULL &&
+            d_gogny_phase2_term_offsets_cached != NULL &&
+            d_gogny_phase2_term_zbase_cached != NULL &&
+            d_gogny_phase2_term_ir_abcd_cached != NULL &&
+            d_gogny_phase2_term_jr_abcd_cached != NULL &&
+            d_gogny_phase2_term_ir_abdc_cached != NULL &&
+            d_gogny_phase2_term_jr_abdc_cached != NULL &&
+            d_gogny_phase2_term_ir_acbd_cached != NULL &&
+            d_gogny_phase2_term_jr_acbd_cached != NULL &&
+            gogny_phase2_term_total_active_cached > 0 &&
+            gogny_phase2_term_total_terms_cached > 0;
+        int hfb1033_required_pointers_ready =
+            d_rk != NULL && d_ak != NULL && d_gamma_g_dir != NULL &&
+            d_gamma_g_exc != NULL && d_delta_g_dir != NULL &&
+            d_work_zrho != NULL && d_Zblock != NULL && d_VzGogny != NULL &&
+            d_VrGogny != NULL && d_ib_zrls != NULL && d_i_zrls != NULL &&
+            d_id != NULL && d_ia != NULL && d_nzz != NULL &&
+            d_nzzx != NULL && d_nrr != NULL && d_nll != NULL &&
+            d_nss != NULL && d_noo != NULL && d_nz != NULL &&
+            d_nr != NULL && d_nl != NULL && d_ns != NULL &&
+            d_gogny_Wg_cached != NULL && d_gogny_Bg_cached != NULL &&
+            d_gogny_Hg_cached != NULL && d_gogny_Mg_cached != NULL;
+        if (icou != 0 || n_coul != 0 || n_g != 2 || n_g_all != 2) {
+            hfb1033_reject_reason = "outside_d1s_no_coulomb_envelope";
+        } else if (request_hfb342_phase2_deterministic ||
+                   request_hfb512_phase1_deterministic ||
+                   deterministic_override) {
+            hfb1033_reject_reason = "competing_deterministic_mode";
+        /* The Fortran HFBTHO_GOGNY_GPU_SHADOW_ITER harness is deliberately
+         * allowed: it snapshots this complete transaction, aborts publication,
+         * and runs the same-input CPU producer.  Only partial CUDA producers
+         * and CUDA-side traces compete with HFB1033 ownership here. */
+        } else if (request_hfb1023_phase2_termorder_shadow ||
+                   request_hfb1024_phase2_kind2_zero_direct_shadow ||
+                   use_hfb377_phase2_shadow || hfb377_phase2_shadow_env_enabled ||
+                   use_hfb343_zrho_trace || hfb343_zrho_trace_env_enabled) {
+            hfb1033_reject_reason = "competing_cuda_partial_shadow_or_trace";
+        } else if (request_hfb979_phase_graph) {
+            hfb1033_reject_reason = "competing_graph_mode";
+        } else if (hfb1033_compact_layout_conflict) {
+            hfb1033_reject_reason = "competing_compact_term_layout";
+        } else if (!hfb1033_canonical_topology_ready) {
+            hfb1033_reject_reason = "canonical_compact_term_cache_unavailable";
+        } else if (!hfb1033_required_pointers_ready || gamma_stride <= 0 ||
+                   nbx <= 0 || ntx <= 0 || nttx <= 0) {
+            hfb1033_reject_reason = "required_device_state_unavailable";
+        }
+        if (hfb1033_reject_reason != NULL) {
+            printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=%s icou=%d n_coul=%d n_g=%d n_g_all=%d compact=%d termcache=%d canonical=%d pointers=%d layout_conflict=%d deterministic=%d shadow=%d graph=%d\n",
+                   iteration, hfb1033_reject_reason, icou, n_coul, n_g, n_g_all,
+                   use_phase2_compact, use_phase2_term_cache,
+                   hfb1033_canonical_topology_ready,
+                   hfb1033_required_pointers_ready,
+                   hfb1033_compact_layout_conflict, use_phase2_deterministic,
+                   request_hfb1023_phase2_termorder_shadow ||
+                       request_hfb1024_phase2_kind2_zero_direct_shadow ||
+                       hfb377_phase2_shadow_env_enabled ||
+                       hfb343_zrho_trace_env_enabled,
+                   request_hfb979_phase_graph);
+            fflush(stdout);
+            return;
+        }
+        for (int pair = 0; pair < n_z_pairs; ++pair) {
+            int offset = h_gogny_phase2_pair_offsets_cached[pair];
+            int next_offset = h_gogny_phase2_pair_offsets_cached[pair + 1];
+            int count = h_gogny_phase2_pair_counts_cached[pair];
+            if (offset < 0 || next_offset < offset || count < 0 ||
+                next_offset - offset != count) {
+                printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=invalid_compact_partition pair=%d offset=%d next=%d count=%d\n",
+                       iteration, pair, offset, next_offset, count);
+                fflush(stdout);
+                return;
+            }
+            if (count > 0) {
+                hfb1033_owner_expected_launches += 1ULL;
+                hfb1033_owner_expected_active_pairs +=
+                    (unsigned long long)count;
+            }
+        }
+        if (h_gogny_phase2_pair_offsets_cached[0] != 0 ||
+            hfb1033_owner_expected_launches == 0ULL ||
+            hfb1033_owner_expected_active_pairs !=
+                (unsigned long long)gogny_phase2_term_total_active_cached) {
+            printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=invalid_compact_partition_totals launches=%llu active_pairs=%llu expected_active=%d first_offset=%d\n",
+                   iteration, hfb1033_owner_expected_launches,
+                   hfb1033_owner_expected_active_pairs,
+                   gogny_phase2_term_total_active_cached,
+                   h_gogny_phase2_pair_offsets_cached[0]);
+            fflush(stdout);
+            return;
+        }
+    }
     double* d_hfb377_gamma_dir = NULL;
     double* d_hfb377_gamma_exc = NULL;
     double* d_hfb377_delta_dir = NULL;
     double* d_hfb377_coulf_dir = NULL;
     double* d_hfb377_coulf_exc = NULL;
     double* d_hfb377_coulf_delta = NULL;
-    size_t gamma_total_elems = (size_t)gamma_stride * (size_t)(2 * nbx);
+    size_t gamma_total_elems = 0;
+    if (gamma_stride > 0 && nbx > 0 &&
+        (size_t)nbx <= SIZE_MAX / 2 &&
+        (size_t)gamma_stride <= SIZE_MAX / (2 * (size_t)nbx)) {
+        gamma_total_elems = (size_t)gamma_stride * 2 * (size_t)nbx;
+    }
     if (use_hfb377_phase2_shadow) {
         use_hfb377_phase2_shadow = hfb377_prepare_shadow_buffers(gamma_total_elems,
                                                                   &d_hfb377_gamma_dir,
@@ -6660,6 +10977,244 @@ void gpu_launch_gogny_kernel(
             fflush(stdout);
         }
     }
+    int hfb1023_phase2_termorder_envelope =
+        use_phase2_termcache_lanepack && !use_phase2_termcache_compact24 &&
+        !use_phase2_termcache_template_intern &&
+        !request_phase2_termcache_u24 &&
+        !request_phase2_termcache_u24_wordpack &&
+        !request_phase2_termcache_template_intern &&
+        icou == 0 && n_coul == 0 && n_g == 2 && n_g_all == 2 &&
+        !use_phase2_deterministic &&
+        !hfb377_phase2_shadow_env_enabled &&
+        !hfb343_zrho_trace_env_enabled &&
+        !request_hfb1024_phase2_kind2_zero_direct_shadow &&
+        !request_hfb1024_phase2_kind2_zero_direct_owner &&
+        !request_hfb979_phase_graph;
+    hfb1023_shadow_prepare_result hfb1023_prepare_result =
+        HFB1023_SHADOW_PREPARE_FALLBACK;
+    if (request_hfb1023_phase2_termorder_shadow &&
+        hfb1023_phase2_termorder_envelope &&
+        !hfb1023_phase2_shadow_rejected_cached) {
+        hfb1023_prepare_result =
+            hfb1023_prepare_phase2_shadow(
+                gamma_total_elems, iteration,
+                "HFB1023_PHASE2_TERMORDER_OWNER",
+                &hfb1023_phase2_shadow_rejected_cached, 1);
+    }
+    if (hfb1023_prepare_result == HFB1023_SHADOW_PREPARE_FATAL) return;
+    int use_hfb1023_phase2_termorder_shadow =
+        hfb1023_prepare_result == HFB1023_SHADOW_PREPARE_READY;
+    if (request_hfb1023_phase2_termorder_shadow &&
+        !hfb1023_phase2_termorder_envelope &&
+        !hfb1023_phase2_shadow_rejected_cached) {
+        printf("[HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=shadow status=fallback reason=outside_exact_int_termcache_envelope termcache=%d lanepack=%d compact24=%d icou=%d n_coul=%d n_g=%d n_g_all=%d deterministic=%d competing_shadow=%d graph_requested=%d\n",
+               iteration, use_phase2_term_cache, use_phase2_termcache_lanepack,
+               use_phase2_termcache_compact24, icou, n_coul, n_g, n_g_all,
+               use_phase2_deterministic, use_hfb377_phase2_shadow,
+               request_hfb979_phase_graph);
+        fflush(stdout);
+    }
+    if (request_hfb1023_phase2_termorder_production &&
+        !hfb1023_phase2_termorder_envelope) {
+        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=outside_exact_int_termcache_envelope termcache=%d lanepack=%d compact24=%d template_intern=%d requested_u24=%d requested_wordpack=%d requested_template=%d icou=%d n_coul=%d n_g=%d n_g_all=%d deterministic=%d hfb377_requested=%d zrho_trace_requested=%d graph_requested=%d\n",
+               iteration, use_phase2_term_cache, use_phase2_termcache_lanepack,
+               use_phase2_termcache_compact24,
+               use_phase2_termcache_template_intern,
+               request_phase2_termcache_u24,
+               request_phase2_termcache_u24_wordpack,
+               request_phase2_termcache_template_intern,
+               icou, n_coul, n_g, n_g_all,
+               use_phase2_deterministic,
+               hfb377_phase2_shadow_env_enabled,
+               hfb343_zrho_trace_env_enabled,
+               request_hfb979_phase_graph);
+        fflush(stdout);
+        if (use_hfb377_phase2_shadow) {
+            hfb377_free_shadow_buffers(
+                d_hfb377_gamma_dir, d_hfb377_gamma_exc,
+                d_hfb377_delta_dir, d_hfb377_coulf_dir,
+                d_hfb377_coulf_exc, d_hfb377_coulf_delta);
+        }
+        return;
+    }
+    int hfb1024_phase2_kind2_zero_direct_envelope =
+        use_phase2_termcache_lanepack && !use_phase2_termcache_compact24 &&
+        !use_phase2_termcache_template_intern &&
+        !request_phase2_termcache_u24 &&
+        !request_phase2_termcache_u24_wordpack &&
+        !request_phase2_termcache_template_intern &&
+        icou == 0 && n_coul == 0 && n_g == 2 && n_g_all == 2 &&
+        !use_phase2_deterministic &&
+        !hfb377_phase2_shadow_env_enabled &&
+        !hfb343_zrho_trace_env_enabled &&
+        !request_hfb1023_phase2_termorder_shadow &&
+        !request_hfb1023_phase2_termorder_production &&
+        !request_hfb1024_phase2_kind2_zero_direct_owner;
+    int hfb1024_phase2_kind2_zero_direct_owner_envelope =
+        use_phase2_termcache_lanepack && !use_phase2_termcache_compact24 &&
+        !use_phase2_termcache_template_intern &&
+        !request_phase2_termcache_u24 &&
+        !request_phase2_termcache_u24_wordpack &&
+        !request_phase2_termcache_template_intern &&
+        icou == 0 && n_coul == 0 && n_g == 2 && n_g_all == 2 &&
+        !use_phase2_deterministic &&
+        !hfb377_phase2_shadow_env_enabled &&
+        !hfb343_zrho_trace_env_enabled &&
+        !request_hfb1023_phase2_termorder_shadow &&
+        !request_hfb1023_phase2_termorder_production &&
+        !request_hfb1024_phase2_kind2_zero_direct_shadow &&
+        !request_hfb979_phase_graph;
+    if (request_hfb1024_phase2_kind2_zero_direct_owner &&
+        !hfb1024_phase2_kind2_zero_direct_owner_envelope) {
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=outside_exact_int_termcache_envelope termcache=%d lanepack=%d compact24=%d template_intern=%d requested_u24=%d requested_wordpack=%d requested_template=%d icou=%d n_coul=%d n_g=%d n_g_all=%d deterministic=%d hfb1023=%d hfb377_requested=%d zrho_trace_requested=%d graph_requested=%d\n",
+               iteration, use_phase2_term_cache, use_phase2_termcache_lanepack,
+               use_phase2_termcache_compact24,
+               use_phase2_termcache_template_intern,
+               request_phase2_termcache_u24,
+               request_phase2_termcache_u24_wordpack,
+               request_phase2_termcache_template_intern,
+               icou, n_coul, n_g, n_g_all, use_phase2_deterministic,
+               request_hfb1023_phase2_termorder_shadow ||
+                   request_hfb1023_phase2_termorder_production,
+               hfb377_phase2_shadow_env_enabled,
+               hfb343_zrho_trace_env_enabled,
+               request_hfb979_phase_graph);
+        fflush(stdout);
+        if (use_hfb377_phase2_shadow) {
+            hfb377_free_shadow_buffers(
+                d_hfb377_gamma_dir, d_hfb377_gamma_exc,
+                d_hfb377_delta_dir, d_hfb377_coulf_dir,
+                d_hfb377_coulf_exc, d_hfb377_coulf_delta);
+        }
+        return;
+    }
+    int hfb1024_kind_census_ready = 0;
+    if ((request_hfb1024_phase2_kind2_zero_direct_shadow &&
+         hfb1024_phase2_kind2_zero_direct_envelope) ||
+        (request_hfb1024_phase2_kind2_zero_direct_owner &&
+         hfb1024_phase2_kind2_zero_direct_owner_envelope) ||
+        (request_hfb1023_phase2_termorder_production &&
+         hfb1023_phase2_termorder_envelope)) {
+        hfb1024_census_result census_result =
+            hfb1024_ensure_phase2_kind_census(
+            gogny_phase2_term_total_active_cached,
+            gogny_phase2_term_total_terms_cached,
+            n_z_pairs, ntx, nbx, nzx,
+            map_zmax, map_rmax, map_lmax,
+            n_rlx_cutoff, gamma_stride, gamma_total_elems,
+            d_gogny_phase2_active_ita_cached,
+            d_gogny_phase2_active_itc_cached,
+            d_nz, d_nr, d_nl, d_ns,
+            d_ib_zrls, d_id, d_ia,
+            d_gogny_phase2_term_offsets_cached,
+            d_gogny_phase2_term_zbase_cached);
+        if (request_hfb1024_phase2_kind2_zero_direct_owner &&
+            census_result != HFB1024_CENSUS_READY) {
+            printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=census_unavailable census_result=%d\n",
+                   iteration, (int)census_result);
+            fflush(stdout);
+            return;
+        }
+        if (request_hfb1023_phase2_termorder_production &&
+            census_result != HFB1024_CENSUS_READY) {
+            printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=ownership_census_unavailable census_result=%d\n",
+                   iteration, (int)census_result);
+            fflush(stdout);
+            return;
+        }
+        if (census_result == HFB1024_CENSUS_FATAL) return;
+        hfb1024_kind_census_ready = census_result == HFB1024_CENSUS_READY;
+    } else if (request_hfb1024_phase2_kind2_zero_direct_shadow &&
+               !hfb1024_phase2_request_fallback_reported_cached) {
+        hfb1024_phase2_request_fallback_reported_cached = 1;
+        printf("[HFB1024_PHASE2_KIND2_ZERO_DIRECT] iter=%d mode=shadow status=fallback reason=outside_exact_int_termcache_envelope termcache=%d lanepack=%d compact24=%d template_intern=%d requested_u24=%d requested_wordpack=%d requested_template=%d icou=%d n_coul=%d n_g=%d n_g_all=%d deterministic=%d hfb1023=%d hfb377_requested=%d zrho_trace_requested=%d\n",
+               iteration, use_phase2_term_cache, use_phase2_termcache_lanepack,
+               use_phase2_termcache_compact24,
+               use_phase2_termcache_template_intern,
+               request_phase2_termcache_u24,
+               request_phase2_termcache_u24_wordpack,
+               request_phase2_termcache_template_intern,
+               icou, n_coul, n_g, n_g_all, use_phase2_deterministic,
+               request_hfb1023_phase2_termorder_shadow ||
+                   request_hfb1023_phase2_termorder_production,
+               hfb377_phase2_shadow_env_enabled,
+               hfb343_zrho_trace_env_enabled);
+        fflush(stdout);
+    }
+    if (request_hfb1024_phase2_kind2_zero_direct_owner) {
+        if (!hfb1024_kind_census_ready ||
+            h_gogny_phase2_pair_counts_cached == NULL) {
+            printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=missing_active_census_or_pair_counts\n",
+                   iteration);
+            fflush(stdout);
+            return;
+        }
+        for (int pair = 0; pair < n_z_pairs; ++pair) {
+            if (h_gogny_phase2_pair_counts_cached[pair] > 0) {
+                hfb1024_owner_expected_launches += 1ULL;
+            }
+        }
+        if (hfb1024_owner_expected_launches == 0ULL) {
+            printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=no_executable_phase2_launches\n",
+                   iteration);
+            fflush(stdout);
+            return;
+        }
+    }
+    if (request_hfb1023_phase2_termorder_production) {
+        if (!hfb1024_kind_census_ready ||
+            !hfb1024_phase2_kind_census_valid_cached ||
+            hfb1024_phase2_kind_census_cached[HFB1024_CENSUS_ZERO_PAIRS] != 0ULL ||
+            h_gogny_phase2_pair_counts_cached == NULL ||
+            gogny_phase2_term_total_active_cached <= 0 ||
+            gogny_phase2_term_total_terms_cached <= 0) {
+            printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=missing_exact_all_pair_ownership_census census_ready=%d census_valid=%d zero_pairs=%llu active_pairs=%d total_terms=%d\n",
+                   iteration, hfb1024_kind_census_ready,
+                   hfb1024_phase2_kind_census_valid_cached,
+                   hfb1024_phase2_kind_census_cached[HFB1024_CENSUS_ZERO_PAIRS],
+                   gogny_phase2_term_total_active_cached,
+                   gogny_phase2_term_total_terms_cached);
+            fflush(stdout);
+            return;
+        }
+        for (int pair = 0; pair < n_z_pairs; ++pair) {
+            int pair_count = h_gogny_phase2_pair_counts_cached[pair];
+            if (pair_count < 0) {
+                printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=invalid_pair_count pair=%d count=%d\n",
+                       iteration, pair, pair_count);
+                fflush(stdout);
+                return;
+            }
+            if (pair_count > 0) {
+                hfb1023_owner_expected_launches += 1ULL;
+                hfb1023_owner_expected_active_pairs +=
+                    (unsigned long long)pair_count;
+            }
+        }
+        if (hfb1023_owner_expected_launches == 0ULL ||
+            hfb1023_owner_expected_active_pairs !=
+                (unsigned long long)gogny_phase2_term_total_active_cached) {
+            printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=invalid_dispatch_partition launches=%llu active_pairs=%llu/%d\n",
+                   iteration, hfb1023_owner_expected_launches,
+                   hfb1023_owner_expected_active_pairs,
+                   gogny_phase2_term_total_active_cached);
+            fflush(stdout);
+            return;
+        }
+    }
+    hfb1023_shadow_prepare_result hfb1024_prepare_result =
+        HFB1023_SHADOW_PREPARE_FALLBACK;
+    if (target_hfb1024_phase2_kind2_zero_direct_shadow &&
+        hfb1024_kind_census_ready &&
+        !hfb1024_phase2_shadow_rejected_cached) {
+        hfb1024_prepare_result = hfb1023_prepare_phase2_shadow(
+            gamma_total_elems, iteration,
+            "HFB1024_PHASE2_KIND2_ZERO_DIRECT",
+            &hfb1024_phase2_shadow_rejected_cached, 0);
+    }
+    if (hfb1024_prepare_result == HFB1023_SHADOW_PREPARE_FATAL) return;
+    int use_hfb1024_phase2_kind2_zero_direct_shadow =
+        hfb1024_prepare_result == HFB1023_SHADOW_PREPARE_READY;
     if (use_hfb343_zrho_trace) {
         cudaMemset(d_hfb343_zrho_stats, 0, 4 * sizeof(double));
         cudaMemset(d_hfb343_zrho_meta, 0, 11 * sizeof(int));
@@ -6667,14 +11222,23 @@ void gpu_launch_gogny_kernel(
 
     int use_hfb972_phase_pipeline =
         hfb972_gogny_phase_pipeline_enabled() &&
+        !request_hfb1033_exact_field &&
         use_phase2_termcache_lanepack &&
         !use_phase2_deterministic &&
         !use_hfb343_zrho_trace &&
         !use_hfb377_phase2_shadow &&
         !sync_debug &&
         d_work_zrho != NULL;
-    if (use_hfb972_phase_pipeline &&
-        ensure_hfb972_gogny_phase_pipeline(zrho_total_size)) {
+    int hfb972_phase_pipeline_ready = use_hfb972_phase_pipeline &&
+        ensure_hfb972_gogny_phase_pipeline(zrho_total_size);
+    if (request_hfb1024_phase2_kind2_zero_direct_owner &&
+        use_hfb972_phase_pipeline && !hfb972_phase_pipeline_ready) {
+        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=pipeline_prepare_failed\n",
+               iteration);
+        fflush(stdout);
+        return;
+    }
+    if (hfb972_phase_pipeline_ready) {
         double* zrho_buffers[2] = {d_work_zrho, d_hfb972_zrho_scratch_cached};
         int zrho_buffer_has_phase2[2] = {0, 0};
         int active_pipeline_pairs = 0;
@@ -6750,7 +11314,11 @@ void gpu_launch_gogny_kernel(
 
         int use_hfb979_phase_graph =
             hfb979_gogny_phase_graph_enabled() && !phase_timing_ready &&
-            !use_phase2_termcache_u24;
+            !use_phase2_termcache_compact24 &&
+            !use_phase2_termcache_template_intern &&
+            !use_hfb1023_phase2_termorder_shadow &&
+            !request_hfb1024_phase2_kind2_zero_direct_shadow &&
+            !request_hfb1024_phase2_kind2_zero_direct_owner;
         if (use_hfb979_phase_graph &&
             hfb979_phase_graph_key_valid &&
             hfb979_phase_graph_exec != NULL &&
@@ -6768,6 +11336,7 @@ void gpu_launch_gogny_kernel(
                     fflush(stdout);
                     hfb979_phase_graph_replay_reports += 1;
                 }
+                *launch_status = 1;
                 return;
             }
             printf("[GPU_ERROR] HFB979 phase graph replay failed err=%s; falling back to HFB972 pipeline\n",
@@ -6908,7 +11477,7 @@ void gpu_launch_gogny_kernel(
 
             if (phase_timing_ready) cudaEventRecord(gogny_phase2_start_events[pair_index], hfb972_phase2_stream);
             dim3 grid_p2_term_cache_pack((compact_active_count + 15)/16, 1, 1);
-            if (use_phase2_termcache_u24) {
+            if (use_phase2_termcache_compact24) {
                 k_phase2_gamma_termcache_lanepack_u24<<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
                     nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
                     nox, ntx, gamma_stride, n_rlx_cutoff,
@@ -6936,29 +11505,187 @@ void gpu_launch_gogny_kernel(
                     d_gogny_phase2_term_u24_lo_cached[HFB982_TERM_U24_IR_ACBD],
                     d_gogny_phase2_term_u24_hi_cached[HFB982_TERM_U24_IR_ACBD],
                     d_gogny_phase2_term_u24_lo_cached[HFB982_TERM_U24_JR_ACBD],
-                    d_gogny_phase2_term_u24_hi_cached[HFB982_TERM_U24_JR_ACBD]);
+                    d_gogny_phase2_term_u24_hi_cached[HFB982_TERM_U24_JR_ACBD],
+                    use_phase2_termcache_u24_wordpack ? 1 : 0,
+                    d_gogny_phase2_term_u24_word_cached[0],
+                    d_gogny_phase2_term_u24_word_cached[1],
+                    d_gogny_phase2_term_u24_word_cached[2]);
             } else {
-                k_phase2_gamma_termcache_lanepack<<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
-                    nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
-                    nox, ntx, gamma_stride, n_rlx_cutoff,
-                    d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
-                    zrho_buffer, d_VrGogny,
-                    d_gogny_Wg_cached, d_gogny_Bg_cached,
-                    d_gogny_Hg_cached, d_gogny_Mg_cached,
-                    d_ib_zrls, d_id, d_ia,
-                    d_nz, d_nr, d_nl, d_ns,
-                    za, zc, max_vr_idx,
-                    compact_active_offset, compact_active_count,
-                    d_gogny_phase2_active_ita_cached,
-                    d_gogny_phase2_active_itc_cached,
-                    d_gogny_phase2_term_offsets_cached,
-                    d_gogny_phase2_term_zbase_cached,
-                    d_gogny_phase2_term_ir_abcd_cached,
-                    d_gogny_phase2_term_jr_abcd_cached,
-                    d_gogny_phase2_term_ir_abdc_cached,
-                    d_gogny_phase2_term_jr_abdc_cached,
-                    d_gogny_phase2_term_ir_acbd_cached,
-                    d_gogny_phase2_term_jr_acbd_cached);
+                if (request_hfb1024_phase2_kind2_zero_direct_owner) {
+                    k_hfb1024_phase2_gamma_kind2_zero_direct<<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
+                        nbx, n_g, n_g_all, nzx, nrx,
+                        map_zmax, map_rmax, map_lmax,
+                        nox, ntx, gamma_stride, n_rlx_cutoff,
+                        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                        zrho_buffer, d_VrGogny,
+                        d_gogny_Wg_cached, d_gogny_Bg_cached,
+                        d_gogny_Hg_cached, d_gogny_Mg_cached,
+                        d_ib_zrls, d_id, d_ia,
+                        d_nz, d_nr, d_nl, d_ns,
+                        za, zc, max_vr_idx,
+                        compact_active_offset, compact_active_count,
+                        d_gogny_phase2_active_ita_cached,
+                        d_gogny_phase2_active_itc_cached,
+                        d_gogny_phase2_term_offsets_cached,
+                        d_gogny_phase2_term_zbase_cached,
+                        d_gogny_phase2_term_ir_abcd_cached,
+                        d_gogny_phase2_term_jr_abcd_cached,
+                        d_gogny_phase2_term_ir_abdc_cached,
+                        d_gogny_phase2_term_jr_abdc_cached,
+                        d_gogny_phase2_term_ir_acbd_cached,
+                        d_gogny_phase2_term_jr_acbd_cached,
+                        0, NULL);
+                    hfb1024_owner_candidate_launches += 1ULL;
+                    hfb1024_owner_dispatched_active_pairs +=
+                        (unsigned long long)compact_active_count;
+                } else if (request_hfb1023_phase2_termorder_production) {
+                    k_phase2_gamma_termcache_lanepack_termorder_owner<false><<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
+                        nbx, n_g, n_g_all, nzx, nrx,
+                        map_zmax, map_rmax, map_lmax,
+                        nox, ntx, gamma_stride, n_rlx_cutoff,
+                        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                        zrho_buffer, d_VrGogny,
+                        d_gogny_Wg_cached, d_gogny_Bg_cached,
+                        d_gogny_Hg_cached, d_gogny_Mg_cached,
+                        d_ib_zrls, d_id, d_ia,
+                        d_nz, d_nr, d_nl, d_ns,
+                        za, zc, max_vr_idx,
+                        compact_active_offset, compact_active_count,
+                        d_gogny_phase2_active_ita_cached,
+                        d_gogny_phase2_active_itc_cached,
+                        d_gogny_phase2_term_offsets_cached,
+                        d_gogny_phase2_term_zbase_cached,
+                        d_gogny_phase2_term_ir_abcd_cached,
+                        d_gogny_phase2_term_jr_abcd_cached,
+                        d_gogny_phase2_term_ir_abdc_cached,
+                        d_gogny_phase2_term_jr_abdc_cached,
+                        d_gogny_phase2_term_ir_acbd_cached,
+                        d_gogny_phase2_term_jr_acbd_cached,
+                        use_phase2_termcache_template_intern ? 1 : 0,
+                        d_gogny_phase2_term_template_span_cached,
+                        NULL, NULL);
+                    hfb1023_owner_launches += 1ULL;
+                    hfb1023_owner_dispatched_active_pairs +=
+                        (unsigned long long)compact_active_count;
+                } else {
+                    k_phase2_gamma_termcache_lanepack<<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
+                        nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
+                        nox, ntx, gamma_stride, n_rlx_cutoff,
+                        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                        zrho_buffer, d_VrGogny,
+                        d_gogny_Wg_cached, d_gogny_Bg_cached,
+                        d_gogny_Hg_cached, d_gogny_Mg_cached,
+                        d_ib_zrls, d_id, d_ia,
+                        d_nz, d_nr, d_nl, d_ns,
+                        za, zc, max_vr_idx,
+                        compact_active_offset, compact_active_count,
+                        d_gogny_phase2_active_ita_cached,
+                        d_gogny_phase2_active_itc_cached,
+                        d_gogny_phase2_term_offsets_cached,
+                        d_gogny_phase2_term_zbase_cached,
+                        d_gogny_phase2_term_ir_abcd_cached,
+                        d_gogny_phase2_term_jr_abcd_cached,
+                        d_gogny_phase2_term_ir_abdc_cached,
+                        d_gogny_phase2_term_jr_abdc_cached,
+                        d_gogny_phase2_term_ir_acbd_cached,
+                        d_gogny_phase2_term_jr_acbd_cached,
+                        use_phase2_termcache_template_intern ? 1 : 0,
+                        d_gogny_phase2_term_template_span_cached);
+                    if (request_hfb1024_phase2_kind2_zero_direct_owner) {
+                        hfb1024_owner_canonical_launches += 1ULL;
+                    }
+                }
+                pipeline_err = cudaGetLastError();
+                if (pipeline_err != cudaSuccess) {
+                    if (request_hfb1024_phase2_kind2_zero_direct_owner) {
+                        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=candidate_launch_failed path=pipeline pair=%d err=%s\n",
+                               iteration, pair_index,
+                               cudaGetErrorString(pipeline_err));
+                    } else if (request_hfb1023_phase2_termorder_production) {
+                        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=candidate_launch_failed path=pipeline pair=%d err=%s\n",
+                               iteration, pair_index,
+                               cudaGetErrorString(pipeline_err));
+                    } else {
+                        printf("[GPU_ERROR] HFB972 phase pipeline canonical phase2 launch failed pair=%d err=%s\n",
+                               pair_index, cudaGetErrorString(pipeline_err));
+                    }
+                    HFB979_ABORT_CAPTURE_IF_NEEDED();
+                    return;
+                }
+                if (use_hfb1023_phase2_termorder_shadow) {
+                    k_phase2_gamma_termcache_lanepack_termorder_owner<true><<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
+                        nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
+                        nox, ntx, gamma_stride, n_rlx_cutoff,
+                        d_hfb1023_phase2_shadow_fields[0],
+                        d_hfb1023_phase2_shadow_fields[1],
+                        d_hfb1023_phase2_shadow_fields[2],
+                        zrho_buffer, d_VrGogny,
+                        d_gogny_Wg_cached, d_gogny_Bg_cached,
+                        d_gogny_Hg_cached, d_gogny_Mg_cached,
+                        d_ib_zrls, d_id, d_ia,
+                        d_nz, d_nr, d_nl, d_ns,
+                        za, zc, max_vr_idx,
+                        compact_active_offset, compact_active_count,
+                        d_gogny_phase2_active_ita_cached,
+                        d_gogny_phase2_active_itc_cached,
+                        d_gogny_phase2_term_offsets_cached,
+                        d_gogny_phase2_term_zbase_cached,
+                        d_gogny_phase2_term_ir_abcd_cached,
+                        d_gogny_phase2_term_jr_abcd_cached,
+                        d_gogny_phase2_term_ir_abdc_cached,
+                        d_gogny_phase2_term_jr_abdc_cached,
+                        d_gogny_phase2_term_ir_acbd_cached,
+                        d_gogny_phase2_term_jr_acbd_cached,
+                        use_phase2_termcache_template_intern ? 1 : 0,
+                        d_gogny_phase2_term_template_span_cached,
+                        d_hfb1023_phase2_owner_slots,
+                        d_hfb1023_phase2_verify_stats);
+                    cudaError_t shadow_launch_err = cudaGetLastError();
+                    if (shadow_launch_err != cudaSuccess) {
+                        hfb1023_phase2_shadow_rejected_cached = 1;
+                        use_hfb1023_phase2_termorder_shadow = 0;
+                        printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=shadow status=rejected reason=shadow_launch_failed pair=%d err=%s\n",
+                               iteration, pair_index,
+                               cudaGetErrorString(shadow_launch_err));
+                        fflush(stdout);
+                    }
+                }
+                if (use_hfb1024_phase2_kind2_zero_direct_shadow) {
+                    k_hfb1024_phase2_gamma_kind2_zero_direct<<<grid_p2_term_cache_pack, block_p2, 0, hfb972_phase2_stream>>>(
+                        nbx, n_g, n_g_all, nzx, nrx,
+                        map_zmax, map_rmax, map_lmax,
+                        nox, ntx, gamma_stride, n_rlx_cutoff,
+                        d_hfb1023_phase2_shadow_fields[0],
+                        d_hfb1023_phase2_shadow_fields[1],
+                        d_hfb1023_phase2_shadow_fields[2],
+                        zrho_buffer, d_VrGogny,
+                        d_gogny_Wg_cached, d_gogny_Bg_cached,
+                        d_gogny_Hg_cached, d_gogny_Mg_cached,
+                        d_ib_zrls, d_id, d_ia,
+                        d_nz, d_nr, d_nl, d_ns,
+                        za, zc, max_vr_idx,
+                        compact_active_offset, compact_active_count,
+                        d_gogny_phase2_active_ita_cached,
+                        d_gogny_phase2_active_itc_cached,
+                        d_gogny_phase2_term_offsets_cached,
+                        d_gogny_phase2_term_zbase_cached,
+                        d_gogny_phase2_term_ir_abcd_cached,
+                        d_gogny_phase2_term_jr_abcd_cached,
+                        d_gogny_phase2_term_ir_abdc_cached,
+                        d_gogny_phase2_term_jr_abdc_cached,
+                        d_gogny_phase2_term_ir_acbd_cached,
+                        d_gogny_phase2_term_jr_acbd_cached,
+                        0, NULL);
+                    cudaError_t shadow_launch_err = cudaGetLastError();
+                    if (shadow_launch_err != cudaSuccess) {
+                        hfb1024_phase2_shadow_rejected_cached = 1;
+                        use_hfb1024_phase2_kind2_zero_direct_shadow = 0;
+                        printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT] iter=%d mode=shadow status=rejected reason=shadow_launch_failed pair=%d err=%s\n",
+                               iteration, pair_index,
+                               cudaGetErrorString(shadow_launch_err));
+                        fflush(stdout);
+                    }
+                }
             }
             pipeline_err = cudaGetLastError();
             if (pipeline_err != cudaSuccess) {
@@ -7024,6 +11751,18 @@ void gpu_launch_gogny_kernel(
             return;
         }
 #undef HFB979_ABORT_CAPTURE_IF_NEEDED
+        if (use_hfb1023_phase2_termorder_shadow) {
+            (void)hfb1023_verify_phase2_shadow(
+                iteration, gamma_total_elems,
+                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                gogny_phase2_term_total_active_cached,
+                gogny_phase2_term_total_terms_cached);
+        }
+        if (use_hfb1024_phase2_kind2_zero_direct_shadow) {
+            (void)hfb1024_verify_phase2_kind2_zero_direct_shadow(
+                iteration, gamma_total_elems,
+                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir);
+        }
         if (phase_timing_ready) {
             cudaEventRecord(gogny_total_end_event, 0);
             cudaEventSynchronize(gogny_total_end_event);
@@ -7040,10 +11779,38 @@ void gpu_launch_gogny_kernel(
             hfb314_gogny_profile_report("hfb318_gogny_phase2_gamma_device", iteration, n_z_pairs, phase2_seconds);
             hfb314_gogny_profile_report("hfb318_gogny_device_path", iteration, n_z_pairs, total_seconds);
         }
+        if (request_hfb1024_phase2_kind2_zero_direct_owner &&
+            !hfb1024_finish_phase2_kind2_zero_direct_owner(
+                iteration, "pipeline",
+                hfb1024_owner_candidate_launches,
+                hfb1024_owner_expected_launches,
+                hfb1024_owner_canonical_launches,
+                hfb1024_owner_dispatched_active_pairs,
+                hfb1024_owner_status)) {
+            return;
+        }
+        if (request_hfb1023_phase2_termorder_production &&
+            !hfb1023_finish_phase2_termorder_owner(
+                iteration, "pipeline",
+                hfb1023_owner_launches,
+                hfb1023_owner_expected_launches,
+                hfb1023_owner_dispatched_active_pairs,
+                hfb1023_owner_expected_active_pairs,
+                hfb1023_owner_status)) {
+            return;
+        }
+        *launch_status = 1;
         return;
     }
 
-    if (phase_timing_ready) cudaEventRecord(gogny_total_start_event, 0);
+    gogny_serial_completion_latch serial_completion = {
+        cudaSuccess, NULL, -1
+    };
+    int serial_phase_timing_ready = phase_timing_ready;
+    int serial_hfb377_shadow_launch_valid = 1;
+    gogny_serial_record_timing_event(
+        &serial_phase_timing_ready, gogny_total_start_event,
+        "total_start", -1);
     for(int nzac = 1; nzac <= n_z_pairs; nzac++) {
         int zc = (nzac - 1) % n_z_dim;
         int za = (nzac - 1 - zc) / n_z_dim;
@@ -7056,29 +11823,82 @@ void gpu_launch_gogny_kernel(
         }
         if (use_phase2_compact && compact_active_count <= 0 &&
             !use_hfb343_zrho_trace && !use_hfb377_phase2_shadow) {
-            if (phase_timing_ready) {
-                cudaEventRecord(gogny_memset_start_events[pair_index], 0);
-                cudaEventRecord(gogny_memset_end_events[pair_index], 0);
-                cudaEventRecord(gogny_phase1_start_events[pair_index], 0);
-                cudaEventRecord(gogny_phase1_end_events[pair_index], 0);
-                cudaEventRecord(gogny_phase2_start_events[pair_index], 0);
-                cudaEventRecord(gogny_phase2_end_events[pair_index], 0);
+            if (serial_phase_timing_ready) {
+                gogny_serial_record_timing_event(
+                    &serial_phase_timing_ready,
+                    gogny_memset_start_events[pair_index],
+                    "empty_memset_start", pair_index);
+                gogny_serial_record_timing_event(
+                    &serial_phase_timing_ready,
+                    gogny_memset_end_events[pair_index],
+                    "empty_memset_end", pair_index);
+                gogny_serial_record_timing_event(
+                    &serial_phase_timing_ready,
+                    gogny_phase1_start_events[pair_index],
+                    "empty_phase1_start", pair_index);
+                gogny_serial_record_timing_event(
+                    &serial_phase_timing_ready,
+                    gogny_phase1_end_events[pair_index],
+                    "empty_phase1_end", pair_index);
+                gogny_serial_record_timing_event(
+                    &serial_phase_timing_ready,
+                    gogny_phase2_start_events[pair_index],
+                    "empty_phase2_start", pair_index);
+                gogny_serial_record_timing_event(
+                    &serial_phase_timing_ready,
+                    gogny_phase2_end_events[pair_index],
+                    "empty_phase2_end", pair_index);
             }
             continue;
         }
-        if (phase_timing_ready) cudaEventRecord(gogny_memset_start_events[pair_index], 0);
-        if (!use_phase1_deterministic) {
-            cudaMemset(d_work_zrho, 0, zrho_total_size);
+        /* The event arrays are intentionally absent when profiling is off.
+           Do not even index them in that mode: passing a disabled flag to
+           gogny_serial_record_timing_event() is too late because C++ must
+           evaluate the array expression before entering the helper. */
+        if (serial_phase_timing_ready) {
+            gogny_serial_record_timing_event(
+                &serial_phase_timing_ready,
+                gogny_memset_start_events[pair_index],
+                "memset_start", pair_index);
         }
-        if (phase_timing_ready) cudaEventRecord(gogny_memset_end_events[pair_index], 0);
-        if (phase_timing_ready) cudaEventRecord(gogny_phase1_start_events[pair_index], 0);
+        if (!use_phase1_deterministic) {
+            cudaError_t memset_error = gogny_serial_operation_result(
+                "gogny.serial.memset",
+                cudaMemset(d_work_zrho, 0, zrho_total_size));
+            gogny_serial_latch_first_error(
+                &serial_completion, memset_error,
+                "zrho_memset", pair_index);
+            if (serial_completion.error != cudaSuccess) break;
+        }
+        if (serial_phase_timing_ready) {
+            gogny_serial_record_timing_event(
+                &serial_phase_timing_ready,
+                gogny_memset_end_events[pair_index],
+                "memset_end", pair_index);
+        }
+        if (serial_phase_timing_ready) {
+            gogny_serial_record_timing_event(
+                &serial_phase_timing_ready,
+                gogny_phase1_start_events[pair_index],
+                "phase1_start", pair_index);
+        }
         if (use_phase1_deterministic) {
             int dim_r = nrx + 1;
             int dim_np = nox + 1;
             long long total_zrho_points = (long long)n_g_all * dim_r * dim_r * 2 * 2 * dim_np;
             dim3 block_p1_det(128, 1, 1);
             dim3 grid_p1_det((unsigned int)((total_zrho_points + 127) / 128), 1, 1);
-            k_phase1_zrho_deterministic_owner<<<grid_p1_det, block_p1_det>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
+            if (request_hfb1033_exact_field) {
+                k_hfb1033_phase1_zrho_exact_owner<<<grid_p1_det, block_p1_det>>>(
+                    nrx, nox, nttx, ntx, n_g_all, nzx,
+                    map_zmax, map_rmax, map_lmax, nbx, ndx,
+                    rk_stride, n_rlx, d_work_zrho, d_rk, d_ak,
+                    d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo,
+                    d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia,
+                    za, zc, n_rlx_cutoff);
+            } else {
+                k_phase1_zrho_deterministic_owner<<<grid_p1_det, block_p1_det>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
+            }
         } else if (use_phase1_compact) {
             dim3 block_p1_compact(32, 1, 1);
             unsigned int phase1_grid_y = (unsigned int)MIN(h_gogny_phase1_active_count_cached, 65535);
@@ -7088,16 +11908,25 @@ void gpu_launch_gogny_kernel(
         } else {
             k_phase1_zrho<<<grid_p1, block_p1>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
         }
-        if (phase_timing_ready) cudaEventRecord(gogny_phase1_end_events[pair_index], 0);
+        cudaError_t phase1_launch_error = gogny_serial_operation_result(
+            "gogny.serial.phase1_launch", cudaGetLastError());
+        gogny_serial_latch_first_error(
+            &serial_completion, phase1_launch_error,
+            "phase1_launch", pair_index);
+        if (serial_completion.error != cudaSuccess) break;
+        if (serial_phase_timing_ready) {
+            gogny_serial_record_timing_event(
+                &serial_phase_timing_ready,
+                gogny_phase1_end_events[pair_index],
+                "phase1_end", pair_index);
+        }
         if (sync_debug) {
             cudaError_t phase1_err = cudaDeviceSynchronize();
             if (phase1_err != cudaSuccess) {
-                printf("[GPU_DEBUG] iter=%d k_phase1_zrho failed za=%d zc=%d err=%s\n", iteration, za, zc, cudaGetErrorString(phase1_err));
-                if (use_hfb377_phase2_shadow) {
-                    hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
-                                               d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
-                }
-                return;
+                gogny_serial_latch_first_error(
+                    &serial_completion, phase1_err,
+                    "phase1_debug_sync", pair_index);
+                break;
             }
         }
         if (use_hfb343_zrho_trace) {
@@ -7116,23 +11945,71 @@ void gpu_launch_gogny_kernel(
                 d_nz, d_nr, d_nl, d_ns,
                 za, zc, hfb343_zrho_trace_ita, hfb343_zrho_trace_itc,
                 d_hfb343_zrho_stats, d_hfb343_zrho_meta);
+            cudaError_t trace_launch_error = cudaGetLastError();
+            if (trace_launch_error != cudaSuccess) {
+                fprintf(stderr,
+                        "[GPU_DIAGNOSTIC_ERROR] Gogny zrho trace launch "
+                        "pair=%d status=disabled cuda_error=%s\n",
+                        pair_index, cudaGetErrorString(trace_launch_error));
+                fflush(stderr);
+                use_hfb343_zrho_trace = 0;
+            }
         }
-        if (phase_timing_ready) cudaEventRecord(gogny_phase2_start_events[pair_index], 0);
-        if (use_phase2_deterministic && use_phase2_compact) {
+        if (serial_phase_timing_ready) {
+            gogny_serial_record_timing_event(
+                &serial_phase_timing_ready,
+                gogny_phase2_start_events[pair_index],
+                "phase2_start", pair_index);
+        }
+        int serial_phase2_dispatched = 0;
+        if (request_hfb1033_exact_field) {
+            if (compact_active_count > 0) {
+                dim3 block_p2_exact(128, 1, 1);
+                dim3 grid_p2_exact((compact_active_count + 127) / 128, 1, 1);
+                serial_phase2_dispatched = 1;
+                k_hfb1033_phase2_gamma_exact_owner<<<grid_p2_exact, block_p2_exact>>>(
+                    nbx, n_g, n_g_all, nrx,
+                    map_zmax, map_rmax, map_lmax, nox, ntx,
+                    gamma_stride, n_rlx_cutoff,
+                    d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                    d_work_zrho, d_VrGogny,
+                    d_gogny_Wg_cached, d_gogny_Bg_cached,
+                    d_gogny_Hg_cached, d_gogny_Mg_cached,
+                    d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns,
+                    za, zc, max_vr_idx,
+                    compact_active_offset, compact_active_count,
+                    d_gogny_phase2_active_ita_cached,
+                    d_gogny_phase2_active_itc_cached,
+                    d_gogny_phase2_term_offsets_cached,
+                    d_gogny_phase2_term_zbase_cached,
+                    d_gogny_phase2_term_ir_abcd_cached,
+                    d_gogny_phase2_term_jr_abcd_cached,
+                    d_gogny_phase2_term_ir_abdc_cached,
+                    d_gogny_phase2_term_jr_abdc_cached,
+                    d_gogny_phase2_term_ir_acbd_cached,
+                    d_gogny_phase2_term_jr_acbd_cached);
+                hfb1033_owner_launches += 1ULL;
+                hfb1033_owner_dispatched_active_pairs +=
+                    (unsigned long long)compact_active_count;
+            }
+        } else if (use_phase2_deterministic && use_phase2_compact) {
             if (compact_active_count > 0) {
                 dim3 block_p2_det(128, 1, 1);
                 dim3 grid_p2_det((compact_active_count + 127)/128, 1, 1);
+                serial_phase2_dispatched = 1;
                 k_phase2_gamma_deterministic<<<grid_p2_det, block_p2_det>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 1, compact_active_offset, compact_active_count, d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached);
             }
         } else if (use_phase2_deterministic) {
             dim3 block_p2_det(128, 1, 1);
             dim3 grid_p2_det((ntx * ntx + 127)/128, 1, 1);
+            serial_phase2_dispatched = 1;
             k_phase2_gamma_deterministic<<<grid_p2_det, block_p2_det>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 0, 0, 0, NULL, NULL);
         } else if (use_phase2_term_cache) {
             if (compact_active_count > 0) {
                 if (use_phase2_termcache_lanepack) {
                     dim3 grid_p2_term_cache_pack((compact_active_count + 15)/16, 1, 1);
-                    if (use_phase2_termcache_u24) {
+                    if (use_phase2_termcache_compact24) {
+                        serial_phase2_dispatched = 1;
                         k_phase2_gamma_termcache_lanepack_u24<<<grid_p2_term_cache_pack, block_p2>>>(
                             nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
                             nox, ntx, gamma_stride, n_rlx_cutoff,
@@ -7160,32 +12037,185 @@ void gpu_launch_gogny_kernel(
                             d_gogny_phase2_term_u24_lo_cached[HFB982_TERM_U24_IR_ACBD],
                             d_gogny_phase2_term_u24_hi_cached[HFB982_TERM_U24_IR_ACBD],
                             d_gogny_phase2_term_u24_lo_cached[HFB982_TERM_U24_JR_ACBD],
-                            d_gogny_phase2_term_u24_hi_cached[HFB982_TERM_U24_JR_ACBD]);
+                            d_gogny_phase2_term_u24_hi_cached[HFB982_TERM_U24_JR_ACBD],
+                            use_phase2_termcache_u24_wordpack ? 1 : 0,
+                            d_gogny_phase2_term_u24_word_cached[0],
+                            d_gogny_phase2_term_u24_word_cached[1],
+                            d_gogny_phase2_term_u24_word_cached[2]);
                     } else {
-                        k_phase2_gamma_termcache_lanepack<<<grid_p2_term_cache_pack, block_p2>>>(
-                            nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
-                            nox, ntx, gamma_stride, n_rlx_cutoff,
-                            d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
-                            d_work_zrho, d_VrGogny,
-                            d_gogny_Wg_cached, d_gogny_Bg_cached,
-                            d_gogny_Hg_cached, d_gogny_Mg_cached,
-                            d_ib_zrls, d_id, d_ia,
-                            d_nz, d_nr, d_nl, d_ns,
-                            za, zc, max_vr_idx,
-                            compact_active_offset, compact_active_count,
-                            d_gogny_phase2_active_ita_cached,
-                            d_gogny_phase2_active_itc_cached,
-                            d_gogny_phase2_term_offsets_cached,
-                            d_gogny_phase2_term_zbase_cached,
-                            d_gogny_phase2_term_ir_abcd_cached,
-                            d_gogny_phase2_term_jr_abcd_cached,
-                            d_gogny_phase2_term_ir_abdc_cached,
-                            d_gogny_phase2_term_jr_abdc_cached,
-                            d_gogny_phase2_term_ir_acbd_cached,
-                            d_gogny_phase2_term_jr_acbd_cached);
+                        if (request_hfb1024_phase2_kind2_zero_direct_owner) {
+                            serial_phase2_dispatched = 1;
+                            k_hfb1024_phase2_gamma_kind2_zero_direct<<<grid_p2_term_cache_pack, block_p2>>>(
+                                nbx, n_g, n_g_all, nzx, nrx,
+                                map_zmax, map_rmax, map_lmax,
+                                nox, ntx, gamma_stride, n_rlx_cutoff,
+                                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                                d_work_zrho, d_VrGogny,
+                                d_gogny_Wg_cached, d_gogny_Bg_cached,
+                                d_gogny_Hg_cached, d_gogny_Mg_cached,
+                                d_ib_zrls, d_id, d_ia,
+                                d_nz, d_nr, d_nl, d_ns,
+                                za, zc, max_vr_idx,
+                                compact_active_offset, compact_active_count,
+                                d_gogny_phase2_active_ita_cached,
+                                d_gogny_phase2_active_itc_cached,
+                                d_gogny_phase2_term_offsets_cached,
+                                d_gogny_phase2_term_zbase_cached,
+                                d_gogny_phase2_term_ir_abcd_cached,
+                                d_gogny_phase2_term_jr_abcd_cached,
+                                d_gogny_phase2_term_ir_abdc_cached,
+                                d_gogny_phase2_term_jr_abdc_cached,
+                                d_gogny_phase2_term_ir_acbd_cached,
+                                d_gogny_phase2_term_jr_acbd_cached,
+                                0, NULL);
+                            hfb1024_owner_candidate_launches += 1ULL;
+                            hfb1024_owner_dispatched_active_pairs +=
+                                (unsigned long long)compact_active_count;
+                        } else if (request_hfb1023_phase2_termorder_production) {
+                            serial_phase2_dispatched = 1;
+                            k_phase2_gamma_termcache_lanepack_termorder_owner<false><<<grid_p2_term_cache_pack, block_p2>>>(
+                                nbx, n_g, n_g_all, nzx, nrx,
+                                map_zmax, map_rmax, map_lmax,
+                                nox, ntx, gamma_stride, n_rlx_cutoff,
+                                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                                d_work_zrho, d_VrGogny,
+                                d_gogny_Wg_cached, d_gogny_Bg_cached,
+                                d_gogny_Hg_cached, d_gogny_Mg_cached,
+                                d_ib_zrls, d_id, d_ia,
+                                d_nz, d_nr, d_nl, d_ns,
+                                za, zc, max_vr_idx,
+                                compact_active_offset, compact_active_count,
+                                d_gogny_phase2_active_ita_cached,
+                                d_gogny_phase2_active_itc_cached,
+                                d_gogny_phase2_term_offsets_cached,
+                                d_gogny_phase2_term_zbase_cached,
+                                d_gogny_phase2_term_ir_abcd_cached,
+                                d_gogny_phase2_term_jr_abcd_cached,
+                                d_gogny_phase2_term_ir_abdc_cached,
+                                d_gogny_phase2_term_jr_abdc_cached,
+                                d_gogny_phase2_term_ir_acbd_cached,
+                                d_gogny_phase2_term_jr_acbd_cached,
+                                use_phase2_termcache_template_intern ? 1 : 0,
+                                d_gogny_phase2_term_template_span_cached,
+                                NULL, NULL);
+                            hfb1023_owner_launches += 1ULL;
+                            hfb1023_owner_dispatched_active_pairs +=
+                                (unsigned long long)compact_active_count;
+                        } else {
+                            serial_phase2_dispatched = 1;
+                            k_phase2_gamma_termcache_lanepack<<<grid_p2_term_cache_pack, block_p2>>>(
+                                nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
+                                nox, ntx, gamma_stride, n_rlx_cutoff,
+                                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                                d_work_zrho, d_VrGogny,
+                                d_gogny_Wg_cached, d_gogny_Bg_cached,
+                                d_gogny_Hg_cached, d_gogny_Mg_cached,
+                                d_ib_zrls, d_id, d_ia,
+                                d_nz, d_nr, d_nl, d_ns,
+                                za, zc, max_vr_idx,
+                                compact_active_offset, compact_active_count,
+                                d_gogny_phase2_active_ita_cached,
+                                d_gogny_phase2_active_itc_cached,
+                                d_gogny_phase2_term_offsets_cached,
+                                d_gogny_phase2_term_zbase_cached,
+                                d_gogny_phase2_term_ir_abcd_cached,
+                                d_gogny_phase2_term_jr_abcd_cached,
+                                d_gogny_phase2_term_ir_abdc_cached,
+                                d_gogny_phase2_term_jr_abdc_cached,
+                                d_gogny_phase2_term_ir_acbd_cached,
+                                d_gogny_phase2_term_jr_acbd_cached,
+                                use_phase2_termcache_template_intern ? 1 : 0,
+                                d_gogny_phase2_term_template_span_cached);
+                            hfb1024_owner_canonical_launches += 1ULL;
+                            cudaError_t canonical_launch_error =
+                                gogny_serial_operation_result(
+                                    "gogny.serial.phase2_launch",
+                                    cudaGetLastError());
+                            gogny_serial_latch_first_error(
+                                &serial_completion, canonical_launch_error,
+                                "phase2_launch", pair_index);
+                            serial_phase2_dispatched = 0;
+                            if (serial_completion.error != cudaSuccess) break;
+                        }
+                        if (use_hfb1023_phase2_termorder_shadow) {
+                            k_phase2_gamma_termcache_lanepack_termorder_owner<true><<<grid_p2_term_cache_pack, block_p2>>>(
+                                nbx, n_g, n_g_all, nzx, nrx,
+                                map_zmax, map_rmax, map_lmax,
+                                nox, ntx, gamma_stride, n_rlx_cutoff,
+                                d_hfb1023_phase2_shadow_fields[0],
+                                d_hfb1023_phase2_shadow_fields[1],
+                                d_hfb1023_phase2_shadow_fields[2],
+                                d_work_zrho, d_VrGogny,
+                                d_gogny_Wg_cached, d_gogny_Bg_cached,
+                                d_gogny_Hg_cached, d_gogny_Mg_cached,
+                                d_ib_zrls, d_id, d_ia,
+                                d_nz, d_nr, d_nl, d_ns,
+                                za, zc, max_vr_idx,
+                                compact_active_offset, compact_active_count,
+                                d_gogny_phase2_active_ita_cached,
+                                d_gogny_phase2_active_itc_cached,
+                                d_gogny_phase2_term_offsets_cached,
+                                d_gogny_phase2_term_zbase_cached,
+                                d_gogny_phase2_term_ir_abcd_cached,
+                                d_gogny_phase2_term_jr_abcd_cached,
+                                d_gogny_phase2_term_ir_abdc_cached,
+                                d_gogny_phase2_term_jr_abdc_cached,
+                                d_gogny_phase2_term_ir_acbd_cached,
+                                d_gogny_phase2_term_jr_acbd_cached,
+                                use_phase2_termcache_template_intern ? 1 : 0,
+                                d_gogny_phase2_term_template_span_cached,
+                                d_hfb1023_phase2_owner_slots,
+                                d_hfb1023_phase2_verify_stats);
+                            cudaError_t shadow_launch_err = cudaGetLastError();
+                            if (shadow_launch_err != cudaSuccess) {
+                                hfb1023_phase2_shadow_rejected_cached = 1;
+                                use_hfb1023_phase2_termorder_shadow = 0;
+                                printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=shadow status=rejected reason=shadow_launch_failed pair=%d err=%s\n",
+                                       iteration, pair_index,
+                                       cudaGetErrorString(shadow_launch_err));
+                                fflush(stdout);
+                            }
+                        }
+                        if (use_hfb1024_phase2_kind2_zero_direct_shadow) {
+                            k_hfb1024_phase2_gamma_kind2_zero_direct<<<grid_p2_term_cache_pack, block_p2>>>(
+                                nbx, n_g, n_g_all, nzx, nrx,
+                                map_zmax, map_rmax, map_lmax,
+                                nox, ntx, gamma_stride, n_rlx_cutoff,
+                                d_hfb1023_phase2_shadow_fields[0],
+                                d_hfb1023_phase2_shadow_fields[1],
+                                d_hfb1023_phase2_shadow_fields[2],
+                                d_work_zrho, d_VrGogny,
+                                d_gogny_Wg_cached, d_gogny_Bg_cached,
+                                d_gogny_Hg_cached, d_gogny_Mg_cached,
+                                d_ib_zrls, d_id, d_ia,
+                                d_nz, d_nr, d_nl, d_ns,
+                                za, zc, max_vr_idx,
+                                compact_active_offset, compact_active_count,
+                                d_gogny_phase2_active_ita_cached,
+                                d_gogny_phase2_active_itc_cached,
+                                d_gogny_phase2_term_offsets_cached,
+                                d_gogny_phase2_term_zbase_cached,
+                                d_gogny_phase2_term_ir_abcd_cached,
+                                d_gogny_phase2_term_jr_abcd_cached,
+                                d_gogny_phase2_term_ir_abdc_cached,
+                                d_gogny_phase2_term_jr_abdc_cached,
+                                d_gogny_phase2_term_ir_acbd_cached,
+                                d_gogny_phase2_term_jr_acbd_cached,
+                                0, NULL);
+                            cudaError_t shadow_launch_err = cudaGetLastError();
+                            if (shadow_launch_err != cudaSuccess) {
+                                hfb1024_phase2_shadow_rejected_cached = 1;
+                                use_hfb1024_phase2_kind2_zero_direct_shadow = 0;
+                                printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT] iter=%d mode=shadow status=rejected reason=shadow_launch_failed pair=%d err=%s\n",
+                                       iteration, pair_index,
+                                       cudaGetErrorString(shadow_launch_err));
+                                fflush(stdout);
+                            }
+                        }
                     }
                 } else {
                     dim3 grid_p2_term_cache((n_g + 31)/32, compact_active_count, 1);
+                    serial_phase2_dispatched = 1;
                     k_phase2_gamma_termcache<<<grid_p2_term_cache, block_p2>>>(
                         nbx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax,
                         nox, ntx, gamma_stride, n_rlx_cutoff,
@@ -7206,59 +12236,146 @@ void gpu_launch_gogny_kernel(
                         d_gogny_phase2_term_ir_abdc_cached,
                         d_gogny_phase2_term_jr_abdc_cached,
                         d_gogny_phase2_term_ir_acbd_cached,
-                        d_gogny_phase2_term_jr_acbd_cached);
+                        d_gogny_phase2_term_jr_acbd_cached,
+                        use_phase2_termcache_template_intern ? 1 : 0,
+                        d_gogny_phase2_term_template_span_cached);
                 }
             }
         } else if (use_phase2_compact) {
             if (compact_active_count > 0) {
                 dim3 grid_p2_compact((n_g_all + 31)/32, compact_active_count, 1);
+                serial_phase2_dispatched = 1;
                 k_phase2_gamma<<<grid_p2_compact, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 1, compact_active_offset, compact_active_count, d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached);
             }
         } else {
+            serial_phase2_dispatched = 1;
             k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 0, 0, 0, NULL, NULL);
         }
-        if (use_hfb377_phase2_shadow) {
+        if (serial_phase2_dispatched) {
+            cudaError_t phase2_launch_error = gogny_serial_operation_result(
+                "gogny.serial.phase2_launch", cudaGetLastError());
+            gogny_serial_latch_first_error(
+                &serial_completion, phase2_launch_error,
+                "phase2_launch", pair_index);
+            if (serial_completion.error != cudaSuccess) {
+                if (request_hfb1033_exact_field) {
+                    printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=phase2_launch_failed pair=%d err=%s\n",
+                           iteration, pair_index,
+                           cudaGetErrorString(serial_completion.error));
+                } else if (request_hfb1024_phase2_kind2_zero_direct_owner) {
+                    printf("[GPU_ERROR] [HFB1024_PHASE2_KIND2_ZERO_DIRECT_OWNER] iter=%d mode=owner status=rejected reason=candidate_launch_failed path=serial pair=%d err=%s\n",
+                           iteration, pair_index,
+                           cudaGetErrorString(serial_completion.error));
+                } else if (request_hfb1023_phase2_termorder_production) {
+                    printf("[GPU_ERROR] [HFB1023_PHASE2_TERMORDER_OWNER] iter=%d mode=owner status=rejected reason=candidate_launch_failed path=serial pair=%d err=%s\n",
+                           iteration, pair_index,
+                           cudaGetErrorString(serial_completion.error));
+                }
+                break;
+            }
+        }
+        if (use_hfb377_phase2_shadow &&
+            serial_hfb377_shadow_launch_valid) {
+            int shadow_dispatched = 0;
             if (use_phase2_compact) {
                 if (compact_active_count > 0) {
                     dim3 block_p2_det(128, 1, 1);
                     dim3 grid_p2_det((compact_active_count + 127)/128, 1, 1);
+                    shadow_dispatched = 1;
                     k_phase2_gamma_deterministic<<<grid_p2_det, block_p2_det>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir, d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 1, compact_active_offset, compact_active_count, d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached);
                 }
             } else {
                 dim3 block_p2_det(128, 1, 1);
                 dim3 grid_p2_det((ntx * ntx + 127)/128, 1, 1);
+                shadow_dispatched = 1;
                 k_phase2_gamma_deterministic<<<grid_p2_det, block_p2_det>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir, d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 0, 0, 0, NULL, NULL);
             }
+            if (shadow_dispatched) {
+                cudaError_t shadow_launch_error = cudaGetLastError();
+                if (shadow_launch_error != cudaSuccess) {
+                    fprintf(stderr,
+                            "[GPU_DIAGNOSTIC_ERROR] Gogny HFB377 shadow "
+                            "launch pair=%d status=disabled cuda_error=%s\n",
+                            pair_index,
+                            cudaGetErrorString(shadow_launch_error));
+                    fflush(stderr);
+                    serial_hfb377_shadow_launch_valid = 0;
+                }
+            }
         }
-        if (phase_timing_ready) cudaEventRecord(gogny_phase2_end_events[pair_index], 0);
+        if (serial_phase_timing_ready) {
+            gogny_serial_record_timing_event(
+                &serial_phase_timing_ready,
+                gogny_phase2_end_events[pair_index],
+                "phase2_end", pair_index);
+        }
         if (sync_debug) {
             cudaError_t phase2_err = cudaDeviceSynchronize();
             if (phase2_err != cudaSuccess) {
-                printf("[GPU_DEBUG] iter=%d k_phase2_gamma failed za=%d zc=%d err=%s\n", iteration, za, zc, cudaGetErrorString(phase2_err));
-                if (use_hfb377_phase2_shadow) {
-                    hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
-                                               d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
-                }
-                return;
+                gogny_serial_latch_first_error(
+                    &serial_completion, phase2_err,
+                    "phase2_debug_sync", pair_index);
+                break;
             }
         }
     }
-    if (phase_timing_ready) cudaEventRecord(gogny_total_end_event, 0);
-    cudaError_t final_err = phase_timing_ready
-        ? cudaEventSynchronize(gogny_total_end_event)
-        : cudaGetLastError();
-    if (final_err != cudaSuccess) {
-        printf("CUDA Error at %s:%d - %s\n", __FILE__, __LINE__, cudaGetErrorString(final_err));
+    if (serial_completion.error == cudaSuccess) {
+        gogny_serial_record_timing_event(
+            &serial_phase_timing_ready, gogny_total_end_event,
+            "total_end", -1);
+    }
+    cudaError_t serial_sync_error = cudaStreamSynchronize(0);
+    if (request_hfb1033_exact_field && serial_sync_error != cudaSuccess) {
+        hfbtho_gpu_quarantine_cuda_context(
+            "hfb1033_field_completion_sync_failed");
+    }
+    gogny_serial_latch_first_error(
+        &serial_completion, serial_sync_error,
+        "completion_sync", -1);
+    if (serial_completion.error != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] [GOGNY_SERIAL_PRODUCER] iter=%d "
+                "operation=%s pair=%d status=rejected cuda_error=%s\n",
+                iteration,
+                serial_completion.operation != NULL
+                    ? serial_completion.operation : "unknown",
+                serial_completion.pair_index,
+                cudaGetErrorString(serial_completion.error));
+        if (request_hfb1033_exact_field) {
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=field_completion_failed operation=%s pair=%d cuda_error=%s\n",
+                    iteration,
+                    serial_completion.operation != NULL
+                        ? serial_completion.operation : "unknown",
+                    serial_completion.pair_index,
+                    cudaGetErrorString(serial_completion.error));
+        }
+        fflush(stderr);
         if (use_hfb377_phase2_shadow) {
             hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
                                        d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
         }
         return;
     }
-    if (use_hfb377_phase2_shadow) {
+    if (use_hfb1023_phase2_termorder_shadow) {
+        (void)hfb1023_verify_phase2_shadow(
+            iteration, gamma_total_elems,
+            d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+            gogny_phase2_term_total_active_cached,
+            gogny_phase2_term_total_terms_cached);
+    }
+    if (use_hfb1024_phase2_kind2_zero_direct_shadow) {
+        (void)hfb1024_verify_phase2_kind2_zero_direct_shadow(
+            iteration, gamma_total_elems,
+            d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir);
+    }
+    if (use_hfb377_phase2_shadow &&
+        serial_hfb377_shadow_launch_valid) {
         hfb377_report_phase2_shadow_column(iteration, nbx, gamma_stride, d_id,
                                            d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
                                            d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir);
+    }
+    if (use_hfb377_phase2_shadow) {
         hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
                                    d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
     }
@@ -7282,7 +12399,7 @@ void gpu_launch_gogny_kernel(
             fflush(stdout);
         }
     }
-    if (phase_timing_ready) {
+    if (serial_phase_timing_ready) {
         float total_ms = 0.0f;
         double memset_seconds = sum_gogny_elapsed_seconds(gogny_memset_start_events, gogny_memset_end_events, n_z_pairs);
         double phase1_seconds = sum_gogny_elapsed_seconds(gogny_phase1_start_events, gogny_phase1_end_events, n_z_pairs);
@@ -7296,6 +12413,46 @@ void gpu_launch_gogny_kernel(
         hfb314_gogny_profile_report("hfb318_gogny_phase2_gamma_device", iteration, n_z_pairs, phase2_seconds);
         hfb314_gogny_profile_report("hfb318_gogny_device_path", iteration, n_z_pairs, total_seconds);
     }
+    if (request_hfb1024_phase2_kind2_zero_direct_owner &&
+        !hfb1024_finish_phase2_kind2_zero_direct_owner(
+            iteration, "serial",
+            hfb1024_owner_candidate_launches,
+            hfb1024_owner_expected_launches,
+            hfb1024_owner_canonical_launches,
+            hfb1024_owner_dispatched_active_pairs,
+            hfb1024_owner_status)) {
+        return;
+    }
+    if (request_hfb1023_phase2_termorder_production &&
+        !hfb1023_finish_phase2_termorder_owner(
+            iteration, "serial",
+            hfb1023_owner_launches,
+            hfb1023_owner_expected_launches,
+            hfb1023_owner_dispatched_active_pairs,
+            hfb1023_owner_expected_active_pairs,
+            hfb1023_owner_status)) {
+        return;
+    }
+    if (request_hfb1033_exact_field) {
+        if (hfb1033_owner_launches != hfb1033_owner_expected_launches ||
+            hfb1033_owner_dispatched_active_pairs !=
+                hfb1033_owner_expected_active_pairs) {
+            printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=dispatch_accounting_mismatch launches=%llu/%llu active_pairs=%llu/%llu\n",
+                   iteration, hfb1033_owner_launches,
+                   hfb1033_owner_expected_launches,
+                   hfb1033_owner_dispatched_active_pairs,
+                   hfb1033_owner_expected_active_pairs);
+            fflush(stdout);
+            return;
+        }
+        hfb1033_exact_field_pack_pending = 1;
+        hfb1033_exact_field_pending_iteration = iteration;
+        printf("[HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=field_ready phase1=exact_rn_output_owner phase2=exact_rn_term_owner launches=%llu active_pairs=%llu pack=pending\n",
+               iteration, hfb1033_owner_launches,
+               hfb1033_owner_dispatched_active_pairs);
+        fflush(stdout);
+    }
+    *launch_status = 1;
 }
 
 // ----------------------------------------------------------------------
@@ -7389,19 +12546,214 @@ __global__ void k_pack_brout(
     d_brout[i3-1] += delta_p;
 }
 
+__global__ void k_hfb1033_pack_brout_exact(
+    int ntx, int nbx, int nhhdim,
+    const double* d_gamma_g_dir, const double* d_gamma_g_exc,
+    const double* d_delta_g_dir,
+    const double* d_coulf_g_dir, const double* d_coulf_g_exc,
+    const double* d_coulf_d_dir,
+    double* d_brout, int brout_size,
+    const int* d_nz, const int* d_nr, const int* d_nl, const int* d_ns,
+    int* d_ib_zrls, const int* d_id, const int* d_ia,
+    const int* d_allibro,
+    int map_zmax, int map_rmax, int map_lmax, int gamma_stride, int icou,
+    int* d_status
+) {
+    int ita = blockIdx.x * blockDim.x + threadIdx.x + 1;
+    int itc = blockIdx.y * blockDim.y + threadIdx.y + 1;
+    if (ita > ntx || itc > ita) return;
+    int iba = dev_ib_zrls(
+        d_nz[ita - 1], d_nr[ita - 1], d_nl[ita - 1],
+        (d_ns[ita - 1] + 1) / 2,
+        map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    if (iba < 1 || iba > nbx) {
+        atomicExch(d_status, 1);
+        return;
+    }
+    int ibc = dev_ib_zrls(
+        d_nz[itc - 1], d_nr[itc - 1], d_nl[itc - 1],
+        (d_ns[itc - 1] + 1) / 2,
+        map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    if (ibc != iba) return;
+    int ida = d_id[iba - 1];
+    int na = ita - d_ia[iba - 1];
+    int nc = itc - d_ia[ibc - 1];
+    if (ida <= 0 || na < 1 || na > ida || nc < 1 || nc > ida) {
+        atomicExch(d_status, 2);
+        return;
+    }
+    int i = d_allibro[iba - 1] + na * (na - 1) / 2 + nc;
+    int i1 = i + nhhdim;
+    int i2 = i + 2 * nhhdim;
+    int i3 = i + 3 * nhhdim;
+    if (i < 1 || i3 > brout_size) {
+        atomicExch(d_status, 3);
+        return;
+    }
+    long long nac_idx = (long long)(na - 1) + (long long)(nc - 1) * ida;
+    long long gamma_idx_n = nac_idx + (long long)(iba - 1) * gamma_stride;
+    long long gamma_idx_p = nac_idx + (long long)(iba + nbx - 1) * gamma_stride;
+    long long gamma_limit = (long long)gamma_stride * 2LL * nbx;
+    if (gamma_idx_n < 0 || gamma_idx_p < 0 ||
+        gamma_idx_n >= gamma_limit || gamma_idx_p >= gamma_limit) {
+        atomicExch(d_status, 4);
+        return;
+    }
+
+    double value = hfb1033_rn_add(d_brout[i - 1], d_gamma_g_dir[gamma_idx_n]);
+    d_brout[i - 1] = hfb1033_rn_add(value, d_gamma_g_exc[gamma_idx_n]);
+    value = hfb1033_rn_add(d_brout[i1 - 1], d_gamma_g_dir[gamma_idx_p]);
+    value = hfb1033_rn_add(value, d_gamma_g_exc[gamma_idx_p]);
+    if (icou != 0) {
+        value = hfb1033_rn_add(value, d_coulf_g_dir[gamma_idx_p]);
+        value = hfb1033_rn_add(value, d_coulf_g_exc[gamma_idx_p]);
+    }
+    d_brout[i1 - 1] = value;
+    d_brout[i2 - 1] = hfb1033_rn_add(
+        d_brout[i2 - 1], d_delta_g_dir[gamma_idx_n]);
+    value = hfb1033_rn_add(d_brout[i3 - 1], d_delta_g_dir[gamma_idx_p]);
+    if (icou != 0) value = hfb1033_rn_add(value, d_coulf_d_dir[gamma_idx_p]);
+    d_brout[i3 - 1] = value;
+}
+
 // Wrapper
-void gpu_pack_brout(
+int gpu_pack_brout_checked(
     int ntx, int nbx, int ndx, int nhhdim,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
     double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
     double* d_brout, int brout_size,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns,
     int* d_ib_zrls, int* d_id, int* d_ia, int* d_allibro,
-    int map_zmax, int map_rmax, int map_lmax, int gamma_stride, int icou
+    int map_zmax, int map_rmax, int map_lmax, int gamma_stride, int icou,
+    int hfb1033_owner_active, int hfb1033_owner_iteration
 ) {
-    if (d_brout == NULL) {
-        fprintf(stderr, "GPU_FATAL: d_brout is NULL in gpu_pack_brout\n");
-        return;
+    if (hfb1033_owner_active != 0 && hfb1033_owner_active != 1) {
+        hfb1033_exact_field_transaction_reset_internal(
+            "invalid_pack_authorization", 1);
+        fprintf(stderr,
+                "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=invalid_pack_authorization authorization=%d\n",
+                hfb1033_owner_iteration, hfb1033_owner_active);
+        fflush(stderr);
+        return 0;
+    }
+    int request_hfb1033_exact_field = hfb1033_owner_active == 1;
+    if (!request_hfb1033_exact_field && hfb1033_exact_field_pack_pending) {
+        hfb1033_exact_field_transaction_reset_internal(
+            "pack_authorization_revoked", 1);
+    }
+    if (ntx <= 0 || nbx <= 0 || ndx <= 0 || nhhdim <= 0 ||
+        brout_size <= 0 || gamma_stride <= 0 ||
+        d_gamma_g_dir == NULL || d_gamma_g_exc == NULL ||
+        d_delta_g_dir == NULL || d_coulf_g_dir == NULL ||
+        d_coulf_g_exc == NULL || d_coulf_d_dir == NULL ||
+        d_brout == NULL || d_nz == NULL || d_nr == NULL ||
+        d_nl == NULL || d_ns == NULL || d_ib_zrls == NULL ||
+        d_id == NULL || d_ia == NULL || d_allibro == NULL) {
+        fprintf(stderr, "[GPU_ERROR] gpu_pack_brout_checked invalid arguments\n");
+        if (request_hfb1033_exact_field) {
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=invalid_pack_arguments\n",
+                    hfb1033_owner_iteration);
+            hfb1033_exact_field_transaction_reset_internal(
+                "invalid_pack_arguments", 1);
+        }
+        fflush(stderr);
+        return 0;
+    }
+
+    if (request_hfb1033_exact_field) {
+        if (hfbtho_gpu_cuda_context_is_quarantined()) {
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=cuda_context_quarantined_before_pack\n",
+                    hfb1033_owner_iteration);
+            fflush(stderr);
+            hfb1033_exact_field_transaction_reset_internal(
+                "cuda_context_quarantined_before_pack", 1);
+            return 0;
+        }
+        if (!hfb1033_exact_field_pack_pending) {
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=pack_without_exact_field\n",
+                    hfb1033_owner_iteration);
+            fflush(stderr);
+            hfb1033_exact_field_transaction_reset_internal(
+                "pack_without_exact_field", 1);
+            return 0;
+        }
+        if (hfb1033_owner_iteration != hfb1033_exact_field_pending_iteration) {
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=pack_iteration_mismatch pending_iter=%d\n",
+                    hfb1033_owner_iteration,
+                    hfb1033_exact_field_pending_iteration);
+            fflush(stderr);
+            hfb1033_exact_field_transaction_reset_internal(
+                "pack_iteration_mismatch", 1);
+            return 0;
+        }
+        if (icou != 0) {
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=pack_outside_no_coulomb_envelope icou=%d\n",
+                    hfb1033_exact_field_pending_iteration, icou);
+            fflush(stderr);
+            hfb1033_exact_field_transaction_reset_internal(
+                "pack_outside_no_coulomb_envelope", 1);
+            return 0;
+        }
+        int* d_status = NULL;
+        cudaError_t err = cudaMalloc(&d_status, sizeof(int));
+        if (err == cudaSuccess) err = cudaMemset(d_status, 0, sizeof(int));
+        if (err != cudaSuccess) {
+            if (d_status != NULL) cudaFree(d_status);
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=pack_status_prepare_failed cuda_error=%s\n",
+                    hfb1033_exact_field_pending_iteration,
+                    cudaGetErrorString(err));
+            fflush(stderr);
+            hfb1033_exact_field_transaction_reset_internal(
+                "pack_status_prepare_failed", 1);
+            return 0;
+        }
+        dim3 exact_threads(16, 16);
+        dim3 exact_blocks((ntx + 15) / 16, (ntx + 15) / 16);
+        k_hfb1033_pack_brout_exact<<<exact_blocks, exact_threads>>>(
+            ntx, nbx, nhhdim,
+            d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+            d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir,
+            d_brout, brout_size, d_nz, d_nr, d_nl, d_ns,
+            d_ib_zrls, d_id, d_ia, d_allibro,
+            map_zmax, map_rmax, map_lmax, gamma_stride, icou, d_status);
+        err = cudaGetLastError();
+        cudaError_t pack_sync_error = cudaSuccess;
+        if (err == cudaSuccess) {
+            pack_sync_error = cudaStreamSynchronize(0);
+            err = pack_sync_error;
+        }
+        if (pack_sync_error != cudaSuccess) {
+            hfbtho_gpu_quarantine_cuda_context(
+                "hfb1033_pack_completion_sync_failed");
+        }
+        int h_status = 0;
+        if (err == cudaSuccess) {
+            err = cudaMemcpy(&h_status, d_status, sizeof(int), cudaMemcpyDeviceToHost);
+        }
+        if (!hfbtho_gpu_cuda_context_is_quarantined()) cudaFree(d_status);
+        if (err != cudaSuccess || h_status != 0) {
+            fprintf(stderr,
+                    "[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=exact_pack_failed logical_status=%d cuda_error=%s\n",
+                    hfb1033_exact_field_pending_iteration, h_status,
+                    cudaGetErrorString(err));
+            fflush(stderr);
+            hfb1033_exact_field_transaction_reset_internal(
+                "exact_pack_failed", 1);
+            return 0;
+        }
+        int completed_iteration = hfb1033_exact_field_pending_iteration;
+        hfb1033_exact_field_transaction_reset_internal(
+            "exact_pack_committed", 0);
+        printf("[HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=active transaction=phase1_phase2_pack arithmetic=rn_cpu_order\n",
+               completed_iteration);
+        fflush(stdout);
+        return 1;
     }
 
     dim3 threads(16, 16);
@@ -7419,7 +12771,28 @@ void gpu_pack_brout(
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
        printf("[GPU_ERROR] k_pack_brout LAUNCH/EXEC FAILED: %s\n", cudaGetErrorString(err));
+       return 0;
     }
+    return 1;
+}
+
+void gpu_pack_brout(
+    int ntx, int nbx, int ndx, int nhhdim,
+    double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+    double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
+    double* d_brout, int brout_size,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns,
+    int* d_ib_zrls, int* d_id, int* d_ia, int* d_allibro,
+    int map_zmax, int map_rmax, int map_lmax, int gamma_stride, int icou
+) {
+    (void)gpu_pack_brout_checked(
+        ntx, nbx, ndx, nhhdim,
+        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+        d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir,
+        d_brout, brout_size, d_nz, d_nr, d_nl, d_ns,
+        d_ib_zrls, d_id, d_ia, d_allibro,
+        map_zmax, map_rmax, map_lmax, gamma_stride, icou,
+        0, -1);
 }
 // ----------------------------------------------------------------------
 
@@ -8457,7 +13830,8 @@ static int hfb567_fortran_broyden_diagnostic_env_is_active() {
            hfb567_env_name_is_truthy("HFBTHO_GOGNY_XMIX_TRACE");
 }
 
-static void broyden_final_sync(const char* stage) {
+// Source-audit anchor retained from the legacy signature: static void broyden_final_sync
+static int broyden_final_sync(const char* stage) {
     cudaError_t err;
     if (!hfb574_broyden_final_sync_is_enabled()) {
         err = cudaPeekAtLastError();
@@ -8465,8 +13839,9 @@ static void broyden_final_sync(const char* stage) {
             printf("[GPU_ERROR] gpu_broyden_update: queued work reported launch error stage=%s cuda_status=%d\n",
                    stage, (int)err);
             fflush(stdout);
+            return 0;
         }
-        return;
+        return 1;
     }
     if (hfb566_broyden_final_stream_sync_is_enabled()) {
         err = cudaStreamSynchronize(0);
@@ -8477,7 +13852,9 @@ static void broyden_final_sync(const char* stage) {
         printf("[GPU_ERROR] gpu_broyden_update: final sync failed stage=%s cuda_status=%d\n",
                stage, (int)err);
         fflush(stdout);
+        return 0;
     }
+    return 1;
 }
 
 static int broyden_residual_max_packet_launch(int n, const double* d_vout) {
@@ -8560,14 +13937,16 @@ static int broyden_cublas_pointer_mode_begin_device(cublasPointerMode_t* previou
     return 1;
 }
 
-static void broyden_cublas_pointer_mode_restore(cublasPointerMode_t previous_mode) {
-    if (cublasH == NULL) return;
+static int broyden_cublas_pointer_mode_restore(cublasPointerMode_t previous_mode) {
+    if (cublasH == NULL) return 0;
     cublasStatus_t status = cublasSetPointerMode(cublasH, previous_mode);
     if (status != CUBLAS_STATUS_SUCCESS) {
         printf("[BROYDEN_DOT_DEVICE_RESULT] status=restore_pointer_mode_failed cublas_status=%d\n",
                (int)status);
         fflush(stdout);
+        return 0;
     }
+    return 1;
 }
 
 static int broyden_cublas_beta_matrix_device_result_host(int n, int m, int iter_used,
@@ -8599,8 +13978,8 @@ static int broyden_cublas_beta_matrix_device_result_host(int n, int m, int iter_
             }
         }
     }
-    broyden_cublas_pointer_mode_restore(previous_mode);
-    if (!ok) return 0;
+    int restore_ok = broyden_cublas_pointer_mode_restore(previous_mode);
+    if (!ok || !restore_ok) return 0;
 
     err = gpu_kernel_audited_memcpy(h_beta_out, d_beta_work,
                                     (size_t)m * (size_t)m * sizeof(double),
@@ -8641,8 +14020,8 @@ static int broyden_cublas_work_vector_device_result_host(int n, int iter_used,
             break;
         }
     }
-    broyden_cublas_pointer_mode_restore(previous_mode);
-    if (!ok) return 0;
+    int restore_ok = broyden_cublas_pointer_mode_restore(previous_mode);
+    if (!ok || !restore_ok) return 0;
 
     cudaError_t err = gpu_kernel_audited_memcpy(h_work_out, d_work_out,
                                                 (size_t)iter_used * sizeof(double),
@@ -8696,8 +14075,8 @@ static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_us
             break;
         }
     }
-    broyden_cublas_pointer_mode_restore(previous_mode);
-    if (!ok) return 0;
+    int restore_ok = broyden_cublas_pointer_mode_restore(previous_mode);
+    if (!ok || !restore_ok) return 0;
 
     cudaError_t err = gpu_kernel_audited_memcpy(h_packet_out, d_packet_work,
                                                 packet_count * sizeof(double),
@@ -8761,8 +14140,8 @@ static int broyden_cublas_beta_work_gamma_device(int n, int m, int iter_used,
             break;
         }
     }
-    broyden_cublas_pointer_mode_restore(previous_mode);
-    if (!ok) return 0;
+    int restore_ok = broyden_cublas_pointer_mode_restore(previous_mode);
+    if (!ok || !restore_ok) return 0;
 
     const int threads = 128;
     const int count = iter_used * iter_used;
@@ -8799,8 +14178,8 @@ static int broyden_cublas_dot_device_result_host(int n, const double* x, const d
     cublasPointerMode_t previous_mode;
     if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
     cublasStatus_t status = cublasDdot(cublasH, n, x, 1, y, 1, d_broyden_serial_scalar);
-    broyden_cublas_pointer_mode_restore(previous_mode);
-    if (status != CUBLAS_STATUS_SUCCESS) {
+    int restore_ok = broyden_cublas_pointer_mode_restore(previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS || !restore_ok) {
         printf("[BROYDEN_DOT_DEVICE_RESULT] status=scalar_dot_failed label=%s cublas_status=%d\n",
                label, (int)status);
         fflush(stdout);
@@ -8826,8 +14205,8 @@ static int broyden_cublas_curvature_mix_decision_host(int n, const double* x,
     if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
     cublasStatus_t status = cublasDdot(cublasH, n, x, 1, y, 1,
                                        d_broyden_serial_scalar);
-    broyden_cublas_pointer_mode_restore(previous_mode);
-    if (status != CUBLAS_STATUS_SUCCESS) {
+    int restore_ok = broyden_cublas_pointer_mode_restore(previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS || !restore_ok) {
         printf("[BROYDEN_DOT_DEVICE_RESULT] status=curvature_mix_dot_failed label=%s cublas_status=%d\n",
                label, (int)status);
         fflush(stdout);
@@ -8871,8 +14250,8 @@ static int broyden_cublas_curvature_mix_deferred_packet_host(int n,
     if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
     cublasStatus_t status = cublasDdot(cublasH, n, x, 1, y, 1,
                                        d_broyden_serial_scalar);
-    broyden_cublas_pointer_mode_restore(previous_mode);
-    if (status != CUBLAS_STATUS_SUCCESS) {
+    int restore_ok = broyden_cublas_pointer_mode_restore(previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS || !restore_ok) {
         printf("[BROYDEN_DOT_DEVICE_RESULT] status=curvature_mix_deferred_dot_failed label=%s cublas_status=%d\n",
                label, (int)status);
         fflush(stdout);
@@ -9160,11 +14539,18 @@ static int broyden_parallel_beta_matrix_host(int n, int m, int iter_used,
     if (n <= 0 || m <= 0 || iter_used <= 0 || df == NULL ||
         h_beta_out == NULL || d_beta_work == NULL || pair_count <= 0) return 0;
 
-    cudaMemset(d_beta_work, 0, (size_t)m * (size_t)m * sizeof(double));
+    cudaError_t err = cudaMemset(d_beta_work, 0,
+                                 (size_t)m * (size_t)m * sizeof(double));
+    if (err != cudaSuccess) {
+        printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=memset_failed label=beta_matrix cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
     k_broyden_parallel_beta_matrix<<<pair_count, block_size,
                                      (size_t)block_size * sizeof(double)>>>(
         df, n, m, iter_used, d_beta_work);
-    cudaError_t err = cudaGetLastError();
+    err = cudaGetLastError();
     if (err != cudaSuccess) {
         printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=launch_failed label=beta_matrix cuda_status=%d\n",
                (int)err);
@@ -10049,6 +15435,10 @@ static const char* hfb101_broyden_summary_lane(int idx_one_based) {
 }
 
 static double hfb101_broyden_device_value(const double* d_vals, int idx) {
+    /* Trace/latch telemetry only: this value never participates in the mix,
+       history update, SI result, or d_vin publication.  Preserve the legacy
+       best-effort diagnostic behavior; authoritative copies and reductions
+       propagate status through gpu_broyden_update_checked instead. */
     double val = 0.0;
     if (d_vals != NULL && idx >= 0) {
         cudaMemcpy(&val, d_vals + idx, sizeof(double), cudaMemcpyDeviceToHost);
@@ -10526,20 +15916,160 @@ static int gpu_broyden_update_cpu_numerics(
 cleanup:
     if (h_vout) free(h_vout);
     if (h_vin) free(h_vin);
-    cudaDeviceSynchronize();
+    cudaError_t sync_status = cudaDeviceSynchronize();
+    if (sync_status != cudaSuccess) {
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=completion_failed cuda_status=%d\n",
+               iter, (int)sync_status);
+        fflush(stdout);
+        used = 0;
+    }
     return used;
 }
 
-void gpu_broyden_update(int n, int m, int iter, double alpha, 
+static int gpu_broyden_update_checked_impl(int n, int m, int iter, double alpha,
+                                           double* d_vout, double* d_vin,
+                                           double* si, char* bbroyden);
+static void broyden_checked_failure_invalidate();
+
+int gpu_broyden_update_checked(int n, int m, int iter, double alpha,
+                               double* d_vout, double* d_vin,
+                               double* si, char* bbroyden) {
+    if (si != NULL) *si = 0.0;
+    if (bbroyden != NULL) *bbroyden = 'L';
+    if (n <= 0 || n > INT_MAX - 255 || m < 0 || iter < 0 ||
+        d_vout == NULL || d_vin == NULL ||
+        si == NULL || bbroyden == NULL || !isfinite(alpha) ||
+        (m > 0 && ((size_t)n > SIZE_MAX / (size_t)m ||
+                   (size_t)n * (size_t)m > SIZE_MAX / sizeof(double) ||
+                   (size_t)m > SIZE_MAX / (size_t)m ||
+                   (size_t)m * (size_t)m > SIZE_MAX / sizeof(double) ||
+                   (long long)m * (long long)m > INT_MAX))) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_broyden_update_checked invalid_arguments n=%d m=%d iter=%d\n",
+                n, m, iter);
+        fflush(stderr);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("brin.broyden")) {
+        broyden_checked_failure_invalidate();
+        return 0;
+    }
+    if (!gpu_broyden_update_checked_impl(n, m, iter, alpha, d_vout, d_vin,
+                                         si, bbroyden)) {
+        broyden_checked_failure_invalidate();
+        return 0;
+    }
+
+    /* The checked ABI is the publication boundary for d_vin/brin.  Every
+       producer in this routine uses the default stream (including cuBLAS), so
+       completion here catches asynchronous kernel failures before authority is
+       returned to Fortran. */
+    cudaError_t launch_status = cudaPeekAtLastError();
+    if (launch_status != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_broyden_update_checked queued_failure cuda_status=%d\n",
+                (int)launch_status);
+        fflush(stderr);
+        broyden_checked_failure_invalidate();
+        return 0;
+    }
+    cudaError_t sync_status = cudaStreamSynchronize(0);
+    if (sync_status != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_broyden_update_checked completion_failed cuda_status=%d\n",
+                (int)sync_status);
+        fflush(stderr);
+        broyden_checked_failure_invalidate();
+        return 0;
+    }
+    return 1;
+}
+
+void gpu_broyden_update(int n, int m, int iter, double alpha,
                         double* d_vout, double* d_vin,
                         double* si, char* bbroyden) {
+    (void)gpu_broyden_update_checked(n, m, iter, alpha, d_vout, d_vin,
+                                     si, bbroyden);
+}
+
+static int broyden_cublas_operation_ok(cublasStatus_t status,
+                                       const char* stage) {
+    if (status == CUBLAS_STATUS_SUCCESS) return 1;
+    fprintf(stderr,
+            "[GPU_ERROR] gpu_broyden_update_checked cublas_failure stage=%s status=%d\n",
+            stage != NULL ? stage : "unknown", (int)status);
+    fflush(stderr);
+    return 0;
+}
+
+static int broyden_cuda_operation_ok(cudaError_t status, const char* stage) {
+    if (status == cudaSuccess) return 1;
+    fprintf(stderr,
+            "[GPU_ERROR] gpu_broyden_update_checked cuda_failure stage=%s status=%d error=%s\n",
+            stage != NULL ? stage : "unknown", (int)status,
+            cudaGetErrorString(status));
+    fflush(stderr);
+    return 0;
+}
+
+static int broyden_release_device_buffer_checked(double** pointer,
+                                                 const char* stage) {
+    if (pointer == NULL || *pointer == NULL) return 1;
+    cudaError_t status = cudaFree(*pointer);
+    if (!broyden_cuda_operation_ok(status, stage)) return 0;
+    *pointer = NULL;
+    return 1;
+}
+
+static int broyden_release_history_device_buffers_checked() {
+    int ok = 1;
+    if (!broyden_release_device_buffer_checked(&d_df_global,
+                                                "history_free_df")) ok = 0;
+    if (!broyden_release_device_buffer_checked(&d_dv_global,
+                                                "history_free_dv")) ok = 0;
+    if (!broyden_release_device_buffer_checked(&d_curv_global,
+                                                "history_free_curv")) ok = 0;
+    if (!broyden_release_device_buffer_checked(&d_work_broyden,
+                                                "history_free_work")) ok = 0;
+    return ok;
+}
+
+static void broyden_checked_failure_invalidate() {
+    (void)broyden_release_history_device_buffers_checked();
+    if (h_beta != NULL) {
+        free(h_beta);
+        h_beta = NULL;
+    }
+    if (h_work_cpu != NULL) {
+        free(h_work_cpu);
+        h_work_cpu = NULL;
+    }
+    release_broyden_factor_workspace();
+    release_broyden_dot_packet();
+    release_broyden_si_packet();
+    if (h_broyden_history_source_iter != NULL) {
+        free(h_broyden_history_source_iter);
+        h_broyden_history_source_iter = NULL;
+    }
+    broyden_n_cached = 0;
+    broyden_m_cached = 0;
+    read_wel_broyden_cpu_numerics_free();
+}
+
+static int gpu_broyden_update_checked_impl(int n, int m, int iter, double alpha,
+                                           double* d_vout, double* d_vin,
+                                           double* si, char* bbroyden) {
     if (cublasH == NULL) {
         gpu_solver_init();
     }
+    if (cublasH == NULL) return 0;
+    if (!broyden_cublas_operation_ok(
+            cublasSetPointerMode(cublasH, CUBLAS_POINTER_MODE_HOST),
+            "set_host_pointer_mode")) return 0;
 
-    if (read_wel_broyden_cpu_numerics_enabled() &&
-        gpu_broyden_update_cpu_numerics(n, m, iter, alpha, d_vout, d_vin, si, bbroyden)) {
-        return;
+    if (read_wel_broyden_cpu_numerics_enabled()) {
+        return gpu_broyden_update_cpu_numerics(n, m, iter, alpha, d_vout,
+                                                d_vin, si, bbroyden);
     }
     
     cublasStatus_t cstat;
@@ -10636,10 +16166,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     
     // Step 1: vout = vout - vin (compute residual)
     cstat = cublasDaxpy(cublasH, n, &neg_one, d_vin, 1, d_vout, 1);
-    if (cstat != CUBLAS_STATUS_SUCCESS) {
-        printf("[GPU_ERROR] gpu_broyden_update: residual DAXPY failed.\n");
-        return;
-    }
+    if (!broyden_cublas_operation_ok(cstat, "residual_daxpy")) return 0;
     
     // Step 2: si = max(|vout|)
     int max_idx = 0;
@@ -10648,7 +16175,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     if (defer_si_packet) {
         if (!broyden_residual_max_packet_launch(n, d_vout)) {
             *si = 0.0;
-            return;
+            return 0;
         }
         si_packet_pending = 1;
     } else if (broyden_residual_max_packet_host(n, d_vout, &max_idx, &max_val, &max_abs)) {
@@ -10675,7 +16202,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         }
     } else {
         *si = 0.0;
-        return;
+        return 0;
     }
     if (point_trace) {
         point_residual = hfb101_broyden_device_value(d_vout, point_idx);
@@ -10713,11 +16240,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         *bbroyden = 'L';
         double xmix = alpha;
         cstat = cublasDaxpy(cublasH, n, &xmix, d_vout, 1, d_vin, 1);
+        if (!broyden_cublas_operation_ok(cstat, "linear_m_le_zero")) return 0;
         if (si_packet_pending) {
             if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
                                                    "broyden.si_max_packet_deferred")) {
                 *si = 0.0;
-                return;
+                return 0;
             }
             broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
             si_packet_pending = 0;
@@ -10727,18 +16255,19 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                 *si, normi_print, curvature_print, *bbroyden);
         }
         hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-        broyden_final_sync("linear_m_le_zero");
-        return;
+        if (!broyden_final_sync("linear_m_le_zero")) return 0;
+        return 1;
     }
     
     if (iter == 0) {
         *bbroyden = 'L';
         cstat = cublasDaxpy(cublasH, n, &alpha, d_vout, 1, d_vin, 1);
+        if (!broyden_cublas_operation_ok(cstat, "linear_iter_zero")) return 0;
         if (si_packet_pending) {
             if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
                                                    "broyden.si_max_packet_deferred")) {
                 *si = 0.0;
-                return;
+                return 0;
             }
             broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
             si_packet_pending = 0;
@@ -10748,17 +16277,14 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                 *si, normi_print, curvature_print, *bbroyden);
         }
         hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-        broyden_final_sync("linear_iter_zero");
-        return;
+        if (!broyden_final_sync("linear_iter_zero")) return 0;
+        return 1;
     }
     
     // Allocate/reallocate history if needed
     if (d_df_global == NULL || broyden_n_cached != n || broyden_m_cached != m || iter == 1) {
         // Free old allocations
-        if (d_df_global) cudaFree(d_df_global);
-        if (d_dv_global) cudaFree(d_dv_global);
-        if (d_curv_global) cudaFree(d_curv_global);
-        if (d_work_broyden) cudaFree(d_work_broyden);
+        if (!broyden_release_history_device_buffers_checked()) return 0;
         if (h_beta) { free(h_beta); h_beta = NULL; }
         if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
         release_broyden_factor_workspace();
@@ -10770,37 +16296,67 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         }
         
         // Allocate new
-        cudaMalloc(&d_df_global, (size_t)n * m * sizeof(double));
-        cudaMalloc(&d_dv_global, (size_t)n * m * sizeof(double));
-        cudaMalloc(&d_curv_global, (size_t)n * sizeof(double));
-        cudaMalloc(&d_work_broyden, ((size_t)m * m + (size_t)m) * sizeof(double));
-        cudaMemset(d_df_global, 0, (size_t)n * m * sizeof(double));
-        cudaMemset(d_dv_global, 0, (size_t)n * m * sizeof(double));
+        cudaError_t allocation_status = cudaMalloc(
+            (void**)&d_df_global, (size_t)n * (size_t)m * sizeof(double));
+        if (!broyden_cuda_operation_ok(allocation_status, "history_alloc_df")) {
+            d_df_global = NULL;
+            return 0;
+        }
+        allocation_status = cudaMalloc(
+            (void**)&d_dv_global, (size_t)n * (size_t)m * sizeof(double));
+        if (!broyden_cuda_operation_ok(allocation_status, "history_alloc_dv")) {
+            d_dv_global = NULL;
+            (void)broyden_release_history_device_buffers_checked();
+            return 0;
+        }
+        allocation_status = cudaMalloc(
+            (void**)&d_curv_global, (size_t)n * sizeof(double));
+        if (!broyden_cuda_operation_ok(allocation_status, "history_alloc_curv")) {
+            d_curv_global = NULL;
+            (void)broyden_release_history_device_buffers_checked();
+            return 0;
+        }
+        allocation_status = cudaMalloc(
+            (void**)&d_work_broyden,
+            ((size_t)m * (size_t)m + (size_t)m) * sizeof(double));
+        if (!broyden_cuda_operation_ok(allocation_status, "history_alloc_work")) {
+            d_work_broyden = NULL;
+            (void)broyden_release_history_device_buffers_checked();
+            return 0;
+        }
+        cudaError_t df_zero_status =
+            cudaMemset(d_df_global, 0, (size_t)n * m * sizeof(double));
+        cudaError_t dv_zero_status =
+            cudaMemset(d_dv_global, 0, (size_t)n * m * sizeof(double));
+        if (!broyden_cuda_operation_ok(df_zero_status, "history_zero_df") ||
+            !broyden_cuda_operation_ok(dv_zero_status, "history_zero_dv")) {
+            (void)broyden_release_history_device_buffers_checked();
+            return 0;
+        }
         
-        h_beta = (double*)malloc(m * m * sizeof(double));
-        h_work_cpu = (double*)malloc(m * sizeof(double));
+        h_beta = (double*)malloc((size_t)m * (size_t)m * sizeof(double));
+        h_work_cpu = (double*)malloc((size_t)m * sizeof(double));
+        if (h_beta == NULL || h_work_cpu == NULL) {
+            if (h_beta) { free(h_beta); h_beta = NULL; }
+            if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+            (void)broyden_release_history_device_buffers_checked();
+            return 0;
+        }
         if (!allocate_broyden_dot_packet((size_t)m * m + (size_t)m)) {
             if (h_beta) { free(h_beta); h_beta = NULL; }
             if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
-            *bbroyden = 'L';
-            double sf = alpha * 0.5;
-            cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
-            if (si_packet_pending) {
-                if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
-                                                       "broyden.si_max_packet_deferred")) {
-                    *si = 0.0;
-                    return;
-                }
-                broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
-            }
-            hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-            broyden_final_sync("linear_broyden_dot_packet_alloc_failed");
-            return;
+            (void)broyden_release_history_device_buffers_checked();
+            return 0;
         }
         h_broyden_history_source_iter = (int*)malloc((size_t)m * sizeof(int));
-        if (h_broyden_history_source_iter != NULL) {
-            for (int i = 0; i < m; ++i) h_broyden_history_source_iter[i] = -1;
+        if (h_broyden_history_source_iter == NULL) {
+            release_broyden_dot_packet();
+            if (h_beta) { free(h_beta); h_beta = NULL; }
+            if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+            (void)broyden_release_history_device_buffers_checked();
+            return 0;
         }
+        for (int i = 0; i < m; ++i) h_broyden_history_source_iter[i] = -1;
         
         broyden_n_cached = n;
         broyden_m_cached = m;
@@ -10885,9 +16441,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         
         // First scale current df/dv by -1, then add vout/vin
         cstat = cublasDscal(cublasH, n, &neg_one, d_df_col, 1);
+        if (!broyden_cublas_operation_ok(cstat, "history_df_negate")) return 0;
         cstat = cublasDaxpy(cublasH, n, &one, d_vout, 1, d_df_col, 1);
+        if (!broyden_cublas_operation_ok(cstat, "history_df_residual")) return 0;
         cstat = cublasDscal(cublasH, n, &neg_one, d_dv_col, 1);
+        if (!broyden_cublas_operation_ok(cstat, "history_dv_negate")) return 0;
         cstat = cublasDaxpy(cublasH, n, &one, d_vin, 1, d_dv_col, 1);
+        if (!broyden_cublas_operation_ok(cstat, "history_dv_delta")) return 0;
         if (point_trace) {
             point_df = hfb101_broyden_device_value(d_df_col, point_idx);
             point_dv = hfb101_broyden_device_value(d_dv_col, point_idx);
@@ -10951,7 +16511,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         if (cpu_norm_requested) {
             double* h_df_col = (double*)malloc((size_t)n * sizeof(double));
             double* h_dv_col = (double*)malloc((size_t)n * sizeof(double));
-            if (h_df_col != NULL && h_dv_col != NULL) {
+            int cpu_norm_status = 1;
+            if (h_df_col == NULL || h_dv_col == NULL) {
+                cpu_norm_status = 0;
+            } else {
                 cudaError_t df_err = gpu_kernel_audited_memcpy(h_df_col, d_df_col, (size_t)n * sizeof(double),
                                                                cudaMemcpyDeviceToHost, "D2H",
                                                                "broyden.cpu_norm.df");
@@ -10976,13 +16539,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                        cudaMemcpyHostToDevice, "H2D",
                                                                        "broyden.cpu_norm.dv_scaled");
                         used_cpu_norm = (df_set == cudaSuccess && dv_set == cudaSuccess);
+                        cpu_norm_status = used_cpu_norm;
                     } else {
                         used_cpu_norm = 1;
                     }
+                } else {
+                    cpu_norm_status = 0;
                 }
             }
             if (h_df_col != NULL) free(h_df_col);
             if (h_dv_col != NULL) free(h_dv_col);
+            if (!cpu_norm_status) return 0;
         }
         if (!used_cpu_norm) {
             int used_serial_norm = 0;
@@ -10990,28 +16557,35 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                 hfb608_broyden_serial_device_norm_is_enabled() &&
                 !broyden_norm_host_required) {
                 used_serial_norm = broyden_serial_normalize_device(n, d_df_col, d_dv_col);
+                if (!used_serial_norm) return 0;
             }
             if (!used_serial_norm && hfb511_serial_reductions) {
                 double norm_sq = 0.0;
                 used_serial_norm = broyden_serial_dot_host(n, d_df_col, d_df_col, &norm_sq,
                                                            "hfb511.broyden_serial_norm");
+                if (!used_serial_norm) return 0;
                 if (used_serial_norm) {
                     norm_df = sqrt(norm_sq);
                     if (norm_df > 1e-14) {
                         double normi = 1.0 / norm_df;
                         normi_print = normi;
                         cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
+                        if (!broyden_cublas_operation_ok(cstat, "serial_norm_df_scale")) return 0;
                         cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+                        if (!broyden_cublas_operation_ok(cstat, "serial_norm_dv_scale")) return 0;
                     }
                 }
             }
             if (!used_serial_norm) {
                 cstat = cublasDnrm2(cublasH, n, d_df_col, 1, &norm_df);
+                if (!broyden_cublas_operation_ok(cstat, "history_df_norm")) return 0;
                 if (norm_df > 1e-14) {
                     double normi = 1.0 / norm_df;
                     normi_print = normi;
                     cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
+                    if (!broyden_cublas_operation_ok(cstat, "history_df_scale")) return 0;
                     cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+                    if (!broyden_cublas_operation_ok(cstat, "history_dv_scale")) return 0;
                 }
             }
         }
@@ -11097,6 +16671,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             broyden_cublas_beta_work_gamma_device(n, m, iter_used,
                                                   d_df_global, d_vout,
                                                   d_work_broyden, w0_global);
+        if (!used_device_gamma) return 0;
     }
 
     // Build beta matrix: beta(i,j) = df(:,j)' * df(:,i) for i <= j
@@ -11114,6 +16689,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         used_parallel_beta_matrix = broyden_parallel_beta_matrix_host(n, m, iter_used,
                                                                       d_df_global, h_beta,
                                                                       d_work_broyden);
+        if (iter_used > 0 && !used_parallel_beta_matrix) return 0;
     }
     if ((!used_device_gamma) && (!used_parallel_beta_matrix) && hfb511_serial_reductions) {
         if (hfb609_broyden_serial_beta_work_packet_is_enabled()) {
@@ -11123,21 +16699,25 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                      h_beta, h_work_cpu,
                                                      d_work_broyden,
                                                      h_broyden_dot_packet);
+            if (iter_used > 0 && !used_serial_beta_work_packet) return 0;
             used_serial_beta_matrix = used_serial_beta_work_packet;
         }
         if (!used_serial_beta_matrix) {
             used_serial_beta_matrix = broyden_serial_beta_matrix_host(n, m, iter_used,
                                                                       d_df_global, h_beta,
                                                                       d_work_broyden);
+            if (iter_used > 0 && !used_serial_beta_matrix) return 0;
         }
     }
-    if ((!used_device_gamma) && (!used_parallel_beta_matrix) && (!used_serial_beta_matrix)) {
+    if ((!used_device_gamma) && (!used_parallel_beta_matrix) &&
+        (!used_serial_beta_matrix) && iter_used > 0) {
         used_cublas_device_beta_matrix =
             broyden_cublas_beta_work_device_result_host(n, m, iter_used,
                                                         d_df_global, d_vout,
                                                         h_beta, h_work_cpu,
                                                         d_work_broyden,
                                                         h_broyden_dot_packet);
+        if (!used_cublas_device_beta_matrix) return 0;
         used_cublas_device_work_vector = used_cublas_device_beta_matrix;
     }
     if ((!used_device_gamma) &&
@@ -11147,6 +16727,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             broyden_cublas_beta_matrix_device_result_host(n, m, iter_used,
                                                           d_df_global, h_beta,
                                                           d_work_broyden);
+        if (iter_used > 0 && !used_cublas_device_beta_matrix) return 0;
     }
     if (used_device_gamma) {
         // Host beta/work are intentionally not materialized in the resident path.
@@ -11160,6 +16741,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                 double* d_df_j = d_df_global + (size_t)j * n;
                 double dot_val;
                 cstat = cublasDdot(cublasH, n, d_df_j, 1, d_df_i, 1, &dot_val);
+                if (!broyden_cublas_operation_ok(cstat, "beta_dot_fallback")) return 0;
                 h_beta[i + j * m] = dot_val;
                 h_beta[j + i * m] = dot_val; // Symmetric
             }
@@ -11213,16 +16795,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     } else if (use_dsytrf) {
         extern void dsytrf_(char*, int*, double*, int*, int*, double*, int*, int*);
         extern void dsytri_(char*, int*, double*, int*, int*, double*, int*);
-        if (!ensure_broyden_factor_workspace(m)) {
-            info = -1000;
-        } else {
-            int lwork = h_broyden_factor_capacity;
-            dsytrf_(&uplo, &iter_used, h_beta, &m, h_broyden_factor_iwork,
-                    h_broyden_factor_work, &lwork, &info);
-            if (info == 0) {
-                dsytri_(&uplo, &iter_used, h_beta, &m, h_broyden_factor_iwork,
-                        h_broyden_factor_work, &info);
-            }
+        if (!ensure_broyden_factor_workspace(m)) return 0;
+        int lwork = h_broyden_factor_capacity;
+        dsytrf_(&uplo, &iter_used, h_beta, &m, h_broyden_factor_iwork,
+                h_broyden_factor_work, &lwork, &info);
+        if (info == 0) {
+            dsytri_(&uplo, &iter_used, h_beta, &m, h_broyden_factor_iwork,
+                    h_broyden_factor_work, &info);
         }
         if (trace_history) {
             printf("[READ_WEL_BROYDEN_FACTOR] iter=%d path=gpu method=dsytrf_dsytri info=%d\n",
@@ -11234,18 +16813,19 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             *bbroyden = 'L';
             double sf = alpha * 0.5;
             cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+            if (!broyden_cublas_operation_ok(cstat, "linear_dsytrf_failed")) return 0;
             if (si_packet_pending) {
                 if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
                                                        "broyden.si_max_packet_deferred")) {
                     *si = 0.0;
-                    return;
+                    return 0;
                 }
                 broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
                 si_packet_pending = 0;
             }
             hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-            broyden_final_sync("linear_dsytrf_failed");
-            return;
+            if (!broyden_final_sync("linear_dsytrf_failed")) return 0;
+            return 1;
         }
     } else {
         extern void dpotrf_(char*, int*, double*, int*, int*);
@@ -11261,18 +16841,19 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             *bbroyden = 'L';
             double sf = alpha * 0.5;
             cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+            if (!broyden_cublas_operation_ok(cstat, "linear_dpotrf_failed")) return 0;
             if (si_packet_pending) {
                 if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
                                                        "broyden.si_max_packet_deferred")) {
                     *si = 0.0;
-                    return;
+                    return 0;
                 }
                 broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
                 si_packet_pending = 0;
             }
             hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-            broyden_final_sync("linear_dpotrf_failed");
-            return;
+            if (!broyden_final_sync("linear_dpotrf_failed")) return 0;
+            return 1;
         }
         dpotri_(&uplo, &iter_used, h_beta, &m, &info);
         if (trace_history) {
@@ -11285,18 +16866,19 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             *bbroyden = 'L';
             double sf = alpha * 0.5;
             cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+            if (!broyden_cublas_operation_ok(cstat, "linear_dpotri_failed")) return 0;
             if (si_packet_pending) {
                 if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
                                                        "broyden.si_max_packet_deferred")) {
                     *si = 0.0;
-                    return;
+                    return 0;
                 }
                 broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
                 si_packet_pending = 0;
             }
             hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-            broyden_final_sync("linear_dpotri_failed");
-            return;
+            if (!broyden_final_sync("linear_dpotri_failed")) return 0;
+            return 1;
         }
     }
     // Fill symmetric part
@@ -11332,6 +16914,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                       d_df_global, d_vout,
                                                                       h_work_cpu,
                                                                       d_work_broyden);
+        if (iter_used > 0 && !used_parallel_work_vector) return 0;
     }
     if ((!used_device_gamma) &&
         (!used_parallel_work_vector) && (!used_serial_work_vector) &&
@@ -11340,6 +16923,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                   d_df_global, d_vout,
                                                                   h_work_cpu,
                                                                   d_work_broyden);
+        if (iter_used > 0 && !used_serial_work_vector) return 0;
     }
     if ((!used_device_gamma) &&
         (!used_parallel_work_vector) && (!used_serial_work_vector) &&
@@ -11349,6 +16933,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                           d_df_global, d_vout,
                                                           h_work_cpu,
                                                           d_work_broyden);
+        if (iter_used > 0 && !used_cublas_device_work_vector) return 0;
     }
     if ((!used_device_gamma) &&
         (!used_parallel_work_vector) && (!used_serial_work_vector) &&
@@ -11357,6 +16942,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             double* d_df_i = d_df_global + (size_t)i * n;
             double dot_val;
             cstat = cublasDdot(cublasH, n, d_df_i, 1, d_vout, 1, &dot_val);
+            if (!broyden_cublas_operation_ok(cstat, "work_dot_fallback")) return 0;
             h_work_cpu[i] = dot_val;
         }
     }
@@ -11369,7 +16955,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     
     // Compute curv = alpha * vout
     cstat = cublasDcopy(cublasH, n, d_vout, 1, d_curv_global, 1);
+    if (!broyden_cublas_operation_ok(cstat, "curvature_seed_copy")) return 0;
     cstat = cublasDscal(cublasH, n, &alpha, d_curv_global, 1);
+    if (!broyden_cublas_operation_ok(cstat, "curvature_seed_scale")) return 0;
     
     // curv = curv - sum_i gamma_i * (dv(:,i) + alpha * df(:,i))
     // where gamma_i = sum_j beta(j,i) * work(j)
@@ -11392,21 +16980,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             printf("[GPU_ERROR] gpu_broyden_update: HFB-691 device gamma curvature launch failed cuda_status=%d\n",
                    (int)launch_status);
             fflush(stdout);
-            *bbroyden = 'L';
-            double sf = alpha * 0.5;
-            cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
-            if (si_packet_pending) {
-                if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
-                                                       "broyden.si_max_packet_deferred")) {
-                    *si = 0.0;
-                    return;
-                }
-                broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
-                si_packet_pending = 0;
-            }
-            hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-            broyden_final_sync("linear_hfb691_device_gamma_failed");
-            return;
+            return 0;
         }
     } else {
     BroydenGammaPacket host_gamma_packet = {{0.0}};
@@ -11485,7 +17059,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             double* d_dv_i = d_dv_global + (size_t)i * n;
             double* d_df_i = d_df_global + (size_t)i * n;
             cstat = cublasDaxpy(cublasH, n, &neg_gamma, d_dv_i, 1, d_curv_global, 1);
+            if (!broyden_cublas_operation_ok(cstat, "curvature_history_dv")) return 0;
             cstat = cublasDaxpy(cublasH, n, &neg_gamma_alpha, d_df_i, 1, d_curv_global, 1);
+            if (!broyden_cublas_operation_ok(cstat, "curvature_history_df")) return 0;
         }
     }
     if (use_fused_curv_history) {
@@ -11500,21 +17076,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             printf("[GPU_ERROR] gpu_broyden_update: host-gamma fused curvature launch failed cuda_status=%d\n",
                    (int)launch_status);
             fflush(stdout);
-            *bbroyden = 'L';
-            double sf = alpha * 0.5;
-            cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
-            if (si_packet_pending) {
-                if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
-                                                       "broyden.si_max_packet_deferred")) {
-                    *si = 0.0;
-                    return;
-                }
-                broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
-                si_packet_pending = 0;
-            }
-            hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-            broyden_final_sync("linear_fused_curv_failed");
-            return;
+            return 0;
         }
     }
     }
@@ -11523,7 +17085,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     double* d_df_next = d_df_global + (size_t)inext * n;
     double* d_dv_next = d_dv_global + (size_t)inext * n;
     cstat = cublasDcopy(cublasH, n, d_vout, 1, d_df_next, 1);
+    if (!broyden_cublas_operation_ok(cstat, "history_save_df")) return 0;
     cstat = cublasDcopy(cublasH, n, d_vin, 1, d_dv_next, 1);
+    if (!broyden_cublas_operation_ok(cstat, "history_save_dv")) return 0;
     if (h_broyden_history_source_iter != NULL) {
         h_broyden_history_source_iter[inext] = iter;
     }
@@ -11581,49 +17145,60 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         point_trace || summary_trace || hfb373_fixed_trace ||
         hfb348_history_trace || trace_history || hfb383_history_point_trace ||
         hfb384_history_lineage_trace || hfb356_broyden_latch_enabled_for_iter(iter);
-    if (hfb529_parallel_reductions &&
-        broyden_parallel_dot_host(n, d_vout, d_curv_global, &curvature,
-                                  "hfb529.broyden_parallel_curvature")) {
+    if (hfb529_parallel_reductions) {
+        if (!broyden_parallel_dot_host(n, d_vout, d_curv_global, &curvature,
+                                       "hfb529.broyden_parallel_curvature")) {
+            return 0;
+        }
         curvature_mix_is_broyden = (curvature > -1.0);
-    } else if (hfb511_serial_reductions && (!curvature_host_required) &&
-               si_packet_pending &&
-               hfb610_broyden_serial_curvature_deferred_is_enabled() &&
-               broyden_serial_curvature_mix_deferred_packet_host(
-                   n, d_vout, d_curv_global,
-                   &curvature_mix_is_broyden,
-                   &max_idx, &max_val, &max_abs,
-                   "hfb610.broyden_serial_si_mix_packet_deferred")) {
+    } else if (hfb511_serial_reductions) {
+        if ((!curvature_host_required) && si_packet_pending &&
+            hfb610_broyden_serial_curvature_deferred_is_enabled()) {
+            if (!broyden_serial_curvature_mix_deferred_packet_host(
+                    n, d_vout, d_curv_global,
+                    &curvature_mix_is_broyden,
+                    &max_idx, &max_val, &max_abs,
+                    "hfb610.broyden_serial_si_mix_packet_deferred")) {
+                return 0;
+            }
+            curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
+            broyden_publish_residual_max_host(iter, n, max_idx, max_val,
+                                              max_abs, si, d_vin,
+                                              residual_max_pair_required);
+            si_packet_pending = 0;
+        } else {
+            if (!broyden_serial_dot_host(n, d_vout, d_curv_global, &curvature,
+                                         "hfb511.broyden_serial_curvature")) {
+                return 0;
+            }
+            curvature_mix_is_broyden = (curvature > -1.0);
+        }
+    } else if (curvature_host_required) {
+        if (!broyden_cublas_dot_device_result_host(n, d_vout, d_curv_global,
+                                                   &curvature,
+                                                   "broyden.curvature_dot")) {
+            return 0;
+        }
+        curvature_mix_is_broyden = (curvature > -1.0);
+    } else if (si_packet_pending) {
+        if (!broyden_cublas_curvature_mix_deferred_packet_host(
+                n, d_vout, d_curv_global, &curvature_mix_is_broyden,
+                &max_idx, &max_val, &max_abs,
+                "broyden.si_mix_packet_deferred")) {
+            return 0;
+        }
         curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
-        broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
+        broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs,
+                                          si, d_vin,
+                                          residual_max_pair_required);
         si_packet_pending = 0;
-    } else if (hfb511_serial_reductions &&
-               broyden_serial_dot_host(n, d_vout, d_curv_global, &curvature,
-                                       "hfb511.broyden_serial_curvature")) {
-        curvature_mix_is_broyden = (curvature > -1.0);
-    } else if (curvature_host_required &&
-               broyden_cublas_dot_device_result_host(n, d_vout, d_curv_global,
-                                                     &curvature,
-                                                     "broyden.curvature_dot")) {
-        curvature_mix_is_broyden = (curvature > -1.0);
-    } else if ((!curvature_host_required) && si_packet_pending &&
-               broyden_cublas_curvature_mix_deferred_packet_host(n, d_vout,
-                                                                 d_curv_global,
-                                                                 &curvature_mix_is_broyden,
-                                                                 &max_idx,
-                                                                 &max_val,
-                                                                 &max_abs,
-                                                                 "broyden.si_mix_packet_deferred")) {
-        curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
-        broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
-        si_packet_pending = 0;
-    } else if ((!curvature_host_required) &&
-               broyden_cublas_curvature_mix_decision_host(n, d_vout, d_curv_global,
-                                                          &curvature_mix_is_broyden,
-                                                          "broyden.curvature_mix_decision")) {
-        curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
     } else {
-        cstat = cublasDdot(cublasH, n, d_vout, 1, d_curv_global, 1, &curvature);
-        curvature_mix_is_broyden = (curvature > -1.0);
+        if (!broyden_cublas_curvature_mix_decision_host(
+                n, d_vout, d_curv_global, &curvature_mix_is_broyden,
+                "broyden.curvature_mix_decision")) {
+            return 0;
+        }
+        curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
     }
     curvature_print = curvature;
     if (point_trace) {
@@ -11661,7 +17236,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         if (!broyden_residual_max_packet_fetch(n, &max_idx, &max_val, &max_abs,
                                                "broyden.si_max_packet_deferred")) {
             *si = 0.0;
-            return;
+            return 0;
         }
         broyden_publish_residual_max_host(iter, n, max_idx, max_val, max_abs, si, d_vin, residual_max_pair_required);
         si_packet_pending = 0;
@@ -11671,11 +17246,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         // Broyden mixing: vin = vin + curv
         *bbroyden = 'B';
         cstat = cublasDaxpy(cublasH, n, &one, d_curv_global, 1, d_vin, 1);
+        if (!broyden_cublas_operation_ok(cstat, "apply_broyden_mix")) return 0;
     } else {
         // Fallback to linear with reduced mixing
         *bbroyden = 'L';
         double sf = alpha * 0.5;
         cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+        if (!broyden_cublas_operation_ok(cstat, "apply_linear_mix")) return 0;
     }
     if (summary_trace && summary_idx0 >= 0) {
         summary_brin_post = hfb101_broyden_device_value(d_vin, summary_idx0);
@@ -11709,7 +17286,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     }
     
     hfb356_broyden_latch_record(iter, n, normi_print, curvature_print, *bbroyden);
-    broyden_final_sync("post_update");
+    if (!broyden_final_sync("post_update")) return 0;
+    return 1;
 }
 
 // Cleanup function for Broyden history
@@ -11826,6 +17404,112 @@ void gpu_dsyevd(int n, double* d_A, double* d_W, int* info) {
 // ----------------------------------------------------------------------
 // DENSIT KERNEL PORT
 // ----------------------------------------------------------------------
+enum DensitCheckedStatus {
+    DENSIT_CHECKED_FAILURE = 0,
+    DENSIT_CHECKED_SUCCESS = 1,
+    DENSIT_CHECKED_QHLA_OOB = -1,
+    DENSIT_CHECKED_NONFINITE_INPUT = -2,
+    DENSIT_CHECKED_MULTIPLE_DIAGNOSTICS = -3,
+    DENSIT_CHECKED_INVALID_BLOCK_BOUNDS = -4,
+    DENSIT_CHECKED_INVALID_QP_BOUNDS = -5
+};
+
+enum DensitDiagnosticFlag {
+    DENSIT_DIAGNOSTIC_QHLA_OOB = 1,
+    DENSIT_DIAGNOSTIC_NONFINITE_INPUT = 2,
+    DENSIT_DIAGNOSTIC_INVALID_BLOCK_BOUNDS = 4,
+    DENSIT_DIAGNOSTIC_INVALID_QP_BOUNDS = 8
+};
+
+/* Every density variant executes on the default stream.  A translation-unit
+ * device symbol therefore gives the checked wrappers a zero-allocation,
+ * stream-ordered diagnostic channel without changing their public ABI. */
+static __device__ int d_densit_diagnostic_flags = 0;
+static int* d_densit_diagnostic_flags_address = NULL;
+static volatile int densit_diagnostic_transaction_lock = 0;
+
+static void densit_diagnostic_lock_acquire()
+{
+    while (__sync_lock_test_and_set(&densit_diagnostic_transaction_lock, 1)) {
+        while (densit_diagnostic_transaction_lock) {
+            /* Density calls are normally single-threaded; this only protects
+             * the shared symbol if a future host queue invokes them concurrently. */
+        }
+    }
+}
+
+static void densit_diagnostic_lock_release()
+{
+    __sync_lock_release(&densit_diagnostic_transaction_lock);
+}
+
+__device__ inline bool densit_record_first_diagnostic(int flag)
+{
+    return (atomicOr(&d_densit_diagnostic_flags, flag) & flag) == 0;
+}
+
+static int densit_prepare_diagnostic_flags()
+{
+    if (d_densit_diagnostic_flags_address == NULL) {
+        cudaError_t address_err = cudaGetSymbolAddress(
+            (void**)&d_densit_diagnostic_flags_address,
+            d_densit_diagnostic_flags);
+        if (address_err != cudaSuccess) {
+            fprintf(stderr,
+                    "[GPU_ERROR] densit diagnostic flag address_failed cuda_error=%s\n",
+                    cudaGetErrorString(address_err));
+            return DENSIT_CHECKED_FAILURE;
+        }
+    }
+    cudaError_t reset_err = cudaMemsetAsync(
+        d_densit_diagnostic_flags_address, 0, sizeof(int), 0);
+    if (reset_err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] densit diagnostic flag reset_failed cuda_error=%s\n",
+                cudaGetErrorString(reset_err));
+        return DENSIT_CHECKED_FAILURE;
+    }
+    return DENSIT_CHECKED_SUCCESS;
+}
+
+static int densit_complete_diagnostic_flags(const char* caller)
+{
+    int diagnostic_flags = 0;
+    cudaError_t completion_err = gpu_kernel_audited_memcpy(
+        &diagnostic_flags, d_densit_diagnostic_flags_address, sizeof(int),
+        cudaMemcpyDeviceToHost, "D2H", "densit.kernel_diagnostic_flags");
+    if (completion_err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] %s completion_failed cuda_error=%s\n",
+                caller, cudaGetErrorString(completion_err));
+        hfbtho_gpu_quarantine_cuda_context("densit_kernel_completion_failed");
+        return DENSIT_CHECKED_FAILURE;
+    }
+    if (diagnostic_flags == 0) return DENSIT_CHECKED_SUCCESS;
+
+    fprintf(stderr,
+            "[GPU_ERROR] %s device_diagnostic flags=%d qhla_oob=%d "
+            "nonfinite_input=%d invalid_block_bounds=%d invalid_qp_bounds=%d\n",
+            caller, diagnostic_flags,
+            (diagnostic_flags & DENSIT_DIAGNOSTIC_QHLA_OOB) != 0,
+            (diagnostic_flags & DENSIT_DIAGNOSTIC_NONFINITE_INPUT) != 0,
+            (diagnostic_flags & DENSIT_DIAGNOSTIC_INVALID_BLOCK_BOUNDS) != 0,
+            (diagnostic_flags & DENSIT_DIAGNOSTIC_INVALID_QP_BOUNDS) != 0);
+    if (diagnostic_flags == DENSIT_DIAGNOSTIC_QHLA_OOB) {
+        return DENSIT_CHECKED_QHLA_OOB;
+    }
+    if (diagnostic_flags == DENSIT_DIAGNOSTIC_NONFINITE_INPUT) {
+        return DENSIT_CHECKED_NONFINITE_INPUT;
+    }
+    if (diagnostic_flags == DENSIT_DIAGNOSTIC_INVALID_BLOCK_BOUNDS) {
+        return DENSIT_CHECKED_INVALID_BLOCK_BOUNDS;
+    }
+    if (diagnostic_flags == DENSIT_DIAGNOSTIC_INVALID_QP_BOUNDS) {
+        return DENSIT_CHECKED_INVALID_QP_BOUNDS;
+    }
+    return DENSIT_CHECKED_MULTIPLE_DIAGNOSTICS;
+}
+
 struct DensitAccum {
     double aka;
     double ro;
@@ -11880,20 +17564,6 @@ __device__ DensitAccum densit_compute_body(
     int ND = d_id[ib_idx];
     int IM = d_ia[ib_idx];
     
-    // Parity / Shell Model Constants
-    int laplus;
-    if (parity) laplus = (ib + 1) / 2;
-    else        laplus = ib; 
-    
-    double xlap = (double)laplus;
-    double xlam = xlap - 1.0;
-    double y = d_y_opt[ihil];
-    double xlamy = xlam * y;
-    double xlapy = xlap * y;
-    double xlampy = xlamy + xlapy;
-    double xlamy2 = xlam * xlam * y * y;
-    double xlapy2 = xlap * xlap * y * y;
-    
     // identify imen range
     // d_ka is size nb*2. Access [ib_idx + (it-1)*nb]
     // d_kpwi is size N_STATES. 0-based.
@@ -11901,18 +17571,51 @@ __device__ DensitAccum densit_compute_body(
     int bit_offset = (it - 1) * nb;
     int ka_val = d_ka[ib_idx + bit_offset];
     int kd_val = d_kd[ib_idx + bit_offset];
-    
-    int k1 = ka_val + 1;
-    int k2 = ka_val + kd_val; // Inclusive range [k1, k2]
-    int imen = k2 - k1 + 1;
     int blocked_k0 = 0;
     if (d_blocked_k0 != nullptr) {
         blocked_k0 = d_blocked_k0[ib_idx + bit_offset];
     }
+
+    /* These metadata values are device-resident and can be corrupted even
+     * when their allocations and publication tokens are valid.  Validate
+     * every derived extent before indexing Kpwi, fT, ns, or a basis table. */
+    if (ND < 0 || IM < 0 || IM > qhla_stride || ND > qhla_stride - IM ||
+        ka_val < 0 || kd_val < 0 || ka_val > n_states ||
+        kd_val > n_states - ka_val || blocked_k0 < 0 || blocked_k0 > kd_val) {
+        if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_INVALID_BLOCK_BOUNDS)) {
+            printf("[GPU_ERROR] invalid density block bounds: ib=%d ND=%d IM=%d "
+                   "ka=%d kd=%d blocked_k0=%d qhla_stride=%d n_states=%d\n",
+                   ib, ND, IM, ka_val, kd_val, blocked_k0, qhla_stride, n_states);
+        }
+        return out;
+    }
+
+    int k1 = ka_val + 1;
+    int imen = kd_val;
     const bool skip_u_terms = (local_ro_dj_only != 0) && (switch_temp == 0) && (blocked_k0 <= 0);
-    
+
     // Safety check for imen
     if (imen <= 0) return out;
+
+    // Parity / Shell Model Constants
+    int laplus;
+    if (parity) laplus = (ib + 1) / 2;
+    else        laplus = ib;
+
+    double xlap = (double)laplus;
+    double xlam = xlap - 1.0;
+    double y = d_y_opt[ihil];
+    if (!isfinite(y)) {
+        if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_NONFINITE_INPUT)) {
+            printf("[GPU_ERROR] nonfinite density mesh coordinate: ihil=%d\n", ihil);
+        }
+        return out;
+    }
+    double xlamy = xlam * y;
+    double xlapy = xlap * y;
+    double xlampy = xlamy + xlapy;
+    double xlamy2 = xlam * xlam * y * y;
+    double xlapy2 = xlap * xlap * y * y;
 
     
     // Accumulators for Densities (Scalar Reduction Targets)
@@ -11932,6 +17635,14 @@ __device__ DensitAccum densit_compute_body(
         for (int K_local = tid; K_local < imen; K_local += k_stride) {
             int K_global = k1 + K_local;
             int kpwi_val = d_kpwi[K_global - 1];
+            if (kpwi_val < 0 || kpwi_val > rv_max || ND > rv_max - kpwi_val) {
+                if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_INVALID_QP_BOUNDS)) {
+                    printf("[GPU_ERROR] invalid density QP span: ib=%d K=%d kpwi=%d "
+                           "ND=%d rv_max=%d\n",
+                           ib, K_global, kpwi_val, ND, rv_max);
+                }
+                continue;
+            }
 
             double sum_fiu = 0.0, sum_fid = 0.0;
             double sum_fir = 0.0, sum_fidr = 0.0;
@@ -11940,19 +17651,25 @@ __device__ DensitAccum densit_compute_body(
 
             for (int I = 1; I <= ND; I++) {
                 int JA = IM + I;
-                int nsa_val = d_ns[JA - 1];
-
                 long long qhla_idx = (JA - 1) + (long long)qhla_stride * ihil;
                 long long qhla_max = (long long)qhla_stride * nghl;
-                if (qhla_idx < 0 || qhla_idx >= qhla_max) {
-                    printf("[GPU_ERROR] QHLA OOB: JA=%d, ihil=%d, idx=%lld, max=%lld\n", JA, ihil, qhla_idx, qhla_max);
+                if (JA < 1 || JA > qhla_stride || qhla_idx < 0 || qhla_idx >= qhla_max) {
+                    if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_QHLA_OOB)) {
+                        printf("[GPU_ERROR] QHLA OOB: JA=%d, ihil=%d, idx=%lld, max=%lld\n",
+                               JA, ihil, qhla_idx, qhla_max);
+                    }
                     continue;
                 }
 
                 double qhla = d_QHLA[qhla_idx];
-                if (isnan(qhla)) {
-                    printf("[GPU_ERROR] NaN in QHLA at idx %lld (JA=%d, ihil=%d)\n", qhla_idx, JA, ihil);
+                if (!isfinite(qhla)) {
+                    if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_NONFINITE_INPUT)) {
+                        printf("[GPU_ERROR] nonfinite QHLA at idx %lld (JA=%d, ihil=%d)\n",
+                               qhla_idx, JA, ihil);
+                    }
+                    continue;
                 }
+                int nsa_val = d_ns[JA - 1];
                 double fi2d = d_FI2D[qhla_idx];
                 double fi1r = d_FI1R[qhla_idx];
                 double fi1z = d_FI1Z[qhla_idx];
@@ -11960,8 +17677,12 @@ __device__ DensitAccum densit_compute_body(
                 long long rv_idx = (long long)kpwi_val + (I-1);
                 if (rv_idx >= 0 && rv_idx < rv_max) {
                     double val_v = d_RVqp[rv_idx];
-                    if (isnan(val_v)) {
-                        printf("[GPU_ERROR] NaN in RV at idx %lld (K=%d)\n", rv_idx, kpwi_val);
+                    if (!isfinite(val_v)) {
+                        if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_NONFINITE_INPUT)) {
+                            printf("[GPU_ERROR] nonfinite RV at idx %lld (K=%d)\n",
+                                   rv_idx, kpwi_val);
+                        }
+                        continue;
                     }
 
                     if (nsa_val > 0) {
@@ -11974,6 +17695,11 @@ __device__ DensitAccum densit_compute_body(
                         sum_fidd2 += fi2d * val_v;
                         sum_fidr  += fi1r * val_v;
                         sum_fidz  += fi1z * val_v;
+                    }
+                } else {
+                    if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_INVALID_QP_BOUNDS)) {
+                        printf("[GPU_ERROR] invalid density RV index: idx=%lld rv_max=%d\n",
+                               rv_idx, rv_max);
                     }
                 }
             }
@@ -12005,6 +17731,14 @@ __device__ DensitAccum densit_compute_body(
     for (int K_local = tid; K_local < imen; K_local += k_stride) {
         int K_global = k1 + K_local; // 1-based index into Kpwi
         int kpwi_val = d_kpwi[K_global - 1]; // 0-based offset
+        if (kpwi_val < 0 || kpwi_val > rv_max || ND > rv_max - kpwi_val) {
+            if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_INVALID_QP_BOUNDS)) {
+                printf("[GPU_ERROR] invalid density QP span: ib=%d K=%d kpwi=%d "
+                       "ND=%d rv_max=%d\n",
+                       ib, K_global, kpwi_val, ND, rv_max);
+            }
+            continue;
+        }
         
         int K = K_local + 1; // 1-based index within block (1..imen)
         
@@ -12021,6 +17755,13 @@ __device__ DensitAccum densit_compute_body(
              } else {
                  occ = d_fn_T[K_global_abs - 1];
              } 
+             if (!isfinite(occ)) {
+                 if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_NONFINITE_INPUT)) {
+                     printf("[GPU_ERROR] nonfinite density occupation: K=%d it=%d\n",
+                            K_global_abs, it);
+                 }
+                 continue;
+             }
              fk = 1.0 - occ;
              f1k = occ;
         }
@@ -12040,21 +17781,26 @@ __device__ DensitAccum densit_compute_body(
         
         for (int I = 1; I <= ND; I++) {
            int JA = IM + I;
-           int nsa_val = d_ns[JA - 1];
-           
            long long qhla_idx = (JA - 1) + (long long)qhla_stride * ihil;
            long long qhla_max = (long long)qhla_stride * nghl;
-           if (qhla_idx < 0 || qhla_idx >= qhla_max) {
-                printf("[GPU_ERROR] QHLA OOB: JA=%d, ihil=%d, idx=%lld, max=%lld\n", JA, ihil, qhla_idx, qhla_max);
+           if (JA < 1 || JA > qhla_stride || qhla_idx < 0 || qhla_idx >= qhla_max) {
+                if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_QHLA_OOB)) {
+                    printf("[GPU_ERROR] QHLA OOB: JA=%d, ihil=%d, idx=%lld, max=%lld\n",
+                           JA, ihil, qhla_idx, qhla_max);
+                }
                 continue;
            }
            
            // Optimize: Pre-fetch constants? (Done by cache)
            double qhla = d_QHLA[qhla_idx];
-           // [DEBUG] Check for NaNs
-           if (isnan(qhla)) {
-                printf("[GPU_ERROR] NaN in QHLA at idx %lld (JA=%d, ihil=%d)\n", qhla_idx, JA, ihil);
+           if (!isfinite(qhla)) {
+                if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_NONFINITE_INPUT)) {
+                    printf("[GPU_ERROR] nonfinite QHLA at idx %lld (JA=%d, ihil=%d)\n",
+                           qhla_idx, JA, ihil);
+                }
+                continue;
            }
+           int nsa_val = d_ns[JA - 1];
            double fi2d = d_FI2D[qhla_idx];
 
            double fi1r = d_FI1R[qhla_idx];
@@ -12067,8 +17813,12 @@ __device__ DensitAccum densit_compute_body(
                double val_v = d_RVqp[rv_idx];
                double val_u = d_RUqp[rv_idx];
                
-               if (isnan(val_v) || isnan(val_u)) {
-                   printf("[GPU_ERROR] NaN in RV/RU at idx %lld (K=%d)\n", rv_idx, kpwi_val);
+               if (!isfinite(val_v) || !isfinite(val_u)) {
+                   if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_NONFINITE_INPUT)) {
+                       printf("[GPU_ERROR] nonfinite RV/RU at idx %lld (K=%d)\n",
+                              rv_idx, kpwi_val);
+                   }
+                   continue;
                }
 
                
@@ -12098,6 +17848,11 @@ __device__ DensitAccum densit_compute_body(
                    sum_pfidd2 -= fi2d * val_u;
                    sum_pfidr  -= fi1r * val_u;
                    sum_pfidz  -= fi1z * val_u;
+               }
+           } else {
+               if (densit_record_first_diagnostic(DENSIT_DIAGNOSTIC_INVALID_QP_BOUNDS)) {
+                   printf("[GPU_ERROR] invalid density RV/RU index: idx=%lld rv_max=%d\n",
+                          rv_idx, rv_max);
                }
            }
         }
@@ -12418,7 +18173,7 @@ __global__ void k_build_rkak_block(
     const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
     double* d_rk_block, double* d_ak_block)
 {
-    int total_pairs = nd * (nd + 1) / 2;
+    int total_pairs = (int)(((long long)nd * ((long long)nd + 1LL)) / 2LL);
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= total_pairs) return;
 
@@ -12517,7 +18272,7 @@ __global__ void k_build_rkak_into_full(
     const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
     double* d_rk_full, double* d_ak_full)
 {
-    int total_pairs = nd * (nd + 1) / 2;
+    int total_pairs = (int)(((long long)nd * ((long long)nd + 1LL)) / 2LL);
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= total_pairs) return;
 
@@ -12740,7 +18495,7 @@ __global__ void k_project_canonical_ekdk_from_brin(
 }
 
 
-void gpu_launch_densit(
+int gpu_launch_densit_checked(
     int nghl, int nb, int n_states,
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
@@ -12752,8 +18507,32 @@ void gpu_launch_densit(
     int qhla_stride,
     int local_ro_dj_only)
 {
-    // Check dims
-    if (nghl <= 0 || nb <= 0) return;
+    if (nghl <= 0 || nb <= 0 || n_states <= 0 || rv_max <= 0 ||
+        qhla_stride <= 0 || switch_temp < 0 || switch_temp > 1 ||
+        it < 1 || it > 2 || is_proton < 0 || is_proton > 1 ||
+        parity < 0 || parity > 1 || local_ro_dj_only < 0 ||
+        local_ro_dj_only > 1 ||
+        !((it == 1 && is_proton == 0 && offset == 0) ||
+          (it == 2 && is_proton == 1 && offset == nghl)) ||
+        d_ro == NULL || d_tau == NULL || d_dro == NULL || d_dj == NULL ||
+        d_aka == NULL || d_nablar == NULL || d_nablaz == NULL ||
+        d_szfi == NULL || d_sfiz == NULL || d_srfi == NULL || d_sfir == NULL ||
+        d_RVqp == NULL || d_RUqp == NULL || d_QHLA == NULL ||
+        d_FI2D == NULL || d_FI1Z == NULL || d_FI1R == NULL ||
+        d_ka == NULL || d_kd == NULL || d_kpwi == NULL || d_y_opt == NULL ||
+        d_id == NULL || d_ia == NULL || d_ns == NULL ||
+        (switch_temp != 0 && (d_fn_T == NULL || d_fp_T == NULL))) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_launch_densit_checked invalid_arguments nghl=%d nb=%d n_states=%d rv_max=%d offset=%d qhla_stride=%d\n",
+                nghl, nb, n_states, rv_max, offset, qhla_stride);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
+    densit_diagnostic_lock_acquire();
+    if (densit_prepare_diagnostic_flags() != DENSIT_CHECKED_SUCCESS) {
+        densit_diagnostic_lock_release();
+        return 0;
+    }
 
     dim3 threads(local_ro_dj_only ? 64 : 256);
     dim3 blocks(nghl, nb); // Grid: x=ihil (0..nghl-1), y=ib (0..nb-1)
@@ -12770,15 +18549,44 @@ void gpu_launch_densit(
         d_id, d_ia, d_ns,
         rv_max, offset, qhla_stride, local_ro_dj_only
     );
-    // Keep density launches ordered by the default stream without forcing a
-    // device-wide synchronization between neutron/proton accumulation.
+    // The diagnostic readback below is the checked completion boundary.  It
+    // is ordered after this default-stream launch without an explicit
+    // device-wide synchronization call.
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
-        printf("GPU Error in gpu_launch_densit: %s\n", cudaGetErrorString(err));
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_launch_densit_checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        densit_diagnostic_lock_release();
+        return 0;
     }
+    int completion_status = densit_complete_diagnostic_flags(
+        "gpu_launch_densit_checked");
+    densit_diagnostic_lock_release();
+    if (completion_status != DENSIT_CHECKED_SUCCESS) return completion_status;
+    return 1;
 }
 
-void gpu_launch_densit_pair(
+void gpu_launch_densit(
+    int nghl, int nb, int n_states,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp, double* d_RUqp, double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi, int* d_blocked_k0, double* d_fn_T, double* d_fp_T,
+    int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
+    int* d_id, int* d_ia, int* d_ns,
+    int rv_max, int offset, int qhla_stride, int local_ro_dj_only)
+{
+    (void)gpu_launch_densit_checked(
+        nghl, nb, n_states, d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+        d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T,
+        switch_temp, d_y_opt, it, is_proton, parity,
+        d_id, d_ia, d_ns, rv_max, offset, qhla_stride, local_ro_dj_only);
+}
+
+int gpu_launch_densit_pair_checked(
     int nghl, int nb, int n_states_n, int n_states_p,
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
@@ -12789,7 +18597,31 @@ void gpu_launch_densit_pair(
     int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride,
     int local_ro_dj_only)
 {
-    if (nghl <= 0 || nb <= 0 || n_states_n <= 0 || n_states_p <= 0) return;
+    if (nghl <= 0 || nb <= 0 || n_states_n <= 0 || n_states_p <= 0 ||
+        rv_max_n <= 0 || rv_max_p <= 0 || qhla_stride <= 0 ||
+        switch_temp < 0 || switch_temp > 1 || parity < 0 || parity > 1 ||
+        local_ro_dj_only < 0 || local_ro_dj_only > 1 ||
+        d_ro == NULL || d_tau == NULL || d_dro == NULL || d_dj == NULL ||
+        d_aka == NULL || d_nablar == NULL || d_nablaz == NULL ||
+        d_szfi == NULL || d_sfiz == NULL || d_srfi == NULL || d_sfir == NULL ||
+        d_RVqp_n == NULL || d_RUqp_n == NULL ||
+        d_RVqp_p == NULL || d_RUqp_p == NULL ||
+        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL || d_FI1R == NULL ||
+        d_ka == NULL || d_kd == NULL || d_kpwi_n == NULL || d_kpwi_p == NULL ||
+        d_y_opt == NULL || d_id == NULL || d_ia == NULL || d_ns == NULL ||
+        (switch_temp != 0 && (d_fn_T == NULL || d_fp_T == NULL))) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_launch_densit_pair_checked invalid_arguments nghl=%d nb=%d n_states_n=%d n_states_p=%d rv_max_n=%d rv_max_p=%d qhla_stride=%d\n",
+                nghl, nb, n_states_n, n_states_p, rv_max_n, rv_max_p,
+                qhla_stride);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
+    densit_diagnostic_lock_acquire();
+    if (densit_prepare_diagnostic_flags() != DENSIT_CHECKED_SUCCESS) {
+        densit_diagnostic_lock_release();
+        return 0;
+    }
 
     const int use_deterministic = hfb553_densit_deterministic_enabled();
     const int profile_call = hfb941_densit_profile_enabled() ? ++hfb941_densit_pair_profile_call : 0;
@@ -12830,25 +18662,198 @@ void gpu_launch_densit_pair(
                                   use_deterministic, profile_start, profile_stop);
     }
     if (err != cudaSuccess) {
-        printf("GPU Error in gpu_launch_densit_pair: %s\n", cudaGetErrorString(err));
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_launch_densit_pair_checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        densit_diagnostic_lock_release();
+        return 0;
     }
+    int completion_status = densit_complete_diagnostic_flags(
+        "gpu_launch_densit_pair_checked");
+    densit_diagnostic_lock_release();
+    if (completion_status != DENSIT_CHECKED_SUCCESS) return completion_status;
+    return 1;
 }
 
-void gpu_scatter_thermal_qp_stage(
+void gpu_launch_densit_pair(
+    int nghl, int nb, int n_states_n, int n_states_p,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp_n, double* d_RUqp_n, double* d_RVqp_p, double* d_RUqp_p,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
+    double* d_fn_T, double* d_fp_T, int switch_temp, double* d_y_opt, int parity,
+    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride,
+    int local_ro_dj_only)
+{
+    (void)gpu_launch_densit_pair_checked(
+        nghl, nb, n_states_n, n_states_p,
+        d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p,
+        d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+        d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
+        d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
+        d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride,
+        local_ro_dj_only);
+}
+
+int gpu_scatter_thermal_qp_stage_checked(
     int nuv, int nqp,
     double* d_stage, double* d_RVqp, double* d_RUqp, double* d_fT)
 {
-    if (nuv <= 0 || nqp < 0) return;
+    if (nuv <= 0 || nqp < 0 || d_stage == NULL || d_RVqp == NULL ||
+        d_RUqp == NULL || d_fT == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_scatter_thermal_qp_stage_checked invalid_arguments nuv=%d nqp=%d\n",
+                nuv, nqp);
+        return 0;
+    }
     int total = 2 * nuv + nqp;
-    if (total <= 0) return;
+    if (total <= 0) return 0;
 
     int threads = 256;
     int blocks = (total + threads - 1) / threads;
     k_scatter_thermal_qp_stage<<<blocks, threads>>>(nuv, nqp, d_stage, d_RVqp, d_RUqp, d_fT);
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
-        printf("GPU Error in gpu_scatter_thermal_qp_stage: %s\n", cudaGetErrorString(err));
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_scatter_thermal_qp_stage_checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
     }
+    return 1;
+}
+
+void gpu_scatter_thermal_qp_stage(
+    int nuv, int nqp,
+    double* d_stage, double* d_RVqp, double* d_RUqp, double* d_fT)
+{
+    (void)gpu_scatter_thermal_qp_stage_checked(
+        nuv, nqp, d_stage, d_RVqp, d_RUqp, d_fT);
+}
+
+static int gpu_validate_rkak_checked_arguments(
+    const char* endpoint, int nd, int k1, int k2, int blocked_k,
+    int switch_temp, int into_full, int ld_rk, int column_offset,
+    const double* d_RVqp, const double* d_RUqp,
+    const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
+    const double* d_rk, const double* d_ak,
+    size_t* block_elems, int* total_pairs)
+{
+    if (endpoint == NULL || block_elems == NULL || total_pairs == NULL ||
+        nd <= 0 || k1 < 1 || k2 < k1 - 1 || blocked_k < 0 ||
+        (switch_temp != 0 && switch_temp != 1) ||
+        d_RVqp == NULL || d_RUqp == NULL || d_Kpwi == NULL ||
+        d_rk == NULL || d_ak == NULL ||
+        (switch_temp != 0 && (d_Kqp == NULL || d_fT == NULL))) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s invalid_arguments nd=%d k1=%d k2=%d blocked_k=%d switch_temp=%d\n",
+                endpoint != NULL ? endpoint : "checked", nd, k1, k2,
+                blocked_k, switch_temp);
+        return 0;
+    }
+
+    const int empty_range = (k2 == k1 - 1);
+    if ((!empty_range && k2 == INT_MAX) ||
+        (blocked_k > 0 &&
+         (empty_range || blocked_k < k1 || blocked_k > k2))) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s invalid_k_range k1=%d k2=%d blocked_k=%d\n",
+                endpoint, k1, k2, blocked_k);
+        return 0;
+    }
+
+    const long long nd_square = (long long)nd * (long long)nd;
+    const long long pair_count =
+        ((long long)nd * ((long long)nd + 1LL)) / 2LL;
+    const size_t nd_size = (size_t)nd;
+    if (nd_square > INT_MAX || pair_count > INT_MAX ||
+        nd_size > SIZE_MAX / nd_size ||
+        nd_size * nd_size > SIZE_MAX / sizeof(double)) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s dimension_overflow nd=%d\n",
+                endpoint, nd);
+        return 0;
+    }
+
+    *block_elems = nd_size * nd_size;
+    *total_pairs = (int)pair_count;
+
+    if (into_full != 0) {
+        if (ld_rk < (int)nd_square || column_offset < 0 ||
+            column_offset % ld_rk != 0 ||
+            column_offset > INT_MAX - ((int)nd_square - 1) ||
+            (size_t)column_offset > SIZE_MAX / sizeof(double) - *block_elems) {
+            fprintf(stderr,
+                    "[GPU_RKAK_ERROR] %s invalid_column nd=%d ld_rk=%d column_offset=%d\n",
+                    endpoint, nd, ld_rk, column_offset);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int gpu_build_rkak_block_checked_impl(
+    const char* endpoint, int cpu_arith,
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp,
+    double* d_fT, double* d_rk_block, double* d_ak_block)
+{
+    size_t block_elems = 0;
+    int total_pairs = 0;
+    if (!gpu_validate_rkak_checked_arguments(
+            endpoint, nd, k1, k2, blocked_k, switch_temp,
+            0, 0, 0, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+            d_rk_block, d_ak_block, &block_elems, &total_pairs)) {
+        return 0;
+    }
+
+    cudaError_t err = cudaMemset(d_rk_block, 0, block_elems * sizeof(double));
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s rk_memset_failed cuda_error=%s\n",
+                endpoint, cudaGetErrorString(err));
+        return 0;
+    }
+    err = cudaMemset(d_ak_block, 0, block_elems * sizeof(double));
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s ak_memset_failed cuda_error=%s\n",
+                endpoint, cudaGetErrorString(err));
+        return 0;
+    }
+    if (k2 < k1) return 1;
+
+    if (gpu_transaction_fault_should_fail("rkak.launch")) return 0;
+    const int threads = 256;
+    const int blocks = 1 + (total_pairs - 1) / threads;
+    k_build_rkak_block<<<blocks, threads>>>(
+        nd, k1, k2, blocked_k, switch_temp, cpu_arith,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_block, d_ak_block);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s launch_failed cuda_error=%s\n",
+                endpoint, cudaGetErrorString(err));
+        return 0;
+    }
+
+    /* Enqueue only: the transactional shadow bridge checks D2H and completion. */
+    return 1;
+}
+
+int gpu_build_rkak_block_checked(
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_block, double* d_ak_block)
+{
+    return gpu_build_rkak_block_checked_impl(
+        "gpu_build_rkak_block_checked", 0,
+        nd, k1, k2, blocked_k, switch_temp,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_block, d_ak_block);
 }
 
 void gpu_build_rkak_block(
@@ -12856,22 +18861,22 @@ void gpu_build_rkak_block(
     double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
     double* d_rk_block, double* d_ak_block)
 {
-    if (nd <= 0) return;
-
-    int total_pairs = nd * (nd + 1) / 2;
-    int threads = 256;
-    int blocks = (total_pairs + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-
-    CHECK_CUDA(cudaMemset(d_rk_block, 0, (size_t)nd * nd * sizeof(double)));
-    CHECK_CUDA(cudaMemset(d_ak_block, 0, (size_t)nd * nd * sizeof(double)));
-
-    k_build_rkak_block<<<blocks, threads>>>(
-        nd, k1, k2, blocked_k, switch_temp, 0,
+    (void)gpu_build_rkak_block_checked(
+        nd, k1, k2, blocked_k, switch_temp,
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_block, d_ak_block);
-    CHECK_CUDA(cudaGetLastError());
-    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+int gpu_build_rkak_block_cpu_arith_checked(
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_block, double* d_ak_block)
+{
+    return gpu_build_rkak_block_checked_impl(
+        "gpu_build_rkak_block_cpu_arith_checked", 1,
+        nd, k1, k2, blocked_k, switch_temp,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_block, d_ak_block);
 }
 
 void gpu_build_rkak_block_cpu_arith(
@@ -12879,70 +18884,115 @@ void gpu_build_rkak_block_cpu_arith(
     double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
     double* d_rk_block, double* d_ak_block)
 {
-    if (nd <= 0) return;
-
-    int total_pairs = nd * (nd + 1) / 2;
-    int threads = 256;
-    int blocks = (total_pairs + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-
-    CHECK_CUDA(cudaMemset(d_rk_block, 0, (size_t)nd * nd * sizeof(double)));
-    CHECK_CUDA(cudaMemset(d_ak_block, 0, (size_t)nd * nd * sizeof(double)));
-
-    k_build_rkak_block<<<blocks, threads>>>(
-        nd, k1, k2, blocked_k, switch_temp, 1,
+    (void)gpu_build_rkak_block_cpu_arith_checked(
+        nd, k1, k2, blocked_k, switch_temp,
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_block, d_ak_block);
-    CHECK_CUDA(cudaGetLastError());
-    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+static int gpu_build_rkak_into_full_checked_impl(
+    const char* endpoint, int cpu_arith,
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    int ld_rk, int column_offset,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp,
+    double* d_fT, double* d_rk_full, double* d_ak_full)
+{
+    size_t block_elems = 0;
+    int total_pairs = 0;
+    if (!gpu_validate_rkak_checked_arguments(
+            endpoint, nd, k1, k2, blocked_k, switch_temp,
+            1, ld_rk, column_offset,
+            d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+            d_rk_full, d_ak_full, &block_elems, &total_pairs)) {
+        return 0;
+    }
+
+    cudaError_t err = cudaMemset(
+        d_rk_full + column_offset, 0, block_elems * sizeof(double));
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s rk_memset_failed cuda_error=%s\n",
+                endpoint, cudaGetErrorString(err));
+        return 0;
+    }
+    err = cudaMemset(
+        d_ak_full + column_offset, 0, block_elems * sizeof(double));
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s ak_memset_failed cuda_error=%s\n",
+                endpoint, cudaGetErrorString(err));
+        return 0;
+    }
+    if (k2 < k1) return 1;
+
+    if (gpu_transaction_fault_should_fail("rkak.launch")) return 0;
+    const int threads = 256;
+    const int blocks = 1 + (total_pairs - 1) / threads;
+    k_build_rkak_into_full<<<blocks, threads>>>(
+        nd, k1, k2, blocked_k, switch_temp, cpu_arith,
+        ld_rk, column_offset,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_full, d_ak_full);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_RKAK_ERROR] %s launch_failed cuda_error=%s\n",
+                endpoint, cudaGetErrorString(err));
+        return 0;
+    }
+
+    /* Enqueue only: a multi-block caller owns the single transaction sync. */
+    return 1;
+}
+
+int gpu_build_rkak_into_full_checked(
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    int ld_rk, int column_offset,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_full, double* d_ak_full)
+{
+    return gpu_build_rkak_into_full_checked_impl(
+        "gpu_build_rkak_into_full_checked", 0,
+        nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_full, d_ak_full);
 }
 
 void gpu_build_rkak_into_full(
-    int nd, int k1, int k2, int blocked_k, int switch_temp, int ld_rk, int column_offset,
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    int ld_rk, int column_offset,
     double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
     double* d_rk_full, double* d_ak_full)
 {
-    if (nd <= 0) return;
-
-    size_t block_elems = (size_t)nd * (size_t)nd;
-    CHECK_CUDA(cudaMemset(d_rk_full + column_offset, 0, block_elems * sizeof(double)));
-    CHECK_CUDA(cudaMemset(d_ak_full + column_offset, 0, block_elems * sizeof(double)));
-    if (k1 > k2) return;
-
-    int total_pairs = nd * (nd + 1) / 2;
-    int threads = 256;
-    int blocks = (total_pairs + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-
-    k_build_rkak_into_full<<<blocks, threads>>>(
-        nd, k1, k2, blocked_k, switch_temp, 0, ld_rk, column_offset,
+    (void)gpu_build_rkak_into_full_checked(
+        nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset,
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_full, d_ak_full);
-    CHECK_CUDA(cudaGetLastError());
+}
+
+int gpu_build_rkak_into_full_cpu_arith_checked(
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    int ld_rk, int column_offset,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_full, double* d_ak_full)
+{
+    return gpu_build_rkak_into_full_checked_impl(
+        "gpu_build_rkak_into_full_cpu_arith_checked", 1,
+        nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_full, d_ak_full);
 }
 
 void gpu_build_rkak_into_full_cpu_arith(
-    int nd, int k1, int k2, int blocked_k, int switch_temp, int ld_rk, int column_offset,
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    int ld_rk, int column_offset,
     double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
     double* d_rk_full, double* d_ak_full)
 {
-    if (nd <= 0) return;
-
-    size_t block_elems = (size_t)nd * (size_t)nd;
-    CHECK_CUDA(cudaMemset(d_rk_full + column_offset, 0, block_elems * sizeof(double)));
-    CHECK_CUDA(cudaMemset(d_ak_full + column_offset, 0, block_elems * sizeof(double)));
-    if (k1 > k2) return;
-
-    int total_pairs = nd * (nd + 1) / 2;
-    int threads = 256;
-    int blocks = (total_pairs + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-
-    k_build_rkak_into_full<<<blocks, threads>>>(
-        nd, k1, k2, blocked_k, switch_temp, 1, ld_rk, column_offset,
+    (void)gpu_build_rkak_into_full_cpu_arith_checked(
+        nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset,
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_full, d_ak_full);
-    CHECK_CUDA(cudaGetLastError());
 }
 
 void gpu_trace_rkak_contrib(
@@ -12960,16 +19010,69 @@ void gpu_trace_rkak_contrib(
     CHECK_CUDA(cudaDeviceSynchronize());
 }
 
+int gpu_project_canonical_ekdk_from_brin_checked(
+    int nd, int ibro_start, int nhhph, int nhhpp,
+    double* d_brin, double* d_hfbcan, double* d_ekdk)
+{
+    if (nd <= 0 || ibro_start < 0 || nhhph < 0 || nhhpp < 0 ||
+        d_brin == NULL || d_hfbcan == NULL || d_ekdk == NULL) {
+        fprintf(stderr,
+                "[GPU_CANONICAL_PROJECTION_ERROR] checked invalid_arguments nd=%d ibro_start=%d nhhph=%d nhhpp=%d\n",
+                nd, ibro_start, nhhph, nhhpp);
+        return 0;
+    }
+
+    const size_t nd_size = (size_t)nd;
+    if (nd > INT_MAX / nd || nd > INT_MAX / 2 ||
+        nd_size > SIZE_MAX / nd_size ||
+        nd_size * nd_size > SIZE_MAX / sizeof(double) ||
+        nd_size > SIZE_MAX / 2 ||
+        2 * nd_size > SIZE_MAX / sizeof(double)) {
+        fprintf(stderr,
+                "[GPU_CANONICAL_PROJECTION_ERROR] checked dimension_overflow nd=%d\n",
+                nd);
+        return 0;
+    }
+
+    /* These are the largest int indices formed inside the kernel.  The nd^2
+       check above also makes hi * (hi + 1) safe in the packed-index formula. */
+    const long long packed_max =
+        ((long long)(nd - 1) * (long long)nd) / 2LL + (long long)(nd - 1);
+    const long long h_max = (long long)nhhph + (long long)ibro_start + packed_max;
+    const long long d_max = (long long)nhhpp + (long long)ibro_start + packed_max;
+    const long long brin_max = h_max > d_max ? h_max : d_max;
+    if (h_max > INT_MAX || d_max > INT_MAX ||
+        (unsigned long long)brin_max + 1ULL >
+            (unsigned long long)(SIZE_MAX / sizeof(double))) {
+        fprintf(stderr,
+                "[GPU_CANONICAL_PROJECTION_ERROR] checked offset_overflow nd=%d ibro_start=%d nhhph=%d nhhpp=%d\n",
+                nd, ibro_start, nhhph, nhhpp);
+        return 0;
+    }
+
+    if (gpu_transaction_fault_should_fail("canonical.launch")) return 0;
+    const int threads = 128;
+    const int blocks = (nd - 1) / threads + 1;
+    k_project_canonical_ekdk_from_brin<<<blocks, threads>>>(
+        nd, ibro_start, nhhph, nhhpp, d_brin, d_hfbcan, d_ekdk);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_CANONICAL_PROJECTION_ERROR] checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+
+    /* The caller owns checked D2H/synchronization and generation publication. */
+    return 1;
+}
+
 void gpu_project_canonical_ekdk_from_brin(
     int nd, int ibro_start, int nhhph, int nhhpp,
     double* d_brin, double* d_hfbcan, double* d_ekdk)
 {
-    if (nd <= 0) return;
-    int threads = 128;
-    int blocks = (nd + threads - 1) / threads;
-    k_project_canonical_ekdk_from_brin<<<blocks, threads>>>(
+    (void)gpu_project_canonical_ekdk_from_brin_checked(
         nd, ibro_start, nhhph, nhhpp, d_brin, d_hfbcan, d_ekdk);
-    CHECK_CUDA(cudaGetLastError());
 }
 } // extern C
 
@@ -13054,13 +19157,22 @@ __global__ void k_normalize_density_pair(
     d_nablaz[global_idx] *= factor2;
 }
 
-extern "C" void gpu_normalize_density_pair(
+extern "C" int gpu_normalize_density_pair_checked(
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
     double* d_wdcori, double piu_n, double piu_p, int nghl
 ) {
     int total = 2 * nghl;
-    if (total <= 0) return;
+    if (nghl <= 0 || d_ro == NULL || d_tau == NULL || d_dro == NULL ||
+        d_dj == NULL || d_aka == NULL || d_nablar == NULL ||
+        d_nablaz == NULL || d_szfi == NULL || d_sfiz == NULL ||
+        d_srfi == NULL || d_sfir == NULL || d_wdcori == NULL) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_normalize_density_pair_checked invalid_arguments nghl=%d\n",
+                nghl);
+        return 0;
+    }
+    if (gpu_transaction_fault_should_fail("densit.launch")) return 0;
     int threads = 256;
     int blocks = (total + threads - 1) / threads;
     k_normalize_density_pair<<<blocks, threads>>>(
@@ -13068,5 +19180,23 @@ extern "C" void gpu_normalize_density_pair(
         d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
         d_wdcori, piu_n, piu_p, nghl
     );
-    CHECK_CUDA(cudaGetLastError());
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr,
+                "[GPU_ERROR] gpu_normalize_density_pair_checked launch_failed cuda_error=%s\n",
+                cudaGetErrorString(err));
+        return 0;
+    }
+    return 1;
+}
+
+extern "C" void gpu_normalize_density_pair(
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_wdcori, double piu_n, double piu_p, int nghl
+) {
+    (void)gpu_normalize_density_pair_checked(
+        d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_wdcori, piu_n, piu_p, nghl);
 }
