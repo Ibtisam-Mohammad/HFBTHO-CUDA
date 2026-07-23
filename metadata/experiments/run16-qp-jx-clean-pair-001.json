@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run16-qp-jx-clean-pair-001",
+  "experiment_kind": "candidate",
+  "hypothesis": "With tracing disabled, the fixed-order chunked direct-QP Jx owner preserves the CPU trajectory and observables while improving the whole short run by at least 5% against the same binary with HFB1036 disabled.",
+  "predecessor_winner": "run16-density-fixed-block-candidate-002",
+  "base_commit": "f38c319",
+  "target": {
+    "case": "run_000016",
+    "pass": "pass1",
+    "stage": "angular_momentum_clean_timing"
+  },
+  "budget": {
+    "max_wall_seconds": 900.0
+  },
+  "inputs": [
+    "code/src/hfbtho_gpu",
+    "code/src/hfbtho_gpu_abi.inc",
+    "code/src/hfbtho_densit_gpu.f90",
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_solver.f90",
+    "data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat",
+    "tools/gogny_env_switch_registry.json",
+    "tools/gogny_solver_env_policy.json"
+  ],
+  "commands": [
+    {
+      "name": "derive-pair-inputs",
+      "kind": "cpu",
+      "gate": "T0",
+      "timeout_seconds": 20.0,
+      "expected_exit_codes": [0],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; source=Path('{repo}/data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat').read_text(); old='number_iterations = 200'; assert source.count(old) == 1; source=source.replace(old, 'number_iterations = 12'); root=Path('{run}'); [(root/name).mkdir() or (root/name/'hfbtho_NAMELIST.dat').write_text(source) for name in ('control','candidate')]"
+      ]
+    },
+    {
+      "name": "hfb1036-control",
+      "kind": "gpu",
+      "gate": "T3",
+      "gpu_mode": "auto",
+      "lock": "runner",
+      "timeout_seconds": 600.0,
+      "expected_exit_codes": [0],
+      "env": {
+        "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": "1",
+        "HFBTHO_HFB1030_SKYRME_PACK_GPU": "1",
+        "HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1",
+        "OMP_NUM_THREADS": "1"
+      },
+      "argv": [
+        "/usr/bin/env",
+        "--chdir={run}/control",
+        "{repo}/code/src/hfbtho_gpu"
+      ]
+    },
+    {
+      "name": "hfb1036-candidate",
+      "kind": "gpu",
+      "gate": "T3",
+      "gpu_mode": "auto",
+      "lock": "runner",
+      "timeout_seconds": 600.0,
+      "expected_exit_codes": [0],
+      "env": {
+        "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": "1",
+        "HFBTHO_HFB1030_SKYRME_PACK_GPU": "1",
+        "HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU": "1",
+        "HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1",
+        "OMP_NUM_THREADS": "1"
+      },
+      "argv": [
+        "/usr/bin/env",
+        "--chdir={run}/candidate",
+        "{repo}/code/src/hfbtho_gpu"
+      ]
+    },
+    {
+      "name": "trajectory-gate",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [0],
+      "env": {},
+      "argv": [
+        "python3",
+        "{repo}/tools/compare_hfbtho_iteration_rows.py",
+        "--run",
+        "cpu={repo}/evidence/experiments/run16-cpu-short-baseline-001/thoout.dat",
+        "--run",
+        "candidate={run}/candidate/thoout.dat",
+        "--tolerance",
+        "5e-7",
+        "--json-out",
+        "{run}/trajectory.json"
+      ]
+    },
+    {
+      "name": "observable-gate",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [0],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; import re; root=Path('{run}'); cpu=Path('{repo}/evidence/experiments/run16-cpu-short-baseline-001/hfbtho.out').read_text(); gpu=(root/'candidate/hfbtho.out').read_text(); labels=('<Jx^2> from rho','<Jx^2> from kappa','<J^2> = 2*<Jx^2>'); rows=lambda text:[[float(x) for x in re.findall(r'[-+]?\\d+\\.\\d+(?:[Ee][-+]?\\d+)?',next(line for line in text.splitlines() if label in line))] for label in labels]; a=rows(cpu); b=rows(gpu); max_abs=max(abs(x-y) for ra,rb in zip(a,b) for x,y in zip(ra,rb)); print({'max_abs':max_abs}); assert max_abs <= 5e-6; assert '[HFB1036_QP_JX_GPU_FALLBACK]' not in gpu"
+      ]
+    }
+  ],
+  "artifacts": [
+    "control/hfbtho.out",
+    "control/thoout.dat",
+    "candidate/hfbtho.out",
+    "candidate/thoout.dat",
+    "trajectory.json"
+  ]
+}

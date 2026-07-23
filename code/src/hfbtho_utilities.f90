@@ -685,6 +685,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1033_constrained_exact_field_owner_enabled = .False.
   Logical, Save :: hfb1035_lipkin_nogami_densit_gpu_initialized = .False.
   Logical, Save :: hfb1035_lipkin_nogami_densit_gpu_enabled = .False.
+  Logical, Save :: hfb1036_lipkin_nogami_qp_jx_gpu_initialized = .False.
+  Logical, Save :: hfb1036_lipkin_nogami_qp_jx_gpu_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -8092,6 +8094,32 @@ Contains
     hfb1035_lipkin_nogami_densit_gpu_is_enabled = &
          hfbtho_gpu_build_enabled .And. hfb1035_lipkin_nogami_densit_gpu_enabled
   End Function hfb1035_lipkin_nogami_densit_gpu_is_enabled
+  !=======================================================================
+  !> Initialize default-off run-000016 direct-QP Jx reduction
+  !=======================================================================
+  Subroutine init_hfb1036_lipkin_nogami_qp_jx_gpu()
+    If(hfb1036_lipkin_nogami_qp_jx_gpu_initialized) Return
+
+    hfb1036_lipkin_nogami_qp_jx_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU', .False., &
+           hfb1036_lipkin_nogami_qp_jx_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1036_lipkin_nogami_qp_jx_gpu_initialized = .True.
+  End Subroutine init_hfb1036_lipkin_nogami_qp_jx_gpu
+  !=======================================================================
+  !> True only when the guarded direct-QP Jx reduction is requested
+  !=======================================================================
+  Logical Function hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled()
+    Call init_hfb1036_lipkin_nogami_qp_jx_gpu()
+    hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. hfb1036_lipkin_nogami_qp_jx_gpu_enabled
+  End Function hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled
   !=======================================================================
   !> Initialize the default-off checked Skyrme field-pack owner
   !=======================================================================

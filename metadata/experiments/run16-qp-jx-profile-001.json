@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run16-qp-jx-profile-001",
+  "experiment_kind": "profile",
+  "hypothesis": "Expect-stage wall timing will quantify whether the direct-QP matrix build, sparse multiply, and fixed-order trace are actually cheaper than the measured 0.34-0.40 second CPU J_computeValue path.",
+  "predecessor_winner": "run16-qp-jx-candidate-001",
+  "base_commit": "f38c319",
+  "target": {
+    "case": "run_000016",
+    "pass": "pass1",
+    "stage": "angular_momentum_profile"
+  },
+  "budget": {
+    "max_wall_seconds": 900.0
+  },
+  "inputs": [
+    "code/src/hfbtho_gpu",
+    "code/src/hfbtho_densit_gpu.f90",
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_solver.f90",
+    "data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat",
+    "tools/gogny_env_switch_registry.json",
+    "tools/gogny_solver_env_policy.json"
+  ],
+  "commands": [
+    {
+      "name": "derive-probe-input",
+      "kind": "cpu",
+      "gate": "T0",
+      "timeout_seconds": 20.0,
+      "expected_exit_codes": [0],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; source=Path('{repo}/data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat').read_text(); old='number_iterations = 200'; assert source.count(old) == 1; target=Path('{run}/profile'); target.mkdir(); (target/'hfbtho_NAMELIST.dat').write_text(source.replace(old, 'number_iterations = 12'))"
+      ]
+    },
+    {
+      "name": "hfb1036-profile",
+      "kind": "gpu",
+      "gate": "T3",
+      "gpu_mode": "auto",
+      "lock": "runner",
+      "timeout_seconds": 600.0,
+      "expected_exit_codes": [0],
+      "env": {
+        "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": "1",
+        "HFBTHO_HFB1030_SKYRME_PACK_GPU": "1",
+        "HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU": "1",
+        "HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1",
+        "HFBTHO_HFBDIAG_TRACE": "1",
+        "OMP_NUM_THREADS": "1"
+      },
+      "argv": [
+        "/usr/bin/env",
+        "--chdir={run}/profile",
+        "{repo}/code/src/hfbtho_gpu"
+      ]
+    },
+    {
+      "name": "jx-profile-summary",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [0],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; import re,statistics; text=Path('{run}/commands/hfb1036-profile/stdout.log').read_text(); vals=[float(x) for x in re.findall(r'j_compute_end seconds=\\s*([-+0-9.Ee]+)',text)]; print({'count':len(vals),'median':statistics.median(vals),'sum':sum(vals),'min':min(vals),'max':max(vals)}); assert len(vals) == 15"
+      ]
+    }
+  ],
+  "artifacts": [
+    "profile/hfbtho.out",
+    "profile/thoout.dat"
+  ]
+}

@@ -427,6 +427,12 @@
       "stage": "density",
       "note": "Default-off validation opt-in for the run-000016-shaped UNE1 N20/N82/Z50, icou=2, zero-temperature, even-even parity HFB+LN workflow. It accepts only the temporary lambda=2 kickoff or the unconstrained regular phase, requires a checked current-generation CPU-hfbdiag host-QP root, and restores the full 22-column normalized host density before CPU UNE1 field, constraints, LN feedback, Broyden, and observables. It must never be campaign-emitted or treated as a source default."
     },
+    "HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "angular_momentum",
+      "note": "Default-off run-000016-shaped UNE1 angular-momentum owner layered on HFB1035. It reconstructs rho and kappa directly from checked resident QP amplitudes, applies the cached sparse Jx operator on device, returns four checked scalars, and retains exact host-QP fallback on failure."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",

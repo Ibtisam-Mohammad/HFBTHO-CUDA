@@ -34457,7 +34457,8 @@ Contains
     ! referenced in unguarded code, so import them in the USE_GPU=0 build too
     ! (HFBTHO_Densit_GPU.mod is always built now).
     Use HFBTHO_Densit_GPU, Only : densit_gpu_deferred_norm_pending, &
-                                  complete_densit_gpu_deferred_norm_from_sums
+                                  complete_densit_gpu_deferred_norm_from_sums, &
+                                  hfb1036_capture_qp_jx
     Use HFBTHO_GPU_State, Only : gpu_state_acquire_qp_publication, &
                                  gpu_state_qp_host_mirror_matches, gpu_state_qp_device_mirror_matches, &
                                  gpu_qp_species_neutron, gpu_qp_species_proton, &
@@ -37758,6 +37759,7 @@ Contains
           Write(*,'(a)') '[EXPECT_TRACE] j_compute_start'
           Call Flush(6)
        End If
+       Call hfb1036_capture_qp_jx()
        Call J_computeValue()
        If(expect_trace_enabled) Then
           Call system_clock(expect_t2,expect_rate,expect_countmax)

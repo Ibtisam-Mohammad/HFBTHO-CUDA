@@ -358,6 +358,9 @@ HFBTHO_GPU_ABI(void, gpu_launch_gogny_finite_coulomb_traces,
 HFBTHO_GPU_ABI(void, gpu_jx_from_rkak_reductions,
                (int nt, int nb, int nbx, int ld_rk, int nnz, int *h_jx_row0, int *h_jx_col0, double *h_jx_val, int *h_id, int *h_ia, void *d_rk, void *d_ak, double *out_vals, int *info),
                ((void)nt, (void)nb, (void)nbx, (void)ld_rk, (void)nnz, (void)h_jx_row0, (void)h_jx_col0, (void)h_jx_val, (void)h_id, (void)h_ia, (void)d_rk, (void)d_ak, (void)out_vals, (void)info))
+HFBTHO_GPU_ABI(void, gpu_jx_from_qp_reductions,
+               (int nt, int nb, int nnz, int nstates_n, int nstates_p, int rv_max_n, int rv_max_p, int *h_jx_row0, int *h_jx_col0, double *h_jx_val, int *h_id, int *h_ia, void *d_ka, void *d_kd, void *d_kpwi_n, void *d_kpwi_p, void *d_rv_n, void *d_ru_n, void *d_rv_p, void *d_ru_p, double *out_vals, int *info),
+               ((void)nt, (void)nb, (void)nnz, (void)nstates_n, (void)nstates_p, (void)rv_max_n, (void)rv_max_p, (void)h_jx_row0, (void)h_jx_col0, (void)h_jx_val, (void)h_id, (void)h_ia, (void)d_ka, (void)d_kd, (void)d_kpwi_n, (void)d_kpwi_p, (void)d_rv_n, (void)d_ru_n, (void)d_rv_p, (void)d_ru_p, (void)out_vals, (void)info))
 HFBTHO_GPU_ABI(void, gpu_jx_from_thermal_packet_reductions,
                (int nt, int nb, int nnz, int paired, int *h_jx_row0, int *h_jx_col0, double *h_jx_val, int *h_id, int *h_ia, void *d_packet, double *out_vals, int *info),
                ((void)nt, (void)nb, (void)nnz, (void)paired, (void)h_jx_row0, (void)h_jx_col0, (void)h_jx_val, (void)h_id, (void)h_ia, (void)d_packet, (void)out_vals, (void)info))

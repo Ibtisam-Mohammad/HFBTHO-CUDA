@@ -184,6 +184,10 @@ static int* d_jx_basis_block_cached = nullptr;
 static int* d_jx_basis_local_cached = nullptr;
 static double* d_jx_trace_cached = nullptr;
 static size_t d_jx_trace_count_cached = 0;
+static double* d_jx_qp_workspace_cached = nullptr;
+static size_t d_jx_qp_workspace_count_cached = 0;
+static int* d_jx_qp_info_cached = nullptr;
+static constexpr int JX_QP_TRACE_CHUNK = 1024;
 static int jx_cache_nt = -1;
 static int jx_cache_nb = -1;
 static int jx_cache_nbx = -1;
@@ -822,6 +826,43 @@ static bool gpu_jx_packet_buffer(size_t int_count, size_t val_count) {
     d_jx_packet_bytes_cached = packet_bytes;
     jx_packet_val_offset_cached = val_offset;
     jx_packet_bytes_active = packet_bytes;
+    return true;
+}
+
+static bool gpu_jx_qp_workspace(int nt) {
+    if (nt <= 0) return false;
+    const size_t matrix_count = (size_t)4 * (size_t)nt * (size_t)nt;
+    const size_t dense_count = (size_t)nt * (size_t)nt;
+    const size_t trace_chunks =
+        (dense_count + (size_t)JX_QP_TRACE_CHUNK - 1u) / (size_t)JX_QP_TRACE_CHUNK;
+    const size_t required = (size_t)2 * matrix_count + (size_t)4 * trace_chunks;
+    if (d_jx_qp_workspace_cached != nullptr &&
+        d_jx_qp_workspace_count_cached >= required &&
+        d_jx_qp_info_cached != nullptr) {
+        return true;
+    }
+
+    if (d_jx_qp_workspace_cached != nullptr) {
+        if (cudaFree(d_jx_qp_workspace_cached) != cudaSuccess) return false;
+        d_jx_qp_workspace_cached = nullptr;
+        d_jx_qp_workspace_count_cached = 0;
+    }
+    if (d_jx_qp_info_cached != nullptr) {
+        if (cudaFree(d_jx_qp_info_cached) != cudaSuccess) return false;
+        d_jx_qp_info_cached = nullptr;
+    }
+
+    if (cudaMalloc((void**)&d_jx_qp_workspace_cached,
+                   required * sizeof(double)) != cudaSuccess) {
+        d_jx_qp_workspace_cached = nullptr;
+        return false;
+    }
+    if (cudaMalloc((void**)&d_jx_qp_info_cached, sizeof(int)) != cudaSuccess) {
+        cudaFree(d_jx_qp_workspace_cached);
+        d_jx_qp_workspace_cached = nullptr;
+        return false;
+    }
+    d_jx_qp_workspace_count_cached = required;
     return true;
 }
 
@@ -2800,6 +2841,171 @@ __device__ double jx_thermal_packet_aux_value(
         }
     }
     return sum;
+}
+
+__global__ void k_jx_qp_build_matrices(
+    int nt,
+    int nb,
+    int nstates_n,
+    int nstates_p,
+    int rv_max_n,
+    int rv_max_p,
+    const int* d_basis_block,
+    const int* d_basis_local,
+    const int* d_ka,
+    const int* d_kd,
+    const int* d_kpwi_n,
+    const int* d_kpwi_p,
+    const double* d_rv_n,
+    const double* d_ru_n,
+    const double* d_rv_p,
+    const double* d_ru_p,
+    double* d_matrices,
+    int* d_info
+) {
+    const long long matrix_size = (long long)nt * (long long)nt;
+    const long long total = 4LL * matrix_size;
+    const long long stride = (long long)blockDim.x * (long long)gridDim.x;
+
+    for (long long packed = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+         packed < total; packed += stride) {
+        const int matrix_kind = (int)(packed / matrix_size);
+        const long long dense = packed - (long long)matrix_kind * matrix_size;
+        const int row = (int)(dense % nt);
+        const int col = (int)(dense / nt);
+        const int block = d_basis_block[row];
+        double value = 0.0;
+
+        if (block < 0 || block >= nb || d_basis_block[col] != block) {
+            d_matrices[packed] = 0.0;
+            continue;
+        }
+
+        const int local_row = d_basis_local[row];
+        const int local_col = d_basis_local[col];
+        const int species = matrix_kind / 2;
+        const int is_kappa = matrix_kind & 1;
+        const int metadata = block + species * nb;
+        const int ka = d_ka[metadata];
+        const int nqp = d_kd[metadata];
+        const int nstates = (species == 0) ? nstates_n : nstates_p;
+        const int rv_max = (species == 0) ? rv_max_n : rv_max_p;
+        const int* d_kpwi = (species == 0) ? d_kpwi_n : d_kpwi_p;
+        const double* d_rv = (species == 0) ? d_rv_n : d_rv_p;
+        const double* d_ru = (species == 0) ? d_ru_n : d_ru_p;
+
+        if (local_row < 0 || local_col < 0 || ka < 0 || nqp < 0 ||
+            ka > nstates || nqp > nstates - ka) {
+            atomicCAS(d_info, 0, 1);
+            d_matrices[packed] = 0.0;
+            continue;
+        }
+
+        for (int k = 0; k < nqp; ++k) {
+            const int qp_base = d_kpwi[ka + k];
+            if (qp_base < 0 || qp_base > rv_max ||
+                local_row >= rv_max - qp_base ||
+                local_col >= rv_max - qp_base) {
+                atomicCAS(d_info, 0, 2);
+                value = 0.0;
+                break;
+            }
+            const double left = d_rv[qp_base + local_row];
+            const double right = is_kappa ?
+                d_ru[qp_base + local_col] : d_rv[qp_base + local_col];
+            value += left * right;
+        }
+        d_matrices[packed] = value;
+    }
+}
+
+__global__ void k_jx_qp_build_aux(
+    int nt,
+    const int* d_jx_row_ptr,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const double* d_matrices,
+    double* d_aux
+) {
+    const long long matrix_size = (long long)nt * (long long)nt;
+    const long long total = 4LL * matrix_size;
+    const long long stride = (long long)blockDim.x * (long long)gridDim.x;
+
+    for (long long packed = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+         packed < total; packed += stride) {
+        const int matrix_kind = (int)(packed / matrix_size);
+        const long long dense = packed - (long long)matrix_kind * matrix_size;
+        const int row = (int)(dense % nt);
+        const int col = (int)(dense / nt);
+        const long long matrix_offset = (long long)matrix_kind * matrix_size;
+        double value = 0.0;
+        for (int edge = d_jx_row_ptr[row]; edge < d_jx_row_ptr[row + 1]; ++edge) {
+            value += d_jx_val[edge] *
+                d_matrices[matrix_offset + d_jx_col[edge] + (long long)col * nt];
+        }
+        d_aux[packed] = value;
+    }
+}
+
+__global__ void k_jx_qp_trace_partials(
+    int nt,
+    int chunks_per_matrix,
+    const double* d_aux,
+    double* d_partials
+) {
+    const long long matrix_size = (long long)nt * (long long)nt;
+    const int total_chunks = 4 * chunks_per_matrix;
+    const int stride = blockDim.x * gridDim.x;
+    for (int packed_chunk = blockIdx.x * blockDim.x + threadIdx.x;
+         packed_chunk < total_chunks; packed_chunk += stride) {
+        const int matrix_kind = packed_chunk / chunks_per_matrix;
+        const int chunk = packed_chunk - matrix_kind * chunks_per_matrix;
+        const long long begin = (long long)chunk * JX_QP_TRACE_CHUNK;
+        const long long end = min(
+            begin + (long long)JX_QP_TRACE_CHUNK, matrix_size);
+        const long long matrix_offset = (long long)matrix_kind * matrix_size;
+        double trace_aux_aux = 0.0;
+        for (long long dense = begin; dense < end; ++dense) {
+            const int i = (int)(dense / nt);
+            const int j = (int)(dense - (long long)i * nt);
+            trace_aux_aux +=
+                d_aux[matrix_offset + i + (long long)j * nt] *
+                d_aux[matrix_offset + j + (long long)i * nt];
+        }
+        d_partials[packed_chunk] = trace_aux_aux;
+    }
+}
+
+__global__ void k_jx_qp_trace_merge_exact(
+    int nt,
+    int nnz,
+    int chunks_per_matrix,
+    const int* d_jx_row,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const double* d_aux,
+    const double* d_partials,
+    double* d_traces
+) {
+    const int matrix_kind = blockIdx.x;
+    if (matrix_kind >= 4 || threadIdx.x != 0) return;
+    const long long matrix_size = (long long)nt * (long long)nt;
+    const long long matrix_offset = (long long)matrix_kind * matrix_size;
+    double trace_jx_aux = 0.0;
+    double trace_aux_aux = 0.0;
+
+    for (int edge = 0; edge < nnz; ++edge) {
+        const int row = d_jx_row[edge];
+        const int col = d_jx_col[edge];
+        trace_jx_aux += d_jx_val[edge] *
+            d_aux[matrix_offset + col + (long long)row * nt];
+    }
+    const int partial_offset = matrix_kind * chunks_per_matrix;
+    for (int chunk = 0; chunk < chunks_per_matrix; ++chunk) {
+        trace_aux_aux += d_partials[partial_offset + chunk];
+    }
+    d_traces[2 * matrix_kind] = trace_jx_aux;
+    d_traces[2 * matrix_kind + 1] = trace_aux_aux;
 }
 
 __global__ void k_jx_from_rkak_reduce(
@@ -5670,6 +5876,15 @@ extern "C" {
             d_jx_trace_cached = nullptr;
             d_jx_trace_count_cached = 0;
         }
+        if (d_jx_qp_workspace_cached != nullptr) {
+            cudaFree(d_jx_qp_workspace_cached);
+            d_jx_qp_workspace_cached = nullptr;
+            d_jx_qp_workspace_count_cached = 0;
+        }
+        if (d_jx_qp_info_cached != nullptr) {
+            cudaFree(d_jx_qp_info_cached);
+            d_jx_qp_info_cached = nullptr;
+        }
         jx_cache_nt = -1;
         jx_cache_nb = -1;
         jx_cache_nbx = -1;
@@ -6353,6 +6568,180 @@ extern "C" {
             fprintf(stderr, "CUDA Error: multipole jx rkak result copy failed: %s\n", cudaGetErrorString(err));
             *info = -8;
             return;
+        }
+
+        out_vals[0] = 2.0 * (traces[0] - traces[1]);
+        out_vals[1] = 2.0 * (traces[4] - traces[5]);
+        out_vals[2] = 2.0 * traces[3];
+        out_vals[3] = 2.0 * traces[7];
+    }
+
+    void gpu_jx_from_qp_reductions(
+        int nt, int nb, int nnz,
+        int nstates_n, int nstates_p, int rv_max_n, int rv_max_p,
+        const int* h_jx_row0, const int* h_jx_col0,
+        const double* h_jx_val, const int* h_id, const int* h_ia,
+        int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p,
+        double* d_rv_n, double* d_ru_n, double* d_rv_p, double* d_ru_p,
+        double* out_vals, int* info
+    ) {
+        if (info != nullptr) *info = 0;
+        if (out_vals != nullptr) {
+            for (int i = 0; i < 4; ++i) out_vals[i] = 0.0;
+        }
+        if (info == nullptr || out_vals == nullptr || nt <= 0 || nb <= 0 || nnz <= 0 ||
+            nstates_n <= 0 || nstates_p <= 0 || rv_max_n <= 0 || rv_max_p <= 0 ||
+            h_jx_row0 == nullptr || h_jx_col0 == nullptr || h_jx_val == nullptr ||
+            h_id == nullptr || h_ia == nullptr || d_ka == nullptr || d_kd == nullptr ||
+            d_kpwi_n == nullptr || d_kpwi_p == nullptr ||
+            d_rv_n == nullptr || d_ru_n == nullptr || d_rv_p == nullptr || d_ru_p == nullptr) {
+            if (info != nullptr) *info = -1;
+            return;
+        }
+
+        const bool build_csr = true;
+        const size_t csr_int_count = (size_t)nt + 1u + 2u * (size_t)nt;
+        const size_t jx_int_count =
+            (size_t)2 * (size_t)nnz + (size_t)2 * (size_t)nb + csr_int_count;
+        if (gpu_transaction_fault_should_fail("jx_qp.allocation") ||
+            !gpu_jx_packet_buffer(jx_int_count, (size_t)nnz) ||
+            !gpu_jx_qp_workspace(nt) ||
+            gpu_expect_device_buffer(&d_jx_trace_cached, &d_jx_trace_count_cached,
+                                     8, "jx qp traces") == nullptr) {
+            *info = -2;
+            return;
+        }
+        gpu_jx_bind_packet_views(nt, nnz, nb, build_csr);
+
+        const unsigned long long cache_signature = gpu_jx_cache_signature(
+            nt, nb, 0, 0, nnz, h_jx_row0, h_jx_col0, h_jx_val, h_id, h_ia);
+        const bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt ||
+            jx_cache_nb != nb || jx_cache_nbx != 0 || jx_cache_ld_rk != 0 ||
+            jx_cache_nnz != nnz || jx_cache_signature != cache_signature ||
+            jx_cache_csr_layout != build_csr;
+        cudaError_t err = cudaSuccess;
+        if (refresh_cache) {
+            if (gpu_transaction_fault_should_fail("jx_qp.metadata_h2d")) {
+                *info = -3;
+                return;
+            }
+            if (!gpu_jx_refresh_cache_packet(
+                    nt, nnz, nb, h_jx_row0, h_jx_col0, h_jx_val,
+                    h_id, h_ia, build_csr, false, info)) {
+                return;
+            }
+            jx_cache_nt = nt;
+            jx_cache_nb = nb;
+            jx_cache_nbx = 0;
+            jx_cache_ld_rk = 0;
+            jx_cache_nnz = nnz;
+            jx_cache_signature = cache_signature;
+            jx_cache_csr_layout = build_csr;
+            jx_cache_ready = true;
+        }
+        if (!jx_cache_csr_ready || d_jx_row_ptr_cached == nullptr ||
+            d_jx_basis_block_cached == nullptr || d_jx_basis_local_cached == nullptr) {
+            *info = -4;
+            return;
+        }
+
+        err = cudaMemset(d_jx_qp_info_cached, 0, sizeof(int));
+        if (err != cudaSuccess) {
+            *info = -5;
+            return;
+        }
+
+        const long long matrix_size = (long long)nt * (long long)nt;
+        double* d_matrices = d_jx_qp_workspace_cached;
+        double* d_aux = d_matrices + 4LL * matrix_size;
+        const int trace_chunks =
+            (int)((matrix_size + JX_QP_TRACE_CHUNK - 1) / JX_QP_TRACE_CHUNK);
+        double* d_trace_partials = d_aux + 4LL * matrix_size;
+        const int threads = 256;
+        int blocks = (int)((4LL * matrix_size + threads - 1) / threads);
+        if (blocks < 1) blocks = 1;
+        if (blocks > 1024) blocks = 1024;
+
+        if (gpu_transaction_fault_should_fail("jx_qp.matrix_launch")) {
+            *info = -6;
+            return;
+        }
+        k_jx_qp_build_matrices<<<blocks, threads>>>(
+            nt, nb, nstates_n, nstates_p, rv_max_n, rv_max_p,
+            d_jx_basis_block_cached, d_jx_basis_local_cached,
+            d_ka, d_kd, d_kpwi_n, d_kpwi_p,
+            d_rv_n, d_ru_n, d_rv_p, d_ru_p,
+            d_matrices, d_jx_qp_info_cached);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            *info = -7;
+            return;
+        }
+
+        if (gpu_transaction_fault_should_fail("jx_qp.aux_launch")) {
+            *info = -8;
+            return;
+        }
+        k_jx_qp_build_aux<<<blocks, threads>>>(
+            nt, d_jx_row_ptr_cached, d_jx_col_cached, d_jx_val_cached,
+            d_matrices, d_aux);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            *info = -9;
+            return;
+        }
+
+        if (gpu_transaction_fault_should_fail("jx_qp.trace_launch")) {
+            *info = -10;
+            return;
+        }
+        const int trace_partial_blocks =
+            (4 * trace_chunks + threads - 1) / threads;
+        k_jx_qp_trace_partials<<<trace_partial_blocks, threads>>>(
+            nt, trace_chunks, d_aux, d_trace_partials);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            *info = -11;
+            return;
+        }
+        k_jx_qp_trace_merge_exact<<<4, 1>>>(
+            nt, nnz, trace_chunks, d_jx_row_cached, d_jx_col_cached,
+            d_jx_val_cached, d_aux, d_trace_partials, d_jx_trace_cached);
+        err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            *info = -11;
+            return;
+        }
+
+        int device_info = 0;
+        double traces[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+        double t0 = gpu_audit_seconds_now_c();
+        if (gpu_transaction_fault_should_fail("jx_qp.result_d2h")) {
+            *info = -12;
+            return;
+        }
+        err = cudaMemcpy(&device_info, d_jx_qp_info_cached,
+                         sizeof(int), cudaMemcpyDeviceToHost);
+        if (err == cudaSuccess) {
+            err = cudaMemcpy(traces, d_jx_trace_cached,
+                             8 * sizeof(double), cudaMemcpyDeviceToHost);
+        }
+        gpu_transfer_audit_print_c(
+            "D2H", "multipole.jx_from_qp", sizeof(int) + 8 * sizeof(double),
+            gpu_audit_seconds_now_c() - t0);
+        if (err != cudaSuccess) {
+            *info = -13;
+            return;
+        }
+        if (device_info != 0) {
+            *info = 100 + device_info;
+            return;
+        }
+        for (int i = 0; i < 8; ++i) {
+            if (!isfinite(traces[i])) {
+                *info = -14;
+                return;
+            }
         }
 
         out_vals[0] = 2.0 * (traces[0] - traces[1]);

@@ -9,7 +9,11 @@ Module HFBTHO_Densit_GPU
   Use UNEDF, Only : CpV0, CpV1, finite_range, coulomb_gaussian, Ctau, CrDr, Cnrho, Cjdr, CJ, use_TMR_pairing
   Use HFBTHO_utilities
   Use HFBTHO_GPU
-  Use HFBTHO_multipole_moments, Only : numberCons, multLambda
+  Use HFBTHO_multipole_moments, Only : numberCons, multLambda, &
+       constrained_device_jx_packet_reset, constrained_device_jx_packet_capture, &
+       ensure_jx_tot_c_cache, jx_tot_c_cache_ready, jx_tot_cache_nnz, &
+       jx_tot_cache_row0_c, jx_tot_cache_col0_c, jx_tot_cache_val_c, &
+       jx_tot_cache_id_c, jx_tot_cache_ia_c
   Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                      bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                      Main_State, &
@@ -21,7 +25,7 @@ Module HFBTHO_Densit_GPU
                      tz, &
 	                     DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info, bz, bp, neck_constraints, &
 	                     hb0n, hb0p, facECM, basis_HFODD, nstate, canonical_wavefunctions, &
-	                     localization_functions, fragment_properties, debug_solver
+	                     localization_functions, fragment_properties, debug_solver, nt
   Use HFBTHO_Gauss, Only : ngh, ngl, nghl, xh, wh, xl, wl, wdcori, nleg
   Use HFBTHO_GPU_State
   Implicit None
@@ -47,6 +51,8 @@ Module HFBTHO_Densit_GPU
   Integer(i8), Save :: compact_density_kinetic_packet_generation = 0_i8
   Real(pr), Save :: compact_density_kinetic_packet_values(2) = 0.0_pr
   Logical, Save :: hfb890_small_nocoul_immediate_norm_reported = .False.
+  Type(C_Ptr), Save :: d_hfb1036_ka_persist = C_Null_Ptr
+  Type(C_Ptr), Save :: d_hfb1036_kd_persist = C_Null_Ptr
 
 Contains
 
@@ -364,6 +370,7 @@ Contains
     Logical :: hfb1027_pairing_regularization_full_density_mirror_bulk_active
     Logical :: hfb1028_finite_temperature_full_density_mirror_bulk_active
     Logical :: hfb1035_lipkin_nogami_full_density_mirror_bulk_active
+    Logical :: hfb1036_lipkin_nogami_qp_jx_active
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
     Logical :: local_ro_dj_density_active
@@ -459,6 +466,9 @@ Contains
     hfb1027_pairing_regularization_full_density_mirror_bulk_active = .False.
     hfb1028_finite_temperature_full_density_mirror_bulk_active = .False.
     hfb1035_lipkin_nogami_full_density_mirror_bulk_active = .False.
+    hfb1036_lipkin_nogami_qp_jx_active = .False.
+    d_hfb1036_ka_persist = C_Null_Ptr
+    d_hfb1036_kd_persist = C_Null_Ptr
     hfb890_small_nocoul_immediate_norm_active = .False.
     local_ro_dj_density_active = .False.
     projection_like_runtime = .False.
@@ -1597,6 +1607,9 @@ Contains
 	             Exit density_transaction
 	          End If
 	       End If
+	       hfb1036_lipkin_nogami_qp_jx_active = &
+	            hfb1035_lipkin_nogami_full_density_mirror_bulk_active .And. &
+	            hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled()
 	       full_density_mirror_bulk_active = host_mirror_mode == densit_host_mirror_full .And. &
 	            ((hfb749_force_family_full_density_mirror_bulk_is_enabled() .Or. &
 	            hfb754_force_family_packet_source_default_is_enabled() .Or. &
@@ -2157,6 +2170,12 @@ Contains
           End If
        End If
 
+#if(USE_GPU==1)
+       If(hfb1036_lipkin_nogami_qp_jx_active) Then
+          d_hfb1036_ka_persist = d_ka
+          d_hfb1036_kd_persist = d_kd
+       End If
+#endif
     End Block
 
     If(density_norm_sums_deferred_pending) Then
@@ -2210,6 +2229,53 @@ Contains
     If(Present(failure_reason)) failure_reason = Trim(density_failure_reason)
 
   End Subroutine compute_densit_gpu
+
+  Subroutine hfb1036_capture_qp_jx(success)
+    Logical, Intent(Out), Optional :: success
+#if(USE_GPU==1)
+    Real(C_Double) :: jx_values(4)
+    Integer(C_Int) :: jx_info
+#endif
+
+    If(Present(success)) success = .False.
+    If(.Not. hfb1036_lipkin_nogami_qp_jx_gpu_is_enabled()) Return
+    Call constrained_device_jx_packet_reset()
+
+#if(USE_GPU==1)
+    jx_values = 0.0_C_Double
+    jx_info = -20_C_Int
+    If(gpu_state_density_buffers_ready() .And. &
+         C_Associated(d_hfb1036_ka_persist) .And. &
+         C_Associated(d_hfb1036_kd_persist) .And. &
+         Associated(KpwiN) .And. Associated(KpwiP) .And. &
+         Associated(RVqpN) .And. Associated(RUqpN) .And. &
+         Associated(RVqpP) .And. Associated(RUqpP)) Then
+       Call ensure_jx_tot_c_cache()
+       If(jx_tot_c_cache_ready .And. jx_tot_cache_nnz > 0) Then
+          Call gpu_jx_from_qp_reductions( &
+               Int(nt, C_Int), Int(nb, C_Int), Int(jx_tot_cache_nnz, C_Int), &
+               Int(Size(KpwiN), C_Int), Int(Size(KpwiP), C_Int), &
+               Int(Size(RVqpN), C_Int), Int(Size(RVqpP), C_Int), &
+               jx_tot_cache_row0_c, jx_tot_cache_col0_c, jx_tot_cache_val_c, &
+               jx_tot_cache_id_c, jx_tot_cache_ia_c, &
+               d_hfb1036_ka_persist, d_hfb1036_kd_persist, &
+               d_KpwiN_persist, d_KpwiP_persist, &
+               d_RVqpN_persist, d_RUqpN_persist, d_RVqpP_persist, d_RUqpP_persist, &
+               jx_values, jx_info)
+       Else
+          jx_info = -21_C_Int
+       End If
+    End If
+    If(jx_info == 0_C_Int) Then
+       Call constrained_device_jx_packet_capture(Real(jx_values, pr))
+       If(Present(success)) success = .True.
+    Else
+       Write(*,'(a,1x,a,i0)') '[HFB1036_QP_JX_GPU_FALLBACK]', &
+            'info=', Int(jx_info, ipr)
+       Call Flush(6)
+    End If
+#endif
+  End Subroutine hfb1036_capture_qp_jx
 
   Logical Function hfb101_densit_input_trace_is_enabled()
     Character(Len=32) :: value
