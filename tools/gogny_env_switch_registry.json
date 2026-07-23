@@ -167,6 +167,17 @@
       "owner": "manual_validation_env",
       "note": "HFB-805 explicit deep HFBdiag CUDA event timing for HFB-314 profile runs; omitted by normal profiles unless detailed device build/solve/metadata timings are required."
     },
+    "HFBTHO_HFB941_DENSIT_PROFILE": {
+      "status": "audit-infrastructure",
+      "owner": "manual_validation_env",
+      "note": "Default-off CUDA-event timing for density accumulation and deferred normalization kernels. It introduces synchronization and is valid only for profiling, never clean timing evidence."
+    },
+    "HFBTHO_HFB553_DETERMINISTIC_DENSIT": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "density",
+      "note": "Default-off one-owner fixed-order density producer used to localize cross-block atomic nondeterminism. It is a validation variant and is not promotion evidence by itself."
+    },
     "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER": {
       "status": "experimental-opt-in",
       "owner": "profile_extra_env",

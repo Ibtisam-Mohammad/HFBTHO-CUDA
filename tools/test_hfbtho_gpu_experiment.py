@@ -22,6 +22,7 @@ def base_spec() -> dict[str, object]:
     return {
         "schema_version": 1,
         "experiment_id": "control-plane-smoke",
+        "experiment_kind": "candidate",
         "hypothesis": "The isolated controller records a successful bounded command.",
         "target": {
             "case": "run_000009",
@@ -132,7 +133,7 @@ class ExperimentControllerTests(unittest.TestCase):
                 for line in (root / "ledger.jsonl").read_text(encoding="utf-8").splitlines()
             ]
             self.assertEqual(len(ledger), 1)
-            self.assertEqual(ledger[0]["verdict"], "accepted_candidate")
+            self.assertEqual(ledger[0]["verdict"], "candidate_passed_gates")
             self.assertEqual(
                 ledger[0]["summary_sha256"],
                 experiment.file_sha256(run_dir / "summary.json"),
@@ -174,6 +175,26 @@ class ExperimentControllerTests(unittest.TestCase):
             self.assertFalse(summary["passed"])
             self.assertEqual(len(summary["commands"]), 1)
             self.assertFalse((Path(summary["run_dir"]) / "unexpected").exists())
+
+    def test_profile_success_is_measured_not_promoted(self) -> None:
+        raw = base_spec()
+        raw["experiment_id"] = "control-plane-profile"
+        raw["experiment_kind"] = "profile"
+        spec = experiment.validate_spec(raw)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            status, summary = experiment.run_experiment(
+                spec,
+                evidence_root=root / "evidence",
+                ledger_path=root / "ledger.jsonl",
+            )
+            self.assertEqual(status, 0)
+            self.assertEqual(summary["verdict"], "measured")
+            ledger = json.loads(
+                (root / "ledger.jsonl").read_text(encoding="utf-8").strip()
+            )
+            self.assertEqual(ledger["experiment_kind"], "profile")
+            self.assertEqual(ledger["verdict"], "measured")
 
 
 if __name__ == "__main__":

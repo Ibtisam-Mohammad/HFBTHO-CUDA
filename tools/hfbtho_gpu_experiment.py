@@ -261,6 +261,7 @@ def validate_spec(raw: object) -> dict[str, Any]:
     allowed = {
         "schema_version",
         "experiment_id",
+        "experiment_kind",
         "hypothesis",
         "target",
         "base_commit",
@@ -278,6 +279,11 @@ def validate_spec(raw: object) -> dict[str, Any]:
     experiment_id = _require_string(spec.get("experiment_id"), "experiment_id", maximum=96)
     if EXPERIMENT_ID_RE.fullmatch(experiment_id) is None:
         raise ExperimentError("experiment_id must match [a-z0-9][a-z0-9._-]{0,95}")
+    experiment_kind = spec.get("experiment_kind", "candidate")
+    if experiment_kind not in {"baseline", "profile", "candidate"}:
+        raise ExperimentError(
+            "experiment_kind must be baseline, profile, or candidate"
+        )
     hypothesis = _require_string(spec.get("hypothesis"), "hypothesis", maximum=1000)
     base_commit = _require_string(spec.get("base_commit"), "base_commit", maximum=64)
     target = _require_mapping(spec.get("target"), "target")
@@ -398,6 +404,7 @@ def validate_spec(raw: object) -> dict[str, Any]:
     return {
         "schema_version": SPEC_SCHEMA_VERSION,
         "experiment_id": experiment_id,
+        "experiment_kind": experiment_kind,
         "hypothesis": hypothesis,
         "target": target,
         "base_commit": base_commit,
@@ -625,9 +632,16 @@ def run_experiment(
     if not failure_reason and missing_artifacts:
         failure_reason = f"missing_declared_artifacts:{','.join(missing_artifacts)}"
     passed = not failure_reason and len(results) == len(spec["commands"])
+    if not passed:
+        verdict = "rejected"
+    elif spec["experiment_kind"] == "candidate":
+        verdict = "candidate_passed_gates"
+    else:
+        verdict = "measured"
     summary: dict[str, object] = {
         "schema": SCHEMA,
         "experiment_id": spec["experiment_id"],
+        "experiment_kind": spec["experiment_kind"],
         "hypothesis": spec["hypothesis"],
         "target": spec["target"],
         "base_commit": resolved_base,
@@ -644,7 +658,7 @@ def run_experiment(
         "commands": results,
         "artifacts": artifacts,
         "passed": passed,
-        "verdict": "accepted_candidate" if passed else "rejected",
+        "verdict": verdict,
         "failure_reason": failure_reason,
         "run_dir": str(run_dir),
     }
@@ -656,6 +670,7 @@ def run_experiment(
         {
             "schema": SCHEMA,
             "experiment_id": spec["experiment_id"],
+            "experiment_kind": spec["experiment_kind"],
             "hypothesis": spec["hypothesis"],
             "target": spec["target"],
             "base_commit": resolved_base,
