@@ -695,6 +695,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1044_projection_density_gpu_enabled = .False.
   Logical, Save :: hfb1045_projection_density_gpu_initialized = .False.
   Logical, Save :: hfb1045_projection_density_gpu_enabled = .False.
+  Logical, Save :: hfb1047_run006_iteration_density_gpu_initialized = .False.
+  Logical, Save :: hfb1047_run006_iteration_density_gpu_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -8093,7 +8095,7 @@ Contains
     hfb1029_icou2_coulomb_gpu_initialized = .True.
   End Subroutine init_hfb1029_icou2_coulomb_gpu
   !=======================================================================
-  !> True only for the guarded HFB1027/HFB1028 resident-density owner
+  !> True only for a guarded resident-density companion accepted by HFB1029
   !=======================================================================
   Logical Function hfb1029_icou2_coulomb_gpu_is_enabled()
     Call init_hfb1029_icou2_coulomb_gpu()
@@ -8212,6 +8214,32 @@ Contains
     hfb1045_projection_density_gpu_is_enabled = &
          hfbtho_gpu_build_enabled .And. hfb1045_projection_density_gpu_enabled
   End Function hfb1045_projection_density_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off run-000006 iterative density owner
+  !=======================================================================
+  Subroutine init_hfb1047_run006_iteration_density_gpu()
+    If(hfb1047_run006_iteration_density_gpu_initialized) Return
+
+    hfb1047_run006_iteration_density_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1047_RUN006_ITERATION_DENSITY_GPU', .False., &
+           hfb1047_run006_iteration_density_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1047_run006_iteration_density_gpu_initialized = .True.
+  End Subroutine init_hfb1047_run006_iteration_density_gpu
+  !=======================================================================
+  !> True only when the guarded run-000006 density owner is requested
+  !=======================================================================
+  Logical Function hfb1047_run006_iteration_density_gpu_is_enabled()
+    Call init_hfb1047_run006_iteration_density_gpu()
+    hfb1047_run006_iteration_density_gpu_is_enabled = &
+         hfbtho_gpu_build_enabled .And. hfb1047_run006_iteration_density_gpu_enabled
+  End Function hfb1047_run006_iteration_density_gpu_is_enabled
   !=======================================================================
   !> Initialize the source-default checked Skyrme field-pack owner
   !=======================================================================

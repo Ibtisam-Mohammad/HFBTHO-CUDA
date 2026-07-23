@@ -219,10 +219,11 @@ class HFB1029Icoup2CoulombOwnerTests(unittest.TestCase):
         self.assertIn(
             "hfb1035_lipkin_nogami_densit_gpu_active", owner
         )
-        self.assertIn(
-            "source_mode != 1027 && source_mode != 1028 && source_mode != 1035",
-            self.endpoint,
-        )
+        for token in (
+            "source_mode != 1027 && source_mode != 1028 &&",
+            "source_mode != 1035 && source_mode != 1047",
+        ):
+            self.assertIn(token, self.endpoint)
 
     def test_single_authoritative_audit_and_fail_closed_fallback(self) -> None:
         owner = self.solver.split(

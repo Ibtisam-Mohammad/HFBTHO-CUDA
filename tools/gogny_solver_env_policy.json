@@ -448,6 +448,12 @@
       "note": "Default-off checked coordinate-density owner for the exact run-000006 SIII particle-number-projection envelope with icou=2. It reuses the ordered HFB1044 kernel and leaves the downstream Coulomb and energy stages host-owned."
     },
     {
+      "pattern": "^HFBTHO_HFB1047_RUN006_ITERATION_DENSITY_GPU$",
+      "status": "validation-opt-in",
+      "stage": "density",
+      "note": "Default-off checked full-density owner for the iterative exact run-000006 SIII PNP envelope. CPU HFBdiag remains authoritative, the complete normalized host packet is restored, and final reporting stays CPU-owned."
+    },
+    {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
       "status": "rejected-no-go",
       "stage": "hfbdiag",

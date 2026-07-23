@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run06-hfb1047-iteration-density-coulomb-owner-001",
+  "case": "run_000006",
+  "status": "accepted_validation_opt_in_not_promoted",
+  "base_commit": "41fd827",
+  "owner": {
+    "stage": "iterative density plus icou=2 direct Coulomb",
+    "activation": "HFBTHO_HFB1047_RUN006_ITERATION_DENSITY_GPU=1",
+    "default_enabled": false,
+    "density_producer": "checked current CPU-HFBdiag QP root to GPU full-density transaction",
+    "coulomb_producer": "HFB1029 resident-proton-density checked Coulomb transaction",
+    "host_consumers": [
+      "SIII local field",
+      "three-constraint Lagrange response",
+      "Broyden",
+      "final reporting",
+      "particle-number projection"
+    ]
+  },
+  "scientific_envelope": {
+    "functional": "SIII",
+    "neutrons": 26,
+    "protons": 24,
+    "number_of_shells": 8,
+    "icou": 2,
+    "constraints": [1, 2, 3],
+    "particle_number_projection": 1,
+    "angular_momentum_projection": 0,
+    "temperature": 0.0,
+    "basis_hfodd": false,
+    "reflection_parity_imposed": false
+  },
+  "correctness": {
+    "fresh_cpu_reference": "evidence/run006-cpu-ranking-001/run_000006/cpu/passes/pass1",
+    "audited_composed_probe": "evidence/run006-hfb1045-hfb1047-hfb1029-gpu-omp16-probe-001",
+    "standard_rows": "36/36",
+    "trajectory_values_compared": 468,
+    "trajectory_max_abs_diff": 0.0,
+    "energy_abs_diff": 0.0,
+    "projection_max_abs_diff": 0.0,
+    "density_commits": 35,
+    "coulomb_commits": 35,
+    "fallback_events": 0
+  },
+  "performance": {
+    "hardware": "NVIDIA GeForce RTX 3060 12 GiB",
+    "threads": 16,
+    "hfb1045_only_wall_seconds": 80.66,
+    "hfb1047_density_only_wall_seconds": 82.76,
+    "hfb1047_hfb1029_audited_wall_seconds": 82.78,
+    "hfb1047_hfb1029_clean_wall_seconds": 81.28,
+    "best_cpu_openmp_wall_seconds": 97.32,
+    "whole_run_speedup_vs_best_cpu_openmp": 1.1970964566929417,
+    "case_1_5x_speed_gate": "fail",
+    "individual_5_percent_gate": "fail"
+  },
+  "decision": {
+    "source_default": false,
+    "promotion": "rejected",
+    "source_disposition": "retained as a default-off transactional prerequisite",
+    "reason": "The iterative phase drops from about 36 seconds to about 8 seconds, but the CPU projection path rebuilds the host Coulomb matrix later. End-to-end time is therefore neutral until projection Coulomb and energy evaluation consume the resident GPU state."
+  },
+  "next_frontier": [
+    "Keep the HFB1045 ordered projection coordinate-density owner.",
+    "Port the run-000006 particle-number projection Coulomb and energy reductions so no host Coulomb rebuild occurs.",
+    "Promote HFB1047 only as part of a composed path that clears the whole-run speed gate."
+  ]
+}

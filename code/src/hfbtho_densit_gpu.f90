@@ -306,7 +306,8 @@ Contains
 
   Subroutine compute_densit_gpu(success, qp_generation, qp_lineage, qp_stage, &
 	       inject_soft_failure, attempt_generation, failure_reason, hfb1027_owner_active, &
-	       hfb1028_owner_active, hfb1035_owner_active, hfb1041_owner_active, audit_phase_name)
+	       hfb1028_owner_active, hfb1035_owner_active, hfb1041_owner_active, &
+	       hfb1047_owner_active, audit_phase_name)
     !--------------------------------------------------------------------------
     ! Production GPU density calculation - Using Persistent GPU State
     !--------------------------------------------------------------------------
@@ -321,6 +322,7 @@ Contains
     Logical, Intent(In), Optional :: hfb1028_owner_active
     Logical, Intent(In), Optional :: hfb1035_owner_active
     Logical, Intent(In), Optional :: hfb1041_owner_active
+    Logical, Intent(In), Optional :: hfb1047_owner_active
     Character(Len=*), Intent(In), Optional :: audit_phase_name
     
     ! Dimensions & Types
@@ -372,6 +374,7 @@ Contains
     Logical :: hfb1028_finite_temperature_full_density_mirror_bulk_active
     Logical :: hfb1035_lipkin_nogami_full_density_mirror_bulk_active
     Logical :: hfb1041_collective_fission_full_density_mirror_bulk_active
+    Logical :: hfb1047_run006_full_density_mirror_bulk_active
     Logical :: hfb1036_lipkin_nogami_qp_jx_active
     Logical :: hfb755_force_family_builtin_family, hfb755_force_family_full_density_bulk_default
     Logical :: densit_pair_launch, density_normalized_on_device, density_mirror_fused_with_sums
@@ -1581,6 +1584,34 @@ Contains
 	             Exit density_transaction
 	          End If
 	       End If
+	       hfb1047_run006_full_density_mirror_bulk_active = .False.
+	       If(Present(hfb1047_owner_active)) Then
+	          hfb1047_run006_full_density_mirror_bulk_active = &
+	               hfb1047_owner_active .And. &
+	               (host_mirror_mode == densit_host_mirror_full) .And. &
+	               (n00 == 8) .And. (npr_INI(1) == 26) .And. (npr_INI(2) == 24) .And. &
+	               (Trim(skyrme) == 'SIII') .And. (.Not. finite_range) .And. &
+	               (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+	               (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+	               (.Not. switch_on_temperature) .And. (numberCons == 3) .And. &
+	               (multLambda(1) == 1) .And. (multLambda(2) == 2) .And. &
+	               (multLambda(3) == 3) .And. (.Not. neck_constraints) .And. &
+	               (.Not. Any(nkblo_INI /= 0)) .And. &
+	               (PNP_is_on == 1) .And. (AMP_is_on == 0) .And. &
+	               (.Not. canonical_wavefunctions) .And. (.Not. DO_FITT) .And. &
+	               (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. &
+	               (.Not. fragment_properties) .And. (.Not. localization_functions) .And. &
+	               (kindhfb == 1) .And. (debug_solver < 2) .And. &
+	               (.Not. basis_HFODD) .And. (.Not. Parity) .And. &
+	               (nstate == 1100) .And. (ngh == 80) .And. (ngl == 40) .And. &
+	               (nleg == 80) .And. densit_gpu_large_is_enabled() .And. &
+	               (.Not. force_cpu_densit_is_enabled())
+	          If(hfb1047_owner_active .And. &
+	               (.Not. hfb1047_run006_full_density_mirror_bulk_active)) Then
+	             density_failure_reason = 'hfb1047_density_owner_envelope_mismatch'
+	             Exit density_transaction
+	          End If
+	       End If
 	       hfb1028_finite_temperature_full_density_mirror_bulk_active = .False.
 	       If(Present(hfb1028_owner_active)) Then
 	          hfb1028_finite_temperature_full_density_mirror_bulk_active = &
@@ -1647,7 +1678,8 @@ Contains
 	            hfb1027_pairing_regularization_full_density_mirror_bulk_active .Or. &
 	            hfb1028_finite_temperature_full_density_mirror_bulk_active .Or. &
 	            hfb1035_lipkin_nogami_full_density_mirror_bulk_active .Or. &
-	            hfb1041_collective_fission_full_density_mirror_bulk_active)
+	            hfb1041_collective_fission_full_density_mirror_bulk_active .Or. &
+	            hfb1047_run006_full_density_mirror_bulk_active)
        d1s_small_nocoul_deferred_norm_active = finite_range .And. (Trim(skyrme) == 'D1S') .And. &
             (icou == 0) .And. (.Not. coulomb_gaussian) .And. (n00 <= 12) .And. &
             (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &

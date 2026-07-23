@@ -445,6 +445,12 @@
       "stage": "projection_density",
       "note": "Default-off reuse of the checked ordered coordinate-density owner for the exact run-000006 SIII N8/N26/Z24, PNP=1, AMP=0, icou=2 envelope. Coulomb Gaussian construction and projection energy evaluation remain host-owned during validation."
     },
+    "HFBTHO_HFB1047_RUN006_ITERATION_DENSITY_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "density",
+      "note": "Default-off exact-run-000006 CPU-HFBdiag to checked GPU-density bridge. It transactionally promotes the current host QP root, restores the complete normalized density packet for CPU SIII, icou=2, Broyden, and projection consumers, and excludes final reporting calls."
+    },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",
       "owner": "rejected_experiment",

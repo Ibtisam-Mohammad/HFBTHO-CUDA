@@ -102,8 +102,8 @@
     "reason": "The projection owner is a valid optimization, but run 000006 remains below the release speed target until its approximately 66-second iterative density/field frontier is accelerated."
   },
   "next_frontier": [
-    "Add an exact run-000006 CPU-HFBdiag to GPU-density bridge with a full normalized host mirror.",
-    "Compose that density producer with the checked Skyrme field-pack and icou=2 Coulomb owners only after exact trajectory validation.",
+    "HFB1047 validated the exact run-000006 CPU-HFBdiag to GPU-density bridge and HFB1029 composition, but the CPU projection path rebuilds the host Coulomb matrix and erases the iterative gain.",
+    "Port projection Coulomb and energy reductions so the checked resident density and Coulomb state remain useful through the complete PNP phase.",
     "Do not retry the isolated HFB1046 HFBdiag exception."
   ]
 }
