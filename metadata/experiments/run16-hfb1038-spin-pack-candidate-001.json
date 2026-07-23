@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run16-hfb1038-spin-pack-candidate-001",
+  "experiment_kind": "candidate",
+  "hypothesis": "Specializing the run16 Skyrme pack by invariant spin branch will reduce its dominant 1.677-second kernel cost without changing the per-matrix-element mesh reduction order or the fresh-CPU trajectory.",
+  "predecessor_winner": "run16-qp-jx-clean-pair-001",
+  "base_commit": "5f86480",
+  "target": {
+    "case": "run_000016",
+    "pass": "pass1",
+    "stage": "hfb1030_spin_specialized_pack"
+  },
+  "budget": {
+    "max_wall_seconds": 900.0
+  },
+  "inputs": [
+    "code/src/hfbtho_gpu",
+    "code/src/hfbtho_gpu_pack_skyrme.cu",
+    "data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat",
+    "tools/gogny_env_switch_registry.json"
+  ],
+  "commands": [
+    {
+      "name": "derive-candidate-input",
+      "kind": "cpu",
+      "gate": "T0",
+      "timeout_seconds": 20.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; source=Path('{repo}/data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat').read_text(); old='number_iterations = 200'; assert source.count(old) == 1; target=Path('{run}/candidate'); target.mkdir(); (target/'hfbtho_NAMELIST.dat').write_text(source.replace(old, 'number_iterations = 12'))"
+      ]
+    },
+    {
+      "name": "hfb1038-candidate",
+      "kind": "gpu",
+      "gate": "T3",
+      "gpu_mode": "auto",
+      "lock": "runner",
+      "timeout_seconds": 600.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {
+        "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": "1",
+        "HFBTHO_HFB1030_SKYRME_PACK_GPU": "1",
+        "HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU": "1",
+        "HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU": "1",
+        "HFBTHO_HFB1038_SPIN_SPECIALIZED_SKYRME_PACK": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1",
+        "OMP_NUM_THREADS": "1"
+      },
+      "argv": [
+        "/usr/bin/env",
+        "--chdir={run}/candidate",
+        "{repo}/code/src/hfbtho_gpu"
+      ]
+    },
+    {
+      "name": "activation-and-timing-gate",
+      "kind": "cpu",
+      "gate": "T4",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; import re,statistics; text=Path('{run}/commands/hfb1038-candidate/stdout.log').read_text(); assert text.count('[HFB1038_SPIN_SPECIALIZED_SKYRME_PACK] active') == 1; values=[float(m.group(1)) for m in re.finditer(r'\\[GPU_PROFILE\\] hfb1030_pack_wall.*?seconds=\\s*([-+0-9.Ee]+)',text)]; assert values; print({'count':len(values),'sum':sum(values),'median':statistics.median(values),'max':max(values)})"
+      ]
+    },
+    {
+      "name": "trajectory-gate",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "{repo}/tools/compare_hfbtho_iteration_rows.py",
+        "--run",
+        "cpu={repo}/evidence/experiments/run16-cpu-short-baseline-001/thoout.dat",
+        "--run",
+        "candidate={run}/candidate/thoout.dat",
+        "--tolerance",
+        "5e-7",
+        "--require-match",
+        "--json-out",
+        "{run}/trajectory.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    "candidate/hfbtho.out",
+    "candidate/thoout.dat",
+    "trajectory.json"
+  ]
+}

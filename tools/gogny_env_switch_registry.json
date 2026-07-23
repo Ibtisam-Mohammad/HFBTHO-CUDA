@@ -439,6 +439,12 @@
       "stage": "hfbdiag",
       "note": "Removed HFB1037 experiment. Reusing the queue-all multi-stream cusolverDnDsyevd owner changed the first unconstrained HFB/LN transition trajectory and regressed the targeted HFBdiag sum from 13.715 to 15.611 seconds. The switch remains classified only so archived experiment specifications are recognized and cannot be promoted or campaign-emitted."
     },
+    "HFBTHO_HFB1038_SPIN_SPECIALIZED_SKYRME_PACK": {
+      "status": "rejected-no-go",
+      "owner": "rejected_experiment",
+      "stage": "field_pack",
+      "note": "Removed HFB1038 experiment. Hoisting invariant spin-sector branches and omitting algebraically zero loads preserved the run-000016 trajectory but regressed the targeted pack sum from 1.677 to 2.064 seconds. The switch remains classified only so archived experiment specifications are recognized and cannot be promoted or campaign-emitted."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",

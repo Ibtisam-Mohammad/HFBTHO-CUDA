@@ -21552,6 +21552,8 @@ Contains
                 OMPFIDZ(ndxmax),OMPFIUD2N(ndxmax),OMPFIDD2N(ndxmax)
     integer(ipr) ::  t1,t2,countrate,countmax,audit_t0
     Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
+    Integer(ipr) :: hfb1030_profile_total_t0, hfb1030_profile_t0, hfb1030_profile_t1
+    Integer(ipr) :: hfb1030_profile_rate, hfb1030_profile_countmax
     Logical :: used_cpu_pack_fallback
     Logical :: hfb1030_downstream_host_frontier
     Logical :: hfb1031_force_cpu_diagnostic
@@ -22900,6 +22902,9 @@ Contains
        End If
 
        If(hfb1030_owner_active) Then
+          If(hfb314_timing_profile_is_enabled()) &
+               Call System_Clock(hfb1030_profile_total_t0, hfb1030_profile_rate, &
+               hfb1030_profile_countmax)
           hfb1030_density_generation = 0_i8
           hfb1030_qp_generation = 0_i8
           hfb1030_qp_lineage = 0_i8
@@ -22950,6 +22955,9 @@ Contains
           ! current rk/ak tuple before the checked pack launch.  Run 000015
           ! does not consume rk in the pack kernel and retains its established
           ! transfer contract.
+          If(hfb314_timing_profile_is_enabled()) &
+               Call System_Clock(hfb1030_profile_t0, hfb1030_profile_rate, &
+               hfb1030_profile_countmax)
           If(hfb1030_run16_base_envelope) Then
              Call gpu_rkak_ensure_storage_capacity(Int(Size(rk, 1), i8), &
                   Int(Size(rk, 2), i8), hfb1030_rkak_storage_success)
@@ -22970,6 +22978,14 @@ Contains
                 Goto 7750
              End If
           End If
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb1030_profile_t1, hfb1030_profile_rate, &
+                  hfb1030_profile_countmax)
+             If(hfb1030_profile_rate > 0) Call hfb314_gpu_profile_report( &
+                  'hfb1030_rkak_sync_wall', iiter, &
+                  Real(hfb1030_profile_t1 - hfb1030_profile_t0, Kind=pr) / &
+                  Real(hfb1030_profile_rate, Kind=pr))
+          End If
 
           Call gpu_state_begin_local_field_publication(iiter, &
                hfb1030_density_generation, iiter, c_nghl, &
@@ -22982,6 +22998,9 @@ Contains
           End If
           hfb1030_failure_generation = hfb1030_field_generation
 
+          If(hfb314_timing_profile_is_enabled()) &
+               Call System_Clock(hfb1030_profile_t0, hfb1030_profile_rate, &
+               hfb1030_profile_countmax)
           Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
                vdn, vdp, vsn, vsp, vhbn, vhbp, &
                vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp, &
@@ -22989,6 +23008,14 @@ Contains
           If(.Not. hfb1030_field_sync_success) Then
              hfb1030_failure_reason = 'hfb1030_checked_field_h2d_failed'
              Goto 7750
+          End If
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb1030_profile_t1, hfb1030_profile_rate, &
+                  hfb1030_profile_countmax)
+             If(hfb1030_profile_rate > 0) Call hfb314_gpu_profile_report( &
+                  'hfb1030_field_sync_wall', iiter, &
+                  Real(hfb1030_profile_t1 - hfb1030_profile_t0, Kind=pr) / &
+                  Real(hfb1030_profile_rate, Kind=pr))
           End If
 
           Call gpu_state_commit_local_field_publication(hfb1030_field_generation, &
@@ -23009,6 +23036,9 @@ Contains
              Goto 7750
           End If
 
+          If(hfb314_timing_profile_is_enabled()) &
+               Call System_Clock(hfb1030_profile_t0, hfb1030_profile_rate, &
+               hfb1030_profile_countmax)
           Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, &
                FI1R_opt, y_opt, hfb1030_geometry_success, &
                hfb1030_geometry_generation, hfb1030_geometry_attempt_generation)
@@ -23046,6 +23076,14 @@ Contains
              hfb1030_failure_reason = 'hfb1030_pack_basis_acquire_failed'
              Goto 7750
           End If
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb1030_profile_t1, hfb1030_profile_rate, &
+                  hfb1030_profile_countmax)
+             If(hfb1030_profile_rate > 0) Call hfb314_gpu_profile_report( &
+                  'hfb1030_geometry_basis_wall', iiter, &
+                  Real(hfb1030_profile_t1 - hfb1030_profile_t0, Kind=pr) / &
+                  Real(hfb1030_profile_rate, Kind=pr))
+          End If
 
           Allocate(hfb1030_brout_candidate(nhhdim4), Stat=hfb1030_alloc_stat)
           If(hfb1030_alloc_stat /= 0) Then
@@ -23059,6 +23097,9 @@ Contains
              Goto 7750
           End If
 
+          If(hfb314_timing_profile_is_enabled()) &
+               Call System_Clock(hfb1030_profile_t0, hfb1030_profile_rate, &
+               hfb1030_profile_countmax)
           hfb1030_pack_status = gpu_launch_pack_skyrme_checked( &
                c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
                d_pack_id_persist, d_pack_ia_persist, d_pack_ns_persist, &
@@ -23084,8 +23125,19 @@ Contains
              hfb1030_failure_reason = 'hfb1030_pack_async_completion_failed'
              Goto 7750
           End If
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb1030_profile_t1, hfb1030_profile_rate, &
+                  hfb1030_profile_countmax)
+             If(hfb1030_profile_rate > 0) Call hfb314_gpu_profile_report( &
+                  'hfb1030_pack_wall', iiter, &
+                  Real(hfb1030_profile_t1 - hfb1030_profile_t0, Kind=pr) / &
+                  Real(hfb1030_profile_rate, Kind=pr))
+          End If
 
           hfb1030_transfer_bytes = Int(nhhdim4, i8) * 8_i8
+          If(hfb314_timing_profile_is_enabled()) &
+               Call System_Clock(hfb1030_profile_t0, hfb1030_profile_rate, &
+               hfb1030_profile_countmax)
           Call gpu_transfer_audit_begin(audit_t0)
           If(gpu_transaction_fault_should_fail( &
                C_CHAR_'field_pack.d2h'//C_NULL_CHAR) /= 0_C_Int) Then
@@ -23106,6 +23158,14 @@ Contains
                   failure_reason='hfb1030_checked_brout_d2h_failed')
              hfb1030_failure_reason = 'hfb1030_checked_brout_d2h_failed'
              Goto 7750
+          End If
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb1030_profile_t1, hfb1030_profile_rate, &
+                  hfb1030_profile_countmax)
+             If(hfb1030_profile_rate > 0) Call hfb314_gpu_profile_report( &
+                  'hfb1030_brout_d2h_wall', iiter, &
+                  Real(hfb1030_profile_t1 - hfb1030_profile_t0, Kind=pr) / &
+                  Real(hfb1030_profile_rate, Kind=pr))
           End If
 
           Call gpu_state_acquire_density_publication(iiter, nghl, &
@@ -23171,6 +23231,14 @@ Contains
                   'source=host_field_device_pack_cpu_frontier'
              Flush(iw)
           End Do
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb1030_profile_t1, hfb1030_profile_rate, &
+                  hfb1030_profile_countmax)
+             If(hfb1030_profile_rate > 0) Call hfb314_gpu_profile_report( &
+                  'hfb1030_total_wall', iiter, &
+                  Real(hfb1030_profile_t1 - hfb1030_profile_total_t0, Kind=pr) / &
+                  Real(hfb1030_profile_rate, Kind=pr))
+          End If
           Goto 7778
 
 7750      Continue

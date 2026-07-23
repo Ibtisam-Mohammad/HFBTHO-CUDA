@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run16-hfb1030-subphase-profile-001",
+  "experiment_kind": "profile",
+  "hypothesis": "Subphase wall timing will distinguish HFB1030 pack computation from repeated rk/ak and local-field uploads, geometry checks, and the brout return before changing its ownership boundary.",
+  "predecessor_winner": "run16-qp-jx-clean-pair-001",
+  "base_commit": "5f86480",
+  "target": {
+    "case": "run_000016",
+    "pass": "pass1",
+    "stage": "hfb1030_field_pack_profile"
+  },
+  "budget": {
+    "max_wall_seconds": 900.0
+  },
+  "inputs": [
+    "code/src/hfbtho_gpu",
+    "code/src/hfbtho_solver.f90",
+    "data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat",
+    "tools/gogny_env_switch_registry.json"
+  ],
+  "commands": [
+    {
+      "name": "derive-profile-input",
+      "kind": "cpu",
+      "gate": "T0",
+      "timeout_seconds": 20.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; source=Path('{repo}/data/outputs/reference_extracted/run_000016/hfbtho_NAMELIST.dat').read_text(); old='number_iterations = 200'; assert source.count(old) == 1; target=Path('{run}/profile'); target.mkdir(); (target/'hfbtho_NAMELIST.dat').write_text(source.replace(old, 'number_iterations = 12'))"
+      ]
+    },
+    {
+      "name": "hfb1030-subphase-profile",
+      "kind": "gpu",
+      "gate": "T3",
+      "gpu_mode": "auto",
+      "lock": "runner",
+      "timeout_seconds": 600.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {
+        "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU": "1",
+        "HFBTHO_HFB1030_SKYRME_PACK_GPU": "1",
+        "HFBTHO_HFB1035_LIPKIN_NOGAMI_DENSIT_GPU": "1",
+        "HFBTHO_HFB1036_LIPKIN_NOGAMI_QP_JX_GPU": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1",
+        "OMP_NUM_THREADS": "1"
+      },
+      "argv": [
+        "/usr/bin/env",
+        "--chdir={run}/profile",
+        "{repo}/code/src/hfbtho_gpu"
+      ]
+    },
+    {
+      "name": "subphase-summary",
+      "kind": "cpu",
+      "gate": "T4",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "-c",
+        "from pathlib import Path; import re,collections,statistics; text=Path('{run}/commands/hfb1030-subphase-profile/stdout.log').read_text(); data=collections.defaultdict(list); pattern=re.compile(r'\\[GPU_PROFILE\\] (hfb1030_\\S+).*?seconds=\\s*([-+0-9.Ee]+)'); [(data[m.group(1)].append(float(m.group(2)))) for m in map(pattern.search,text.splitlines()) if m]; required=['hfb1030_total_wall','hfb1030_rkak_sync_wall','hfb1030_field_sync_wall','hfb1030_geometry_basis_wall','hfb1030_pack_wall','hfb1030_brout_d2h_wall']; assert all(data[x] for x in required), data; print({x:{'count':len(data[x]),'sum':sum(data[x]),'median':statistics.median(data[x]),'max':max(data[x])} for x in required})"
+      ]
+    },
+    {
+      "name": "trajectory-gate",
+      "kind": "cpu",
+      "gate": "T5",
+      "timeout_seconds": 30.0,
+      "expected_exit_codes": [
+        0
+      ],
+      "env": {},
+      "argv": [
+        "python3",
+        "{repo}/tools/compare_hfbtho_iteration_rows.py",
+        "--run",
+        "cpu={repo}/evidence/experiments/run16-cpu-short-baseline-001/thoout.dat",
+        "--run",
+        "profile={run}/profile/thoout.dat",
+        "--tolerance",
+        "5e-7",
+        "--require-match",
+        "--json-out",
+        "{run}/trajectory.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    "profile/hfbtho.out",
+    "profile/thoout.dat",
+    "trajectory.json"
+  ]
+}

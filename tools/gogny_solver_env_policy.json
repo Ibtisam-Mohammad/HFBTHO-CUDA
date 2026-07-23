@@ -442,6 +442,12 @@
       "note": "Removed and rejected HFB1037 experiment. The existing queue-all multi-stream cusolverDnDsyevd path changed the first unconstrained HFB/LN transition trajectory and increased the targeted HFBdiag sum from 13.715 to 15.611 seconds. The pattern remains registered only to reject archived or accidental activation."
     },
     {
+      "pattern": "^HFBTHO_HFB1038_SPIN_SPECIALIZED_SKYRME_PACK$",
+      "status": "rejected-no-go",
+      "stage": "field_pack",
+      "note": "Removed and rejected HFB1038 experiment. Its invariant-spin specialized kernel preserved the fresh-CPU trajectory but increased the targeted HFB1030 pack sum from 1.677 to 2.064 seconds. The pattern remains registered only to reject archived or accidental activation."
+    },
+    {
       "pattern": "^HFBTHO_HFB1020_PHASE2_PAIR_DELTA16_CENSUS$",
       "status": "audit-telemetry",
       "note": "Default-off read-only census of the accepted int32 Gogny phase2 term cache; reports six deterministic per-active-pair radial-index maximum spans and fit diagnostics without selecting a compact consumer."
