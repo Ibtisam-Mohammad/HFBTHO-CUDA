@@ -457,6 +457,12 @@
       "stage": "projection_coulomb",
       "note": "Default-off coupled exact-run-000006 final-report and projection-Coulomb owner. It requires HFB1045, HFB1047, and HFB1029, extends the checked full-density/Coulomb transaction through final reporting, and evaluates the ordered complex projection Coulomb matrix-vector products from HFB1029's fingerprinted resident vc publication."
     },
+    "HFBTHO_HFB1049_RUN004_AMP_PROJECTION_DENSITY_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "projection_density",
+      "note": "Default-off exact-run-000004 SLY5 angular-momentum-projection density owner. It reuses the proven ordered 18-field coordinate-density kernel and adds a separate ordered 12-field tensor/J2 kernel for each active rotational angle."
+    },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",
       "owner": "rejected_experiment",

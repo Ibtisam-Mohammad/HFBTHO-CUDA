@@ -13,6 +13,7 @@ namespace {
 
 constexpr int kInputComponents = 12;
 constexpr int kOutputFields = 18;
+constexpr int kTensorOutputFields = 12;
 
 __device__ __forceinline__ double rn_add(double a, double b)
 {
@@ -350,6 +351,179 @@ __global__ void projection_density_siii_kernel(
     }
 }
 
+__global__ void projection_density_tensor_ordered_kernel(
+    int nt, int nghl, int ngphi, int nphi, int max_harmonic,
+    double piu_n, double piu_p,
+    const int *__restrict__ ncontributing,
+    const int *__restrict__ iosc1_contributing,
+    const int *__restrict__ iosc2_contributing,
+    const int *__restrict__ nl,
+    const double *__restrict__ y,
+    const double *__restrict__ wdcori,
+    const double *__restrict__ qhla,
+    const double *__restrict__ fi1z,
+    const double *__restrict__ fi1r,
+    const double *__restrict__ cos_table,
+    const double *__restrict__ sin_table,
+    const cuDoubleComplex *__restrict__ density_inputs,
+    cuDoubleComplex *__restrict__ tensor_outputs)
+{
+    const int ihil = static_cast<int>(blockIdx.x);
+    const int iphi = static_cast<int>(blockIdx.y);
+    const int iphicyl = static_cast<int>(threadIdx.x);
+    if (ihil >= nghl || iphi >= nphi || iphicyl >= ngphi) return;
+
+    ComplexAccumulator neutron[kTensorOutputFields] = {};
+    ComplexAccumulator proton[kTensorOutputFields] = {};
+    const int max_pairs = nt * nt;
+    const int contribution_count = ncontributing[iphi];
+    const double y_value = y[ihil];
+    const double y2 = rn_mul(y_value, y_value);
+
+    /*
+     * This is the exact host iosc order used by calculate_densities.
+     * One thread owns one (axial mesh, azimuth, rotation-angle) output,
+     * so no trajectory-affecting reduction is reordered.
+     */
+    for (int contribution = 0; contribution < contribution_count;
+         ++contribution) {
+        const int contribution_index = contribution + max_pairs * iphi;
+        const int iosc1 = iosc1_contributing[contribution_index] - 1;
+        const int iosc2 = iosc2_contributing[contribution_index] - 1;
+        const int nla1 = nl[iosc1];
+        const int nla2 = nl[iosc2];
+        const int harmonic_difference = nla2 - nla1;
+        const int harmonic_reverse = nla1 - nla2;
+        const int harmonic_sum = nla1 + nla2 + 1;
+
+        const double cos_difference = trig_lookup(
+            cos_table, ngphi, max_harmonic, harmonic_difference, iphicyl);
+        const double cos_sum = trig_lookup(
+            cos_table, ngphi, max_harmonic, harmonic_sum, iphicyl);
+        const double sin_difference = trig_lookup(
+            sin_table, ngphi, max_harmonic, harmonic_difference, iphicyl);
+        const double sin_reverse = trig_lookup(
+            sin_table, ngphi, max_harmonic, harmonic_reverse, iphicyl);
+        const double sin_sum = trig_lookup(
+            sin_table, ngphi, max_harmonic, harmonic_sum, iphicyl);
+
+        const size_t q_index1 =
+            static_cast<size_t>(iosc1) + static_cast<size_t>(nt) * ihil;
+        const size_t q_index2 =
+            static_cast<size_t>(iosc2) + static_cast<size_t>(nt) * ihil;
+        const double q1 = qhla[q_index1];
+        const double q2 = qhla[q_index2];
+        const double z1 = fi1z[q_index1];
+        const double z2 = fi1z[q_index2];
+        const double r1 = fi1r[q_index1];
+        const double r2 = fi1r[q_index2];
+
+        const double qq = rn_mul(q1, q2);
+        const double zz = rn_mul(z1, z2);
+        const double rr = rn_mul(r1, r2);
+        const double qr12 = rn_mul(q1, r2);
+        const double rq12 = rn_mul(r1, q2);
+        const double qz12 = rn_mul(q1, z2);
+        const double zq12 = rn_mul(z1, q2);
+        const double l_product =
+            rn_mul(static_cast<double>(nla1), static_cast<double>(nla2));
+
+        double fac1 = rn_add(zz, rr);
+        fac1 = rn_add(fac1, rn_mul(rn_mul(l_product, y2), qq));
+        const double fac4 = rn_mul(
+            rn_mul(y_value, static_cast<double>(nla1 + nla2)), qq);
+        const double fac5 = rn_mul(
+            rn_mul(y_value, static_cast<double>(nla1 - nla2)), qq);
+        double stau_transverse = rn_mul(rn_mul(l_product, y2), qq);
+        stau_transverse = rn_sub(stau_transverse, rr);
+        stau_transverse = rn_sub(stau_transverse, zz);
+
+        const cuDoubleComplex rho_n_plus = complex_add(
+            density_inputs[input_index(nt, iphi, 0, iosc1, iosc2)],
+            density_inputs[input_index(nt, iphi, 1, iosc1, iosc2)]);
+        const cuDoubleComplex rho_n_minus = complex_sub(
+            density_inputs[input_index(nt, iphi, 0, iosc1, iosc2)],
+            density_inputs[input_index(nt, iphi, 1, iosc1, iosc2)]);
+        const cuDoubleComplex rho_p_plus = complex_add(
+            density_inputs[input_index(nt, iphi, 2, iosc1, iosc2)],
+            density_inputs[input_index(nt, iphi, 3, iosc1, iosc2)]);
+        const cuDoubleComplex rho_p_minus = complex_sub(
+            density_inputs[input_index(nt, iphi, 2, iosc1, iosc2)],
+            density_inputs[input_index(nt, iphi, 3, iosc1, iosc2)]);
+
+        const double sfiz = rn_mul(0.5, rn_mul(fac4, cos_difference));
+        add_real_scaled(neutron[0], rho_n_plus, sfiz);
+        add_real_scaled(proton[0], rho_p_plus, sfiz);
+
+        const double sfir = rn_mul(0.5, rn_mul(fac5, cos_sum));
+        add_imag_scaled(neutron[1], rho_n_minus, sfir);
+        add_imag_scaled(proton[1], rho_p_minus, sfir);
+
+        const double srfi = rn_mul(
+            0.5, rn_mul(rn_sub(rq12, qr12), cos_sum));
+        add_imag_scaled(neutron[2], rho_n_minus, srfi);
+        add_imag_scaled(proton[2], rho_p_minus, srfi);
+
+        const double szfi = rn_mul(
+            0.5, rn_mul(rn_sub(zq12, qz12), cos_sum));
+        add_imag_scaled(neutron[3], rho_n_minus, szfi);
+        add_imag_scaled(proton[3], rho_p_minus, szfi);
+
+        const double szz = rn_mul(
+            0.5, rn_mul(rn_sub(qz12, zq12), sin_difference));
+        add_real_scaled(neutron[4], rho_n_plus, szz);
+        add_real_scaled(proton[4], rho_p_plus, szz);
+
+        const double srz = rn_mul(
+            0.5, rn_mul(rn_sub(qr12, rq12), sin_difference));
+        add_real_scaled(neutron[5], rho_n_plus, srz);
+        add_real_scaled(proton[5], rho_p_plus, srz);
+
+        const double srr = rn_mul(
+            0.5, rn_mul(rn_sub(rq12, qr12), sin_sum));
+        add_imag_scaled(neutron[6], rho_n_minus, srr);
+        add_imag_scaled(proton[6], rho_p_minus, srr);
+
+        const double szr = rn_mul(
+            0.5, rn_mul(rn_sub(zq12, qz12), sin_sum));
+        add_imag_scaled(neutron[7], rho_n_minus, szr);
+        add_imag_scaled(proton[7], rho_p_minus, szr);
+
+        const double sfifi = -rn_mul(0.5, rn_mul(fac5, sin_sum));
+        add_imag_scaled(neutron[8], rho_n_minus, sfifi);
+        add_imag_scaled(proton[8], rho_p_minus, sfifi);
+
+        const double stauz = rn_mul(fac1, sin_reverse);
+        add_imag_scaled(neutron[9], rho_n_plus, stauz);
+        add_imag_scaled(proton[9], rho_p_plus, stauz);
+
+        const double staur = rn_mul(stau_transverse, sin_sum);
+        add_real_scaled(neutron[10], rho_n_minus, staur);
+        add_real_scaled(proton[10], rho_p_minus, staur);
+
+        const double staufi = rn_mul(stau_transverse, cos_sum);
+        add_real_scaled(neutron[11], rho_n_minus, staufi);
+        add_real_scaled(proton[11], rho_p_minus, staufi);
+    }
+
+    const int mesh = ihil + nghl * iphicyl;
+    const int nmesh = nghl * ngphi;
+    const double neutron_weight = rn_mul(piu_n, wdcori[ihil]);
+    const double proton_weight = rn_mul(piu_p, wdcori[ihil]);
+    for (int field = 0; field < kTensorOutputFields; ++field) {
+        tensor_outputs[output_index(
+            nmesh, nphi, field, 0, iphi, mesh)] =
+            make_cuDoubleComplex(
+                rn_mul(neutron[field].real, neutron_weight),
+                rn_mul(neutron[field].imag, neutron_weight));
+        tensor_outputs[output_index(
+            nmesh, nphi, field, 1, iphi, mesh)] =
+            make_cuDoubleComplex(
+                rn_mul(proton[field].real, proton_weight),
+                rn_mul(proton[field].imag, proton_weight));
+    }
+}
+
 template <typename T>
 bool checked_malloc(T **pointer, size_t count)
 {
@@ -601,6 +775,211 @@ cleanup:
     checked_free(d_sin_table);
     checked_free(d_density_inputs);
     checked_free(d_density_outputs);
+    std::free(cos_table);
+    std::free(sin_table);
+    return success;
+}
+
+extern "C" int gpu_projection_density_sly5_tensor_checked(
+    int nt, int nghl, int ngphi, int nphi, int max_harmonic,
+    double piu_n, double piu_p,
+    const int *h_ncontributing,
+    const int *h_iosc1_contributing,
+    const int *h_iosc2_contributing,
+    const int *h_nl,
+    const double *h_y,
+    const double *h_wdcori,
+    const double *h_qhla,
+    const double *h_fi1z,
+    const double *h_fi1r,
+    const void *h_density_inputs_void,
+    void *h_tensor_outputs_void)
+{
+    const auto *h_density_inputs =
+        static_cast<const cuDoubleComplex *>(h_density_inputs_void);
+    auto *h_tensor_outputs =
+        static_cast<cuDoubleComplex *>(h_tensor_outputs_void);
+    if (nt <= 0 || nghl <= 0 || ngphi <= 0 || ngphi > 32 ||
+        nphi <= 0 || max_harmonic <= 0 || nt > 46340 ||
+        nghl > std::numeric_limits<int>::max() / ngphi ||
+        h_ncontributing == nullptr || h_iosc1_contributing == nullptr ||
+        h_iosc2_contributing == nullptr || h_nl == nullptr ||
+        h_y == nullptr || h_wdcori == nullptr || h_qhla == nullptr ||
+        h_fi1z == nullptr || h_fi1r == nullptr ||
+        h_density_inputs == nullptr || h_tensor_outputs == nullptr) {
+        std::fprintf(
+            stderr,
+            "[GPU_PROJECTION_TENSOR_ERROR] invalid arguments "
+            "nt=%d nghl=%d ngphi=%d nphi=%d max_harmonic=%d\n",
+            nt, nghl, ngphi, nphi, max_harmonic);
+        return 0;
+    }
+
+    const size_t max_pairs = static_cast<size_t>(nt) * nt;
+    const size_t contribution_count = max_pairs * nphi;
+    const size_t basis_count = static_cast<size_t>(nt) * nghl;
+    const size_t input_count =
+        max_pairs * kInputComponents * static_cast<size_t>(nphi);
+    const size_t nmesh = static_cast<size_t>(nghl) * ngphi;
+    const size_t output_count =
+        nmesh * nphi * 2 * static_cast<size_t>(kTensorOutputFields);
+    const size_t trig_count =
+        static_cast<size_t>(ngphi) * (2 * max_harmonic + 1);
+
+    double *cos_table =
+        static_cast<double *>(std::malloc(trig_count * sizeof(double)));
+    double *sin_table =
+        static_cast<double *>(std::malloc(trig_count * sizeof(double)));
+    if (cos_table == nullptr || sin_table == nullptr) {
+        std::fprintf(
+            stderr,
+            "[GPU_PROJECTION_TENSOR_ERROR] host trig allocation failed\n");
+        std::free(cos_table);
+        std::free(sin_table);
+        return 0;
+    }
+    for (int harmonic = -max_harmonic; harmonic <= max_harmonic;
+         ++harmonic) {
+        for (int iphicyl = 0; iphicyl < ngphi; ++iphicyl) {
+            const double phi =
+                ngphi == 1
+                    ? 0.0
+                    : static_cast<double>(iphicyl) * 2.0 * M_PI /
+                          static_cast<double>(ngphi - 1);
+            const size_t index =
+                static_cast<size_t>(iphicyl) +
+                static_cast<size_t>(ngphi) *
+                    static_cast<size_t>(harmonic + max_harmonic);
+            cos_table[index] = std::cos(static_cast<double>(harmonic) * phi);
+            sin_table[index] = std::sin(static_cast<double>(harmonic) * phi);
+        }
+    }
+
+    int *d_ncontributing = nullptr;
+    int *d_iosc1_contributing = nullptr;
+    int *d_iosc2_contributing = nullptr;
+    int *d_nl = nullptr;
+    double *d_y = nullptr;
+    double *d_wdcori = nullptr;
+    double *d_qhla = nullptr;
+    double *d_fi1z = nullptr;
+    double *d_fi1r = nullptr;
+    double *d_cos_table = nullptr;
+    double *d_sin_table = nullptr;
+    cuDoubleComplex *d_density_inputs = nullptr;
+    cuDoubleComplex *d_tensor_outputs = nullptr;
+    cudaError_t launch_error = cudaSuccess;
+    int success = 0;
+
+    if (gpu_transaction_fault_should_fail("projection_tensor.allocation")) {
+        goto cleanup;
+    }
+    if (!checked_malloc(&d_ncontributing, static_cast<size_t>(nphi)) ||
+        !checked_malloc(&d_iosc1_contributing, contribution_count) ||
+        !checked_malloc(&d_iosc2_contributing, contribution_count) ||
+        !checked_malloc(&d_nl, static_cast<size_t>(nt)) ||
+        !checked_malloc(&d_y, static_cast<size_t>(nghl)) ||
+        !checked_malloc(&d_wdcori, static_cast<size_t>(nghl)) ||
+        !checked_malloc(&d_qhla, basis_count) ||
+        !checked_malloc(&d_fi1z, basis_count) ||
+        !checked_malloc(&d_fi1r, basis_count) ||
+        !checked_malloc(&d_cos_table, trig_count) ||
+        !checked_malloc(&d_sin_table, trig_count) ||
+        !checked_malloc(&d_density_inputs, input_count) ||
+        !checked_malloc(&d_tensor_outputs, output_count)) {
+        std::fprintf(
+            stderr,
+            "[GPU_PROJECTION_TENSOR_ERROR] allocation failed: %s\n",
+            cudaGetErrorString(cudaGetLastError()));
+        goto cleanup;
+    }
+
+    if (gpu_transaction_fault_should_fail("projection_tensor.h2d")) {
+        goto cleanup;
+    }
+    if (!checked_copy_h2d(
+            d_ncontributing, h_ncontributing, static_cast<size_t>(nphi)) ||
+        !checked_copy_h2d(
+            d_iosc1_contributing, h_iosc1_contributing,
+            contribution_count) ||
+        !checked_copy_h2d(
+            d_iosc2_contributing, h_iosc2_contributing,
+            contribution_count) ||
+        !checked_copy_h2d(d_nl, h_nl, static_cast<size_t>(nt)) ||
+        !checked_copy_h2d(d_y, h_y, static_cast<size_t>(nghl)) ||
+        !checked_copy_h2d(
+            d_wdcori, h_wdcori, static_cast<size_t>(nghl)) ||
+        !checked_copy_h2d(d_qhla, h_qhla, basis_count) ||
+        !checked_copy_h2d(d_fi1z, h_fi1z, basis_count) ||
+        !checked_copy_h2d(d_fi1r, h_fi1r, basis_count) ||
+        !checked_copy_h2d(d_cos_table, cos_table, trig_count) ||
+        !checked_copy_h2d(d_sin_table, sin_table, trig_count) ||
+        !checked_copy_h2d(
+            d_density_inputs, h_density_inputs, input_count)) {
+        std::fprintf(
+            stderr,
+            "[GPU_PROJECTION_TENSOR_ERROR] H2D failed: %s\n",
+            cudaGetErrorString(cudaGetLastError()));
+        goto cleanup;
+    }
+
+    if (gpu_transaction_fault_should_fail("projection_tensor.launch")) {
+        goto cleanup;
+    }
+    projection_density_tensor_ordered_kernel<<<dim3(nghl, nphi), ngphi>>>(
+        nt, nghl, ngphi, nphi, max_harmonic, piu_n, piu_p,
+        d_ncontributing, d_iosc1_contributing, d_iosc2_contributing,
+        d_nl, d_y, d_wdcori, d_qhla, d_fi1z, d_fi1r,
+        d_cos_table, d_sin_table, d_density_inputs, d_tensor_outputs);
+    launch_error = cudaGetLastError();
+    if (launch_error != cudaSuccess) {
+        std::fprintf(
+            stderr,
+            "[GPU_PROJECTION_TENSOR_ERROR] launch failed: %s\n",
+            cudaGetErrorString(launch_error));
+        goto cleanup;
+    }
+    if (!gpu_transaction_fault_launch_async_if_requested(
+            "projection_tensor.async_sync")) {
+        goto cleanup;
+    }
+    if (cudaDeviceSynchronize() != cudaSuccess) {
+        std::fprintf(
+            stderr,
+            "[GPU_PROJECTION_TENSOR_ERROR] synchronize failed: %s\n",
+            cudaGetErrorString(cudaGetLastError()));
+        goto cleanup;
+    }
+
+    if (gpu_transaction_fault_should_fail("projection_tensor.d2h")) {
+        goto cleanup;
+    }
+    if (cudaMemcpy(
+            h_tensor_outputs, d_tensor_outputs,
+            output_count * sizeof(cuDoubleComplex),
+            cudaMemcpyDeviceToHost) != cudaSuccess) {
+        std::fprintf(
+            stderr,
+            "[GPU_PROJECTION_TENSOR_ERROR] D2H failed: %s\n",
+            cudaGetErrorString(cudaGetLastError()));
+        goto cleanup;
+    }
+    success = 1;
+
+cleanup:
+    checked_free(d_ncontributing);
+    checked_free(d_iosc1_contributing);
+    checked_free(d_iosc2_contributing);
+    checked_free(d_nl);
+    checked_free(d_y);
+    checked_free(d_wdcori);
+    checked_free(d_qhla);
+    checked_free(d_fi1z);
+    checked_free(d_fi1r);
+    checked_free(d_cos_table);
+    checked_free(d_sin_table);
+    checked_free(d_density_inputs);
+    checked_free(d_tensor_outputs);
     std::free(cos_table);
     std::free(sin_table);
     return success;

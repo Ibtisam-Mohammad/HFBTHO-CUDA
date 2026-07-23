@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run04-hfb1049-amp-projection-density-owner-001",
+  "case": "run_000004",
+  "status": "accepted_validation_opt_in_with_archive_pass_mapping_caveat",
+  "base_commit": "32666a615c09c3d66f842694bdcbd1269c611e0e",
+  "pre_metadata_dirty_patch_sha256": "1ae54b3f05d4de658db2d3ff288279cc16f436a2036a8819d13fbc508079c3fd",
+  "owner": {
+    "stage": "angular-momentum-projection coordinate densities",
+    "activation": "HFBTHO_HFB1049_RUN004_AMP_PROJECTION_DENSITY_GPU=1",
+    "default_enabled": false,
+    "base_density_producer": "unchanged HFB1044 ordered 18-field coordinate-density kernel",
+    "tensor_density_producer": "separate ordered 12-field SLY5 tensor/J2 coordinate-density kernel",
+    "publication_rule": "both checked transactions must commit before the CPU density loop is skipped",
+    "host_owned_stages": [
+      "rotation matrices",
+      "rotated overlaps and transition matrices",
+      "projection energy-density evaluation",
+      "final angular-momentum reductions"
+    ]
+  },
+  "scientific_envelope": {
+    "functional": "SLY5",
+    "neutrons": 26,
+    "protons": 24,
+    "number_of_shells": 8,
+    "basis_states": 165,
+    "axial_mesh_points": 3200,
+    "azimuthal_points": 31,
+    "gauge_angles_calculated": 1,
+    "rotational_angles_calculated": 15,
+    "particle_number_projection": 0,
+    "angular_momentum_projection": 1,
+    "icou": 0,
+    "j2_terms": true
+  },
+  "provenance": {
+    "hardware": "NVIDIA GeForce RTX 3060 12 GiB",
+    "driver_version": "591.86",
+    "cuda_compiler": "release 12.0, V12.0.140",
+    "fortran_compiler": "GNU Fortran 13.3.0",
+    "gpu_binary_sha256": "d725ec7b46a3e893267d95f3643f2bf6ce6bb9084865f5624c3f4880b3ea340f",
+    "cpu_binary_sha256": "4162e3d794532a2044ecc1c2d6314b3fa0938d6c904bdee1fcb994fd43298088",
+    "input_sha256": "1509043a5ef3247bbfdd89016fda98160f275d2f6a2b28f6bb5c4719a24d01a8",
+    "threads": 16,
+    "openblas_threads": 1
+  },
+  "correctness": {
+    "same_source_cpu_algorithm_control": "evidence/run004-hfb1049-current-source-cpu-density-control-001",
+    "audited_gpu": "evidence/run004-hfb1049-amp-projection-density-audited-001",
+    "clean_gpu": "evidence/run004-hfb1049-amp-projection-density-clean-001",
+    "hfbtho_rows": "32/32",
+    "hfbtho_trajectory_max_abs_diff": 0.0,
+    "projection_values_compared": 279,
+    "cpu_gpu_projection_max_abs_diff": 0.0,
+    "archive_pass1_artifact": "data/outputs/reference_extracted/run_000004/projections.out-bak",
+    "archive_pass1_projection_max_abs_diff": 0.0,
+    "archive_pass2_artifact": "data/outputs/reference_extracted/run_000004/projections.out",
+    "archive_pass2_current_cpu_max_abs_diff": 0.000001,
+    "archive_pass2_gpu_max_abs_diff": 0.000001,
+    "archive_pass2_mismatched_values": 2,
+    "projection_density_commits": 15,
+    "fallback_events": 0
+  },
+  "oracle_caveat": {
+    "classification": "pre_existing_cpu_archive_pass_mapping_boundary",
+    "details": "The current CPU algorithm and HFB1049 are exactly identical for all 279 projected values. Both exactly match archived projections.out-bak. The alternate archived projections.out differs from both current CPU and GPU in two last-printed-digit values by 1e-6, while archived and current hfbtho.out trajectories match all 32 rows exactly.",
+    "promotion_effect": "Do not claim both archived projection passes are cleared until the manifest reproduces and maps the second pass independently."
+  },
+  "performance": {
+    "same_source_cpu_algorithm_wall_seconds": 360.10,
+    "same_source_cpu_projection_density_seconds": 358.06,
+    "clean_gpu_wall_seconds": 121.30,
+    "clean_gpu_projection_density_seconds": 112.02,
+    "audited_gpu_wall_seconds": 120.31,
+    "whole_run_speedup_vs_cpu_algorithm_control": 2.9686727122835945,
+    "projection_density_speedup": 3.1963935011605074,
+    "whole_run_improvement_percent": 66.3149125242988,
+    "case_1_5x_speed_gate": "pass",
+    "individual_5_percent_gate": "pass",
+    "measurement_status": "single_clean_candidate_run_pending_release_median_campaign"
+  },
+  "residency_audit": {
+    "projection_events": 15,
+    "bytes_per_projection_transaction": 131656968,
+    "total_projection_transaction_bytes": 1974854520,
+    "fallback_events": 0,
+    "phase": "angular_momentum_projection",
+    "owner": "device"
+  },
+  "fault_injection": {
+    "evidence": "evidence/run004-hfb1049-projection-tensor-launch-fault-002",
+    "stage": "projection_tensor.launch",
+    "occurrence": 1,
+    "process_exit_status": 1,
+    "host_state_valid": true,
+    "must_stop": true,
+    "result": "pass_required_mode_stops_before_cpu_fallback"
+  },
+  "validation": {
+    "focused_and_policy_tests": "316/316 pass",
+    "hfb1049_direct_contract_tests": "9/9 pass after final failure-identity correction",
+    "full_test_suite": "1481/1482 pass",
+    "known_unrelated_failure": "test_only_run009_differs_from_the_canonical_manifest: stale ignored run-000009 recertification manifest",
+    "cpu_build": "pass",
+    "gpu_build": "pass"
+  },
+  "failed_probes": [
+    {
+      "evidence": "evidence/run004-hfb1049-amp-projection-density-probe-001",
+      "result": "rejected_before_publication",
+      "reason": "The initial envelope assumed a 1600-point mesh; runtime correctly reported the combined 3200-point quadrature layout."
+    }
+  ],
+  "decision": {
+    "source_default": false,
+    "promotion": "accepted_validation_candidate",
+    "source_disposition": "retain default-off through the validation period and archive-pass mapping repair",
+    "reason": "The composed 30-field owner is fresh-CPU exact, exact against the archived pass-1 projection artifact, fail-closed in required mode, and clears the case speed gate at 2.969x. The alternate archived pass remains an inherited CPU/archive mapping boundary."
+  },
+  "next_frontier": [
+    "Repair the two-pass run-000004 manifest so each archived projection artifact is compared to its corresponding fresh execution.",
+    "Run the alternating release median campaign before source-default promotion.",
+    "Keep projection energy CPU-owned because the case-level speed target is already exceeded.",
+    "Move implementation effort to another unresolved reference workflow."
+  ]
+}

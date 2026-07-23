@@ -460,6 +460,12 @@
       "note": "Default-off coupled exact-run-000006 final-report and projection-Coulomb owner. It composes only with HFB1045, HFB1047, and HFB1029, preserves the final checked density/Coulomb publication, and consumes the fingerprinted resident vc through an ordered complex projection reduction."
     },
     {
+      "pattern": "^HFBTHO_HFB1049_RUN004_AMP_PROJECTION_DENSITY_GPU$",
+      "status": "validation-opt-in",
+      "stage": "projection_density",
+      "note": "Default-off exact-run-000004 SLY5 AMP coordinate-density owner. The existing ordered 18-field kernel and a separate ordered 12-field tensor/J2 kernel must both commit before CPU projection density is skipped."
+    },
+    {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
       "status": "rejected-no-go",
       "stage": "hfbdiag",

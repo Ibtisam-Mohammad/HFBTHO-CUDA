@@ -2225,6 +2225,23 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: h_density_inputs, h_density_outputs
         End Function gpu_projection_density_siii_checked
 
+        Integer(C_Int) Function gpu_projection_density_sly5_tensor_checked( &
+             nt, nghl, ngphi, nphi, max_harmonic, piu_n, piu_p, &
+             h_ncontributing, h_iosc1_contributing, h_iosc2_contributing, &
+             h_nl, h_y, h_wdcori, h_qhla, h_fi1z, h_fi1r, &
+             h_density_inputs, h_tensor_outputs) &
+             Bind(C, Name="gpu_projection_density_sly5_tensor_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nt, nghl, ngphi, nphi, max_harmonic
+             Real(C_Double), Value :: piu_n, piu_p
+             Integer(C_Int), Intent(In) :: h_ncontributing(*)
+             Integer(C_Int), Intent(In) :: h_iosc1_contributing(*), h_iosc2_contributing(*)
+             Integer(C_Int), Intent(In) :: h_nl(*)
+             Real(C_Double), Intent(In) :: h_y(*), h_wdcori(*)
+             Real(C_Double), Intent(In) :: h_qhla(*), h_fi1z(*), h_fi1r(*)
+             Type(C_Ptr), Value :: h_density_inputs, h_tensor_outputs
+        End Function gpu_projection_density_sly5_tensor_checked
+
     End Interface
 
 Contains

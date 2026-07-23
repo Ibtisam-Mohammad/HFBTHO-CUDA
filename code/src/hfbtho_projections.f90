@@ -1147,11 +1147,13 @@ Contains
 #if defined(USE_GPU) && (USE_GPU == 1)
     Use Iso_C_Binding
     Use HFBTHO_GPU, Only : gpu_projection_density_siii_checked, &
+                           gpu_projection_density_sly5_tensor_checked, &
                            gpu_hfb1048_projection_coulomb_checked
     Use HFBTHO_utilities, Only : i8,hfb1044_projection_density_gpu_is_enabled, &
                                  hfb1045_projection_density_gpu_is_enabled, &
                                  hfb1047_run006_iteration_density_gpu_is_enabled, &
                                  hfb1048_run006_final_projection_coulomb_gpu_is_enabled, &
+                                 hfb1049_run004_amp_projection_density_gpu_is_enabled, &
                                  hfb1029_icou2_coulomb_gpu_is_enabled, &
                                  gpu_runtime_policy_allows_gpu, &
                                  gpu_runtime_policy_report_stage_fallback, &
@@ -1182,14 +1184,17 @@ Contains
     Logical :: hfb1044_gpu_committed,hfb1048_gpu_committed
 #if defined(USE_GPU) && (USE_GPU == 1)
     Integer(ipr) :: it_field,hfb1044_max_harmonic,hfb1044_alloc_status
-    Integer(C_Int) :: hfb1044_status,hfb1048_status
+    Integer(C_Int) :: hfb1044_status,hfb1048_status,hfb1049_status
     Integer(i8) :: hfb1044_transfer_bytes,hfb1048_transfer_bytes
     Logical :: hfb1044_requested,hfb1044_envelope,hfb1044_must_stop
     Logical :: hfb1045_requested,hfb1045_envelope
     Logical :: hfb1048_requested,hfb1048_envelope,hfb1048_dependencies_ready
     Logical :: hfb1048_must_stop
+    Logical :: hfb1049_requested,hfb1049_envelope
+    Character(Len=64) :: hfb1044_owner_reason,hfb1044_projection_phase
     Complex(C_Double_Complex), Allocatable, Target :: hfb1044_inputs(:,:,:,:)
     Complex(C_Double_Complex), Allocatable, Target :: hfb1044_outputs(:,:,:,:)
+    Complex(C_Double_Complex), Allocatable, Target :: hfb1049_tensor_outputs(:,:,:,:)
     Complex(C_Double_Complex), Allocatable, Target :: hfb1048_rotated_ro(:,:)
     Complex(C_Double_Complex), Allocatable, Target :: hfb1048_cou_rotated(:,:)
 #endif
@@ -1224,6 +1229,14 @@ Contains
     hfb1048_dependencies_ready = hfb1045_requested .And. &
          hfb1047_run006_iteration_density_gpu_is_enabled() .And. &
          hfb1029_icou2_coulomb_gpu_is_enabled()
+    hfb1049_requested = &
+         hfb1049_run004_amp_projection_density_gpu_is_enabled()
+    hfb1049_envelope = (n00 == 8) .And. (nt == 165) .And. &
+         (nghl == 3200) .And. (ngphi == 31) .And. (maxphi_eff == 1) .And. &
+         (beta_size == 15) .And. (PNP_is_on == 0) .And. (AMP_is_on == 1) .And. &
+         (Trim(skyrme) == 'SLY5') .And. (icou == 0) .And. &
+         (Abs(tz(1) - 26.0_pr) <= 1.0e-12_pr) .And. &
+         (Abs(tz(2) - 24.0_pr) <= 1.0e-12_pr) .And. use_j2terms
     If(hfb1044_requested .And. (.Not. hfb1044_envelope)) Then
        Write(*,'(a,1x,9(a,i0,1x),2(a,es12.5,1x),a,a,1x,a,l1)') &
             '[HFB1044_PROJECTION_DENSITY_REJECT]', &
@@ -1261,27 +1274,53 @@ Contains
             phase_name='particle_number_projection')
        Error Stop 'HFB1048 projection Coulomb request outside exact run-000006 envelope'
     End If
+    If(hfb1049_requested .And. (.Not. hfb1049_envelope)) Then
+       Call gpu_runtime_audit_stage_event('projection_density', -1_ipr, &
+            'both', Int(ibet,i8), 'no_valid_owner', 0_i8, 'rejected', &
+            .False., 'hfb1049_outside_exact_run004_amp_envelope', &
+            phase_name='angular_momentum_projection')
+       Error Stop 'HFB1049 projection density request outside exact run-000004 AMP envelope'
+    End If
     If(((hfb1044_requested .And. hfb1044_envelope) .Or. &
-         (hfb1045_requested .And. hfb1045_envelope)) .And. &
+         (hfb1045_requested .And. hfb1045_envelope) .Or. &
+         (hfb1049_requested .And. hfb1049_envelope)) .And. &
          gpu_runtime_policy_allows_gpu()) Then
        hfb1044_alloc_status = 0
        Allocate(hfb1044_inputs(nt,nt,12,maxphi_eff),Stat=hfb1044_alloc_status)
        If(hfb1044_alloc_status == 0) &
             Allocate(hfb1044_outputs(nghl*ngphi,maxphi_eff,2,18), &
             Stat=hfb1044_alloc_status)
+       If(hfb1044_alloc_status == 0 .And. hfb1049_requested) &
+            Allocate(hfb1049_tensor_outputs(nghl*ngphi,maxphi_eff,2,12), &
+            Stat=hfb1044_alloc_status)
        If(hfb1044_alloc_status /= 0) Then
-          Call gpu_runtime_policy_report_stage_fallback( &
-               'projection_density',-1_ipr,'both',1_i8,'host',0_i8,.True., &
-               'hfb1044_host_packet_allocation_failed',hfb1044_must_stop, &
-               phase_name='particle_number_projection')
+          If(hfb1049_requested) Then
+             Call gpu_runtime_policy_report_stage_fallback( &
+                  'projection_density',-1_ipr,'both',Int(ibet,i8),'host', &
+                  0_i8,.True.,'hfb1049_host_packet_allocation_failed', &
+                  hfb1044_must_stop,phase_name='angular_momentum_projection')
+          Else
+             Call gpu_runtime_policy_report_stage_fallback( &
+                  'projection_density',-1_ipr,'both',1_i8,'host',0_i8, &
+                  .True.,'hfb1044_host_packet_allocation_failed', &
+                  hfb1044_must_stop,phase_name='particle_number_projection')
+          End If
           If(Allocated(hfb1044_inputs)) Deallocate(hfb1044_inputs)
           If(Allocated(hfb1044_outputs)) Deallocate(hfb1044_outputs)
-          If(hfb1044_must_stop) &
-               Error Stop 'HFB1044 projection density host allocation failed'
+          If(Allocated(hfb1049_tensor_outputs)) Deallocate(hfb1049_tensor_outputs)
+          If(hfb1044_must_stop) Then
+             If(hfb1049_requested) Then
+                Error Stop 'HFB1049 AMP projection density host allocation failed'
+             Else
+                Error Stop 'HFB1044 projection density host allocation failed'
+             End If
+          End If
        Else
        hfb1044_max_harmonic = 2*Maxval(Abs(nl_sim)) + 1
        hfb1044_inputs = Cmplx(zero,zero,Kind=C_Double_Complex)
        hfb1044_outputs = Cmplx(zero,zero,Kind=C_Double_Complex)
+       If(Allocated(hfb1049_tensor_outputs)) &
+            hfb1049_tensor_outputs = Cmplx(zero,zero,Kind=C_Double_Complex)
        Do iphi=1,maxphi_eff
           hfb1044_inputs(:,:,1,iphi) = rotated_density(1,iphi,1)%arr
           hfb1044_inputs(:,:,2,iphi) = rotated_density(1,iphi,2)%arr
@@ -1305,13 +1344,38 @@ Contains
             nl_sim,nz,nr,y_opt,xl_ihil,xh_ihil,wdcori, &
             qhla_opt,fi1z_opt,fi1r_opt,C_Loc(hfb1044_inputs(1,1,1,1)), &
             C_Loc(hfb1044_outputs(1,1,1,1)))
-       hfb1044_gpu_committed = hfb1044_status == 1_C_Int
+       hfb1049_status = 1_C_Int
+       If(hfb1049_requested .And. hfb1044_status == 1_C_Int) Then
+          hfb1049_status = gpu_projection_density_sly5_tensor_checked( &
+               Int(nt,C_Int),Int(nghl,C_Int),Int(ngphi,C_Int), &
+               Int(maxphi_eff,C_Int),Int(hfb1044_max_harmonic,C_Int), &
+               Real(piu(1),C_Double),Real(piu(2),C_Double), &
+               nt_contributing,iosc1_contributing,iosc2_contributing, &
+               nl_sim,y_opt,wdcori,qhla_opt,fi1z_opt,fi1r_opt, &
+               C_Loc(hfb1044_inputs(1,1,1,1)), &
+               C_Loc(hfb1049_tensor_outputs(1,1,1,1)))
+       End If
+       hfb1044_gpu_committed = hfb1044_status == 1_C_Int .And. &
+            hfb1049_status == 1_C_Int
        hfb1044_transfer_bytes = 16_i8 * &
             (Int(Size(hfb1044_inputs),i8) + Int(Size(hfb1044_outputs),i8)) + &
             4_i8 * (Int(maxphi_eff,i8) + &
             2_i8*Int(Size(iosc1_contributing),i8) + 3_i8*Int(nt,i8)) + &
             8_i8 * (4_i8*Int(nghl,i8) + 3_i8*Int(nt,i8)*Int(nghl,i8) + &
             2_i8*Int(ngphi,i8)*Int(2*hfb1044_max_harmonic+1,i8))
+       If(Allocated(hfb1049_tensor_outputs)) Then
+          ! The tensor transaction deliberately remains separate so the
+          ! established 18-field kernel is unchanged.  Account for its
+          ! repeated input/geometry upload as well as its output packet.
+          hfb1044_transfer_bytes = hfb1044_transfer_bytes + 16_i8 * &
+               (Int(Size(hfb1044_inputs),i8) + &
+                Int(Size(hfb1049_tensor_outputs),i8)) + &
+               4_i8 * (Int(maxphi_eff,i8) + &
+               2_i8*Int(Size(iosc1_contributing),i8) + Int(nt,i8)) + &
+               8_i8 * (2_i8*Int(nghl,i8) + &
+               3_i8*Int(nt,i8)*Int(nghl,i8) + &
+               2_i8*Int(ngphi,i8)*Int(2*hfb1044_max_harmonic+1,i8))
+       End If
        If(hfb1044_gpu_committed) Then
           Do it_field=1,2
              Do iphi=1,maxphi_eff
@@ -1335,23 +1399,67 @@ Contains
                 rotated_csrofi(iphi,:,it_field) = hfb1044_outputs(:,iphi,it_field,18)
              End Do
           End Do
+          If(hfb1049_requested) Then
+             Do it_field=1,2
+                Do iphi=1,maxphi_eff
+                   rotated_sfiz(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,1)
+                   rotated_sfir(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,2)
+                   rotated_srfi(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,3)
+                   rotated_szfi(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,4)
+                   rotated_szz(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,5)
+                   rotated_srz(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,6)
+                   rotated_srr(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,7)
+                   rotated_szr(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,8)
+                   rotated_sfifi(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,9)
+                   rotated_stauz(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,10)
+                   rotated_staur(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,11)
+                   rotated_staufi(iphi,:,it_field) = hfb1049_tensor_outputs(:,iphi,it_field,12)
+                End Do
+             End Do
+          End If
+          hfb1044_owner_reason = 'hfb1044_hfb1045_checked_coordinate_density_owner'
+          hfb1044_projection_phase = 'particle_number_projection'
+          If(hfb1049_requested) Then
+             hfb1044_owner_reason = 'hfb1049_checked_amp_tensor_density_owner'
+             hfb1044_projection_phase = 'angular_momentum_projection'
+          End If
           Call gpu_runtime_audit_stage_event('projection_density', -1_ipr, 'both', &
-               1_i8, 'device', hfb1044_transfer_bytes, 'committed', .False., &
-               'hfb1044_hfb1045_checked_coordinate_density_owner', &
-               phase_name='particle_number_projection')
-          Write(*,'(a,1x,4(a,i0,1x))') '[HFB1044_1045_PROJECTION_DENSITY_GPU]', &
-               'nt=',nt,'nghl=',nghl,'gauge_angles=',maxphi_eff, &
-               'azimuthal_points=',ngphi
+               Int(ibet,i8), 'device', hfb1044_transfer_bytes, 'committed', &
+               .False., Trim(hfb1044_owner_reason), &
+               phase_name=Trim(hfb1044_projection_phase))
+          If(hfb1049_requested) Then
+             Write(*,'(a,1x,5(a,i0,1x))') &
+                  '[HFB1049_RUN004_AMP_PROJECTION_DENSITY_GPU]', &
+                  'beta_index=',ibet,'nt=',nt,'nghl=',nghl, &
+                  'gauge_angles=',maxphi_eff,'azimuthal_points=',ngphi
+          Else
+             Write(*,'(a,1x,4(a,i0,1x))') &
+                  '[HFB1044_1045_PROJECTION_DENSITY_GPU]', &
+                  'nt=',nt,'nghl=',nghl,'gauge_angles=',maxphi_eff, &
+                  'azimuthal_points=',ngphi
+          End If
           Call Flush(6)
        Else
-          Call gpu_runtime_policy_report_stage_fallback( &
-               'projection_density',-1_ipr,'both',1_i8,'host', &
-               hfb1044_transfer_bytes,.True.,'hfb1044_checked_bridge_failed', &
-               hfb1044_must_stop,phase_name='particle_number_projection')
-          If(hfb1044_must_stop) &
-               Error Stop 'HFB1044 projection density transaction failed'
+          If(hfb1049_requested) Then
+             Call gpu_runtime_policy_report_stage_fallback( &
+                  'projection_density',-1_ipr,'both',Int(ibet,i8),'host', &
+                  hfb1044_transfer_bytes,.True., &
+                  'hfb1049_base_or_tensor_transaction_failed', &
+                  hfb1044_must_stop,phase_name='angular_momentum_projection')
+             If(hfb1044_must_stop) &
+                  Error Stop 'HFB1049 AMP projection density transaction failed'
+          Else
+             Call gpu_runtime_policy_report_stage_fallback( &
+                  'projection_density',-1_ipr,'both',1_i8,'host', &
+                  hfb1044_transfer_bytes,.True., &
+                  'hfb1044_checked_bridge_failed',hfb1044_must_stop, &
+                  phase_name='particle_number_projection')
+             If(hfb1044_must_stop) &
+                  Error Stop 'HFB1044 projection density transaction failed'
+          End If
        End If
        Deallocate(hfb1044_inputs,hfb1044_outputs)
+       If(Allocated(hfb1049_tensor_outputs)) Deallocate(hfb1049_tensor_outputs)
        End If
     End If
 #endif
