@@ -24,6 +24,27 @@ import hfbtho_build_manifest as provenance  # noqa: E402
 
 
 class BuildProvenanceTests(unittest.TestCase):
+    def test_densit_gpu_declares_imported_multipole_module_dependency(self) -> None:
+        repository = TOOLS.parent
+        source = (
+            repository / "code" / "src" / "hfbtho_densit_gpu.f90"
+        ).read_text(encoding="utf-8")
+        makefile = (
+            repository / "code" / "src" / "Makefile"
+        ).read_text(encoding="utf-8")
+        self.assertRegex(
+            source,
+            r"(?im)^\s*Use\s+HFBTHO_multipole_moments\b",
+        )
+        dependency_line = re.search(
+            r"(?m)^HFBTHO_DENSIT_GPU_DEPS\s*=.*$", makefile
+        )
+        self.assertIsNotNone(dependency_line)
+        self.assertIn(
+            "$(HFBTHO_MULTIPOLE_MOMENTS_OBJ)",
+            dependency_line.group(0),
+        )
+
     def git(self, root: Path, *args: str) -> None:
         subprocess.run(
             ["git", *args],
