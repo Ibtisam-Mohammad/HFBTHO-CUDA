@@ -40,7 +40,9 @@ class HFB1029Icoup2CoulombOwnerTests(unittest.TestCase):
         cls.cuda = source("hfbtho_gpu_reductions.cu")
         cls.endpoint = cls.cuda.split(
             'extern "C" int gpu_hfb1029_icou2_coulomb_checked(', 1
-        )[1].split("static int next_power_of_two_int", 1)[0]
+        )[1].split(
+            "__global__ static void k_hfb1048_projection_coulomb_ordered(", 1
+        )[0]
 
     def test_switch_is_source_default_registry_owned_and_cpu_clamped(self) -> None:
         init = fortran_subroutine(

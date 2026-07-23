@@ -34733,7 +34733,9 @@ Contains
 	                                 hfb1029_icou2_coulomb_gpu_is_enabled, &
 	                                 hfb1030_skyrme_pack_gpu_is_enabled, &
 	                                 hfb1035_lipkin_nogami_densit_gpu_is_enabled, &
-	                                 hfb1047_run006_iteration_density_gpu_is_enabled
+	                                 hfb1045_projection_density_gpu_is_enabled, &
+	                                 hfb1047_run006_iteration_density_gpu_is_enabled, &
+	                                 hfb1048_run006_final_projection_coulomb_gpu_is_enabled
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons,multLambda, &
@@ -34760,7 +34762,7 @@ Contains
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
 	                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,temper,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on,Parity, &
 	                       neck_constraints,chargee2,npr_INI,nstate,basis_HFODD,canonical_wavefunctions, &
-	                       localization_functions,fragment_properties
+	                       localization_functions,fragment_properties,ro_normalization,si,epsi,iError_in_HO,DNFactor
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
@@ -34858,6 +34860,7 @@ Contains
     Logical :: hfb1047_host_qp_exact, hfb1047_cpu_qp_root_exact
     Logical :: hfb1047_run006_iteration_density_gpu_active
     Logical :: hfb1047_rejection_must_stop
+    Logical :: hfb1048_requested,hfb1048_final_owner_dependencies
     Logical :: hfb1028_requested, hfb1028_explicit_request, hfb1028_scientific_envelope
     Logical :: hfb1028_host_qp_exact, hfb1028_cpu_qp_root_exact
     Logical :: hfb1028_finite_temperature_densit_gpu_active
@@ -35112,7 +35115,13 @@ Contains
          densit_gpu_large_is_enabled() .And. (.Not. force_cpu_densit_is_enabled()) .And. &
          gpu_runtime_policy_allows_gpu() .And. (.Not. densit_gpu_runtime_disabled)
     hfb1047_requested = hfb1047_run006_iteration_density_gpu_is_enabled()
-    hfb1047_scientific_envelope = (basis == 1) .And. (.Not. lpr) .And. &
+    hfb1048_requested = &
+         hfb1048_run006_final_projection_coulomb_gpu_is_enabled()
+    hfb1048_final_owner_dependencies = hfb1048_requested .And. &
+         hfb1047_requested .And. hfb1029_icou2_coulomb_gpu_is_enabled() .And. &
+         hfb1045_projection_density_gpu_is_enabled()
+    hfb1047_scientific_envelope = (basis == 1) .And. &
+         ((.Not. lpr) .Or. hfb1048_final_owner_dependencies) .And. &
          (n00 == 8) .And. (npr_INI(1) == 26) .And. (npr_INI(2) == 24) .And. &
          (Trim(skyrme) == 'SIII') .And. (.Not. finite_range) .And. &
          (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
@@ -35354,6 +35363,8 @@ Contains
          density_audit_phase_name = 'collective_fission_density'
     If(hfb1047_run006_iteration_density_gpu_active) &
          density_audit_phase_name = 'run006_iteration_density'
+    If(hfb1047_run006_iteration_density_gpu_active .And. lpr) &
+         density_audit_phase_name = 'run006_final_density'
     If(hfb1027_pairing_regularization_densit_gpu_active) &
          density_audit_phase_name = 'pairing_regularization_density'
     If(hfb1028_finite_temperature_densit_gpu_active) &
@@ -35805,6 +35816,8 @@ Contains
     hfb1047_host_qp_exact = .False.
     hfb1047_cpu_qp_root_exact = .False.
     hfb1047_run006_iteration_density_gpu_active = .False.
+    hfb1048_requested = .False.
+    hfb1048_final_owner_dependencies = .False.
     hfb1028_requested = .False.
     hfb1028_scientific_envelope = .False.
     hfb1028_host_qp_exact = .False.
@@ -36579,6 +36592,24 @@ Contains
 	          End Do
 	       End If
 	       If(densit_gpu_success .And. hfb1047_run006_iteration_density_gpu_active) Then
+	          ! CPU densit() saves the pre-normalization density here, but the
+	          ! projection consumer uses only twice its column sum.  HFB1047
+	          ! already normalized the resident and mirrored densities and
+	          ! retained the exact pre-normalization scalar through DNFactor.
+	          ! Publish a compact sum-equivalent host representation rather
+	          ! than incorrectly storing the normalized density.
+	          If(iiter >= 2 .And. si < epsi .And. iError_in_HO == 0) Then
+	             If(.Not. Allocated(ro_normalization)) &
+	                  Allocate(ro_normalization(nghl,2))
+	             ro_normalization = zero
+	             Do it=1,2
+	                If(Abs(DNFactor(it)) <= Tiny(one)) Then
+	                   ierror_flag = Max(ierror_flag,1_ipr)
+	                   Return
+	                End If
+	                ro_normalization(1,it) = tz(it)/(two*DNFactor(it))
+	             End Do
+	          End If
 	          Write(*,'(a,1x,5(a,i0,1x),a,l1,1x,a)') &
 	               '[HFB1047_RUN006_ITERATION_DENSIT_GPU]', &
 	               'iter=', iiter, 'qp_generation=', qp_publication_generation, &

@@ -445,6 +445,9 @@ HFBTHO_GPU_ABI(void, gpu_coulomb_cache_compute_cou_from_gpu_vc,
 HFBTHO_GPU_ABI(int, gpu_hfb1029_icou2_coulomb_checked,
                (int nghl, int nleg, int parity_flag, int source_mode, double chargee2, double *h_xleg, double *h_wleg, double *h_fh, double *h_fl, double *h_wdcor, void *d_ro, long long density_generation, long long density_lineage, double *h_cou, int *cache_rebuilt),
                ((void)nghl, (void)nleg, (void)parity_flag, (void)source_mode, (void)chargee2, (void)h_xleg, (void)h_wleg, (void)h_fh, (void)h_fl, (void)h_wdcor, (void)d_ro, (void)density_generation, (void)density_lineage, (void)h_cou, (void)cache_rebuilt))
+HFBTHO_GPU_ABI(int, gpu_hfb1048_projection_coulomb_checked,
+               (int nghl, int ngphi, int nphi, int source_mode, void *h_rotated_ro_proton, void *h_cou_rotated),
+               ((void)nghl, (void)ngphi, (void)nphi, (void)source_mode, (void)h_rotated_ro_proton, (void)h_cou_rotated))
 HFBTHO_GPU_ABI(void, gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree,
                (int nghl, void *d_ro, void *d_wdcor, double cex, double cexpar, int icou, int epoch, double *out_vals),
                ((void)nghl, (void)d_ro, (void)d_wdcor, (void)cex, (void)cexpar, (void)icou, (void)epoch, (void)out_vals))

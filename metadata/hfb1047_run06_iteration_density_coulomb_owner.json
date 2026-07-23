@@ -2,7 +2,7 @@
   "schema_version": 1,
   "experiment_id": "run06-hfb1047-iteration-density-coulomb-owner-001",
   "case": "run_000006",
-  "status": "accepted_validation_opt_in_not_promoted",
+  "status": "accepted_transactional_prerequisite_for_hfb1048",
   "base_commit": "41fd827",
   "owner": {
     "stage": "iterative density plus icou=2 direct Coulomb",
@@ -57,13 +57,13 @@
   },
   "decision": {
     "source_default": false,
-    "promotion": "rejected",
+    "promotion": "accepted_only_as_part_of_hfb1048",
     "source_disposition": "retained as a default-off transactional prerequisite",
-    "reason": "The iterative phase drops from about 36 seconds to about 8 seconds, but the CPU projection path rebuilds the host Coulomb matrix later. End-to-end time is therefore neutral until projection Coulomb and energy evaluation consume the resident GPU state."
+    "reason": "In isolation, the iterative phase drops from about 36 seconds to about 8 seconds but the CPU projection path rebuilds the host Coulomb matrix. HFB1048 resolves that ownership break and the composed path reaches a clean 1.989x whole-run speedup with exact trajectory and projection output."
   },
   "next_frontier": [
     "Keep the HFB1045 ordered projection coordinate-density owner.",
-    "Port the run-000006 particle-number projection Coulomb and energy reductions so no host Coulomb rebuild occurs.",
-    "Promote HFB1047 only as part of a composed path that clears the whole-run speed gate."
+    "Use HFB1048 to retain final density and Coulomb ownership through particle-number projection.",
+    "Promote HFB1047 only as part of the composed HFB1048 path after its release median campaign."
   ]
 }

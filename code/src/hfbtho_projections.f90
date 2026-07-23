@@ -1146,9 +1146,13 @@ Contains
     Use UNEDF, Only : use_j2terms
 #if defined(USE_GPU) && (USE_GPU == 1)
     Use Iso_C_Binding
-    Use HFBTHO_GPU, Only : gpu_projection_density_siii_checked
+    Use HFBTHO_GPU, Only : gpu_projection_density_siii_checked, &
+                           gpu_hfb1048_projection_coulomb_checked
     Use HFBTHO_utilities, Only : i8,hfb1044_projection_density_gpu_is_enabled, &
                                  hfb1045_projection_density_gpu_is_enabled, &
+                                 hfb1047_run006_iteration_density_gpu_is_enabled, &
+                                 hfb1048_run006_final_projection_coulomb_gpu_is_enabled, &
+                                 hfb1029_icou2_coulomb_gpu_is_enabled, &
                                  gpu_runtime_policy_allows_gpu, &
                                  gpu_runtime_policy_report_stage_fallback, &
                                  gpu_runtime_audit_stage_event
@@ -1175,15 +1179,19 @@ Contains
     Real(pr) :: bpi,bpi2,bzi,bzi2
     Complex(pr) :: densNpl,densPpl,densNmi,densPmi,kappNmi,kappPmi,kappcNmi,kappcPmi
     Complex(pr), Allocatable :: vc_pr(:,:),cou_rotated_tmp(:),rotated_ro_tmp(:)
-    Logical :: hfb1044_gpu_committed
+    Logical :: hfb1044_gpu_committed,hfb1048_gpu_committed
 #if defined(USE_GPU) && (USE_GPU == 1)
     Integer(ipr) :: it_field,hfb1044_max_harmonic,hfb1044_alloc_status
-    Integer(C_Int) :: hfb1044_status
-    Integer(i8) :: hfb1044_transfer_bytes
+    Integer(C_Int) :: hfb1044_status,hfb1048_status
+    Integer(i8) :: hfb1044_transfer_bytes,hfb1048_transfer_bytes
     Logical :: hfb1044_requested,hfb1044_envelope,hfb1044_must_stop
     Logical :: hfb1045_requested,hfb1045_envelope
+    Logical :: hfb1048_requested,hfb1048_envelope,hfb1048_dependencies_ready
+    Logical :: hfb1048_must_stop
     Complex(C_Double_Complex), Allocatable, Target :: hfb1044_inputs(:,:,:,:)
     Complex(C_Double_Complex), Allocatable, Target :: hfb1044_outputs(:,:,:,:)
+    Complex(C_Double_Complex), Allocatable, Target :: hfb1048_rotated_ro(:,:)
+    Complex(C_Double_Complex), Allocatable, Target :: hfb1048_cou_rotated(:,:)
 #endif
 
     If(beta_active(ibet-offset(team_rank)) == 0) Return
@@ -1194,6 +1202,7 @@ Contains
     bpi=one/bp; bpi2=bpi**2; bzi=one/bz; bzi2=bzi**2
 
     hfb1044_gpu_committed = .False.
+    hfb1048_gpu_committed = .False.
 #if defined(USE_GPU) && (USE_GPU == 1)
     hfb1044_requested = hfb1044_projection_density_gpu_is_enabled()
     hfb1044_envelope = (n00 == 12) .And. (nt == 455) .And. &
@@ -1209,6 +1218,12 @@ Contains
          (Trim(skyrme) == 'SIII') .And. (icou == 2) .And. &
          (Abs(tz(1) - 26.0_pr) <= 1.0e-12_pr) .And. &
          (Abs(tz(2) - 24.0_pr) <= 1.0e-12_pr) .And. (.Not. use_j2terms)
+    hfb1048_requested = &
+         hfb1048_run006_final_projection_coulomb_gpu_is_enabled()
+    hfb1048_envelope = hfb1045_envelope
+    hfb1048_dependencies_ready = hfb1045_requested .And. &
+         hfb1047_run006_iteration_density_gpu_is_enabled() .And. &
+         hfb1029_icou2_coulomb_gpu_is_enabled()
     If(hfb1044_requested .And. (.Not. hfb1044_envelope)) Then
        Write(*,'(a,1x,9(a,i0,1x),2(a,es12.5,1x),a,a,1x,a,l1)') &
             '[HFB1044_PROJECTION_DENSITY_REJECT]', &
@@ -1238,6 +1253,13 @@ Contains
             'hfb1045_outside_exact_run006_envelope', &
             phase_name='particle_number_projection')
        Error Stop 'HFB1045 projection density request outside exact run-000006 envelope'
+    End If
+    If(hfb1048_requested .And. (.Not. hfb1048_envelope)) Then
+       Call gpu_runtime_audit_stage_event('projection_coulomb', -1_ipr, &
+            'proton', 1_i8, 'no_valid_owner', 0_i8, 'rejected', .False., &
+            'hfb1048_outside_exact_run006_envelope', &
+            phase_name='particle_number_projection')
+       Error Stop 'HFB1048 projection Coulomb request outside exact run-000006 envelope'
     End If
     If(((hfb1044_requested .And. hfb1044_envelope) .Or. &
          (hfb1045_requested .And. hfb1045_envelope)) .And. &
@@ -1652,6 +1674,67 @@ Contains
     End If
 
     ! Calculation of the Coulomb field
+#if defined(USE_GPU) && (USE_GPU == 1)
+    If(hfb1048_requested .And. hfb1048_envelope .And. &
+         gpu_runtime_policy_allows_gpu()) Then
+       If(.Not. hfb1048_dependencies_ready) Then
+          Call gpu_runtime_policy_report_stage_fallback( &
+               'projection_coulomb',-1_ipr,'proton',1_i8,'cpu_coulomb', &
+               0_i8,.True.,'hfb1048_companion_owner_missing', &
+               hfb1048_must_stop,phase_name='particle_number_projection')
+          If(hfb1048_must_stop) &
+               Error Stop 'HFB1048 projection Coulomb companion owner missing'
+       Else If(.Not. hfb1044_gpu_committed) Then
+          Call gpu_runtime_policy_report_stage_fallback( &
+               'projection_coulomb',-1_ipr,'proton',1_i8,'no_valid_owner', &
+               0_i8,.False.,'hfb1048_projection_density_owner_missing', &
+               hfb1048_must_stop,phase_name='particle_number_projection')
+          Error Stop 'HFB1048 projection density publication missing'
+       Else
+          Allocate(hfb1048_rotated_ro(maxphi_eff,nghl*ngphi), &
+               hfb1048_cou_rotated(maxphi_eff,nghl),Stat=hfb1044_alloc_status)
+          If(hfb1044_alloc_status /= 0) Then
+             hfb1048_status = -2_C_Int
+          Else
+             hfb1048_rotated_ro = rotated_ro(:,:,2)
+             hfb1048_cou_rotated = Cmplx(zero,zero,Kind=C_Double_Complex)
+             hfb1048_status = gpu_hfb1048_projection_coulomb_checked( &
+                  Int(nghl,C_Int),Int(ngphi,C_Int),Int(maxphi_eff,C_Int), &
+                  1047_C_Int,C_Loc(hfb1048_rotated_ro(1,1)), &
+                  C_Loc(hfb1048_cou_rotated(1,1)))
+             hfb1048_gpu_committed = hfb1048_status == 1_C_Int
+             If(hfb1048_gpu_committed) cou_rotated = hfb1048_cou_rotated
+          End If
+          hfb1048_transfer_bytes = 16_i8 * &
+               (Int(maxphi_eff,i8)*Int(nghl,i8)*Int(ngphi,i8) + &
+                Int(maxphi_eff,i8)*Int(nghl,i8))
+          If(hfb1048_gpu_committed) Then
+             Call gpu_runtime_audit_stage_event('projection_coulomb', &
+                  -1_ipr,'proton',1_i8,'device',hfb1048_transfer_bytes, &
+                  'committed',.False.,'hfb1048_checked_resident_vc_owner', &
+                  phase_name='particle_number_projection')
+             Write(*,'(a,1x,3(a,i0,1x),a)') &
+                  '[HFB1048_RUN006_PROJECTION_COULOMB_GPU]', &
+                  'nghl=',nghl,'azimuthal_points=',ngphi, &
+                  'gauge_angles=',maxphi_eff, &
+                  'source=hfb1029_checked_resident_vc'
+             Call Flush(6)
+          Else
+             Call gpu_runtime_policy_report_stage_fallback( &
+                  'projection_coulomb',-1_ipr,'proton',1_i8, &
+                  'no_valid_owner',hfb1048_transfer_bytes,.False., &
+                  'hfb1048_checked_transaction_failed',hfb1048_must_stop, &
+                  phase_name='particle_number_projection')
+             ! Final reporting deliberately did not publish host vc, so a
+             ! failed device transaction has no exact heavyweight fallback.
+             Error Stop 'HFB1048 projection Coulomb transaction failed'
+          End If
+          If(Allocated(hfb1048_rotated_ro)) Deallocate(hfb1048_rotated_ro)
+          If(Allocated(hfb1048_cou_rotated)) Deallocate(hfb1048_cou_rotated)
+       End If
+    End If
+#endif
+    If(.Not. hfb1048_gpu_committed) Then
     Allocate(vc_pr(nghl,nghl)); vc_pr = c_zero
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
@@ -1686,6 +1769,7 @@ Contains
     !$OMP End PARALLEL DO
     Deallocate(vc_pr)
     Deallocate(cou_rotated_tmp,rotated_ro_tmp)
+    End If
 
     ! Timing
     Call system_clock(tfinish_ibet,clock_rate)

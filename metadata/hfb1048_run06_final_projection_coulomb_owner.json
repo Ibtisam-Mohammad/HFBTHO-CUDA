@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run06-hfb1048-final-projection-coulomb-owner-001",
+  "case": "run_000006",
+  "status": "accepted_validation_opt_in_not_source_default",
+  "base_commit": "aa3e686ce45610cf15358f65edd32fc99b33130d",
+  "pre_metadata_dirty_patch_sha256": "77b332ae2775ee1920f887026d9cc302ab814c13fef4686ad4ec90436e05fc3f",
+  "owner": {
+    "stage": "final density, final icou=2 Coulomb, and projection Coulomb",
+    "activation": "HFBTHO_HFB1048_RUN006_FINAL_PROJECTION_COULOMB_GPU=1",
+    "default_enabled": false,
+    "required_companions": [
+      "HFBTHO_HFB1045_PROJECTION_DENSITY_GPU=1",
+      "HFBTHO_HFB1047_RUN006_ITERATION_DENSITY_GPU=1",
+      "HFBTHO_HFB1029_ICOUP2_COULOMB_GPU=1",
+      "HFBTHO_DENSIT_GPU_LARGE=1"
+    ],
+    "density_producer": "checked current CPU-HFBdiag QP root to GPU full-density transaction",
+    "coulomb_producer": "HFB1029 fingerprinted resident-proton-density Coulomb transaction",
+    "projection_producer": "one ordered GPU output owner for each complex projection Coulomb value",
+    "host_consumers": [
+      "SIII local field",
+      "three-constraint Lagrange response",
+      "Broyden",
+      "projection overlap and energy evaluation"
+    ]
+  },
+  "scientific_envelope": {
+    "functional": "SIII",
+    "neutrons": 26,
+    "protons": 24,
+    "number_of_shells": 8,
+    "icou": 2,
+    "constraints": [1, 2, 3],
+    "particle_number_projection": 1,
+    "angular_momentum_projection": 0,
+    "temperature": 0.0,
+    "basis_hfodd": false,
+    "reflection_parity_imposed": false,
+    "coordinate_mesh_points": 3200,
+    "azimuthal_points": 31,
+    "gauge_angles": 8
+  },
+  "provenance": {
+    "hardware": "NVIDIA GeForce RTX 3060 12 GiB",
+    "driver_version": "591.86",
+    "cuda_compiler": "release 12.0, V12.0.140",
+    "fortran_compiler": "GNU Fortran 13.3.0",
+    "gpu_binary_sha256": "8af4b67066716eb63726bed8a2952dffeb60e92b47bdb2be306319e1f063dd4b",
+    "cpu_binary_sha256": "e5e5a7d235dae11d3ace7b2a0009651c7f78f8a289092621e7b029230a9349de",
+    "input_sha256": "12ed96ffcd4f38060128fd8974c688e4a59b7ab13456211dd3491fd7db0a20b1",
+    "threads": 16
+  },
+  "correctness": {
+    "fresh_cpu_reference": "evidence/run006-cpu-ranking-001/run_000006/cpu/passes/pass1",
+    "audited_probe": "evidence/run006-hfb1048-final-projection-coulomb-probe-003",
+    "clean_timing_probe": "evidence/run006-hfb1048-final-projection-coulomb-clean-001",
+    "standard_rows": "36/36",
+    "trajectory_values_compared": 468,
+    "trajectory_max_abs_diff": 0.0,
+    "projection_values_compared": 109,
+    "projection_max_abs_diff": 0.0,
+    "density_commits": 36,
+    "coulomb_commits": 36,
+    "projection_density_commits": 1,
+    "projection_coulomb_commits": 1,
+    "fallback_events": 0
+  },
+  "fault_injection": {
+    "evidence": "evidence/run006-hfb1048-projection-coulomb-launch-fault-001",
+    "stage": "projection_coulomb.launch",
+    "occurrence": 1,
+    "process_exit_status": 1,
+    "host_state_valid": false,
+    "must_stop": true,
+    "result": "pass_fail_closed_no_cpu_fallback"
+  },
+  "performance": {
+    "clean_gpu_wall_seconds": 48.92,
+    "audited_gpu_wall_seconds": 50.12,
+    "best_cpu_openmp_wall_seconds": 97.32,
+    "hfb1045_only_wall_seconds": 80.66,
+    "whole_run_speedup_vs_best_cpu_openmp": 1.989370400654129,
+    "whole_run_improvement_vs_hfb1045_percent": 39.35035953384577,
+    "case_1_5x_speed_gate": "pass",
+    "individual_5_percent_gate": "pass",
+    "measurement_status": "single_clean_candidate_run_pending_release_median_campaign"
+  },
+  "validation": {
+    "focused_and_policy_tests": "328/328 pass",
+    "repository_tests": "1473/1474 pass",
+    "known_unrelated_failure": "test_hfbtho_run009_stage_required_manifest uses a stale ignored recertification manifest for already-promoted runs 000008 and 000015",
+    "cpu_build": "pass",
+    "gpu_build": "pass"
+  },
+  "failed_probes": [
+    {
+      "evidence": "evidence/run006-hfb1048-final-projection-coulomb-probe-001",
+      "result": "rejected",
+      "reason": "ro_normalization was not allocated after removing the final CPU densit call"
+    },
+    {
+      "evidence": "evidence/run006-hfb1048-final-projection-coulomb-probe-002",
+      "result": "rejected",
+      "reason": "publishing normalized ro as the pre-normalization projection auxiliary changed the projected energy"
+    }
+  ],
+  "decision": {
+    "source_default": false,
+    "promotion": "accepted_validation_candidate",
+    "source_disposition": "retain default-off through the required validation period",
+    "reason": "The composed owner is trajectory-exact, projection-exact, fail-closed, and clears the run-000006 1.5x case gate with a clean 1.989x speedup. Source-default promotion still requires the release median campaign."
+  },
+  "next_frontier": [
+    "Run the alternating release median campaign before source-default promotion.",
+    "Keep projection energy CPU-owned because the case-level speed target is already met.",
+    "Move implementation effort to a reference workflow that has not yet cleared its case gate."
+  ]
+}

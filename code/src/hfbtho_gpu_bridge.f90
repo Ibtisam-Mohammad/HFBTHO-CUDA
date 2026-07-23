@@ -1526,6 +1526,15 @@ Module HFBTHO_GPU
              Integer(C_Int), Intent(Out) :: cache_rebuilt
         End Function gpu_hfb1029_icou2_coulomb_checked
 
+        Integer(C_Int) Function gpu_hfb1048_projection_coulomb_checked( &
+             nghl, ngphi, nphi, source_mode, h_rotated_ro_proton, &
+             h_cou_rotated) Result(status) &
+             Bind(C, Name="gpu_hfb1048_projection_coulomb_checked")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, ngphi, nphi, source_mode
+             Type(C_Ptr), Value :: h_rotated_ro_proton, h_cou_rotated
+        End Function gpu_hfb1048_projection_coulomb_checked
+
         Subroutine gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(nghl, d_ro, d_wdcor, cex, cexpar, &
              icou, epoch, out_vals) Bind(C, Name="gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree")
              Use Iso_C_Binding

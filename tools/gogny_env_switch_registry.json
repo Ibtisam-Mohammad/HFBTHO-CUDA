@@ -449,7 +449,13 @@
       "status": "experimental-opt-in",
       "owner": "manual_validation_env",
       "stage": "density",
-      "note": "Default-off exact-run-000006 CPU-HFBdiag to checked GPU-density bridge. It transactionally promotes the current host QP root, restores the complete normalized density packet for CPU SIII, icou=2, Broyden, and projection consumers, and excludes final reporting calls."
+      "note": "Default-off exact-run-000006 CPU-HFBdiag to checked GPU-density bridge. It transactionally promotes the current host QP root and restores the complete normalized density packet for CPU SIII, icou=2, Broyden, and projection consumers. Final reporting is excluded unless the complete HFB1048 final/projection owner is requested."
+    },
+    "HFBTHO_HFB1048_RUN006_FINAL_PROJECTION_COULOMB_GPU": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "projection_coulomb",
+      "note": "Default-off coupled exact-run-000006 final-report and projection-Coulomb owner. It requires HFB1045, HFB1047, and HFB1029, extends the checked full-density/Coulomb transaction through final reporting, and evaluates the ordered complex projection Coulomb matrix-vector products from HFB1029's fingerprinted resident vc publication."
     },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",

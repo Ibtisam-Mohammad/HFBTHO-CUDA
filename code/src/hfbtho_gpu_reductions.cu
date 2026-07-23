@@ -1,4 +1,5 @@
 #include <cuda_runtime.h>
+#include <cuComplex.h>
 #include <stdio.h>
 #include <cmath>
 #include <cstdlib>
@@ -2106,6 +2107,190 @@ extern "C" int gpu_hfb1029_icou2_coulomb_checked(
     hfb1029_result_density_generation = density_generation;
     hfb1029_result_density_lineage = density_lineage;
     hfb1029_result_valid = true;
+    return 1;
+}
+
+__global__ static void k_hfb1048_projection_coulomb_ordered(
+    int nghl, int ngphi, int nphi, const double* __restrict__ vc,
+    const cuDoubleComplex* __restrict__ rotated_ro,
+    cuDoubleComplex* __restrict__ cou_rotated
+) {
+    const int output = blockIdx.x * blockDim.x + threadIdx.x;
+    const int output_count = nghl * nphi;
+    if (output >= output_count) return;
+
+    const int iphi = output % nphi;
+    const int ihil = output / nphi;
+    const double facmul = __ddiv_rn(1.0, (double)ngphi);
+    double sum_real = 0.0;
+    double sum_imag = 0.0;
+
+    /*
+     * Preserve the host loop order: one zgemv is accumulated for each
+     * azimuthal point, and each matrix column contributes in increasing
+     * ihil2 order.  Adjacent threads own adjacent vc rows, so every column
+     * load remains coalesced without changing the reduction order.
+     */
+    for (int iphicyl = 0; iphicyl < ngphi; ++iphicyl) {
+        for (int ihil2 = 0; ihil2 < nghl; ++ihil2) {
+            const cuDoubleComplex rho =
+                rotated_ro[iphi + (size_t)nphi *
+                    ((size_t)ihil2 + (size_t)nghl * (size_t)iphicyl)];
+            const double matrix_value =
+                vc[ihil + (size_t)nghl * (size_t)ihil2];
+            const double scaled_real = __dmul_rn(facmul, cuCreal(rho));
+            const double scaled_imag = __dmul_rn(facmul, cuCimag(rho));
+            sum_real = __dadd_rn(
+                sum_real, __dmul_rn(matrix_value, scaled_real));
+            sum_imag = __dadd_rn(
+                sum_imag, __dmul_rn(matrix_value, scaled_imag));
+        }
+    }
+    cou_rotated[output] = make_cuDoubleComplex(sum_real, sum_imag);
+}
+
+static bool hfb1048_complex_values_are_finite(
+    const cuDoubleComplex* values, size_t count
+) {
+    if (values == nullptr || count == 0) return false;
+    for (size_t i = 0; i < count; ++i) {
+        if (!std::isfinite(cuCreal(values[i])) ||
+            !std::isfinite(cuCimag(values[i]))) return false;
+    }
+    return true;
+}
+
+extern "C" int gpu_hfb1048_projection_coulomb_checked(
+    int nghl, int ngphi, int nphi, int source_mode,
+    const void* h_rotated_ro_proton, void* h_cou_rotated
+) {
+    const cuDoubleComplex* h_ro =
+        static_cast<const cuDoubleComplex*>(h_rotated_ro_proton);
+    cuDoubleComplex* h_cou = static_cast<cuDoubleComplex*>(h_cou_rotated);
+    if (nghl <= 0 || ngphi <= 0 || nphi <= 0 || source_mode != 1047 ||
+        h_ro == nullptr || h_cou == nullptr || !hfb1029_vc_valid ||
+        hfb1029_storage_nghl != nghl ||
+        hfb1029_fingerprint_source_mode != source_mode ||
+        d_hfb1029_vc == nullptr) {
+        return -1;
+    }
+
+    const size_t nghl_size = (size_t)nghl;
+    const size_t ngphi_size = (size_t)ngphi;
+    const size_t nphi_size = (size_t)nphi;
+    if (nghl_size > SIZE_MAX / ngphi_size ||
+        nghl_size * ngphi_size > SIZE_MAX / nphi_size ||
+        nghl_size > SIZE_MAX / nphi_size) return -1;
+    const size_t input_count = nghl_size * ngphi_size * nphi_size;
+    const size_t output_count = nghl_size * nphi_size;
+    if (input_count > SIZE_MAX / sizeof(cuDoubleComplex) ||
+        output_count > SIZE_MAX / sizeof(cuDoubleComplex) ||
+        !hfb1048_complex_values_are_finite(h_ro, input_count)) return -1;
+
+    const size_t input_bytes = input_count * sizeof(cuDoubleComplex);
+    const size_t output_bytes = output_count * sizeof(cuDoubleComplex);
+    cuDoubleComplex* d_ro = nullptr;
+    cuDoubleComplex* d_cou = nullptr;
+    if (gpu_transaction_fault_should_fail(
+            "projection_coulomb.allocation")) return -2;
+    cudaError_t err = cudaMalloc(&d_ro, input_bytes);
+    if (err == cudaSuccess) err = cudaMalloc(&d_cou, output_bytes);
+    if (err != cudaSuccess) {
+        if (d_ro != nullptr) (void)cudaFree(d_ro);
+        if (d_cou != nullptr) (void)cudaFree(d_cou);
+        return -2;
+    }
+
+    if (gpu_transaction_fault_should_fail("projection_coulomb.h2d")) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        hfb1029_transfer_audit_error_c(
+            "H2D", "hfb1048.projection_coulomb.rotated_ro",
+            input_bytes, 1LL, "fault_injected_h2d");
+        return -3;
+    }
+    double copy_start = gpu_audit_seconds_now_c();
+    err = cudaMemcpy(
+        d_ro, h_ro, input_bytes, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        hfb1029_transfer_audit_error_c(
+            "H2D", "hfb1048.projection_coulomb.rotated_ro",
+            input_bytes, 1LL, "cuda_memcpy_failed");
+        return -3;
+    }
+    gpu_transfer_audit_print_c(
+        "H2D", "hfb1048.projection_coulomb.rotated_ro", input_bytes,
+        gpu_audit_seconds_now_c() - copy_start);
+
+    const int threads = 128;
+    const int blocks =
+        (int)((output_count + (size_t)threads - 1) / (size_t)threads);
+    if (gpu_transaction_fault_should_fail("projection_coulomb.launch")) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        return -4;
+    }
+    k_hfb1048_projection_coulomb_ordered<<<blocks, threads>>>(
+        nghl, ngphi, nphi, d_hfb1029_vc, d_ro, d_cou);
+    if (cudaGetLastError() != cudaSuccess) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        return -4;
+    }
+    const bool async_fault =
+        gpu_transaction_fault_should_fail(
+            "projection_coulomb.async_sync") != 0;
+    const int sync_status = gpu_default_stream_synchronize_checked();
+    if (async_fault || sync_status != 1) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        return -5;
+    }
+
+    if (gpu_transaction_fault_should_fail("projection_coulomb.d2h")) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        hfb1029_transfer_audit_error_c(
+            "D2H", "hfb1048.projection_coulomb.cou_rotated",
+            output_bytes, 1LL, "fault_injected_d2h");
+        return -6;
+    }
+    copy_start = gpu_audit_seconds_now_c();
+    err = cudaMemcpyAsync(
+        h_cou, d_cou, output_bytes, cudaMemcpyDeviceToHost, 0);
+    if (err != cudaSuccess) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        hfb1029_transfer_audit_error_c(
+            "D2H", "hfb1048.projection_coulomb.cou_rotated",
+            output_bytes, 1LL, "cuda_memcpy_enqueue_failed");
+        return -6;
+    }
+    const bool d2h_async_fault =
+        gpu_transaction_fault_should_fail(
+            "projection_coulomb.d2h_async_sync") != 0;
+    const int d2h_sync_status = gpu_default_stream_synchronize_checked();
+    if (d2h_async_fault || d2h_sync_status != 1) {
+        (void)cudaFree(d_ro);
+        (void)cudaFree(d_cou);
+        hfb1029_transfer_audit_error_c(
+            "D2H", "hfb1048.projection_coulomb.cou_rotated",
+            output_bytes, 1LL,
+            d2h_async_fault ? "fault_injected_d2h_completion" :
+                              "cuda_memcpy_completion_failed");
+        return -7;
+    }
+    gpu_transfer_audit_print_c(
+        "D2H", "hfb1048.projection_coulomb.cou_rotated", output_bytes,
+        gpu_audit_seconds_now_c() - copy_start);
+
+    const bool finite = hfb1048_complex_values_are_finite(h_cou, output_count);
+    const cudaError_t free_ro_status = cudaFree(d_ro);
+    const cudaError_t free_cou_status = cudaFree(d_cou);
+    if (!finite) return -8;
+    if (free_ro_status != cudaSuccess || free_cou_status != cudaSuccess) return -9;
     return 1;
 }
 

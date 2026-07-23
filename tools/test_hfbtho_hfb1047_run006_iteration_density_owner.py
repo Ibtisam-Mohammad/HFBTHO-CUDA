@@ -51,7 +51,7 @@ class HFB1047Run006IterationDensityOwnerTests(unittest.TestCase):
     def test_owner_is_pinned_to_run006_iteration_envelope(self) -> None:
         for token in (
             "(basis == 1)",
-            "(.Not. lpr)",
+            "((.Not. lpr) .Or. hfb1048_final_owner_dependencies)",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.solver)
@@ -75,6 +75,29 @@ class HFB1047Run006IterationDensityOwnerTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.solver)
                 self.assertIn(token, self.density)
+
+    def test_final_projection_exception_requires_the_complete_hfb1048_stack(self) -> None:
+        setup = self.solver.split("hfb1047_requested =", 1)[1].split(
+            "hfb1047_host_qp_exact =", 1
+        )[0]
+        for token in (
+            "hfb1048_requested",
+            "hfb1047_requested",
+            "hfb1029_icou2_coulomb_gpu_is_enabled()",
+            "hfb1045_projection_density_gpu_is_enabled()",
+            "((.Not. lpr) .Or. hfb1048_final_owner_dependencies)",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, setup)
+        publication = self.solver.split(
+            "If(densit_gpu_success .And. hfb1047_run006_iteration_density_gpu_active)",
+            1,
+        )[1].split("[HFB1047_RUN006_ITERATION_DENSIT_GPU]", 1)[0]
+        self.assertIn(
+            "ro_normalization(1,it) = tz(it)/(two*DNFactor(it))",
+            publication,
+        )
+        self.assertNotIn("ro_normalization = ro", publication)
 
     def test_owner_requires_checked_current_cpu_qp_root(self) -> None:
         for token in (

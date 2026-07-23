@@ -451,7 +451,13 @@
       "pattern": "^HFBTHO_HFB1047_RUN006_ITERATION_DENSITY_GPU$",
       "status": "validation-opt-in",
       "stage": "density",
-      "note": "Default-off checked full-density owner for the iterative exact run-000006 SIII PNP envelope. CPU HFBdiag remains authoritative, the complete normalized host packet is restored, and final reporting stays CPU-owned."
+      "note": "Default-off checked full-density owner for the iterative exact run-000006 SIII PNP envelope. CPU HFBdiag remains authoritative and the complete normalized host packet is restored. Final reporting stays CPU-owned unless the complete HFB1048 final/projection owner is requested."
+    },
+    {
+      "pattern": "^HFBTHO_HFB1048_RUN006_FINAL_PROJECTION_COULOMB_GPU$",
+      "status": "validation-opt-in",
+      "stage": "projection_coulomb",
+      "note": "Default-off coupled exact-run-000006 final-report and projection-Coulomb owner. It composes only with HFB1045, HFB1047, and HFB1029, preserves the final checked density/Coulomb publication, and consumes the fingerprinted resident vc through an ordered complex projection reduction."
     },
     {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
