@@ -65,7 +65,7 @@
     "HFBTHO_HFBDIAG_GPU_LARGE": {
       "status": "stable-large-baseline",
       "owner": "mode_env",
-      "note": "Large-case GPU HFB diagonalization path."
+      "note": "Large-case GPU HFB diagonalization path. The removed HFB1042 run-000013 constrained envelope is rejected: repeated builds preserved printed iteration rows but produced unstable final fragment reductions."
     },
     "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": {
       "status": "stable-large-baseline",

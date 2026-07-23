@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run13-hfb1042-hfbdiag-candidate-001",
+  "case": "run_000013",
+  "status": "rejected_and_removed",
+  "base_commit": "7d4c278",
+  "control": {
+    "environment": {
+      "HFBTHO_HFBDIAG_GPU_LARGE": "0"
+    },
+    "owner": "HFB1041 CPU HFBdiag to GPU density and Skyrme field pack"
+  },
+  "candidate": {
+    "environment": {
+      "HFBTHO_HFBDIAG_GPU_LARGE": "1"
+    },
+    "device_hfbdiag_iterations": "1..49",
+    "terminal_cpu_hfbdiag_iterations": "50..69",
+    "restart_pass_hfbdiag_owner": "cpu",
+    "terminal_cpu_reason": "cuSOLVER eigenvector-basis differences perturb the very large fragment Jx reductions unless a CPU terminal tail is retained",
+    "required_mode": "fail_closed_at_terminal_cpu_boundary"
+  },
+  "fresh_cpu_oracle": {
+    "evidence": "evidence/run013-cpu-ranking-001",
+    "elapsed_seconds": 336.45778124700155,
+    "pass1_rows": 70,
+    "pass2_rows": 5
+  },
+  "best_candidate_evidence": {
+    "evidence": "evidence/run013-hfb1042-terminal-cpu20-001",
+    "elapsed_seconds": 220.34968065300927,
+    "speedup": 1.5269265662192217,
+    "pass1_elapsed_seconds": 195.84251460400264,
+    "pass2_elapsed_seconds": 24.507166049006628,
+    "pass1_rows": 70,
+    "pass2_rows": 5,
+    "fresh_cpu_iteration_max_abs_diff": 0.0,
+    "archive_collective_fission_max_abs_diff_pass1": 0.0001129999291151762,
+    "archive_collective_fission_max_abs_diff_pass2": 0.00009600003249943256,
+    "device_hfbdiag_selected_events": 98,
+    "device_hfbdiag_committed_events": 98,
+    "fallback_events_before_explicit_terminal_reporting": 0,
+    "disposition": "not reproducible after rebuild"
+  },
+  "rejected_variants": [
+    {
+      "evidence": "evidence/run013-hfb1042-full-001",
+      "device_hfbdiag_iterations": "all scratch iterations",
+      "elapsed_seconds": 225.7851155860044,
+      "reason": "fragment j2 and jx2_rho exceeded the immutable archive semantic bounds"
+    },
+    {
+      "evidence": "evidence/run013-hfb1042-terminal-cpu-001",
+      "terminal_cpu_hfbdiag_iterations": "62..69",
+      "elapsed_seconds": 216.519699132994,
+      "reason": "eight CPU cleanup iterations still exceeded the immutable archive semantic bounds"
+    },
+    {
+      "evidence": "evidence/run013-hfb1042-final-001",
+      "terminal_cpu_hfbdiag_iterations": "50..69",
+      "elapsed_seconds": 221.5590343340009,
+      "reason": "repeat of the nominally passing cutoff after a rebuild preserved all printed rows but failed both fragment artifacts; pass1 fragment j2 max archive difference was 1.639999682083726e-4"
+    }
+  ],
+  "rejection_reasons": [
+    "The terminal CPU HFBdiag is a heavyweight fallback and cannot satisfy required mode.",
+    "The same cutoff did not reproduce specialized fragment parity after a rebuild, despite exact printed iteration rows.",
+    "The isolated 1.5269x pass is not valid promotion evidence because the repeated scientific result failed."
+  ],
+  "next_valid_approach": [
+    "Keep HFB1041 CPU HFBdiag authoritative.",
+    "Move the constraint and fragment consumers with a resident QP owner, or derive their invariant density matrices independently of the eigensolver basis.",
+    "Do not retry iteration cutoffs as publication evidence."
+  ]
+}
