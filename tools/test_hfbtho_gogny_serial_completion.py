@@ -90,10 +90,20 @@ class GognySerialCompletionTests(unittest.TestCase):
         for kernel in canonical_launches:
             with self.subTest(kernel=kernel):
                 self.assertIn(kernel, phase2)
-        # Ten mutually selected source dispatch sites: the HFB1033 exact
-        # owner, deterministic compact/full, compact24, two prior owner
-        # variants, lane-pack, non-lane term cache, compact, and full.
-        self.assertEqual(phase2.count("serial_phase2_dispatched = 1;"), 10)
+        # Nine mutually selected per-pair dispatch sites: deterministic
+        # compact/full, compact24, two prior owner variants, lane-pack,
+        # non-lane term cache, compact, and full. HFB1033 is intentionally
+        # outside this loop because HFB1034 batches every pair in one launch.
+        self.assertEqual(phase2.count("serial_phase2_dispatched = 1;"), 9)
+        batched_exact = self.serial.split(
+            "if (request_hfb1033_exact_field) {", 1
+        )[1].split("} else {", 1)[0]
+        self.assertIn(
+            "k_hfb1033_phase2_gamma_exact_owner<<<", batched_exact
+        )
+        self.assertNotIn(
+            "k_hfb1033_phase2_gamma_exact_owner<<<", phase2
+        )
         self.assertEqual(phase2.count('"gogny.serial.phase2_launch"'), 2)
         self.assertEqual(phase2.count("cudaGetLastError()"), 4)
 

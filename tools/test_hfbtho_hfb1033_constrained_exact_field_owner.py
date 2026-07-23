@@ -15,6 +15,7 @@ GOGNY = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8")
 SOLVER = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8")
 UTILITIES = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8")
 BRIDGE = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8")
+KERNELS = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8")
 ABI = (CODE / "hfbtho_gpu_abi.inc").read_text(encoding="utf-8")
 MAKEFILE = (CODE / "Makefile").read_text(encoding="utf-8")
 REGISTRY = json.loads(
@@ -390,6 +391,46 @@ class HFB1033ConstrainedExactFieldOwnerTests(unittest.TestCase):
         self.assertIn(authorization, launch_call)
         self.assertIn(authorization, pack_call)
         self.assertIn("Int(iiter,C_Int)", pack_call)
+
+    def test_exact_cuda_field_batches_all_axial_pairs_in_two_launches(self) -> None:
+        for token in (
+            "d_hfb1034_batched_zrho_cached",
+            "ensure_hfb1034_batched_zrho",
+            "free_hfb1034_batched_zrho",
+            "hfb1034.batched_phase1_launch",
+            "hfb1034.batched_phase2_launch",
+            "hfb1033_owner_expected_launches = 1ULL",
+            "phase1=batched_exact_rn_output_owner",
+            "phase2=batched_exact_rn_term_owner",
+            "workspace_bytes=%zu",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, KERNELS)
+
+        serial_region = KERNELS.split(
+            "gogny_serial_completion_latch serial_completion", 1
+        )[1]
+        launch_region = serial_region.split(
+            "if (request_hfb1033_exact_field) {", 1
+        )[1].split("} else {", 1)[0]
+        self.assertIn(
+            "dim3 grid_p1_exact(\n"
+            "            (unsigned int)((hfb1034_pair_points + 127LL) / 128LL),\n"
+            "            (unsigned int)n_z_pairs, 1);",
+            launch_region,
+        )
+        self.assertEqual(
+            launch_region.count(
+                "k_hfb1033_phase1_zrho_exact_owner<<<"
+            ),
+            1,
+        )
+        self.assertEqual(
+            launch_region.count(
+                "k_hfb1033_phase2_gamma_exact_owner<<<"
+            ),
+            1,
+        )
 
     def test_in_place_exact_pack_failure_revokes_and_fails_closed(self) -> None:
         unwind = self.gamdel.split("8998 Continue", 1)[1].split("#endif", 1)[0]

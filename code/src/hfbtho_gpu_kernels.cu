@@ -4408,13 +4408,20 @@ __global__ void k_hfb1033_phase1_zrho_exact_owner(
     const int* d_nrr, const int* d_nll, const int* d_nss,
     const int* d_noo, const int* d_nzz, const int* d_nzzx,
     int* d_ib_zrls, int* d_i_zrls, const int* d_id, const int* d_ia,
-    int za, int zc, int n_rlx_cutoff
+    int n_z_pairs, int n_rlx_cutoff
 ) {
     int dim_g = n_g_all;
     int dim_r = nrx + 1;
     int dim_nl = 2;
     int dim_np = nox + 1;
     long long total = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
+    int pair_index = (int)blockIdx.y;
+    int n_z_dim = nzx + 1;
+    if (pair_index < 0 || pair_index >= n_z_pairs || n_z_dim <= 0) return;
+    int za = pair_index / n_z_dim;
+    int zc = pair_index % n_z_dim;
+    double* d_pair_zrho =
+        d_work_zrho + (long long)pair_index * 6LL * total;
     long long linear = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (linear >= total) return;
 
@@ -4439,7 +4446,7 @@ __global__ void k_hfb1033_phase1_zrho_exact_owner(
         (nld + dim_nl * (nlb + dim_nl * (npb - 1)))));
     if (2 * rb + lb > n_rlx_cutoff || 2 * rd + ld > n_rlx_cutoff) {
         for (int comp = 0; comp < 6; ++comp) {
-            d_work_zrho[zrho_idx + (long long)comp * chunk] = 0.0;
+            d_pair_zrho[zrho_idx + (long long)comp * chunk] = 0.0;
         }
         return;
     }
@@ -4513,7 +4520,7 @@ __global__ void k_hfb1033_phase1_zrho_exact_owner(
         }
     }
     for (int comp = 0; comp < 6; ++comp) {
-        d_work_zrho[zrho_idx + (long long)comp * chunk] = sums[comp];
+        d_pair_zrho[zrho_idx + (long long)comp * chunk] = sums[comp];
     }
     (void)ndx;
     (void)n_rlx;
@@ -5756,7 +5763,7 @@ __global__ void k_hfb1033_phase2_gamma_exact_owner(
     const double* d_Hg, const double* d_Mg,
     int* d_ib_zrls, const int* d_id, const int* d_ia,
     const int* d_nz, const int* d_nr, const int* d_nl, const int* d_ns,
-    int za, int zc, long long max_vr_idx,
+    int n_z_dim, long long max_vr_idx,
     int active_offset, int active_count,
     const int* d_active_ita, const int* d_active_itc,
     const int* d_term_offsets, const int* d_term_zbase,
@@ -5775,8 +5782,12 @@ __global__ void k_hfb1033_phase2_gamma_exact_owner(
     int list_idx = active_offset + active_idx;
     int ita = d_active_ita[list_idx];
     int itc = d_active_itc[list_idx];
-    if (ita < 1 || ita > ntx || itc < 1 || itc > ita ||
-        d_nz[ita - 1] != za || d_nz[itc - 1] != zc) return;
+    if (ita < 1 || ita > ntx || itc < 1 || itc > ita) return;
+    int za = d_nz[ita - 1];
+    int zc = d_nz[itc - 1];
+    if (n_z_dim <= 0 || za < 0 || za >= n_z_dim ||
+        zc < 0 || zc >= n_z_dim) return;
+    int pair_index = za * n_z_dim + zc;
     int ra = d_nr[ita - 1];
     int la = d_nl[ita - 1];
     int sa = d_ns[ita - 1];
@@ -5803,6 +5814,8 @@ __global__ void k_hfb1033_phase2_gamma_exact_owner(
     if (term_begin < 0 || term_end < term_begin) return;
     long long chunk = (long long)n_g_all * (nrx + 1) * (nrx + 1) *
                       2LL * 2LL * (nox + 1);
+    const double* d_pair_zrho =
+        d_work_zrho + (long long)pair_index * 6LL * chunk;
     double gamma_n_dir = 0.0;
     double gamma_p_dir = 0.0;
     double gamma_n_exc = 0.0;
@@ -5820,18 +5833,18 @@ __global__ void k_hfb1033_phase2_gamma_exact_owner(
         /* CPU order: each radial term consumes Gaussian 0, then Gaussian 1. */
         for (int ig = 0; ig < 2; ++ig) {
             long long zrho_idx = (long long)ig + zbase;
-            double zrho_ne = d_work_zrho[zrho_idx + 2 * chunk];
-            double zrho_pe = d_work_zrho[zrho_idx + 3 * chunk];
-            double zkap_n = d_work_zrho[zrho_idx + 4 * chunk];
-            double zkap_p = d_work_zrho[zrho_idx + 5 * chunk];
+            double zrho_ne = d_pair_zrho[zrho_idx + 2 * chunk];
+            double zrho_pe = d_pair_zrho[zrho_idx + 3 * chunk];
+            double zkap_n = d_pair_zrho[zrho_idx + 4 * chunk];
+            double zkap_p = d_pair_zrho[zrho_idx + 5 * chunk];
             double W = d_Wg[ig];
             double B = d_Bg[ig];
             double H = d_Hg[ig];
             double M = d_Mg[ig];
 
             if (kind == 1) {
-                double zrho_nd = d_work_zrho[zrho_idx + 0 * chunk];
-                double zrho_pd = d_work_zrho[zrho_idx + 1 * chunk];
+                double zrho_nd = d_pair_zrho[zrho_idx + 0 * chunk];
+                double zrho_pd = d_pair_zrho[zrho_idx + 1 * chunk];
                 double V_abcd = dev_vr_value_cached_term(
                     d_VrGogny, n_g_all, ig, d_term_ir_abcd[term]);
                 double U_abcd = dev_vr_value_cached_term(
@@ -6808,6 +6821,8 @@ static int2* d_gogny_phase2_term_template_span_cached = NULL;
 static double* d_hfb1023_phase2_shadow_fields[3] = {NULL, NULL, NULL};
 static int* d_hfb1023_phase2_owner_slots = NULL;
 static unsigned long long* d_hfb1023_phase2_verify_stats = NULL;
+static double* d_hfb1034_batched_zrho_cached = NULL;
+static size_t hfb1034_batched_zrho_bytes_cached = 0;
 static size_t hfb1023_phase2_gamma_elems_cached = 0;
 static int hfb1023_phase2_shadow_rejected_cached = 0;
 static int hfb1023_phase2_shadow_epoch_cached = 0;
@@ -8212,6 +8227,40 @@ static int hfb1023_finish_phase2_termorder_owner(
            census[HFB1024_CENSUS_PAIR_DISPATCH_ERRORS]);
     fflush(stdout);
     *owner_status = 1;
+    return 1;
+}
+
+static void free_hfb1034_batched_zrho() {
+    if (d_hfb1034_batched_zrho_cached != NULL) {
+        cudaFree(d_hfb1034_batched_zrho_cached);
+    }
+    d_hfb1034_batched_zrho_cached = NULL;
+    hfb1034_batched_zrho_bytes_cached = 0;
+}
+
+static int ensure_hfb1034_batched_zrho(size_t required_bytes) {
+    if (required_bytes == 0) return 0;
+    if (d_hfb1034_batched_zrho_cached != NULL &&
+        hfb1034_batched_zrho_bytes_cached >= required_bytes) {
+        return 1;
+    }
+    free_hfb1034_batched_zrho();
+    cudaError_t allocation_error =
+        cudaMalloc(&d_hfb1034_batched_zrho_cached, required_bytes);
+    if (allocation_error != cudaSuccess) {
+        size_t free_bytes = 0;
+        size_t total_bytes = 0;
+        (void)cudaMemGetInfo(&free_bytes, &total_bytes);
+        printf("[GPU_ERROR] [HFB1034_BATCHED_EXACT_FIELD] "
+               "status=rejected reason=zrho_workspace_allocation_failed "
+               "bytes=%zu free=%zu total=%zu cuda_error=%s\n",
+               required_bytes, free_bytes, total_bytes,
+               cudaGetErrorString(allocation_error));
+        fflush(stdout);
+        free_hfb1034_batched_zrho();
+        return 0;
+    }
+    hfb1034_batched_zrho_bytes_cached = required_bytes;
     return 1;
 }
 
@@ -10599,6 +10648,7 @@ extern "C" void gpu_invalidate_gogny_basis_metadata_caches() {
      * they may reference.  Phase 2 owns every HFB959/HFB982/HFB1021/HFB1022
      * term-cache layout through free_gogny_phase2_term_cache(). */
     free_hfb979_gogny_phase_graph();
+    free_hfb1034_batched_zrho();
     free_gogny_phase1_compact_cache();
     free_gogny_phase2_compact_cache();
 }
@@ -10608,6 +10658,7 @@ void gpu_gogny_kernel_scratch_finalize() {
     free_vector_points_gather_cache();
     free_broyden_feedback_snapshot_cache();
     free_gogny_force_cache();
+    free_hfb1034_batched_zrho();
     free_gogny_phase1_compact_cache();
     free_gogny_phase2_compact_cache();
     free_gogny_phase_timing_events();
@@ -10721,8 +10772,10 @@ void gpu_launch_gogny_kernel(
     unsigned long long hfb1023_owner_expected_active_pairs = 0ULL;
     unsigned long long hfb1033_owner_launches = 0ULL;
     unsigned long long hfb1033_owner_expected_launches = 0ULL;
+    unsigned long long hfb1033_owner_nonempty_pair_groups = 0ULL;
     unsigned long long hfb1033_owner_dispatched_active_pairs = 0ULL;
     unsigned long long hfb1033_owner_expected_active_pairs = 0ULL;
+    size_t hfb1034_batched_zrho_bytes = 0;
     double* d_V_g_coul_local = NULL;
     int sync_debug = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG") != NULL;
     const char* sync_iter_env = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG_ITER");
@@ -10933,23 +10986,44 @@ void gpu_launch_gogny_kernel(
                 return;
             }
             if (count > 0) {
-                hfb1033_owner_expected_launches += 1ULL;
+                hfb1033_owner_nonempty_pair_groups += 1ULL;
                 hfb1033_owner_expected_active_pairs +=
                     (unsigned long long)count;
             }
         }
         if (h_gogny_phase2_pair_offsets_cached[0] != 0 ||
-            hfb1033_owner_expected_launches == 0ULL ||
+            hfb1033_owner_nonempty_pair_groups == 0ULL ||
             hfb1033_owner_expected_active_pairs !=
                 (unsigned long long)gogny_phase2_term_total_active_cached) {
             printf("[GPU_ERROR] [HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=rejected reason=invalid_compact_partition_totals launches=%llu active_pairs=%llu expected_active=%d first_offset=%d\n",
-                   iteration, hfb1033_owner_expected_launches,
+                   iteration, hfb1033_owner_nonempty_pair_groups,
                    hfb1033_owner_expected_active_pairs,
                    gogny_phase2_term_total_active_cached,
                    h_gogny_phase2_pair_offsets_cached[0]);
             fflush(stdout);
             return;
         }
+        size_t hfb1034_pair_elems =
+            (size_t)n_g_all * (size_t)(nrx + 1) * (size_t)(nrx + 1) *
+            2U * 2U * (size_t)(nox + 1) * 6U;
+        if (n_z_pairs <= 0 || n_z_pairs > 65535 ||
+            hfb1034_pair_elems == 0 ||
+            hfb1034_pair_elems > SIZE_MAX / sizeof(double) ||
+            (size_t)n_z_pairs >
+                SIZE_MAX / (hfb1034_pair_elems * sizeof(double))) {
+            printf("[GPU_ERROR] [HFB1034_BATCHED_EXACT_FIELD] iter=%d "
+                   "status=rejected reason=zrho_workspace_extent_overflow "
+                   "pairs=%d pair_elems=%zu\n",
+                   iteration, n_z_pairs, hfb1034_pair_elems);
+            fflush(stdout);
+            return;
+        }
+        hfb1034_batched_zrho_bytes =
+            (size_t)n_z_pairs * hfb1034_pair_elems * sizeof(double);
+        if (!ensure_hfb1034_batched_zrho(hfb1034_batched_zrho_bytes)) {
+            return;
+        }
+        hfb1033_owner_expected_launches = 1ULL;
     }
     double* d_hfb377_gamma_dir = NULL;
     double* d_hfb377_gamma_exc = NULL;
@@ -11806,12 +11880,73 @@ void gpu_launch_gogny_kernel(
     gogny_serial_completion_latch serial_completion = {
         cudaSuccess, NULL, -1
     };
-    int serial_phase_timing_ready = phase_timing_ready;
+    int serial_phase_timing_ready =
+        phase_timing_ready && !request_hfb1033_exact_field;
     int serial_hfb377_shadow_launch_valid = 1;
     gogny_serial_record_timing_event(
         &serial_phase_timing_ready, gogny_total_start_event,
         "total_start", -1);
-    for(int nzac = 1; nzac <= n_z_pairs; nzac++) {
+    if (request_hfb1033_exact_field) {
+        long long hfb1034_pair_points =
+            (long long)n_g_all * (nrx + 1) * (nrx + 1) *
+            2LL * 2LL * (nox + 1);
+        dim3 block_p1_exact(128, 1, 1);
+        dim3 grid_p1_exact(
+            (unsigned int)((hfb1034_pair_points + 127LL) / 128LL),
+            (unsigned int)n_z_pairs, 1);
+        k_hfb1033_phase1_zrho_exact_owner<<<grid_p1_exact, block_p1_exact>>>(
+            nrx, nox, nttx, ntx, n_g_all, nzx,
+            map_zmax, map_rmax, map_lmax, nbx, ndx,
+            rk_stride, n_rlx, d_hfb1034_batched_zrho_cached, d_rk, d_ak,
+            d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo,
+            d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia,
+            n_z_pairs, n_rlx_cutoff);
+        cudaError_t phase1_launch_error = gogny_serial_operation_result(
+            "hfb1034.batched_phase1_launch", cudaGetLastError());
+        gogny_serial_latch_first_error(
+            &serial_completion, phase1_launch_error,
+            "batched_phase1_launch", -1);
+
+        if (serial_completion.error == cudaSuccess) {
+            int hfb1034_active_count =
+                gogny_phase2_term_total_active_cached;
+            dim3 block_p2_exact(128, 1, 1);
+            dim3 grid_p2_exact(
+                (unsigned int)((hfb1034_active_count + 127) / 128),
+                1, 1);
+            k_hfb1033_phase2_gamma_exact_owner<<<grid_p2_exact, block_p2_exact>>>(
+                nbx, n_g, n_g_all, nrx,
+                map_zmax, map_rmax, map_lmax, nox, ntx,
+                gamma_stride, n_rlx_cutoff,
+                d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                d_hfb1034_batched_zrho_cached, d_VrGogny,
+                d_gogny_Wg_cached, d_gogny_Bg_cached,
+                d_gogny_Hg_cached, d_gogny_Mg_cached,
+                d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns,
+                n_z_dim, max_vr_idx, 0, hfb1034_active_count,
+                d_gogny_phase2_active_ita_cached,
+                d_gogny_phase2_active_itc_cached,
+                d_gogny_phase2_term_offsets_cached,
+                d_gogny_phase2_term_zbase_cached,
+                d_gogny_phase2_term_ir_abcd_cached,
+                d_gogny_phase2_term_jr_abcd_cached,
+                d_gogny_phase2_term_ir_abdc_cached,
+                d_gogny_phase2_term_jr_abdc_cached,
+                d_gogny_phase2_term_ir_acbd_cached,
+                d_gogny_phase2_term_jr_acbd_cached);
+            cudaError_t phase2_launch_error = gogny_serial_operation_result(
+                "hfb1034.batched_phase2_launch", cudaGetLastError());
+            gogny_serial_latch_first_error(
+                &serial_completion, phase2_launch_error,
+                "batched_phase2_launch", -1);
+            if (phase2_launch_error == cudaSuccess) {
+                hfb1033_owner_launches = 1ULL;
+                hfb1033_owner_dispatched_active_pairs =
+                    (unsigned long long)hfb1034_active_count;
+            }
+        }
+    } else {
+    for (int nzac = 1; nzac <= n_z_pairs; nzac++) {
         int zc = (nzac - 1) % n_z_dim;
         int za = (nzac - 1 - zc) / n_z_dim;
         int pair_index = nzac - 1;
@@ -11888,17 +12023,7 @@ void gpu_launch_gogny_kernel(
             long long total_zrho_points = (long long)n_g_all * dim_r * dim_r * 2 * 2 * dim_np;
             dim3 block_p1_det(128, 1, 1);
             dim3 grid_p1_det((unsigned int)((total_zrho_points + 127) / 128), 1, 1);
-            if (request_hfb1033_exact_field) {
-                k_hfb1033_phase1_zrho_exact_owner<<<grid_p1_det, block_p1_det>>>(
-                    nrx, nox, nttx, ntx, n_g_all, nzx,
-                    map_zmax, map_rmax, map_lmax, nbx, ndx,
-                    rk_stride, n_rlx, d_work_zrho, d_rk, d_ak,
-                    d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo,
-                    d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia,
-                    za, zc, n_rlx_cutoff);
-            } else {
-                k_phase1_zrho_deterministic_owner<<<grid_p1_det, block_p1_det>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
-            }
+            k_phase1_zrho_deterministic_owner<<<grid_p1_det, block_p1_det>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
         } else if (use_phase1_compact) {
             dim3 block_p1_compact(32, 1, 1);
             unsigned int phase1_grid_y = (unsigned int)MIN(h_gogny_phase1_active_count_cached, 65535);
@@ -11962,37 +12087,7 @@ void gpu_launch_gogny_kernel(
                 "phase2_start", pair_index);
         }
         int serial_phase2_dispatched = 0;
-        if (request_hfb1033_exact_field) {
-            if (compact_active_count > 0) {
-                dim3 block_p2_exact(128, 1, 1);
-                dim3 grid_p2_exact((compact_active_count + 127) / 128, 1, 1);
-                serial_phase2_dispatched = 1;
-                k_hfb1033_phase2_gamma_exact_owner<<<grid_p2_exact, block_p2_exact>>>(
-                    nbx, n_g, n_g_all, nrx,
-                    map_zmax, map_rmax, map_lmax, nox, ntx,
-                    gamma_stride, n_rlx_cutoff,
-                    d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
-                    d_work_zrho, d_VrGogny,
-                    d_gogny_Wg_cached, d_gogny_Bg_cached,
-                    d_gogny_Hg_cached, d_gogny_Mg_cached,
-                    d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns,
-                    za, zc, max_vr_idx,
-                    compact_active_offset, compact_active_count,
-                    d_gogny_phase2_active_ita_cached,
-                    d_gogny_phase2_active_itc_cached,
-                    d_gogny_phase2_term_offsets_cached,
-                    d_gogny_phase2_term_zbase_cached,
-                    d_gogny_phase2_term_ir_abcd_cached,
-                    d_gogny_phase2_term_jr_abcd_cached,
-                    d_gogny_phase2_term_ir_abdc_cached,
-                    d_gogny_phase2_term_jr_abdc_cached,
-                    d_gogny_phase2_term_ir_acbd_cached,
-                    d_gogny_phase2_term_jr_acbd_cached);
-                hfb1033_owner_launches += 1ULL;
-                hfb1033_owner_dispatched_active_pairs +=
-                    (unsigned long long)compact_active_count;
-            }
-        } else if (use_phase2_deterministic && use_phase2_compact) {
+        if (use_phase2_deterministic && use_phase2_compact) {
             if (compact_active_count > 0) {
                 dim3 block_p2_det(128, 1, 1);
                 dim3 grid_p2_det((compact_active_count + 127)/128, 1, 1);
@@ -12319,6 +12414,7 @@ void gpu_launch_gogny_kernel(
             }
         }
     }
+    }
     if (serial_completion.error == cudaSuccess) {
         gogny_serial_record_timing_event(
             &serial_phase_timing_ready, gogny_total_end_event,
@@ -12447,9 +12543,15 @@ void gpu_launch_gogny_kernel(
         }
         hfb1033_exact_field_pack_pending = 1;
         hfb1033_exact_field_pending_iteration = iteration;
-        printf("[HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner status=field_ready phase1=exact_rn_output_owner phase2=exact_rn_term_owner launches=%llu active_pairs=%llu pack=pending\n",
+        printf("[HFB1033_CONSTRAINED_EXACT_FIELD_OWNER] iter=%d mode=owner "
+               "status=field_ready phase1=batched_exact_rn_output_owner "
+               "phase2=batched_exact_rn_term_owner launches=%llu "
+               "pair_groups=%llu active_pairs=%llu workspace_bytes=%zu "
+               "pack=pending\n",
                iteration, hfb1033_owner_launches,
-               hfb1033_owner_dispatched_active_pairs);
+               hfb1033_owner_nonempty_pair_groups,
+               hfb1033_owner_dispatched_active_pairs,
+               hfb1034_batched_zrho_bytes);
         fflush(stdout);
     }
     *launch_status = 1;
