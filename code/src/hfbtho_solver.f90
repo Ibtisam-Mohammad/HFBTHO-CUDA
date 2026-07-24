@@ -2413,7 +2413,50 @@ Contains
   Subroutine coordinateLST()
     Use HFBTHO_Gauss, Only : coordinateLST_HO
     Use HFBTHO_THO, Only: coordinateLST_THO
-    Use HFBTHO, Only : iLST1
+    Use HFBTHO_GPU_State, Only : gpu_state_begin_basis_transition
+    Use HFBTHO_utilities, Only : gpu_runtime_audit_stage_event
+    Use HFBTHO_Gauss, Only : nghl
+    Use HFBTHO, Only : iLST1,ierror_flag,ierror_info,n00,bz,bp,ntx,nbx,ndx
+
+    Integer(ipr) :: basis_fingerprint_status
+    Integer(i8) :: basis_transition_generation
+    Logical :: basis_transition_success, basis_transition_sync_required
+    Character(Len=512) :: basis_transition_fingerprint
+
+    ! coordinateLST rewrites the optimized mesh/basis representation even when
+    ! the oscillator topology and allocation extents are unchanged.  In
+    ! particular, the delayed HO -> THO switch does not pass through base0.
+    ! Revoke every publication derived from the old representation before the
+    ! first host mutation, and publish a new lineage only after the checked
+    ! whole-device drain succeeds.
+    basis_transition_fingerprint = ''
+    Write(basis_transition_fingerprint, &
+         '(a,i0,a,i0,2(a,es24.16e3),4(a,i0))', Iostat=basis_fingerprint_status) &
+         'coordinateLST:ilst1=', iLST1, ':n00=', n00, ':bz=', bz, ':bp=', bp, &
+         ':nghl=', nghl, ':ntx=', ntx, ':nbx=', nbx, ':ndx=', ndx
+    If(basis_fingerprint_status /= 0) &
+         basis_transition_fingerprint = 'coordinateLST:fingerprint_format_failed'
+    Call gpu_state_begin_basis_transition(Trim(basis_transition_fingerprint), &
+         basis_transition_generation, basis_transition_success, basis_transition_sync_required)
+    If(.Not. basis_transition_success .Or. basis_fingerprint_status /= 0) Then
+       Call gpu_runtime_audit_stage_event('basis_transition', -1_ipr, '', 0_i8, &
+            'hybrid_control', 0_i8, 'failed', .False., &
+            'coordinateLST_transition_failed', phase_name='coordinateLST')
+       If(ierror_flag < Size(ierror_info)) Then
+          ierror_flag = ierror_flag + 1
+          If(basis_transition_sync_required .And. .Not. basis_transition_success) Then
+             ierror_info(ierror_flag) = &
+                  'STOP: CUDA synchronization failed at coordinateLST basis transition'
+          Else
+             ierror_info(ierror_flag) = &
+                  'STOP: invalid coordinateLST GPU basis-transition generation'
+          End If
+       End If
+       Return
+    End If
+    Call gpu_runtime_audit_stage_event('basis_transition', -1_ipr, '', &
+         basis_transition_generation, 'hybrid_control', 0_i8, 'committed', .False., &
+         'coordinateLST_representation_published', phase_name='coordinateLST')
 
     If(iLST1 == 0) Then
        Call coordinateLST_HO()

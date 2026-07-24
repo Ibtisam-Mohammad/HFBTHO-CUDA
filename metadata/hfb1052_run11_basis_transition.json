@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "experiment_id": "run11-hfb1052-basis-transition-001",
+  "case": "run_000011",
+  "status": "accepted_correctness_prerequisite",
+  "base_commit": "cf8f983",
+  "scope": {
+    "owner": "hybrid control",
+    "mutation_boundary": "coordinateLST HO-to-THO optimized basis rewrite",
+    "scientific_arithmetic_changed": false,
+    "performance_claim": false
+  },
+  "implementation": [
+    "Starts the existing checked whole-device basis transition before coordinateLST_HO or coordinateLST_THO mutates host basis arrays.",
+    "Fingerprints iLST1, oscillator geometry, quadrature extent, and packed-basis dimensions.",
+    "Fails closed on synchronization or generation failure.",
+    "Reports the zero-byte transition as hybrid_control rather than claiming heavyweight device ownership."
+  ],
+  "validation": {
+    "focused_tests": {
+      "passed": 37,
+      "failed": 0
+    },
+    "full_hfbtho_test_discovery": {
+      "passed": 947,
+      "failed": 1,
+      "known_unrelated_failure": "test_hfbtho_run009_stage_required_manifest.py canonical manifest mismatch"
+    },
+    "builds": {
+      "USE_GPU=0": "pass",
+      "USE_GPU=1": "pass"
+    },
+    "run_000011_probe": {
+      "evidence": "evidence/run011-hfb1052-basis-transition-probe-001",
+      "setup_generations": [2, 4],
+      "delayed_tho_generation": 5,
+      "delayed_tho_audit_sequence": 104,
+      "delayed_tho_status": "committed",
+      "completed_preliminary_ho_rows": 48,
+      "fresh_cpu_rows_matched_exactly_excluding_timing": 48,
+      "probe_disposition": "stopped after the delayed transition and subsequent THO iterations were observed"
+    }
+  },
+  "binary_sha256": {
+    "hfbtho_cpu": "308c51a50ed66a87b2ba2726a03fcdcadd59dde528ababf72fbe3c7d1a66dd6b",
+    "hfbtho_gpu": "1b98e578f1299925bed0de11bd1b05c8db2ce38ca757537d16d6c706764fd09a"
+  },
+  "next_boundary": [
+    "Rebuild the THO pack geometry under generation 5.",
+    "Treat density and the Skyrme field pack as one THO-compatible owner.",
+    "Do not restore the rejected preliminary-HO-only HFB1043 switch."
+  ]
+}
