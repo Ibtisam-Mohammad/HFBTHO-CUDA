@@ -469,6 +469,12 @@
       "stage": "lagrange_response",
       "note": "Default-off exact-run-000013 SKM* three-constraint response owner. It consumes the checked device mirror of the CPU-HFBdiag QP root and publishes the compact 3x3 response matrix only after every block transaction succeeds."
     },
+    "HFBTHO_HFB1051_RUN013_FRAGMENT_RHO": {
+      "status": "experimental-opt-in",
+      "owner": "manual_validation_env",
+      "stage": "fragment_observables",
+      "note": "Default-off exact-run-000013 HFBdiag validation slice. It keeps iterative HFBdiag on GPU, deliberately performs the existing terminal no-mixing scientific finalizer on CPU, and evaluates fragment rho and final traces with compensated summation while retaining the original QP construction of kappa. GPU iteration ownership additionally requires HFBTHO_HFBDIAG_GPU_LARGE=1. HFB1051 met the speed target but failed repeated archive fragment recertification, so it is not promotable."
+    },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",
       "owner": "rejected_experiment",

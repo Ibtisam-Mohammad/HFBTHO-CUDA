@@ -703,6 +703,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1049_run004_amp_projection_density_gpu_enabled = .False.
   Logical, Save :: hfb1050_run013_lagrange_gpu_initialized = .False.
   Logical, Save :: hfb1050_run013_lagrange_gpu_enabled = .False.
+  Logical, Save :: hfb1051_run013_fragment_rho_initialized = .False.
+  Logical, Save :: hfb1051_run013_fragment_rho_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -8326,6 +8328,32 @@ Contains
     hfb1050_run013_lagrange_gpu_is_enabled = hfbtho_gpu_build_enabled .And. &
          hfb1050_run013_lagrange_gpu_enabled
   End Function hfb1050_run013_lagrange_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off run-000013 compensated fragment density
+  !=======================================================================
+  Subroutine init_hfb1051_run013_fragment_rho()
+    If(hfb1051_run013_fragment_rho_initialized) Return
+
+    hfb1051_run013_fragment_rho_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1051_RUN013_FRAGMENT_RHO', .False., &
+           hfb1051_run013_fragment_rho_enabled, env_present)
+    End Block
+#endif
+    hfb1051_run013_fragment_rho_initialized = .True.
+  End Subroutine init_hfb1051_run013_fragment_rho
+  !=======================================================================
+  !> True only when the run-000013 compensated fragment density is requested
+  !=======================================================================
+  Logical Function hfb1051_run013_fragment_rho_is_enabled()
+    Call init_hfb1051_run013_fragment_rho()
+    hfb1051_run013_fragment_rho_is_enabled = hfbtho_gpu_build_enabled .And. &
+         hfb1051_run013_fragment_rho_enabled
+  End Function hfb1051_run013_fragment_rho_is_enabled
   !=======================================================================
   !> Initialize the source-default checked Skyrme field-pack owner
   !=======================================================================

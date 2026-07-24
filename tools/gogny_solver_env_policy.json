@@ -472,6 +472,12 @@
       "note": "Default-off exact-run-000013 SKM* lambda-1/2/3 response owner. The complete compact matrix is published only after all checked device block correlations consume one CPU-HFBdiag QP generation."
     },
     {
+      "pattern": "^HFBTHO_HFB1051_RUN013_FRAGMENT_RHO$",
+      "status": "validation-opt-in",
+      "stage": "fragment_observables",
+      "note": "Default-off exact-run-000013 HFBdiag validation slice. Iterative HFBdiag requires the existing explicit large-HFBdiag switch, the already-existing terminal no-mixing evaluation becomes a deliberate CPU scientific finalizer, final rho and traces use compensated summation, and kappa retains its original QP construction. The slice remains non-promotable because repeated archive fragment recertification failed."
+    },
+    {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
       "status": "rejected-no-go",
       "stage": "hfbdiag",

@@ -2446,6 +2446,7 @@ Contains
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
                                  hfb596_d1s_residual_tail_default_update, &
                                  hfb1031_constrained_terminal_finite_range_cpu_is_enabled, &
+                                 hfb1051_run013_fragment_rho_is_enabled, &
                                  gpu_runtime_policy_allows_gpu, gpu_runtime_audit_stage_event, &
                                  gpu_runtime_policy_report_hybrid_control
     Use HFBTHO_PNP, Only : iproj
@@ -2561,6 +2562,8 @@ Contains
     Logical :: constrained_restart_validation_eligible
     Logical :: hfb1031_requested, hfb1031_scientific_base_envelope
     Logical :: hfb1031_scientific_envelope, hfb1031_terminal_cpu_active
+    Logical :: hfb1051_requested, hfb1051_scientific_envelope
+    Logical :: hfb1051_terminal_cpu_active
     Logical :: fixed_txn_coulomb_trace_supported
     Logical :: negative_coulomb_cpu_owned
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
@@ -2611,6 +2614,21 @@ Contains
        Return
     End If
     ! End HFB1031 activation validation.
+
+    hfb1051_requested = hfb1051_run013_fragment_rho_is_enabled()
+    hfb1051_scientific_envelope = (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         (Trim(skyrme) == 'SKM*') .And. (n00 == 20) .And. &
+         (npr_INI(1) == 146) .And. (npr_INI(2) == 94) .And. &
+         (numberCons == 3) .And. (multLambda(1) == 1) .And. &
+         (multLambda(2) == 2) .And. (multLambda(3) == 3) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. neck_constraints) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. collective_inertia .And. fission_fragments .And. &
+         (.Not. fragment_properties) .And. (.Not. localization_functions) .And. &
+         (kindhfb == 1) .And. (.Not. wel_file_read_attempted)
+    hfb1051_terminal_cpu_active = .False.
 
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Diagnostics may observe the device-capable Gaussian Coulomb branches, but
@@ -3201,6 +3219,9 @@ Contains
        hfb1031_terminal_cpu_active = hfb1031_requested .And. &
             hfb1031_scientific_envelope .And. exit_loop .And. &
             (.Not. history) .And. (.Not. do_broyden)
+       hfb1051_terminal_cpu_active = hfb1051_requested .And. &
+            hfb1051_scientific_envelope .And. exit_loop .And. &
+            (.Not. history) .And. (.Not. do_broyden)
        !-------------------------------------------------
        ! Begin the iteration
        !-------------------------------------------------
@@ -3540,7 +3561,8 @@ Contains
 	             Call Flush(6)
           End If
 	          Call hfbdiag(it, 0, qp_cycle_generation, qp_cycle_lineage, &
-	               rkak_host_species_complete) ! minimal canonical
+	               rkak_host_species_complete, &
+                       force_cpu_finalization=hfb1051_terminal_cpu_active) ! minimal canonical
 	          If(ierror_flag /= 0) Then
 	             Call gpu_state_abort_rkak_host_publication(rkak_host_cycle_generation, &
 	                  rkak_host_cycle_lineage)
@@ -4304,7 +4326,8 @@ Contains
   !> This routine block-diagonalizes the HFB matrix, recalculates the Fermi level and defines the
   !> density matrix and pairing tensor in configuration space.
   !=======================================================================
-  Subroutine hfbdiag(it, icanon, qp_cycle_generation, qp_cycle_lineage, host_rkak_species_complete)
+  Subroutine hfbdiag(it, icanon, qp_cycle_generation, qp_cycle_lineage, &
+       host_rkak_species_complete, force_cpu_finalization)
     Use UNEDF, Only : finite_range, coulomb_gaussian, CpV0, CpV1, use_TMR_pairing
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
@@ -4422,6 +4445,7 @@ Contains
 	                                           hfb1030_skyrme_pack_gpu_is_enabled, &
 	                                           hfb1035_lipkin_nogami_densit_gpu_is_enabled, &
 	                                           hfb1047_run006_iteration_density_gpu_is_enabled, &
+	                                           hfb1051_run013_fragment_rho_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -4468,6 +4492,7 @@ Contains
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
     Integer(i8), Intent(In) :: qp_cycle_generation, qp_cycle_lineage
     Logical, Intent(Out) :: host_rkak_species_complete
+    Logical, Intent(In), Optional :: force_cpu_finalization
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
                hfbdiag_species_device_selected, &
@@ -4587,6 +4612,8 @@ Contains
     Logical :: hfb1027_qp_capacity_seed_success, existing_device_qp_capacity_owner
     Logical :: hfb1041_qp_capacity_seed_requested, hfb1041_qp_capacity_seed_envelope
     Logical :: hfb1041_qp_capacity_seed_success
+    Logical :: hfb1051_run013_hfbdiag_candidate
+    Logical :: hfb1051_force_cpu_finalization
     Logical :: hfb1047_qp_capacity_seed_requested, hfb1047_qp_capacity_seed_envelope
     Logical :: hfb1047_qp_capacity_seed_success
     Logical :: hfb1028_qp_capacity_seed_requested, hfb1028_qp_capacity_seed_envelope
@@ -4825,6 +4852,9 @@ Contains
     rkak_transaction_success = .False.
     rkak_sync_status = 0_C_INT
     use_device_hfb_build = .False.
+    hfb1051_force_cpu_finalization = .False.
+    If(Present(force_cpu_finalization)) &
+         hfb1051_force_cpu_finalization = force_cpu_finalization
 	    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
 	    hfb1027_qp_capacity_seed_requested = &
 	         hfb1027_pairing_regularization_densit_gpu_is_enabled()
@@ -4946,6 +4976,20 @@ Contains
          (.Not. force_cpu_densit_is_enabled()) .And. (.Not. wel_file_read_attempted) .And. (debug_solver < 2)
     large_hfbdiag_enabled_local = hfbdiag_gpu_large_is_enabled() .Or. large_d1s_nocoul_source_default
     large_device_qp_enabled_local = hfbdiag_gpu_large_device_qp_is_enabled() .Or. large_d1s_nocoul_source_default
+    hfb1051_run013_hfbdiag_candidate = hfb1051_run013_fragment_rho_is_enabled() .And. &
+         hfbdiag_gpu_large_is_enabled() .And. (icanon == 0) .And. &
+         (n00 == 20) .And. (npr_INI(1) == 146) .And. (npr_INI(2) == 94) .And. &
+         (Trim(skyrme) == 'SKM*') .And. (.Not. finite_range) .And. &
+         (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 3) .And. (multLambda(1) == 1) .And. &
+         (multLambda(2) == 2) .And. (multLambda(3) == 3) .And. &
+         (.Not. neck_constraints) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. &
+         (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+         collective_inertia .And. fission_fragments .And. &
+         (.Not. fragment_properties) .And. (.Not. localization_functions) .And. &
+         (kindhfb == 1) .And. (debug_solver < 2)
     thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          (temper > 1.e-12_pr) .And. finite_range .And. (numberCons == 0) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
@@ -5585,7 +5629,8 @@ Contains
          debug_solver < 2 .And. &
          ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_gpu_active) .And. &
          ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
-         ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge) .And. &
+         ((numberCons == 0) .Or. constrained_d1s_hfbdiag_qp_bridge .Or. &
+         hfb1051_run013_hfbdiag_candidate) .And. &
          (.Not. projection_like_runtime) .And. &
          ((.Not. Any(nkblo_INI /= 0)) .Or. block_hfbdiag_device_scope) .And. &
          (.Not. non_d1s_builtin_force_cpu_boundary) .And. (.Not. negative_coulomb_cpu_owned) .And. &
@@ -5611,6 +5656,7 @@ Contains
     ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
     ! localization. Keep them fully CPU-owned in production GPU-audit fallback.
     If(negative_coulomb_cpu_owned) use_device_hfb_build = .False.
+    If(hfb1051_force_cpu_finalization) use_device_hfb_build = .False.
 #ifndef USE_GPU
     ! CPU-only build (USE_GPU=0): the GPU device-hfbdiag / device rk-ak paths are compiled out.
     ! For finite_range these flags otherwise stay .True., routing rk/ak construction into the absent
@@ -6418,6 +6464,13 @@ Contains
 	    hfbdiag_species_device_selected = use_device_hfb_build
 	    hfbdiag_species_expected_blocks = qp_expected_blocks
 	    qp_device_work_may_be_pending = hfbdiag_species_device_selected
+            If(hfb1051_force_cpu_finalization) Then
+               Call gpu_runtime_audit_stage_event('hfbdiag', iiter, &
+                    Trim(Merge('neutron', 'proton ', it == 1)), qp_cycle_generation, &
+                    'cpu', 0_i8, 'hybrid_control', .False., &
+                    'hfb1051_terminal_cpu_scientific_finalizer', &
+                    phase_name='terminal_no_mixing')
+            End If
 	    If(hfbdiag_species_device_selected) Then
 	       Call gpu_runtime_audit_stage_event('hfbdiag', iiter, &
 	            Trim(Merge('neutron', 'proton ', it == 1)), qp_cycle_generation, &

@@ -1137,13 +1137,30 @@ Contains
   !===========================================================================
   Subroutine average_J_in_fragments()
     Use HFBTHO, Only : nt,nb,id,ia,nr,nl,nz,ns,ka,kd,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP,SFACTO,qh_zneck, &
+                       n00,npr_INI,skyrme,icou,collective_inertia,fission_fragments,switch_on_temperature, &
+                       pairing_regularization,kindhfb, &
                        jxsq_rho_right,jxsq_rho_left,jxsq_kappa_left,jxsq_kappa_right
+    Use HFBTHO_multipole_moments, Only : numberCons,multLambda
 
     Integer(ipr) :: n1,n2,ib1,nd1,im1,nz1,nr1,nl1,ns1,ib2,nd2,im2,nz2,nr2,nl2,ns2,iosc1,iosc2,it,ib,nd,n_qp,im,k
     Real(pr) :: rlx_left,rlx_right,rsx_left,rsx_right,jxsq_rhoN_left,jxsq_rhoN_right,jxsq_rhoP_left,jxsq_rhoP_right,&
-                jxsq_kappaN_right,jxsq_kappaN_left,jxsq_kappaP_right,jxsq_kappaP_left,delnz
+                jxsq_kappaN_right,jxsq_kappaN_left,jxsq_kappaP_right,jxsq_kappaP_left,delnz, &
+                hfb1051_rho_sum,hfb1051_rho_comp,hfb1051_rho_term,hfb1051_rho_y,hfb1051_rho_tmp
     Real(pr), Allocatable:: rhoN(:,:),rhoNm(:,:),rhoP(:,:),rhoPm(:,:),kappaN(:,:),kappaP(:,:),aux1(:,:),aux2(:,:),aux3(:,:)
     Real(pr), Allocatable:: jx_left(:,:),jx_right(:,:)
+    Logical :: hfb1051_use_fragment_rho
+
+    hfb1051_use_fragment_rho = hfb1051_run013_fragment_rho_is_enabled()
+    If(hfb1051_use_fragment_rho .And. .Not. ((n00 == 20) .And. &
+         (npr_INI(1) == 146) .And. (npr_INI(2) == 94) .And. &
+         (Trim(skyrme) == 'SKM*') .And. (icou == 0) .And. &
+         (numberCons == 3) .And. (multLambda(1) == 1) .And. &
+         (multLambda(2) == 2) .And. (multLambda(3) == 3) .And. &
+         collective_inertia .And. fission_fragments .And. &
+         (.Not. switch_on_temperature) .And. (.Not. pairing_regularization) .And. &
+         (kindhfb == 1))) Then
+       Error Stop 'HFB1051 fragment rho request outside exact run-000013 envelope'
+    End If
 
     Allocate(jx_left(nt,nt),jx_right(nt,nt))
     jx_left=zero; jx_right=zero
@@ -1193,28 +1210,67 @@ Contains
     ! --------------------------------------------
     ! Calculate total density matrix of the system
     ! --------------------------------------------
-    Do it=1,2
-       Do ib=1,nb
-          nd=id(ib); n_qp=kd(ib,it); im=ia(ib)
-          Do n2=1,nd
-             iosc2=im+n2
-             Do n1=1,nd
-                iosc1=im+n1
-                ! Sum over qps in the block
-                Do k=1,n_qp
-                   If(it == 1) Then ! neutrons
-                      rhoN(iosc1,iosc2)=rhoN(iosc1,iosc2)+RVqpN(KpwiN(ka(ib,it)+k)+n1)*RVqpN(KpwiN(ka(ib,it)+k)+n2)
-                      kappaN(iosc1,iosc2)=kappaN(iosc1,iosc2)+RVqpN(KpwiN(ka(ib,it)+k)+n1)*RUqpN(KpwiN(ka(ib,it)+k)+n2)
-                   Else If(it == 2) Then ! protons
-                      rhoP(iosc1,iosc2)=rhoP(iosc1,iosc2)+RVqpP(KpwiP(ka(ib,it)+k)+n1)*RVqpP(KpwiP(ka(ib,it)+k)+n2)
-                      kappaP(iosc1,iosc2)=kappaP(iosc1,iosc2)+RVqpP(KpwiP(ka(ib,it)+k)+n1)*RUqpP(KpwiP(ka(ib,it)+k)+n2)
+    If(hfb1051_use_fragment_rho) Then
+       Do it=1,2
+          Do ib=1,nb
+             nd=id(ib); n_qp=kd(ib,it); im=ia(ib)
+             Do n2=1,nd
+                iosc2=im+n2
+                Do n1=1,nd
+                   iosc1=im+n1
+                   hfb1051_rho_sum=zero
+                   hfb1051_rho_comp=zero
+                   Do k=1,n_qp
+                      If(it == 1) Then
+                         kappaN(iosc1,iosc2)=kappaN(iosc1,iosc2)+ &
+                              RVqpN(KpwiN(ka(ib,it)+k)+n1)*RUqpN(KpwiN(ka(ib,it)+k)+n2)
+                         hfb1051_rho_term=RVqpN(KpwiN(ka(ib,it)+k)+n1)* &
+                              RVqpN(KpwiN(ka(ib,it)+k)+n2)
+                      Else
+                         kappaP(iosc1,iosc2)=kappaP(iosc1,iosc2)+ &
+                              RVqpP(KpwiP(ka(ib,it)+k)+n1)*RUqpP(KpwiP(ka(ib,it)+k)+n2)
+                         hfb1051_rho_term=RVqpP(KpwiP(ka(ib,it)+k)+n1)* &
+                              RVqpP(KpwiP(ka(ib,it)+k)+n2)
+                      End If
+                      hfb1051_rho_y=hfb1051_rho_term-hfb1051_rho_comp
+                      hfb1051_rho_tmp=hfb1051_rho_sum+hfb1051_rho_y
+                      hfb1051_rho_comp=(hfb1051_rho_tmp-hfb1051_rho_sum)-hfb1051_rho_y
+                      hfb1051_rho_sum=hfb1051_rho_tmp
+                   End Do
+                   If(it == 1) Then
+                      rhoN(iosc1,iosc2)=hfb1051_rho_sum
+                   Else
+                      rhoP(iosc1,iosc2)=hfb1051_rho_sum
                    End If
-                End Do ! k
-                !
-             End Do ! n1
-          End Do ! n2
-       End Do ! ib
-    End Do ! it
+                End Do
+             End Do
+          End Do
+       End Do
+       Write(*,'(a)') '[HFB1051_RUN013_FRAGMENT_RHO] rho=compensated_qp kappa=qp'
+       Call Flush(6)
+    Else
+       Do it=1,2
+          Do ib=1,nb
+             nd=id(ib); n_qp=kd(ib,it); im=ia(ib)
+             Do n2=1,nd
+                iosc2=im+n2
+                Do n1=1,nd
+                   iosc1=im+n1
+                   ! Sum over qps in the block
+                   Do k=1,n_qp
+                      If(it == 1) Then ! neutrons
+                         rhoN(iosc1,iosc2)=rhoN(iosc1,iosc2)+RVqpN(KpwiN(ka(ib,it)+k)+n1)*RVqpN(KpwiN(ka(ib,it)+k)+n2)
+                         kappaN(iosc1,iosc2)=kappaN(iosc1,iosc2)+RVqpN(KpwiN(ka(ib,it)+k)+n1)*RUqpN(KpwiN(ka(ib,it)+k)+n2)
+                      Else If(it == 2) Then ! protons
+                         rhoP(iosc1,iosc2)=rhoP(iosc1,iosc2)+RVqpP(KpwiP(ka(ib,it)+k)+n1)*RVqpP(KpwiP(ka(ib,it)+k)+n2)
+                         kappaP(iosc1,iosc2)=kappaP(iosc1,iosc2)+RVqpP(KpwiP(ka(ib,it)+k)+n1)*RUqpP(KpwiP(ka(ib,it)+k)+n2)
+                      End If
+                   End Do ! k
+                End Do ! n1
+             End Do ! n2
+          End Do ! ib
+       End Do ! it
+    End If
 
     rhoNm=-rhoN
     rhoPm=-rhoP
@@ -1232,36 +1288,52 @@ Contains
     Call dgemm('N','N',nt,nt,nt,one,jx_right,nt,rhoN,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,one,jx_right,nt,rhoNm,nt,zero,aux1,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux1,nt,aux2,nt,zero,aux3,nt)
-    jxsq_rhoN_right=zero
-    Do iosc1=1,nt
-       jxsq_rhoN_right=jxsq_rhoN_right+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_rhoN_right=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_rhoN_right=zero
+       Do iosc1=1,nt
+          jxsq_rhoN_right=jxsq_rhoN_right+aux3(iosc1,iosc1)
+       End Do
+    End If
     ! protons
     aux1=zero; aux2=zero; aux3=zero
     Call dgemm('N','N',nt,nt,nt,one,jx_right,nt,rhoP,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,one,jx_right,nt,rhoPm,nt,zero,aux1,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux1,nt,aux2,nt,zero,aux3,nt)
-    jxsq_rhoP_right=zero
-    Do iosc1=1,nt
-       jxsq_rhoP_right=jxsq_rhoP_right+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_rhoP_right=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_rhoP_right=zero
+       Do iosc1=1,nt
+          jxsq_rhoP_right=jxsq_rhoP_right+aux3(iosc1,iosc1)
+       End Do
+    End If
     ! kappa contribution
     ! neutrons
     aux1=zero; aux2=zero; aux3=zero
     Call dgemm('N','N',nt,nt,nt,one,jx_right,nt,kappaN,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux2,nt,aux2,nt,zero,aux3,nt)
-    jxsq_kappaN_right=zero
-    Do iosc1=1,nt
-       jxsq_kappaN_right=jxsq_kappaN_right+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_kappaN_right=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_kappaN_right=zero
+       Do iosc1=1,nt
+          jxsq_kappaN_right=jxsq_kappaN_right+aux3(iosc1,iosc1)
+       End Do
+    End If
     ! protons
     aux1=zero; aux2=zero; aux3=zero
     Call dgemm('N','N',nt,nt,nt,one,jx_right,nt,kappaP,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux2,nt,aux2,nt,zero,aux3,nt)
-    jxsq_kappaP_right=zero
-    Do iosc1=1,nt
-       jxsq_kappaP_right=jxsq_kappaP_right+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_kappaP_right=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_kappaP_right=zero
+       Do iosc1=1,nt
+          jxsq_kappaP_right=jxsq_kappaP_right+aux3(iosc1,iosc1)
+       End Do
+    End If
 
     jxsq_rho_right=jxsq_rhoN_right+jxsq_rhoP_right
     jxsq_kappa_right=-jxsq_kappaN_right-jxsq_kappaP_right
@@ -1275,36 +1347,52 @@ Contains
     Call dgemm('N','N',nt,nt,nt,one,jx_left,nt,rhoN,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,one,jx_left,nt,rhoNm,nt,zero,aux1,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux1,nt,aux2,nt,zero,aux3,nt)
-    jxsq_rhoN_left=zero
-    Do iosc1=1,nt
-       jxsq_rhoN_left=jxsq_rhoN_left+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_rhoN_left=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_rhoN_left=zero
+       Do iosc1=1,nt
+          jxsq_rhoN_left=jxsq_rhoN_left+aux3(iosc1,iosc1)
+       End Do
+    End If
     ! protons
     aux1=zero; aux2=zero; aux3=zero
     Call dgemm('N','N',nt,nt,nt,one,jx_left,nt,rhoP,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,one,jx_left,nt,rhoPm,nt,zero,aux1,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux1,nt,aux2,nt,zero,aux3,nt)
-    jxsq_rhoP_left=zero
-    Do iosc1=1,nt
-       jxsq_rhoP_left=jxsq_rhoP_left+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_rhoP_left=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_rhoP_left=zero
+       Do iosc1=1,nt
+          jxsq_rhoP_left=jxsq_rhoP_left+aux3(iosc1,iosc1)
+       End Do
+    End If
     ! kappa contribution
     ! neutrons
     aux1=zero; aux2=zero; aux3=zero
     Call dgemm('N','N',nt,nt,nt,one,jx_left,nt,kappaN,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux2,nt,aux2,nt,zero,aux3,nt)
-    jxsq_kappaN_left=zero
-    Do iosc1=1,nt
-       jxsq_kappaN_left=jxsq_kappaN_left+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_kappaN_left=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_kappaN_left=zero
+       Do iosc1=1,nt
+          jxsq_kappaN_left=jxsq_kappaN_left+aux3(iosc1,iosc1)
+       End Do
+    End If
     ! protons
     aux1=zero; aux2=zero; aux3=zero
     Call dgemm('N','N',nt,nt,nt,one,jx_left,nt,kappaP,nt,zero,aux2,nt)
     Call dgemm('N','N',nt,nt,nt,two,aux2,nt,aux2,nt,zero,aux3,nt)
-    jxsq_kappaP_left=zero
-    Do iosc1=1,nt
-       jxsq_kappaP_left=jxsq_kappaP_left+aux3(iosc1,iosc1)
-    End Do
+    If(hfb1051_use_fragment_rho) Then
+       jxsq_kappaP_left=compensated_diagonal_sum(aux3)
+    Else
+       jxsq_kappaP_left=zero
+       Do iosc1=1,nt
+          jxsq_kappaP_left=jxsq_kappaP_left+aux3(iosc1,iosc1)
+       End Do
+    End If
 
     jxsq_rho_left=jxsq_rhoN_left+jxsq_rhoP_left
     jxsq_kappa_left=-jxsq_kappaN_left-jxsq_kappaP_left
@@ -1314,6 +1402,23 @@ Contains
     If(Allocated(qh_zneck)) Deallocate(qh_zneck)
 
   End Subroutine average_J_in_fragments
+  !=======================================================================
+  Pure Real(pr) Function compensated_diagonal_sum(matrix) Result(total)
+    Real(pr), Intent(In) :: matrix(:,:)
+    Real(pr) :: compensation,term,corrected,updated
+    Integer(ipr) :: i,n
+
+    total=zero
+    compensation=zero
+    n=Min(Size(matrix,1),Size(matrix,2))
+    Do i=1,n
+       term=matrix(i,i)
+       corrected=term-compensation
+       updated=total+corrected
+       compensation=(updated-total)-corrected
+       total=updated
+    End Do
+  End Function compensated_diagonal_sum
   !=======================================================================
   !
   !=======================================================================

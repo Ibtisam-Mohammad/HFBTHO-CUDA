@@ -1,0 +1,91 @@
+{
+  "id": "HFB1051",
+  "title": "Run-000013 iterative GPU HFBdiag and fragment-observable recertification",
+  "status": "rejected_for_promotion_validation_only",
+  "source_parent": "6f7cecd",
+  "hardware": "NVIDIA GeForce RTX 3060 12 GiB, sm_86",
+  "scope": {
+    "case": "run_000013",
+    "physics": "SKM*, N=146, Z=94, N20, lambda=1/2/3, collective inertia and fission fragments",
+    "switches": [
+      "HFBTHO_HFB1050_RUN013_LAGRANGE_GPU=1",
+      "HFBTHO_HFB1051_RUN013_FRAGMENT_RHO=1",
+      "HFBTHO_HFBDIAG_GPU_LARGE=1"
+    ],
+    "serialized_comparison_switch": "HFBTHO_HFBDIAG_BATCH_STREAMS=1"
+  },
+  "implemented_validation_slice": {
+    "iterative_hfbdiag": "GPU through the existing checked cuSOLVER owner",
+    "terminal_hfbdiag": "intentional CPU scientific finalizer in the already-existing terminal no-mixing evaluation",
+    "fragment_rho": "compensated summation over final QP amplitudes",
+    "fragment_trace": "compensated diagonal reduction",
+    "fragment_kappa": "original QP construction",
+    "default": "off",
+    "envelope": "exact run-000013 only"
+  },
+  "correctness": {
+    "fresh_cpu": "evidence/run013-cpu-ranking-001",
+    "pass1_rows": "71/71 exact after excluding only the two timing columns",
+    "pass2_rows": "5/5 exact after excluding only the two timing columns",
+    "energies_and_general_observables": "clean",
+    "blocking_candidate_selection": "clean",
+    "failure": "archive fragment jx2_rho and derived j2 are not repeatably inside their predeclared tolerances"
+  },
+  "performance": {
+    "fresh_cpu_seconds": 336.45778124700155,
+    "representative_gpu_seconds": 200.478,
+    "representative_speedup": 1.6782,
+    "target_1p5x": "met"
+  },
+  "experiments": [
+    {
+      "evidence": "evidence/run013-hfb1051-terminal-cpu-finalizer-full-001",
+      "streams": 16,
+      "elapsed_seconds": 201.8892180069961,
+      "oracle": "pass",
+      "right_rho": 467563.650993,
+      "right_j2": 845274.546202
+    },
+    {
+      "evidence": "evidence/run013-hfb1051-final-audit-contract-full-001",
+      "streams": 16,
+      "elapsed_seconds": 204.6025811000145,
+      "oracle": "fail",
+      "right_rho": 467563.650982,
+      "right_j2": 845274.546182
+    },
+    {
+      "evidence": "evidence/run013-hfb1051-serialized-compensated-trace-full-001",
+      "streams": 1,
+      "elapsed_seconds": 200.478,
+      "oracle": "pass",
+      "right_rho": 467563.650992,
+      "right_j2": 845274.546200
+    },
+    {
+      "evidence": "evidence/run013-hfb1051-serialized-compensated-trace-repeat-002",
+      "streams": 1,
+      "elapsed_seconds": 203.19,
+      "oracle": "fail",
+      "right_rho": 467563.650985,
+      "right_j2": 845274.546187
+    },
+    {
+      "evidence": "evidence/run013-hfb1051-terminal-cpu-hfbdiag-density-full-001",
+      "result": "rejected",
+      "reason": "forcing terminal CPU density increased fragment drift"
+    },
+    {
+      "evidence": "evidence/run013-hfb1051-one-cpu-polish-serialized-full-001",
+      "result": "rejected_and_removed",
+      "reason": "an additional unmixed mapping changed scientific observables macroscopically"
+    }
+  ],
+  "conclusion": {
+    "promotion": "rejected",
+    "tolerance_change": "not made",
+    "scalar_correction": "not made",
+    "source_default": "not changed",
+    "next_owner": "deterministic GPU eigensolver/fixed-point state reproduction before the terminal fragment consumer"
+  }
+}
