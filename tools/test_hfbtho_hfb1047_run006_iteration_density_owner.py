@@ -129,7 +129,7 @@ class HFB1047Run006IterationDensityOwnerTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.density)
 
-    def test_projection_exception_is_scoped_to_hfb1047_dispatch(self) -> None:
+    def test_projection_exception_is_scoped_to_declared_iteration_owners(self) -> None:
         dispatch_start = self.solver.index(
             "If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled())"
         )
@@ -137,6 +137,7 @@ class HFB1047Run006IterationDensityOwnerTests(unittest.TestCase):
         dispatch = self.solver[dispatch_start:dispatch_end]
         self.assertIn(
             "((.Not. projection_like_runtime) .Or. &\n"
+            "\t         hfb1053_run011_tho_iteration_gpu_active .Or. &\n"
             "\t         hfb1047_run006_iteration_density_gpu_active)",
             dispatch,
         )

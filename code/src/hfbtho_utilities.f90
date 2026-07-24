@@ -705,6 +705,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb1050_run013_lagrange_gpu_enabled = .False.
   Logical, Save :: hfb1051_run013_fragment_rho_initialized = .False.
   Logical, Save :: hfb1051_run013_fragment_rho_enabled = .False.
+  Logical, Save :: hfb1053_run011_tho_iteration_gpu_initialized = .False.
+  Logical, Save :: hfb1053_run011_tho_iteration_gpu_enabled = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_initialized = .False.
   Logical, Save :: hfb755_force_family_builtin_source_default_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -8354,6 +8356,32 @@ Contains
     hfb1051_run013_fragment_rho_is_enabled = hfbtho_gpu_build_enabled .And. &
          hfb1051_run013_fragment_rho_enabled
   End Function hfb1051_run013_fragment_rho_is_enabled
+  !=======================================================================
+  !> Initialize the default-off run-000011 HO/THO iteration owner
+  !=======================================================================
+  Subroutine init_hfb1053_run011_tho_iteration_gpu()
+    If(hfb1053_run011_tho_iteration_gpu_initialized) Return
+
+    hfb1053_run011_tho_iteration_gpu_enabled = .False.
+#if defined(USE_GPU) && (USE_GPU == 1)
+    Block
+      Logical :: env_present
+
+      Call load_gpu_owner_logical_env( &
+           'HFBTHO_HFB1053_RUN011_THO_ITERATION_GPU', .False., &
+           hfb1053_run011_tho_iteration_gpu_enabled, env_present)
+    End Block
+#endif
+    hfb1053_run011_tho_iteration_gpu_initialized = .True.
+  End Subroutine init_hfb1053_run011_tho_iteration_gpu
+  !=======================================================================
+  !> True only for an explicit GPU-build run-000011 validation request
+  !=======================================================================
+  Logical Function hfb1053_run011_tho_iteration_gpu_is_enabled()
+    Call init_hfb1053_run011_tho_iteration_gpu()
+    hfb1053_run011_tho_iteration_gpu_is_enabled = hfbtho_gpu_build_enabled .And. &
+         hfb1053_run011_tho_iteration_gpu_enabled
+  End Function hfb1053_run011_tho_iteration_gpu_is_enabled
   !=======================================================================
   !> Initialize the source-default checked Skyrme field-pack owner
   !=======================================================================

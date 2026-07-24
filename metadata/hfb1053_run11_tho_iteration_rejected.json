@@ -1,0 +1,49 @@
+{
+  "schema": "hfbtho.gpu.slice.v1",
+  "slice": "HFB1053",
+  "case": "run_000011",
+  "status": "rejected-no-go",
+  "switch": "HFBTHO_HFB1053_RUN011_THO_ITERATION_GPU",
+  "scope": "SLY4 N20 N=62 Z=28 preliminary-HO and transformed-THO density plus Skyrme field pack",
+  "accepted_dependency": "HFB1052 checked HO-to-THO basis-generation transition",
+  "correct_prefix": {
+    "preliminary_ho_rows": 48,
+    "first_tho_row": "47B",
+    "scientific_values_exact_through_first_tho_row": true
+  },
+  "first_failure": {
+    "row_offset": 49,
+    "cpu": {
+      "row": "48B",
+      "si": 12.13758426,
+      "energy": -782.455854
+    },
+    "gpu": {
+      "row": "48L",
+      "si": 12.15733291,
+      "energy": -773.829651
+    }
+  },
+  "negative_discriminators": [
+    "HFB1030 disabled while GPU density remained active",
+    "CPU-order HFB1030 field pack at the first transformed update",
+    "explicit round-to-nearest arithmetic in the fast HFB1030 field pack",
+    "two-pass deterministic GPU density reduction",
+    "CPU-order GPU density normalization sums"
+  ],
+  "conclusion": "The first failing owner is transformed-basis GPU density construction. Cache publication, field packing, density reduction order, and normalization order were independently ruled out. The switch remains default-off and is not promotable.",
+  "checkpoint": {
+    "cpu_binary_sha256": "ecfe074001f0a568a01257a8816c6c9e890e5264309475fdaea1e371897006d9",
+    "gpu_binary_sha256": "a2f620626cfcc6c9fdd1525f91a5f6dc7c63ab6c0ae389d331df2120b676facb",
+    "focused_tests": "299 passed",
+    "full_suite": "1503 tests run before the scoped HFB1047 assertion update; HFB1053 exposed one static assertion that assumed HFB1047 was the only projection-like iteration owner, plus the pre-existing stale run-000009 manifest failure. The scoped assertion was updated and its focused suite passes."
+  },
+  "evidence": [
+    "evidence/run011-hfb1053-ho-tho-probe-002",
+    "evidence/run011-hfb1053-density-only-probe-001",
+    "evidence/run011-hfb1053-transition-seed-probe-001",
+    "evidence/run011-hfb1053-rn-ho-tho-probe-001",
+    "evidence/run011-hfb1053-deterministic-density-probe-001",
+    "evidence/run011-hfb1053-cpu-order-norm-probe-001"
+  ]
+}

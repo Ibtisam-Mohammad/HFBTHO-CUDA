@@ -478,6 +478,12 @@
       "note": "Default-off exact-run-000013 HFBdiag validation slice. Iterative HFBdiag requires the existing explicit large-HFBdiag switch, the already-existing terminal no-mixing evaluation becomes a deliberate CPU scientific finalizer, final rho and traces use compensated summation, and kappa retains its original QP construction. The slice remains non-promotable because repeated archive fragment recertification failed."
     },
     {
+      "pattern": "^HFBTHO_HFB1053_RUN011_THO_ITERATION_GPU$",
+      "status": "rejected-no-go",
+      "stage": "density_field_pack",
+      "note": "Rejected default-off exact-run-000011 coupled density/field-pack diagnostic. It is exact through preliminary HO and the first printed THO row, then changes the transformed Broyden branch and energy. Reduction-order, field-pack, and normalization discriminators were negative; the transformed GPU density producer remains unpromotable."
+    },
+    {
       "pattern": "^HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH$",
       "status": "rejected-no-go",
       "stage": "hfbdiag",

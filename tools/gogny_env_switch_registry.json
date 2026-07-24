@@ -475,6 +475,12 @@
       "stage": "fragment_observables",
       "note": "Default-off exact-run-000013 HFBdiag validation slice. It keeps iterative HFBdiag on GPU, deliberately performs the existing terminal no-mixing scientific finalizer on CPU, and evaluates fragment rho and final traces with compensated summation while retaining the original QP construction of kappa. GPU iteration ownership additionally requires HFBTHO_HFBDIAG_GPU_LARGE=1. HFB1051 met the speed target but failed repeated archive fragment recertification, so it is not promotable."
     },
+    "HFBTHO_HFB1053_RUN011_THO_ITERATION_GPU": {
+      "status": "rejected-no-go",
+      "owner": "rejected_experiment",
+      "stage": "density_field_pack",
+      "note": "Rejected default-off exact-run-000011 SLY4 N20/N62/Z28 coupled density/field-pack slice. HO rows remained exact, but the first transformed update changed CPU row 48B (-782.455854) to 48L (-773.829651). Deterministic density reduction, explicit round-to-nearest field arithmetic, CPU-order field packing, and CPU-order normalization did not repair the trajectory. Retained only as a fail-closed diagnostic owner."
+    },
     "HFBTHO_HFB1037_LIPKIN_NOGAMI_HFBDIAG_BATCH": {
       "status": "rejected-no-go",
       "owner": "rejected_experiment",
